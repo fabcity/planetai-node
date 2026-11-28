@@ -58,7 +58,8 @@ const SYM = { pm25: 'PM2.5', pm10: 'PM10', pm1: 'PM1', pm25_raw: 'PM2.5ʳ',
 const DTABS = {
   readings: ['Readings', ['d-readings', 'issues7', 'perday'], () => { const h2 = $('#d-readings h2'); if (h2) h2.textContent = asHouse('What this house reads'); readingsNote(); metricTiles(); sensorsBlock(); issuesBlock(); perdayBlock(); }],
   report: ['Report', ['d-report'], () => reportBlock()],
-  models: ['Models and satellite', ['models', 'predict', 'calibrate'], () => { modelsBlock(); predictBlock(); calibrateBlock(); }],
+  models: ['Models and satellite', ['models', 'predict'], () => { modelsBlock(); predictBlock(); }],
+  corrections: ['Corrections', ['calibrate'], () => calibrateBlock()],
   home: ['Home', ['d-images', 'd-things'], () => { imagesBlock(); thingsBlock(); }],
   ledger: ['Ledger', ['ledger', 'dnote'], () => ledgerBlock()],
   api: ['API', ['api'], () => apiBlock()],
@@ -81,7 +82,7 @@ function sensorLine(h) {
   return `To set up a new sensor, use ${p ? esc(p) + '’s' : 'your community node’s'} workbench or <a href="https://planetai.fab.city/sensors/" target="_blank" rel="noopener">planetai.fab.city/sensors</a>.`;
 }
 /* an anchor Data used to have: the tab that holds that section now; and what moved to Node, with Node's own anchor */
-const DOLD = { calibrate: 'models', 'd-readings': 'readings', metrics: 'readings', sensors: 'readings', issues7: 'readings', perday: 'readings', 'd-images': 'home', 'd-things': 'home' };
+const DOLD = { calibrate: 'corrections', 'd-readings': 'readings', metrics: 'readings', sensors: 'readings', issues7: 'readings', perday: 'readings', 'd-images': 'home', 'd-things': 'home' };
 const DNODE = { cells: 'cells', 'd-learned': 'remember', 'd-usual': 'remember', 'd-diary': 'remember' };
 /* #data/<tab> opens a tab; #data/<old section> its tab, at the section; #data/<sensor-id> (a dot on Place) the
    readings on a metric that station reads, at its row, or the models when it is a model */
@@ -632,17 +633,27 @@ function calibrateRows(j, docs, word = x => x, now = Date.now()) {
     + `Write the one to correct first: <code>${esc(c.a.id)} ${esc(c.b.id)} ${esc(c.metric)} &lt;the day they were put together&gt;</code></p>`).join('');
   const tr = r => r.sensor ? `<tr><td>${esc(r.sensor.name || r.sensor.id)} <span class="fine">${esc(word(r.metric))}</span></td>`
       + `<td class="n">${r.measured == null ? '—' : `${fmt(r.measured, 1)} ${u(r)}${at(r)}`}</td><td class="n">${r.shown ? `${fmt(r.corrected, 1)} ${u(r)}` : '—'}</td><td>${against(r)}</td>`
-      + `<td class="n">${r.checked ? `off by ${fmt(r.checked.measured, 1)} → ${fmt(r.checked.corrected, 1)}` : '—'}</td><td>${esc(cwhy(r))}</td></tr>`
+      + `<td class="n">${r.checked ? `off by ${fmt(r.checked.measured, 1)} → ${fmt(r.checked.corrected, 1)}` : '—'}</td><td>${esc(cwhy(r))}${r.line ? `<br><span class="fine">${lineSays(r)}</span>` : ''}</td></tr>`
     : `<tr><td colspan="6">${esc(cwhy(r))}</td></tr>`;
   return `<p class="fine">A straight line fitted on the last 14 days against the sensor named. Shown only while it has been closer on days the line never saw. `
-    + `The measured number is what the node stores, alerts on and shares.</p>`
+    + `The measured number is what the node stores, alerts on and shares. The corrected one is worked out on this page, never written, never drawn in a chart and never sent, so no sensor is pulled onto another.</p>`
     + (rows.length ? `<div class="tscroll"><table class="tbl ctab"><thead><tr><th>sensor</th><th class="n">measured</th><th class="n">corrected</th><th>against</th>`
       + `<th class="n">last checked days</th><th>state</th></tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></div>` : '') + could;
 }
+/* the fitted line in words: corrected = a + b × measured, and the hours it was fitted on */
+function lineSays(r) {
+  return `line ${fmt(r.line.a, 2)} ${r.line.b < 0 ? '−' : '+'} ${fmt(Math.abs(r.line.b), 2)} × measured, on ${Number(r.line.hours).toLocaleString('en')} hours together`;
+}
+/* a row on Readings says its pair: the corrected number while shown and fresh, otherwise that it is checked and not shown */
 function calibrateMarks(j, metric, now = Date.now()) {
   const out = {};
-  for (const r of (j || {}).rows || []) if (r.shown && r.metric === metric && r.sensor && !(r.hour && now - Date.parse(r.hour) > 3 * 3600e3))
-    out[r.sensor.id] = `<a href="#data/calibrate">corrected ${fmt(r.corrected, 1)} against ${esc((r.reference || {}).name || (r.reference || {}).id)}</a>`;
+  for (const r of (j || {}).rows || []) {
+    if (r.metric !== metric || !r.sensor) continue;
+    const ref = esc((r.reference || {}).name || (r.reference || {}).id);
+    out[r.sensor.id] = r.shown && !(r.hour && now - Date.parse(r.hour) > 3 * 3600e3)
+      ? `<a href="#data/calibrate">corrected ${fmt(r.corrected, 1)} against ${ref}</a>`
+      : `<a href="#data/calibrate">checked against ${ref}, not shown</a>`;
+  }
   return out;
 }
 let CALP = null; // the answer, fetched once per page load; a locked screen is asked again once it is unlocked

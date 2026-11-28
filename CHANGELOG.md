@@ -240,8 +240,8 @@
 
 - **22 Nov: a sensor can be corrected against a better one beside it.** If you have a cheap particle sensor a few
   metres from a better one, name the two in Set up, under Calibrate (`CALIBRATE_PAIRS`), and the Data page shows a
-  corrected number beside the measured one, in Corrections under Models and satellite, with a small mark on the
-  sensor's row in Readings. It is a straight line fitted on the last 14 days, shown only while it has been at least a
+  corrected number beside the measured one, in its own Data tab, Corrections, with the line it fitted, and a small mark on the
+  sensor's row in Readings that says whether it is shown. It is a straight line fitted on the last 14 days, shown only while it has been at least a
   tenth closer to the better sensor on days the line never saw, so the first one takes two to three weeks, and a shown
   row says when it was last checked. A number from an hour more than 3 hours old says which hour. It stays 7 days
   after the better sensor goes quiet. A sensor stuck on one value for 24 hourly readings in a row stops counting

@@ -208,6 +208,7 @@ Every reading the node holds, one tab at a time, routed `#data/<tab>`. The tab b
 | **Readings** | every kind of reading as a tile, with the median of its sources' 15-minute means now. Press one to draw every source that reads it over 24 hours on one scale, each linked to where its source publishes it (the hourly table needs the token). Then every issue at every distance over seven days, and the hours over the line per day |
 | **Report** | the weekly sensor report, the same as the one in [Grafana](grafana.md#the-weekly-report), for anyone who opens the node. Pick sensors from the list or type part of a name, set the two lines, choose the week, and read it in English or Bahasa Indonesia. At the top, the week in tiles and the places day by day, each day coloured by Indonesia's air index (ISPU) for PM2.5 and PM10; a day heard for under 18 hours is grey and not counted, and a bad day still inside the index's green band has a thin red edge. Then, per place, the daily mean over the index bands, the bad days of each week, the hours (one spike is printed instead of flattening the scale) and the daily median beside all sensors', and the two tables. **Download the PDF** prints the week on A4 pages, the overview and a page per place; **Share images** makes a 1080×1350 JPEG per place and one comparing them, for PM2.5 and PM10. Both are made from what a visitor sees, so a room never reaches them, and both need a week that is over. The choices stay in the address (`#data/report?…`), so a report can be sent as a link. Another screen on the network reads it once `SHARE_LEVEL` is `open`; without the token only the outdoor sensors are offered |
 | **Models and satellite** | first, one table: a row per value the models and the satellite give for this point, how often it is fetched, its unit; with the `predict` pack on, a second part under it |
+| **Corrections** | with the `calibrate` pack on, one row for each pair a keeper named, below |
 | **Home** (**Services** on a community node, which keeps no home) | **Images**, newest first: when and who, what took it, the note, what the image model saw and whether somebody here confirmed it. A row opens the image to edit, confirm or delete. Then the species confirmed, and **Things**, what this home keeps, how often each is used, its state and whether it is offered (admin token). With the `eyes` or `things` pack off, its part says so |
 | **Ledger** | every decision, newest first, a run of the same answer as one row ("decided ×10"), who answered in words, and a filter by stage. Without a token, only the time and the stage |
 | **API** | every route on this node, one line each, with a search |
@@ -217,12 +218,13 @@ With the `predict` pack on, Models and satellite has a second part: the range a 
 
 `#data/<sensor-id>` opens a station in Readings. The diary and the Index cells are on Node.
 
-**Corrections**, under Models and satellite, has one row for each pair a keeper named in Set up, under Calibrate: the
-sensor, its measured and corrected numbers, what it is corrected against, how far off each has been, and when it was
-last checked or why it is not shown. The measured number stays the one the node stores, alerts on and shares. While a
-correction is shown, the sensor's row in Readings carries a small mark after its value, "corrected 13.6 against
-Sensor 5", that links to the section. A number from an hour more than 3 hours old says which hour, and gets no
-mark. A row also says which of the two is stuck on one value, if one is. How a pair is named and checked is on [Corrections](calibrate.md).
+**Corrections**, a tab of its own, has one row for each pair a keeper named in Set up, under Calibrate: the
+sensor, its measured and corrected numbers, what it is corrected against, how far off each has been, the line it
+fitted, and when it was last checked or why it is not shown. The measured number stays the one the node stores,
+alerts on and shares; the corrected one is worked out on the page, never written, never drawn in a chart and never
+sent. While a correction is shown, the sensor's row in Readings carries a small mark after its value, "corrected 13.6
+against Sensor 5", that links to the tab; while it is not, the mark says "checked against Sensor 5, not shown". A
+number from an hour more than 3 hours old says which hour, and its mark says not shown. A row also says which of the two is stuck on one value, if one is. How a pair is named and checked is on [Corrections](calibrate.md).
 
 ## What each role shows
 

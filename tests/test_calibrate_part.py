@@ -16,7 +16,7 @@ const fs = require('fs'), vm = require('vm');
 const core = fs.readFileSync('./app/static/doors-core.js', 'utf8'), data = fs.readFileSync('./app/static/doors-data.js', 'utf8');
 const pick = n => core.match(new RegExp('^const ' + n + ' = .*$', 'm'))[0], fn = n => data.match(new RegExp('function ' + n + '\\b[\\s\\S]*?\\n}\n'))[0];
 const ctx = {}; vm.createContext(ctx);
-vm.runInContext(['esc', 'fmt', 'said'].map(pick).join('\n') + '\n' + ['cwhy', 'calibrateRows', 'calibrateMarks'].map(fn).join('\n')
+vm.runInContext(['esc', 'fmt', 'said'].map(pick).join('\n') + '\n' + ['cwhy', 'lineSays', 'calibrateRows', 'calibrateMarks'].map(fn).join('\n')
   + '\nthis.rows = calibrateRows; this.marks = calibrateMarks;', ctx);
 const input = JSON.parse(fs.readFileSync(0, 'utf8'));
 console.log(JSON.stringify(input.map(([k, ...a]) => ctx[k](...a.map(v => v === null ? undefined : v)))));   // null: the default
@@ -78,7 +78,7 @@ assert 'href="https://d.example/calibrate/"' in off, off
 assert "The corrections could not be read." in failed
 print("  ok: off says its sentence with the docs link, failed says it could not be read")
 
-assert "A straight line fitted on the last 14 days against the sensor named. Shown only while it has been closer on days the line never saw. The measured number is what the node stores, alerts on and shares." in ok
+assert "A straight line fitted on the last 14 days against the sensor named. Shown only while it has been closer on days the line never saw. The measured number is what the node stores, alerts on and shares. The corrected one is worked out on this page, never written, never drawn in a chart and never sent, so no sensor is pulled onto another." in ok
 for t in ("no line: one of the two read one value for two weeks", "too young: 120 of 168 hours together", "too young: 3 of 7 days checked",
           "not shown: measured is closer", "not shown: not a tenth closer", "withdrawn: nothing beside it since 3 Nov",
           "nothing beside it for six weeks", ">shown, last checked 16 Nov<"):
@@ -88,7 +88,7 @@ for t in ("withdrawn: nothing beside it since 5 Nov, Rooftop is stuck on one val
     assert t in ok, t
 assert ok.count("is stuck on one value") == 3, "a row with no stuck side says nothing of it"
 assert ok.count("not shown: measured is closer") == 3
-assert "<td>shown</td>" in bare and "shown, last checked" not in bare, bare
+assert "<td>shown<br>" in bare and "shown, last checked" not in bare, bare
 assert "&lt;img src=x&gt;, your own sensor, 30 m" in ok, ok
 assert "Kabupaten Badung Sempidi (AQICN), official station, its numbers are an index converted back" in ok and ok.count("(AQICN)") == 1, ok
 assert '14.2 <span class="said">µg/m³</span> at 12:00 19 Nov</td>' in ok, "an old hour says which"
@@ -115,8 +115,12 @@ assert not re.search(r"\d{4}-\d\d-\d\d", could), "no date in the suggested entry
 print("  ok: could names the pair and writes the entry to start from")
 
 assert "Backyard &lt;b&gt;" in ok and "&lt;img src=x&gt;" in ok
-assert list(mark) == ["s1", "s15"] and "s12" not in mark and nomark == {} and mark_temp == {}, (mark, mark_temp)
+assert [k for k, v in mark.items() if v.startswith('<a href="#data/calibrate">corrected')] == ["s1", "s15"] and nomark == {} and mark_temp == {}, (mark, mark_temp)
 assert "corrected 13.6 against &lt;img src=x&gt;" in mark["s1"] and 'href="#data/calibrate"' in mark["s1"], mark
+assert mark["s12"] == '<a href="#data/calibrate">checked against Rooftop, not shown</a>', "an old hour is checked, not shown"
+assert mark["s5"] == '<a href="#data/calibrate">checked against Rooftop, not shown</a>', "a pair not shown still says it is there"
+assert "line 1.00 + 1.00 × measured, on 300 hours together" in ok and ok.count("× measured") == sum(1 for r in OK["rows"] if r.get("line")), ok
+print("  ok: every fitted pair says its line; a pair not shown still marks its row on Readings")
 for h in (ok, refused, bad, could, mark["s1"]):
     assert "<b>" not in h and "<img" not in h and "<u>" not in h and "<i>" not in h, h
     assert "calibrated" not in h.lower() and "reference-grade" not in h.lower() and "true value" not in h.lower() and "accurate" not in h.lower(), h
@@ -136,7 +140,7 @@ const run = async (tok, status, body) => {
     document: { querySelectorAll: () => rows }, doorsFetch: p => { calls.push(p); return status === 0 ? Promise.reject(new Error('x'))
       : Promise.resolve({ status, ok: status === 200, json: async () => body }); } };
   vm.createContext(ctx);
-  vm.runInContext(['esc', 'fmt', 'said'].map(pick).join('\n') + '\n' + ['cwhy', 'calibrateRows', 'calibrateMarks', 'calibrateOnRows'].map(fn).join('\n').replace(/^/, held) + '\nasync ' + fn('calibrateBlock')
+  vm.runInContext(['esc', 'fmt', 'said'].map(pick).join('\n') + '\n' + ['cwhy', 'lineSays', 'calibrateRows', 'calibrateMarks', 'calibrateOnRows'].map(fn).join('\n').replace(/^/, held) + '\nasync ' + fn('calibrateBlock')
     + '\nthis.block = calibrateBlock; this.onrows = calibrateOnRows;', ctx);
   await Promise.all([ctx.onrows(), ctx.onrows()]); const marks = calls.length; await ctx.block();
   return { calls, marks, html: el.innerHTML, small };
