@@ -94,7 +94,8 @@ const UG = 'µg/m³';
    the one list on the page; the doors are in English. W.house (from /wall) or /health's kind says when to use it. */
 const HOUSELESS = [[/\bthis house's own heat line\b/gi, 'the heat line set here'], [/\bthis house's heat line\b/gi, 'the heat line set here'],
   [/\bsomebody in the house\b/gi, 'somebody here'], [/\bthis house has\b/gi, 'this node has'], [/\bin the house\b/gi, 'indoors'],
-  [/\bthis house's\b/gi, "this place's"], [/\bthe house's\b/gi, "this place's"], [/\bthis house\b/gi, 'this place'], [/\bthe house\b/gi, 'this place']];
+  [/\bthis house's\b/gi, "this place's"], [/\bthe house's\b/gi, "this place's"], [/\bthis house\b/gi, 'this place'], [/\bthe house\b/gi, 'this place'],
+  [/\bthe household's\b/gi, "the keeper's"], [/\bfrom the household\b/gi, 'from its keeper'], [/\bthis home\b/gi, 'this place']];
 const houseless = s => HOUSELESS.reduce((t, [rx, to]) => t.replace(rx, m => /^[A-Z]/.test(m) ? to[0].toUpperCase() + to.slice(1) : to), String(s ?? ''));
 /* a node that is not a house, from /health's kind (app/placewords.py PLACE_KINDS) */
 const notHouse = kind => ['community', 'district'].includes(String(kind ?? '').toLowerCase());

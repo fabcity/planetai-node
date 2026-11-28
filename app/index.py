@@ -223,7 +223,8 @@ def rho(cur, days_ago: int = 0) -> dict:
     n, acted = int(r.get("alerts_act") or 0), int(r.get("acted") or 0)
     out = {"window_days": 30, "days_ago": days_ago, "alerts_act": n, "acted": acted, "rho": round(acted / n, 3) if n else None,
            "median_minutes": round(float(r["median_minutes"])) if r.get("median_minutes") is not None else None}
-    out["funnel"] = _funnel(cur, days_ago)
+    # the funnel is this node's own asks, and a community node asks nobody: none, rather than counts beside a rho that leaves them out
+    out["funnel"] = _funnel(cur, days_ago) if own else None
     return out
 
 

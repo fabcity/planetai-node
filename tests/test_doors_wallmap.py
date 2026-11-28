@@ -337,7 +337,7 @@ const words = st => st.flatMap(s => [s.name, s.what, ...s.chapters.flatMap(c => 
 const house = M.wallStory({ ...W0, house: true, own: 'base' }, D, G), old = M.wallStory(W0, D, G);
 const place = M.wallStory({ ...W0, house: false, own: 'community' }, D, G);
 console.log(JSON.stringify({ house: words(house), old: words(old), place: words(place),
-  hl: M.houseless("Fine dust in the house. The house's cell, 3 km from the house; Lighthouse Road; the household"),
+  hl: M.houseless("Fine dust in the house. The house's cell, 3 km from the house; Lighthouse Road; the household; It is the household's. Answers, from the household. What this home keeps; a home nearby"),
   start: [M.ownIndex(place, 'community'), M.ownIndex(place, 'city'), M.ownIndex(house, 'base'), M.ownIndex(place, undefined)] }));
 """], capture_output=True, text=True, cwd=ROOT)
 assert out2.returncode == 0, out2.stderr[-600:]
@@ -347,7 +347,7 @@ assert re.search(r"\bthe house\b", R2["house"]), "a house's Wall still says the 
 _left = [l for l in R2["place"].split("\n") if re.search(r"\b(the|this) house\b|\bhouse's\b", l, re.I)]
 assert not _left, ("a community node's Wall calls it a house", _left)
 assert "a house, its cell and the six around it" in R2["place"], "the base size, walked through by a community node"
-assert R2["hl"] == "Fine dust indoors. This place's cell, 3 km from this place; Lighthouse Road; the household", R2["hl"]
+assert R2["hl"] == "Fine dust indoors. This place's cell, 3 km from this place; Lighthouse Road; the household; It is the keeper's. Answers, from its keeper. What this place keeps; a home nearby", R2["hl"]
 assert R2["start"] == [1, 2, 0, 0], R2["start"]
 print("  wall: a community node starts at its own size and never calls itself a house; a house's story is unchanged")
 

@@ -359,7 +359,7 @@ One scrollable page:
   buttons (the first answer asks for a name, kept as `planetai_actor`), the other issues as rows, a pack's own bands
   (below), and on an unlocked phone **Add an image**, which opens the phone's library. Where an image was taken is the picture's own GPS, else the
   phone's location if you allow it (browsers give it to https pages only), else the node's cell.
-- **Walk out from the house**: the map stays pinned while the story scrolls under it, one step per scale (house,
+- **Walk out from here**: the map stays pinned while the story scrolls under it, one step per scale (house,
   street, ring, region, planet), drawing that scale's cell heavy with the smaller ones faint inside it. Each step says
   what that scale can: the house against its line, the street against the house, the outdoor stations, every scale on
   one axis, and the listed nodes on a globe. The switch on top lists every issue the node carries; a scale an issue has

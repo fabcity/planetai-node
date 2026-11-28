@@ -73,6 +73,11 @@
   Subscribers shows counts. New settings: `PLACE_NAME`, `PUBLIC_URL` and `RAIN_HEAVY_MM` (50). Nothing of this runs
   on a private node. See docs/site/feeds.md.
 
+- **28 Nov: the doctor says when nobody hears the node, and hello sends nothing from a script.** A node with presence on
+  that dials no hub, as one did through a hand-written block to an old address, announced to nobody while every check
+  was green. The doctor's hub line now fails there and says to run `planetai reticulum`. `planetai hello` run with no
+  terminal used to take the empty answer as a yes and send the entry; now it sends nothing until someone types yes.
+
 - **27 Nov: a node's role is set at install, and a community node keeps its rooms private.** `planetai role
   [private|community] [--yes]` changes the role. It warns, takes a backup, restarts the node and offers the role's
   starting settings (`presets/roles/`). Packs are only ever added. Set up shows the role and does not change it. A
@@ -81,7 +86,8 @@
   the Wall's paragraph, which is told only what a stranger may read. It answers
   503 until it has read its indoor sensors once. It asks nobody to act: no answer buttons or act hint on any page, no
   household action lines, `POST /actions` refuses an answer (409), the bot's `/act` says so, and ρ counts only its
-  children's households. The Workbench lives on community nodes only: a private node's `/workbench` goes to
+  children's households, with no funnel of its own asks. Now draws no pack's answer buttons even for a keeper, the Node
+  door lists no answers and says Reticulum answers nothing, and the phone page walks out from here. The Workbench lives on community nodes only: a private node's `/workbench` goes to
   planetai.fab.city/sensors/, and its firmware fetch stops. Data › Home reads Services on a community node. Set up
   names the room each sensor is in (Sources and Basics › Rooms). A community Node door draws what comes in and what
   it serves, and its Place door shows its territory, 49 cells, read and unread, with anything outside listed. Exports

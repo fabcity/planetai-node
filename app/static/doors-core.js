@@ -15,10 +15,10 @@ function placeWords(root) {
   const w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
   for (let n = root; n; n = w.nextNode()) {
     if (n.nodeType === Node.TEXT_NODE) {
-      if (!/house/i.test(n.nodeValue) || (n.parentElement && n.parentElement.closest('script,style,textarea,[data-raw]'))) continue;
+      if (!/house|this home/i.test(n.nodeValue) || (n.parentElement && n.parentElement.closest('script,style,textarea,[data-raw]'))) continue;
       const t = houseless(n.nodeValue); if (t !== n.nodeValue) n.nodeValue = t;   /* unchanged is never written: no loop */
     } else if (n.nodeType === Node.ELEMENT_NODE) {
-      for (const a of PLACE_ATTRS) { const v = n.getAttribute(a); if (v && /house/i.test(v)) { const t = houseless(v); if (t !== v) n.setAttribute(a, t); } }
+      for (const a of PLACE_ATTRS) { const v = n.getAttribute(a); if (v && /house|this home/i.test(v)) { const t = houseless(v); if (t !== v) n.setAttribute(a, t); } }
     }
   }
 }

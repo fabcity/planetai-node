@@ -491,10 +491,12 @@ class _RhoCur:
 _spec = importlib.util.spec_from_file_location("index_unstubbed", ROOT / "app/index.py")   # the module above is stubbed
 _ix = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(_ix)
 _rc = _RhoCur(); _ix._funnel = lambda *a: {}; _ix._replaced = lambda: []
-os.environ["NODE_KIND"] = "community"; _ix.rho(_rc)
+os.environ["NODE_KIND"] = "community"; _out = _ix.rho(_rc)
 assert "self/" not in _rc.sql and "ev/" not in _rc.sql and "child ||" in _rc.sql, _rc.sql
-os.environ["NODE_KIND"] = "home"; _ix.rho(_rc)
+assert _out["funnel"] is None, "a community node's funnel would count its own asks, which ask nobody"
+os.environ["NODE_KIND"] = "home"; _out = _ix.rho(_rc)
 assert "self/" in _rc.sql and "ev/" in _rc.sql and "child ||" in _rc.sql
+assert _out["funnel"] == {}
 
 # the agent: /act and every answer button get one line on a community node, and nothing is posted
 _tg, _posted = [], []
