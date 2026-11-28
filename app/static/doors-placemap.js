@@ -46,6 +46,15 @@ function territoryCells(wall, sensors, stats15) {
   return { cells, outside, fine: com.fine };
 }
 
+/* one row per device: a sensor read once by its own network and again through another ("Suluban (AirGradient)" and
+   "Suluban (OpenAQ)", "K UNGASAN" and "K UNGASAN (Smart Citizen)") is one row, the one with a distance kept */
+function oneEach(rows, d) {
+  const key = m => m.name ? String(m.name).replace(/\s*\([^)]*\)\s*$/, '').replace(/\s+/g, ' ').trim().toLowerCase() : null, seen = new Map();
+  for (const m of rows) { const k = m.house || m.held || !m.pub && !m.own ? null : key(m);
+    if (k == null) { seen.set(Symbol(), m); continue; }
+    const was = seen.get(k); if (!was || (d(was) == null && d(m) != null)) seen.set(k, m); }
+  return [...seen.values()];
+}
 (function () {
 const PM = { map: null, overlay: null, res: 8, tool: 'select', measure: [], hover: null, pick: null,
   on: {}, alpha: {}, plan: null, land: null };
@@ -587,7 +596,7 @@ function margin() {
   const all = marks().map(m => { const q = map ? map.project(m.ll) : null; return { ...m, x: q ? q.x : null, y: q ? q.y + (m.dy || 0) : null }; });
   const inView = m => m.x == null || (m.x >= 0 && m.x <= W && m.y >= 0 && m.y <= H);
   /* without the token the house's own stations stand at its published cell centre: their names and places are the household's */
-  let rows = all.filter(m => inView(m) && !(m.own && !tok));
+  let rows = oneEach(all.filter(m => inView(m) && !(m.own && !tok)), m => m.house || m.held ? null : m.m ?? DIST.get(m.key));
   const hy = all[0].y;
   if (!tok) rows.push({ held: 'This house’s stations', y: hy }, ...(PM.caps ? [] : [{ held: 'Images and species', y: hy }]));
   measureFrom(rows.filter(m => !m.house && !m.pub && !m.held));
@@ -604,7 +613,7 @@ function margin() {
   document.querySelectorAll('#pmargin button.mr').forEach(b => b.onclick = () => {
     const m = rows[+b.dataset.i]; PM.pick = m.pick || null; if (PM.map) popup(PM.pick); facts();
   });
-  edges(all, inView, W, H);
+  edges(oneEach(all, m => m.m ?? DIST.get(m.key)), inView, W, H);
 }
 /* while a shape is drawn and the map zooms or pans without the mouse moving (a wheel, a pinch, the + and − keys), the
    leg to the pointer keeps its end under the pointer, not at the map point it was over before */
@@ -622,7 +631,7 @@ function edges(all, inView, W, H) {
   if (!ed || !map) { if (ed) ed.innerHTML = ''; return; }
   if (!all) {
     const box = map.getContainer(); W = box.clientWidth; H = box.clientHeight;
-    all = marks().filter(m => m.pub).map(m => { const q = map.project(m.ll); return { ...m, x: q.x, y: q.y }; });
+    all = oneEach(marks().filter(m => m.pub), m => m.m ?? null).map(m => { const q = map.project(m.ll); return { ...m, x: q.x, y: q.y }; });
     inView = m => m.x >= 0 && m.x <= W && m.y >= 0 && m.y <= H;
   }
   const cx = W / 2, cy = H / 2, I = 26, IL = I, IR = 72;
@@ -1808,4 +1817,4 @@ window.groundBase = async theme => {
 window.groundRequest = url => (url.startsWith(location.origin + '/ground/') ? { url, headers: DOORS_AUTH() }
   : url.startsWith(location.origin) || url.startsWith('blob:') ? { url } : { url: 'data:,' });
 })();
-if (typeof module !== 'undefined') module.exports = { territoryCells };
+if (typeof module !== 'undefined') module.exports = { territoryCells, oneEach };

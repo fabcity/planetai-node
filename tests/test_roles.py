@@ -756,3 +756,17 @@ assert sorted(_o["outside"]) == ["bad-far", "home-3/outdoor-1"], _o["outside"]
 assert sum(v == "unread" for v in _c.values()) == 49 - 6, "everything else is unread"
 assert _o["none"] is None, "a private node's /wall has no territory: the map is unchanged"
 print("ok  roles: a community Place door draws its territory, 49 cells, read and unread")
+
+# one row per device on Place's list: the same sensor through two networks is one row, the one with a distance kept (28 Nov 2026)
+_prog = r"""
+global.window = {}; const P = require('./app/static/doors-placemap.js');
+const rows = [{ house: true, name: 'This house' }, { held: 'Images and species' },
+  { pub: true, name: 'K UNGASAN - V3- NEW ENCLOSURE', key: 'a' }, { pub: true, name: 'K UNGASAN - V3- NEW ENCLOSURE (Smart Citizen)', key: 'b', m: 900 },
+  { pub: true, name: 'Suluban (AirGradient)', key: 'c', m: 5000 }, { pub: true, name: 'Suluban (OpenAQ)', key: 'd', m: 5000 },
+  { pub: true, name: 'TPA Kutuh (Smart Citizen)', key: 'e', m: 1890 }, { name: 'Model points, 3', key: 'mx' }, { name: 'Model points, 3', key: 'my' }];
+console.log(JSON.stringify(P.oneEach(rows, m => m.m ?? null).map(m => m.key || m.name || m.held)));
+"""
+_r = subprocess.run(["node", "-e", _prog], capture_output=True, text=True, cwd=ROOT, timeout=60)
+assert _r.returncode == 0, _r.stderr
+assert json.loads(_r.stdout) == ["This house", "Images and species", "b", "c", "e", "mx", "my"], _r.stdout
+print("ok  roles: Place lists each device once")

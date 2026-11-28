@@ -73,6 +73,10 @@
   Subscribers shows counts. New settings: `PLACE_NAME`, `PUBLIC_URL` and `RAIN_HEAVY_MM` (50). Nothing of this runs
   on a private node. See docs/site/feeds.md.
 
+- **28 Nov: Place shows a sensor two networks publish once.** The list beside the map and the distances on its edge
+  showed the same box twice, once from its own network and once through another, one of them with no distance. Each
+  is one row now, the one with a distance kept.
+
 - **28 Nov: a community node's Node door draws its traffic once.** It drew what it takes in and what it serves, and
   under it the private node's flow told the same again. The flow is gone from a community node, and the alerts sent
   to a phone, the day's open export and, with a parent, the hourly means sent to it are links in the one drawing.
