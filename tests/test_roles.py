@@ -685,15 +685,18 @@ _in = {x["key"]: x for x in _o["g"]["in"]}; _out = {x["key"]: x for x in _o["g"]
 assert list(_in) == ["homes", "own", "stations", "mesh"], list(_in)
 assert (_in["homes"]["count"], _in["own"]["count"], _in["stations"]["count"], _in["mesh"]["count"]) == (1, 3, 28, 40), _in
 assert "2 sensors" in _in["homes"]["sub"] and _in["homes"]["live"] and "!8f491db0" in _in["mesh"]["sub"], _in
-assert list(_out) == ["bot", "link", "reticulum", "index"] and _out["reticulum"]["count"] == 0, _out
+assert list(_out) == ["bot", "link", "reticulum", "index", "phone", "export"] and _out["export"]["sub"] == "one file a day" and _out["reticulum"]["count"] == 0, _out
 for _k in ("bot", "link"):
     assert _out[_k]["count"] is None and _out[_k]["sub"] == "not counted yet", _out[_k]
 assert [(x["key"], x["count"]) for x in _o["f"]["in"]] == [("own", 0)], _o["f"]
-assert [x["key"] for x in _o["f"]["out"]] == ["bot", "link", "index"], _o["f"]
+assert [x["key"] for x in _o["f"]["out"]] == ["bot", "link", "index", "phone", "export"], _o["f"]
 assert not any(_o["nan"]), _o["nan"]
 _L = _o["narrow"]; _side = {x["key"]: x for x in _L["items"]}
 assert all(x["y"] < _L["node"]["y"] for x in _L["items"] if x["side"] == "in") and all(x["y"] > _L["node"]["y"] for x in _L["items"] if x["side"] == "out"), _L
-assert len(_L["items"]) == 8, _L
+assert len(_L["items"]) == 10, _L
+# one drawing on a community node: the flow below the network hides, heading, screen and note (Tomas, 28 Nov 2026)
+_fl = (ROOT / "app/static/doors-node.js").read_text().split("async function flow(")[1][:400]
+assert "for (const id of ['flowhead', 'fscr', 'flownote'])" in _fl and "if (one) return;" in _fl, _fl
 assert _o["still"] == 0 and _o["made"] == 0 and _o["moved"] > 0, _o
 _dn = (ROOT / "app/static/doors-node.js").read_text(); _dh = (ROOT / "app/static/doors.html").read_text()
 assert "<h3>It serves · now</h3>" in _dn and "7 days" not in _dn.split("function ledgerBlock")[1], "the serves block holds current counts"

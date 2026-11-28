@@ -1051,7 +1051,7 @@
      "Apa yang dilayani node ini?"
     ]
    },
-   "quote": "on a community node only, the node as a dark hexagon in the middle: the homes that send to it, its own sensors, the public stations, the mesh and the model points on the left, arrows pointing in; the bot, the public link, the Reticulum hub and the Index cells on the right, arrows pointing out.",
+   "quote": "on a community node only, the node as a dark hexagon in the middle: the homes that send to it, its own sensors, the public stations, the mesh and the model points on the left, arrows pointing in; what it serves and sends on the right, from the bot to the open export, arrows pointing out.",
    "section": "Node",
    "title": "What it takes in and what it serves",
    "url": "https://planetai.fab.city/docs/dashboard/#node"

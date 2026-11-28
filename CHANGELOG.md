@@ -73,6 +73,10 @@
   Subscribers shows counts. New settings: `PLACE_NAME`, `PUBLIC_URL` and `RAIN_HEAVY_MM` (50). Nothing of this runs
   on a private node. See docs/site/feeds.md.
 
+- **28 Nov: a community node's Node door draws its traffic once.** It drew what it takes in and what it serves, and
+  under it the private node's flow told the same again. The flow is gone from a community node, and the alerts sent
+  to a phone, the day's open export and, with a parent, the hourly means sent to it are links in the one drawing.
+
 - **28 Nov: the doctor says when nobody hears the node, and hello sends nothing from a script.** A node with presence on
   that dials no hub, as one did through a hand-written block to an old address, announced to nobody while every check
   was green. The doctor's hub line now fails there and says to run `planetai reticulum`. `planetai hello` run with no

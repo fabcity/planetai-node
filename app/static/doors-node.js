@@ -48,7 +48,9 @@ VIEWS.node = function () {
 /* THE NETWORK AND ITS LEDGER, a community node's (Tomas, 26 Nov 2026): the node in the middle, what comes in on the
    left, what it serves on the right; under it the same as rows. Every count is one this door already reads (/sensors,
    /stats, /health, and the hourly table with the token). What the node does not count yet says so, never a guess.
-   A private node draws neither; its flow below is unchanged. */
+   A private node draws neither; its flow below is unchanged. A community node draws this one only: the flow under it
+   told the same story twice (Tomas, 28 Nov 2026), so what the flow carried and this lacked, the alerts that reach a
+   phone and the day's open export, are links here. */
 function netGroups(D, F) {
   const S = D.sensors || [], st = D.stats15 || {}, h = D.health || {}, pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const heard = s => Object.values(st[s.sensor_id] || {}).some(v => v && v[1] != null && v[1] <= 60);
@@ -72,7 +74,10 @@ function netGroups(D, F) {
     out: [g('bot', 'the bot', null, 'not counted yet', false), g('link', 'public link · report, Wall', null, 'not counted yet', false),
       ret && (ret.relaying != null ? g('reticulum', 'Reticulum hub', ret.relaying, 'nodes dialled in now', ret.relaying > 0)
         : g('reticulum', 'Reticulum', (ret.peers || []).length, 'nodes heard', (ret.peers || []).length > 0)),
-      g('index', 'Fab City Index cells', cells, 'of 20 · hourly', cells > 0)].filter(Boolean),
+      g('index', 'Fab City Index cells', cells, 'of 20 · hourly', cells > 0),
+      g('phone', 'alerts, to a phone', D.sent24 ?? (F ? F.alerts.length : 0), D.sent24 == null ? 'recorded in 24 h' : 'sent in 24 h', (D.sent24 ?? 0) > 0),
+      g('export', 'open export, CC BY 4.0', 1, 'one file a day', true),
+      h.parent && h.parent.node && g('parent', `hourly means, to ${h.parent.node}`, h.parent.sensors ?? 0, h.parent.at ? `sensors · last at ${hhmm(h.parent.at)}` : 'sensors · not sent since the restart', !!h.parent.at)].filter(Boolean),
   };
 }
 /* Where each group sits: in on the left and out on the right, the node between; under 700 px in above the node and out
@@ -279,6 +284,9 @@ function flowLayout(W, nIn, nOut) {
   return { W, H: yFoot + 3 * 14, R, cx, cy, tx, inX, outX, inY, outY, inPath, outPath, yName, yCell, yB, yInK: 20, yOutK, yFoot };
 }
 async function flow(kept, offers) {
+  /* a community node's traffic is drawn once, by networkBlock above */
+  const one = notHouse(D.health.kind); for (const id of ['flowhead', 'fscr', 'flownote']) { const e = document.getElementById(id); if (e) e.hidden = one; }
+  if (one) return;
   const [F, St, Of] = await Promise.all([flowData(), kept, offers]), el = $('#flow'), W = el.clientWidth || 900, narrow = W < 700;
   const kindOf = id => (D.sensors.find(s => s.sensor_id === id) || {}), grp = id => id.startsWith('msh') ? 'mesh' : kindOf(id).kind === 'model' ? 'models'
     : kindOf(id).kind === 'child' ? 'senders' : kindOf(id).local ? 'house' : 'public';
