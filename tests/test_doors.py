@@ -1271,9 +1271,9 @@ assert all(f'data-num="place.index.{k}"' in _b for k in range(3)) and "place.ind
 assert "esc(loc(x).slice(0, 10))" in (STATIC / "doors-place.js").read_text() and "String(x || '').slice(0, 10)" not in (STATIC / "doors-place.js").read_text()
 assert "index_place: 'index/place'" in (STATIC / "doors-load.js").read_text() and "index_place: A.index_place || null" in (STATIC / "doors-load.js").read_text()
 print("doors: Place's Fab City Index row says the city's label and figure, a range as a range, and where to choose a place")
-# Now's In the city and the head's line on Place (Tomas, 7 Nov: "it should be also in the now section"; mocked on node #1
-# and approved): the brief row has the place, label, figure and date and a way to Place's figures, never the indicators or
-# the registry count; the head's line is one line, or nothing when no figure has been read.
+# Now's In the city (Tomas, 7 Nov: "it should be also in the now section"; mocked on node #1 and approved): the brief row
+# has the place, label, figure and date and a way to Place's figures, never the indicators or the registry count. Place's
+# head has no Index line since 29 Nov: the Index is read once, in the place in figures.
 bprog = r"""
 const fs = require('fs'), vm = require('vm');
 const L = require('./app/static/doors-load.js');
@@ -1281,9 +1281,9 @@ const core = fs.readFileSync('./app/static/doors-core.js', 'utf8'), place = fs.r
 const pick = n => core.match(new RegExp('^const ' + n + ' = .*$', 'm'))[0], fn = n => place.match(new RegExp('function ' + n + '\\([\\s\\S]*?\\n}\\n'))[0];
 const c = { D: { tz: 'Asia/Makassar' }, sign: id => `<svg data-s="${id}"></svg>`, doorsLocal: L.doorsLocal }, out = {};
 vm.createContext(c);
-vm.runInContext(['esc', 'loc', 'num', 'PROV', 'prov'].map(pick).join('\n') + '\n' + fn('indexRow') + fn('indexLine') + fn('indexScreen'), c);
+vm.runInContext(['esc', 'loc', 'num', 'PROV', 'prov'].map(pick).join('\n') + '\n' + fn('indexRow') + fn('indexScreen'), c);
 for (const [k, ip] of Object.entries(JSON.parse(process.argv[1]))) {
-  c.P = ip; out[k] = { brief: vm.runInContext('indexRow(P, true)', c), line: vm.runInContext('indexLine(P)', c), scr: vm.runInContext('indexScreen(P)', c) };
+  c.P = ip; out[k] = { brief: vm.runInContext('indexRow(P, true)', c), scr: vm.runInContext('indexScreen(P)', c) };
 }
 console.log(JSON.stringify(out));
 """
@@ -1293,9 +1293,8 @@ _bp = json.loads(subprocess.run(["node", "-e", bprog, json.dumps({"bcn": _route(
 _bb = _bp["bcn"]["brief"]
 assert "Barcelona · Partial" in _bb and ">0.454<" in _bb and "read 2026-11-05" in _bb and 'href="#place/figures"' in _bb and "sign-prov-partial" in _bb, _bb
 assert "sources filed" not in _bb and "place.index." not in _bb and "index.fab.city/city" not in _bb, "Now's row leaves the indicators, the count and the outside link to Place"
-assert _bp["bcn"]["line"].startswith('<p class="lede mono">Barcelona on the Fab City Index · Partial <b>0.454</b>') and 'id="pidxgo"' in _bp["bcn"]["line"], _bp["bcn"]["line"]
-assert "<b>0 – 0</b>" in _bp["acc"]["line"] and "Simulated" in _bp["acc"]["line"], "a range stays a range in the head too"
-assert all(_bp[k]["line"] == "" for k in ("empty", "unread", "nullrange")), "no place or no figure: the head says nothing, the figures band says why"
+assert all(k not in (STATIC / "doors-place.js").read_text() for k in ("indexLine", "pidxgo")), "the Index is read in the place in figures, not in Place's head (Tomas, 29 Nov)"
+assert "Outside the territory" not in (STATIC / "doors-placemap.js").read_text(), "the territory block lists no stations outside the seven cells (Tomas, 29 Nov)"
 _html, _nowjs, _pl = (STATIC / "doors.html").read_text(), (STATIC / "doors-now.js").read_text(), (STATIC / "doors-place.js").read_text()
 assert 'id="ncity" data-learn="now-city" data-reads="/index/place"' in _html and 'data-pack="index"' in _html and '<h2 class="nh" id="ncityh">Local production capacity in the city</h2>' in _html
 assert _html.index('<div class="rcol">') < _html.index('id="rows"') < _html.index('id="rose"') < _html.index('id="ncity"') < _html.index('id="ncityrow"') < _html.index('id="decide"'), "the right column: Around the house, the map, then the Index (Tomas, 9 Nov)"
@@ -1309,7 +1308,7 @@ assert "0 – 0" in _bp["acc"]["scr"] and "Simulated ·" in _bp["acc"]["scr"], "
 assert all("planetai place" in _bp[k]["scr"] and 'href="https://index.fab.city/"' in _bp[k]["scr"] for k in ("empty", "none")), _bp["empty"]["scr"]
 assert "Ungasan has no Fab City Index yet" in _bp["notindex"]["scr"] and "index.fab.city/method" in _bp["notindex"]["scr"], _bp["notindex"]["scr"]
 assert '<p class="ixv">–</p>' in _bp["unread"]["scr"] and "cells measured" not in _bp["unread"]["scr"] and "sign-prov" not in _bp["unread"]["scr"], "no score read: a dash, no provenance word"
-assert "location.hash === '#place/figures'" in _pl and "e.preventDefault(); go();" in _pl, "#place/figures scrolls to the figures; on Place the line scrolls without a new address"
+assert "location.hash === '#place/figures'" in _pl and "$('#pfigures').scrollIntoView" in _pl, "#place/figures scrolls to the figures"
 print("doors: Now says the city in one row under Around the house, and Place's head says it in one line over the map")
 # Drawing on the screen, and your maps (SPEC_place_microgis §4, §10). Booted in node with a map that does nothing and a
 # deck that records its layers: the keys and the readout on the screen with a token and none without, your maps above

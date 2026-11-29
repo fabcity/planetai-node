@@ -1634,7 +1634,7 @@
   },
   "place-territory": {
    "anchor": "the-territory",
-   "more": "The ground a community node covers, cell by cell: its own, the homes that send to it, the stations and the mesh, and the cells read in the last day. What stands outside is named, not drawn.",
+   "more": "The ground a community node covers, cell by cell: its own, the homes that send to it, the stations and the mesh, and the cells read in the last day. What stands outside is not drawn.",
    "page": "place.md",
    "page_title": "The Place door",
    "questions": {

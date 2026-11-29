@@ -16,7 +16,7 @@ VIEWS.place = function () {
   const h = D.health, area = D.geometry.ladder.find(l => l.res === h.cell.res).own_area_m2 / 1e6;   // the node's own figure for this cell, not the resolution's average
   $('#placehead').innerHTML = `<div class="k">Place · ${said(D.registry.place)}</div>
     <h1>The ground around the house</h1>
-    <p class="lede mono">${esc(h.cell.id)} · res ${h.cell.res} · ${h.cell.edge_m} m edge · ${area.toFixed(2)} km²${DOORS_TOKEN() ? ` · ${fmt(D.point[1], 3)}, ${fmt(D.point[0], 3)}` : ''}</p>${indexLine(D.index_place)}`;
+    <p class="lede mono">${esc(h.cell.id)} · res ${h.cell.res} · ${h.cell.edge_m} m edge · ${area.toFixed(2)} km²${DOORS_TOKEN() ? ` · ${fmt(D.point[1], 3)}, ${fmt(D.point[0], 3)}` : ''}</p>`;
   /* the Ask line opens the node's own Ask pane with its question: one place to ask, whichever door it was typed on.
      UI_ASK off is the keeper's switch for every ask, so the line is not drawn at all. */
   $('#pask').hidden = !!D.askOff;
@@ -33,11 +33,9 @@ VIEWS.place = function () {
   });
   speciesBlock(); placeTools(); figures(); const mapped = placeMap(); layer();
   if (location.hash === '#place/report') mapped.then(() => report());
-  /* #place/figures (Now's In the city, the head's line) scrolls to the figures once route() has put the page at its top;
-     on Place itself the line scrolls there without a new address, so the map is not drawn again */
-  const go = () => $('#pfigures').scrollIntoView({ block: 'start' }), g = $('#pidxgo');
-  if (g) g.onclick = e => { e.preventDefault(); go(); };
-  if (location.hash === '#place/figures') requestAnimationFrame(go);
+  /* #place/figures (Now's In the city) scrolls to the figures once route() has put the page at its top. The Index is read
+     there, in the place in figures, and not in the head (Tomas, 29 Nov) */
+  if (location.hash === '#place/figures') requestAnimationFrame(() => $('#pfigures').scrollIntoView({ block: 'start' }));
 };
 /* FOLDING (SPEC_place_microgis §4; one side since Tomas's 5 Nov ruling): the left folds to a 36 px strip with its name
    down it, and a press on the strip opens it again; Map only (`mo`) is the left folded and the screen at the window's
@@ -330,15 +328,6 @@ function indexScreen(P) {
     + `<p class="ixv">${v ? a(page, `${v}<small>of 1</small>`) : '–'}</p>`
     + `<p class="ixs">${v ? prov(pw) + ' ' : ''}${lab}${sc ? `${m} of ${tot} cells measured · ` : ''}${when}</p>`
     + `<p class="ixs ixl">${a(page, `${esc(nm)} on the Index ↗`)}<a href="#place/figures">its figures on Place</a></p></div></div>`;
-}
-/* The head's line: the place on the Index in one line, over the map, with a way down to its figures. Nothing when no
-   place is chosen or nothing has been read: the figures band says why. */
-function indexLine(P) {
-  const sc = P && P.chosen && P.place && P.score, fin = x => typeof x === 'number' && isFinite(x), g = x => String(+x.toFixed(3));
-  const rg = sc && Array.isArray(sc.fci_range) && sc.fci_range.every(fin) ? sc.fci_range : null;
-  const v = !sc ? null : fin(sc.fci) ? g(sc.fci) : rg ? `${g(rg[0])} – ${g(rg[1])}` : null;
-  if (!v) return '';
-  return `<p class="lede mono">${esc(P.place.name || P.chosen)} on the Fab City Index${sc.status_label ? ` · ${esc(sc.status_label)}` : ''} <b>${v}</b> · <a href="#place/figures" id="pidxgo">its figures ↓</a></p>`;
 }
 /* THE PLACE IN FIGURES, the lower band's right: the issues that change yearly and have no hours (Land, Coast; Now is for
    the hour), the Index cells, and what is not here yet. Given its Rivers row, it returns the rows for the report's

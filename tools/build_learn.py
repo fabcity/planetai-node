@@ -339,7 +339,7 @@ MARKS = [
     ("place-territory", "The territory", "place.md", "The territory",
      "On a community node the map opens", "never its point.",
      "The ground a community node covers, cell by cell: its own, the homes that send to it, the stations and "
-     "the mesh, and the cells read in the last day. What stands outside is named, not drawn."),
+     "the mesh, and the cells read in the last day. What stands outside is not drawn."),
     ("place-tools", "The tools", "place.md", "The tools",
      "**Tools**, beside the ask line", "15 km rings from the node's point.",
      "The tools that run on this node today, and the ones still to come, marked not yet. Rings and "
