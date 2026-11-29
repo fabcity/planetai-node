@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **29 Nov: a community node no longer talks about rooms.** Its bot, the Wall, the morning memory, the test alert and
+  Ask never mention an indoor sensor, and a rule that reads rooms is not sent from a community node. The report's
+  first line reads the air outside: it says "the air here" when three or more stations read alike, otherwise it names
+  the station, and a station that reads worse than the rest is named too. A private node says what it said before.
+
 ## v0.93.0 — 2026-11-29 — A node for a community
 
 This release is mostly about the community node. A node is now private, for a home or a business, or a community
