@@ -864,6 +864,10 @@ Y
     en: "Test alert from your node. If you can read this, the whole path works: rule to message to you. Record it with \`planetai act <id>\`."
     id: "Alert uji dari node Anda. Jika Anda membaca ini, seluruh jalur berfungsi. Catat dengan \`planetai act <id>\`."
     es: "Aviso de prueba de tu nodo. Si lees esto, todo el camino funciona: de la regla al mensaje y hasta ti. Regístralo con \`planetai act <id>\`."
+  community:
+    en: "Test alert from the node. If you can read this, the whole path works: rule to message to you."
+    id: "Alert uji dari node. Jika Anda membaca ini, seluruh jalur berfungsi."
+    es: "Aviso de prueba del nodo. Si lees esto, todo el camino funciona: de la regla al mensaje y hasta ti."
 Y
   echo "  A rule that always fires has been added. The node checks rules every minute."
   printf '  Waiting'

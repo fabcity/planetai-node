@@ -434,6 +434,24 @@ assert main.act_hint(12) == "", "a community node names no way to answer"
 os.environ["NODE_KIND"] = "home"
 assert main.act_hint(12).endswith("act 12"), "a private node unchanged"
 
+# a rule speaks to a place on a community node: its `community:` line, else its feed line, else its message swapped;
+# `community: false` keeps a rule about rooms silent there, and every rule that reads rooms carries it
+import packs as _pk, re  # noqa: E401, E402
+_r = {"message": {"en": "Shut the house."}, "feed": {"name": "air", "en": "Close up."}, "community": {"en": "Windows shut."}}
+assert main.rule_text(_r, "en") == "Shut the house.", "a private node reads its message"
+os.environ["NODE_KIND"] = "community"
+assert main.rule_text(_r, "en") == "Windows shut."
+assert main.rule_text({**_r, "community": None}, "en") == "Close up."
+assert main.rule_text({"message": {"en": "Smoke near the house."}}, "en") == "Smoke near this place."
+_rooms = re.compile(r"(?<!NOT )(?<![\w.])(?:\w+\.)?indoor\b(?! air index)")
+for _x in _pk.load_rules():
+    if not _x.get("kind") and _rooms.search(_x.get("sql") or "") and not _x["id"].startswith("trust/"):
+        assert _x.get("community") is False or isinstance(_x.get("community"), dict), \
+            f"{_x['id']} reads rooms and would speak of them on a community node (give it `community: false` or its own line)"
+os.environ["NODE_KIND"] = "home"
+_rr0 = (ROOT / "app/main.py").read_text().split("def run_rules(")[1].split("\ndef ")[0]
+assert 'rule.get("community") is False and not placewords.is_house()' in _rr0 and "rule_text(rule, LOCALE())" in _rr0
+
 # run_rules reads the bot's buttons once, and only a private node lets them ride
 _rr = (ROOT / "app/main.py").read_text().split("def run_rules(")[1].split("\ndef ")[0]
 assert _rr.count('"TELEGRAM_BUTTONS"') == 1 and "placewords.is_house()" in _rr.split('"TELEGRAM_BUTTONS"')[1].split("\n")[0], \
@@ -573,7 +591,16 @@ agent_loop.KIND = ""
 os.environ["NODE_KIND"] = "community"; assert agent_loop.no_act()
 os.environ["NODE_KIND"] = "home"; assert not agent_loop.no_act()
 agent_loop.KIND = "community"; assert agent_loop.no_act(), "/health wins once read"
+# the bot and the Wall speak of the place on a community node: no rooms, no home, no act; every swap lands
+_cs = agent_loop.bot_system()
+assert all(o not in _cs for o, _ in agent_loop.COMMUNITY_SWAPS), "a community swap no longer matches SYSTEM"
+assert "🏠" not in _cs and "record it with `act`" not in _cs and agent_loop.NO_ACT in _cs
+os.environ["NODE_KIND"] = "community"
+_ws = agent_loop.wall_system()
+assert "inside your home" not in _ws and "living room" not in _ws and "cooking" not in _ws, _ws
 agent_loop.KIND = "home"
+os.environ["NODE_KIND"] = "home"
+assert agent_loop.bot_system() == agent_loop.SYSTEM and agent_loop.wall_system() == agent_loop.WALL_SYSTEM
 print("ok  community: no card or /issues asks, no stored action, POST /actions refuses every answer; private unchanged")
 
 # ---------------------------------------------------------------- the doors by role (Data tabs, Readings note, /workbench)

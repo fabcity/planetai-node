@@ -214,6 +214,17 @@ def _quiet(level: str) -> bool:
     return (a <= h or h < b) if a > b else (a <= h < b)
 
 
+def rule_text(rule: dict, loc: str) -> str:
+    """The template a rule speaks with on this node. A private node reads `message:` (a feed_only rule's row says its
+    feed line). A community node speaks to a place, never to a household: the rule's `community:` line, else its feed
+    line, already written for subscribers, else its message with the house words swapped."""
+    house = placewords.is_house()
+    msg = (rule.get("message") or rule.get("feed")) if house else \
+        (rule.get("community") or rule.get("feed") or rule.get("message"))
+    tmpl = (msg.get(loc) or msg.get("en") or "") if isinstance(msg, dict) else str(msg or "")
+    return tmpl if house else placewords.swap(tmpl, loc)
+
+
 def act_hint(alert_id) -> str:
     """How this household closes the loop on alert N. `/act N` is a reply to the Telegram bot, which exists only when the
     agent container runs (planetai agent local); on every other node the words are `planetai act N`. A tester who
@@ -304,7 +315,8 @@ def _morning(cur, due, used: int) -> str:
         cur.execute("""SELECT kind, key, issue, status, statement FROM learnings
                        WHERE status_since = %s AND status IN ('holding', 'weakening', 'gone')""", (due.date(),))
         changed = learn.rank(cur.fetchall(), household._people())
-        return learn.morning([kept[p] for p in periods if p in kept], changed, LOCALE(), 4000 - used)
+        # a digest with no readings says "this house's own sensors": a community node says this place's
+        return placewords.say(learn.morning([kept[p] for p in periods if p in kept], changed, LOCALE(), 4000 - used), LOCALE())
     except Exception as e:  # noqa: BLE001
         log.warning("morning memory skipped: %s", type(e).__name__)
         return ""
@@ -370,6 +382,8 @@ def run_rules() -> None:
                 continue                  # kinded rules belong to the event engine (docs/SPEC_alerts.md)
             if rule.get("feed_only") and placewords.is_house():
                 continue                  # a rule that exists only to feed subscribers has nothing to do on a private node
+            if rule.get("community") is False and not placewords.is_house():
+                continue                  # a rule about rooms: a community node measures none and never speaks of them
             try:
                 # as planetai_ro: a rule can read everything but settings, and write nothing. A rule that needs a
                 # setting names it under `params:` and reads it as %(name)s; every other rule runs unbound, so a
@@ -399,8 +413,7 @@ def run_rules() -> None:
                 # and normalize is the only reading of it (an invalid column costs the buttons, never the alert).
                 feed_row = dict(row)
                 btns = buttons.normalize(row.pop("buttons", None))
-                msg = rule.get("message") or rule.get("feed") or ""     # a feed_only rule's row says its feed line
-                tmpl = msg.get(LOCALE()) or msg.get("en") if isinstance(msg, dict) else str(msg)
+                tmpl = rule_text(rule, LOCALE())
                 # {line} is the one placeholder the row never carries: it is the rule's own line,
                 # named by watch.over and printed bare (35, not 35.0), so an alert can say whose
                 # line it is (docs/SPEC_language.md rule 10) without a second copy of the number.

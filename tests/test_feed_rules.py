@@ -41,7 +41,7 @@ print("ok  three feed-only rules load")
 # ---- run_rules binds `params:` for the rule that declares them, and leaves every other rule's SQL unbound.
 src = ROOT / "app" / "main.py"
 tree = ast.parse(src.read_text())
-code = compile(ast.Module(body=[n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "run_rules"],
+code = compile(ast.Module(body=[n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ("run_rules", "rule_text")],
                           type_ignores=[]), "run_rules", "exec")
 calls = []
 
@@ -76,7 +76,7 @@ p_settings.num = lambda k, d=0: 61 if k == "RAIN_HEAVY_MM" else d
 p_settings.defaults = lambda: {}
 p_log.warning = p_log.info = lambda *a: None
 g = dict(packs=p_packs, index=p_index, settings=p_settings, log=p_log, db=_db, events_pg=_NS(), feeds=_NS(),
-         placewords=type("P", (), {"is_house": staticmethod(lambda: False)}), run_report=lambda cur: None,
+         placewords=type("P", (), {"is_house": staticmethod(lambda: False), "swap": staticmethod(lambda t, loc: t)}), run_report=lambda cur: None,
          notify=lambda *a, **k: None, _quiet=lambda lvl: False, LOCALE=lambda: "en", _local_now=lambda: None)
 exec(code, g)
 g["run_rules"]()
