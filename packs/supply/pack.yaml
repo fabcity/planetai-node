@@ -3,7 +3,7 @@ name: Water supply
 description: "Where the water of this place comes from, as its keeper states it, set beside the water works on the public map. It shows how far each source is from its origin and which one fails first."
 kind: code
 version: 0.1.0
-requires: { node: ">=0.92.0" }
+requires: { node: ">=0.93.0" }
 domain: water
 scales: [city]
 metrics: [supply_sources, supply_origin_km, supply_first_holds]

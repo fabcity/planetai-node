@@ -1,5 +1,5 @@
 # Concepts
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 The words the other pages use, each with what it means in the code. Several come in pairs that sound alike
 and are not (`local` and `custody`, domain and issue, `kind` and `scale`, decided and acted). Most of them
@@ -15,7 +15,7 @@ lowercase with dashes), a position (`NODE_LAT`, `NODE_LON`), a time zone (`NODE_
 
 **Kind** (`NODE_KIND`): `home`, `business`, `community` or `district`, what the node is for. Every page says it
 beside the node's name, as a private node (`home`, `business`) or a community node (`community`, `district`), and a
-community node's page and Node door follow it. No code reads it for a default or a pack; `/presence` announces it. It is separate from the Index scale; the setup wizard sets
+community node's page and Node door follow it. It is chosen at install and `planetai role [private|community]` changes it; the role brings its starting settings (`presets/roles/`) and a community node keeps its rooms private and asks nobody to act. It adds no pack by itself, and `/presence` announces it. It is separate from the Index scale; the setup wizard sets
 `NODE_SCALE=city` when the kind is `district`.
 
 **Scale** (`NODE_SCALE`): `community`, `city` or `region`, one of the Full Stack Metrics Framework's
@@ -88,7 +88,7 @@ they are casa · calle · alrededores · región. The keys stay as they are on t
 place that is not a column. A distance says whose instrument it is and has no scale: nothing maps a distance
 to an H3 resolution.
 
-**Registry.** A pinned snapshot of `awesome-fabcity-data`, 296 entries at `d106bb8`, served at `/sources` and
+**Registry.** A pinned snapshot of `awesome-fabcity-data`, 304 entries at `aae7fd7`, served at `/sources` and
 listed by `planetai sources`. Most entries are things this place could measure; some are places to go and
 designs to build. See [The source registry](sources.md).
 
@@ -218,7 +218,7 @@ boundary conditions, context published downward and never rolled up, which is th
 the layout and the sharing level. At `open` it is the whole read API, which is what a wall screen without a
 token needs, plus the map's public layers under `/ground/*`, `/geo/cell` without its node-relative fields and `/wall`, the Wall's map, cut round the centre of the house's cell.
 Two more levels, `cell` and `means`, are named and refused. Every untrusted JSON answer names the house's rooms
-and sensors only as "Room A" and "Sensor 1". See [Sharing](sharing.md).
+and sensors only as "Room A" and "Sensor 1", and a community node shows no indoor sensor to such a reader at all. See [Sharing](sharing.md).
 
 **Tokens.** `ADMIN_TOKEN` unlocks every write and the agent surface. `BACKUP_TOKEN` is read-only, for a NAS
 pulling dumps and the report bundle. `ACT_TOKEN` closes a loop, from a phone or from the dashboard's **I did

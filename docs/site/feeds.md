@@ -1,5 +1,5 @@
 # Feeds for subscribers
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 On a community node, anyone can start the node's Telegram bot, pick what they want to hear about, and get a short message when it happens. A private node does none of this.
 

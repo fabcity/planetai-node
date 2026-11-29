@@ -140,7 +140,7 @@ MARKS = [
      "this node is in the ledger below, and the plan base makes none. What the node itself sends "
      "upward, and to whom, is on the Network view."),
     ("forecast", "Context, not a prediction", "packs-reference.md", "forecast",
-     "Official and model weather for this point", "it never sends an alert.",
+     "Official and model weather for this point", "it never sends a household an alert.",
      "The card is drawn from GET /forecast: the wind and the rain for the hours ahead, and a "
      "forecast point more than 10 km from the node is said to be another place. Next days on Now draws "
      "its 72 hours. Nothing on this card can raise an alert."),
@@ -309,7 +309,7 @@ MARKS = [
      "The rows are drawn from GET /forecast, asked when Now is drawn and kept for 30 minutes. Press a row for its 72 hours "
      "against the line. These are models: nothing on this part asks you to act or sends a message."),
     ("now-around", "The stations around the house", "dashboard.md", "Now",
-     "**The air around it**, under Around the house", "the distance rings and cells.",
+     "**The air around it**, under Around the house", "or \"The water around it\".",
      "Press a station to open its readings in Data. Without WebGL the map is drawn as a rose of "
      "bearings and distances instead."),
     ("now-things", "What this home keeps", "dashboard.md", "Now",

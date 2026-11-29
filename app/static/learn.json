@@ -787,7 +787,7 @@
      "Mengapa prakiraan adalah konteks, bukan ramalan?"
     ]
    },
-   "quote": "Official and model weather for this point over the next 72 hours, as context for reading the node's own air.\nIt fetches and does not predict, and it never sends an alert.",
+   "quote": "Official and model weather for this point over the next 72 hours, as context for reading the node's own air.\nIt fetches and does not predict, and it never sends a household an alert.",
    "section": "forecast",
    "title": "Context, not a prediction",
    "url": "https://planetai.fab.city/docs/packs-reference/#forecast"
@@ -1219,7 +1219,7 @@
      "Stasiun mana di dekat kami yang udaranya paling kotor?"
     ]
    },
-   "quote": "**The air around it**, under Around the house: the map of the stations around the house. Each public station has\nits 15-minute mean, a red square beside one over the air's line, the house is one mark with its own sensors' range,\nand a screen with the token gets the distance rings and cells.",
+   "quote": "**The air around it**, under Around the house: the map beside the figure, which follows the row pressed and is headed\n\"The air around it\", \"The heat around it\", \"The power around it\" or \"The water around it\".",
    "section": "Now",
    "title": "The stations around the house",
    "url": "https://planetai.fab.city/docs/dashboard/#now"
@@ -1963,7 +1963,7 @@
      "Bagaimana agar semua layar di rumah bisa membaca node?"
     ]
    },
-   "quote": "The gear opens Set up, a page of its own with a sticky list of its twelve sections under five headings: This place\n(Basics, Rooms), What it reads (Sources, Packs), How it speaks (Alerts, Model), Who can see it (Sharing, Keys, This\nscreen) and The machine (System, Machine, Updates).",
+   "quote": "The gear opens Set up, a page of its own with a sticky list of its twelve sections under five headings, thirteen on a community node: This place\n(Basics, Rooms), What it reads (Sources, Packs), How it speaks (Alerts, Model, and on a community node Subscribers), Who can see it (Sharing, Keys, This\nscreen) and The machine (System, Machine, Updates).",
    "section": "Set up",
    "title": "The sections",
    "url": "https://planetai.fab.city/docs/dashboard/#set-up"
