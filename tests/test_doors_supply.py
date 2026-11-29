@@ -140,7 +140,7 @@ check("3 water works drawn within 25 km" in r["rows"]["mapped"][0] and "not stat
 check("Bad line: not read (no kind)" in r["rows"]["bad"][0], "an entry that did not parse is said")
 check(r["rows"]["empty"] == ["", "", "", ""], "an answer with no state draws no row")
 aw = r["around"]
-check(aw["both"].startswith('<a class="row" data-k="water" href="#place"') and "PDAM Tirta Mangutama, piped, fails often, from 12 km away, in another basin" in aw["both"]
+check(aw["both"].startswith('<button class="row" data-k="water"') and "PDAM Tirta Mangutama, piped, fails often, from 12 km away, in another basin" in aw["both"]
       and "Water trucks, truck" in aw["both"] and aw["both"].index("PDAM") < aw["both"].index("Water trucks"), f"Now's water row, both sources in order: {aw['both']}")
 check('<span class="state">fails often</span>' in aw["both"] and '<span class="v">piped</span>' in aw["both"], f"the row's state and value: {aw['both']}")
 check("from 12 km away" in aw["report"] and "12.3" not in aw["report"], f"whole km on Now: {aw['report']}")

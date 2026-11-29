@@ -653,7 +653,18 @@ assert '"kick kick" "l r" "td td" "rm rm" "l2 l2"' in _css and '"kick" "l" "r" "
 # What to do is one line until its button opens it (Tomas, 9 Nov: "just one line collapsed")
 assert '.nstrip:not(.open) :is(#decide .dm,#decide .ans,#decide .nk,#asks,#ndecl-decide){display:none!important}' in _css, "the folded strip hides the answers and the asks"
 assert "return; decideLine(); stripFold(); }" in _nowjs and "stripFold();\n}" in _nowjs and "`Options to act · ${n} ↓`" in _nowjs and "NFOLD_OPEN = !NFOLD_OPEN; stripFold();" in _nowjs, "the strip folds after every redraw of What to do and the asks"
-assert '.nstrip .decide{display:contents}' in _css and 'new ResizeObserver(() => map.resize())' in _nowjs, "the strip is one band; the map takes the frame's height"
+assert '.nstrip .decide{display:contents}' in _css and 'new ResizeObserver(() => { map.resize();' in _nowjs, "the strip is one band; the map takes the frame's height"
+# Around this place (Tomas, 29 Nov): every row switches Now in place, Water too; the map follows the row pressed and is
+# made again when its height changes (deck.gl drew off its places in a map that had grown); Snapshot saves Now as a JPG
+# whose map leaves out the house's dot and the rings
+assert '<button class="row" data-k="water"' in _nowjs and 'href="#place"><span><span class="n">Water' not in _nowjs \
+    and "onclick = () => { S.issue = 'water'; drawNow(); aroundMap($('#rose')); }" in _nowjs and 'id="waterp"' in _css, "Water is a row like the others: pressed, Now draws the sources"
+assert all(f"{k}: {{ head: 'The {w} around it'" in _nowjs for k, w in (('air', 'air'), ('heat', 'heat'), ('energy', 'power'), ('water', 'water'))) \
+    and "S.issue = b.dataset.k; drawNow(); aroundMap($('#rose'));" in _nowjs, "the map follows the row pressed, its head says which"
+assert "NOWMAP.theme = null; aroundMap(el)" in _nowjs and 'map.getZoom() >= 8 ?' in _nowjs, "a map that grew is made again; no grid asked over a whole island"
+assert 'id="snap"' in _css and 'c.width = 1080; c.height = 1350' in _nowjs and 'NOWMAP.paint(true)' in _nowjs and "...(bare ? [] : [new deck.ScatterplotLayer({ id: 'house'" in _nowjs \
+    and "'image/jpeg', 0.92" in _nowjs, "Snapshot: one 1080x1350 JPG of Now, the map without the house's dot or the rings"
+print("doors: every row of Around this place switches Now and its map in place; Snapshot saves Now as a JPG, the map without the house's dot")
 # heads name the reader's question, in sentence case; no engine stage shouted on Now
 assert "Around the house</h2>" in _nowh and "`Right now · " in _nowjs and '<h2 class="nh">What to do</h2>' in _nowjs
 assert not re.search(r"observe · |decide · |the node’s own sentence", _nowh + _nowjs), "a capitalised engine stage is back as a head"

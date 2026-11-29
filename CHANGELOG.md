@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **29 Nov: Around this place on Now is one switch, and Now can be saved as a picture.** Air, Heat, Water and Energy
+  each change the figure and the map beside it in place: the map shows the stations' PM2.5 or temperature, the
+  substation and the plants (on a screen with the node's token), or the works of each stated water source. Water no
+  longer leaves Now for Place. The map is fitted to what it shows, and made again when the column beside it changes
+  height, so the marks stay on their places. Snapshot, beside the time on Now, saves a 1080 × 1350 JPG of the screen:
+  the sentence, the day or the mix or the sources, the map without the node's own dot or its rings, the rows, the
+  date and the map's credit.
 - **28 Nov: the doors read better on a phone and a wall.** A phone that opens a public link at `/ui` now reaches the
   phone page at the same path, where it used to be sent to `/` and got a 404; the phone page's link back to the
   doors keeps the path too, and a `#place` link on a phone opens Place. On a phone the bar takes three rows instead
