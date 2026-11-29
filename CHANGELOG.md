@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **29 Nov: Around this place on Now is one switch, and Now can be saved as a picture.** Air, Heat, Water and Energy
+  each change the figure and the map beside it in place: the map shows the stations' PM2.5 or temperature, the
+  substation and the plants (on a screen with the node's token), or the works of each stated water source. Water no
+  longer leaves Now for Place. The map is fitted to what it shows, and made again when the column beside it changes
+  height, so the marks stay on their places. Snapshot, beside the time on Now, saves a 1080 × 1350 JPG of the screen:
+  the sentence, the day or the mix or the sources, the map without the node's own dot or its rings, the rows, the
+  date and the map's credit.
+- **28 Nov: the doors read better on a phone and a wall.** A phone that opens a public link at `/ui` now reaches the
+  phone page at the same path, where it used to be sent to `/` and got a 404; the phone page's link back to the
+  doors keeps the path too, and a `#place` link on a phone opens Place. On a phone the bar takes three rows instead
+  of four: the name, its kind and the three icons share the first. Every control in the bar is at least 40 px on a
+  desk and 44 px under a finger. Labels start at 12 px and body text at 16 px. The printed report's sheets keep to
+  the screen on a phone instead of scrolling sideways. On a narrow Wall the map's name and its credit line no longer
+  print over each other or under the back strip. Now's "Also read here" packs its bands in columns, and a screen
+  that cannot read the settings gets a Set up page that says whose it is and where to go.
 - **28 Nov: Now has a Water row under Around this place.** Once the keeper has stated where the water comes from, the
   row names the first source, how it holds and its kind, with the other sources under it and the first one's works in
   whole km from the middle of the cell. Pressing it opens Place.

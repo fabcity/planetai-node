@@ -653,7 +653,18 @@ assert '"kick kick" "l r" "td td" "rm rm" "l2 l2"' in _css and '"kick" "l" "r" "
 # What to do is one line until its button opens it (Tomas, 9 Nov: "just one line collapsed")
 assert '.nstrip:not(.open) :is(#decide .dm,#decide .ans,#decide .nk,#asks,#ndecl-decide){display:none!important}' in _css, "the folded strip hides the answers and the asks"
 assert "return; decideLine(); stripFold(); }" in _nowjs and "stripFold();\n}" in _nowjs and "`Options to act · ${n} ↓`" in _nowjs and "NFOLD_OPEN = !NFOLD_OPEN; stripFold();" in _nowjs, "the strip folds after every redraw of What to do and the asks"
-assert '.nstrip .decide{display:contents}' in _css and 'new ResizeObserver(() => map.resize())' in _nowjs, "the strip is one band; the map takes the frame's height"
+assert '.nstrip .decide{display:contents}' in _css and 'new ResizeObserver(() => { map.resize();' in _nowjs, "the strip is one band; the map takes the frame's height"
+# Around this place (Tomas, 29 Nov): every row switches Now in place, Water too; the map follows the row pressed and is
+# made again when its height changes (deck.gl drew off its places in a map that had grown); Snapshot saves Now as a JPG
+# whose map leaves out the house's dot and the rings
+assert '<button class="row" data-k="water"' in _nowjs and 'href="#place"><span><span class="n">Water' not in _nowjs \
+    and "onclick = () => { S.issue = 'water'; drawNow(); aroundMap($('#rose')); }" in _nowjs and 'id="waterp"' in _css, "Water is a row like the others: pressed, Now draws the sources"
+assert all(f"{k}: {{ head: 'The {w} around it'" in _nowjs for k, w in (('air', 'air'), ('heat', 'heat'), ('energy', 'power'), ('water', 'water'))) \
+    and "S.issue = b.dataset.k; drawNow(); aroundMap($('#rose'));" in _nowjs, "the map follows the row pressed, its head says which"
+assert "NOWMAP.theme = null; aroundMap(el)" in _nowjs and 'map.getZoom() >= 8 ?' in _nowjs, "a map that grew is made again; no grid asked over a whole island"
+assert 'id="snap"' in _css and 'c.width = 1080; c.height = 1350' in _nowjs and 'NOWMAP.paint(true)' in _nowjs and "...(bare ? [] : [new deck.ScatterplotLayer({ id: 'house'" in _nowjs \
+    and "'image/jpeg', 0.92" in _nowjs, "Snapshot: one 1080x1350 JPG of Now, the map without the house's dot or the rings"
+print("doors: every row of Around this place switches Now and its map in place; Snapshot saves Now as a JPG, the map without the house's dot")
 # heads name the reader's question, in sentence case; no engine stage shouted on Now
 assert "Around the house</h2>" in _nowh and "`Right now · " in _nowjs and '<h2 class="nh">What to do</h2>' in _nowjs
 assert not re.search(r"observe · |decide · |the node’s own sentence", _nowh + _nowjs), "a capitalised engine stage is back as a head"
@@ -879,15 +890,15 @@ assert "@container place (max-width:759px){#mapbar .scales b{display:none}" in _
     and ".mapc .nonode{right:calc(var(--k) + 24px);bottom:56px;pointer-events:none}" in _css and "width:min(300px,calc(100% - 2 * var(--k) - 302px))" in _css, \
     "the screen's controls lay out by its own width: the rungs by number under 760 px, the base and the hour move under 560 px (tests/visual/measure.mjs placescreen proves the boxes)"
 assert "box-shadow:0 0 0 1px #000,0 0 0 5px #1b1b1b,0 0 0 6px #000" in _css and "border-radius:10px" in _css, "the screen sits in its bezel"
-assert re.search(r"\.bench\{display:grid;grid-template-columns:224px minmax\(0,1fr\);", _css) and ".page[data-view=\"place\"]{max-width:1440px}" in _css, \
-    "224 px of cake (216 until the rows' marks became switches, 17 Nov 2026: 'Water samples' was cut), and the screen takes the rest"
+assert re.search(r"\.bench\{display:grid;grid-template-columns:248px minmax\(0,1fr\);", _css) and ".page[data-view=\"place\"]{max-width:1440px}" in _css, \
+    "248 px of cake (216 until the rows' marks became switches, 17 Nov 2026, and 224 until the text grew to 14 px, 28 Nov: both times 'Water samples' was cut), and the screen takes the rest"
 _v2 = _css[:_css.index("#pedges{")]   # the v2 rules; the swatches after them predate it
 _v2 = _v2.replace(_v2[_v2.index(".mapc{--ink"):_v2.index(".mapw{")], "")   # the screen's own values and its bezel
 if ".scr{--ink" in _v2:   # the doors' .scr screens carry the same screen values and bezel
     _i = _v2.index(".scr{--ink"); _v2 = _v2[:_i] + _v2[_v2.index("}", _i) + 1:]
 assert not re.search(r"#[0-9A-Fa-f]{3,6}\b", _v2), "no raw colour outside the screen: the frozen layer's names"
 assert re.search(r"@media \(max-width:760px\)\{[^@]*\.bench\{grid-template-columns:minmax\(0,1fr\)", html), "a phone: one column, the screen first"
-assert ".phour button{width:var(--k);height:var(--k)" in _css and ".pbase button{min-height:var(--k);padding:0 12px" in _css and "min-height:var(--k);padding:0 12px;border:0;border-radius:999px;background:none;color:var(--mute);cursor:pointer;font:400 11px" in _css \
+assert ".phour button{width:var(--k);height:var(--k)" in _css and ".pbase button{min-height:var(--k);padding:0 12px" in _css and "min-height:var(--k);padding:0 12px;border:0;border-radius:999px;background:none;color:var(--mute);cursor:pointer;font:400 12px" in _css \
     and "#altbar button{background:none;border:1px solid var(--hair);border-radius:999px;color:var(--ink);width:44px;height:44px" in _css, \
     "the hour, the base switch and the rungs follow --k; the satellite's years, on the page, keep 44 px"
 assert re.search(r"@media \(max-width:760px\)\{[^@]*#cake\{display:none;position:fixed;left:0;right:0;bottom:0", html), "a phone's cake is a sheet over the lower band"
