@@ -6,7 +6,7 @@ description: >-
   one, and the page says "corrected against" the sensor it was put beside.
 author: PLANETAI core (official)
 version: 0.1.0
-requires: { node: ">=0.92" }
+requires: { node: ">=0.93.0" }
 kind: code
 domain: cross-domain
 scales: [community]

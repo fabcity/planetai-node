@@ -6,7 +6,7 @@ description: >-
   nothing but numbers.
 author: PLANETAI core (official)
 version: 0.1.0
-requires: { node: ">=0.92.0" }
+requires: { node: ">=0.93.0" }
 kind: code
 domain: cross-domain
 scales: [community]

@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## v0.93.0 — 2026-11-29 — A node for a community
+
+This release is mostly about the community node. A node is now private, for a home or a business, or a community
+node, for a neighbourhood, and you choose which when you install it. A community node keeps its rooms to itself and
+asks nobody to act. It takes in what the homes around it send, people can follow its air, heat, rain and swell on
+Telegram in English or Bahasa Indonesia, and anyone can print its Place report, with the days ahead and where the
+water comes from. Nodes hear each other now. They meet through the Fab City hub on Reticulum, and `planetai hello`
+reaches the programme's inbox without a GitHub account. A sensor can be corrected against a better one beside it, and
+a node can forecast its own readings. What a stranger reads is measured from the middle of the node's cell. This
+release changes the page and the packs together again, so if something looks off after you update, tell me what you
+saw and on which screen.
 
 - **29 Nov: the registry of open data sources is synced** to awesome-fabcity-data aae7fd7, 304 entries (296 before).
 
