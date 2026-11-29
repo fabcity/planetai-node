@@ -60,4 +60,4 @@ A chat number, the feeds picked, the language, the date they started and when th
 
 ## Adding a feed line to a rule
 
-A rule in a pack can carry a `feed:` block. The `feed:` block and the rules the feeds come from are in [Alerts](alerts.md).
+A rule in a pack can carry a `feed:` block. The `feed:` block and the rules the feeds come from are in [Alerts](alerts.md). A rule can also carry `community: false`, and then a community node never sends it, or a `community:` message in English, Bahasa Indonesia and Spanish, which a community node says instead of the household message. Without one it says the feed line.

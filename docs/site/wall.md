@@ -6,7 +6,7 @@ about air science, and operated by nobody. It is a satellite map that walks out 
 sizes a node can have, with the day replayed on it and the wind and the swell moving across it. Beside the map it
 says what is asked of the house and what the node's model makes of it. It asks nothing itself. Somebody answers on
 Telegram, over the radio or on the dashboard, where they can write. A community node asks nobody to act, so its Wall
-says "Nothing is asked now.", says "this place" where a private node says "this house", and opens at the node's own
+says "Nothing is asked now.", says "this place" where a private node says "this house", never speaks of indoors or rooms, and opens at the node's own
 size.
 
 ```

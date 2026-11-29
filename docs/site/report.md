@@ -42,8 +42,11 @@ its owner and its unit, never as a bare number.
    engine has sent a heat event that is still open: "dangerously hot" only at `heat_danger` or a danger event
    (feels like 40 °C or more), otherwise "🌡️ It is hot inside." Else the worst indoor PM2.5 against 35 (unhealthy)
    and 15 (the clean line), said as unhealthy, middling or clean. Else that there is no sensor inside yet, so what
-   follows is the district and not the rooms. No number in it.
-2. **What happened, per room, with the local time.** Heat, at most two rooms: "In Kids and Living Room it has felt
+   follows is the district and not the rooms. No number in it. A community node has no rooms: it reads the air
+   outside, its own outdoor sensors first, else the public stations, and says "the air here" only when three or more
+   read alike. Otherwise it names the station, and it names one that reads worse than the rest. With none it says
+   no station here has sent an air reading yet.
+2. **What happened, per room, with the local time.** (A community node leaves out heat and every sentence about a room.) Heat, at most two rooms: "In Kids and Living Room it has felt
    past this house's heat line, 35 °C feels-like, since 14:47." (an `unusual` event is "hotter than usual", never
    past the line). Then each act alert with a threshold, one sentence per room, at most two: "Kitchen went past the
    US EPA's unhealthy level, 35.5 µg/m³, at 15:00; it is back under now." or "…, and is still past it." The lines
@@ -102,7 +105,7 @@ Everything the sheet was written from, as one JSON document, SQL only, most of i
 | `alerts` | the alerts in the window |
 | `open_act` | unanswered act alerts of the last 24 hours, at most five |
 | `open_events` | the event engine's open act events that were sent, with their rooms (on `ALERT_ENGINE=events` only) |
-| `sensors_quiet` | the house's own sensors that have gone quiet, never a survey such as the things it keeps |
+| `sensors_quiet` | the house's own sensors that sent a reading and have gone quiet, never a survey such as the things it keeps, and never a radio that has not sent yet |
 | `rho` | ρ now and a week ago |
 | `previous` | the last sent report |
 | `cells` | the Index cells, with what changed |

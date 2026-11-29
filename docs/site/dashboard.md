@@ -142,7 +142,7 @@ date and the map's credit.
 cells beside it, one lit for each cell measured. Under the figure: the label the Index gives the city, how many cells
 are measured, and when the Index's file was read, marked `partial`, or `cached` when the last read failed. The figure
 opens the city on index.fab.city, and a link goes to its figures on Place. With no city chosen the screen says to run
-`planetai place` on the node; with a city that has no Index yet it says how a city gets one.
+`planetai place` on the node; with a city that has no Index yet it says how a city gets one. On a community node this box is the first band in **Also read here**, under both columns, and not in the right column.
 
 **A pack's own band.** A pack can declare a band in its `pack.yaml` (a wild pack has no other way onto the page, it
 ships no code for it), and Now draws it next to the part with the same stage: `decide` and `act` under What to do,
