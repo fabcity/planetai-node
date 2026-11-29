@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **29 Nov: the registry of open data sources is synced** to awesome-fabcity-data aae7fd7, 304 entries (296 before).
+
 - **29 Nov: Place reads the Index once, in the place in figures.** The head no longer carries its own Fab City Index
   line, the Index row in the place in figures already reads it, and In the city on Now still scrolls there. Under the
   map, the territory block no longer lists the homes and stations outside the seven cells, the map's marks and
