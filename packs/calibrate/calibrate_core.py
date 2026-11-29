@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 FIT_DAYS, MIN_FIT_HOURS, MIN_DAY_HOURS = 14, 168, 12
 WINDOW, MAX_AGE_DAYS, MIN_SCORED, MARGIN = 14, 28, 7, 0.9
 KEEP_DAYS, MAX_METRES, READ_DAYS, STUCK_HOURS = 7, 50, 42, 24
+PICK_METRES = 10   # the page offers a pair only this close; a pair typed by hand keeps MAX_METRES (ruled 29 Nov 2026)
 
 
 class Pair(NamedTuple):

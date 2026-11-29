@@ -16,7 +16,7 @@ const fs = require('fs'), vm = require('vm');
 const core = fs.readFileSync('./app/static/doors-core.js', 'utf8'), data = fs.readFileSync('./app/static/doors-data.js', 'utf8');
 const pick = n => core.match(new RegExp('^const ' + n + ' = .*$', 'm'))[0], fn = n => data.match(new RegExp('function ' + n + '\\b[\\s\\S]*?\\n}\n'))[0];
 const ctx = {}; vm.createContext(ctx);
-vm.runInContext(['esc', 'fmt', 'said'].map(pick).join('\n') + '\n' + ['cwhy', 'lineSays', 'calibrateRows', 'calibrateMarks'].map(fn).join('\n')
+vm.runInContext(['esc', 'fmt', 'said'].map(pick).join('\n') + '\n' + ['cwhy', 'lineSays', 'calibratePick', 'calibrateRows', 'calibrateMarks'].map(fn).join('\n')
   + '\nthis.rows = calibrateRows; this.marks = calibrateMarks;', ctx);
 const input = JSON.parse(fs.readFileSync(0, 'utf8'));
 console.log(JSON.stringify(input.map(([k, ...a]) => ctx[k](...a.map(v => v === null ? undefined : v)))));   // null: the default
@@ -47,7 +47,7 @@ STALE["corrected"], STALE["last_paired"], STALE["hour"] = 15.0, "2026-11-19T12:0
 BARE = row("s11", "Shown, no hour", None, True, checked=CK)  # last_paired null: the state is "shown" alone
 BARE["corrected"] = 9.9
 STATION = {"id": "st", "name": "Kabupaten Badung Sempidi (AQICN)", "own": False, "network": "AQICN", "official": True, "from_index": True}
-OK = {"state": "ok", "could": [], "rows": [
+OK = {"state": "ok", "sensors": [], "rows": [
     SHOWN,
     row("s2", "Flat", {"reason": "flat"}, line=None),
     row("s3", "Young hours", {"reason": "young", "hours": 120, "need_hours": 168, "days": 0, "need_days": 7}, line=None),
@@ -62,18 +62,23 @@ OK = {"state": "ok", "could": [], "rows": [
     {**row("s14", "Stuck <i>", {"reason": "no-hours"}, line=None), "stuck": "sensor"},
     {**SHOWN, "sensor": {"id": "s15", "name": "Kept"}, "stuck": "reference", "reference": {**SHOWN["reference"], "name": None}}]}
 GHOST = {"id": "ghost", "name": None, "own": False, "network": None, "official": None, "from_index": None}
-REFUSED = {"state": "ok", "could": [], "rows": [row("a", "A", {"reason": "refused", **w}, **({"reference": GHOST} if w["test"] == "unknown" else {})) for w in (
+REFUSED = {"state": "ok", "sensors": [], "rows": [row("a", "A", {"reason": "refused", **w}, **({"reference": GHOST} if w["test"] == "unknown" else {})) for w in (
     {"test": "unknown", "side": "reference"}, {"test": "not-a-sensor", "side": "sensor"}, {"test": "sensor-is-station"},
     {"test": "no-channel", "side": "reference", "source": "plantower"}, {"test": "indoor-outdoor"}, {"test": "apart", "metres": 812})]}
-BAD = {"state": "ok", "could": [], "rows": [{"entry": 'x <i> y', "shown": False, "why": {"reason": "malformed", "problem": p}} for p in (
+BAD = {"state": "ok", "sensors": [], "rows": [{"entry": 'x <i> y', "shown": False, "why": {"reason": "malformed", "problem": p}} for p in (
     "fields", "date", "until-before-since", "since-in-future", "same", "duplicate")]}
-COULD = {"state": "ok", "rows": [], "could": [{"a": {"id": "s<1>", "name": "Roof <u>"}, "b": {"id": "s2", "name": "Yard"}, "metric": "pm25", "metres": 30}]}
+COULD = {"state": "ok", "rows": [], "pick_metres": 10, "sensors": [
+    {"id": "s<1>", "name": "Roof <u>", "metric": "pm25", "near": {"id": "s2", "name": "Yard", "metres": 4, "station": False}},
+    {"id": "s3", "name": "Gate", "metric": "pm25", "near": {"id": "st", "name": "Sempidi", "metres": 12400, "station": True}},
+    {"id": "s4", "name": "Shed", "metric": "pm25", "near": {"id": "s2", "name": "Yard", "metres": 31, "station": False}},
+    {"id": "s5", "name": "Pond", "metric": "temp", "near": None}]}
 off, failed, ok, refused, bad, could, mark, mark_temp, nomark, bare = draw(
-    ["rows", {"state": "off"}, "https://d.example/"], ["rows", {"state": "failed"}], ["rows", OK, "", None, NOW],
-    ["rows", REFUSED], ["rows", BAD], ["rows", COULD, ""],
-    ["marks", OK, "pm25", NOW], ["marks", OK, "temp", NOW], ["marks", {"state": "off"}, "pm25"], ["rows", {"state": "ok", "could": [], "rows": [BARE]}])
+    ["rows", {"state": "off", "sensors": COULD["sensors"]}, "https://d.example/"], ["rows", {"state": "failed"}], ["rows", OK, "", None, NOW],
+    ["rows", REFUSED], ["rows", BAD], ["rows", COULD, "", None, None, "2026-11-29"],
+    ["marks", OK, "pm25", NOW], ["marks", OK, "temp", NOW], ["marks", {"state": "off"}, "pm25"], ["rows", {"state": "ok", "sensors": [], "rows": [BARE]}])
 
-assert "No sensor on this node is corrected against another. Name a pair in Set up, under Calibrate." in off, off
+assert "No sensor on this node is corrected against another yet. Name a pair below, or in Set up, under Calibrate." in off, off
+assert "Sensors you could correct" in off and off.count("<tr>") == 5, "off lists the sensors too"
 assert 'href="https://d.example/calibrate/"' in off, off
 assert "The corrections could not be read." in failed
 print("  ok: off says its sentence with the docs link, failed says it could not be read")
@@ -109,10 +114,15 @@ assert "<i>" not in bad
 assert "ghost ()" not in refused and "<td>ghost</td>" in refused, refused
 print("  ok: each refusal and each malformed entry says its one sentence")
 
-assert "You could name: Roof &lt;u&gt; and Yard (30 m, pm25). Write the one to correct first:" in could, could
-assert "<code>s&lt;1&gt; s2 pm25 &lt;the day they were put together&gt;</code>" in could, could
-assert not re.search(r"\d{4}-\d\d-\d\d", could), "no date in the suggested entry"
-print("  ok: could names the pair and writes the entry to start from")
+assert could.count('<form class="cpick"') == 1, "only the pair within 10 m gets a button"
+assert 'data-s="s&lt;1&gt;" data-r="s2" data-m="pm25"' in could and 'value="2026-11-29" max="2026-11-29"' in could, could
+assert "Correct it against Yard</button>" in could and "Roof &lt;u&gt;" in could, could
+assert "Sempidi, public station, 12.4 km" in could and "12.4 km apart: put the two within 10 m of each other first" in could, could
+assert "31 m apart: put the two within 10 m of each other first" in could, could
+assert "nothing else on this node reads temp" in could, could
+assert "How to put two sensors together" in could and "at least three weeks" in could, could
+assert "calibratePick" not in could and "EPA" not in could and "PurpleAir" not in could
+print("  ok: the list gives a button within 10 m, says how far beyond it, and carries the how-to")
 
 assert "Backyard &lt;b&gt;" in ok and "&lt;img src=x&gt;" in ok
 assert [k for k, v in mark.items() if v.startswith('<a href="#data/calibrate">corrected')] == ["s1", "s15"] and nomark == {} and mark_temp == {}, (mark, mark_temp)
@@ -140,7 +150,7 @@ const run = async (tok, status, body) => {
     document: { querySelectorAll: () => rows }, doorsFetch: p => { calls.push(p); return status === 0 ? Promise.reject(new Error('x'))
       : Promise.resolve({ status, ok: status === 200, json: async () => body }); } };
   vm.createContext(ctx);
-  vm.runInContext(['esc', 'fmt', 'said'].map(pick).join('\n') + '\n' + ['cwhy', 'lineSays', 'calibrateRows', 'calibrateMarks', 'calibrateOnRows'].map(fn).join('\n').replace(/^/, held) + '\nasync ' + fn('calibrateBlock')
+  vm.runInContext(['esc', 'fmt', 'said'].map(pick).join('\n') + '\n' + ['cwhy', 'lineSays', 'calibratePick', 'calibrateRows', 'calibrateMarks', 'calibrateOnRows'].map(fn).join('\n').replace(/^/, held) + '\nasync ' + fn('calibrateBlock')
     + '\nthis.block = calibrateBlock; this.onrows = calibrateOnRows;', ctx);
   await Promise.all([ctx.onrows(), ctx.onrows()]); const marks = calls.length; await ctx.block();
   return { calls, marks, html: el.innerHTML, small };
@@ -159,3 +169,29 @@ assert "<p class=\"fine\">The Calibrate pack is off on this node. Switch it on i
 assert "The corrections could not be read." in bad500["html"] and "The corrections could not be read." in down["html"]
 assert notoken["small"] == [] and notoken["marks"] == 0 and tok["marks"] == 1, "no token: the marks make no request"
 print("  ok: a token puts the mark on its row only, 403 says unlock, 404 says off, a failure says could not be read, no token marks nothing")
+
+# naming a pair from the list: read CALIBRATE_PAIRS fresh and append, never write over it; locked asks for the token
+prog3 = r"""
+const fs = require('fs'), vm = require('vm');
+const data = fs.readFileSync('./app/static/doors-data.js', 'utf8');
+const fn = n => data.match(new RegExp('function ' + n + '\\b[\\s\\S]*?\\n}\n'))[0];
+const run = async (now, unlocked, put) => {
+  const calls = [], toasts = [], b = { disabled: false };
+  const f = { dataset: { s: 'roof', r: 'yard', m: 'pm25' }, since: { value: '2026-11-29' }, querySelector: () => b };
+  const ctx = { DOORS_AUTH: () => ({ Authorization: 'Bearer t' }), toast2: (m, bad) => toasts.push([m, !!bad]), CALP: 1, calibrateBlock: () => calls.push('redraw'),
+    fetch: (u, o = {}) => { calls.push([o.method || 'GET', o.body || null]);
+      return Promise.resolve(o.method ? { ok: put === 200, status: put } : { ok: true, json: async () => ({ unlocked, runtime: [{ key: 'CALIBRATE_PAIRS', value: now }] }) }); } };
+  vm.createContext(ctx); vm.runInContext('var CALP = 1;\nasync ' + fn('calibrateName') + '\nthis.go = calibrateName;', ctx);
+  await ctx.go(f); return { calls, toasts, disabled: b.disabled };
+};
+(async () => console.log(JSON.stringify([await run('a b pm25 2026-10-01', true, 200), await run('', true, 200), await run('x', false, 200), await run('', true, 500)])))();
+"""
+r = subprocess.run(["node", "-e", prog3], capture_output=True, text=True)
+assert r.returncode == 0, r.stderr
+appended, first, locked, failed = json.loads(r.stdout)
+assert appended["calls"][1] == ["PUT", json.dumps({"CALIBRATE_PAIRS": "a b pm25 2026-10-01; roof yard pm25 2026-11-29"}, separators=(",", ":"))], appended
+assert appended["calls"][2] == "redraw" and not appended["toasts"][0][1], appended
+assert first["calls"][1][1] == '{"CALIBRATE_PAIRS":"roof yard pm25 2026-11-29"}', first
+assert len(locked["calls"]) == 1 and "admin token" in locked["toasts"][0][0] and not locked["disabled"], "locked: nothing written"
+assert failed["toasts"][0] == ["Could not save the pair (500).", True] and not failed["disabled"] and "redraw" not in failed["calls"]
+print("  ok: naming a pair appends to what the node holds, a locked screen writes nothing, a failure says so")
