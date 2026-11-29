@@ -181,6 +181,8 @@ SELECT s.sensor_id, s.name,
        (SELECT round(extract(epoch FROM now() - max(r.ts)) / 60) FROM readings r WHERE r.sensor_id = s.sensor_id) AS silent_minutes
   FROM sensors s
  WHERE s.local AND s.kind = 'sensor'
+   -- a radio that never sent a reading has not stopped (node #1, Tracker 1, Nov 2026)
+   AND EXISTS (SELECT 1 FROM readings r WHERE r.sensor_id = s.sensor_id)
    AND NOT EXISTS (SELECT 1 FROM stats t WHERE t.sensor_id = s.sensor_id AND t.silent_minutes < 180)
  ORDER BY s.sensor_id
 """
