@@ -1,5 +1,5 @@
 # When it goes wrong
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 Each entry starts from what is on your screen, then says how to check it and how to fix it. Many of the faults
 people met early on are fixed in the current release, so the first thing to try is almost always the install line.
@@ -153,6 +153,18 @@ radio was unplugged, the log says `the radio on <port> went away; exiting so the
 Plug the radio back in and the mesh returns on its own within about half a minute. If the gateway was never
 installed as a service, `planetai radio gateway --port <port> --install` makes it one, and `planetai radio`
 names the next step. The rest is on [Radios](MESHTASTIC.md).
+
+Right after an update the app counts mesh packets from zero, so the doctor reads the last hour of mesh readings in
+the database until a new packet comes. A cross a minute after an update is no longer expected.
+
+### `dialling the Fab City hub` with a cross
+
+The doctor says either that the hub did not answer, or that presence is on and the node dials no hub, so nobody
+hears it.
+
+**Fix.** Run `planetai reticulum` and answer yes to "Let other PLANETAI nodes see this node?", which writes the hub
+block and turns presence on. If the hub did not answer, `planetai logs reticulum` says why. See
+[Reticulum](site/reticulum.md).
 
 ## Removing a node
 
