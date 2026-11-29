@@ -449,9 +449,11 @@ document.addEventListener('submit', async ev => {
    phone page shares. Each sits beside the part of Now of the same stage (Tomas, 31 Oct): observe under the issue rows,
    decide and act under What to do (Now has no act part of its own), measure under Did it work. */
 function drawDeclared() {
-  const at = declaredBands(D.sections);
+  const at = declaredBands(D.sections), city = $('#ncity'), comm = notHouse((D.health || {}).kind);
   for (const m of ['observe', 'decide', 'measure']) { const el = $('#ndecl-' + m); el.innerHTML = at[m] || ''; el.hidden = !at[m]; }
-  $('#alsoread').hidden = !at.observe;   /* the observe bands have a row of their own, under both columns */
+  /* a community node reads the city's Index under Also read here, first, not beside its own rows (Tomas, 29 Nov 2026) */
+  if (comm) { const o = $('#ndecl-observe'); o.prepend(city); o.hidden = false; }
+  $('#alsoread').hidden = !at.observe && !comm;   /* the observe bands have a row of their own, under both columns */
 }
 
 /* Around the house: the issues drawn by the hour, one row each; a row moves the page to that issue. Land and Coast
