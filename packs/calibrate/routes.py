@@ -1,7 +1,8 @@
 """GET /calibrate: each sensor a keeper put beside a better one, corrected against it while the line is closer.
 
 Mounted by app/packs.py::routers() and answered 404 while PACKS_ENABLED lists packs and not this one; with
-CALIBRATE_PAIRS blank (the pack's switch) it answers state "off" and reads nothing. In no `share:` list. Nothing is
+CALIBRATE_PAIRS blank (the pack's switch) it answers state "off" with no rows, and still lists the sensors a pair
+could be named for. In no `share:` list. Nothing is
 stored but that one setting: the line, the checks and the verdict are worked out here, on each call, by
 calibrate_core.py. The route only reads.
 """
@@ -55,22 +56,36 @@ def _metres(a, b):
     return None
 
 
-def _could(roles, station_sources, taken):
-    seen, out = {}, []
+def _sensors(roles, station_sources, taken):
+    """Every outdoor sensor of this node with its nearest sensor or station sharing a metric, however far. The page
+    offers a pair only within core.PICK_METRES; further off it says how far, and that one of the two has to move."""
+    by = {}
     for r in q(NEAR):
-        if r["source"] not in station_sources and (r["source"], r["metric"]) in roles:
-            seen.setdefault(r["sensor_id"], []).append(r)
-    ids = sorted(seen)
-    for i, x in enumerate(ids):
-        for y in ids[i + 1:]:
-            a, b = seen[x][0], seen[y][0]
+        if (r["source"], r["metric"]) in roles:
+            by.setdefault(r["sensor_id"], []).append(r)
+    out = []
+    for x, xs in sorted(by.items()):
+        a = xs[0]
+        # outdoors only: 40 m indoors is another room, and a position cannot tell rooms apart (node #1, 24 Nov 2026)
+        if a["source"] in station_sources or a["indoor"]:
+            continue
+        mine = {r["metric"] for r in xs}
+        # ponytail: pm25 first because it is the only metric this was measured on; a row per metric if that changes
+        metric = "pm25" if "pm25" in mine else sorted(mine)[0]
+        if (x, metric) in taken:
+            continue
+        near = None
+        for y, ys in by.items():
+            b = ys[0]
+            # a station's indoor flag is the archive's guess, so only two of the node's own sensors are held to it
+            if y == x or metric not in {r["metric"] for r in ys} or (b["indoor"] and b["source"] not in station_sources):
+                continue
             m = _metres(a, b)
-            both = sorted({r["metric"] for r in seen[x]} & {r["metric"] for r in seen[y]})
-            # outdoors only: 40 m indoors is another room, and a position cannot tell rooms apart (node #1, 24 Nov 2026)
-            if both and not a["indoor"] and not b["indoor"] and m <= core.MAX_METRES and frozenset((x, y)) not in taken:
-                # ponytail: pm25 first because it is the only metric this was measured on; a list per pair if that changes
-                metric = "pm25" if "pm25" in both else both[0]
-                out.append({"a": {"id": x, "name": a["name"]}, "b": {"id": y, "name": b["name"]}, "metric": metric, "metres": round(m)})
+            if near is None or m < near["metres"]:
+                near = {"id": y, "name": b["name"], "metres": m, "station": b["source"] in station_sources}
+        if near:
+            near["metres"] = round(near["metres"])
+        out.append({"id": x, "name": a["name"], "metric": metric, "near": near})
     return out
 
 
@@ -78,14 +93,14 @@ def _could(roles, station_sources, taken):
 @router.get("/calibrate")
 def calibrate():
     text = (settings.get("CALIBRATE_PAIRS", "") or "").strip()
+    roles = {(r["source"], r["metric"]): r["unit"] for r in q(ROLES)}
+    station_sources = {p["source"] for p in packs.stations()}
     if not text:
-        return {"state": "off", "rows": [], "could": []}
+        return {"state": "off", "rows": [], "sensors": _sensors(roles, station_sources, set()), "pick_metres": core.PICK_METRES}
     now, tz = _now(), os.getenv("NODE_TZ") or "UTC"
     entries = core.parse_pairs(text, now.astimezone(ZoneInfo(tz)).date())
     ids = sorted({i for e in entries if e["pair"] for i in (e["pair"].sensor, e["pair"].reference)})
     have = {r["sensor_id"]: r for r in q(SENSORS, ids)} if ids else {}
-    roles = {(r["source"], r["metric"]): r["unit"] for r in q(ROLES)}
-    station_sources = {p["source"] for p in packs.stations()}
     rows, taken = [], set()
     for e in entries:
         p = e["pair"]
@@ -93,7 +108,7 @@ def calibrate():
             rows.append({"entry": e["entry"], "shown": False, "why": {"reason": "malformed", "problem": e["problem"]}})
             continue
         s, ref = have.get(p.sensor), have.get(p.reference)
-        taken.add(frozenset((p.sensor, p.reference)))
+        taken |= {(p.sensor, p.metric), (p.reference, p.metric)}   # the reference is the better one: never offered to correct
         metres = _metres(s, ref)
         meta = (ref or {}).get("meta")
         meta = meta if isinstance(meta, dict) else {}
@@ -136,4 +151,4 @@ def calibrate():
         if w["shown"] and x:
             row["corrected"] = _r(core.correct(w["line"]["a"], w["line"]["b"], x[max(x)], w["floor0"]))
         rows.append(row)
-    return {"state": "ok", "rows": rows, "could": _could(roles, station_sources, taken)}
+    return {"state": "ok", "rows": rows, "sensors": _sensors(roles, station_sources, taken), "pick_metres": core.PICK_METRES}

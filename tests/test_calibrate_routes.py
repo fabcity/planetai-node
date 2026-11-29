@@ -84,8 +84,11 @@ get = lambda: c.get("/calibrate", headers=H)     # noqa: E731
 
 # ---- off: nothing asked
 r = get()
-assert r.status_code == 200 and r.json() == {"state": "off", "rows": [], "could": []} and SEEN == [], (r.text, SEEN)
-print("  a blank key answers off and reads nothing")
+OFF = {"state": "off", "rows": [], "pick_metres": 10, "sensors": [{"id": "a", "name": "A", "metric": "pm25", "near": {"id": "b", "name": "B", "metres": 30, "station": False}}, {"id": "b", "name": "B", "metric": "pm25", "near": {"id": "a", "name": "A", "metres": 30, "station": False}},
+                                                             {"id": "c", "name": "C", "metric": "pm25", "near": {"id": "d", "name": "D", "metres": 20, "station": False}}, {"id": "d", "name": "D", "metric": "pm25", "near": {"id": "c", "name": "C", "metres": 20, "station": False}}]}
+assert r.status_code == 200 and r.json() == OFF, r.text
+assert not any("readings" in s for s in SEEN), "off reads no hour"
+print("  a blank key answers off, reads no hour, and lists each outdoor sensor with its nearest (no rooms)")
 
 # ---- the gates
 ROWS["CALIBRATE_PAIRS"] = "a b pm25 2026-10-01"
@@ -107,11 +110,9 @@ assert row["reference"] == {"id": "b", "name": "B", "own": True, "network": None
 assert row["metres"] == 30 and row["line"]["b"] == 1.5 and row["line"]["a"] == 2.0 and row["unit"] == "µg/m³", row
 assert row["sensor"] == {"id": "a", "name": "A"} and row["since"] == "2026-10-01" and row["until"] is None
 assert row["checked"]["corrected"] == 0.0 and row["checked"]["measured"] > 0 and row["paired_hours"] > 168, row
-assert row["hour"] and row["last_paired"] and j["could"] == [{"a": {"id": "c", "name": "C"}, "b": {"id": "d", "name": "D"},
-                                                              "metric": "pm25", "metres": 20}], j["could"]
-assert j["could"][0]["metric"] == "pm25", "pm25 before humidity, which sorts first"
-assert not [x for x in j["could"] if "r1" in (x["a"]["id"], x["b"]["id"])], "two rooms are never suggested: position cannot tell rooms apart"
-print("  one good pair: the line, the checks, the corrected number, and one pair that could be named (c and d, not a and b)")
+assert row["hour"] and row["last_paired"] and j["sensors"] == [{"id": "c", "name": "C", "metric": "pm25", "near": {"id": "d", "name": "D", "metres": 20, "station": False}}, {"id": "d", "name": "D", "metric": "pm25", "near": {"id": "c", "name": "C", "metres": 20, "station": False}}], j["sensors"]
+assert j["pick_metres"] == 10
+print("  one good pair: the line, the checks, the corrected number; a and b leave the list, c and d stay (pm25, not humidity)")
 
 # ---- the hours read stop at the start of the current hour, whatever `until` says
 RT._now = lambda: NOW + timedelta(minutes=30)
@@ -182,7 +183,7 @@ print("  a station reference carries its network, and a sensor with no coordinat
 ROWS["CALIBRATE_PAIRS"] = "a b pm25 2026-10-01"
 assert get().json() == get().json(), "worked out on each call, the same each time"
 ROWS["CALIBRATE_PAIRS"] = ""
-assert get().json() == {"state": "off", "rows": [], "could": []}
+assert get().json() == OFF
 print("  the same twice, and off again as soon as the key is blank")
 
 # ---- the route only reads

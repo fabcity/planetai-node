@@ -22,6 +22,11 @@ saw and on which screen.
   has never sent a reading, a tracker plugged in to be set up for example, came up in the report's to-do as "it has
   stopped sending", ahead of any failed health check. It now waits for its first reading. A sensor that sent and
   then went quiet still comes up as before.
+- **29 Nov: Calibrate lists the sensors you could correct.** Every outdoor sensor not already in a pair gets a row
+  with the nearest sensor reading the same metric and how far apart the two are. Within 10 m the row has a start
+  date and a button that adds the pair to Set up, on a screen unlocked with the admin token. Further away it says one
+  of the two has to move first. Above the list, and in [Corrections](docs/site/calibrate.md), eight steps for putting
+  two sensors side by side. Pairs typed by hand in Set up keep the 50 m limit.
 - **29 Nov: Place reads the Index once, in the place in figures.** The head no longer carries its own Fab City Index
   line, the Index row in the place in figures already reads it, and In the city on Now still scrolls there. Under the
   map, the territory block no longer lists the homes and stations outside the seven cells, the map's marks and

@@ -56,9 +56,10 @@ row = j["rows"][0]
 assert row["shown"] is True and row["why"] is None and row["metres"] == 30, row
 assert row["line"]["b"] == 1.5 and row["line"]["a"] == 2.0 and row["reference"]["own"] is True, row
 assert row["corrected"] is not None and row["unit"] == "ug", row
-assert [(x["a"]["id"], x["b"]["id"]) for x in j["could"]] == [("pg-c", "pg-d")], j["could"]
+mine = lambda j: [(x["id"], x["near"]["id"], x["near"]["metres"]) for x in j["sensors"] if x["id"].startswith("pg-")]  # noqa: E731
+assert mine(j) == [("pg-c", "pg-d", 10), ("pg-d", "pg-c", 10)], j["sensors"]
 ROWS["CALIBRATE_PAIRS"] = "pg-c pg-d pm25 2026-01-01"
-assert [(x["a"]["id"], x["b"]["id"]) for x in RT.calibrate()["could"]] == [("pg-a", "pg-b")], "the other pair could be named"
+assert mine(RT.calibrate()) == [("pg-a", "pg-b", 30), ("pg-b", "pg-a", 30)], "the other two are listed"
 assert count() == before, "the route wrote nothing"
 
 # the better one stuck on 0.1 for two days, three readings in the even hours and one in the odd. avg() of three 0.1 is
