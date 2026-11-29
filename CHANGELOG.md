@@ -1,12 +1,5 @@
 # Changelog
 
-## Unreleased
-
-- **29 Nov: a community node no longer talks about rooms.** Its bot, the Wall, the morning memory, the test alert and
-  Ask never mention an indoor sensor, and a rule that reads rooms is not sent from a community node. The report's
-  first line reads the air outside: it says "the air here" when three or more stations read alike, otherwise it names
-  the station, and a station that reads worse than the rest is named too. A private node says what it said before.
-
 ## v0.93.0 — 2026-11-29 — A node for a community
 
 This release is mostly about the community node. A node is now private, for a home or a business, or a community
@@ -21,6 +14,10 @@ saw and on which screen.
 
 - **29 Nov: the registry of open data sources is synced** to awesome-fabcity-data aae7fd7, 304 entries (296 before).
 
+- **29 Nov: a community node no longer talks about rooms.** Its bot, the Wall, the morning memory, the test alert and
+  Ask never mention an indoor sensor, and a rule that reads rooms is not sent from a community node. The report's
+  first line reads the air outside: it says "the air here" when three or more stations read alike, otherwise it names
+  the station, and a station that reads worse than the rest is named too. A private node says what it said before.
 - **29 Nov: Place reads the Index once, in the place in figures.** The head no longer carries its own Fab City Index
   line, the Index row in the place in figures already reads it, and In the city on Now still scrolls there. Under the
   map, the territory block no longer lists the homes and stations outside the seven cells, the map's marks and
