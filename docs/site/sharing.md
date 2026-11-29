@@ -1,5 +1,5 @@
 # Sharing and security
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 Read this page before you open the node to anyone else: a wall screen in the house, a phone, a neighbour's
 network, a parent node. It says what a reader without a token may see, which token opens what, what leaves the
@@ -90,6 +90,10 @@ it gets has the house's own labels swapped for neutral ones, "Room A" for a room
 name, the same on every route, so the page can still tell one room from another. The sentences of past alerts,
 written under the names of their day, are left out instead. A token reads the real names.
 
+A community node goes further for a stranger. It leaves out every indoor sensor, in any read, `/history`, `/series`,
+`/shape`, `/issues` and the stored export, gives no alert text and no `/report/latest` text from before it became
+one, and refuses `/ask` except for the Wall's paragraph. It answers 503 until it has read its indoor sensors once.
+
 ## What needs a token at every level
 
 These are on neither list: `/place/geojson` (the shape of your building and what is around it), the `/geo/` routes
@@ -149,7 +153,7 @@ up never travels to a NAS or a remote. The node never logs the Telegram URL, bec
 | distances, bearings and nearest places | whoever may read the readings, `/observations` and `/nearby` | measured from the middle of the resolution-8 cell: whole km for fires, stations, labs and the sea, whole degrees for bearings, the nearest 100 m for the nearest school, clinic, market, place of worship and river. A reader without a token gets on `/nearby` only the stations every point of the cell would keep, and no audit |
 | hourly means and alert timestamps | a parent node, hourly, if `PARENT_API_URL` is set | the means of the outdoor sensors and each of their alerts' rule, level and times; the rooms' means and alerts only if you set `PARENT_INDOOR=on`; never where, never text, never who |
 | the daily export | anyone (CC BY 4.0) | your own sensors by role (`indoor-1`, `outdoor-2`), no raw rows, no chat ids, and nothing from a source whose licence is non-commercial, such as the Balearic grid mix from Red Eléctrica |
-| a presence announce | the Reticulum network, every half hour, only with `RETICULUM_PRESENCE=1` | the H3 cell rounded up to `RETICULUM_PRESENCE_RES` (3), with a floor of resolution 6 that no setting goes under |
+| a presence announce | the Reticulum network, every half hour, only with `RETICULUM_PRESENCE=1` | the H3 cell at `RETICULUM_PRESENCE_RES` (3), never finer than resolution 6 whatever the setting says |
 | the node's coordinates | Open-Meteo, for weather and the CAMS air model, with `OPENMETEO_ENABLED=1` | rounded to three decimals for the current weather and the current CAMS reading |
 | a request for the fab lab directory | gitlab.fabcloud.org (`MAKE_SOURCE=archive`) or api.fablabs.io (`live`), only with `MAKE_ENABLED=1` and `PACKS_ALLOW_CODE=1` | no coordinates: the whole directory comes down and the node works out the distances |
 | fires nearby | firms.modaps.eosdis.nasa.gov, at most every three hours, only with `FIRE_ENABLED=1` and `PACKS_ALLOW_CODE=1` | the name of a regional file; with `FIRMS_MAP_KEY`, a box `FIRE_REGION_KM` (150) round the node, to three decimals |
@@ -184,7 +188,7 @@ At `AGENT_PREFER=private`, the default, the ask pane's model is on this machine 
 conversation never leaves: a remote model at an address outside your network is not used. An online model is a choice somebody here makes in Set up, and the pane says so on every
 answer. A remote agent gets the MCP surface instead, which rounds, refuses and audits. See [Ask the node](ask.md).
 
-> **Gap in v0.92.0.** The `coast` pack, the `forecast` pack when `FORECAST_OPENMETEO=1`, and the first start's 92 days
+> **Gap in v0.93.0.** The `coast` pack, the `forecast` pack when `FORECAST_OPENMETEO=1`, and the first start's 92 days
 > of CAMS history send the node's full-precision coordinates to Open-Meteo; only the weather adapter in
 > `app/sources.py` and the `air-quality` pack's current reading round them. The first start also sends them to NASA
 > POWER and OSM Nominatim. The containers run as root.
@@ -205,7 +209,7 @@ you trust and to tell us if it happens twice.
 `planetai version` prints what this node trusts, and `planetai doctor` says whether the last update checked:
 
 ```
-planetai-node v0.92.0  ·  a Fab City project  ·  <name> @ <city>
+planetai-node v0.93.0  ·  a Fab City project  ·  <name> @ <city>
   updates signed by  fabcity  SHA256:OrUQK/jsjNjpei1U8B5tyuEWY36/gwYWXrgVF+5ycIY
 ```
 

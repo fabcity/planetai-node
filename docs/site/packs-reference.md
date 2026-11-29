@@ -1,5 +1,5 @@
 # Packs that ship
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 The thirty-one core packs in `packs/`, five data and twenty-six code, hold everything the node knows about a place, and no
 rule in `app/` says what PM2.5 means for a household or where the nearest fab lab is. For each pack this page
@@ -18,7 +18,7 @@ the pack is off.
 
 | pack | kind | domain | rules | report | cells | scripts | settings |
 |---|---|---|---|---|---|---|---|
-| `air-quality` | code | air | 4 act, 2 warn; and the event engine's 3 act, 1 warn | | 3 | | `OPENMETEO_ENABLED` (declared by the core) |
+| `air-quality` | code | air | 4 act, 2 warn, 1 info for subscribers; and the event engine's 3 act, 1 warn | | 3 | | `OPENMETEO_ENABLED` (declared by the core) |
 | `heat` | data | heat | 2 act, 1 info; and the event engine's 3 act | | 1 | | |
 | `bali-air-dispatch` | code | air | none | | | | `BAD_ENABLED`, `BAD_RADIUS_KM`, `BAD_MIN_SEPARATION_M`, `BAD_EXCLUDE`, `BAD_INCLUDE`, `BAD_INCLUDE_INDOOR` |
 | `home-assistant` | code | none | none | | | | `HA_DISCOVERY` (declared by the core) |
@@ -30,7 +30,7 @@ the pack is off.
 | `insight` | data | cross-domain | 2 info | `digest` | | | |
 | `cold-start` | data | cross-domain | 3 info | | | | |
 | `calibrate` | code | cross-domain | none | | | | `CALIBRATE_PAIRS` |
-| `forecast` | code | weather | none | `ahead` | | `fetch` `status` `verify` `windfield` | `FORECAST_*` |
+| `forecast` | code | weather | 2 info for subscribers | `ahead` | | `fetch` `status` `verify` `windfield` | `FORECAST_*`, `RAIN_HEAVY_MM` (declared by the core) |
 | `coast` | code | coast | 2 info | | 1 | | `COAST_MAX_KM` |
 | `surface-heat` | code | heat | none | `ground` | | | `SURFACE_HEAT_*` |
 | `earth` | code | land | none | | 1 | `fetch` `change` `frames` `status` `verify` `similar` | `EARTH_*` |
@@ -50,8 +50,12 @@ the pack is off.
 | `predict` | code | cross-domain | none | | | | `PREDICT_MODEL` (declared by the core) |
 | `example-cooking-hours` | data | (none) | 1 info | | | | |
 
-That is 33 rules with a message (26, and the 7 only the event engine reads), 5 report contributors and 12
+That is 36 rules with a message (29, and the 7 only the event engine reads), 5 report contributors and 12
 cells. Every message is in `en`, `id` and `es`; the node picks `message[ALERT_LOCALE]` and falls back to `en`.
+Three of the 29 are `feed_only`: `air_unhealthy_around`, `heat_ahead` and `rain_ahead` run on a community node only
+and feed the people subscribed to it, and never send to a household. A rule with a `feed:` block (those three, and
+`heavy_swell`, `fire_near`, `fire_upwind_near` and `smoke_arriving`) also has a line in English and Bahasa Indonesia
+for those subscribers; [Feeds](feeds.md) says how they pick one.
 Cooldowns below are in minutes, per `(rule, sensor_id)`. A report contributor (`contributes: report`) has no
 message and is never sent: its row goes into the report bundle under the rule's id.
 
@@ -88,6 +92,12 @@ sensors (`NOT local`, `kind='sensor'`, silent under 120 minutes), then the CAMS 
 | `outdoor_pm25_high` | act | 180 | a local outdoor sensor's 1-hour mean is over 55.5 |
 | `indoor_spike` | warn | 90 | an indoor 15-minute mean is at least 12 and at least 2.5 times the greater of its 24-hour mean and 2 |
 | `outdoor_spike` | warn | 90 | an outdoor sensor (local, or within about 0.03° of the node) silent under 60 minutes has a 15-minute mean of at least 15 and at least 2.5 times the greater of its 24-hour mean and 2 |
+
+One more rule is for a community node's subscribers only:
+
+| rule | level | cooldown | fires when |
+|---|---|---|---|
+| `air_unhealthy_around` | info | 1440 | at least 2 outdoor stations, the node's own, the public ones it reads and the signing children's, and their median 1-hour PM2.5 is over 55.5. Never a room, a model point or a private channel, and a child's station is called "a neighbour's station" |
 
 `indoor_pm25_high` and `outdoor_pm25_high` declare `watch:` on `pm25` at their own line, so `GET /effect` can
 say how long after an act the hourly mean came back under it. The other four have no single line to watch.
@@ -373,7 +383,8 @@ fire; this way a wide ring asks for a bigger excursion and a tight one fires soo
 
 ### Settings
 
-The pack declares no `env:` of its own. The ring's settings are `bali-air-dispatch`'s (`BAD_*`, above), and its
+A reader without a token gets `GET /nearby` cut to the stations every point of the node's cell would keep, with whole
+km from the middle of the cell, and `?audit=1` is refused to it. The pack declares no `env:` of its own. The ring's settings are `bali-air-dispatch`'s (`BAD_*`, above), and its
 scripts read them too. One more is read by `backfill`:
 
 | setting | default | meaning |
@@ -508,7 +519,7 @@ How to name a pair, what the node checks and what was measured are on [Correctio
 |---|---|
 | Kind | code, with a route and no adapter; its route answers on its own switch (`switch: [CALIBRATE_PAIRS]`) |
 | Domain | `cross-domain` |
-| Requires node | `>=0.92` |
+| Requires node | `>=0.93.0` |
 | Metrics | none of its own: it reads the hourly means of the two sensors in each pair |
 | Scales | community |
 | Needs | two sensors side by side (within 50 m when both have coordinates), both indoors or both outdoors, that share an ambient, comparable metric |
@@ -534,7 +545,7 @@ and PMS5003 sensors against a SEN5X, on Smart Citizen's history, and has not run
 ## forecast
 
 Official and model weather for this point over the next 72 hours, as context for reading the node's own air.
-It fetches and does not predict, and it never sends an alert. BMKG, Indonesia's meteorological agency, is the source
+It fetches and does not predict, and it never sends a household an alert. BMKG, Indonesia's meteorological agency, is the source
 that is on by default; Open-Meteo works anywhere and is off until the operator turns it on. Now draws it under
 [Next days](next-days.md).
 
@@ -555,9 +566,15 @@ that is on by default; Open-Meteo works anywhere and is off until the operator t
 |---|---|---|---|
 | `ahead` | (report) | | the next 24 hours from `readings` of `kind='model'` with `source IN ('forecast-bmkg','forecast-om')`: `wind_kmh`, `wind_from_deg`, `rain_mm`, `rain_from`, `lead_hours` |
 
-No rule here may grow a level or a message, and a test holds it to that. A forecast is wrong often, and wrong
-about tomorrow; there is nothing a household does at 9 pm because of rain predicted for tomorrow that it would
-not do by looking out of the window.
+`ahead` has no level and no message. A forecast is wrong often, and wrong about tomorrow; there is nothing a
+household does at 9 pm because of rain predicted for tomorrow that it would not do by looking out of the window. Two
+rules are `feed_only` and run on a community node only, from the forecast it already reads, for the people subscribed
+to heat and rain. They never send to a household.
+
+| rule | level | cooldown | fires when |
+|---|---|---|---|
+| `heat_ahead` | info | 1440 | between 06:00 and 09:00, tomorrow's highest feels-like temperature is above the 90th percentile of the daily highest of the last 30 days of the node's own forecasts, with at least 20 such days. The node holds no climate normals, so a hot spell's second week reads as usual |
+| `rain_ahead` | info | 1440 | the forecast rain of the next 24 hours, at the forecast point with the most, is at least `RAIN_HEAVY_MM` |
 
 ### Scripts
 
@@ -580,6 +597,7 @@ commands.
 | `FORECAST_POLL_HOURS` | `6` | how often the pack asks, whatever `POLL_SECONDS` is; each source keeps its own stamp in `out/forecast.<source>.last` across restarts, and one that fails is asked again after 30 minutes, and the wind field keeps a stamp of its own. Both publishers update a few times a day, and Open-Meteo's free tier is 10,000 calls a day per IP with each wind-field point counting as one |
 | `FORECAST_WIND_N` | `8` | points a side of the wind field: 8 × 8 |
 | `FORECAST_WIND_KM` | `30` | half-width of the wind field's square, in km |
+| `RAIN_HEAVY_MM` | `50` | declared by the core: the rain in the next 24 hours that `rain_ahead` calls heavy, in mm. 50 is BMKG's heavy rain; check it for your place |
 
 It also reads `NODE_LAT`, `NODE_LON` and `NODE_SCALE`, which decides how many points Open-Meteo and CAMS are asked for: 7 at `community`, 19 at `city` and `region`.
 
@@ -626,7 +644,7 @@ its `distance_km` is whole km from the middle of the node's res-8 cell.
 
 | rule | level | cooldown | fires when |
 |---|---|---|---|
-| `heavy_swell` | info | 720 | `swell_height_m` is at least 2.5 and `swell_period_s` at least 12, the combination that means strong currents on exposed beaches |
+| `heavy_swell` | info | 720 | `swell_height_m` is at least 2.5 and `swell_period_s` at least 12, the combination that means strong currents on exposed beaches. It also feeds a community node's waves subscribers |
 | `sea_warm_anomaly` | info | 1440 | the current sea-surface temperature is at least 1.0 °C above its own mean over days 7 to 60 back |
 
 ### Cells
@@ -885,7 +903,7 @@ Add `supply` to `PACKS_ENABLED` where the node lists its packs, and set `SUPPLY_
 |---|---|
 | Kind | code |
 | Domain | `water` |
-| Requires node | `>=0.92.0` |
+| Requires node | `>=0.93.0` |
 | Metrics | `supply_sources`, `supply_origin_km`, `supply_first_holds` |
 | Scales | city |
 | Needs | `PACKS_ALLOW_CODE=1`; network to the Overpass API once every `SUPPLY_REFRESH_DAYS`; the hydro pack for the basin, optional. No key |
@@ -1284,7 +1302,8 @@ degrees, and the rules say the same numbers.
 
 ### Rules
 
-The rules are not kinded, so they send the same way on every `ALERT_ENGINE`. Each message gives the place as a
+The rules are not kinded, so they send the same way on every `ALERT_ENGINE`, and each has a feed line for a community
+node's fire and air subscribers. Each message gives the place as a
 distance and a compass direction from the house. The thresholds were written from one day of FIRMS at Kuta
 Selatan (`thresholds:` in `pack.yaml`).
 
@@ -1461,7 +1480,7 @@ on and read it, and what we measured on node #1.
 |---|---|
 | Kind | code, an adapter and `routes.py`, run by its own switch (`switch: [PREDICT_MODEL]`), with the `models` container beside the node |
 | Domain | `cross-domain` |
-| Requires node | `>=0.92.0` |
+| Requires node | `>=0.93.0` |
 | Metrics | none, because a forecast is never a reading |
 | Scales | community |
 | Needs | `PREDICT_MODEL`, set by `planetai models pull` (it is the pack's own switch, so `PACKS_ALLOW_CODE` is not needed); the weights, downloaded once from huggingface.co by that command and by nothing else |

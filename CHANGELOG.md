@@ -276,8 +276,8 @@ saw and on which screen.
   corrected one. In Bali Air Dispatch, `BAD_INCLUDE` keeps a public station at any distance, for a sensor you put
   beside it, and `planetai run nearby stations` lists it as included.
 
-  It has not run on any node yet, node #1 included, and no pair has had a public station on one side, so that half is
-  tested on fixtures only. We have not tried a reference instrument, two units of one model side by side or a full wet
+  It has run on two of our nodes with one pair of our own sensors. No pair has had a public station on one side, so
+  that half is tested on fixtures only. We have not tried a reference instrument, two units of one model side by side or a full wet
   season, and only PM2.5 was tested. The stuck rule was tried on made-up hours only. Everything we know comes from Smart Citizen's history of our own sensors in Bali,
   HM-3301 and PMS5003 against a SEN5X. We picked the tenth after looking at those days, so they do not test it
   independently. [Corrections](docs/site/calibrate.md) has the numbers.

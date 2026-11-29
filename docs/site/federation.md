@@ -1,5 +1,5 @@
 # Federation and the Index
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 This is the part that joins the network. With a parent set, a house becomes one cell in a district's picture
 without its readings leaving the house: every hour it sends up hourly means and the timestamps of its alerts,
@@ -214,14 +214,17 @@ lab within reach: a place with a name and a point, no readings, never in custody
 the node can say where somebody could go and make or fix something (see
 [Packs that ship](packs-reference.md#make)).
 
-## Not built: discovery
+## Discovery
 
-[`docs/SPEC_discovery.md`](../SPEC_discovery.md) is about discovery, and it is not built. A node that chooses to be
-discoverable would answer what `GET /presence` already returns: its name, a coarse H3 cell (resolution 3, about sixty
-kilometres across), its version and its kind. On the tailnet the host would read the peer list and the node
-would ask each peer's `/presence` once an hour; on radio, the Reticulum bridge already announces the same body.
-Being discoverable gives nobody access: `SHARE_LEVEL` still decides who may read what, and nothing discovered
-enters `sensors`, `cells` or any count.
+Nodes can hear each other over Reticulum. With presence on (`planetai reticulum` asks), the bridge announces what
+`GET /presence` returns, the node's name, ID, version, kind and a coarse H3 cell (resolution 3, about sixty kilometres
+across), to the Fab City hub, and the node lists the nodes it hears on its Node door with how far each is, cell centre
+to cell centre. Hearing a node gives nobody access: `SHARE_LEVEL` still decides who may read what, and nothing heard
+enters `sensors`, `cells` or any count. [Reticulum](reticulum.md) says how to turn it on. `planetai hello` sends this
+node's entry to the programme's inbox so it can be added to `registry.json` without a GitHub account.
+
+What [`docs/SPEC_discovery.md`](../SPEC_discovery.md) also proposes is not built: asking each peer's `/presence` over
+the tailnet once an hour, and showing what a heard node says as a `kind='peer'` row.
 
 Identity is built, as [Each node is a key](#each-node-is-a-key) says, and the shared `AGGREGATE_TOKEN` stays. The token
 says who may push, and the key says who is pushing.

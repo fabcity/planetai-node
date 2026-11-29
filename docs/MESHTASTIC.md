@@ -1,5 +1,5 @@
 # Radios
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 This page puts LoRa radios on the node with Meshtastic. Once they are on, a sensor can report from a field or a
 roof with no WiFi, every reading is filed under the radio that measured it, and the node can send an alert to a
@@ -69,6 +69,7 @@ command, port filled in. Everything below runs on the node's machine, with the r
    should not; run the command again.
 5. **The gateway, always on.** `planetai radio gateway --port /dev/cu.usbmodem1101 --install` makes the gateway a
    service that starts with the machine. You see `the gateway runs as a service now`. Leave this radio plugged in.
+   `planetai update` restarts the service, because the gateway runs outside the containers and a rebuild never reaches it.
    If it is unplugged, the gateway exits and the service starts it again, so it picks the radio up when it is back
    on the same port.
 6. **Each other radio.** Plug it in, provision it, unplug it and take it where it goes. A field sensor is
