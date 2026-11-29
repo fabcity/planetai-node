@@ -1,16 +1,16 @@
 # The Place door
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 Place is the ground around the node as a small GIS, built like a layer cake: the sky at the top, the ground at the
 bottom, and between them a map drawn from data the node keeps on its own disk and geometry it computes itself. It is
 one of the five doors on the [dashboard](dashboard.md). Nothing from inside the house is listed or drawn here.
 
-Five packs feed the ground. The `place` pack fetches everything within `PLACE_RADIUS_M` (1,000 m) from OpenStreetMap
+These packs feed the ground. The `place` pack fetches everything within `PLACE_RADIUS_M` (1,000 m) from OpenStreetMap
 into PostGIS and summarises it monthly: buildings and the ground they cover, shops, schools, clinics, kilometres of road,
 the share of green, the walk to the nearest of each. With credentials, `earth-engine` adds Google Open Buildings
 footprints and the yearly building count since 2016; `earth` adds the AlphaEarth year compare, `terrain` the
 Copernicus DEM, and `surface-heat` the ground's heat from Landsat and MODIS. The `hydro` pack adds the rivers and
-basins, the `energy` pack the power grid, and the `index` pack the city's row on the Fab City Index.
+basins, the `energy` pack the power grid, the `supply` pack where the water comes from, and the `index` pack the city's row on the Fab City Index.
 
 ## Turn it on
 
@@ -232,7 +232,7 @@ dashed one. A cell where one of the node's own sensors was heard in the last 24 
 other cell is not read yet. When one cell holds more than one of these, the first in that order is drawn.
 
 Under the screen a line counts them, "The territory: 49 cells, 6 read", with one swatch for each kind of cell. A
-home or a station outside the seven is not drawn. A private node's map has none of this.
+home or a station outside the seven is neither drawn nor listed there; the map's marks and Data › Sensors name it. A private node's map has none of this.
 
 ## The tools
 

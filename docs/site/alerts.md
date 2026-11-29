@@ -1,5 +1,5 @@
 # Alerts
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 An alert is the node asking a person to do something. When a reading crosses a line, the node sends the household
 one plain message, then records what somebody did about it. Every answer is a row in
@@ -247,6 +247,12 @@ no earlier `decided` row for the same alert with a 409, whichever way the act ca
 everybody answering has a screen to decide on, because the radio, the terminal and the bot have none. A drawing on Place tied to an alert counts as an act and is refused the same way. It does not
 apply to an event's buttons.
 
+## On a community node
+
+A community node (`planetai role community`) asks nobody to act. Its alerts carry no answer buttons and no `{act}` line,
+`POST /actions` answers 409 to an answer (a `decided` record is still taken), the bot's `/act` says so, and Reticulum
+alerts end without the answer words. What it sends goes to the people subscribed to its [feeds](feeds.md).
+
 ## Conditions that are not events
 
 A heat alert is a condition that holds for hours, and the ratio test between inside and outside cannot tell a
@@ -262,7 +268,7 @@ the condition stopping. No rule carries a `recovery` block.
 ## Reading them
 
 `GET /alerts?limit=50` lists the most recent with `id, ts, rule_id, sensor_id, level, text, buttons, acted_at`, and is where
-an alert's id comes from. `GET /actions` lists every answer with its stage, actor, note and `choice`, and answers only a
+an alert's id comes from. A reader without a token gets `text` and `buttons` empty, because an alert's sentence can name a room. `GET /actions` lists every answer with its stage, actor, note and `choice`, and answers only a
 token or the machine itself, because a note is a household's own words about its own house; `GET
 /actions?events=1` adds the answers given to events, with their `event_id`. `GET /issues` carries the events as
 `events`: what is open, its action chosen from now, the message it sent, its latest answer, whether it is still

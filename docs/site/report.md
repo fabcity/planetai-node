@@ -1,5 +1,5 @@
 # The report
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 The report is the node telling the household what the ground is doing, in their language, on a schedule. The node
 writes it itself, with SQL against its own tables, so a node with no model reachable anywhere still gets it. With
@@ -144,7 +144,7 @@ and whatever does not fit in one Telegram message is left for `/learned`.
 
 | | |
 |---|---|
-| `GET /report/latest` | the last report, always with the same keys: `schema` (`report-v0`), `id, ts, due_local, window_hours, depth, rung, text, sent, held_quiet, fallback_reason`, and `note`, which is null when a report exists and "no report yet; the first one lands at the next due hour" when none does. Open at `SHARE_LEVEL=open` |
+| `GET /report/latest` | the last report, always with the same keys: `schema` (`report-v0`), `id, ts, due_local, window_hours, depth, rung, text, sent, held_quiet, fallback_reason`, and `note`, which is null when a report exists and "no report yet; the first one lands at the next due hour" when none does. Open at `SHARE_LEVEL=open`, but a reader without a token gets `text` null on a community node, and for a report written before the node began keeping that text back |
 | `GET /report/bundle?hours=` | what it was written from; read-only or admin token |
 | `POST /report/now` | write one now and send it; admin token. Written without a `due_local`, so the scheduled one still happens |
 | `planetai report` · `report last` · `report every N` · `report at H` · `report level act`, `warn` or `info` | the same from the command line; `level` sets `ALERT_LEVEL`, what may interrupt between reports |
@@ -180,6 +180,10 @@ id, where the sheet may read it and a model may quote from it. Five ship:
 How to write one is on [Packs](packs.md).
 
 ## Where this leads
+
+This page is the household's report, to the keeper. The weekly report on the air, in the colours of Indonesia's air
+index, is [on Data and in Grafana](grafana.md#the-weekly-report), and the Place report, which a stranger may read on
+a community node, is on [Place](place.md).
 
 Between reports the node speaks only when a reading crosses a line: [alerts](alerts.md) is how it asks, and
 [channels](channels.md) is where the asking reaches people.

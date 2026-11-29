@@ -1,5 +1,5 @@
 # ρ: the loop closed
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 ρ (rho) is the share of the node's act-level asks (alerts and events it sent, and its children's alerts) that a
 person answered within 24 hours. It is the node's
@@ -33,9 +33,13 @@ the event once instead. Packs the engine does not replace still send through rul
 `rules` or `shadow` node every act-level alert counts. A node with no children has an empty `events` table, so the
 third row adds nothing.
 
+A community node asks nobody to act, so it counts only its children's households: its own alerts and events are
+left out, `funnel` in `GET /rho` is `null`, and `POST /actions` answers 409 to any answer (a `decided` row is still
+taken). The bot's `/act` says so too. A private node counts as above.
+
 ![ρ: of the act-level asks sent, the share that got an answer within 24 hours](img/rho.svg "The first acknowledged or acted answer stops the clock. The figures are an example.")
 
-> **Gap in v0.92.0.** A child pushes every `alerts` row to its parent, the unsent ones included, and none of its
+> **Gap in v0.93.0.** A child pushes every `alerts` row to its parent, the unsent ones included, and none of its
 > events. A parent's pooled ρ therefore counts a child on `ALERT_ENGINE=events` the old way.
 
 `GET /rho` on node #1, an events node:
