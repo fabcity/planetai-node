@@ -291,6 +291,8 @@ assert anon.get("/subscribers/counts", headers=H).json()["total"] == 2
 assert anon.post("/subscribers/toggle", json={"chat": "888", "what": "air"}, headers=H).json()["keyboard"][0][1]["text"] == "✓ Air"
 assert anon.post("/subscribers/card", json={"chat": "888"}, headers=H).status_code == 200
 assert anon.post("/subscribers/card", json={"chat": "000"}, headers=H).status_code == 404
+_midnight = feeds._local_midnight                                                            # "today" is the test's clock, never the wall's
+feeds._local_midnight = lambda now=None: _midnight(now or CLOCK[0])
 r = anon.post("/subscribers/now", json={"chat": "888"}, headers=H); assert r.status_code == 200, (r.status_code, r.text); assert r.json()["text"].startswith("\U0001F525 Smoke")
 assert anon.post("/subscribers/week", json={"chat": "888"}, headers=H).json() == {"text": feeds.WORDS["en"]["no_week"]}
 assert anon.post("/subscribers/stop", json={"chat": "888"}, headers=H).json() == {"text": feeds.WORDS["en"]["stopped"]}
