@@ -569,16 +569,16 @@ function marks() {
   if (on('species') && PM.caps) speciesMarks().forEach(x => out.push({ pick: { kind: 'image', c: x.c }, name: x.t, ll: [x.c.at[1], x.c.at[0]], sw: 'pt-sp', key: 'c' + x.c.id, dy: -13 }));
   return out;
 }
-/* the territory in words, under the screen: the count, the legend, and what stands outside the seven res-7 cells */
+/* the territory in words, under the screen: the count and the legend. What stands outside the seven res-7 cells is not
+   listed (Tomas, 29 Nov): the map's own marks and Data › Sensors name it */
 const TERR_SAY = { own: 'this node', child: 'a home that sends', station: 'a public station', mesh: 'a radio on the mesh', read: 'its own sensor, heard in 24 h', unread: 'not read yet' };
 function terrBlock() {
   const el = $('#pterr'); if (!el) return;
   const T = territoryCells(PM.wall, outside(D.sensors), D.stats15);
   el.hidden = !T; if (!T) return;
-  const v = [...T.cells.values()], n = k => v.filter(x => x === k).length, nm = s => plain(s.name || s.sensor_id);
+  const v = [...T.cells.values()], n = k => v.filter(x => x === k).length;
   el.innerHTML = `<p class="tl">The territory: ${v.length} cells, ${v.length - n('unread')} read</p><div class="tleg">`
-    + TERR_RANK.map(k => `<span><i class="tc ${k}" aria-hidden="true"></i>${TERR_SAY[k]} <b>${n(k)}</b></span>`).join('') + '</div>'
-    + (T.outside.length ? `<p class="fine">Outside the territory, ${T.outside.length}, not drawn: ${T.outside.map(s => esc(nm(s))).join(', ')}.</p>` : '');
+    + TERR_RANK.map(k => `<span><i class="tc ${k}" aria-hidden="true"></i>${TERR_SAY[k]} <b>${n(k)}</b></span>`).join('') + '</div>';
 }
 function margin() {
   terrBlock();
