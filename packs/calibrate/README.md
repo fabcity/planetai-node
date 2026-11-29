@@ -36,7 +36,7 @@ garden had the most hours. The check was replayed day by day on those five sets.
 them, so those days do not prove the tenth. A line left alone stopped helping within a month.
 
 We have not tried a reference instrument, or a pair with a public station. We have not tried two units of one model
-side by side, a full wet season, another sensor or another metric, and it has not run on any node, ours included.
+side by side, a full wet season, another sensor or another metric. It has run on two of our nodes, with one pair.
 
 The first link we want is one sensor beside the Sempidi station, and until that exists nothing in Bali is corrected
 against an instrument. The numbers are on the docs page, [docs/site/calibrate.md](../../docs/site/calibrate.md).
