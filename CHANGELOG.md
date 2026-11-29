@@ -14,6 +14,10 @@ saw and on which screen.
 
 - **29 Nov: the registry of open data sources is synced** to awesome-fabcity-data aae7fd7, 304 entries (296 before).
 
+- **29 Nov: a community node no longer talks about rooms.** Its bot, the Wall, the morning memory, the test alert and
+  Ask never mention an indoor sensor, and a rule that reads rooms is not sent from a community node. The report's
+  first line reads the air outside: it says "the air here" when three or more stations read alike, otherwise it names
+  the station, and a station that reads worse than the rest is named too. A private node says what it said before.
 - **29 Nov: the report no longer asks you to check a radio that never sent.** A radio the node has heard but that
   has never sent a reading, a tracker plugged in to be set up for example, came up in the report's to-do as "it has
   stopped sending", ahead of any failed health check. It now waits for its first reading. A sensor that sent and

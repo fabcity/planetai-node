@@ -37,6 +37,7 @@ from pydantic import BaseModel, Field
 import agent_loop
 import learn
 import packs
+import placewords
 import settings
 from tool_classes import TOOL_CLASS
 
@@ -220,7 +221,7 @@ def wall_context(doc: dict, loc: str = "en", usual=(), forecast: dict | None = N
         f = {"today": L(v.get("title")), "so far": L(v.get("tagline"))}
         if v.get("state") != "context":            # land and the sea say themselves in their readouts
             for d, c in (v.get("stack") or {}).items():
-                if c and c.get("value") is not None:
+                if c and c.get("value") is not None and (d != "room" or placewords.is_house()):   # a community node has no rooms
                     f[WALL_WHERE.get(d, d)] = f"{_fig(c['value'], v.get('dp'), v.get('unit'))}, {_prov(c)}"
             line = v.get("line") or {}
             if line.get("value") is not None:

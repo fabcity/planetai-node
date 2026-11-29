@@ -236,6 +236,30 @@ or work here, on Telegram.
 - If you do not know, say so. Reply with the answer only; do not narrate what you did."""
 
 
+# A community node talks to neighbours who follow its feeds and to its keepers, about the place outdoors. It measures no
+# rooms and takes no notes on alerts (placewords.NO_ACT), so its prompt never says "inside" or asks for `act`.
+COMMUNITY_SWAPS = [
+    ("and tells the people there what to do about", "and tells the people around it what is happening with"),
+    ("You are talking to the people who live\nor work here, on Telegram.",
+     "You are talking, on Telegram, to people who follow this community node: neighbours subscribed to its feeds and the\n"
+     "keepers who look after it. It measures the place outdoors and never anyone's rooms: never speak of indoor air, a\n"
+     "house or a home, say what the stations here, the models and the satellites show."),
+    ("(🏠 inside, 🌳 outside,", "(🌳 outside,"),
+    ("- When a person says they did something about an alert, record it with `act` as their note, and thank them. It is "
+     "their note on what happened, not the node's measurement: the node measures that itself, from the sensors.",
+     "- If a person says they did something about an alert, thank them and tell them: " + NO_ACT + " Never call `act`."),
+]
+
+
+def bot_system() -> str:
+    """The bot's prompt as this node speaks: SYSTEM on a home or a business, the community words elsewhere."""
+    if not no_act():
+        return SYSTEM
+    out = SYSTEM
+    for old, new in COMMUNITY_SWAPS:
+        out = out.replace(old, new)
+    return out
+
 def clean(text: str) -> str:
     """Strip thinking blocks and Markdown: Telegram gets plain text, and a model reaches for ** and ``` anyway."""
     import re
@@ -293,7 +317,7 @@ async def chat(hc: httpx.AsyncClient, rung: Rung, messages: list, tools: list | 
     if final and rung.small:            # a small model narrates its reasoning as prose; a schema stops that
         body["response_format"] = {"type": "json_schema", "json_schema": {"name": "answer", "schema": {"type": "object", "properties": {"answer": {"type": "string"}}, "required": ["answer"]}}}
     if rung.small:
-        messages[0] = {"role": "system", "content": (system or SYSTEM) + "\n/no_think"}
+        messages[0] = {"role": "system", "content": (system or bot_system()) + "\n/no_think"}
     # After a tool result, answer without thinking. The thinking is what chooses a tool, and it is short; after
     # the result it was a model counting a list in hidden text: on node #1, gemma4:31b wrote 1,162 to 1,871
     # tokens of it at 9 to 16 a second for a 42-character sentence, and the pane waited one to three minutes.
@@ -397,7 +421,7 @@ async def ask(session: ClientSession, tools: list[dict], user: str, history: lis
         for rung in order:
             # A rung that leaves the house gets what the pane gets: no settings, no report bundle, no day's export.
             tools_ = [t for t in tools if t["function"]["name"] not in PANE_WITHHELD] if rung.leaves else tools
-            messages = [{"role": "system", "content": SYSTEM}, *(history or []), {"role": "user", "content": user}]
+            messages = [{"role": "system", "content": bot_system()}, *(history or []), {"role": "user", "content": user}]
             try:
                 for _ in range(MAX_ROUNDS):
                     msg = await chat(hc, rung, messages, tools_)
@@ -535,7 +559,8 @@ def wall_system() -> str:
         return WALL_SYSTEM
     return (WALL_SYSTEM.replace("this home's sensor node, speaking on a screen in the living room", "this place's sensor node, speaking on a screen")
             .replace("in and around their home", "in and around this place")
-            .replace("'inside your home'", "'indoors here'"))
+            .replace("Say 'inside your home', 'your street',", "Never speak of indoors or rooms, only of what is outside. Say 'here', 'the streets around',")
+            .replace("such as windows, cooking, sleep or children outside", "such as walking, working outdoors or children playing outside"))
 
 
 def pane_tools(listed) -> list[dict]:

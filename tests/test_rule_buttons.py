@@ -19,7 +19,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 src = ROOT / "app" / "main.py"
 tree = ast.parse(src.read_text())
-fns = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ("run_rules", "act_hint", "_event_keyboard")]
+fns = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ("run_rules", "rule_text", "act_hint", "_event_keyboard")]
 code = compile(ast.Module(body=fns, type_ignores=[]), "run_rules", "exec")
 
 sys.path.insert(0, str(src.parent))
