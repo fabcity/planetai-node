@@ -132,6 +132,9 @@ ask() { # ask VAR "prompt" "default"
   printf -v "$v" '%s' "${a:-$d}"
 }
 confirm() { local a=""; printf '%s%s%s %s[Y/n]%s ' "$B" "$1" "$N" "$D" "$N"; read -r a </dev/tty 2>/dev/null || true; [[ -z "$a" || "$a" =~ ^[Yy] ]]; }   # a="" not `local a`: with no tty, read fails and set -u would say "a: unbound variable"
+# confirm, for what goes public: with no terminal to answer from, nobody said yes, so nothing is sent (a script ran
+# `planetai hello` and sent the entry on confirm's empty answer, 28 Nov 2026)
+confirm_said() { { : </dev/tty; } 2>/dev/null || { printf '%s%s%s no terminal to answer from\n' "$B" "$1" "$N"; return 1; }; confirm "$1"; }
 choose() { # choose VAR "prompt" opt1 opt2 ...
   local v="$1" p="$2"; shift 2; local i=1 a
   printf '%s%s%s\n' "$B" "$p" "$N"
@@ -703,7 +706,10 @@ print("%s|%s|%s" % (r.get("latest", ""), r.get("current", ""), "1" if r.get("new
     chk "mesh packets arriving"  "[ \$(mesh_packets) -gt 0 ]"                              "gateway not uplinking yet: planetai radio names the next step";; esac
   case ",$(envget COMPOSE_PROFILES)," in *,reticulum,*)
     chk "reticulum bridge up"    "curl -sf localhost:4243/health"                       "planetai logs reticulum"
-    reticulum_hub_on config/reticulum/config && chk "dialling the Fab City hub" "[ \"\$(hub_up)\" = 1 ]" "the hub did not answer: planetai logs reticulum";; esac
+    if reticulum_hub_on config/reticulum/config; then chk "dialling the Fab City hub" "[ \"\$(hub_up)\" = 1 ]" "the hub did not answer: planetai logs reticulum"
+    # presence on, no hub block and not a hub itself: it announces to nobody, and every other check is green (ungasan-home, 28 Nov 2026)
+    elif presence_unheard config/reticulum/config; then
+      chk "dialling the Fab City hub" "false" "presence is on but this node dials no hub, so nobody hears it: planetai reticulum, and answer yes"; fi;; esac
   case ",$(envget COMPOSE_PROFILES)," in *,models,*)
     chk "forecast model $(envget PREDICT_MODEL | sed 's/^$/not set/') running"  "[ -n \"\$(docker compose ps --status running -q models)\" ]"   "planetai models pull <name>, or planetai logs models";; esac
   if [[ $JSON -eq 1 ]]; then
@@ -1150,6 +1156,10 @@ reticulum_hub() {
   rm -f "$tmp"
 }
 reticulum_is_hub() { grep -qiE '^[[:space:]]*enable_transport[[:space:]]*=[[:space:]]*yes' "$1" 2>/dev/null; }
+# presence on with no hub block, on a node that is not a hub itself: it announces, and nobody hears it
+presence_unheard() {
+  ! reticulum_hub_on "$1" && [[ "$(presence_on)" == 1 ]] && ! grep -qiE '^[[:space:]]*enable_transport[[:space:]]*=[[:space:]]*(yes|true)' "$1" 2>/dev/null
+}
 presence_on() { api /presence 2>/dev/null | json 'print(int(bool(d.get("enabled"))))' 2>/dev/null || echo 0; }
 # One question decides whether other nodes see this one (docs/SPEC_hub.md §8), asked at the end of `planetai setup` and
 # by `planetai reticulum`. Yes dials the hub and announces presence; a node that is a hub itself is dialled, so it only
@@ -2804,7 +2814,7 @@ for k in ("name", "id", "place", "cell", "lat", "lon", "operator", "contact", "s
   # over Reticulum first, through this node's own bridge, to the inbox registry.json names (not from the inbox itself)
   local mine; mine="$(curl -sf localhost:4243/health 2>/dev/null | json 'print(d.get("address") or "")' 2>/dev/null)" || mine=""
   if [[ -z "$remove" && -n "$inbox" && -n "$mine" && "$mine" != "$inbox" ]]; then
-    confirm "Send it to the programme's inbox over Reticulum?" || { say "nothing sent"; return 0; }
+    confirm_said "Send it to the programme's inbox over Reticulum?" || { say "nothing sent"; return 0; }
     say "sending it to the programme's inbox, ${inbox:0:8}… (up to a minute)"
     local ans; ans="$(printf '%s' "$entry" | I="$inbox" json 'import os; print(json.dumps({"inbox": os.environ["I"], "entry": d}))' \
       | curl -sf -m 90 -X POST localhost:4243/hello -H 'Content-Type: application/json' --data-binary @-)" \
@@ -2824,7 +2834,7 @@ for k in ("name", "id", "place", "cell", "lat", "lon", "operator", "contact", "s
     [[ -z "$remove" ]] && { echo "  The entry, for the \"nodes\" list:"; printf '%s' "$entry" | json 'print(json.dumps(d, indent=2))' | sed 's/^/    /'; }
     return 0
   fi
-  confirm "Open the pull request?" || { say "nothing sent"; return 0; }
+  confirm_said "Open the pull request?" || { say "nothing sent"; return 0; }
   hello_pr "$entry" "$name" "$remove" "$old" "Sent by \`planetai hello\` from $name."
 }
 

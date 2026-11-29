@@ -55,6 +55,10 @@ out="$(run "Mahon, Menorca, ES" "Lucas" "" n)"
   && ok "sources are every source the node reads and the map it keeps, by name, never a kit id" || bad "sources wrong: $out"
 [[ ! -e "$D/pr" && ! -d "$D/fork.git" ]] && ok "a no sends nothing" || bad "a no forked or opened a pull request"
 
+# no terminal at all (a script, cron): the prompts read nothing, and nothing leaves without a typed yes
+out="$(PATH="$D/stub:/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin" PLANETAI_HOME="$D/node" python3 -c 'import os, subprocess, sys; os.setsid(); sys.exit(subprocess.call(sys.argv[1:], stdin=subprocess.DEVNULL))' bash "$D/node/bin/planetai" hello 2>&1)"
+[[ ! -e "$D/pr" && ! -d "$D/fork.git" && "$out" == *"no terminal to answer from"* ]] && ok "with no terminal, hello sends nothing" || bad "a run with no terminal sent: $out"
+
 out="$(run "Mahon, Menorca, ES" "Lucas" "" y)"
 [[ -e "$D/pr" ]] && grep -q -- "--repo fabcity/planetai-node" "$D/pr" && ok "a yes opens the pull request on fabcity/planetai-node" || bad "no pull request: $out"
 reg="$(git --git-dir="$D/fork.git" show "$(git --git-dir="$D/fork.git" for-each-ref --format='%(refname)' refs/heads/hello-mahon1-*)":registry.json)"

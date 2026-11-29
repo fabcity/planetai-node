@@ -73,6 +73,19 @@
   Subscribers shows counts. New settings: `PLACE_NAME`, `PUBLIC_URL` and `RAIN_HEAVY_MM` (50). Nothing of this runs
   on a private node. See docs/site/feeds.md.
 
+- **28 Nov: Place shows a sensor two networks publish once.** The list beside the map and the distances on its edge
+  showed the same box twice, once from its own network and once through another, one of them with no distance. Each
+  is one row now, the one with a distance kept.
+
+- **28 Nov: a community node's Node door draws its traffic once.** It drew what it takes in and what it serves, and
+  under it the private node's flow told the same again. The flow is gone from a community node, and the alerts sent
+  to a phone, the day's open export and, with a parent, the hourly means sent to it are links in the one drawing.
+
+- **28 Nov: the doctor says when nobody hears the node, and hello sends nothing from a script.** A node with presence on
+  that dials no hub, as one did through a hand-written block to an old address, announced to nobody while every check
+  was green. The doctor's hub line now fails there and says to run `planetai reticulum`. `planetai hello` run with no
+  terminal used to take the empty answer as a yes and send the entry; now it sends nothing until someone types yes.
+
 - **27 Nov: a node's role is set at install, and a community node keeps its rooms private.** `planetai role
   [private|community] [--yes]` changes the role. It warns, takes a backup, restarts the node and offers the role's
   starting settings (`presets/roles/`). Packs are only ever added. Set up shows the role and does not change it. A
@@ -81,7 +94,8 @@
   the Wall's paragraph, which is told only what a stranger may read. It answers
   503 until it has read its indoor sensors once. It asks nobody to act: no answer buttons or act hint on any page, no
   household action lines, `POST /actions` refuses an answer (409), the bot's `/act` says so, and ρ counts only its
-  children's households. The Workbench lives on community nodes only: a private node's `/workbench` goes to
+  children's households, with no funnel of its own asks. Now draws no pack's answer buttons even for a keeper, the Node
+  door lists no answers and says Reticulum answers nothing, and the phone page walks out from here. The Workbench lives on community nodes only: a private node's `/workbench` goes to
   planetai.fab.city/sensors/, and its firmware fetch stops. Data › Home reads Services on a community node. Set up
   names the room each sensor is in (Sources and Basics › Rooms). A community Node door draws what comes in and what
   it serves, and its Place door shows its territory, 49 cells, read and unread, with anything outside listed. Exports
@@ -240,8 +254,8 @@
 
 - **22 Nov: a sensor can be corrected against a better one beside it.** If you have a cheap particle sensor a few
   metres from a better one, name the two in Set up, under Calibrate (`CALIBRATE_PAIRS`), and the Data page shows a
-  corrected number beside the measured one, in Corrections under Models and satellite, with a small mark on the
-  sensor's row in Readings. It is a straight line fitted on the last 14 days, shown only while it has been at least a
+  corrected number beside the measured one, in its own Data tab, Corrections, with the line it fitted, and a small mark on the
+  sensor's row in Readings that says whether it is shown. It is a straight line fitted on the last 14 days, shown only while it has been at least a
   tenth closer to the better sensor on days the line never saw, so the first one takes two to three weeks, and a shown
   row says when it was last checked. A number from an hour more than 3 hours old says which hour. It stays 7 days
   after the better sensor goes quiet. A sensor stuck on one value for 24 hourly readings in a row stops counting

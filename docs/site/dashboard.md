@@ -186,9 +186,9 @@ with a link to finish setting up. Under it, the version, uptime, readings since 
 
 | part | what it holds |
 |---|---|
-| **What it takes in and what it serves** | on a community node only, the node as a dark hexagon in the middle: the homes that send to it, its own sensors, the public stations, the mesh and the model points on the left, arrows pointing in; the bot, the public link, the Reticulum hub and the Index cells on the right, arrows pointing out. A square moves along each live line as readings arrive, and none moves under reduced motion |
+| **What it takes in and what it serves** | on a community node only, the node as a dark hexagon in the middle: the homes that send to it, its own sensors, the public stations, the mesh and the model points on the left, arrows pointing in; what it serves and sends on the right, from the bot to the open export, arrows pointing out. A square moves along each live line as readings arrive, and none moves under reduced motion |
 | **Comes in · 24 h, It serves · now** | the same as rows under the drawing, each with its count; a row's own line says when, if it is not now. A count the node does not keep yet, such as the bot's subscribers or the public link's visits, says not counted yet |
-| **What comes in, what goes out** | the node as a hexagon, its sources on one side and what leaves on the other, replaying the last six hours in 30 s (24 hours on a press). Drawn vertically under 700 px. A community node draws a link from the nodes that send to it and counts them at the top; a node with a parent says which node its hourly means went to and when |
+| **What comes in, what goes out** | the node as a hexagon, its sources on one side and what leaves on the other, replaying the last six hours in 30 s (24 hours on a press). Drawn vertically under 700 px. A private node only; a node with a parent says which node its hourly means went to and when |
 | **Fab City Index cells** | the Index cells this node computes from its hourly buckets, "N of 20", each with its value and provenance word |
 | **What it remembers** | admin token only, and never leaves the machine: the **Diary** as a table by day, week, month or year, each entry opening as the node wrote it, with a search; **What is usual** (the shape of the day inside and out, the week against the three before); **What worked**, per alert, the change inside when somebody acted and when nobody did, and the node's verdict; **Who lives here?**, five boxes that rank the learnings by who they matter to. `#node/remember/day/<date>` opens one entry |
 | **The nodes around it** | on a community node, first the nodes that send to it, each with its sensors and when it was last heard (a stranger reads each as a home nearby); on a node with a parent, that node and when its means last went; then the nodes listed and heard by radio, and a globe at most a third of the screen high |
@@ -208,6 +208,7 @@ Every reading the node holds, one tab at a time, routed `#data/<tab>`. The tab b
 | **Readings** | every kind of reading as a tile, with the median of its sources' 15-minute means now. Press one to draw every source that reads it over 24 hours on one scale, each linked to where its source publishes it (the hourly table needs the token). Then every issue at every distance over seven days, and the hours over the line per day |
 | **Report** | the weekly sensor report, the same as the one in [Grafana](grafana.md#the-weekly-report), for anyone who opens the node. Pick sensors from the list or type part of a name, set the two lines, choose the week, and read it in English or Bahasa Indonesia. At the top, the week in tiles and the places day by day, each day coloured by Indonesia's air index (ISPU) for PM2.5 and PM10; a day heard for under 18 hours is grey and not counted, and a bad day still inside the index's green band has a thin red edge. Then, per place, the daily mean over the index bands, the bad days of each week, the hours (one spike is printed instead of flattening the scale) and the daily median beside all sensors', and the two tables. **Download the PDF** prints the week on A4 pages, the overview and a page per place; **Share images** makes a 1080×1350 JPEG per place and one comparing them, for PM2.5 and PM10. Both are made from what a visitor sees, so a room never reaches them, and both need a week that is over. The choices stay in the address (`#data/report?…`), so a report can be sent as a link. Another screen on the network reads it once `SHARE_LEVEL` is `open`; without the token only the outdoor sensors are offered |
 | **Models and satellite** | first, one table: a row per value the models and the satellite give for this point, how often it is fetched, its unit; with the `predict` pack on, a second part under it |
+| **Corrections** | with the `calibrate` pack on, one row for each pair a keeper named, below |
 | **Home** (**Services** on a community node, which keeps no home) | **Images**, newest first: when and who, what took it, the note, what the image model saw and whether somebody here confirmed it. A row opens the image to edit, confirm or delete. Then the species confirmed, and **Things**, what this home keeps, how often each is used, its state and whether it is offered (admin token). With the `eyes` or `things` pack off, its part says so |
 | **Ledger** | every decision, newest first, a run of the same answer as one row ("decided ×10"), who answered in words, and a filter by stage. Without a token, only the time and the stage |
 | **API** | every route on this node, one line each, with a search |
@@ -217,12 +218,13 @@ With the `predict` pack on, Models and satellite has a second part: the range a 
 
 `#data/<sensor-id>` opens a station in Readings. The diary and the Index cells are on Node.
 
-**Corrections**, under Models and satellite, has one row for each pair a keeper named in Set up, under Calibrate: the
-sensor, its measured and corrected numbers, what it is corrected against, how far off each has been, and when it was
-last checked or why it is not shown. The measured number stays the one the node stores, alerts on and shares. While a
-correction is shown, the sensor's row in Readings carries a small mark after its value, "corrected 13.6 against
-Sensor 5", that links to the section. A number from an hour more than 3 hours old says which hour, and gets no
-mark. A row also says which of the two is stuck on one value, if one is. How a pair is named and checked is on [Corrections](calibrate.md).
+**Corrections**, a tab of its own, has one row for each pair a keeper named in Set up, under Calibrate: the
+sensor, its measured and corrected numbers, what it is corrected against, how far off each has been, the line it
+fitted, and when it was last checked or why it is not shown. The measured number stays the one the node stores,
+alerts on and shares; the corrected one is worked out on the page, never written, never drawn in a chart and never
+sent. While a correction is shown, the sensor's row in Readings carries a small mark after its value, "corrected 13.6
+against Sensor 5", that links to the tab; while it is not, the mark says "checked against Sensor 5, not shown". A
+number from an hour more than 3 hours old says which hour, and its mark says not shown. A row also says which of the two is stuck on one value, if one is. How a pair is named and checked is on [Corrections](calibrate.md).
 
 ## What each role shows
 
@@ -357,7 +359,7 @@ One scrollable page:
   buttons (the first answer asks for a name, kept as `planetai_actor`), the other issues as rows, a pack's own bands
   (below), and on an unlocked phone **Add an image**, which opens the phone's library. Where an image was taken is the picture's own GPS, else the
   phone's location if you allow it (browsers give it to https pages only), else the node's cell.
-- **Walk out from the house**: the map stays pinned while the story scrolls under it, one step per scale (house,
+- **Walk out from here**: the map stays pinned while the story scrolls under it, one step per scale (house,
   street, ring, region, planet), drawing that scale's cell heavy with the smaller ones faint inside it. Each step says
   what that scale can: the house against its line, the street against the house, the outdoor stations, every scale on
   one axis, and the listed nodes on a globe. The switch on top lists every issue the node carries; a scale an issue has

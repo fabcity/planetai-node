@@ -515,8 +515,8 @@ How to name a pair, what the node checks and what was measured are on [Correctio
 | Rules and cells | none: a corrected number is worked out when the page asks and stored nowhere |
 
 `GET /calibrate` reads `readings_1h`, `sensors` and `channel_roles`, 42 days for each pair, and writes nothing. It
-answers this machine or a node token only. The Data page shows its answer under Models and satellite, in Corrections,
-and puts a mark on the sensor's row in Readings while a correction is shown.
+answers this machine or a node token only. The Data page shows its answer in its own tab, Corrections,
+and puts a mark on the sensor's row in Readings, which says whether the correction is shown.
 
 ### Settings
 

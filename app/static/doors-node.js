@@ -48,7 +48,9 @@ VIEWS.node = function () {
 /* THE NETWORK AND ITS LEDGER, a community node's (Tomas, 26 Nov 2026): the node in the middle, what comes in on the
    left, what it serves on the right; under it the same as rows. Every count is one this door already reads (/sensors,
    /stats, /health, and the hourly table with the token). What the node does not count yet says so, never a guess.
-   A private node draws neither; its flow below is unchanged. */
+   A private node draws neither; its flow below is unchanged. A community node draws this one only: the flow under it
+   told the same story twice (Tomas, 28 Nov 2026), so what the flow carried and this lacked, the alerts that reach a
+   phone and the day's open export, are links here. */
 function netGroups(D, F) {
   const S = D.sensors || [], st = D.stats15 || {}, h = D.health || {}, pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const heard = s => Object.values(st[s.sensor_id] || {}).some(v => v && v[1] != null && v[1] <= 60);
@@ -72,7 +74,10 @@ function netGroups(D, F) {
     out: [g('bot', 'the bot', null, 'not counted yet', false), g('link', 'public link · report, Wall', null, 'not counted yet', false),
       ret && (ret.relaying != null ? g('reticulum', 'Reticulum hub', ret.relaying, 'nodes dialled in now', ret.relaying > 0)
         : g('reticulum', 'Reticulum', (ret.peers || []).length, 'nodes heard', (ret.peers || []).length > 0)),
-      g('index', 'Fab City Index cells', cells, 'of 20 · hourly', cells > 0)].filter(Boolean),
+      g('index', 'Fab City Index cells', cells, 'of 20 · hourly', cells > 0),
+      g('phone', 'alerts, to a phone', D.sent24 ?? (F ? F.alerts.length : 0), D.sent24 == null ? 'recorded in 24 h' : 'sent in 24 h', (D.sent24 ?? 0) > 0),
+      g('export', 'open export, CC BY 4.0', 1, 'one file a day', true),
+      h.parent && h.parent.node && g('parent', `hourly means, to ${h.parent.node}`, h.parent.sensors ?? 0, h.parent.at ? `sensors · last at ${hhmm(h.parent.at)}` : 'sensors · not sent since the restart', !!h.parent.at)].filter(Boolean),
   };
 }
 /* Where each group sits: in on the left and out on the right, the node between; under 700 px in above the node and out
@@ -279,6 +284,9 @@ function flowLayout(W, nIn, nOut) {
   return { W, H: yFoot + 3 * 14, R, cx, cy, tx, inX, outX, inY, outY, inPath, outPath, yName, yCell, yB, yInK: 20, yOutK, yFoot };
 }
 async function flow(kept, offers) {
+  /* a community node's traffic is drawn once, by networkBlock above */
+  const one = notHouse(D.health.kind); for (const id of ['flowhead', 'fscr', 'flownote']) { const e = document.getElementById(id); if (e) e.hidden = one; }
+  if (one) return;
   const [F, St, Of] = await Promise.all([flowData(), kept, offers]), el = $('#flow'), W = el.clientWidth || 900, narrow = W < 700;
   const kindOf = id => (D.sensors.find(s => s.sensor_id === id) || {}), grp = id => id.startsWith('msh') ? 'mesh' : kindOf(id).kind === 'model' ? 'models'
     : kindOf(id).kind === 'child' ? 'senders' : kindOf(id).local ? 'house' : 'public';
@@ -297,8 +305,8 @@ async function flow(kept, offers) {
   // [title, words, events in 24 h (null: nothing travels), colour]
   const IN = [['Sensors in this house', `${loc.length} · ${c24(n24.house)}`, n24.house, ''], ['Public stations around it', `${heard} of ${pub.length} heard · ${c24(n24.public)}`, n24.public, ''],
     ...(community || S.length ? [sendersRow] : []), ['Models for this point', `${models} · ${c24(n24.models)}`, n24.models, ''], ['The mesh, by LoRa', n24.mesh == null ? (F.counted ? 'no mesh heard' : 'counted with the token') : `${n24.mesh.toLocaleString('en')} packets in 24 h`, n24.mesh, ''],
-    ['Answers, from the household', `${c24(F.answers.length)} · Done, Not now, Doesn’t fit`, F.answers.length, 'green'], ['The satellite', D.earth ? `${D.earth.years.length} years · once a year` : 'not fetched on this node', null, 'sat']];
-  const OUT = [['This page, on your network', '0 requests out · when you open it', null, ''], ['Alerts, to a phone', `${sent == null ? `${F.alerts.length.toLocaleString('en')} recorded in 24 h` : `${sent.toLocaleString('en')} sent in 24 h`} · ${D.rho.acted} acted on`, sent ?? F.alerts.length, 'red'],
+    ...(community ? [] : [['Answers, from the household', `${c24(F.answers.length)} · Done, Not now, Doesn’t fit`, F.answers.length, 'green']]), ['The satellite', D.earth ? `${D.earth.years.length} years · once a year` : 'not fetched on this node', null, 'sat']];
+  const OUT = [['This page, on your network', '0 requests out · when you open it', null, ''], ['Alerts, to a phone', `${sent == null ? `${F.alerts.length.toLocaleString('en')} recorded in 24 h` : `${sent.toLocaleString('en')} sent in 24 h`}${community ? '' : ` · ${D.rho.acted} acted on`}`, sent ?? F.alerts.length, 'red'],
     ['Its cell, by radio', ret.announce_s ? `res ${D.geometry.radio.res} · every ${Math.round(ret.announce_s / 60)} min · ${(ret.peers || []).length} heard` : 'no radio on this node', perDay, 'blue'], ['Fab City Index cells', `${new Set(D.index_cells.map(c => c.cell)).size} of 20 · hourly`, 24, 'blue'],
     ['Open export, CC BY 4.0', 'one file a day', 1, ''],
     ['What this home offers', nOff == null ? 'not read' : nOff ? `${nOff} thing${nOff === 1 ? '' : 's'} · open to anyone, and in the export` : 'nothing offered', nOff ? 1 : null, ''], ...(community && !P ? [] : [parentRow])];
@@ -336,7 +344,8 @@ async function flow(kept, offers) {
   const centre = (!NG ? (L ? `<text x="${L.tx}" y="${cy - 26}" class="fn">the cells need the token: unlock below</text>` : `<text x="${cx}" y="${cy}" text-anchor="middle" class="fn">the cells need the token: unlock below</text>`)
     : kids.filter(k => k[0] !== cell).map(k => `<path d="${pa(poly(k))}" class="fgrid"/>`).join('') + `<path d="${pa(poly(parR))}" class="fpar"/><path d="${pa(poly(cellR))}" class="fhex"/>`);
   const keptW = St ? `about ${St.readings.toLocaleString('en')} readings kept` : `${D.health.ingested.toLocaleString('en')} readings since the restart`;
-  const foot = 'raw readings stay here; what leaves is the cell, the means, the Index, the answers and what this home offers';
+  const foot = community ? 'raw readings stay here; what leaves is the cell, the means, the Index and what this place offers'
+    : 'raw readings stay here; what leaves is the cell, the means, the Index, the answers and what this home offers';
   if (L) {
     /* on a phone the words sit left, beside the rails, each line short enough for the screen */
     const lines = [], wds = foot.split(' '); let ln = '';
@@ -364,7 +373,7 @@ async function flow(kept, offers) {
   });
   const tick = t => { if (view() !== 'node') return CLOCK.off('node-flow'); for (const l of links) if (t - l.last >= l.every) { l.last = t; l.k = (l.k + 1) % STEPS; l.put(l.k); } };
   FLOWOBS = new IntersectionObserver(([e]) => e.isIntersecting ? CLOCK.on('node-flow', tick) : CLOCK.off('node-flow')); FLOWOBS.observe(el);
-  $('#flownote').textContent = 'Each square steps once per arrival on its link, at that link’s real rate over the last 24 hours, six hours to 30 s, the Wall’s pace: the house’s readings race, the answers creep, the export takes two minutes. A dashed link carries nothing.';
+  $('#flownote').textContent = `Each square steps once per arrival on its link, at that link’s real rate over the last 24 hours, six hours to 30 s, the Wall’s pace: the house’s readings race, ${notHouse(D.health.kind) ? 'the alerts creep' : 'the answers creep'}, the export takes two minutes. A dashed link carries nothing.`;
 }
 
 async function around() {
@@ -445,7 +454,7 @@ function reticulumBlock() {
     + row('The Fab City hub', hub[0], hub[1])
     + row('Nodes it hears', peers ? `${pl(peers, 'node')}, listed under The nodes around it` : 'none yet', String(peers))
     + row('Its alerts', n ? `go to ${pl(n, 'address')} as messages, in full` : 'go to no address yet: add yours in Set up › Sharing › Reticulum alert addresses', String(n))
-    + row('What it answers', '<code>act 3</code>, or <code>act 3 opened the windows</code>, from an address its alerts go to, closes alert #3. '
+    + row('What it answers', notHouse(D.health.kind) ? 'nothing: a community node asks nobody to act, so <code>act 3</code> gets one reply saying so. Any other message gets no answer yet.' : '<code>act 3</code>, or <code>act 3 opened the windows</code>, from an address its alerts go to, closes alert #3. '
       + 'Anyone else gets one reply saying so. Any other message gets no answer yet.', '')
     + row('What it announces', ret.announcing ? `every ${Math.round((ret.announce_s || 1800) / 60)} min: its name and an area about 60 km across, never a reading or where it stands`
       : 'nothing: presence is off', ret.announcing ? 'on' : 'off')

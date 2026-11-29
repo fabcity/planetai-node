@@ -491,10 +491,12 @@ class _RhoCur:
 _spec = importlib.util.spec_from_file_location("index_unstubbed", ROOT / "app/index.py")   # the module above is stubbed
 _ix = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(_ix)
 _rc = _RhoCur(); _ix._funnel = lambda *a: {}; _ix._replaced = lambda: []
-os.environ["NODE_KIND"] = "community"; _ix.rho(_rc)
+os.environ["NODE_KIND"] = "community"; _out = _ix.rho(_rc)
 assert "self/" not in _rc.sql and "ev/" not in _rc.sql and "child ||" in _rc.sql, _rc.sql
-os.environ["NODE_KIND"] = "home"; _ix.rho(_rc)
+assert _out["funnel"] is None, "a community node's funnel would count its own asks, which ask nobody"
+os.environ["NODE_KIND"] = "home"; _out = _ix.rho(_rc)
 assert "self/" in _rc.sql and "ev/" in _rc.sql and "child ||" in _rc.sql
+assert _out["funnel"] == {}
 
 # the agent: /act and every answer button get one line on a community node, and nothing is posted
 _tg, _posted = [], []
@@ -683,15 +685,18 @@ _in = {x["key"]: x for x in _o["g"]["in"]}; _out = {x["key"]: x for x in _o["g"]
 assert list(_in) == ["homes", "own", "stations", "mesh"], list(_in)
 assert (_in["homes"]["count"], _in["own"]["count"], _in["stations"]["count"], _in["mesh"]["count"]) == (1, 3, 28, 40), _in
 assert "2 sensors" in _in["homes"]["sub"] and _in["homes"]["live"] and "!8f491db0" in _in["mesh"]["sub"], _in
-assert list(_out) == ["bot", "link", "reticulum", "index"] and _out["reticulum"]["count"] == 0, _out
+assert list(_out) == ["bot", "link", "reticulum", "index", "phone", "export"] and _out["export"]["sub"] == "one file a day" and _out["reticulum"]["count"] == 0, _out
 for _k in ("bot", "link"):
     assert _out[_k]["count"] is None and _out[_k]["sub"] == "not counted yet", _out[_k]
 assert [(x["key"], x["count"]) for x in _o["f"]["in"]] == [("own", 0)], _o["f"]
-assert [x["key"] for x in _o["f"]["out"]] == ["bot", "link", "index"], _o["f"]
+assert [x["key"] for x in _o["f"]["out"]] == ["bot", "link", "index", "phone", "export"], _o["f"]
 assert not any(_o["nan"]), _o["nan"]
 _L = _o["narrow"]; _side = {x["key"]: x for x in _L["items"]}
 assert all(x["y"] < _L["node"]["y"] for x in _L["items"] if x["side"] == "in") and all(x["y"] > _L["node"]["y"] for x in _L["items"] if x["side"] == "out"), _L
-assert len(_L["items"]) == 8, _L
+assert len(_L["items"]) == 10, _L
+# one drawing on a community node: the flow below the network hides, heading, screen and note (Tomas, 28 Nov 2026)
+_fl = (ROOT / "app/static/doors-node.js").read_text().split("async function flow(")[1][:400]
+assert "for (const id of ['flowhead', 'fscr', 'flownote'])" in _fl and "if (one) return;" in _fl, _fl
 assert _o["still"] == 0 and _o["made"] == 0 and _o["moved"] > 0, _o
 _dn = (ROOT / "app/static/doors-node.js").read_text(); _dh = (ROOT / "app/static/doors.html").read_text()
 assert "<h3>It serves · now</h3>" in _dn and "7 days" not in _dn.split("function ledgerBlock")[1], "the serves block holds current counts"
@@ -751,3 +756,17 @@ assert sorted(_o["outside"]) == ["bad-far", "home-3/outdoor-1"], _o["outside"]
 assert sum(v == "unread" for v in _c.values()) == 49 - 6, "everything else is unread"
 assert _o["none"] is None, "a private node's /wall has no territory: the map is unchanged"
 print("ok  roles: a community Place door draws its territory, 49 cells, read and unread")
+
+# one row per device on Place's list: the same sensor through two networks is one row, the one with a distance kept (28 Nov 2026)
+_prog = r"""
+global.window = {}; const P = require('./app/static/doors-placemap.js');
+const rows = [{ house: true, name: 'This house' }, { held: 'Images and species' },
+  { pub: true, name: 'K UNGASAN - V3- NEW ENCLOSURE', key: 'a' }, { pub: true, name: 'K UNGASAN - V3- NEW ENCLOSURE (Smart Citizen)', key: 'b', m: 900 },
+  { pub: true, name: 'Suluban (AirGradient)', key: 'c', m: 5000 }, { pub: true, name: 'Suluban (OpenAQ)', key: 'd', m: 5000 },
+  { pub: true, name: 'TPA Kutuh (Smart Citizen)', key: 'e', m: 1890 }, { name: 'Model points, 3', key: 'mx' }, { name: 'Model points, 3', key: 'my' }];
+console.log(JSON.stringify(P.oneEach(rows, m => m.m ?? null).map(m => m.key || m.name || m.held)));
+"""
+_r = subprocess.run(["node", "-e", _prog], capture_output=True, text=True, cwd=ROOT, timeout=60)
+assert _r.returncode == 0, _r.stderr
+assert json.loads(_r.stdout) == ["This house", "Images and species", "b", "c", "e", "mx", "my"], _r.stdout
+print("ok  roles: Place lists each device once")

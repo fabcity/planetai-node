@@ -1040,7 +1040,7 @@ console.log(JSON.stringify(ctx.out));
 _d = json.loads(subprocess.run(["node", "-e", dprog, FIX], capture_output=True, text=True, check=True).stdout)
 _want = {"readings": (["metricTiles", "sensorsBlock", "issuesBlock", "perdayBlock"], ["d-readings", "issues7", "perday"]),
          "report": (["reportBlock"], ["d-report"]),
-         "models": (["modelsBlock", "predictBlock", "calibrateBlock"], ["models", "predict", "calibrate"]), "home": (["imagesBlock", "thingsBlock"], ["d-images", "d-things"]),
+         "models": (["modelsBlock", "predictBlock"], ["models", "predict"]), "corrections": (["calibrateBlock"], ["calibrate"]), "home": (["imagesBlock", "thingsBlock"], ["d-images", "d-things"]),
          "ledger": (["ledgerBlock"], ["ledger", "dnote"]), "api": (["apiBlock"], ["api"]),
          "workbench": (["workbenchBlock"], ["d-workbench"])}
 for _t, (_calls, _shown) in _want.items():
@@ -1945,3 +1945,10 @@ assert F9["locked"]["any"] == 0 and "Tools run on this node with a token. Unlock
 print("  place: Tools is one button on the top line; its menu lists the three that run, then the ones not yet; Esc or a press outside closes it")
 
 print("all doors checks passed")
+
+# a community node asks nobody to act: Now draws no pack buttons and Node lists no answers (28 Nov 2026, the v0.93 audit)
+_now, _node = (ROOT / "app/static/doors-now.js").read_text(), (ROOT / "app/static/doors-node.js").read_text()
+assert "asks = notHouse((D.health || {}).kind) ? [] : asksFrom(" in _now, "a community node draws a pack's buttons"
+assert "...(community ? [] : [['Answers, from the household'" in _node and "${community ? '' : ` · ${D.rho.acted} acted on`}" in _node
+assert "row('What it answers', notHouse(D.health.kind) ? 'nothing: a community node asks nobody to act" in _node
+print("doors: a community node draws no answer buttons, no answers row and no act on Reticulum")

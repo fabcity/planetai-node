@@ -426,7 +426,7 @@ MARKS = [
      "A forecast is not a reading and is drawn apart from them. It comes from a general model, not adapted here, "
      "and a day appears only once the model has been closer than yesterday repeated."),
     ("data-calibrate", "Corrections", "dashboard.md", "Data",
-     "**Corrections**, under Models and satellite", "the one the node stores,",
+     "**Corrections**, a tab of its own", "why it is not shown.",
      "A sensor a keeper names beside a better one is corrected against it, on this page only, and only while the "
      "corrected number has been at least a tenth closer on days the line never saw."),
     ("data-images", "Images", "dashboard.md", "Data",

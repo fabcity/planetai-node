@@ -369,7 +369,8 @@ function drawAsks() {
   const el = $('#asks'), f = el.querySelector('form');
   /* the words somebody is typing outlive a redraw: Now redraws on every resize, and a phone's keyboard is one */
   if (f && (f.contains(document.activeElement) || f.note.value)) return;
-  const lc = D.locale, asks = asksFrom(D.alerts, D.actions, Date.now());
+  /* a community node asks nobody to act: its alerts may carry a pack's buttons, and POST /actions refuses every answer */
+  const lc = D.locale, asks = notHouse((D.health || {}).kind) ? [] : asksFrom(D.alerts, D.actions, Date.now());
   el.hidden = !asks.length;
   el.innerHTML = asks.map(({ alert: a, rows, answers }) => {
     const t = String(a.text || '').split('\n'), text = t.slice(0, 6).join('\n') + (t.length > 6 ? '\n…' : '');
