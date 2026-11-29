@@ -219,6 +219,13 @@ for f in ["config/rules.yml"] + sorted(glob.glob("packs/*/rules.yml")):
         assert len(set(map(frozenset, ph.values()))) == 1, f"{f} {r['id']}: placeholders differ between languages: {ph}"
         for k, v in m.items():
             assert v.strip() and len(v) < 700, f"{f} {r['id']}.{k}: empty or too long for a phone"
+        c = r.get("community")
+        assert c is None or c is False or isinstance(c, dict), f"{f} {r['id']}: community is false or a message"
+        if isinstance(c, dict):
+            assert set(c) == LOCALES, f"{f} {r['id']}: community has {sorted(c)}, needs {sorted(LOCALES)}"
+            assert all(set(re.findall(r"\{(\w+)", v)) <= ph["en"] for v in c.values()), f"{f} {r['id']}: community asks for a column the row lacks"
+            for k, v in c.items():   # a community node speaks to a place: no household, no rooms, no purifier
+                assert not re.search(r"\b(house|your sensor|at home|purifier|rumah|casa|purificador|pembersih)\b", v, re.I), f"{f} {r['id']}.community.{k}: {v[:60]}"
 assert "es" in open("app/settings.py").read().split('"ALERT_LOCALE"')[1].split("\n")[0], "settings.py: ALERT_LOCALE help must name es"
 # the language select is built in the dashboard's own script, not typed into index.html, since v0.54
 assert "'es', 'Espa\u00f1ol'" in open("app/static/dashboard.js").read(), "dashboard: language select needs Espa\u00f1ol"

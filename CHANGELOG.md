@@ -14,6 +14,10 @@ saw and on which screen.
 
 - **29 Nov: the registry of open data sources is synced** to awesome-fabcity-data aae7fd7, 304 entries (296 before).
 
+- **29 Nov: a community node no longer talks about rooms.** Its bot, the Wall, the morning memory, the test alert and
+  Ask never mention an indoor sensor, and a rule that reads rooms is not sent from a community node. The report's
+  first line reads the air outside: it says "the air here" when three or more stations read alike, otherwise it names
+  the station, and a station that reads worse than the rest is named too. A private node says what it said before.
 - **29 Nov: Calibrate lists the sensors you could correct.** Every outdoor sensor not already in a pair gets a row
   with the nearest sensor reading the same metric and how far apart the two are. Within 10 m the row has a start
   date and a button that adds the pair to Set up, on a screen unlocked with the admin token. Further away it says one
