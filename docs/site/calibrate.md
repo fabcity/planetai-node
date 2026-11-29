@@ -30,7 +30,7 @@ is two rows, and you choose which one you mean.
 
 ## Choosing a pair from the list
 
-You don't have to type the entry. With the screen unlocked, the Corrections section in Data lists every outdoor sensor
+You don't have to type the entry. With the admin token held, the Corrections section in Data lists every outdoor sensor
 of the node, each with the nearest sensor or public station that reads the same thing and how far away it is. When
 the two are within 10 m, the row has a date, set to today, and a button. Change the date to the day you put them
 together and press it. The node adds the entry to `CALIBRATE_PAIRS` after the pairs already there, and you can see it

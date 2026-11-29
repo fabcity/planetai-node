@@ -56,6 +56,9 @@ Three of the 29 are `feed_only`: `air_unhealthy_around`, `heat_ahead` and `rain_
 and feed the people subscribed to it, and never send to a household. A rule with a `feed:` block (those three, and
 `heavy_swell`, `fire_near`, `fire_upwind_near` and `smoke_arriving`) also has a line in English and Bahasa Indonesia
 for those subscribers; [Feeds](feeds.md) says how they pick one.
+On a community node eight rules that read rooms (the three indoor and the spike rule in `air-quality`, the three in
+`heat`, and `insight/agreement`) carry `community: false` and are never sent there. Outdoor rules such as
+`outdoor_pm25_high` carry a `community:` message that speaks of the place, never of a house.
 Cooldowns below are in minutes, per `(rule, sensor_id)`. A report contributor (`contributes: report`) has no
 message and is never sent: its row goes into the report bundle under the rule's id.
 
@@ -522,7 +525,7 @@ How to name a pair, what the node checks and what was measured are on [Correctio
 | Requires node | `>=0.93.0` |
 | Metrics | none of its own: it reads the hourly means of the two sensors in each pair |
 | Scales | community |
-| Needs | two sensors side by side (within 50 m when both have coordinates), both indoors or both outdoors, that share an ambient, comparable metric |
+| Needs | two sensors side by side, both indoors or both outdoors, that share an ambient, comparable metric. The Calibrate panel offers a pair within 10 m; a pair typed in Set up may be up to 50 m apart when both have coordinates |
 | Rules and cells | none: a corrected number is worked out when the page asks and stored nowhere |
 
 `GET /calibrate` reads `readings_1h`, `sensors` and `channel_roles`, 42 days for each pair, and writes nothing. It

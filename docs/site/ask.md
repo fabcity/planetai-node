@@ -7,7 +7,7 @@ and it changes nothing. When a question needs a change, it puts the change on a 
 Nothing asked or answered is kept.
 
 On a community node the pane answers a reader who holds a token, or who is on the node's own machine, and nobody else.
-A stranger asking gets a refusal; the public Wall still speaks, in its own words and with no tools.
+A stranger asking gets a refusal, and no answer there mentions an indoor sensor or a room; the public Wall still speaks, in its own words and with no tools.
 
 The pane needs a model. Without one it still searches this documentation.
 

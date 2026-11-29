@@ -35,7 +35,8 @@ Containers on macOS get the CPU only, on Intel and Apple Silicon alike, and the 
 where that matters.
 
 On a community node the bot works differently: anyone can subscribe to its feeds, no model answers a subscriber, and
-nobody answers its alerts. [Feeds](feeds.md) has that, and the notes below are for a private node.
+nobody answers its alerts. Its bot, and its answers, speak of the place outdoors and never mention an indoor sensor,
+a room or a house. [Feeds](feeds.md) has that, and the notes below are for a private node.
 
 ## What the model is given
 
