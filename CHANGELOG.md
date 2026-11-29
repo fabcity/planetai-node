@@ -31,6 +31,9 @@ saw and on which screen.
   line, the Index row in the place in figures already reads it, and In the city on Now still scrolls there. Under the
   map, the territory block no longer lists the homes and stations outside the seven cells, the map's marks and
   Data › Sensors name them.
+- **29 Nov: on a community node the Fab City Index opens Also read here.** It used to sit in Now's right column
+  beside the node's own rows, it is now the first band in Also read here, under both columns. A private node keeps it
+  in the right column.
 - **29 Nov: Around this place on Now is one switch, and Now can be saved as a picture.** Air, Heat, Water and Energy
   each change the figure and the map beside it in place: the map shows the stations' PM2.5 or temperature, the
   substation and the plants (on a screen with the node's token), or the works of each stated water source. Water no
