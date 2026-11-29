@@ -8,7 +8,7 @@ import pathlib
 
 src = pathlib.Path(__file__).resolve().parent.parent / "app" / "main.py"
 tree = ast.parse(src.read_text())
-fns = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ("run_rules", "_event_keyboard")]
+fns = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ("run_rules", "rule_text", "_event_keyboard")]
 code = compile(ast.Module(body=fns, type_ignores=[]), "run_rules", "exec")
 
 import sys  # noqa: E402
@@ -77,7 +77,7 @@ def run(mode, buttons=False, house=True, rules=None, enq=None):
         if enq is not None:
             enq.append((rule["id"], dict(row), sid))
         return True
-    g.update(feeds=type("F", (), {"enqueue": staticmethod(_enq)}), buttons=buttons_mod, json=json, placewords=type("P", (), {"is_house": staticmethod(lambda: house)}))
+    g.update(feeds=type("F", (), {"enqueue": staticmethod(_enq)}), buttons=buttons_mod, json=json, placewords=type("P", (), {"is_house": staticmethod(lambda: house), "swap": staticmethod(lambda t, loc: t)}))
     exec(code, g)
     g["run_rules"]()
     return sqls, notified, ran, kbs
@@ -126,7 +126,7 @@ ONLY = {"id": "air/f_only", "sql": "O_SQL", "message": "m", "level": "act", "fee
 enq = []
 sqls, notified, ran, kbs = run("rules", house=False, rules=[FEED, ONLY], enq=enq)
 assert [e[0] for e in enq] == ["fire/f", "air/f_only"] and enq[0][2] == "s", enq
-assert notified == ["m 1"], f"a feed_only rule is recorded and queued, never sent: {notified}"
+assert notified == ["x"], f"a feed_only rule is never sent, and a community node says the feed line, not the household message: {notified}"
 assert sum(s.startswith("INSERT") for s in sqls) == 2
 sqls, notified, ran, kbs = run("rules", house=True, rules=[ONLY], enq=(enq := []))
 assert not enq and not notified and not sqls, "a feed_only rule on a private node writes nothing and does not run"
