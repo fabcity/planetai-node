@@ -26,12 +26,39 @@ CALIBRATE_PAIRS=sc-1001 sc-1002 pm25 2026-08-30
 ```
 
 The one to correct always comes first. Use the row ids the node shows, since a kit that is both forwarded and polled
-is two rows, and you choose which one you mean. Before you name a pair, find two sensors close together by their
-distance from the node in Readings. Once one pair is named, the Corrections section also suggests any two of your
-outdoor sensors within 50 m of each other that share a metric, with the text to paste ("You could name: … Write the
-one to correct first"). Replace its last part with the day you put the two together. It never suggests two indoor
-sensors, because 40 m indoors is another room and the node cannot tell rooms apart by position. Two sensors side by
-side in one room can still be named by hand.
+is two rows, and you choose which one you mean.
+
+## Choosing a pair from the list
+
+You don't have to type the entry. With the screen unlocked, the Corrections section in Data lists every outdoor sensor
+of the node, each with the nearest sensor or public station that reads the same thing and how far away it is. When
+the two are within 10 m, the row has a date, set to today, and a button. Change the date to the day you put them
+together and press it. The node adds the entry to `CALIBRATE_PAIRS` after the pairs already there, and you can see it
+in Set up, under Calibrate.
+
+When the nearest one is further than 10 m, the row says how far, and that one of the two has to move first. A sensor
+already in a pair, on either side, leaves the list. Indoor sensors are not listed, because two pins a few metres apart
+can be two rooms and the node cannot tell. Two sensors side by side in one room can still be named by hand.
+
+10 m is for the list only. An entry typed by hand is held to 50 m (see below), so a pair named before the list
+existed, like our garden one, goes on as it was. We set the list tighter because a pin is often rounded, and two
+sensors side by side should show up a few metres apart at most.
+
+## Putting two sensors together
+
+The node checks pins, and the rest is up to you:
+
+1. Put both outdoors in open air, out of the rain, away from walls, vents, kitchen exhausts, smoke and engines.
+2. Put their air inlets at the same height and less than a metre apart.
+3. Give both the same power and the same reporting interval, if you can choose.
+4. Correct the cheaper sensor against the better one: a public station, or the box with the better particle sensor.
+5. Name the pair the day you put them together and leave them for at least three weeks. The node needs 7 days to
+   fit a line and 7 checked days before it shows a corrected number. A month is better, with some hazy or smoky days
+   in it, so the line has seen high numbers too.
+6. If you carry a sensor to a station, move its pin on the network it reports to.
+7. When you take them apart, add the day one left to the pair in Set up. The corrected number stays 7 days and then
+   goes.
+8. Put them together again each season. A line from the dry months may not hold in the wet ones.
 
 `since` is required because the node keeps no history of where a sensor stood. Two sensors that both reported for
 months from different rooms would otherwise be fitted on hours when they were apart. If you move a sensor and tell the

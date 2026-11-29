@@ -617,9 +617,10 @@ function cwhy(r) {
   return said + (o ? `, ${o.name || o.id} is stuck on one value` : '');
 }
 /* an hour that started more than 3 hours before now is old: its number says which hour, and Readings draws no mark */
-function calibrateRows(j, docs, word = x => x, now = Date.now()) {
+function calibrateRows(j, docs, word = x => x, now = Date.now(), today = '') {
   const state = (j || {}).state, say = t => `<p class="fine">${t}</p>`;
-  if (state === 'off') return say(`No sensor on this node is corrected against another. Name a pair in Set up, under Calibrate. <a href="${esc((docs || 'https://planetai.fab.city/docs/') + 'calibrate/')}" target="_blank" rel="noopener">How it works</a>.`);
+  if (state === 'off') return say(`No sensor on this node is corrected against another yet. Name a pair below, or in Set up, under Calibrate. <a href="${esc((docs || 'https://planetai.fab.city/docs/') + 'calibrate/')}" target="_blank" rel="noopener">How it works</a>.`)
+    + calibratePick(j, word, today);
   if (state !== 'ok') return say('The corrections could not be read.');
   const rows = j.rows || [], N = Math.max(0, ...rows.map(r => (r.checked || {}).days || 0)), u = r => said(r.unit || '');
   const MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -629,8 +630,6 @@ function calibrateRows(j, docs, word = x => x, now = Date.now()) {
   const against = r => { const f = r.reference || {}, n = esc(f.name || f.id);
     return f.own ? `${n}, your own sensor${r.metres == null ? ', distance not known' : `, ${r.metres} m`}`
       : `${n}${f.network && !String(f.name || '').endsWith(`(${f.network})`) ? ` (${esc(f.network)})` : ''}${f.official ? ', official station' : ''}${f.from_index ? ', its numbers are an index converted back' : ''}`; };
-  const could = (j.could || []).map(c => `<p class="fine">You could name: ${esc(c.a.name || c.a.id)} and ${esc(c.b.name || c.b.id)} (${c.metres} m, ${esc(word(c.metric))}). `
-    + `Write the one to correct first: <code>${esc(c.a.id)} ${esc(c.b.id)} ${esc(c.metric)} &lt;the day they were put together&gt;</code></p>`).join('');
   const tr = r => r.sensor ? `<tr><td>${esc(r.sensor.name || r.sensor.id)} <span class="fine">${esc(word(r.metric))}</span></td>`
       + `<td class="n">${r.measured == null ? '—' : `${fmt(r.measured, 1)} ${u(r)}${at(r)}`}</td><td class="n">${r.shown ? `${fmt(r.corrected, 1)} ${u(r)}` : '—'}</td><td>${against(r)}</td>`
       + `<td class="n">${r.checked ? `off by ${fmt(r.checked.measured, 1)} → ${fmt(r.checked.corrected, 1)}` : '—'}</td><td>${esc(cwhy(r))}${r.line ? `<br><span class="fine">${lineSays(r)}</span>` : ''}</td></tr>`
@@ -638,7 +637,32 @@ function calibrateRows(j, docs, word = x => x, now = Date.now()) {
   return `<p class="fine">A straight line fitted on the last 14 days against the sensor named. Shown only while it has been closer on days the line never saw. `
     + `The measured number is what the node stores, alerts on and shares. The corrected one is worked out on this page, never written, never drawn in a chart and never sent, so no sensor is pulled onto another.</p>`
     + (rows.length ? `<div class="tscroll"><table class="tbl ctab"><thead><tr><th>sensor</th><th class="n">measured</th><th class="n">corrected</th><th>against</th>`
-      + `<th class="n">last checked days</th><th>state</th></tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></div>` : '') + could;
+      + `<th class="n">last checked days</th><th>state</th></tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></div>` : '') + calibratePick(j, word, today);
+}
+/* the sensors a pair could be named for: every outdoor sensor with its nearest sensor or station sharing a metric. A
+   pair within pick_metres gets a date and a button (calibrateBlock saves it); further off, the row says how far. The
+   one listed is the one corrected, so two of your own sensors side by side are two rows, one each way. */
+function calibratePick(j, word = x => x, today = '') {
+  const list = (j || {}).sensors || [], max = (j || {}).pick_metres || 10;
+  if (!list.length) return '';
+  const far = m => m < 1000 ? `${m} m` : `${fmt(m / 1000, 1)} km`;
+  const tr = s => { const n = s.near, nm = n && esc(n.name || n.id), w = esc(word(s.metric));
+    const act = !n ? `nothing else on this node reads ${w}`
+      : n.metres > max ? `${far(n.metres)} apart: put the two within ${max} m of each other first`
+      : `<form class="cpick" data-s="${esc(s.id)}" data-r="${esc(n.id)}" data-m="${esc(s.metric)}"><label>put together on <input type="date" name="since" value="${esc(today)}" max="${esc(today)}" required></label> `
+        + `<button type="submit">Correct it against ${nm}</button></form>`;
+    return `<tr><td>${esc(s.name || s.id)} <span class="fine">${w}</span></td><td>${n ? `${nm}${n.station ? ', public station' : ''}, ${far(n.metres)}` : '—'}</td><td>${act}</td></tr>`; };
+  return `<h3>Sensors you could correct</h3><p class="fine">Each outdoor sensor of this node and the nearest one that reads the same thing. A pair can be named here when the two are within ${max} m of each other.</p>`
+    + `<details class="chow"><summary>How to put two sensors together</summary><ol>`
+    + `<li>Put both outdoors, in open air and out of the rain, away from walls, vents, kitchen exhausts, smoke and engines.</li>`
+    + `<li>Put their air inlets at the same height and less than a metre apart. The node checks that their pins are within ${max} m, and a pin is often rounded, so the metre is up to you.</li>`
+    + `<li>Give both the same power and the same reporting interval, if you can choose.</li>`
+    + `<li>Correct the cheaper sensor against the better one: a public station, or the box with the better particle sensor.</li>`
+    + `<li>Name the pair here with the day you put them together, and leave them for at least three weeks. The node needs 7 days to fit a line and 7 checked days before it shows a corrected number. A month is better, with some hazy or smoky days in it, so the line has seen high numbers too.</li>`
+    + `<li>If you carry a sensor to a station, move its pin on the network it reports to.</li>`
+    + `<li>When you take them apart, add the day one left to the pair in Set up. The corrected number stays 7 days and then goes.</li>`
+    + `<li>Put them together again each season. A line from the dry months may not hold in the wet ones.</li></ol></details>`
+    + `<div class="tscroll"><table class="tbl cpicks"><thead><tr><th>sensor</th><th>nearest</th><th></th></tr></thead><tbody>${list.map(tr).join('')}</tbody></table></div>`;
 }
 /* the fitted line in words: corrected = a + b × measured, and the hours it was fitted on */
 function lineSays(r) {
@@ -671,7 +695,23 @@ async function calibrateBlock() {
   const el = $('#calibrate'), head = `<h2>Corrections</h2>`, { status, j } = await calibrateGet();
   if (status === 403) { el.innerHTML = head + `<p class="lede">What is corrected against what is the household’s, so only a screen holding a node token reads it: unlock this one in ${UNLOCK_AT}.</p>`; return; }
   if (status === 404) { el.innerHTML = head + `<p class="fine">The Calibrate pack is off on this node. Switch it on in Set up, under Packs.</p>`; return; }
-  el.innerHTML = head + calibrateRows(j || { state: 'failed' }, (D.health || {}).docs, mWord);
+  let today = '';
+  try { today = new Date().toLocaleDateString('en-CA', { timeZone: D.tz || undefined }); } catch (e) { today = new Date().toISOString().slice(0, 10); }
+  el.innerHTML = head + calibrateRows(j || { state: 'failed' }, (D.health || {}).docs, mWord, Date.now(), today);
+  el.onsubmit = e => { const f = e.target.closest('form.cpick'); if (f) { e.preventDefault(); calibrateName(f); } };
+}
+/* naming a pair from the list: the entry is added to CALIBRATE_PAIRS as the node holds it now, never over it */
+async function calibrateName(f) {
+  const entry = `${f.dataset.s} ${f.dataset.r} ${f.dataset.m} ${f.since.value}`, b = f.querySelector('button');
+  b.disabled = true;
+  const d = await fetch('/settings', { headers: DOORS_AUTH() }).then(r => r.ok ? r.json() : null).catch(() => null);
+  const now = d && d.unlocked ? ((d.runtime || []).find(r => r.key === 'CALIBRATE_PAIRS') || {}).value : undefined;
+  if (now === undefined) { b.disabled = false; return toast2('Naming a pair needs the admin token. Unlock this screen with it first.', true); }
+  const cur = String(now || '').trim(), r = await fetch('/settings', { method: 'PUT', headers: { 'content-type': 'application/json', ...DOORS_AUTH(), 'X-Agent': 'doors' },
+    body: JSON.stringify({ CALIBRATE_PAIRS: cur ? `${cur}; ${entry}` : entry }) }).catch(() => null);
+  if (!r || !r.ok) { b.disabled = false; return toast2(r && r.status === 401 ? 'Naming a pair needs the admin token.' : `Could not save the pair (${r ? r.status : 'no answer'}).`, true); }
+  toast2('Named. The pair is in Set up too, under Calibrate.');
+  CALP = null; calibrateBlock();   // settings.set clears the node's cache, so the next read already has the pair
 }
 /* PREDICT — this node's own readings, forecast by a general model that runs here (GET /predict, the predict pack). A day
    is drawn only when the model beat "yesterday repeated" on enough days; otherwise it says why. predictRows is pure: it
