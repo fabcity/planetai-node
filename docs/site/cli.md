@@ -1,5 +1,5 @@
 # Command line
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 `planetai` is how the person who keeps a node looks after it from the machine it runs on: install it, check
 it is alive, record what somebody did about an alert, change a setting, update it and keep its data safe.
@@ -12,7 +12,7 @@ has (Apple's 3.9 on a Mac, standard library only). `planetai` on its own prints 
 does not know gets "there is no `planetai <word>` in this node", the node's version, and the advice to run
 `planetai update`, because new commands arrive with releases.
 
-> **Gap in v0.92.0.** The list `planetai` prints leaves out four commands that exist: `preflight`, `sources`,
+> **Gap in v0.93.0.** The list `planetai` prints leaves out four commands that exist: `preflight`, `sources`,
 > `config unset` and `agent local pull`. The tables below are complete.
 
 Only three things ask for `sudo`: `mesh` (to install and join Tailscale), `agent local` on a machine with
@@ -43,7 +43,7 @@ The doctor checks that Docker runs, the containers are up, the database answers,
 can log in to the database, the coordinates are set, `.env` has no space after an `=`, `.env` holds the node's key, the backup folder is mounted,
 the captures folder is writable, the crontab line that lets Install on Set up › Packs reach the node is there, a nightly
 backup is scheduled and more than 1 GB is free. With the `mqtt` profile
-it checks the broker and that mesh packets arrive; with `reticulum`, the bridge. A few rows state a fact rather than
+it checks the broker and that mesh packets arrive; with `reticulum`, the bridge, and a node with presence on fails the hub line when it dials no hub (run `planetai reticulum`). A few rows state a fact rather than
 pass or fail:
 
 | row | what it says | when it is not green |
@@ -155,7 +155,7 @@ Where the data lives, and why never on a network mount: [Storage](storage.md).
 | `planetai homeassistant` (`ha`) | Starts the broker if there is none, sets `HA_DISCOVERY=1`, and prints what to enter in Home Assistant's MQTT integration. On a node that lists its packs in `PACKS_ENABLED`, add `home-assistant` there too. | no |
 | `planetai mesh [up\|status\|down]` | Installs Tailscale and joins your tailnet under the node's name, then prints how to reach it. `TS_AUTHKEY` in the environment joins without a browser. Records `MESH_NAME`. | yes |
 | `planetai reticulum` | Downloads the LXMF bridge from fabcity/planetai-reticulum at the commit `RETICULUM_REF` pins, builds it, starts it (profile `reticulum`), gives it the node's `ACT_TOKEN` (making one if there is none), and prints the node's address and how to reach it from Sideband. It asks `Let other PLANETAI nodes see this node?`, last time's answer the default: yes dials the Fab City hub and turns presence on, no does neither, and with no terminal it changes nothing. | no |
-| `planetai hello [--remove]` | Lists this node on every node's map. It shows the entry a stranger would see (name, its ID, the centre of its cell, the place, who runs it, an optional contact). With this node's Reticulum bridge running, a yes sends the entry as a message to the programme's inbox, the address `registry.json` names, and prints what the inbox answered: no GitHub account is needed, and a person reads it before it is listed. Without the bridge it opens the pull request to `registry.json` with `gh`, or prints the entry and the edit link. It first brings your fork's `main` up to fabcity's with `gh repo sync`, so an old fork does not undo other entries, and stops with that command to run if your `main` has commits of its own. A node already listed sends `registry: update <name>`. Once merged, nodes see it within the hour. `--remove` takes the node off, with `gh`. | no |
+| `planetai hello [--remove]` | Lists this node on every node's map. It shows the entry a stranger would see (name, its ID, the centre of its cell, the place, who runs it, an optional contact). With this node's Reticulum bridge running, a yes sends the entry as a message to the programme's inbox, the address `registry.json` names, and prints what the inbox answered: no GitHub account is needed, and a person reads it before it is listed. With no terminal it sends nothing. Without the bridge it opens the pull request to `registry.json` with `gh`, or prints the entry and the edit link. It first brings your fork's `main` up to fabcity's with `gh repo sync`, so an old fork does not undo other entries, and stops with that command to run if your `main` has commits of its own. A node already listed sends `registry: update <name>`. Once merged, nodes see it within the hour. `--remove` takes the node off, with `gh`. | no |
 | `planetai hello --inbox` | On the node whose bridge is the programme's inbox: lists the hellos that arrived over Reticulum, newest first, each marked not listed, listed as this, or listed and changed, and opens the pull request for the one you pick, with your own `gh`. The merge is the approval. | no |
 | `planetai children [forget <name>]` | On a parent, the nodes pushing to it, each with its ID or `unsigned`, and when it was first and last seen. Each name is pinned to the key it first signed with. `forget <name>` drops one pin, after that child lost its key; its readings stay and its next push is pinned again. | no |
 
@@ -172,7 +172,7 @@ See [Channels](channels.md) and [Federation](federation.md).
 | `planetai radio render <role> "<name>" <SHORT>` | Prints the settings `provision` would apply. |
 | `planetai radio provision <role> "<name>" <SHORT> --port P [--wifi SSID:PSK] [--mqtt ADDR USER PASS] [--fixed LAT,LON]` | Applies a role (`sensor`, `relay`, `shelf`, `gateway-wifi`, `gateway-host`) one settings section at a time, reboots the radio and reads it back over a new connection; the exit is non-zero if anything differs. `--fixed` pins a radio with no GPS, south latitudes as written (`--fixed -8.8,115.1`). |
 | `planetai radio url [--json]` | How to put a phone on the mesh: the channel link, and a QR when `qrencode` is installed. |
-| `planetai radio gateway --port P [--broker HOST:PORT] [--install] [--once]` | Makes a radio on this machine's USB the node's gateway. `--install` keeps it running as a service. |
+| `planetai radio gateway --port P [--broker HOST:PORT] [--install] [--once]` | Makes a radio on this machine's USB the node's gateway. `--install` keeps it running as a service, and `planetai update` restarts it. |
 | `planetai radio federate [--write]` | Prints, and with `--write` installs, the broker's bridges to the nodes in `RADIO_PEERS`. Only `fabcity/` topics cross. |
 | `planetai radio list [--port P]` | The fleet file and, with a port, what that radio sees. |
 | `planetai radio doctor [--port P]` | The usual reasons nothing arrives, checked one by one. |
@@ -198,15 +198,15 @@ there; it prints the exact line for your Python when they are missing. See [Radi
 
 Each line is a slug, status, licence, the pilots it matters to, and the code that reads it (`core:ckan`, `pack:coast`,
 or blank when nothing on this node does). The counts below the list cover the whole registry, or one cell with
-`--cell`. With the snapshot v0.92.0 carries (`awesome-fabcity-data` at `d106bb8`, 296 entries, synced 2026-11-19):
+`--cell`. With the snapshot v0.93.0 carries (`awesome-fabcity-data` at `aae7fd7`, 304 entries, synced 2026-11-29):
 
 ```
-  across 19 cells: capable 12 / reviewed 17 / candidate 63
+  across 19 cells: capable 12 / reviewed 17 / candidate 66
   capable = live with an adapter. reviewed = live, backed by an adapter or a usable review. candidate = verified, unread.
 ```
 
 `--cell 'Governance|City' --all` lists 32 entries, `capable 4 / reviewed 4 / candidate 0`. With `--all` a last line
-names what no count includes: `8 deprecated, 1 paywalled, 3 planned, 4 stale`. The same list is `GET /sources`; see
+names what no count includes: `counted nowhere: 8 deprecated, 1 paywalled, 3 planned, 4 stale`. The same list is `GET /sources`; see
 [The source registry](sources.md) and [Packs](packs.md).
 
 ## Agents

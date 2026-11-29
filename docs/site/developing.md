@@ -1,5 +1,5 @@
 # Developing and contributing
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 This page is for the person who changes the node itself: a new adapter, a rule, a pack, a fix. A household updates
 by running `planetai update` and cannot review what arrives, so every change here passes the gates, a review and CI
@@ -70,7 +70,7 @@ extra packages on the dev machine (`pyyaml`; `sqlglot` for the rules; `markdown`
 `requirements.txt` for the import check), and a gate whose package is missing says it skipped. CI installs them all,
 so nothing skips there.
 
-`make test` runs `tests/all`: 129 offline suites, one line each with a count at the end. It exits non-zero when a
+`make test` runs `tests/all`: 150 offline suites, one line each with a count at the end. It exits non-zero when a
 suite fails, when a check skipped that nobody declared, or when the list and the count disagree. A new suite needs
 its own line in `tests/all` and the count raised, or it never runs.
 
@@ -170,6 +170,8 @@ app/          main.py (api, loops) · db.py (the pool, q()) · auth.py (tokens, 
               firmware.py (the firmware the workbench flashes)
               maps.py (the household's named maps on Place) · cells.py (the node's seven cells) · area.py (the area pull)
               reading.py (the Place report's reading) · wall.py (GET /wall) · identity.py (the node's key and its signatures)
+              placewords.py (the words of a private or a community node) · feeds.py · subscribers.py (a community node's bot feeds)
+              weekly.py (the weekly report)
 bin/planetai  the operator CLI
 packs/        the thirty-one core packs, some with their own routes.py; see Packs
 config/       rules.yml (two domain-blind rules, trust's three) · channels.yml · mosquitto · grafana

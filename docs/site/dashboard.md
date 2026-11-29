@@ -1,5 +1,5 @@
 # The dashboard
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 The dashboard is where a household reads its node: what it observed about the place, what it asks of the people
 there, whether that worked, and what the machine itself is doing. The node computes and the page draws, so every
@@ -61,7 +61,7 @@ The foot closes every door but the Wall: what the node is in one line, its versi
 explained" (this page), `llms.txt` for agents, Ask the node, Set up, **Unlock this screen**, today's open export (CC BY
 4.0) and links to PLANETAI, Fab City and the source.
 
-> **Gap in v0.92.0.** The doors read the node when the page opens, and again only after an answer on Now or an
+> **Gap in v0.93.0.** The doors read the node when the page opens, and again only after an answer on Now or an
 > unlock; nothing re-reads it while the page stays open. A Wall left on keeps the figures of the moment it was opened,
 > and only its narration is new every ten minutes. Reload the page, or use the classic wall, which re-reads on
 > `POLL_SECONDS`.
@@ -116,7 +116,8 @@ keeps, how many sit idle and how many need repair, and opens Data › Home.
 **Water** is a row there once the keeper has stated where the water comes from (the supply pack, `SUPPLY_SOURCES`
 on Set up). It names the first source with how it holds, its kind beside it, and under that every source in order,
 with how far the first one's works are, in whole km from the middle of the cell, and which basin they are in.
-Pressing it opens Place, where the Water supply row and the map layer are.
+Pressing it draws the sources in order where the day figure is, and the map beside it shows where their works are. The
+Water supply row and the map layer are on Place.
 
 **Energy**, once the energy pack is on and in `NODE_ISSUES`, is a row there too, with the grid's fossil share and the
 line its figure comes from. Pressing it draws the grid where the day figure is: the share (a range where the grid
@@ -125,10 +126,17 @@ substation, the plants and the links with how far each is, and a Today box with 
 panels would make with it and what the house uses. With Home Assistant connected the box shows the house's own roof,
 grid and fossil share instead. Energy is context and never asks you to act.
 
-**The air around it**, under Around the house: the map of the stations around the house. Each public station has
-its 15-minute mean, a red square beside one over the air's line, the house is one mark with its own sensors' range,
-and a screen with the token gets the distance rings and cells. Pressing a station opens it in Data. Without WebGL the
+**The air around it**, under Around the house: the map beside the figure, which follows the row pressed and is headed
+"The air around it", "The heat around it", "The power around it" or "The water around it". For Air and Heat it draws the
+stations around the house, each with its 15-minute mean (PM2.5 or temperature), a red square beside one over the air's
+line, and the house as one mark with its own sensors' range. For Energy it draws the substation and the plants, on a
+screen with the token only, and for Water the works of each source the keeper stated. A screen with the token also gets
+the distance rings and cells. The map is fitted to what it draws. Pressing a station opens it in Data. Without WebGL the
 map is a rose of bearings and distances.
+
+**Snapshot**, beside the time at the top of Now, saves a 1080 × 1350 JPG of the screen in its own register: the
+sentence, the day (or the grid's mix, or the water sources), the map without the house's dot or its rings, the rows, the
+date and the map's credit.
 
 **Local production capacity in the city**, under the map: the city's Fab City Index. The Index is the screen's big figure, its FCI or its range out of 1, with a column of the Index's 20
 cells beside it, one lit for each cell measured. Under the figure: the label the Index gives the city, how many cells
@@ -253,8 +261,8 @@ button to answer it.
 
 ## Set up
 
-The gear opens Set up, a page of its own with a sticky list of its twelve sections under five headings: This place
-(Basics, Rooms), What it reads (Sources, Packs), How it speaks (Alerts, Model), Who can see it (Sharing, Keys, This
+The gear opens Set up, a page of its own with a sticky list of its twelve sections under five headings, thirteen on a community node: This place
+(Basics, Rooms), What it reads (Sources, Packs), How it speaks (Alerts, Model, and on a community node Subscribers), Who can see it (Sharing, Keys, This
 screen) and The machine (System, Machine, Updates). Point at a section, or tab to it, and it says what it is for and
 which settings it holds.
 
@@ -267,6 +275,7 @@ which settings it holds.
 | **Alerts** | reports at the hours you choose, what interrupts between them, quiet hours, which engine sends the heat and air messages (`ALERT_ENGINE`), how many it may send a day (`ALERT_MAX_PER_DAY`), what this home has (`HOME_HAS`), mesh alerts, and whether an act needs a decision first |
 | **Model** | which model answers, on the ask pane and on Telegram alike |
 | **Packs** | every pack on the disk, one line each, a switched-off pack included: its switch, its name and how many settings it has. **+** opens what it does and its settings, and **Open all packs** opens every one, remembered by this browser; a key the pack lists under `secrets:` is masked once saved. Under them are the packs on the wild list this node does not have yet, each with **Install**, which shows who wrote the pack, where it comes from and what it brings before anything is fetched. Only the admin token can install |
+| **Subscribers** | a community node only: how many people get each of its Telegram feeds, from `GET /subscribers/counts` (admin token) |
 | **Keys** | every secret, masked once saved and never shown again |
 | **Sharing** | who may read this node, and everything it sends or announces beyond this machine |
 | **System** | tuning numbers, how the classic ground is drawn (`UI_GROUND`), the layout Arrange writes, whether [Grafana](grafana.md) is running and how to open it, and what is read once at start |
@@ -348,8 +357,8 @@ gateway.
 A phone gets its own page (`mobile.html` and `mobile.js`, which reuse the doors' loader). The choice is made once,
 before anything loads: a coarse pointer and a screen side under 600 px moves `/` to `/?layout=mobile`. A narrow desk
 window and a tablet stay on the doors, and nothing is decided again on a resize. "Phone view" and "Full dashboard"
-switch between them, and the browser remembers. A link to a door the phone page has no section for (`#setup`, `#data`,
-`#wall`) keeps the doors.
+switch between them, and the browser remembers. A link to a door the phone page has no section for (`#place`, `#setup`, `#data`,
+`#wall`) keeps the doors. The phone page keeps the path it was opened at, so a public link's `/ui` stays `/ui`.
 
 ![The phone page: Now on a 390 px screen](img/phone.jpg "The phone page reads the same node in one column.")
 
@@ -417,7 +426,7 @@ fixture. When a poll gets no answer the figures stay, the pill says `stale`, and
 node has not answered for N min". The asking screen is held at least `--motion-asking-hold` (3 s) on a load or a press
 of **↻**, never on a routine poll.
 
-> **Gap in v0.92.0.** On the classic dashboard at `SHARE_LEVEL=off`, a browser that has never stored a token draws
+> **Gap in v0.93.0.** On the classic dashboard at `SHARE_LEVEL=off`, a browser that has never stored a token draws
 > the refused page on every view, Set up included, so there is nowhere to enter one. Unlock the screen on the doors
 > (`/`), which keeps the token in the same place, then open `/?layout=classic`.
 

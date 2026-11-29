@@ -1,5 +1,5 @@
 # Reticulum
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 This page adds Reticulum to your node. Reticulum is a network that runs over whatever links you have, your WiFi, the
 internet or a LoRa radio, with no company in the middle. With it on, your node has an address you can write to from a
@@ -24,7 +24,7 @@ hub, how many nodes it hears, where its alerts go and what it answers.
 - **Presence.** With presence on, the node announces its name, version and kind, and an area about 60 km across,
   every half hour. The nodes on the hub list it under The nodes around it, and yours lists them.
 - **Hello.** `planetai hello` sends this node's entry to the programme's inbox on node #1, so a person can add it to
-  the list of nodes without you needing a GitHub account.
+  the list of nodes without you needing a GitHub account. It shows the entry first and sends nothing until you type yes, so it does nothing from a script.
 
 ## What it does not do yet
 
@@ -128,6 +128,8 @@ bridge's `config.tpl` the first time; uncomment it and pass the device into the 
   is not in Set up › Sharing › Reticulum alert addresses, or the node has not sent it an alert since you added it.
   `planetai logs reticulum` says which.
 - **The hub row says "not answering".** `planetai doctor` checks the hub again and `planetai logs reticulum` says why.
+- **Presence is on and nobody hears the node.** `planetai doctor` fails its hub line when presence is on and the node
+  dials no hub. Run `planetai reticulum` and answer yes.
 - **The bridge is not answering.** `planetai logs reticulum`, then `planetai reticulum` to rebuild and start it.
 
 Next: join the network, in [Federation and the Index](federation.md).

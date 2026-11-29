@@ -1,5 +1,5 @@
 # Corrections
-<!-- checked: v0.92.0 -->
+<!-- checked: v0.93.0 -->
 
 Many nodes have a cheap particle sensor and a better one a few metres away, and the node already shows both numbers.
 The `calibrate` pack lets you use the better one to correct the cheap one. You tell the node which two sensors sit
@@ -18,11 +18,11 @@ A pair is one entry in Set up, under Calibrate, in the setting `CALIBRATE_PAIRS`
 separated by spaces: the sensor to correct, the better sensor beside it, the metric, the day you put them together
 and, if one of them has gone, the day it left. Dates are the node's own days (`NODE_TZ`). Separate pairs with `;`.
 
-Our garden in Ungasan is the worked example. An HM-3301 (`sc-19874`) sits 30 m from a kit with a SEN5X
-(`sc-19236`), both outdoors, together since 30 August:
+The garden of one of our nodes is the worked example. An HM-3301 (`sc-1001`) sits 30 m from a kit with a SEN5X
+(`sc-1002`), both outdoors, together since 30 August (the ids here are made up):
 
 ```
-CALIBRATE_PAIRS=sc-19874 sc-19236 pm25 2026-08-30
+CALIBRATE_PAIRS=sc-1001 sc-1002 pm25 2026-08-30
 ```
 
 The one to correct always comes first. Use the row ids the node shows, since a kit that is both forwarded and polled
@@ -140,10 +140,11 @@ an index converted back". Other station packs give the network only.
 
 ## Boxes with more than one particle sensor
 
-Pair only boxes with one particle sensor, on either side. Today the node stores every PM2.5 channel of a Smart Citizen
-box under one `pm25` and keeps whichever the API lists first, so a line fitted against such a box may be a line
-against the wrong sensor, and the stored row cannot say so. The node cannot tell these boxes apart yet, so it does not
-refuse them. The garden pair is safe: `sc-19236` has a SEN5X only and `sc-19874` an HM-3301 only.
+A box can carry two particle sensors, and the node keeps both. The box's `pm25` is the sensor it always was, the
+first by name, and the other is stored beside it as `pm25_sen5x`, `pm25_hm3301` or `pm25_pms5003`. Those channels are
+private and not comparable, so a pair cannot name them: the row says the source declares no such channel. A pair on
+`pm25` of such a box corrects the first sensor only. Pair a box that carries two sensors only when the one you mean is
+the one under `pm25`; Data shows both. The garden pair is safe: `sc-1002` has a SEN5X only and `sc-1001` an HM-3301 only.
 
 ## Kits on the node's broker
 
@@ -156,23 +157,23 @@ the kit's Smart Citizen row instead, if the node polls it too.
 All of this comes from Smart Citizen's open API, hourly means of PM2.5, read on 22 November 2026 for our own sensors
 in Bali. The better sensor in every set is a Sensirion SEN5X, and none of them is a reference instrument. No node
 was used. Two sets, the living room and the study's PMS5003, have both sensors in one box: Smart Citizen's own
-history keeps their channels apart, which the node cannot do yet.
+history keeps their channels apart, which a pair on the node cannot name yet.
 
 In the first table each set stands alone, and a day is scored with a line fitted on the 14 days before it. Distances
 are in µg/m³.
 
 | set | where | paired hours | r | line, SEN5X = | measured off by | corrected off by | days closer |
 |---|---|---|---|---|---|---|---|
-| Ungasan garden, HM-3301 | outdoor, 30 m | 1,892 | 0.97 | −4.27 + 1.51 x | 2.40 | 1.33 | 50 of 72 |
-| Ungasan study, HM-3301 | indoor, side by side | 573 | 0.98 | −1.08 + 0.97 x | 1.01 | 0.95 | 10 of 16 |
+| Garden, HM-3301 | outdoor, 30 m | 1,892 | 0.97 | −4.27 + 1.51 x | 2.40 | 1.33 | 50 of 72 |
+| Study, HM-3301 | indoor, side by side | 573 | 0.98 | −1.08 + 0.97 x | 1.01 | 0.95 | 10 of 16 |
 | Living room box, HM-3301 | indoor, one box | 834 | 0.94 | −9.17 + 3.87 x | 5.80 | 4.64 | 19 of 28 |
-| Serangan kiosk, HM-3301 | outdoor, 13 m | 1,256 | 0.90 | −11.75 + 2.03 x | 3.77 | 5.81 | 7 of 37 |
-| Ungasan study, PMS5003 | indoor, one box | 573 | 0.96 | +2.64 + 0.61 x | 3.06 | 0.94 | 16 of 16 |
+| Kiosk, HM-3301 | outdoor, 13 m | 1,256 | 0.90 | −11.75 + 2.03 x | 3.77 | 5.81 | 7 of 37 |
+| Study, PMS5003 | indoor, one box | 573 | 0.96 | +2.64 + 0.61 x | 3.06 | 0.94 | 16 of 16 |
 | Jimbaran office, HM-3301 | indoor/outdoor, 40 m | 166 | 0.97 | −1.58 + 1.31 x | 1.62 | too short | |
 
 Each HM-3301 has its own slope, between 0.97 and 3.87. A line borrowed from another place made the sensor worse than
 measured every time, and so did one line pooled from all the others, which is why nothing here corrects a sensor that
-has nothing beside it. At Serangan the line made the sensor worse, and the check below keeps it off the page.
+has nothing beside it. At the kiosk the line made the sensor worse, and the check below keeps it off the page.
 
 A line left alone, in the garden, fitted on 14 days and then the better sensor treated as gone:
 
@@ -183,7 +184,7 @@ A line left alone, in the garden, fitted on 14 days and then the better sensor t
 | 3 | 2.41 | 2.40 | 4 of 8 |
 | 4 | 2.07 | 2.42 | 3 of 7 |
 
-Weeks 5 to 8 were worse than measured. At Serangan the line was worse every week, and in the living room it won the
+Weeks 5 to 8 were worse than measured. At the kiosk the line was worse every week, and in the living room it won the
 first week and lost after. Only the garden pair has enough history for this table.
 
 The check, replayed day by day on Bali days, with the distances on the days in each column:
@@ -193,11 +194,11 @@ The check, replayed day by day on Bali days, with the distances on the days in e
 | Garden | 21 days | 63: 2.55 → 1.39, 49 | 7: 1.20 → 0.72, 6 |
 | Study HM-3301 | 15 days | 4: 0.39 → 1.51, 0 | 12: 1.25 → 0.75, 10 |
 | Living room | 17 days | 20: 5.65 → 3.78, 15 | 7: 6.51 → 3.87, 7 |
-| Serangan | never | 0 | 38: 4.21 → 5.41, 5 |
+| Kiosk | never | 0 | 38: 4.21 → 5.41, 5 |
 | Study PMS5003 | 15 days | 9: 3.59 → 1.03, 9 | 7: 2.46 → 0.85, 7 |
 
 The days not shown include the first seven scored days of each pair, when there is no verdict yet. Without the tenth,
-Serangan would have been shown for 3 days at 1.44 → 2.01 and the study HM-3301 for 6 days at 0.46 → 1.25. With it,
+the kiosk would have been shown for 3 days at 1.44 → 2.01 and the study HM-3301 for 6 days at 0.46 → 1.25. With it,
 the study HM-3301 is still shown for 4 days on which it was worse by about 1 µg/m³: there the two sensors agree so
 closely that the check follows noise. We picked the tenth after seeing these five sets in four places, so this table
 does not test it independently.
