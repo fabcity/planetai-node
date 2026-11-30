@@ -3292,14 +3292,13 @@ async function mobile() {
 
   /* 6b · a pack's declared bands (1 Nov 2026: until then the phone drew none). Decide and act under the Decide card,
      observe under the other issues, measure last; each row a 44 px readout, nothing scrolls sideways at 320 or 390. */
+  const ro = (metric, value, en) => ({ metric, sensor_id: 'rig-square', unit: 'ha', dp: 0, value, label: { en }, source: 'Sentinel-2', provenance: 'partial', age_minutes: 4000 });
+  const SEC = [ { id: 'rig-rice', pack: 'rig', stage: 'observe', order: 48, title: { en: 'Rice around this node, from Sentinel-2' }, expected: 3,
+    note: { en: 'Declared for the gate: a long note, so the small print has to wrap inside the column it is in and not push the page sideways.' },
+    readouts: [ro('rice_ha', 639, 'rice'), ro('rice_lost_ha', 7.6, 'green a year ago, bare or built now')] },
+    { id: 'rig-ask', pack: 'rig', stage: 'decide', title: { en: 'What the rig would ask' }, readouts: [ro('a', 2, 'two')] },
+    { id: 'rig-did', pack: 'rig', stage: 'measure', title: { en: 'What the rig measured' }, expected: 1, readouts: [ro('m', 1, 'one')] }];
   {
-    const ro = (metric, value, en) => ({ metric, sensor_id: 'rig-square', unit: 'ha', dp: 0, value, label: { en }, source: 'Sentinel-2', provenance: 'partial', age_minutes: 4000 });
-    const SEC = [
-      { id: 'rig-rice', pack: 'rig', stage: 'observe', order: 48, title: { en: 'Rice around this node, from Sentinel-2' }, expected: 3,
-        note: { en: 'Declared for the gate: a long note, so the small print has to wrap inside the column it is in and not push the page sideways.' },
-        readouts: [ro('rice_ha', 639, 'rice'), ro('rice_lost_ha', 7.6, 'green a year ago, bare or built now')] },
-      { id: 'rig-ask', pack: 'rig', stage: 'decide', title: { en: 'What the rig would ask' }, readouts: [ro('a', 2, 'two')] },
-      { id: 'rig-did', pack: 'rig', stage: 'measure', title: { en: 'What the rig measured' }, expected: 1, readouts: [ro('m', 1, 'one')] }];
     for (const w of [320, 390]) for (const dark of [false, true]) {
       const tag = `${w}_${dark ? 'dark' : 'paper'}_sections`;
       const r = await openRig({ w, dark, sections: SEC });
@@ -3326,6 +3325,126 @@ async function mobile() {
       await r.browser.close();
     }
     console.error('  mobile · declared bands: 4 renders');
+  }
+
+
+  /* 6c · the floors at 375 × 812 (Task 2): tap44, text12, anchorsBelowBar, sectionMark, noSideScroll, firstLoadBytes */
+  {
+    const r = await openRig({ w: 375, h: 812, sections: SEC });
+    await r.page.goto(`${POP}/?layout=mobile&${FIXQ}`, { waitUntil: 'domcontentloaded' });
+    ok(await r.page.waitForSelector('#decl-rig-rice .row', { timeout: 15000 }).then(() => true, () => false), '375 rig: #decl-rig-rice .row did not draw within 15s');
+    
+    /* tap44: every visible a, button, summary, input has height >= 44 */
+    const tap44 = await r.page.evaluate(() => {
+      const sel = 'a, button, summary, input';
+      const els = [...document.querySelectorAll(sel)];
+      const failures = [];
+      for (const el of els) {
+        const rect = el.getBoundingClientRect();
+        const parentHidden = el.closest('[hidden]');
+        if (parentHidden) continue;
+        if (rect.width <= 0 || rect.height <= 0) continue;
+        if (rect.height < 44) {
+          const text = (el.textContent || el.value || '').trim().slice(0, 24);
+          const id = el.id || '';
+          const label = id || text || el.tagName.toLowerCase();
+          failures.push(`tap44: ${label} is ${Math.round(rect.height)}px`);
+        }
+      }
+      return failures;
+    });
+    for (const f of tap44) ok(false, f);
+    
+    /* text12: no text node has computed font-size < 12 */
+    const text12 = await r.page.evaluate(() => {
+      const failures = [];
+      const seen = new Set();
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+      let node;
+      while (node = walker.nextNode()) {
+        const text = node.textContent;
+        if (!text || !text.trim()) continue;
+        const parent = node.parentElement;
+        if (!parent) continue;
+        const rect = parent.getBoundingClientRect();
+        const parentHidden = parent.closest('[hidden]');
+        if (parentHidden) continue;
+        if (rect.width <= 0 || rect.height <= 0) continue;
+        const style = getComputedStyle(parent);
+        if (style.visibility === 'hidden') continue;
+        const fontSize = parseFloat(style.fontSize);
+        if (fontSize < 12) {
+          const key = `${Math.round(fontSize)}:${text.trim().slice(0, 24)}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            failures.push(`text12: ${Math.round(fontSize)}px - ${text.trim().slice(0, 24)}`);
+          }
+        }
+      }
+      return failures;
+    });
+    for (const f of text12) ok(false, f);
+    
+    /* anchorsBelowBar: each section heading's top >= bar's bottom */
+    const anchorsBelowBar = [];
+    for (const id of ['now', 'walk', 'node']) {
+      await r.page.evaluate((hash) => { location.hash = '#' + hash; }, id);
+      await r.page.evaluate(() => {
+        return new Promise((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(resolve));
+        });
+      });
+      const result = await r.page.evaluate((id) => {
+        const bar = document.querySelector('.bar');
+        if (!bar) return { error: '.bar not found' };
+        const section = document.getElementById(id);
+        if (!section) return { error: `#${id} not found` };
+        const h2 = section.querySelector('h2');
+        if (!h2) return { error: `#${id} has no h2` };
+        const top = h2.getBoundingClientRect().top;
+        const bottom = bar.getBoundingClientRect().bottom;
+        return { top, bottom };
+      }, id);
+      if (result.error) {
+        anchorsBelowBar.push(`anchorsBelowBar: ${result.error}`);
+      /* scroll lands on whole pixels at deviceScaleFactor 1, so a heading at a fractional offset can sit under 1 px under the bar */
+      } else if (result.bottom - result.top >= 1) {
+        anchorsBelowBar.push(`anchorsBelowBar: #${id} h2 top=${Math.round(result.top)} < bar bottom=${Math.round(result.bottom)}`);
+      }
+    }
+    for (const f of anchorsBelowBar) ok(false, f);
+    
+    /* sectionMark: after hash=#node, .bar nav a[href="#node"] should have aria-current="true" */
+    const sectionMark = await r.page.waitForFunction(() => {
+      const links = [...document.querySelectorAll('.bar nav a[aria-current]')];
+      const target = document.querySelector('.bar nav a[href="#node"][aria-current="true"]');
+      return links.length === 1 && target !== null;
+    }, null, { timeout: 3000 }).then(() => true, () => false);
+    ok(sectionMark, 'sectionMark: no aria-current="true" on .bar nav a[href="#node"] within 3s');
+    
+    /* noSideScroll: scrollWidth <= innerWidth at 375 and 390 */
+    const noSideScroll375 = await r.page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: window.innerWidth }));
+    ok(noSideScroll375.scroll <= noSideScroll375.client, `noSideScroll: at 375, scrollWidth ${noSideScroll375.scroll} > innerWidth ${noSideScroll375.client}`);
+    await r.browser.close();
+    
+    const r2 = await openRig({ w: 390, h: 844, sections: SEC });
+    await r2.page.goto(`${POP}/?layout=mobile&${FIXQ}`, { waitUntil: 'domcontentloaded' });
+    ok(await r2.page.waitForSelector('#decl-rig-rice .row', { timeout: 15000 }).then(() => true, () => false), '390 rig: #decl-rig-rice .row did not draw within 15s');
+    const noSideScroll390 = await r2.page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: window.innerWidth }));
+    ok(noSideScroll390.scroll <= noSideScroll390.client, `noSideScroll: at 390, scrollWidth ${noSideScroll390.scroll} > innerWidth ${noSideScroll390.client}`);
+    await r2.browser.close();
+    
+    /* firstLoadBytes: HTML + doors-load.js + mobile.js < 65536 */
+    const htmlPath = path.join(STATIC, 'mobile.html');
+    const loadPath = path.join(STATIC, 'doors-load.js');
+    const mobilePath = path.join(STATIC, 'mobile.js');
+    const htmlBytes = fs.statSync(htmlPath).size;
+    const loadBytes = fs.statSync(loadPath).size;
+    const mobileBytes = fs.statSync(mobilePath).size;
+    const firstLoadBytes = htmlBytes + loadBytes + mobileBytes;
+    ok(firstLoadBytes < 65536, `firstLoadBytes: ${firstLoadBytes} bytes >= 65536`);
+    
+    console.error('  mobile · floors at 375: 6 checks');
   }
 
   /* 7 · the shots: mobile_populated_390 in both registers */

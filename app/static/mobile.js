@@ -358,4 +358,20 @@ boot().then(() => {
     add('script', { src: '/static/maplibre-gl.js' }).then(() => add('script', { src: '/static/walk.js' }));
   }, { rootMargin: '200px' });
   wio.observe($('#walk'));
-} });
+  }
+  if ('IntersectionObserver' in window) {
+    const links = [...document.querySelectorAll('.bar nav a')];
+    const sections = links.map(a => document.querySelector(a.getAttribute('href')));
+    const mark = () => {
+      const bar = document.querySelector('.bar');
+      const barBottom = bar.getBoundingClientRect().bottom + 1;
+      let idx = sections.findLastIndex(s => s.getBoundingClientRect().top <= barBottom);
+      if (idx === -1) idx = 0;
+      if (innerHeight + scrollY >= document.documentElement.scrollHeight - 1) idx = sections.length - 1;
+      links.forEach((a, i) => { if (i === idx) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
+    };
+    const sio = new IntersectionObserver(mark, { threshold: [0, 1] });
+    sections.forEach(s => s && sio.observe(s));
+    mark();
+  }
+});
