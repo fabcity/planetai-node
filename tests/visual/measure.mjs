@@ -3328,12 +3328,12 @@ async function mobile() {
   }
 
 
-  /* 6c · the floors at 375 × 812 (Task 2): tap44, text12, anchorsBelowBar, sectionMark, noSideScroll, firstLoadBytes */
+  /* 6c · the floors at 375 × 812 (Task 2): tap44, text12, anchorsBelowBar, sectionMark, scrollMark, noSideScroll, firstLoadBytes */
   {
     const r = await openRig({ w: 375, h: 812, sections: SEC });
     await r.page.goto(`${POP}/?layout=mobile&${FIXQ}`, { waitUntil: 'domcontentloaded' });
     ok(await r.page.waitForSelector('#decl-rig-rice .row', { timeout: 15000 }).then(() => true, () => false), '375 rig: #decl-rig-rice .row did not draw within 15s');
-    
+
     /* tap44: every visible a, button, summary, input has height >= 44 */
     const tap44 = await r.page.evaluate(() => {
       const sel = 'a, button, summary, input';
@@ -3354,7 +3354,7 @@ async function mobile() {
       return failures;
     });
     for (const f of tap44) ok(false, f);
-    
+
     /* text12: no text node has computed font-size < 12 */
     const text12 = await r.page.evaluate(() => {
       const failures = [];
@@ -3384,7 +3384,7 @@ async function mobile() {
       return failures;
     });
     for (const f of text12) ok(false, f);
-    
+
     /* anchorsBelowBar: each section heading's top >= bar's bottom */
     const anchorsBelowBar = [];
     for (const id of ['now', 'walk', 'node']) {
@@ -3413,7 +3413,7 @@ async function mobile() {
       }
     }
     for (const f of anchorsBelowBar) ok(false, f);
-    
+
     /* sectionMark: after hash=#node, .bar nav a[href="#node"] should have aria-current="true" */
     const sectionMark = await r.page.waitForFunction(() => {
       const links = [...document.querySelectorAll('.bar nav a[aria-current]')];
@@ -3421,19 +3421,57 @@ async function mobile() {
       return links.length === 1 && target !== null;
     }, null, { timeout: 3000 }).then(() => true, () => false);
     ok(sectionMark, 'sectionMark: no aria-current="true" on .bar nav a[href="#node"] within 3s');
-    
+
+    /* scrollMark: scrolled to #walk by hand, the Walk link should be the only one marked */
+    await r.page.evaluate(() => {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    });
+    await r.page.evaluate(() => {
+      return new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      });
+    });
+    const scrollMark = await r.page.evaluate(async () => {
+      for (let i = 0; i < 400; i++) {
+        const walkH2Top = document.querySelector('#walk h2')?.getBoundingClientRect().top;
+        const barBottom = document.querySelector('.bar')?.getBoundingClientRect().bottom;
+        if (walkH2Top === undefined || barBottom === undefined) return false;
+        if (walkH2Top - barBottom <= 10) return true;
+        window.scrollBy({ top: 8, behavior: 'instant' });
+        await new Promise((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(resolve));
+        });
+      }
+      return false;
+    });
+    const walkMarked = await r.page.waitForFunction(() => {
+      const links = [...document.querySelectorAll('.bar nav a[aria-current]')];
+      const target = document.querySelector('.bar nav a[href="#walk"][aria-current="true"]');
+      return links.length === 1 && target !== null;
+    }, null, { timeout: 1000 }).then(() => true, () => false);
+    ok(walkMarked && scrollMark, 'scrollMark: scrolled to #walk by hand, the Walk link is not the only one marked');
+    await r.page.evaluate(() => {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    });
+    const nowMarked = await r.page.waitForFunction(() => {
+      const links = [...document.querySelectorAll('.bar nav a[aria-current]')];
+      const target = document.querySelector('.bar nav a[href="#now"][aria-current="true"]');
+      return links.length === 1 && target !== null;
+    }, null, { timeout: 1000 }).then(() => true, () => false);
+    ok(nowMarked, 'scrollMark: back at the top, the Now link is not the only one marked');
+
     /* noSideScroll: scrollWidth <= innerWidth at 375 and 390 */
     const noSideScroll375 = await r.page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: window.innerWidth }));
     ok(noSideScroll375.scroll <= noSideScroll375.client, `noSideScroll: at 375, scrollWidth ${noSideScroll375.scroll} > innerWidth ${noSideScroll375.client}`);
     await r.browser.close();
-    
+
     const r2 = await openRig({ w: 390, h: 844, sections: SEC });
     await r2.page.goto(`${POP}/?layout=mobile&${FIXQ}`, { waitUntil: 'domcontentloaded' });
     ok(await r2.page.waitForSelector('#decl-rig-rice .row', { timeout: 15000 }).then(() => true, () => false), '390 rig: #decl-rig-rice .row did not draw within 15s');
     const noSideScroll390 = await r2.page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: window.innerWidth }));
     ok(noSideScroll390.scroll <= noSideScroll390.client, `noSideScroll: at 390, scrollWidth ${noSideScroll390.scroll} > innerWidth ${noSideScroll390.client}`);
     await r2.browser.close();
-    
+
     /* firstLoadBytes: HTML + doors-load.js + mobile.js < 65536 */
     const htmlPath = path.join(STATIC, 'mobile.html');
     const loadPath = path.join(STATIC, 'doors-load.js');
@@ -3443,8 +3481,8 @@ async function mobile() {
     const mobileBytes = fs.statSync(mobilePath).size;
     const firstLoadBytes = htmlBytes + loadBytes + mobileBytes;
     ok(firstLoadBytes < 65536, `firstLoadBytes: ${firstLoadBytes} bytes >= 65536`);
-    
-    console.error('  mobile · floors at 375: 6 checks');
+
+    console.error('  mobile · floors at 375: 7 checks');
   }
 
   /* 7 · the shots: mobile_populated_390 in both registers */

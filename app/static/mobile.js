@@ -350,26 +350,31 @@ regOn();
 
 boot().then(() => {
   if ('IntersectionObserver' in window && $('#walk')) {
-  const wio = new IntersectionObserver(es => {
-    if (!es.some(e => e.isIntersecting)) return;
-    wio.disconnect();
-    const add = (tag, at) => new Promise(ok => { const e = document.createElement(tag); Object.assign(e, at, { onload: ok }); document.head.appendChild(e); });
-    add('link', { rel: 'stylesheet', href: '/static/maplibre-gl.css' });
-    add('script', { src: '/static/maplibre-gl.js' }).then(() => add('script', { src: '/static/walk.js' }));
-  }, { rootMargin: '200px' });
-  wio.observe($('#walk'));
+    const wio = new IntersectionObserver(es => {
+      if (!es.some(e => e.isIntersecting)) return;
+      wio.disconnect();
+      const add = (tag, at) => new Promise(ok => { const e = document.createElement(tag); Object.assign(e, at, { onload: ok }); document.head.appendChild(e); });
+      add('link', { rel: 'stylesheet', href: '/static/maplibre-gl.css' });
+      add('script', { src: '/static/maplibre-gl.js' }).then(() => add('script', { src: '/static/walk.js' }));
+    }, { rootMargin: '200px' });
+    wio.observe($('#walk'));
   }
   if ('IntersectionObserver' in window) {
     const links = [...document.querySelectorAll('.bar nav a')];
     const sections = links.map(a => document.querySelector(a.getAttribute('href')));
     const mark = () => {
       const bar = document.querySelector('.bar');
-      const barBottom = bar.getBoundingClientRect().bottom + 1;
+      const barBottom = bar.getBoundingClientRect().bottom + 24;
       let idx = sections.findLastIndex(s => s.getBoundingClientRect().top <= barBottom);
       if (idx === -1) idx = 0;
       if (innerHeight + scrollY >= document.documentElement.scrollHeight - 1) idx = sections.length - 1;
       links.forEach((a, i) => { if (i === idx) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
     };
+    let raf = null;
+    const onScroll = () => {
+      if (raf === null) raf = requestAnimationFrame(() => { raf = null; mark(); });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
     const sio = new IntersectionObserver(mark, { threshold: [0, 1] });
     sections.forEach(s => s && sio.observe(s));
     mark();
