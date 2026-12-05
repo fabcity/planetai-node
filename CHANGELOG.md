@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **5 Dec: the doctor says where `.env` and Set up disagree.** A setting saved in Set up wins over its line in
+  `.env`, and nothing said so, so you could read one value in `.env` while the node used another. `planetai doctor`
+  now gives an amber row for each key where the two say different things, with both values and the one the node uses.
+  It also names a key nobody chose in Set up whose value is not what the node's role starts with in `presets/roles/`,
+  and saving the value you want in Set up makes that row go. A secret's row names the key and never its value. Amber
+  rows never fail the doctor ([the command line](docs/site/cli.md)).
 - **5 Dec: a community node's page leaves out what a community node cannot have.** Each door keeps a table of what
   each role is without, in place of house words swapped once they are drawn. On a community node Set up has no Rooms
   and Sources no room field, Now draws three dials with no indoor one, What it remembers has no What worked or Who
