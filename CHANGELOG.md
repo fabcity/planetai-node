@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **5 Dec: the boxes on a community node's boards draw their line for anyone.** A visitor with no token saw each box
+  with its number and no line, because the last 24 hours behind it came only with the token. A community node at
+  `SHARE_LEVEL=open` now answers `GET /aggregates` without one, with the indoor sensors left out, as `/stats` already
+  is. A house keeps it to its own screens. A public link on Funnel needs one more path, `/aggregates`
+  ([sharing](docs/site/sharing.md)).
 - **5 Dec: the community report is a daily report that says only what there is to say.** Left blank, the report
   rhythm is every 6 hours on a private node and every 24 on a community node, and a value you set still wins on
   either. A community report no longer ends with "Nothing needs doing before the next report." or the invitation to

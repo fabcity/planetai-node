@@ -149,6 +149,7 @@ async function loadD(routes = DOORS_ROUTES) {
     const keys = Object.keys(routes), got = await Promise.all(keys.map(k => get(routes[k])));
     A = Object.fromEntries(keys.map((k, i) => [k, got[i]]));
   }
+  if (!FIX && typeof doorsMore === 'function') await doorsMore(A, routes);   /* doors-core.js; the phone has none */
   if (!A.issues) throw new Error('GET /issues did not answer this screen: the doors have nothing to draw');
   return buildD(A, (A.health || {}).locale || 'en');
 }

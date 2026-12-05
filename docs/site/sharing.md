@@ -98,7 +98,7 @@ one, and refuses `/ask` except for the Wall's paragraph. It answers 503 until it
 
 These are on neither list: `/place/geojson` (the shape of your building and what is around it), the `/geo/` routes
 other than `/geo/cell` (each one locates the node), `/machine` and `/storage`, `/settings/raw`, `/settings/phone`,
-`/backups` and `/backups/<name>`, `/report/bundle`, `GET /aggregates`, `GET /actions` and the whole of
+`/backups` and `/backups/<name>`, `/report/bundle`, `GET /aggregates` (a community node at `open` hands it out without the indoor sensors), `GET /actions` and the whole of
 `/captures`. So is every write, and `/mcp` checks the admin token itself.
 
 Two writes pass the sharing check because their path is on a list for reading, and their handler refuses them
@@ -248,7 +248,7 @@ notes above](#share-level)), and a public link hands it to anyone.
    Put your `APP_PORT` in place of `8080`:
 
    ```bash
-   for p in /ui /static /health /nodes /weekly /wall /issues /sensors /stats /observations /cells /reach /rho /index/place /geo/cell /earth /ground/meta /ground/imagery /ground/vector /ground/glyphs /ground/wind /place/reading /forecast /nearby /energy /supply; do sudo tailscale funnel --bg --yes --https=8443 --set-path=$p http://127.0.0.1:8080$p; done
+   for p in /ui /static /health /nodes /weekly /wall /issues /sensors /stats /observations /cells /reach /rho /index/place /geo/cell /earth /ground/meta /ground/imagery /ground/vector /ground/glyphs /ground/wind /place/reading /forecast /nearby /energy /supply /aggregates; do sudo tailscale funnel --bg --yes --https=8443 --set-path=$p http://127.0.0.1:8080$p; done
    ```
 
    Funnel passes a path and everything under it, so `/issues` also opens `/issues/fixtures`, which no page
@@ -258,10 +258,12 @@ notes above](#share-level)), and a public link hands it to anyone.
    sudo tailscale funnel --bg --yes --https=8443 --set-path=/issues/fixtures /var/empty
    ```
 
-   `tailscale funnel status` now lists 27 paths under `https://<name>.<your-tailnet>.ts.net:8443`. Tailscale treats a
+   `tailscale funnel status` now lists 28 paths under `https://<name>.<your-tailnet>.ts.net:8443`. Tailscale treats a
    path with and without a trailing slash as one mount, so `/issues/` would replace `/issues` and break the Wall.
    A public link set up before the supply pack needs that one more path, `/supply`: run the loop again, or just its
-   last entry, and the report's water supply row reads on the public page.
+   last entry, and the report's water supply row reads on the public page. One set up before 5 Dec 2026 also needs
+   `/aggregates`, the last 24 hours behind the line in each box on the boards; without it a box shows its number
+   and no line.
 3. **Share the three pages.** The Place report is `https://<name>.<your-tailnet>.ts.net:8443/ui#place/report`, with
    the picture of the place, its reading, the forecast and a button to save it as a PDF. The weekly report ends in
    `/ui#data/report` and the Wall in `/ui#wall`. Put the address up to the port in `PUBLIC_URL` and the community
