@@ -712,3 +712,10 @@ CREATE TABLE IF NOT EXISTS data_cuts (
   cut_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 INSERT INTO schema_version (version) VALUES ('0.69') ON CONFLICT DO NOTHING;
+
+-- 0.70: an event row says which node wrote it (docs/SPEC_identity.md §5). `child` stays the name and the key of the
+-- row; child_key is the public key (base64, as children.public_key) that signed the push that last wrote the row, NULL
+-- for a child that pushes unsigned and for every row received before this. A child forgotten and pinned again under a new key keeps its name,
+-- and this column is what tells its rows before from its rows after.
+ALTER TABLE events ADD COLUMN IF NOT EXISTS child_key TEXT;
+INSERT INTO schema_version (version) VALUES ('0.70') ON CONFLICT DO NOTHING;

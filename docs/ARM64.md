@@ -95,7 +95,12 @@ whose LinuxKit kernel is **5.15.49** — from 2022. Raspberry Pi OS Trixie ships
 ships 6.8, so the reading was an old-kernel artifact rather than a Pi problem — **and the arm64 CI leg has
 since said so.** It installs the whole node on `ubuntu-24.04-arm`: Docker in, `imresamu/postgis` pulled,
 both images built, `db healthy`, `install OK — ci-clean, 7 steps in 53s`, and `/health` answering. So
-`cryptography` is not the next wall, and `app/requirements.txt` needs no pin.
+`cryptography` is not the next wall.
+
+**It is pinned since 5 December 2026**, to `cryptography==46.0.3` in `app/requirements.txt`. The same exit 132 came
+back in November on an Apple M5 under that Docker Desktop with 50.0.2, while a Mac mini M4 on Colima ran 50.0.2 fine.
+46.0.3 installs with the rest of the requirements on `python:3.12-slim` on that M5, imports `mcp`, and signs and
+verifies with Ed25519. With the pin every node builds the version that was run.
 
 What it leaves behind is a gap worth keeping: `install OK` means seven steps finished and the database went
 healthy, not that the app container is still alive — `docker compose up -d` returns when a container starts,

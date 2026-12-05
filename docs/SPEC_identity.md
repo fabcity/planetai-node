@@ -20,8 +20,10 @@ free text, unique only inside `registry.json`, and that lists only the nodes tha
 ## 2 · The key and the ID
 
 - **Ed25519**, through `cryptography`, now a direct dependency in `app/requirements.txt`. It was already in node #1's
-  image, but only because a pack's google-auth pulled it in; a clean node did not have it. The host CLI stays Apple's
-  stdlib Python 3.9 and never signs anything.
+  image, but only because a pack's google-auth pulled it in; a clean node did not have it. Since 5 December 2026 it
+  is pinned to one exact version, 46.0.3, so every node builds the same one and a rebuild does not take whatever is
+  newest that day (`docs/ARM64.md` has the reason). The host CLI stays Apple's stdlib Python 3.9 and never signs
+  anything.
 - **The private key is 32 random bytes in `.env`, as `NODE_KEY`** (64 hex characters). `install.sh` writes it on a new
   node and `update.sh` adds it to an existing one on its first update to this release, the way both already create
   `ADMIN_TOKEN` and `BACKUP_TOKEN`. The app derives the public key from it at start. An update runs the `update.sh`
@@ -115,6 +117,11 @@ shares is stored under a name only its key can write to, so the owner of the row
 current shape and namespace; nothing already stored moves. (19 Sep draft: a parent accepted only children enrolled by
 hand with `planetai children add`. Trust on first use needs no step on the parent until something changes.)
 
+**An event row says which key wrote it** (schema 0.70, 5 December 2026). `events.child` stays the name and the primary
+key of the row. `events.child_key` is the public key that signed the push that last wrote the row, in the same base64
+as `children.public_key`, and NULL for a child that pushes unsigned and for rows received before. After `planetai children forget <name>` and a new pin, the name is
+the same and this column tells the rows before from the rows after.
+
 `GET /children` (admin token) lists the pins; `DELETE /children/{name}` (admin token) forgets one and keeps its rows;
 `planetai children` and `planetai children forget <name>` are the same two on the CLI.
 
@@ -165,7 +172,9 @@ pushed before any aggregate cannot take a listed name either.
    key's hash, a timestamp 11 minutes old or 11 minutes ahead: each refused;
 3. every row of the pin table in §5, on a fake cursor, including the refusal sentences naming both IDs;
 4. every `registry.json` entry that has a `key` has the `id` that key hashes to;
-5. the push functions post the bytes they signed, and the receive functions pass the raw body to `admit`.
+5. the push functions post the bytes they signed, and the receive functions pass the raw body to `admit`;
+6. `receive_events`, lifted from `main.py`, writes the signing key on the row for a signed push and none for an
+   unsigned one.
 
 ## 10 · Calls made in building this, for Tomas to check
 

@@ -200,4 +200,47 @@ for n in json.loads((ROOT / "registry.json").read_text())["nodes"]:
     if n.get("key") or n.get("id"):
         assert n.get("key") and identity.id_of(n["key"]) == n.get("id"), f"registry.json: {n['name']}'s id is not its key's"
 print("  ok  registry.json: every listed id is its key's hash")
+
+
+# 7 · an event row says which key wrote it: receive_events and _admit lifted from main.py, on a cursor that keeps the row
+class EventsCursor(Cursor):
+    def __init__(self): super().__init__(); self.events = {}
+
+    def execute(self, sql, args=()):
+        flat = " ".join(sql.split())
+        if not flat.startswith("INSERT INTO events ("):
+            return super().execute(sql, args)
+        cols = [c.strip() for c in flat[len("INSERT INTO events ("):flat.index(")")].split(",")]
+        assert len(cols) == len(args), "one value per column"
+        row = dict(zip(cols, args))
+        assert "child_key=EXCLUDED.child_key" in flat.replace(" ", ""), "a re-push under a new pin moves the key with it"
+        self.events[(row["child"], row["alert_id"])] = row
+
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def cursor(self): return self
+
+
+class Req:
+    def __init__(self, headers): self.headers = headers
+
+
+ecur = EventsCursor()
+lift = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ("_admit", "receive_events")]
+for n in lift:
+    n.decorator_list = []
+ens = {"identity": identity, "Request": Req, "Depends": lambda f: None, "Header": lambda d="": d, "_raw_body": None,
+       "AGG_TOKEN": lambda: "agg", "_bearer_ok": lambda a, *t: a == "Bearer agg", "HTTPException": HTTPException,
+       "_wire_in": lambda b, v: None, "EVENTS_V0": "events-v0", "db": lambda: ecur}
+exec(compile(ast.Module(lift, []), "main.py", "exec"), ens)
+ev = json.dumps({"schema": "events-v0", "node": "tegal", "rows": [{"alert_id": "7", "raised_at": "2026-12-05T01:00:00Z"}]}).encode()
+push = lambda seed: ens["receive_events"](json.loads(ev), Req(signed(seed, "/events", ev) if seed else {}), ev, "Bearer agg")  # noqa: E731
+assert push(None) == {"accepted": 1} and ecur.events[("tegal", "7")]["child_key"] is None, "an unsigned child: no key on the row"
+assert push(D) == {"accepted": 1}
+assert ecur.events[("tegal", "7")]["child_key"] == ecur.rows["tegal"]["public_key"] == signed(D, "/events", ev)["x-node-key"], \
+    "a signed push stamps the row with the key that signed it"
+sql = (ROOT / "init.sql").read_text()
+assert "ALTER TABLE events ADD COLUMN IF NOT EXISTS child_key TEXT;" in sql, "additive, and safe to run twice"
+assert sql.index("ADD COLUMN IF NOT EXISTS child_key") > sql.index("CREATE TABLE IF NOT EXISTS children"), "after the pin it reads"
+print("  ok  an event row carries the key that signed it, and none for an unsigned child")
 sys.exit(0)

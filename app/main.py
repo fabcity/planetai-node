@@ -2731,13 +2731,14 @@ async def _raw_body(request: Request) -> bytes:
     return await request.body()
 
 
-def _admit(cur, body: dict, route: str, raw: bytes, request: Request) -> str:
-    """The child's name, once its signature and its pin hold (docs/SPEC_identity.md §5). The name is still the one the
-    child sends, and its rows are stored under it as before; what changes is that only the key pinned to that name
-    may write under it."""
+def _admit(cur, body: dict, route: str, raw: bytes, request: Request) -> tuple:
+    """The child's name and the public key that signed this push, once its signature and its pin hold
+    (docs/SPEC_identity.md §5). The name is still the one the child sends, and its rows are stored under it as before;
+    what changes is that only the key pinned to that name may write under it. The key is None for a child that still
+    pushes unsigned."""
     child = str(body.get("node") or "?")
-    identity.admit(cur, child, route, raw, request.headers)
-    return child
+    signed = identity.admit(cur, child, route, raw, request.headers)
+    return child, (request.headers.get("x-node-key") if signed else None)
 
 
 @app.get("/children")
@@ -2777,19 +2778,19 @@ def receive_events(body: dict, request: Request, raw: bytes = Depends(_raw_body)
     scale = body.get("scale", "community")
     kept = 0
     with db() as con, con.cursor() as cur:
-        child = _admit(cur, body, "/events", raw, request)
+        child, child_key = _admit(cur, body, "/events", raw, request)
         for r in rows:
             if not r.get("alert_id") or not r.get("raised_at"):
                 continue                      # a row with no identity or no detect time cannot measure latency
             cur.execute("""INSERT INTO events (child, alert_id, rule, level, kind, scale, raised_at,
-                                               responded_at, acted_at, measured_at)
-                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                                               responded_at, acted_at, measured_at, child_key)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                            ON CONFLICT (child, alert_id) DO UPDATE SET
                              rule=EXCLUDED.rule, level=EXCLUDED.level, kind=EXCLUDED.kind, scale=EXCLUDED.scale,
                              responded_at=EXCLUDED.responded_at, acted_at=EXCLUDED.acted_at,
-                             measured_at=EXCLUDED.measured_at, received_at=now()""",
+                             measured_at=EXCLUDED.measured_at, child_key=EXCLUDED.child_key, received_at=now()""",
                         (child, str(r["alert_id"]), r.get("rule"), r.get("level"), r.get("kind"), scale,
-                         r["raised_at"], r.get("responded_at"), r.get("acted_at"), r.get("measured_at")))
+                         r["raised_at"], r.get("responded_at"), r.get("acted_at"), r.get("measured_at"), child_key))
             kept += 1
     return {"accepted": kept}
 
@@ -2825,7 +2826,7 @@ def receive_aggregates(body: dict, request: Request, raw: bytes = Depends(_raw_b
     _wire_in(body, AGGREGATES_V0)
     rows = body.get("rows", [])
     with db() as con, con.cursor() as cur:
-        child = _admit(cur, body, "/aggregates", raw, request)
+        child, _ = _admit(cur, body, "/aggregates", raw, request)
         for r in rows:
             sid = f"{child}/{r['sensor_id']}"
             indoor = r.get("indoor")
