@@ -7,6 +7,12 @@
   `SHARE_LEVEL=open` now answers `GET /aggregates` without one, with the indoor sensors left out, as `/stats` already
   is. A house keeps it to its own screens. A public link on Funnel needs one more path, `/aggregates`
   ([sharing](docs/site/sharing.md)).
+- **5 Dec: the community report is a daily report that says only what there is to say.** Left blank, the report
+  rhythm is every 6 hours on a private node and every 24 on a community node, and a value you set still wins on
+  either. A community report no longer ends with "Nothing needs doing before the next report." or the invitation to
+  ask; the lines that say what to do stay. When two sensors share a place name, the report says it once. The tests
+  hold the community report to the same household word list as the rules, in English, Bahasa Indonesia and Spanish.
+
 - **5 Dec: a community node says only what was written for a place.** A rule speaks there through its `community:`
   line or its `feed:` line. A rule with neither says nothing, where before its household message went out with the
   house words swapped. A rule with a feed line reaches the feed's subscribers and no longer also messages whoever runs

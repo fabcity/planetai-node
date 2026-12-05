@@ -180,11 +180,7 @@ exec(compile(ast.Module([n for n in _src.body if isinstance(n, ast.FunctionDef) 
              "main.py", "exec"), _ns)
 rule_text = _ns["rule_text"]
 
-HOUSEHOLD = {
-    "en": re.compile(r"\b(rooms?|windows?|indoors?|purifiers?|kids?|children)\b", re.I),
-    "id": re.compile(r"\b(ruang(an)?|kamar|jendela|purifier|pembersih udara|penyaring udara|anak(-anak)?)\b", re.I),
-    "es": re.compile(r"\b(habitaci[oó]n(es)?|cuarto|ventanas?|interior(es)?|purificad(or|ores)|ni[ñn][oa]s?|hij[oa]s)\b", re.I),
-}
+from householdwords import HOUSEHOLD  # noqa: E402
 OPS = {"sensor_silent", "portal_gone_stale", "repair_commons_quiet"}
 
 # Rule ids that fail today. A rule that now passes must come off this list, so it only shrinks.

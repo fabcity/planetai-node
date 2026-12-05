@@ -11,8 +11,9 @@ report written from it.
 ## When
 
 `REPORT_EVERY` takes 3, 4, 6, 8, 12 or 24. Each divides 24, so the rhythm does not walk round the clock, and
-anything else falls back to 6. `REPORT_ANCHOR` is the local hour it counts from (0 to 23). The defaults are 6 and
-6: 06:00, 12:00, 18:00 and 00:00 where the node is. `planetai report every 12` and `planetai report at 7` change
+anything else falls back to the default. Left blank, `REPORT_EVERY` is 6 on a private node and 24 on a community
+node, which writes one report a day. `REPORT_ANCHOR` is the local hour it counts from (0 to 23), 6 when blank: a
+private node reports at 06:00, 12:00, 18:00 and 00:00 where it is, a community node at 06:00. `planetai report every 12` and `planetai report at 7` change
 it without a restart, and so does the dashboard's Set up view.
 
 The rules loop checks once a minute. In the first twenty minutes of a due hour it writes the report, and the
@@ -58,9 +59,9 @@ its owner and its unit, never as a bare number.
    fix](#the-nearest-place-to-make-or-fix) comes first. Then a room still over its line, a sensor gone quiet, or the
    first failing health check, in the household's words ("A sensor has gone quiet: Kitchen."), never the admin's
    fix and never a source refusing (the dashboard's Running section names those). Or "Nothing needs doing before
-   the next report."
-4. **The invitation.** "Ask me anything about the air, the heat or the sea." Always last: the morning memory goes
-   above it.
+   the next report." A community report leaves that line out when there is nothing to do.
+4. **The invitation.** "Ask me anything about the air, the heat or the sea." Always last on a private node: the
+   morning memory goes above it. A community report has no invitation, and its morning memory goes at the end.
 
 ## The nearest place to make or fix
 
