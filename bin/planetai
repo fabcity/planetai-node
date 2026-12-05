@@ -599,6 +599,60 @@ print(("  reference %d: " % len(ref)) + ", ".join(s["sensor_id"] for s in ref[:4
   api /rho | json 'print("  rho       %s  (%s/%s act-level alerts answered, 30d)" % (d["rho"] if d["rho"] is not None else "not yet measured", d["acted"], d["alerts_act"]))' 2>/dev/null || true
 }
 
+# settings_drift: a setting lives in three places, and the doctor says where they disagree, one line a key, the row
+# and its fix joined by a tab. Set up (the settings table) wins over .env, and a key nobody chose in Set up takes .env's
+# value, else the built-in one. presets/roles/<role>.env is what `planetai role` and setup start a node with.
+#   .env against Set up    a key saved in Set up whose .env line says something else: .env is being ignored
+#   the role against both  a key not chosen in Set up whose value is not the role's (Set up's choice is the keeper's)
+# Both nodes disagreed with themselves on 5 Dec 2026, and the bot spoke the .env language while Set up said English.
+# A secret's value is never printed: it is compared here, and the line names the key. /settings/raw leaves out the
+# packs' secrets, so for those the line says only that both hold one. Without the admin token every value outside
+# settings.PUBLIC reads masked, so nothing is compared at all.
+settings_drift() {
+  local role; role="$(envget NODE_KIND)"; case "$role" in community|district) role=community;; *) role=private;; esac
+  { api /settings || return 0; echo; api /settings/raw || true; echo; } | ENVFILE=.env ROLE="$role" python3 -c '
+import json, os, re, sys
+def kv(path):
+    out = {}
+    for line in open(path, encoding="utf-8", errors="replace") if os.path.exists(path) else []:
+        m = re.match(r"\s*([A-Z0-9_]+)\s*=(.*)", line)
+        if m:
+            out[m.group(1)] = re.sub(r"\s*#.*$", "", m.group(2)).strip().strip("\"\x27")
+    return out
+part = sys.stdin.read().split("\n")
+try:
+    d = json.loads(part[0])
+except Exception:
+    sys.exit(0)
+if not d.get("unlocked"):
+    sys.exit(0)
+try:
+    raw = json.loads(part[1])
+except Exception:
+    raw = {}
+role = os.environ["ROLE"]
+env, preset = kv(os.environ["ENVFILE"]), kv("presets/roles/%s.env" % role)
+def shown(v):    # a value fit for one line of the doctor and its --json: short, no quotes, no backslash
+    return v if len(v) <= 40 and not re.search(r"[\"\\\\]", v) else None
+for r in d["runtime"]:
+    k, secret = r["key"], r["secret"]
+    now = raw.get(k, "" if secret else r["value"])
+    if r["source"] == "gui" and env.get(k):
+        if secret and k not in raw:
+            print("%s: set in .env and in Set up, and the node uses Set up’s\tSet up wins over .env. Keep Set up’s: delete the %s line from .env. Use the one in .env: planetai config unset %s" % (k, k, k))
+        elif env[k] != now:
+            if secret or not shown(env[k]) or not shown(now):
+                print("%s: .env and Set up hold different values, and the node uses Set up’s\tSet up wins over .env. Keep Set up’s: delete the %s line from .env. Use the one in .env: planetai config unset %s" % (k, k, k))
+            else:
+                print("%s: .env says %s, Set up says %s, and the node uses %s\tSet up wins over .env. Keep %s: delete the %s line from .env. Use %s: planetai config unset %s" % (k, env[k], now, now, now, k, env[k], k))
+    if k in preset and r["source"] != "gui" and not secret:
+        now = now or (r.get("default") or "")
+        if now and shown(now) and shown(preset[k]) and now != preset[k]:
+            print("%s is %s (%s), and a %s node starts at %s\tTake the role’s: planetai config set %s %s. Keep %s: planetai config set %s %s, and this line goes" % (
+                k, now, "from .env" if r["source"] == "env" else "built in", role, preset[k], k, preset[k], now, k, now))
+' 2>/dev/null || true
+}
+
 # planetai doctor            every check, then the node's data sources, each failure with its fix under it
 # planetai doctor quiet      no heading and no "all good": what `planetai setup` prints, then "To finish setting up"
 # planetai doctor --guide    quiet, and in a terminal offers to do the first unfinished step (install.sh, update.sh)
@@ -697,6 +751,10 @@ print("%s|%s|%s" % (r.get("latest", ""), r.get("current", ""), "1" if r.get("new
   # a new node's two expected crosses read as the next steps they are rather than as a broken node.
   chk "Install on the page reaches the node" "grep -q planetai-packs <<< \"\$(crontab -l 2>/dev/null)\""   "no crontab line for it: planetai packs cron"
   chk "nightly backup scheduled" "grep -q planetai-backup <<< \"\$(crontab -l 2>/dev/null)\""   "no cron entry. Add it: (crontab -l 2>/dev/null; echo '17 3 * * * cd $PWD && ./backup.sh >/dev/null 2>&1 # planetai-backup') | crontab -   (macOS: give cron Full Disk Access first)"
+  # .env, Set up and the role's starting settings, where they disagree (settings_drift). Amber: the node runs either way,
+  # but a keeper who reads one place while the node uses another is told something that is not so.
+  local drow dfix
+  while IFS=$'\t' read -r drow dfix; do [[ -n "$drow" ]] && chk "$drow" "false" "$dfix" "warn"; done <<< "$(settings_drift)"
   # the disk the node lives on: the database volume and the backups share it by default; when it fills, Postgres stops
   local freek; freek="$(df -Pk . 2>/dev/null | awk 'NR==2{print $4}')"; freek="${freek:-0}"
   chk "over 1 GB free on this disk" "[ \"$freek\" -gt 1048576 ]"   "$(( freek / 1024 )) MB free where the node lives. The database and tonight's backup fail when it fills: free space here, or move the backups: planetai storage set backups <dir on another disk>"

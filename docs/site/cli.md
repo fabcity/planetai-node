@@ -51,6 +51,8 @@ pass or fail:
 | `release signature verified on last update` | the last `planetai update` checked who built the tarball | red when that update ran with `PLANETAI_UNSIGNED=1` or predates signed releases. A git checkout has no such row. |
 | `source registry: N entries · awesome-fabcity-data @ <sha> · synced <date>` | which snapshot of the [source registry](sources.md) this node carries | red when `data/sources/REGISTRY_VERSION` is missing, amber when the pin is over 180 days old. Amber does not fail the run. |
 | `PLANETAI <version> is out` | a newer release exists | amber, never red. Absent when `UPDATE_CHECK` is off. |
+| `KEY: .env says X, Set up says Y, and the node uses Y` | a setting saved in Set up that `.env` gives another value. Set up wins, and the `.env` line is ignored | amber, never red. A secret's values are never printed: its row names the key only. |
+| `KEY is X (from .env), and a community node starts at Y` | a setting nobody chose in Set up whose value is not the one the role starts with, in `presets/roles/` | amber, never red. Saving the value you want in Set up, or with `planetai config set`, makes it your choice and the row goes. |
 | `make: …` | `off` with the licence reason, or how many fab labs lie within `MAKE_RADIUS_KM`, from which snapshot | never. Shown only when the `make` pack is installed and `PACKS_ALLOW_CODE=1`. |
 
 Under the checks, **Data sources** lists what every node needs for its basic job, from

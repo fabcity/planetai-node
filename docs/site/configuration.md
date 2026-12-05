@@ -65,6 +65,8 @@ Values column below, and `PUT /settings` answers 400 for anything else: `REPORT_
 - A number left blank keeps the code default. `update.sh` copies new keys into your `.env` with the value
   `.env.example` gives them, and the `REPORT_*` keys ship blank so an updating node keeps the rhythm it had.
 - `planetai doctor` checks for stray spaces, and `update.sh` refuses to run until they are gone.
+- A key saved in Set up wins over its `.env` line. `planetai doctor` names every key where the two say different
+  things, and every key you never chose that is not what the node's role starts with ([the command line](cli.md)).
 
 An older `.env` may still hold these, and nothing reads them:
 
