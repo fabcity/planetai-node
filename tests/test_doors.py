@@ -584,12 +584,12 @@ const out = {};
 for (const [name, path] of Object.entries(JSON.parse(process.argv[1]))) {
   const F = JSON.parse(fs.readFileSync(path, 'utf8')), els = {}, D = L.buildD({ ...F, days: F.issues_days }, 'en');
   D.now = D.buckets.length - 1;
-  const ctx = { D, notHouse: () => false, S: { issue: null, i: D.now }, doorsLocal: L.doorsLocal, WORDS: L.WORDS, stateWord: L.stateWord, kindWord: L.kindWord, VIEWS: {}, $: q => (els[q] ||= q === '.nstrip' ? { style: {} } : {}), document: { querySelectorAll: () => [] } };
+  const ctx = { D, notHouse: () => false, S: { issue: null, i: D.now }, doorsLocal: L.doorsLocal, WORDS: L.WORDS, stateWord: L.stateWord, kindWord: L.kindWord, VIEWS: {}, $: q => (els[q] ||= q === '.nstrip' ? { style: {} } : {}), document: { querySelectorAll: () => [], querySelector: () => null } };
   vm.createContext(ctx);
   vm.runInContext(['esc', 'loc', 'dayOf', 'fmt', 'said', 'num', 'unitOf', 'labelOf', 'NODE', 'sign', 'PROV', 'prov', 'ISSUES_DRAWN'].map(pick).join('\n') + '\n'
     + 'let NOWL = null;\n' + (now.includes('function usualLine') ? fn(now, 'usualLine') : '') + fn(now, 'rows')
     + (place.includes('function yearly') ? fn(place, 'yearly') : 'function yearly() { return ""; }\n')
-    + fn(core, 'evAt') + fn(core, 'answerWords') + now.match(/^const ANSWER_STAGE = .*$/m)[0] + '\n' + fn(now, 'decision') + 'function stripFold() {}\n'
+    + fn(core, 'evAt') + fn(core, 'answerWords') + now.match(/^const ANSWER_STAGE = .*$/m)[0] + '\n' + now.match(/^const NOW_WITHOUT = .*$/m)[0] + '\n' + fn(now, 'decision') + 'function stripFold() {}\n'
     + fs.readFileSync('./app/static/doors-wall.js', 'utf8').match(/const oneLine[\s\S]*?\n};\n/)[0]
     + fs.readFileSync('./app/static/doors-wall.js', 'utf8').match(/function wallAsk[\s\S]*?\n}\n/)[0], ctx);
   /* the phone's Decide card, its own copy of the helpers (mobile.js says why) */
@@ -666,7 +666,7 @@ assert 'id="snap"' in _css and 'c.width = 1080; c.height = 1350' in _nowjs and '
     and "'image/jpeg', 0.92" in _nowjs, "Snapshot: one 1080x1350 JPG of Now, the map without the house's dot or the rings"
 print("doors: every row of Around this place switches Now and its map in place; Snapshot saves Now as a JPG, the map without the house's dot")
 # heads name the reader's question, in sentence case; no engine stage shouted on Now
-assert "Around the house</h2>" in _nowh and "`Right now · " in _nowjs and '<h2 class="nh">What to do</h2>' in _nowjs
+assert "Around it</h2>" in _nowh and "'Around this place' : 'Around the house'" in _nowjs and "`Right now · " in _nowjs and '<h2 class="nh">What to do</h2>' in _nowjs
 assert not re.search(r"observe · |decide · |the node’s own sentence", _nowh + _nowjs), "a capitalised engine stage is back as a head"
 # Land and Coast change yearly: off Now's rows, on Place beside the ground
 for _n, (_rw, _yr) in _rows.items():
@@ -731,10 +731,11 @@ globalThis.fetch = (p) => { calls.push(p); const b = p.startsWith('/learned/sear
 const L = require('./app/static/doors-load.js'), F = JSON.parse(fs.readFileSync(path, 'utf8')), D = L.buildD({ ...F, days: F.issues_days }, 'en');
 D.now = D.buckets.length - 1;
 const mk = () => ({ innerHTML: '', hidden: false, cls: new Set(), classList: { toggle(c, v) { this._.cls[v ? 'add' : 'delete'](c); } }, querySelectorAll: () => [], querySelector: () => ({}), scrollIntoView() {} });
-const run = async (token, issue, hash) => {
+const run = async (token, issue, hash, kind = 'home') => {
+  D.health.kind = kind;
   globalThis.localStorage = token ? { getItem: () => 'tok' } : undefined; calls.length = 0;
   const els = {}, dlg = [], $ = q => { if (!els[q]) { els[q] = mk(); els[q].classList._ = els[q]; } return els[q]; };
-  const ctx = { D, S: { issue, i: D.now }, doorsLocal: L.doorsLocal, doorsFetch: L.doorsFetch, $, location: { hash }, setTimeout,
+  const ctx = { D, S: { issue, i: D.now }, doorsLocal: L.doorsLocal, doorsFetch: L.doorsFetch, $, location: { hash }, setTimeout, notHouse: k => ['community', 'district'].includes(k),
     document: { getElementById: () => mk() }, dayStrip: () => '', cardDialog: (t, h) => dlg.push([t, h]), DOORS_AUTH: () => ({}) };
   vm.createContext(ctx);
   vm.runInContext(['esc', 'WD', 'loc', 'dayOf', 'dLabel', 'wdhm', 'fmt', 'said', 'num', 'UNLOCK_AT'].map(pick).join('\n') + '\n' + fn(core, 'answerWords')
@@ -747,7 +748,8 @@ const run = async (token, issue, hash) => {
   await vm.runInContext('remember()', ctx);
   return { usual: out.usual, now: out, node: $('#remember').innerHTML, diary: $('#rdiary').innerHTML, worked: $('#rworked').innerHTML, who: $('#rwho').innerHTML, dlg, calls: calls.slice() };
 };
-(async () => console.log(JSON.stringify({ on: await run(true, 'air', '#node/remember/day/2026-10-05'), off: await run(false, 'air', '#node') })))();
+(async () => console.log(JSON.stringify({ on: await run(true, 'air', '#node/remember/day/2026-10-05'), off: await run(false, 'air', '#node'),
+  com: await run(true, 'air', '#node', 'community'), comOff: await run(false, 'air', '#node', 'community') })))();
 """
 _rr = subprocess.run(["node", "-e", rprog, json.dumps([replayed(FIX), LEARNED, DAY, HOUSE])], capture_output=True, text=True)
 assert _rr.returncode == 0, _rr.stderr[-2000:]
@@ -780,7 +782,11 @@ assert '<table class="tbl worked">' in on["worked"] and "every ask about the air
 assert "Acted on 6 times" not in on["worked"] and "data-w=" in on["worked"], "the statement and its cases open in a dialog, not in the table"
 assert 'data-f="who"' in on["who"] and "a child under five" in on["who"], "the household form lives on Node now"
 assert "admin token" in off["node"] and "#setup/screen" in off["node"] and "<table" not in off["node"] and "Sunday" not in off["node"]
-print("doors: Node › What it remembers holds the diary and what worked as tables, the text in a dialog; locked, it only says where to unlock")
+com, comOff = rm["com"], rm["comOff"]
+assert "<h3>Diary</h3>" in com["node"] and "<h3>What is usual</h3>" in com["node"] and "What worked" not in com["node"] and "Who lives here" not in com["node"] \
+    and not com["worked"] and not com["who"], "a community node keeps the diary and what is usual, nothing that worked and nobody who lives in it"
+assert "the keeper’s" in comOff["node"] and "house" not in comOff["node"] and "worked" not in comOff["node"], comOff["node"]
+print("doors: Node › What it remembers holds the diary and what worked as tables, the text in a dialog; locked, it only says where to unlock; a community node has no What worked or Who lives here")
 _dh = html[html.index('data-view="data"'):html.index("<!-- WALL -->")]
 assert not re.search(r'id="d-(learned|usual|diary)"', _dh) and "learnedBlock" not in _dj and 'href="#node/remember"' in _dh, \
     "Data no longer holds the diary, what is usual or what worked; it points to Node"
@@ -823,18 +829,18 @@ vm.runInContext(['esc', 'asHouse', 'WD', 'loc', 'dayOf', 'dLabel', 'fmt', 'lineL
    out = { day: day('air', 900), narrow: day('air', 400), heat: day('heat', 900), usual: [dayStrip(H, D.issues.air), dayStrip(H, false)],
      sensors: $('#sensors').innerHTML, issues7: $('#issues7').innerHTML.split('<figure').slice(1) };`, ctx);
 /* the walk, the phone's: its whole script on a stand-in page, for the air and for the heat */
-const walk = hash => new Promise(done => {
+const walk = (hash, kind) => new Promise(done => {
   const E = {}, el = q => (E[q] ||= { innerHTML: '', querySelectorAll: () => [], insertAdjacentHTML() {}, remove() {} });
-  const json = { '/issues': F.issues, '/issues/days?days=1': F.issues_days, '/health': F.health };
+  const json = { '/issues': F.issues, '/issues/days?days=1': F.issues_days, '/health': kind ? { ...F.health, kind } : F.health };
   const map = { on: (e, f) => e === 'load' && f(), getSource: () => ({ setData() {} }), getLayer: () => null, setProjection() {}, setPaintProperty() {},
     setLayoutProperty() {}, flyTo() {}, fitBounds() {} };
-  const w = { doorsFetch: p => Promise.resolve(json[p] ? { ok: true, json: () => json[p] } : { ok: false }), DOORS_AUTH: () => ({}), innerHeight: 800,
+  const w = { nodeKind: L.nodeKind, doorsFetch: p => Promise.resolve(json[p] ? { ok: true, json: () => json[p] } : { ok: false }), DOORS_AUTH: () => ({}), innerHeight: 800,
     location: { hash, origin: 'http://node' }, maplibregl: { Map: function () { return map; } }, IntersectionObserver: function () { this.observe = () => {}; },
     document: { querySelector: el, querySelectorAll: () => [], addEventListener() {} } };
   w.window = w; vm.createContext(w); vm.runInContext(fs.readFileSync('./app/static/walk.js', 'utf8'), w);
   setTimeout(() => done({ ready: w.WALK_READY, chs: el('#chs').innerHTML }), 50);
 });
-Promise.all([walk('#air'), walk('#heat')]).then(([air, heat]) => console.log(JSON.stringify({ ...ctx.out, walk: air, walkHeat: heat })));
+Promise.all([walk('#air'), walk('#heat'), walk('#heat', 'community')]).then(([air, heat, com]) => console.log(JSON.stringify({ ...ctx.out, walk: air, walkHeat: heat, walkCom: com })));
 """ % FIX
 w = json.loads(subprocess.run(["node"], input=gprog, capture_output=True, text=True, check=True).stdout)
 LINEP = 'stroke="var(--signal-worse)" stroke-width="1.5" stroke-dasharray="6 4"'
@@ -850,7 +856,12 @@ assert "linep" not in w["usual"][1], "What is usual: the heat day draws no air l
 assert w["walk"]["ready"] and w["walk"]["chs"].count(LINEP) == w["walk"]["chs"].count(">WHO 15<") == 5, \
     "the walk: the house, the street, the stations, the ring and the region each draw the labelled WHO line"
 assert w["walkHeat"]["chs"].count(LINEP) == 2 and "WHO" not in w["walkHeat"]["chs"], "the walk's heat keeps its two lines, named its own"
+_wc = w["walkCom"]["chs"]
+assert w["walkCom"]["ready"] and 'data-i="0" style="display:none"' in _wc and 'data-i="1">' in _wc and "Each reads its own place the same way." in _wc \
+    and "sends its rooms" not in _wc and "line this house" not in _wc, "a community node's walk starts on the street, and its last steps never say house"
+assert 'data-i="0">' in w["walkHeat"]["chs"], "a private node's walk starts in the house"
 print("doors: every PM2.5 drawing draws the air's own line, red and dashed, labelled WHO 15; heat keeps its own")
+print("doors: a community node's walk starts on the street")
 # every verdict learn.py can give has words on Now and on Node (the voice pass added `worse`, 14 Oct)
 import importlib, sys as _sys                                       # noqa: E402,E401
 _sys.path.insert(0, "app"); _learn = importlib.import_module("learn")

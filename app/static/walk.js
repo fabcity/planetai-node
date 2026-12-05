@@ -28,6 +28,9 @@ if (typeof document !== 'undefined') (async () => {
   /* /ground and /geo/cell answer a phone with no token at SHARE_LEVEL=open; anywhere else the walk goes without the map */
   if (!M) $('#map').insertAdjacentHTML('afterend', '<p class="nomap">This node does not share its map with a phone that is not unlocked.</p>');
   const lang = 'en', L = (I.labels && I.labels[lang]) || {}, W = walkOf(I);
+  /* a community node has no house to start from (Tomas, 5 Dec 2026): its walk starts on the street, and the house's
+     step stays in the list unseen, so every scale keeps its number */
+  const comm = nodeKind(H.kind) === 'Community node', first = comm ? 1 : 0, off = i => (i < first ? ' style="display:none"' : '');
   const word = i => (SCALES[i].k ? L[SCALES[i].k] || SCALES[i].k : PLANET[lang]);
   const edge = r => (I.geometry.ladder.find(x => x.res === r) || {}).edge_m;
   const f = (v, dp) => (v == null ? '—' : (+v).toFixed(dp));
@@ -112,18 +115,18 @@ if (typeof document !== 'undefined') (async () => {
         g: chart([{ v: yard, d: 'dash', label: word(1) }, { v: room, label: word(0) }], pm, [room, yard]),
         m: pairs.length ? `The ${word(1)} is the dashed line, the ${word(0)} the solid one; the shade is the gap between them.` : '' },
       { h: 'The ring around it', g: strip(w) + chart([{ v: ring, d: 'dot', label: word(2) }, { v: room, label: word(0) }], pm) },
-      { h: 'The region', g: ladder(w), m: w.at.filter(Boolean).length < 2 ? '' : line != null ? 'Every scale on one line. The red dash is the line this house is held to.' : 'Every scale on one line.' },
-      { h: 'The planet', p: `${nodes.length} node${nodes.length === 1 ? '' : 's'} listed in the programme${N && N.read ? `, the list read ${N.read.slice(0, 10)}` : ''}. Each reads its own house the same way, and none of them sends its rooms here.`,
+      { h: 'The region', g: ladder(w), m: w.at.filter(Boolean).length < 2 ? '' : line != null ? `Every scale on one line. The red dash is the line ${comm ? 'this place' : 'this house'} is held to.` : 'Every scale on one line.' },
+      { h: 'The planet', p: `${nodes.length} node${nodes.length === 1 ? '' : 's'} listed in the programme${N && N.read ? `, the list read ${N.read.slice(0, 10)}` : ''}. ${comm ? 'Each reads its own place the same way.' : 'Each reads its own house the same way, and none of them sends its rooms here.'}`,
         g: nodes.length ? '<p>' + nodes.map(x => `<b>${x.name}</b> · ${(x.place || '').split(',')[0]}`).join('<br>') + '</p>' : '', m: 'Not listed? <code>planetai hello</code>' }];
     $('#chs').innerHTML = step.map((t, i) => { const s = w.at[i], e = edge(SCALES[i].res);
-      return `<div class="ch${i < 4 && !s ? ' unread' : ''}" data-i="${i}"><div class="k">${word(i)} · res ${SCALES[i].res}${e ? ` · ${Math.round(e * 2).toLocaleString('en')} <span class="unit">m</span> across` : ''}</div><h2>${t.h}</h2>`
+      return `<div class="ch${i < 4 && !s ? ' unread' : ''}" data-i="${i}"${off(i)}><div class="k">${word(i)} · res ${SCALES[i].res}${e ? ` · ${Math.round(e * 2).toLocaleString('en')} <span class="unit">m</span> across` : ''}</div><h2>${t.h}</h2>`
         + (i < 4 ? (s ? `<div class="big">${f(s.value, dp)}<i>${u}</i></div><p>${s.source || ''}${s.provenance ? `, ${s.provenance}` : ''}.</p>` : `<span class="none">${(a.name && a.name[lang]) || K} is not read at the ${word(i)}</span>`) : '')
         + (t.p && (i > 3 || s) ? `<p>${t.p}</p>` : '') + (s || i > 3 ? t.g || '' : '') + (t.m && (s || i > 3) ? `<p class="m">${t.m}</p>` : '')
         + (i < 4 && caps[SCALES[i].res]
            ? `<button class="capcount" data-res="${SCALES[i].res}">${caps[SCALES[i].res].length} image${caps[SCALES[i].res].length === 1 ? '' : 's'} here</button><div class="capgrid" data-res="${SCALES[i].res}" hidden></div>`
            : '') + '</div>'; }).join('');
     /* the rail says where the reader is; it is read, not pressed (a 44 px target per scale would cover the map) */
-    $('#rail').innerHTML = SCALES.map((s, i) => `<span><s></s>${word(i)}<em>${i < 4 ? f(w.at[i] && w.at[i].value, dp) : ''}</em></span>`).join('');
+    $('#rail').innerHTML = SCALES.map((s, i) => `<span${off(i)}><s></s>${word(i)}<em>${i < 4 ? f(w.at[i] && w.at[i].value, dp) : ''}</em></span>`).join('');
     document.querySelectorAll('.ch').forEach(c => io.observe(c));
     lit();
   }
@@ -222,7 +225,7 @@ if (typeof document !== 'undefined') (async () => {
   const repaint = () => { const q = pal(); PAINT.forEach(([id, k, c]) => map.getLayer(id) && map.setPaintProperty(id, k, q[c])); };
   if (typeof MutationObserver === 'function') new MutationObserver(repaint).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   /* an issue not read at the house starts where it is first read (land and coast: the region) */
-  const start = jump => { const i = Math.max(0, W.find(x => x.k === K).at.findIndex(Boolean));
+  const start = jump => { const at = W.find(x => x.k === K).at, i = Math.max(first, at.findIndex((v, j) => v && j >= first));
     if (jump) document.querySelectorAll('.ch')[i].scrollIntoView(); go(i); };
   map.on('load', () => { map.getSource('st').setData(stationsGeo()); story(); start(false); window.WALK_READY = true; });
   window.WALK_GO = i => go(i);

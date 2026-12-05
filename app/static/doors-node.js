@@ -175,12 +175,15 @@ function cellsBlock() {
 const LSTATUS = { holding: 'holding', weakening: 'weakening', too_early: 'too early to say', gone: 'no longer watched' };
 const VERDICT_W = { helps: 'helps', no_clear_difference: 'no clear difference', worse: 'seems to make it worse', too_early: 'too early to say', gone: 'no longer watched' };
 let REM = { scale: 'day', rows: [], all: false };
+/* the parts of the record each role is without (Tomas, 5 Dec 2026): a community node asks nobody to act, so nothing
+   worked there, and nobody lives in it */
+const REMEMBER_WITHOUT = { private: [], community: ['worked', 'who'] };
 async function remember() {
-  const el = $('#remember'), at = location.hash.slice(1).split('/');
+  const el = $('#remember'), at = location.hash.slice(1).split('/'), comm = notHouse(D.health.kind), without = REMEMBER_WITHOUT[comm ? 'community' : 'private'];
   const go = () => { if (at[1] === 'remember') setTimeout(() => (document.getElementById(at[2] === 'who' ? 'remember-who' : 'remember') || el).scrollIntoView({ block: 'start' })); };
   const l = await doorsFetch('/learned').then(r => r.ok ? r.json() : null).catch(() => null);
   if (!l) {
-    el.innerHTML = `<h2>What it remembers</h2><p class="lede">A diary of every day, week, month and year, what is usual in this house and what worked here. It is the household’s and never leaves this machine, so only a screen holding the admin token reads it: unlock this one in ${UNLOCK_AT}.</p>`;
+    el.innerHTML = `<h2>What it remembers</h2><p class="lede">A diary of every day, week, month and year, ${comm ? 'and what is usual in this place. It is the keeper’s' : 'what is usual in this house and what worked here. It is the household’s'} and never leaves this machine, so only a screen holding the admin token reads it: unlock this one in ${UNLOCK_AT}.</p>`;
     return go();
   }
   const L = l.learnings || [], K = l.digests || {}, nK = Object.values(K).reduce((a, b) => a + b, 0), by = s => L.filter(x => x.status === s).length;
@@ -190,12 +193,13 @@ async function remember() {
     + `${l.checked ? `, checked ${esc(when(l.checked))}` : ''}. All of it stays on this machine and never leaves.</p>`
     + `<h3>Diary</h3><div class="rbar"><div class="rseg" role="group" aria-label="Entries by">${['day', 'week', 'month', 'year'].map(x => `<button data-sc="${x}" class="${x === REM.scale ? 'on' : ''}">${x.toUpperCase()}</button>`).join('')}</div>`
     + `<form class="rfind" data-f="find"><input data-f="q" aria-label="search the diary" placeholder="smoke, purifier, October"><button>Search</button></form></div><div id="rdiary"></div>`
-    + `<h3>What is usual</h3><div id="rusual"></div><h3>What worked</h3><div id="rworked"></div><h3 id="remember-who">Who lives here?</h3><div id="rwho"></div>`;
+    + `<h3>What is usual</h3><div id="rusual"></div>` + (without.includes('worked') ? '' : `<h3>What worked</h3><div id="rworked"></div>`)
+    + (without.includes('who') ? '' : `<h3 id="remember-who">Who lives here?</h3><div id="rwho"></div>`);
   el.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => { REM.scale = b.dataset.sc; REM.all = false; el.querySelectorAll('[data-sc]').forEach(o => o.classList.toggle('on', o === b)); diaryTable(); });
   el.querySelector('[data-f=find]').onsubmit = e => { e.preventDefault(); diaryTable(el.querySelector('[data-f=q]').value.trim()); };
   if (at[2] && ['day', 'week', 'month', 'year'].includes(at[2])) REM.scale = at[2];
   el.querySelectorAll('[data-sc]').forEach(o => o.classList.toggle('on', o.dataset.sc === REM.scale));
-  usualBlock(L, $('#rusual')); workedTable(L, $('#rworked')); $('#rwho').innerHTML = await whoForm();
+  usualBlock(L, $('#rusual')); if (!without.includes('worked')) workedTable(L, $('#rworked')); if (!without.includes('who')) $('#rwho').innerHTML = await whoForm();
   await diaryTable('', at[3]); go();
 }
 /* the diary as a table: one row per entry, the columns its own numbers; the written entry opens in a dialog */

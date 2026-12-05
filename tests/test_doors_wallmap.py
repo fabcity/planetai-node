@@ -425,3 +425,150 @@ assert 'state["parent"] = {"node": answer.get("node")' in _main and '"accepted":
     and '"parent": {**{"node": None, "at": None, "sensors": None}' in _main, \
     "a child keeps where its means went, the parent says its name, /health carries both"
 print("  kind: private or community at the top; no house left on a community node's doors; senders, parent and Reticulum on Node")
+
+# ---- the page by role (Tomas, 5 Dec 2026: one page, the same doors, a table per door of what each role is without, and
+# words written for each role). The sweep reads the files as written, not through houseless(), so it says what a
+# community node would show if the swap were gone: every house, home, household, room, indoor and inside a person can
+# read in the doors, the phone page, its walk and the workbench. A line that writes its words per role (notHouse(, or a
+# `comm ?` / `community ?` choice) is not counted; a comment is the code's note to itself; a word glued to a path or a
+# name (/household, m.house, sign-house) is not a word. Each line it finds is in one of three lists: right on both
+# roles, drawn on a private node only (a role table keeps it off a community node), or KNOWN_FAILING, which can only
+# shrink. When KNOWN_FAILING is empty, houseless() and placeWatch can go.
+SWEEP_FILES = sorted(p.name for p in (ROOT / "app/static").iterdir() if re.match(r"doors.*\.(js|html)$", p.name)) + ["mobile.js", "walk.js", "workbench.html"]
+HOUSE_WORD = re.compile(r"\b(houses?|homes?|households?|rooms?|indoors?|inside)\b", re.I)
+PER_ROLE = re.compile(r"notHouse\(|\bcomm(unity)? \?")
+
+
+def _uncomment(src, html):
+    keep = lambda m: re.sub(r"[^\n]", " ", m.group(0))   # noqa: E731  line numbers kept
+    src = re.sub(r"<!--[\s\S]*?-->", keep, src)
+    if not html:
+        src = re.sub(r"(?<![:\\'\"`])/\*[\s\S]*?\*/", keep, src)
+    return re.sub(r"(?m)(^|\s)//.*$", keep, src)
+
+
+def _prose(line):
+    """the words a person reads on a line: its string literals and its HTML text, ${...} and tags taken out"""
+    out = [m.group(2) for m in re.finditer(r"""(['"`])((?:\\.|(?!\1).)*)\1""", line)]
+    if line.lstrip().startswith("<") or re.search(r">[^<]*[a-z][^<]*<", line, re.I):
+        out += re.findall(r">([^<>]+)<", line)
+    return [s for s in (re.sub(r"<[^>]*>", " ", re.sub(r"\$\{[^}]*\}", " ", x)) for x in out) if " " in s.strip()]
+
+
+def house_lines():
+    found = []
+    for f in SWEEP_FILES:
+        style = False
+        for n, line in enumerate(_uncomment((ROOT / "app/static" / f).read_text(), f.endswith(".html")).split("\n"), 1):
+            style = style or "<style" in line
+            if "</style>" in line:
+                style = False
+                continue
+            if style or PER_ROLE.search(line) or "/\\b" in line:   # the swap's own table is not page text
+                continue
+            if any(m for p in _prose(line) for m in HOUSE_WORD.finditer(p)
+                   if p[m.start() - 1:m.start()] not in ("/", ".", "-", "_") and p[m.end():m.end() + 1] not in ("-", "_", "(")):
+                found.append((f, n, line))
+    return found
+
+
+# right on both roles: a sender is a home, a sensor's own name, a kit hung indoors, a disk's room, a radio band
+BOTH_ROLES = [
+    ("doors-data.js", "bme_iaq: 'indoor air index', noise"), ("doors-data.js", "bme_iaq: 'indoor air index', iaq: 'indoor air index'"),
+    ("doors-data.js", "'one is indoors and the other outdoors'"), ("doors-flow.js", "to scale inside 5 km"),
+    ("doors-load.js", "/^a home nearby/"), ("doors-node.js", "homes that send to it"), ("doors-placemap.js", "a home that sends"),
+    ("doors-wallmap.js", "'a house, its cell and the six around it'"),   # the Wall's smallest size of node, on either role
+    ("doors-setup.js", "['Room left',"),
+    ("workbench.html", "Pick your home WiFi"), ("workbench.html", "if it hangs in a room"), ("workbench.html", "node in the house instead"),
+    ("workbench.html", "pinned inside 920 to 923 MHz"), ("workbench.html", "'living room'"),
+]
+# drawn on a private node only: SETUP_WITHOUT (Rooms, the Sources room rows), REMEMBER_WITHOUT (What worked), the walk's
+# first step (walk.js `first`), and the house's flow, which flow() hides on a community node
+PRIVATE_ONLY = [
+    ('doors-node.js', 'the air or the heat inside did after'),
+    ('doors-node.js', 'the median change inside over the'),
+    ('doors-node.js', "= [['Sensors in this house',"),
+    ('doors-node.js', "['What this home offers',"),
+    ('doors-node.js', "'', 'in this house', n24.house"),
+    ('doors-node.js', "and what this home offers';"),
+    ('doors-setup.js', "rooms: 'The room"),
+    ('doors-setup.js', 'return `<h2>Rooms</h2><p'),
+    ('doors-setup.js', 'return `<h2>Rooms</h2><p'),
+    ('doors-setup.js', "SECTIONS().includes('rooms') ? '<h3"),
+    ('walk.js', "{ h: 'Inside the house',"),
+]
+KNOWN_FAILING = [
+    ('doors-core.js', "'RAW READINGS STAY HOME',"),
+    ('doors-core.js', 'screen shows the house by'),
+    ('doors-core.js', 'network of homes that read'),
+    ('doors-data.js', "= asHouse('What this house reads');"),
+    ('doors-data.js', '/aggregates, is the household’s own'),
+    ('doors-data.js', "+ grp(asHouse('This house'),"),
+    ('doors-data.js', 'against what is the household’s, so only a'),
+    ('doors-data.js', 'own sensors is the household’s, so only a'),
+    ('doors-data.js', 'a list of what this home has'),
+    ('doors-data.js', 'this home keeps stays'),
+    ('doors-data.js', 'this home keeps:'),
+    ('doors-data.js', 'yet. Add what this home keeps and'),
+    ('doors-data.js', "findings are the household\\'s now.');"),
+    ('doors-data.js', 'the household added,'),
+    ('doors-fig.js', 'the house heavy, the'),
+    ('doors-flow.js', "? 'phone' : 'the household’s phone',"),
+    ('doors-flow.js', "'red', 'to the household’s phone'],"),
+    ('doors-load.js', 'screen is on the home network,'),
+    ('doors-node.js', 'class="n">PM2.5 inside</th><th'),
+    ('doors-node.js', 'in µg/m³, from this house’s own'),
+    ('doors-node.js', "this house's own"),
+    ('doors-node.js', "['Mesh in the house', mesh ?"),
+    ('doors-now.js', "1), 'the day’s mean, inside')} °C inside"),
+    ('doors-now.js', '+ (i ? ` the air inside averaged'),
+    ('doors-now.js', 'readings from this house’s own'),
+    ('doors-now.js', '${wd(c.at)}`}. Inside went from `'),
+    ('doors-now.js', 'class="k">The house uses'),
+    ('doors-now.js', 'class="k">This house · roof'),
+    ('doors-now.js', 'class="k">This house · grid'),
+    ('doors-now.js', 'class="k">This house · fossil'),
+    ('doors-now.js', 'class="k">This house</span><span'),
+    ('doors-now.js', 'cy + 16 * f, `this house ·'),
+    ('doors-now.js', 'stations and ${house.length} in'),
+    ('doors-now.js', 'to 16 km so the house stays'),
+    ('doors-now.js', ": s.local ? 'This house' : 'Around"),
+    ('doors-now.js', "groups = ['This house', 'Packs on"),
+    ('doors-now.js', "by('Everything this house reads', f =>"),
+    ('doors-place.js', 'ground around the house</h1>'),
+    ('doors-place.js', 'stay private to this house, because'),
+    ('doors-place.js', "'rings'], ['From the house',"),
+    ('doors-place.js', 'stay private to this house. Unlock this'),
+    ('doors-placemap.js', "'core', src: 'this house', name:"),
+    ('doors-placemap.js', "'core', src: 'this house', name:"),
+    ('doors-placemap.js', "name: 'This house', ll: D.point"),
+    ('doors-placemap.js', "held: 'This house’s stations',"),
+    ('doors-placemap.js', 'the house <b>nearest'),
+    ('doors-placemap.js', 'further from the'),
+    ('doors-placemap.js', "= 'The map of the house stays on"),
+    ('doors-placemap.js', "from: 'from the house', pull:"),
+    ('doors-placemap.js', 'class="k">From the house</span><b>${m'),
+    ('doors-placemap.js', "? 'from the house' :"),
+    ('doors-setup.js', 'hourly table and the household’s notes'),
+    ('doors-setup.js', 'so show it to the household'),
+    ('doors-setup.js', 'It reads everything, room names and'),
+    ('doors-wall.js', "is asked of this house.' :"),
+    ('doors-wallmap.js', 'dust in the house${num(line) ?'),
+    ('doors-wallmap.js', "'')} sensors in the house${(stack.yard"),
+    ('doors-wallmap.js', 'stations around the house, red in any'),
+    ('doors-wallmap.js', 'km from the house and carries'),
+    ('doors-wallmap.js', 'to the sea with this house.${W.river ?'),
+    ('doors.html', 'anywhere, and the house is drawn as'),
+    ('doors.html', 'this house reads</h2><p'),
+    ('doors.html', 'agent acts for this house unless a'),
+]
+
+_lines = house_lines()
+_cover = lambda lst, f, line: [s for g, s in lst if g == f and s in line]   # noqa: E731
+_left = [(f, n, line) for f, n, line in _lines if not _cover(BOTH_ROLES + PRIVATE_ONLY + KNOWN_FAILING, f, line)]
+assert not _left, ("a household word a community node would read; write it per role, or say why it is right on both:",
+                   [f"{f}:{n}: {line.strip()[:120]}" for f, n, line in _left[:12]], len(_left))
+for _lst, _name in ((BOTH_ROLES, "BOTH_ROLES"), (PRIVATE_ONLY, "PRIVATE_ONLY"), (KNOWN_FAILING, "KNOWN_FAILING")):
+    _stale = [(g, s) for g, s in _lst if not any(f == g and s in line for f, _, line in _lines)]
+    assert not _stale, f"{_name}: these lines are gone or say it per role now, take them off: {_stale}"
+print(f"  page by role: {len(_lines)} lines with a household word, {len(KNOWN_FAILING)} still to write per role")

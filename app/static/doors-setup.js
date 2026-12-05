@@ -35,6 +35,9 @@ const SETUP_CATS = [
   ['Who can see it', ['sharing', 'keys', 'screen']],
   ['The machine', ['system', 'machine', 'updates']],
 ];
+/* the sections each role is without (Tomas, 5 Dec 2026: one page, the same doors, a table per door): a community node
+   has no rooms, and a private node's bot has no subscribers */
+const SETUP_WITHOUT = { private: ['subscribers'], community: ['rooms'] };
 const SETUP_TIPS = {
   basics: 'This place: what it watches and in which order, its language, and how its page opens.',
   rooms: 'The room each of your own sensors is in. Alerts and every page use these names.',
@@ -63,8 +66,8 @@ const sGroups = d => { const seen = []; for (const r of d.runtime || []) if (!se
 const SECTIONS = () => sCats().flatMap(([, secs]) => secs);
 /* the categories as this node has them: a declared group in its category, any other one in the last */
 const sCats = () => {
-  const have = new Set([...(SETUP.desc ? sGroups(SETUP.desc) : []), 'rooms', 'machine', 'screen', 'updates']);
-  if (notHouse(((typeof D !== 'undefined' && D && D.health) || {}).kind)) have.add('subscribers');   /* a community node's bot has subscribers; a private node has none */
+  const without = SETUP_WITHOUT[notHouse(((typeof D !== 'undefined' && D && D.health) || {}).kind) ? 'community' : 'private'];
+  const have = new Set([...(SETUP.desc ? sGroups(SETUP.desc) : []), 'rooms', 'subscribers', 'machine', 'screen', 'updates'].filter(x => !without.includes(x)));
   const named = new Set(SETUP_CATS.flatMap(([, secs]) => secs));
   const cats = SETUP_CATS.map(([t, secs]) => [t, secs.filter(x => have.has(x))]);
   cats[cats.length - 1][1].push(...[...have].filter(x => !named.has(x)));
@@ -330,7 +333,7 @@ function sGroup(g, unlocked) {
       + `<td class="mono">${b.key === 'NODE_KIND' ? (notHouse(D.health.kind) ? 'community' : 'private') : b.value ? esc(b.value) : '<span class="fine">not set</span>'}</td></tr>`).join('')}</table>` : '';
   const changed = (SETUP.history || []).filter(a => rows.some(r => String(a.note || '').split(', ').includes(r.key))).slice(0, 5);
   return `<div class="dh"><h2>${esc(sTitle(g))}</h2>${g === 'packs' && SETUP.packs.length ? `<button type="button" class="sbtn sdet" id="sopenall" aria-pressed="${sOpenAll()}">${sOpenAll() ? 'Close all packs' : 'Open all packs'}</button>` : ''}</div><p class="blurb">${esc((SETUP_GROUPS[g] || [])[1] || 'This node declares this group. planetai config shows the same keys.')}</p>${g === 'sources' ? '<p class="blurb">A sensor of your own: flash it, plug it in and watch each of its sensors read on <a href="/workbench#test">the workbench</a>.</p>' : ''}${gate}`
-    + `<div class="rows">${body}</div>${g === 'sources' && unlocked ? '<h3 class="sub2">Room for each of your sensors</h3><p class="blurb">The room becomes the sensor’s name in every alert, report and message. Leave it empty for the platform’s own name.</p>' + sRoomRows() : ''}${g === 'system' ? sGrafana(d.bootstrap || []) : ''}${boot}`
+    + `<div class="rows">${body}</div>${g === 'sources' && unlocked && SECTIONS().includes('rooms') ? '<h3 class="sub2">Room for each of your sensors</h3><p class="blurb">The room becomes the sensor’s name in every alert, report and message. Leave it empty for the platform’s own name.</p>' + sRoomRows() : ''}${g === 'system' ? sGrafana(d.bootstrap || []) : ''}${boot}`
     + (changed.length ? `<div class="hist"><div class="k">changed lately</div>${changed.map(a => `<p><span class="mono">${esc(wdhm(a.ts))}</span> · ${esc(a.actor || 'someone')} · ${esc(a.note || '')}</p>`).join('')}</div>` : '');
 }
 

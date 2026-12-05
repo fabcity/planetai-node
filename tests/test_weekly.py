@@ -104,7 +104,7 @@ const reportBlock = () => {}, metricTiles = () => {}, sensorsBlock = () => {}, i
       modelsBlock = () => {}, imagesBlock = () => {}, thingsBlock = () => {}, ledgerBlock = () => {}, apiBlock = () => {}, workbenchBlock = () => {};
 const notHouse = k => ['community', 'district'].includes(String(k ?? '').toLowerCase());
 const lifted = eval(grab(/const DTABS = \{[\s\S]*?\n  workbench:[^\n]*\n/) + grab(/const DOLD = [^\n]*\n/)
-     + grab(/function dataTabs\(kind\) \{[\s\S]*?\n\}\n/) + grab(/const DNODE = [^\n]*\n/) + grab(/function dataRoute\(hash\) \{[\s\S]*?\n\}\n/) + grab(/const repState = [^\n]*\n/)
+     + grab(/const DATA_WITHOUT = [^\n]*\n/) + grab(/function dataTabs\(kind\) \{[\s\S]*?\n\}\n/) + grab(/const DNODE = [^\n]*\n/) + grab(/function dataRoute\(hash\) \{[\s\S]*?\n\}\n/) + grab(/const repState = [^\n]*\n/)
      + '; ({ dataRoute, repState })');   // a const made inside eval stays inside it, so the eval hands them back
 const out = {};
 out.route = lifted.dataRoute('#data/report?m=pm25&s=a,b');

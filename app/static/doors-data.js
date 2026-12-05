@@ -68,11 +68,12 @@ function readingsNote() {
   const p = $('#snote'); if (!p) return;
   p.innerHTML = sensorLine(D.health); p.hidden = !p.innerHTML;
 }
-/* the tabs this node shows: the Workbench is a community node's (a private node points to it, in the Readings note), and
-   Home is that node's Services */
+/* the tabs each role is without, and the one named for each (Tomas, 5 Dec 2026): the Workbench is a community node's (a
+   private node points to it, in the Readings note); the images and things are on both */
+const DATA_WITHOUT = { private: ['workbench'], community: [] }, DATA_HOME = { private: 'Home', community: 'Images and things' };
 function dataTabs(kind) {
-  const t = { ...DTABS };
-  if (notHouse(kind)) t.home = ['Services', ...t.home.slice(1)]; else delete t.workbench;
+  const role = notHouse(kind) ? 'community' : 'private', t = { ...DTABS, home: [DATA_HOME[role], ...DTABS.home.slice(1)] };
+  for (const k of DATA_WITHOUT[role]) delete t[k];
   return t;
 }
 /* a private node sets up a sensor on its community node's workbench, or the site's */
