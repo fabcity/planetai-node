@@ -234,11 +234,12 @@ def act_hint(alert_id) -> str:
 
 
 def _report_every() -> int:
-    """Hours between reports. A value the scheduler cannot honour (one that does not divide 24, so the rhythm walks
-    round the clock) falls back to six rather than making the node quiet: settings.set refuses those, but .env is
-    edited by hand."""
-    v = str(settings.num("REPORT_EVERY", 6))
-    return int(v) if v in settings.CHOICES["REPORT_EVERY"] else 6
+    """Hours between reports: what was set, else six on a private node and 24 on a community node, which writes one a
+    day. A value the scheduler cannot honour (one that does not divide 24, so the rhythm walks round the clock) falls
+    back to that default rather than making the node quiet: settings.set refuses those, but .env is edited by hand."""
+    d = 6 if placewords.is_house() else 24
+    v = str(settings.num("REPORT_EVERY", d))
+    return int(v) if v in settings.CHOICES["REPORT_EVERY"] else d
 
 
 def _report_hours() -> list[int]:
@@ -289,8 +290,9 @@ def run_report(cur) -> None:
         log.info("report %d written and held for quiet hours: %d hours will be folded into the next one", rid, every + held)
         return
     # Telegram and Home Assistant; the memory rides Telegram alone, never HA, and sits above the invitation, so the
-    # sign-off stays the last thing the household reads (design review, 14 Oct)
-    notify("info", text, home=memory, home_before_last=True)
+    # sign-off stays the last thing the household reads (design review, 14 Oct). A community report has no invitation:
+    # the memory goes at the end.
+    notify("info", text, home=memory, home_before_last=placewords.is_house())
     packs.emit("on_alert", "info", text, None)
     log.info("report %d sent: %d hours, %d words", rid, every + held, len(text.split()))
 

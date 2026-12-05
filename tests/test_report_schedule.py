@@ -50,6 +50,26 @@ assert st.num("REPORT_EVERY", 6) == 6, "and neither must a value that is not a n
 del os.environ["REPORT_EVERY"]
 print("the report settings hold their defaults through an empty .env key")
 
+# the default is six on a private node and 24 on a community node; a value that was set wins on either, and one the
+# scheduler cannot honour falls back to the role's default
+import ast
+import placewords as pw
+_ns = {"settings": st, "placewords": pw}
+exec(compile(ast.Module([n for n in ast.parse(open("app/main.py").read()).body
+                         if isinstance(n, ast.FunctionDef) and n.name == "_report_every"], []), "main.py", "exec"), _ns)
+_every = _ns["_report_every"]
+for _kind, _default in (("home", 6), ("community", 24)):
+    os.environ["NODE_KIND"] = _kind
+    for _set, _want in (("", _default), ("12", 12), ("3", 3), ("7", _default), ("nonsense", _default)):
+        os.environ["REPORT_EVERY"] = _set
+        st._cache["at"] = 0.0
+        assert _every() == _want, f"{_kind} node with REPORT_EVERY={_set!r}: {_every()}, wanted {_want}"
+    del os.environ["REPORT_EVERY"]
+    st._cache["at"] = 0.0
+    assert _every() == _default, f"{_kind} node with nothing set: {_every()}, wanted {_default}"
+os.environ.pop("NODE_KIND", None)
+print("the report interval defaults to six on a private node and 24 on a community node")
+
 # ---------------------------------------------------------------- the agent container has no clock
 import yaml
 

@@ -13,6 +13,7 @@ os.environ.setdefault("NODE_NAME", "bayu-2")
 sys.path.insert(0, "app")
 
 import report
+from householdwords import HOUSEHOLD
 
 # ---------------------------------------------------------------- the fixture: a pot on the stove, an hour ago
 FIXTURE = {
@@ -264,7 +265,11 @@ for _kind in ("home", "community"):      # a community node's report passes ever
             assert "—" not in s, f"{name}/{loc}: a dash where the sentence should have been skipped\n{s}"
             assert "  " not in s and not re.search(r"[ ]\n|\n[ ]", s), f"{name}/{loc}: loose whitespace\n{s!r}"
             assert len(s.split()) <= 100, f"{name}/{loc}: {len(s.split())} words\n{s}"
-            assert s.split("\n\n")[-1] == report.T[loc]["ask"], f"{name}/{loc}: the invitation must be last"
+            if _kind == "home":
+                assert s.split("\n\n")[-1] == report.T[loc]["ask"], f"{name}/{loc}: the invitation must be last"
+            else:      # a community report closes on what it said: no invitation, no "nothing needs doing", no household word
+                assert report.T[loc]["ask"] not in s and report.T[loc]["todo_none"] not in s, f"{name}/{loc}: a closer\n{s}"
+                assert not HOUSEHOLD[loc].search(s), f"{name}/{loc}: {HOUSEHOLD[loc].search(s).group(0)!r}\n{s}"
             assert s.strip()[0] not in "0123456789", f"{name}/{loc}: it opens with an emoji, not a number"
             # one sign per report (design review, 14 Oct): the headline's, and no 👉 under it
             assert sum(unicodedata.category(ch) == "So" and ch != "°" for ch in s) <= 1, f"{name}/{loc}: more than one sign\n{s}"
@@ -441,3 +446,28 @@ os.environ.pop("NODE_KIND", None)
 if _k0 is not None:
     os.environ["NODE_KIND"] = _k0
 print("a community node's report says the heat line set here; a house's says this house's, as it did")
+
+# ---- what a community report leaves out, and one sentence per place
+_k1 = os.environ.get("NODE_KIND")
+_clean_b = CASES["a clean afternoon"]
+_quiet_b = _b(sensors_quiet=[{"sensor_id": "msh-quiet", "name": "Garden radio", "silent_minutes": 5821}], alerts=[], open_act=[])
+_twin = [dict(FIXTURE["series"][1], sensor_id=f"sc-yard-{i}", name="Bayu 2 - Backyard", indoor=False, notability=-3.0) for i in (1, 2)]
+for _loc in ("en", "id", "es"):
+    _t = report.T[_loc]
+    os.environ["NODE_KIND"] = "home"
+    _h = report.sheet(_clean_b, _loc)
+    assert _t["todo_none"] in _h and _h.split("\n\n")[-1] == _t["ask"], f"{_loc}: a private report keeps both closers"
+    os.environ["NODE_KIND"] = "community"
+    _c = report.sheet(_clean_b, _loc)
+    assert _t["todo_none"] not in _c and _t["ask"] not in _c, f"{_loc}: a community report has neither closer\n{_c}"
+    assert _c.split("\n\n") == _h.split("\n\n")[:-1] or len(_c.split("\n\n")) < len(_h.split("\n\n")), f"{_loc}: nothing else differs\n{_c}"
+    assert _t["todo_quiet"].format(place="Garden radio") in report.sheet(_quiet_b, _loc), f"{_loc}: the line that says what to do stays"
+    for _role in ("home", "community"):
+        os.environ["NODE_KIND"] = _role
+        _s = report.sheet(_b(series=_twin, alerts=[], open_act=[]), _loc)
+        assert _s.count(_t["low_temp"].format(place="Backyard")) == 1, f"{_loc}/{_role}: two sensors named alike are one place\n{_s}"
+if _k1 is None:
+    os.environ.pop("NODE_KIND", None)
+else:
+    os.environ["NODE_KIND"] = _k1
+print("a community report drops both closers and keeps what there is to do; two sensors named alike are one sentence")
