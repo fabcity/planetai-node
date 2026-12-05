@@ -600,7 +600,7 @@ _ws = agent_loop.wall_system()
 assert "inside your home" not in _ws and "living room" not in _ws and "cooking" not in _ws, _ws
 agent_loop.KIND = "home"
 os.environ["NODE_KIND"] = "home"
-assert agent_loop.bot_system() == agent_loop.SYSTEM and agent_loop.wall_system() == agent_loop.WALL_SYSTEM
+assert agent_loop.bot_system() == agent_loop.SYSTEM.replace("{LANG}", "English") and agent_loop.wall_system() == agent_loop.WALL_SYSTEM
 print("ok  community: no card or /issues asks, no stored action, POST /actions refuses every answer; private unchanged")
 
 # ---------------------------------------------------------------- the doors by role (Data tabs, Readings note, /workbench)
