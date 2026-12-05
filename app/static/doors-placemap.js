@@ -593,6 +593,7 @@ function terrBlock() {
 function margin() {
   terrBlock();
   const el = $('#pmargin'); if (!el) return;
+  el.setAttribute('aria-label', typeof notHouse === 'function' && notHouse((D.health || {}).kind) ? 'Around this place' : 'Around the house');
   const tok = !!DOORS_TOKEN(), map = PM.map, box = map && map.getContainer(), W = box ? box.clientWidth : 0, H = box ? box.clientHeight : 0;
   const all = marks().map(m => { const q = map ? map.project(m.ll) : null; return { ...m, x: q ? q.x : null, y: q ? q.y + (m.dy || 0) : null }; });
   const inView = m => m.x == null || (m.x >= 0 && m.x <= W && m.y >= 0 && m.y <= H);
@@ -1291,8 +1292,9 @@ function drawLayers(p, Dk, px, dashed, A) {
    remembered per browser. Deleting and sharing each ask once, in the row, and a second press does it. */
 function yourMaps() {
   const M = PM.maps, d = PM.draw, tok = !!DOORS_TOKEN();
-  const head = `<h2><span>your maps</span>${tok && M ? `<b>${M.length || 'none yet'}</b>` : ''}</h2>`, wrap = h => `<section id="ymaps" aria-label="Your maps">${head}${h}</section>`;
-  if (!tok) return wrap('<p class="fine">Your maps are kept on this node. Unlock this screen in <a href="#setup/screen">Set up</a> to draw.</p>');
+  const maps = typeof notHouse === 'function' && notHouse((D.health || {}).kind) ? 'maps of this place' : 'your maps';   /* a community node's maps are the place's, drawn by its keeper */
+  const head = `<h2><span>${maps}</span>${tok && M ? `<b>${M.length || 'none yet'}</b>` : ''}</h2>`, wrap = h => `<section id="ymaps" aria-label="${maps[0].toUpperCase() + maps.slice(1)}">${head}${h}</section>`;
+  if (!tok) return wrap(`<p class="fine">${maps[0].toUpperCase() + maps.slice(1)} are kept on this node. Unlock this screen in <a href="#setup/screen">Set up</a> to draw.</p>`);
   if (!M) return wrap(PM.mapsErr ? '<p class="fine">The node did not give this screen its maps just now. Try again in a minute.</p>' : '');
   const row = m => { const on = !PM.mapOff.has(m.id);
     return `<div class="ly map${on ? '' : ' off'}${m.id === d.map ? ' open' : ''}" data-m="${m.id}">`

@@ -245,11 +245,12 @@ function readout() {
      distance, its sweep the figure against a scale shared by all four, a red tick where the line is, the sweep red
      only past it. The stroke is the figure's own: the house solid, the street dashed, the ring dotted, the region
      sparse. Same numbers, same words, same provenance as the line it replaces. */
-  const DK = ['room', 'yard', 'ring', 'region'], xs = DK.map(dk => isNow ? (it.stack[dk] || {}).value : val(k, dk, i));
+  const comm = notHouse((D.health || {}).kind), DK = ['room', 'yard', 'ring', 'region'].filter(dk => !NOW_WITHOUT[comm ? 'community' : 'private'].includes(dk)), xs = DK.map(dk => isNow ? (it.stack[dk] || {}).value : val(k, dk, i));
   const KS = Math.max(it.line != null ? it.line * 1.5 : 0, ...xs.filter(v => v != null).map(v => v * 1.15), 1);   /* the dials' shared scale */
   const R = 38, A0 = 135, SW = 270, pt = f => { const a = (A0 + SW * f) * Math.PI / 180; return [50 + R * Math.cos(a), 50 + R * Math.sin(a)]; };
   const arc = f => { const [x0, y0] = pt(0), [x1, y1] = pt(Math.max(.001, Math.min(1, f))); return `M${x0.toFixed(1)},${y0.toFixed(1)} A${R},${R} 0 ${SW * f > 180 ? 1 : 0} 1 ${x1.toFixed(1)},${y1.toFixed(1)}`; };
   const DASH = { room: '', yard: '7 3', ring: '2.5 3', region: '1.5 6' };
+  $('#ladder').style.setProperty('--n', DK.length);
   $('#ladder').innerHTML = DK.map((dk, n) => {
     const x = xs[n], st = it.stack[dk] || {}, pw = (it.provenance || {})[dk] || st.provenance, hourly = (it.series || {})[dk], over = it.line != null && x != null && x > it.line;
     const tick = it.line != null ? (() => { const [a, c] = [pt(it.line / KS), [50 + (R - 7) * Math.cos((A0 + SW * it.line / KS) * Math.PI / 180), 50 + (R - 7) * Math.sin((A0 + SW * it.line / KS) * Math.PI / 180)]]; return `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${c[0].toFixed(1)}" y2="${c[1].toFixed(1)}" stroke="var(--signal-worse)" stroke-width="2"/>`; })() : '';
@@ -271,7 +272,7 @@ function readout() {
     ramp.style.setProperty('--n', 4); ramp.innerHTML = rampHTML([
       ['peak · today', pk == null ? '—' : fmt(pk, dp), pk == null ? '' : said(U), said(D.labels[hd]), ph == null ? '' : `at ${String(ph).padStart(2, '0')}:00`, it.line != null && pk != null && pk > it.line ? 'warm' : ''],
       [`${isNow ? 'now' : hhmm(b)} · ${said(D.labels[hd])}`, xh == null ? '—' : fmt(xh, dp), xh == null ? '' : said(U), esc((it.provenance || {})[hd] || sth.provenance || ''), isNow && sth.source ? said(sth.source) : '', it.line != null && xh != null && xh > it.line ? 'warm' : 'sig'],
-      ['the line', it.line == null ? 'none' : fmt(it.line, dp), it.line == null ? '' : said(U), 'it asks above it', it.line == null ? 'it only reports' : ''],
+      ['the line', it.line == null ? 'none' : fmt(it.line, dp), it.line == null ? '' : said(U), comm ? 'the feeds warn above it' : 'it asks above it', it.line == null ? 'it only reports' : ''],
       ['over · today', pd ? String(pd.over) : '—', pd ? 'h' : '', 'hours read', pd ? `${pd.read} of ${pd.of}` : '', pd && pd.over ? 'warm' : '']]);
   }
   const info = $('#ninfo'), hw = (it.provenance || {})[hd] || ((it.stack[hd] || {}).provenance) || '';
@@ -285,7 +286,10 @@ function readout() {
    Wall showing an open ask. A past hour is history: the events open then. The frame (.decide) and the buttons are
    drawn only while something is asked; otherwise What to do is one plain line, with the hour it is usually worst. */
 /* a community node sends feeds and asks nobody to act: What to do is not drawn at all, nor the band that holds it */
-function decision() { const none = notHouse((D.health || {}).kind), band = $('.nstrip'); if (band) band.style.display = none ? 'none' : ''; if (($('#decide').hidden = none)) return; decideLine(); stripFold(); }
+/* the parts of Now each role is without (Tomas, 5 Dec 2026: one page, the same doors, a table per door): a community node
+   has no rooms, so no dial for them, and asks nobody to act, so no What to do */
+const NOW_WITHOUT = { private: [], community: ['room', 'decide'] };
+function decision() { const none = NOW_WITHOUT[notHouse((D.health || {}).kind) ? 'community' : 'private'].includes('decide'), band = $('.nstrip'); if (band) band.style.display = none ? 'none' : ''; if (($('#decide').hidden = none)) return; decideLine(); stripFold(); }
 function decideLine() {
   const k = S.issue, it = D.issues[k], B = D.buttons, live = S.i === D.now, ask = live ? (it.asking || [])[0] : null;
   const head = '<h2 class="nh">What to do</h2>', usual = live ? usualLine(k) : '';
@@ -459,6 +463,8 @@ function drawDeclared() {
 /* Around the house: the issues drawn by the hour, one row each; a row moves the page to that issue. Land and Coast
    change yearly and have no hours, so they are not here: Place says them, beside the ground (doors-place.js). */
 function rows() {
+  const amod = document.querySelector('section.amod'), around = notHouse((D.health || {}).kind) ? 'Around this place' : 'Around the house';
+  if (amod) { amod.setAttribute('aria-label', around); amod.querySelector('h2').textContent = around; }
   $('#rows').innerHTML = D.order.filter(k => ISSUES_DRAWN(k) || (k === 'energy' && ((D.issues[k].stack || {}).region || {}).value != null)).map(k => {
     const it = D.issues[k];
     return `<button class="row" data-k="${k}" data-kind="readout" aria-pressed="false"><span><span class="n">${said(it.name)}</span><span class="state ${it.state === 'act' ? 'act' : ''}">${esc(stateWord(it.state))}</span></span>`
@@ -979,6 +985,7 @@ function tileSVG(f, kind, W = 300) {   /* W: a wide box draws at its own width, 
 function drawBoard(door) {
   const root = document.querySelector(`[data-board="${door}"]`); if (!root) return;
   const el = root.querySelector('.bgrid'), F = boardFeeds(), byKey = Object.fromEntries(F.map(f => [f.key, f])), b = boardLoad(door);
+  if (door === 'now') $('#boardh').textContent = notHouse((D.health || {}).kind) ? 'The board' : 'Your board';
   root.querySelector('.bnote').textContent = door === 'now'
     ? `${F.length} feeds on this node, from its own sensors, the stations around it, its models and its packs. Press + to put one on the board; a feed keeps its own colour and its source’s word.`
     : `Any of this node’s ${F.length} feeds, beside this page. Press + to add one; each board keeps its own.`;

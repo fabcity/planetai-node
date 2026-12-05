@@ -1123,7 +1123,7 @@ body:not(.classic) .hero .ladder.folded{display:none}
 .ramp .rv{font-size:22px}.ramp .r2{color:var(--mute);opacity:1}
 .ramp .warm .rv{color:var(--signal-worse)}.ramp .sig .rv{color:var(--cyan)}
 /* the encoder bank: the four distances as dials */
-.ladder.enc{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;border-top:0;padding-top:0;margin-top:14px}
+.ladder.enc{display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));gap:8px;border-top:0;padding-top:0;margin-top:14px}
 .enc .knob{border:1px solid var(--wire);background:var(--ground);padding:10px;min-width:0;display:flex;flex-direction:column;gap:6px}
 .enc .kh{display:flex;justify-content:space-between;align-items:center;gap:6px;font:700 var(--t-cap) var(--mono);text-transform:uppercase;letter-spacing:.1em}
 .enc .kh .pill{font-size:12px;padding:1px 5px}
@@ -1368,7 +1368,7 @@ body:not(.classic) .hero .ladder.folded{display:none}
     </div>
   </div>
   <div class="rcol">
-    <section class="amod" aria-label="Around the house"><h2 class="nh">Around the house</h2>
+    <section class="amod" aria-label="Around it"><h2 class="nh">Around it</h2>
     <aside data-learn="now-rows" data-reads="/issues /issues/days" data-stage="measure" data-pack="core"><div class="rows" id="rows"></div></aside>
     <p class="fine" id="nthings" data-learn="now-things" data-reads="/things" data-stage="observe" data-pack="core" data-kind="row" hidden></p></section>
     <section class="amod nmap" aria-labelledby="nmaph"><h2 class="nh" id="nmaph">The air around it</h2>
@@ -1416,7 +1416,7 @@ body:not(.classic) .hero .ladder.folded{display:none}
       <div class="psbar"><button data-s="cake" aria-expanded="false" aria-controls="cake">Layers</button></div>
       <div id="facts" class="inspect" aria-live="polite"></div>
       <div id="pterr" class="pterr" data-learn="place-territory" data-reads="/wall /sensors /stats" data-stage="observe" data-pack="core" hidden></div>
-      <aside id="pmargin" aria-label="Around the house"></aside>
+      <aside id="pmargin" aria-label="Around it"></aside>
     </div>
     <details id="spd" class="spd"><summary>the list</summary><section id="pspecies" class="pspecies" data-learn="place-species" data-reads="/species /captures" data-stage="observe" data-pack="core"></section></details>
   </div>

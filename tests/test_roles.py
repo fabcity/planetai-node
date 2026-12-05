@@ -636,7 +636,7 @@ _o = json.loads(_r.stdout)
 for _k in ("home", "none"):
     assert "workbench" not in _o[_k] and _o[_k]["home"] == "Home", (_k, _o[_k])
 for _k in ("community", "district"):
-    assert _o[_k]["workbench"] == "Workbench" and _o[_k]["home"] == "Services", (_k, _o[_k])
+    assert _o[_k]["workbench"] == "Workbench" and _o[_k]["home"] == "Images and things", (_k, _o[_k])
 _site = 'planetai.fab.city/sensors</a>.'
 assert _o["line"].startswith("To set up a new sensor, use your community node’s workbench or <a href=\"https://planetai.fab.city/sensors/\"") and _o["line"].endswith(_site), _o["line"]
 assert "use bayu-ungasan’s workbench or" in _o["parent"], _o["parent"]
@@ -662,7 +662,7 @@ assert client.get("/static/vendor/esp-web-tools/esp32-DNPRK0Ay.js").status_code 
 os.environ["NODE_KIND"] = "home"
 print("ok  roles: the Workbench is a community node's; a private node points to it")
 
-# Set up > Sources names a room for each of the node's own sensors, on either role
+# Set up > Sources names a room for each of the node's own sensors, on a private node (a community node has no rooms)
 _ds = (ROOT / "app/static/doors-setup.js").read_text()
 _rows = _ds.split("function sRoomRows()")[1].split("function sRooms(")[0]
 assert "s.local && s.kind === 'sensor'" in _rows, "one row per local sensor; a local survey row (things, place-gis) gets none"
@@ -670,8 +670,9 @@ assert 'aria-label="Room for ${esc(s.source_name || s.name' in _rows and 'maxlen
 _put = _ds.split("async function sRoom(ev)")[1].split("\n}")[0]
 assert "`/sensors/${encodeURIComponent(sid)}`" in _put and "method: 'PATCH'" in _put and "DOORS_AUTH()" in _put and "room:" in _put and "|| null" in _put, "blank sends room null"
 assert "j.detail" in _put, "the route's error text is shown"
-assert "g === 'sources' && unlocked ? " in _ds and "sRoomRows()" in _ds.split("g === 'sources' && unlocked")[1][:600], "Sources draws the rows, only for a reader with the token"
-print("ok  roles: Sources names a room for each local sensor")
+assert "g === 'sources' && unlocked && SECTIONS().includes('rooms') ? " in _ds and "sRoomRows()" in _ds.split("g === 'sources' && unlocked")[1][:600], \
+    "Sources draws the rows only for a reader with the token, and only where the node has rooms"
+print("ok  roles: Sources names a room for each local sensor, on a private node")
 
 # Set up > Subscribers: a community node's menu and its counts, no chat id
 _prog = r"""
@@ -684,20 +685,22 @@ vm.runInContext(pick(core, 'esc') + '\n' + pick(wall, 'notHouse') + '\nconst SET
   + '\nthis.cats = sCats; this.html = sSubsHtml; this.gate = sSubs;', ctx);
 const menu = k => { ctx.D = { health: { kind: k } }; return ctx.cats().find(([t]) => t === 'How it speaks')[1]; };
 const tips = st.slice(st.indexOf('const SETUP_TIPS'), st.indexOf('const SETUP_BOOLS'));
-console.log(JSON.stringify({ home: menu('home'), community: menu('community'), html: ctx.html({ total: 3, feeds: { weekly: 3, waves: 1 } }), gate: ctx.gate(false), tip: /subscribers: 'How many people get each of this node/.test(tips) }));
+const place = k => { ctx.D = { health: { kind: k } }; return (ctx.cats().find(([t]) => t === 'This place') || [0, []])[1]; };
+console.log(JSON.stringify({ home: menu('home'), community: menu('community'), placeHome: place('home'), placeCommunity: place('community'), html: ctx.html({ total: 3, feeds: { weekly: 3, waves: 1 } }), gate: ctx.gate(false), tip: /subscribers: 'How many people get each of this node/.test(tips) }));
 """
 _r = subprocess.run(["node", "-e", _prog], capture_output=True, text=True, cwd=ROOT)
 assert _r.returncode == 0, _r.stderr
 _o = json.loads(_r.stdout)
 assert _o["home"] == ["alerts", "model"], _o["home"]
 assert _o["community"] == ["alerts", "model", "subscribers"], _o["community"]
+assert _o["placeHome"] == ["rooms"] and _o["placeCommunity"] == [], (_o["placeHome"], _o["placeCommunity"])
 assert "<b>3</b>" in _o["html"] and "Waves</div><div class=\"sc\"><b>1</b>" in _o["html"] and "Total</div><div class=\"sc\"><b>3</b>" in _o["html"], _o["html"]
 import re as _re  # noqa: E402
 assert not _re.search(r"\d{7,}", _o["html"]), "no chat id can be in it"
 assert "unlock this screen" in _o["gate"] and 'data-go="screen"' in _o["gate"] and "<b>" not in _o["gate"], _o["gate"]
 assert _o["tip"]
 assert "doorsFetch('/subscribers/counts', { headers: DOORS_AUTH() })" in _ds and "sSubsLoad()" in _ds
-print("ok  roles: Set up lists Subscribers on a community node only, counts only")
+print("ok  roles: Set up lists Subscribers on a community node only, counts only, and Rooms on a private node only")
 
 # The Node door on a community node: the network drawing and the ledger (netGroups, netLayout, netPackets)
 _prog = r"""

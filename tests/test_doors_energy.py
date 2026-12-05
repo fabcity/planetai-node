@@ -157,7 +157,7 @@ const ctx = {{
   S: {{ issue: 'energy', i: 0 }},
   innerWidth: 1280,
   $: q => (els[q] ||= {{ innerHTML: '', textContent: '', hidden: true, style: {{ setProperty() {{}} }} }}),
-  document: {{ querySelectorAll: () => [] }},
+  document: {{ querySelectorAll: () => [], querySelector: () => null }},
   doorsLocal: iso => '2026-11-08T06:00',
   stateWord: s => s,
   kindWord: s => s,
@@ -169,6 +169,7 @@ vm.createContext(ctx);
 vm.runInContext(
   ['esc', 'WD', 'loc', 'dayOf', 'dLabel', 'fmt', 'said', 'num', 'NODE', 'sign', 'PROV', 'prov', 'ISSUES_DRAWN'].map(pick).join('\\n')
   + '\\nlet NOWL = null, ENERGY = undefined; function nowRemember() {{}} function evAt() {{ return []; }} function answerWords() {{ return {{}}; }} function val() {{ return null; }} function stripFold() {{}}\\n'
+  + now.match(/^const NOW_WITHOUT = .*$/m)[0] + '\\n'
   + ['usualLine', 'loadEnergy', 'drawEnergy', 'drawNow', 'readout', 'decision', 'rows', 'rowsValues'].map(n => fn(now, n)).join('\\n'),
   ctx
 );

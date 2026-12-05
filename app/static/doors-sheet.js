@@ -56,7 +56,7 @@ function sheetHTML(D, c, c8) {
   const made = `Made on PLANETAI ${h.version || ''}, ${c.date || ''} · ${name}`;
   return `<article class="sheet" aria-label="The sheet"><div class="sin"><div class="smap">${c.img ? sheetSVG(c) : `<p class="snone">${esc(c.none)}</p>`}</div>`
     + `<div class="sleg"><h2>${esc(name)}</h2><p class="k">Place${c.rung ? ` · ${esc(c.rung)}, res ${esc(c.res)}` : ''}</p>`
-    + (c.img && c.home !== false ? `<p class="shouse"><span><i></i>${esc(say('This house, drawn as its res-10 cell'))}</span></p>` : '') + leg + (maps ? `<h3>your maps</h3>${maps}` : '')
+    + (c.img && c.home !== false ? `<p class="shouse"><span><i></i>${esc(say('This house, drawn as its res-10 cell'))}</span></p>` : '') + leg + (maps ? `<h3>${typeof notHouse === 'function' && notHouse(h.kind) ? 'maps of this place' : 'your maps'}</h3>${maps}` : '')
     + `<div class="sfoot"><p class="mono">${where}</p><p>${[...(c.credits || []), made].map(esc).join(' · ')}</p></div></div></div></article>`;
 }
 

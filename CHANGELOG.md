@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **5 Dec: a community node's page leaves out what a community node cannot have.** Each door keeps a table of what
+  each role is without, in place of house words swapped once they are drawn. On a community node Set up has no Rooms
+  and Sources no room field, Now draws three dials with no indoor one, What it remembers has no What worked or Who
+  lives here, and the walk on the phone starts on the street. "The board", "maps of this place" and "Images and
+  things" are written for a community node, a private node keeps its own words. A new test reads the page as written
+  for household words, with a list of what is left that can only shrink ([what each role shows](docs/site/dashboard.md)).
 - **5 Dec: the boxes on a community node's boards draw their line for anyone.** A visitor with no token saw each box
   with its number and no line, because the last 24 hours behind it came only with the token. A community node at
   `SHARE_LEVEL=open` now answers `GET /aggregates` without one, with the indoor sensors left out, as `/stats` already
