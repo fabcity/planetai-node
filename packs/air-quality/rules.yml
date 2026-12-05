@@ -158,10 +158,6 @@
     en: "📈 The outside air at {name} just got worse.\n\nA sudden rise like this is almost always burning nearby: leaves, rubbish, a field. It may pass in an hour or it may settle in for the evening.\n\nIf it keeps rising, shut the windows before it comes indoors."
     id: "📈 Udara luar di {name} baru saja memburuk.\n\nKenaikan mendadak seperti ini hampir selalu karena pembakaran di dekat sini: daun, sampah, ladang. Bisa lewat dalam sejam, bisa juga menetap sampai malam.\n\nKalau terus naik, tutup jendela sebelum masuk ke dalam."
     es: "📈 El aire fuera de {name} acaba de empeorar.\n\nUna subida tan rápida casi siempre es algo quemándose cerca: hojas, basura, un campo. Puede pasar en una hora o quedarse toda la tarde.\n\nSi sigue subiendo, cierra las ventanas antes de que entre."
-  community:                # said by a community node, to a place, never to a household
-    en: "📈 The air at {name} just got worse.\n\nA rise this quick is almost always something burning close by: leaves, rubbish, a field. It can pass in an hour or stay for the evening.\n\nIf it keeps climbing, people around here will want their windows shut."
-    id: "📈 Udara di {name} baru saja memburuk.\n\nKenaikan secepat ini hampir selalu karena ada yang dibakar di dekat sini: daun, sampah, ladang. Bisa lewat dalam sejam, bisa bertahan sampai malam.\n\nKalau terus naik, warga sekitar sebaiknya menutup jendela."
-    es: "📈 El aire en {name} acaba de empeorar.\n\nUna subida tan rápida casi siempre es algo quemándose cerca: hojas, basura, un campo. Puede pasar en una hora o quedarse toda la tarde.\n\nSi sigue subiendo, a la gente de la zona le conviene cerrar las ventanas."
 
 # ---- kinded rules: the event engine's (docs/SPEC_alerts.md §3). The old engine skips any rule with `kind:`. ----
 # The id and es strings below are ASSISTANT-WRITTEN.

@@ -152,7 +152,8 @@ for f in sorted(glob.glob("config/rules.yml") + glob.glob("packs/*/rules.yml")):
         # a feed line is filled from the same row, and a line with a hole in it is never queued
         feed_lines = {f"feed.{k}": v for k, v in (r.get("feed") or {}).items()
                       if k in ("en", "id") and r.get("message")}
-        for lang, tmpl in [*(msg.items() if isinstance(msg, dict) else [("", msg)]), *feed_lines.items()]:
+        comm_lines = {f"community.{k}": v for k, v in (r.get("community") or {}).items()} if isinstance(r.get("community"), dict) else {}
+        for lang, tmpl in [*(msg.items() if isinstance(msg, dict) else [("", msg)]), *feed_lines.items(), *comm_lines.items()]:
             for ph in re.findall(r"\{(\w+)", str(tmpl)):
                 if ph not in outs:
                     if ph == "line" and not r.get("kind") and has_watch:

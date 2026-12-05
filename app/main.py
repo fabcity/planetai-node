@@ -216,13 +216,11 @@ def _quiet(level: str) -> bool:
 
 def rule_text(rule: dict, loc: str) -> str:
     """The template a rule speaks with on this node. A private node reads `message:` (a feed_only rule's row says its
-    feed line). A community node speaks to a place, never to a household: the rule's `community:` line, else its feed
-    line, already written for subscribers, else its message with the house words swapped."""
+    feed line). A community node speaks to a place, never to a household, and only in words written for it: the
+    rule's `community:` line, else its feed line. A rule with neither has no text there, and run_rules skips it."""
     house = placewords.is_house()
-    msg = (rule.get("message") or rule.get("feed")) if house else \
-        (rule.get("community") or rule.get("feed") or rule.get("message"))
-    tmpl = (msg.get(loc) or msg.get("en") or "") if isinstance(msg, dict) else str(msg or "")
-    return tmpl if house else placewords.swap(tmpl, loc)
+    msg = (rule.get("message") or rule.get("feed")) if house else (rule.get("community") or rule.get("feed"))
+    return (msg.get(loc) or msg.get("en") or "") if isinstance(msg, dict) else str(msg or "")
 
 
 def act_hint(alert_id) -> str:
@@ -382,8 +380,8 @@ def run_rules() -> None:
                 continue                  # kinded rules belong to the event engine (docs/SPEC_alerts.md)
             if rule.get("feed_only") and placewords.is_house():
                 continue                  # a rule that exists only to feed subscribers has nothing to do on a private node
-            if rule.get("community") is False and not placewords.is_house():
-                continue                  # a rule about rooms: a community node measures none and never speaks of them
+            if not placewords.is_house() and not (rule.get("community") or rule.get("feed")):
+                continue                  # no line written for a place (`community: false` has none): a community node says nothing
             try:
                 # as planetai_ro: a rule can read everything but settings, and write nothing. A rule that needs a
                 # setting names it under `params:` and reads it as %(name)s; every other rule runs unbound, so a
@@ -442,7 +440,8 @@ def run_rules() -> None:
                 # what interrupts a person: act always; warn if ALERT_LEVEL allows; info only in a briefing (it is
                 # recorded either way, and appears on the dashboard). Quiet hours hold everything but act.
                 floor = {"act": 2, "warn": 1, "info": 0}
-                send = (not rule.get("feed_only") and rule["id"].split("/", 1)[0] not in replaced
+                to_feed = bool(rule.get("feed")) and not placewords.is_house()   # a subscriber's line: the keeper reads it from the feed
+                send = (not rule.get("feed_only") and not to_feed and rule["id"].split("/", 1)[0] not in replaced
                         and floor.get(level, 0) >= floor.get(settings.get("ALERT_LEVEL", "act"), floor["act"]) and not _quiet(level))
                 if send:
                     # No id, and nothing asking to be told. The node watches what happens next (v0.39) instead of

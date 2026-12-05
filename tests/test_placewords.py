@@ -231,16 +231,41 @@ KNOWN_FAILING = [
     "trust/peer_disagreement",
 ]
 
+# The same, for a community node alone: what is left once a rule has the words written for a place. Every rule
+# above fails on its private message (long, or a sensor's name), which this change leaves as it is.
+COMMUNITY_FAILING = [
+    "air-quality/air_unhealthy_around",
+    "air-quality/outdoor_pm25_high",
+    "coast/heavy_swell",
+    "cold-start/sensor_vs_model",
+    "daily_pulse",
+    "fire/fire_near",
+    "fire/fire_upwind_near",
+    "fire/smoke_arriving",
+    "forecast/heat_ahead",
+    "forecast/rain_ahead",
+    "insight/rhythm",
+    "nearby/everywhere",
+    "nearby/only_here",
+    "open-data-health/portal_gone_stale",
+    "place/place_around",
+    "season/turning",
+    "sensor_silent",
+    "thingdata/repair_commons_quiet",
+    "trust/channel_dead",
+    "trust/coverage_low",
+    "trust/peer_disagreement",
+]
+
 
 def rule_problems(rule):
     """What is wrong with this rule's text, for each role and language, as a list of short strings."""
     out = []
     for k in ("home", "community"):
         kind(k)
-        if not pw.is_house() and rule.get("community") is False:
-            continue                                  # run_rules does not send it on a community node
-        msg = (rule.get("message") or rule.get("feed")) if pw.is_house() else \
-            (rule.get("community") or rule.get("feed") or rule.get("message"))
+        if not pw.is_house() and not (rule.get("community") or rule.get("feed")):
+            continue                                  # run_rules says nothing for it on a community node
+        msg = (rule.get("message") or rule.get("feed")) if pw.is_house() else (rule.get("community") or rule.get("feed"))
         for loc in ("en", "id", "es"):
             if not isinstance(msg, dict) or not msg.get(loc):
                 out.append(f"{k}/{loc}: no text")
@@ -263,7 +288,12 @@ for rid in sorted(set(_bad) - set(KNOWN_FAILING)):
     check(False, f"rule {rid} {_bad[rid][:3]}")
 for rid in sorted(set(KNOWN_FAILING) - set(_bad)):
     check(False, f"rule {rid} now passes: take it off KNOWN_FAILING")
-check(len(_rules) > 30, f"{len(_rules)} rules rendered for en, id and es, private and community; {len(_bad)} fail today")
+_comm = {i for i, p in _bad.items() if any(x.startswith("community") for x in p)}
+for rid in sorted(_comm - set(COMMUNITY_FAILING)):
+    check(False, f"rule {rid} fails on a community node: {[x for x in _bad[rid] if x.startswith('community')][:3]}")
+for rid in sorted(set(COMMUNITY_FAILING) - _comm):
+    check(False, f"rule {rid} now passes on a community node: take it off COMMUNITY_FAILING")
+check(len(_rules) > 30, f"{len(_rules)} rules rendered for en, id and es, private and community; {len(_bad)} fail today, {len(_comm)} of them on a community node")
 
 print(f"\n{'FAILED' if fails else 'passed'}: placewords ({fails} failure{'s' if fails != 1 else ''})")
 sys.exit(1 if fails else 0)

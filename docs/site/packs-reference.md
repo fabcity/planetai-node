@@ -57,8 +57,9 @@ and feed the people subscribed to it, and never send to a household. A rule with
 `heavy_swell`, `fire_near`, `fire_upwind_near` and `smoke_arriving`) also has a line in English and Bahasa Indonesia
 for those subscribers; [Feeds](feeds.md) says how they pick one.
 On a community node eight rules that read rooms (the three indoor and the spike rule in `air-quality`, the three in
-`heat`, and `insight/agreement`) carry `community: false` and are never sent there. Outdoor rules such as
-`outdoor_pm25_high` carry a `community:` message that speaks of the place, never of a house.
+`heat`, and `insight/agreement`) carry `community: false` and are never sent there. A rule says something on a
+community node only in words written for a place: a `community:` message, which goes to whoever runs the node, or a
+`feed:` line, which goes to the feed's subscribers. `outdoor_pm25_high` carries a `community:` message.
 Cooldowns below are in minutes, per `(rule, sensor_id)`. A report contributor (`contributes: report`) has no
 message and is never sent: its row goes into the report bundle under the rule's id.
 
