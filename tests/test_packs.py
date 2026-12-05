@@ -222,7 +222,7 @@ for f in ["config/rules.yml"] + sorted(glob.glob("packs/*/rules.yml")):
         c = r.get("community")
         assert c is None or c is False or isinstance(c, dict), f"{f} {r['id']}: community is false or a message"
         if isinstance(c, dict):
-            assert set(c) == LOCALES, f"{f} {r['id']}: community has {sorted(c)}, needs {sorted(LOCALES)}"
+            assert {"en", "es"} <= set(c) <= LOCALES, f"{f} {r['id']}: community has {sorted(c)}, needs en and es (a line without id reads the English)"
             assert all(set(re.findall(r"\{(\w+)", v)) <= ph["en"] for v in c.values()), f"{f} {r['id']}: community asks for a column the row lacks"
             for k, v in c.items():   # a community node speaks to a place: no household, no rooms, no purifier
                 assert not re.search(r"\b(house|your sensor|at home|purifier|rumah|casa|purificador|pembersih)\b", v, re.I), f"{f} {r['id']}.community.{k}: {v[:60]}"

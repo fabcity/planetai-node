@@ -2,12 +2,17 @@
 
 ## Unreleased
 
+- **5 Dec: a community node says only what was written for a place.** A rule speaks there through its `community:`
+  line or its `feed:` line. A rule with neither says nothing, where before its household message went out with the
+  house words swapped. A rule with a feed line reaches the feed's subscribers and no longer also messages whoever runs
+  the node. The node's own matters now have their own lines in English and Spanish: a sensor gone quiet, a reading
+  that froze, a sensor that covers too little of the week, two sensors that disagree, a stale open-data portal and a
+  quiet repair commons. The air spike rule, whose line told people to shut their windows, says nothing there, and neither does the outdoor air rule: the air feed already carries that event. A line with no Indonesian text reads the English.
 - **5 Dec: a parent keeps the key behind each alert it receives.** When a child pushes its alert timestamps, the
   parent now writes the key that signed the push next to the child's name, so if a child loses its key and is pinned
   again under the same name you can still tell which node sent what. Schema 0.70, one new column, nothing to do on
   update. The node's key library is also fixed to one version (`cryptography` 46.0.3), so every node builds the same
   one.
-
 - **5 Dec: the bot speaks the language you set in Set up.** Its own lines and its answers follow Basics → Alert
   language, the same setting the alerts and the report use, and a change reaches it within a minute. The environment is
   used only when the node does not answer.

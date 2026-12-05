@@ -434,15 +434,18 @@ assert main.act_hint(12) == "", "a community node names no way to answer"
 os.environ["NODE_KIND"] = "home"
 assert main.act_hint(12).endswith("act 12"), "a private node unchanged"
 
-# a rule speaks to a place on a community node: its `community:` line, else its feed line, else its message swapped;
-# `community: false` keeps a rule about rooms silent there, and every rule that reads rooms carries it
+# a rule speaks to a place on a community node in words written for it: its `community:` line, else its feed line;
+# a rule with neither says nothing there (`community: false` keeps a rule about rooms silent), and every rule that
+# reads rooms carries one of the two
 import packs as _pk, re  # noqa: E401, E402
 _r = {"message": {"en": "Shut the house."}, "feed": {"name": "air", "en": "Close up."}, "community": {"en": "Windows shut."}}
 assert main.rule_text(_r, "en") == "Shut the house.", "a private node reads its message"
 os.environ["NODE_KIND"] = "community"
 assert main.rule_text(_r, "en") == "Windows shut."
 assert main.rule_text({**_r, "community": None}, "en") == "Close up."
-assert main.rule_text({"message": {"en": "Smoke near the house."}}, "en") == "Smoke near this place."
+assert main.rule_text({"message": {"en": "Smoke near the house."}}, "en") == "", "a message is never swapped into a place's words"
+assert main.rule_text({"community": {"en": "Smoke near the station.", "es": "Humo cerca de la estación."}}, "id") == "Smoke near the station.", \
+    "a language a line does not have reads the English one"
 _rooms = re.compile(r"(?<!NOT )(?<![\w.])(?:\w+\.)?indoor\b(?! air index)")
 for _x in _pk.load_rules():
     if not _x.get("kind") and _rooms.search(_x.get("sql") or "") and not _x["id"].startswith("trust/"):
@@ -450,7 +453,7 @@ for _x in _pk.load_rules():
             f"{_x['id']} reads rooms and would speak of them on a community node (give it `community: false` or its own line)"
 os.environ["NODE_KIND"] = "home"
 _rr0 = (ROOT / "app/main.py").read_text().split("def run_rules(")[1].split("\ndef ")[0]
-assert 'rule.get("community") is False and not placewords.is_house()' in _rr0 and "rule_text(rule, LOCALE())" in _rr0
+assert 'not placewords.is_house() and not (rule.get("community") or rule.get("feed"))' in _rr0 and "rule_text(rule, LOCALE())" in _rr0
 
 # run_rules reads the bot's buttons once, and only a private node lets them ride
 _rr = (ROOT / "app/main.py").read_text().split("def run_rules(")[1].split("\ndef ")[0]

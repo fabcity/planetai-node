@@ -19,7 +19,7 @@ import json  # noqa: E402
 
 # heat/old is replaced by the engine (its pack has a kinded rule); trust/other is not, and keeps sending in events mode
 OLD = {"id": "heat/old", "sql": "OLD_SQL", "message": "old {x}", "level": "act"}
-OTHER = {"id": "trust/other", "sql": "OTHER_SQL", "message": "other {x}", "level": "act"}
+OTHER = {"id": "trust/other", "sql": "OTHER_SQL", "message": "other {x}", "community": "other {x}", "level": "act"}
 KINDED = {"id": "heat/kinded", "sql": "KINDED_SQL", "message": "k", "level": "act", "kind": "sustained"}
 
 
@@ -120,14 +120,20 @@ sqls, notified, ran, kbs = run("events", buttons=True, house=False)
 assert notified == ["other 1", "engine says"] and kbs == [None, None], f"a community node sends no buttons: {kbs}"
 print("  events + bot on a community node: every message goes bare, nobody is asked to answer")
 
-# a rule with a `feed:` block queues its line after the alerts row; `feed_only` never sends, and a private node skips it
+# a rule with a `feed:` block queues its line after the alerts row and does not also message the keeper on a community
+# node; `feed_only` never sends, and a private node skips it. A community node sends a rule only through its
+# `community:` line, and a rule with neither line is not run, recorded, queued or sent.
 FEED = {"id": "fire/f", "sql": "F_SQL", "message": "m {x}", "level": "act", "feed": {"name": "fire", "en": "x"}}
 ONLY = {"id": "air/f_only", "sql": "O_SQL", "message": "m", "level": "act", "feed_only": True, "feed": {"name": "air", "en": "x"}}
+COMM = {"id": "x/comm", "sql": "C_SQL", "message": "m", "community": {"en": "c {x}"}, "level": "act"}
+NEITHER = {"id": "x/neither", "sql": "N_SQL", "message": "m {x}", "level": "act"}
 enq = []
-sqls, notified, ran, kbs = run("rules", house=False, rules=[FEED, ONLY], enq=enq)
+sqls, notified, ran, kbs = run("rules", house=False, rules=[FEED, ONLY, NEITHER, COMM], enq=enq)
 assert [e[0] for e in enq] == ["fire/f", "air/f_only"] and enq[0][2] == "s", enq
-assert notified == ["x"], f"a feed_only rule is never sent, and a community node says the feed line, not the household message: {notified}"
-assert sum(s.startswith("INSERT") for s in sqls) == 2
+assert notified == ["c 1"], f"a feed rule is queued, not sent to the keeper; only the `community:` line is sent: {notified}"
+assert "N_SQL" not in sqls and sum(s.startswith("INSERT") for s in sqls) == 3, "a rule with neither line is not run or recorded"
+sqls, notified, ran, kbs = run("rules", house=True, rules=[FEED, NEITHER], enq=(enq := []))
+assert notified == ["m 1", "m 1"], f"a private node sends its message as before: {notified}"
 sqls, notified, ran, kbs = run("rules", house=True, rules=[ONLY], enq=(enq := []))
 assert not enq and not notified and not sqls, "a feed_only rule on a private node writes nothing and does not run"
 print("  feed block: queued after the alerts row; feed_only records at info, never sends; a private node skips it")

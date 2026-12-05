@@ -67,8 +67,8 @@ def _run_ro(cur, sql, *params):
 
 
 p_packs, p_index, p_settings, p_log = _NS(), _NS(), _NS(), _NS()
-p_packs.load_rules = lambda: [{"id": "x/like", "sql": "SELECT 1 WHERE 'ab' LIKE 'a%'", "message": "m"},
-                              {"id": "x/bound", "sql": "SELECT %(n)s", "message": "m", "params": {"n": "RAIN_HEAVY_MM"}}]
+p_packs.load_rules = lambda: [{"id": "x/like", "sql": "SELECT 1 WHERE 'ab' LIKE 'a%'", "message": "m", "community": "m"},
+                              {"id": "x/bound", "sql": "SELECT %(n)s", "message": "m", "community": "m", "params": {"n": "RAIN_HEAVY_MM"}}]
 p_packs.emit = lambda *a: None
 p_index.run_ro = _run_ro
 p_settings.get = lambda k, d=None: d
@@ -102,7 +102,7 @@ def _db2():
 
 p_packs.load_rules = lambda: [{"id": "air-quality/around", "sql": "q1", "feed_only": True, "level": "info",
                                "feed": {"name": "air", "en": "{worst}"}},
-                              {"id": "x/plain", "sql": "q2", "level": "info", "message": "plain {worst}"}]
+                              {"id": "x/plain", "sql": "q2", "level": "info", "message": "plain {worst}", "community": "plain {worst}"}]
 p_packs.emit = lambda *a: EMITS.append(a)
 p_index.run_ro = lambda cur, sql, *p: [{"sensor_id": "node", "worst": 70}]
 p_feeds = _NS()
