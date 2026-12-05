@@ -59,7 +59,8 @@ for those subscribers; [Feeds](feeds.md) says how they pick one.
 On a community node eight rules that read rooms (the three indoor and the spike rule in `air-quality`, the three in
 `heat`, and `insight/agreement`) carry `community: false` and are never sent there. A rule says something on a
 community node only in words written for a place: a `community:` message, which goes to whoever runs the node, or a
-`feed:` line, which goes to the feed's subscribers. `outdoor_pm25_high` carries a `community:` message.
+`feed:` line, which goes to the feed's subscribers. `outdoor_pm25_high` has neither, so a community node says
+nothing for it: the air feed already tells subscribers about the same event.
 Cooldowns below are in minutes, per `(rule, sensor_id)`. A report contributor (`contributes: report`) has no
 message and is never sent: its row goes into the report bundle under the rule's id.
 

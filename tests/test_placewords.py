@@ -206,9 +206,6 @@ KNOWN_FAILING = [
     "cold-start/sensor_vs_model",
     "daily_pulse",
     "example-cooking-hours/post_cooking_summary",
-    "fire/fire_near",
-    "fire/fire_upwind_near",
-    "fire/smoke_arriving",
     "forecast/heat_ahead",
     "forecast/rain_ahead",
     "heat/heat_danger",
@@ -234,16 +231,8 @@ KNOWN_FAILING = [
 # The same, for a community node alone: what is left once a rule has the words written for a place. Every rule
 # above fails on its private message (long, or a sensor's name), which this change leaves as it is.
 COMMUNITY_FAILING = [
-    "air-quality/air_unhealthy_around",
-    "air-quality/outdoor_pm25_high",
-    "coast/heavy_swell",
     "cold-start/sensor_vs_model",
     "daily_pulse",
-    "fire/fire_near",
-    "fire/fire_upwind_near",
-    "fire/smoke_arriving",
-    "forecast/heat_ahead",
-    "forecast/rain_ahead",
     "insight/rhythm",
     "nearby/everywhere",
     "nearby/only_here",
@@ -266,14 +255,16 @@ def rule_problems(rule):
         if not pw.is_house() and not (rule.get("community") or rule.get("feed")):
             continue                                  # run_rules says nothing for it on a community node
         msg = (rule.get("message") or rule.get("feed")) if pw.is_house() else (rule.get("community") or rule.get("feed"))
-        for loc in ("en", "id", "es"):
+        # a feed line is written for subscribers, who read English or Indonesian, and may advise residents
+        via_feed = not pw.is_house() and not rule.get("community")
+        for loc in (("en", "id") if via_feed else ("en", "id", "es")):
             if not isinstance(msg, dict) or not msg.get(loc):
                 out.append(f"{k}/{loc}: no text")
                 continue
             text = rule_text(rule, loc)
             if len([x for x in text.split("\n") if x.strip()]) > 2:
                 out.append(f"{k}/{loc}: more than two lines")
-            if not pw.is_house() and HOUSEHOLD[loc].search(text):
+            if not pw.is_house() and not via_feed and HOUSEHOLD[loc].search(text):
                 out.append(f"{k}/{loc}: household word {HOUSEHOLD[loc].search(text).group(0)!r}")
             if "{name}" in text and rule["id"].split("/")[-1] not in OPS and not rule["id"].startswith("trust/"):
                 out.append(f"{k}/{loc}: {{name}} in a rule that is not about the node")

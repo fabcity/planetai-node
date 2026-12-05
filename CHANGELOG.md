@@ -7,7 +7,7 @@
   house words swapped. A rule with a feed line reaches the feed's subscribers and no longer also messages whoever runs
   the node. The node's own matters now have their own lines in English and Spanish: a sensor gone quiet, a reading
   that froze, a sensor that covers too little of the week, two sensors that disagree, a stale open-data portal and a
-  quiet repair commons. The air spike rule, whose line told people to shut their windows, says nothing there. A line with no Indonesian text reads the English.
+  quiet repair commons. The air spike rule, whose line told people to shut their windows, says nothing there, and neither does the outdoor air rule: the air feed already carries that event. A line with no Indonesian text reads the English.
 - **5 Dec: a parent keeps the key behind each alert it receives.** When a child pushes its alert timestamps, the
   parent now writes the key that signed the push next to the child's name, so if a child loses its key and is pinned
   again under the same name you can still tell which node sent what. Schema 0.70, one new column, nothing to do on
