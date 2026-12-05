@@ -108,6 +108,7 @@ kind(None)
 
 # ---- the sweep: every template the engine reads, the core's tables and every pack's sentences, per language
 os.environ.setdefault("PACKS_DIR", str(ROOT / "packs"))
+os.environ.setdefault("RULES_PATH", str(ROOT / "config" / "rules.yml"))
 import re  # noqa: E402
 import issues  # noqa: E402
 
@@ -168,6 +169,101 @@ for loc in ("en", "id", "es"):
         lab, noun = issues.LABEL_WORDS[loc][d], issues.NOUN_WORDS[loc][d]
         check(lab.lower() in noun.lower(), f"community: {loc} label {lab!r} is inside its noun {noun!r}")
 kind(None)
+
+# ---- every rule, as each role reads it, in each language
+import ast  # noqa: E402
+import packs  # noqa: E402
+
+_src = ast.parse((ROOT / "app" / "main.py").read_text())
+_ns = {"placewords": pw}
+exec(compile(ast.Module([n for n in _src.body if isinstance(n, ast.FunctionDef) and n.name == "rule_text"], []),
+             "main.py", "exec"), _ns)
+rule_text = _ns["rule_text"]
+
+HOUSEHOLD = {
+    "en": re.compile(r"\b(rooms?|windows?|indoors?|purifiers?|kids?|children)\b", re.I),
+    "id": re.compile(r"\b(ruang(an)?|kamar|jendela|purifier|pembersih udara|penyaring udara|anak(-anak)?)\b", re.I),
+    "es": re.compile(r"\b(habitaci[oó]n(es)?|cuarto|ventanas?|interior(es)?|purificad(or|ores)|ni[ñn][oa]s?|hij[oa]s)\b", re.I),
+}
+OPS = {"sensor_silent", "portal_gone_stale", "repair_commons_quiet"}
+
+# Rule ids that fail today. A rule that now passes must come off this list, so it only shrinks.
+KNOWN_FAILING = [
+    "air-quality/air_extreme",
+    "air-quality/air_spike",
+    "air-quality/air_sustained",
+    "air-quality/air_unhealthy_around",
+    "air-quality/air_unusual",
+    "air-quality/indoor_pm25_high",
+    "air-quality/indoor_spike",
+    "air-quality/inside_worse_ventilate",
+    "air-quality/outdoor_pm25_high",
+    "air-quality/outdoor_spike",
+    "air-quality/outside_worse_keep_shut",
+    "coast/heavy_swell",
+    "coast/sea_warm_anomaly",
+    "cold-start/hotter_than_normal",
+    "cold-start/sensor_vs_model",
+    "daily_pulse",
+    "example-cooking-hours/post_cooking_summary",
+    "fire/fire_near",
+    "fire/fire_upwind_near",
+    "fire/smoke_arriving",
+    "forecast/heat_ahead",
+    "forecast/rain_ahead",
+    "heat/heat_danger",
+    "heat/heat_extreme",
+    "heat/heat_stress_now",
+    "heat/heat_sustained",
+    "heat/heat_unusual",
+    "heat/night_no_relief",
+    "insight/agreement",
+    "insight/rhythm",
+    "nearby/everywhere",
+    "nearby/only_here",
+    "open-data-health/portal_gone_stale",
+    "place/place_around",
+    "season/turning",
+    "sensor_silent",
+    "thingdata/repair_commons_quiet",
+    "trust/channel_dead",
+    "trust/coverage_low",
+    "trust/peer_disagreement",
+]
+
+
+def rule_problems(rule):
+    """What is wrong with this rule's text, for each role and language, as a list of short strings."""
+    out = []
+    for k in ("home", "community"):
+        kind(k)
+        if not pw.is_house() and rule.get("community") is False:
+            continue                                  # run_rules does not send it on a community node
+        msg = (rule.get("message") or rule.get("feed")) if pw.is_house() else \
+            (rule.get("community") or rule.get("feed") or rule.get("message"))
+        for loc in ("en", "id", "es"):
+            if not isinstance(msg, dict) or not msg.get(loc):
+                out.append(f"{k}/{loc}: no text")
+                continue
+            text = rule_text(rule, loc)
+            if len([x for x in text.split("\n") if x.strip()]) > 2:
+                out.append(f"{k}/{loc}: more than two lines")
+            if not pw.is_house() and HOUSEHOLD[loc].search(text):
+                out.append(f"{k}/{loc}: household word {HOUSEHOLD[loc].search(text).group(0)!r}")
+            if "{name}" in text and rule["id"].split("/")[-1] not in OPS and not rule["id"].startswith("trust/"):
+                out.append(f"{k}/{loc}: {{name}} in a rule that is not about the node")
+    kind(None)
+    return out
+
+
+_rules = packs.load_rules()
+_bad = {r["id"]: rule_problems(r) for r in _rules}
+_bad = {i: p for i, p in _bad.items() if p}
+for rid in sorted(set(_bad) - set(KNOWN_FAILING)):
+    check(False, f"rule {rid} {_bad[rid][:3]}")
+for rid in sorted(set(KNOWN_FAILING) - set(_bad)):
+    check(False, f"rule {rid} now passes: take it off KNOWN_FAILING")
+check(len(_rules) > 30, f"{len(_rules)} rules rendered for en, id and es, private and community; {len(_bad)} fail today")
 
 print(f"\n{'FAILED' if fails else 'passed'}: placewords ({fails} failure{'s' if fails != 1 else ''})")
 sys.exit(1 if fails else 0)
