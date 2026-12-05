@@ -60,10 +60,8 @@ CFG: dict = {}
 def cfg(k, d=""): return (CFG.get(k) or os.getenv(k) or d)
 def TG_TOKEN(): return cfg("TELEGRAM_BOT_TOKEN")
 def CHATS(): return {c.strip() for c in cfg("TELEGRAM_CHAT_IDS").replace(" ", "").split(",") if c.strip()}
-LOCALE = os.getenv("ALERT_LOCALE", "en")
-
-
-LANG_NAME = {"id": "Bahasa Indonesia", "es": "Spanish"}.get(LOCALE, "English")
+def LOCALE(): return cfg("ALERT_LOCALE", "en")
+def lang_name(loc=None): return {"id": "Bahasa Indonesia", "es": "Spanish"}.get(loc or LOCALE(), "English")
 
 
 
@@ -84,7 +82,7 @@ def _learned_head(x: dict) -> str:
 def T(en: str, **other: str) -> str:
     """The bot's own few sentences, in the node's language. Bahasa falls back to English here until a native reader
     has been through the set; the model itself answers in whatever ALERT_LOCALE says."""
-    return other.get(LOCALE, en)
+    return other.get(LOCALE(), en)
 MAX_ROUNDS = 8
 SKIP_FOR = 300
 
@@ -223,7 +221,7 @@ SYSTEM = f"""You run PLANETAI node '{NODE}', a small computer that connects ever
 the wall to satellites overhead, and tells the people there what to do about the air, the heat, the sea and the land. You have tools that read the node and act on it. You are talking to the people who live
 or work here, on Telegram.
 - Use tools to answer; never guess numbers. For "how is it" questions call health_check and status. For the sea, swell, surf, wind, rain, UV or the land, call `context`. For a sensor's history, `readings`.
-- Answer in {LANG_NAME}. Explain, do not just report: say what is happening, what it means for them, and what to do.
+- Answer in {{LANG}}. Explain, do not just report: say what is happening, what it means for them, and what to do.
 - Start with an emoji that fits (🏠 inside, 🌳 outside, 🛰️ satellites, 🌊 sea, 🥵 heat, 📡 a sensor, ✅ fine, ⚠️ watch, 🚨 act). Use a few more where they help the eye. Short paragraphs, not lists.
 - Avoid statistics. No means, peaks, correlations, percentages or counts unless the person asks for numbers. One number is fine when it drives the advice (a PM2.5 level, a temperature).
 - Speak in layers: what is happening, in words, first; the one number when it drives the advice; what a term means only when the person asks.
@@ -253,9 +251,9 @@ COMMUNITY_SWAPS = [
 
 def bot_system() -> str:
     """The bot's prompt as this node speaks: SYSTEM on a home or a business, the community words elsewhere."""
+    out = SYSTEM.replace("{LANG}", lang_name())
     if not no_act():
-        return SYSTEM
-    out = SYSTEM
+        return out
     for old, new in COMMUNITY_SWAPS:
         out = out.replace(old, new)
     return out
@@ -368,11 +366,11 @@ def stack_text(data: dict, one: str = "") -> str:
                  es="El nodo todavía no vigila nada; quien lo instaló puede elegir qué en Configurar.")
     out = []
     for key, iss in rows:
-        name = (iss.get("name") or {}).get(LOCALE) or key
+        name = (iss.get("name") or {}).get(LOCALE()) or key
         mark = " ←" if head == key else ""
         out.append(f"{name.upper()} · {iss.get('state', '?')}{mark}")
-        out.append(iss.get("sentence", {}).get(LOCALE) or "")
-        labels = (data.get("labels") or {}).get(LOCALE, {})
+        out.append(iss.get("sentence", {}).get(LOCALE()) or "")
+        labels = (data.get("labels") or {}).get(LOCALE(), {})
         cols = []
         for dist in (data.get("distances") or ("room", "yard", "ring", "region")):
             cell = (iss.get("stack") or {}).get(dist)
@@ -383,8 +381,8 @@ def stack_text(data: dict, one: str = "") -> str:
         if cols:
             out.append("  " + " · ".join(cols) + f" {iss.get('unit', '')}")
         for ask in (iss.get("open_asks") or [])[:2]:
-            says = (ask.get("says") or {}).get(LOCALE, "")
-            how = (ask.get("how") or {}).get(LOCALE, "")
+            says = (ask.get("says") or {}).get(LOCALE(), "")
+            how = (ask.get("how") or {}).get(LOCALE(), "")
             out.append(f"  #{ask.get('id')} — {says}. {how}".rstrip())
         out.append("")
     return "\n".join(out).strip()
@@ -1046,12 +1044,12 @@ async def _handle_alert_tap(hc, cq: dict, pending: dict, chat: str, actor: str, 
                        reply_markup={"inline_keyboard": lift((msg.get("reply_markup") or {}).get("inline_keyboard") or [],
                                                              cq.get("data"), button["stage"] == "acknowledged")})
         if not kept:
-            await telegram("sendMessage", chat_id=chat, text=f"{pick(button['text'], LOCALE)} · {actor}")
+            await telegram("sendMessage", chat_id=chat, text=f"{pick(button['text'], LOCALE())} · {actor}")
     except Exception as e:  # noqa: BLE001
         log.warning("callback follow-up failed: %s", type(e).__name__)
     if button.get("ask") and not kept:
         pending[chat] = (("al", alert_id, choice, actor, (cq.get("from") or {}).get("id")), time.monotonic())
-        await telegram("sendMessage", chat_id=chat, text=pick(button["ask"], LOCALE))
+        await telegram("sendMessage", chat_id=chat, text=pick(button["ask"], LOCALE()))
 
 
 async def handle_callback(hc, cq: dict, pending: dict) -> None:

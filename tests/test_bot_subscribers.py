@@ -99,7 +99,7 @@ async def _ask(*a, **kw):
 
 
 NS = {"re": re, "time": __import__("time"), "log": log, "telegram": _telegram, "CHATS": lambda: {"42"},
-      "LOCALE": "en", "MCP_URL": "http://app:8080/mcp", "KIND": "community", "ask": _ask,
+      "LOCALE": lambda: "en", "MCP_URL": "http://app:8080/mcp", "KIND": "community", "ask": _ask,
       "placewords": __import__("placewords")}
 _lift("agent_loop.py", {"node_url", "T", "no_act", "NO_ACT", "_sub", "subscriber_message", "subscriber_tap",
                         "SUB_COMMANDS", "handle_callback", "keep_picture", "picture_of", "_name_of",

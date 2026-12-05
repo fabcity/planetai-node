@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **5 Dec: the bot speaks the language you set in Set up.** Its own lines and its answers follow Basics → Alert
+  language, the same setting the alerts and the report use, and a change reaches it within a minute. The environment is
+  used only when the node does not answer.
 - **30 Nov: the phone page fits a phone with a notch.** The top bar, the pinned walk map and the footer keep clear of
   the notch and the home bar. A tap on Now, Walk or Node lands with the heading below the top bar. Every tap target is
   at least 44 px tall and every word at least 12 px. The top bar underlines the section you are reading, and the mark

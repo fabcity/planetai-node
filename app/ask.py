@@ -477,7 +477,7 @@ async def ask(body: AskBody, request: Request):
     else:
         ctx = scrub.value(context(doc, loc, body.view, body.mode, body.focus, learn, os.getenv("NODE_VERSION", "")))
         system = agent_loop.PANE_SYSTEM.format(node=os.getenv("NODE_NAME", "node"),
-                                               lang=agent_loop.LANG_NAME, context=_json(ctx))
+                                               lang=agent_loop.lang_name(loc), context=_json(ctx))
     house = _house(request) and body.prompt != "wall"
     hc = httpx.AsyncClient(headers={"Authorization": f"Bearer {os.getenv('ADMIN_TOKEN', '')}",
                                     "X-Agent": agent_loop.AUDIT_PANE}, timeout=60)

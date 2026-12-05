@@ -197,3 +197,14 @@ for rungs, offered, ran in (([A.Rung("remote", "https://vllm.city.example.org/v1
     assert _menus[0] == offered, f"{rungs[0].url}: offered {_menus[0]}"
     assert s.called == ran, f"{rungs[0].url}: ran {s.called}"
 print("a rung is home or online by its address; one that leaves gets no settings, bundle or export, and the house's learnings stay")
+
+# The agent has one language source: ALERT_LOCALE as /settings/raw answers it (refresh_ladder keeps A.CFG current),
+# the environment only when that answer has no value.
+import os  # noqa: E402
+os.environ["ALERT_LOCALE"] = "en"
+A.CFG.clear(); A.CFG.update({"ALERT_LOCALE": "id"})
+assert A.LOCALE() == "id" and A.lang_name() == "Bahasa Indonesia", (A.LOCALE(), A.lang_name())
+assert A.T("hello", id="halo") == "halo" and "Answer in Bahasa Indonesia." in A.bot_system()
+A.CFG.clear()
+assert A.LOCALE() == "en" and A.T("hello", id="halo") == "hello" and "Answer in English." in A.bot_system()
+print("the agent's language is the settings row's; the environment answers only when settings have none")
