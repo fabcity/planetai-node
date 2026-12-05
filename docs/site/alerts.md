@@ -32,6 +32,7 @@ row has none. A rule that declares a `kind:` belongs to the event engine and is 
 3. **Record.** The alert is inserted into `alerts`, with its buttons if the rule offered valid ones, and handed to every pack's `on_alert` hook whatever its level
    (the `home-assistant` pack publishes it there). From here it is on the dashboard.
 4. **Send.** It goes out through `notify()` only if its level reaches `ALERT_LEVEL` and quiet hours do not hold it.
+   On a community node a rule's `community_level:`, where it has one, is its level, both in the `alerts` row and here.
    On `ALERT_ENGINE=events` a heat or air-quality alert is not sent at all; the engine sends instead.
    With `TELEGRAM_BUTTONS=1` the alert's buttons go with it to Telegram as a keyboard.
 
@@ -190,7 +191,7 @@ heard at all:
 
 | rule | level | cooldown | fires when |
 |---|---|---|---|
-| `sensor_silent` | warn | 720 min | a local sensor's newest reading is more than 90 minutes old (`silent_minutes > 90`; `trust/channel_dead`, below, checks the values) |
+| `sensor_silent` | warn, act on a community node | 720 min | a local sensor's newest reading is more than 90 minutes old (`silent_minutes > 90`; `trust/channel_dead`, below, checks the values) |
 | `daily_pulse` | info | 100000 min | once, on an old node. The report replaced it, and it stays so existing nodes lose nothing until they update |
 
 and three, under [Trust](#trust), whether what it says can be believed. Every other rule

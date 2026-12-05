@@ -424,7 +424,10 @@ def run_rules() -> None:
                     text = tmpl.format(**line_f, act="{act}", **{k: ("—" if v is None else v) for k, v in row.items()})
                 except (KeyError, ValueError, TypeError):
                     text = tmpl
-                level = "info" if rule.get("feed_only") else rule.get("level", "info")
+                # `community_level:` is the level the rule speaks at on a community node: sensor_silent is the node's
+                # own matter there, said to its keeper at act, and stays warn in a house (quiet hours, rho).
+                level = "info" if rule.get("feed_only") else \
+                    (not placewords.is_house() and rule.get("community_level")) or rule.get("level", "info")
                 cur.execute("INSERT INTO alerts (rule_id, sensor_id, level, text, buttons) VALUES (%s,%s,%s,%s,%s) RETURNING id",
                             (rule["id"], sid, level, text, json.dumps(btns) if btns else None))
                 alert_id = cur.fetchone()["id"]

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **5 Dec: a community node tells its keeper at once when a sensor goes quiet.** `sensor_silent` is act on a
+  community node and stays warn in a house. A rule can now carry `community_level:`, the level it has on a community
+  node, both in its `alerts` row and when it is sent. So a community node at `ALERT_LEVEL=act`, the level its role
+  starts at, still tells whoever runs it that a sensor has stopped, at any hour. In a house, quiet hours hold it as
+  before ([alerts](docs/site/alerts.md)).
 - **5 Dec: the doctor says where `.env` and Set up disagree.** A setting saved in Set up wins over its line in
   `.env`, and nothing said so, so you could read one value in `.env` while the node used another. `planetai doctor`
   now gives an amber row for each key where the two say different things, with both values and the one the node uses.

@@ -5,6 +5,7 @@
 
 - id: sensor_silent
   level: warn
+  community_level: act   # on a community node a quiet sensor is the keeper's to fix, so it clears the role's act floor
   cooldown_minutes: 720
   sql: |
     SELECT DISTINCT ON (sensor_id) sensor_id, name, silent_minutes FROM stats
