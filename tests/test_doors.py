@@ -1952,3 +1952,18 @@ assert "asks = notHouse((D.health || {}).kind) ? [] : asksFrom(" in _now, "a com
 assert "...(community ? [] : [['Answers, from the household'" in _node and "${community ? '' : ` · ${D.rho.acted} acted on`}" in _node
 assert "row('What it answers', notHouse(D.health.kind) ? 'nothing: a community node asks nobody to act" in _node
 print("doors: a community node draws no answer buttons, no answers row and no act on Reticulum")
+
+# the boards' lines (#463): doorsMore, taken from doors-core.js itself, asks a community node for its 24 hours with no
+# token and never asks a house, a screen with a token or the phone's routes; the phone's loader does not carry it
+_dm = re.search(r"async function doorsMore\(A, routes\) \{.*?\n\}\n", (STATIC / "doors-core.js").read_text(), re.S).group(0)
+_dmr = json.loads(subprocess.run(["node", "-e", """
+const { nodeKind } = require('./app/static/doors-load.js'); let tok = '', asked = [];
+const DOORS_TOKEN = () => tok; const fetch = async p => { asked.push(p); return { ok: true, json: async () => [1] }; };
+""" + _dm + """
+(async () => { const R = { readings_1h: 'aggregates?hours=24' }, out = [];
+  for (const [kind, t, routes] of [['community', '', R], ['home', '', R], ['community', 'x', R], ['community', '', {}]]) {
+    tok = t; asked = []; const A = { health: { kind } }; await doorsMore(A, routes); out.push([A.readings_1h || null, asked]); }
+  console.log(JSON.stringify(out)); })();"""], capture_output=True, text=True, cwd=ROOT, check=True).stdout)
+assert _dmr == [[[1], ["/aggregates?hours=24"]], [None, []], [None, []], [None, []]], _dmr
+assert "doorsMore" not in (STATIC / "mobile.js").read_text() and "function doorsMore" not in (STATIC / "doors-load.js").read_text()
+print("doors: a community node's boards get their 24 hours with no token; a house, a token and the phone never ask")

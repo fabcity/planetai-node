@@ -304,6 +304,12 @@ const ASKING = (function () {
 window.PAI_ASKING = ASKING;
 
 ASKING.open('Asking the node', true);
+/* What loadD asks for once /health has answered (doors-load.js). A community node gives the boards' lines, the last
+   24 hours of its feeds, to a screen with no token (auth._COMMUNITY_READS); a house does not, so its screen never asks. */
+async function doorsMore(A, routes) {
+  if (A.readings_1h || !routes.readings_1h || DOORS_TOKEN() || nodeKind((A.health || {}).kind) !== 'Community node') return;
+  A.readings_1h = await fetch('/' + routes.readings_1h).then(r => (r.ok ? r.json() : null), () => null);
+}
 Promise.all([loadD(), fetch(NODE + 'learn.json').then(r => r.json()).catch(() => ({ marks: {} }))]).then(async ([d, l]) => {
   D = d; D.learn = l.marks;
   D.dates = [...new Set(D.buckets.map(dayOf))];
