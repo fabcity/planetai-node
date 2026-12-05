@@ -31,7 +31,7 @@ An untrusted caller gets less, in four ways:
 - Positions: nothing finer than the node's resolution-8 cell: `/health` and `/export` carry its centre, the household's own sensors in `/sensors`, `/stats` and `/issues` stand there (a child's at its own cell's centre), and other sensors are rounded to 3 decimals. `/earth` gives the cell's centre too, and cuts its pictures and numbers around it. `/forecast` carries the exact point and is `open`, while `/place/geojson` and most `/geo/` routes are `token`.
 - Private values: a channel a pack declares `private`, such as the counts of what a home keeps, is in `/readings`, `/history`, `/series`, `/sparks` and `/observations` only for `ADMIN_TOKEN`, and in `/stats` for `ADMIN_TOKEN`, `ACT_TOKEN` or loopback. A request carrying `X-Agent` never gets one.
 - Who answered: the `actor` and `note` of every answer in `/issues` are null.
-- Indoor sensors on a community node: a request with no token and not from this machine never reads a room. Every JSON answer drops the indoor sensors, and the node answers 503 `{"error": "the node is starting; try again in a moment"}`, `/health` aside, until it has read its indoor sensors once. At `SHARE_LEVEL=open` such a request also reads `GET /place/reading` and `GET /supply`, which a house keeps to its own screens.
+- Indoor sensors on a community node: a request with no token and not from this machine never reads a room. Every JSON answer drops the indoor sensors, and the node answers 503 `{"error": "the node is starting; try again in a moment"}`, `/health` aside, until it has read its indoor sensors once. At `SHARE_LEVEL=open` such a request also reads `GET /place/reading`, `GET /supply` and `GET /aggregates`, which a house keeps to its own screens.
 
 Timestamps are ISO 8601 with an offset: `NODE_TZ` for what comes from the database, UTC for what the node stamps itself (`last_poll`, `generated`, `as_of`, `observed_at`).
 
@@ -757,7 +757,7 @@ name that `registry.json` lists under another ID answers 409, and the `detail` s
 accepted under a name that has never signed, and refused with 401 under one that has.
 
 ### GET /aggregates
-Access: token
+Access: token; on a community node at `SHARE_LEVEL=open`, also a request with no token, without the indoor sensors
 
 This node's hourly means, newest first, without `private` channels: `[{bucket, sensor_id, metric, mean, min, max, n}]`. `?hours=` up to 2160 (default 24).
 

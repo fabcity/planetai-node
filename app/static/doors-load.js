@@ -149,6 +149,10 @@ async function loadD(routes = DOORS_ROUTES) {
     const keys = Object.keys(routes), got = await Promise.all(keys.map(k => get(routes[k])));
     A = Object.fromEntries(keys.map((k, i) => [k, got[i]]));
   }
+  /* a community node hands a reader with no token its feeds' last hours too (auth._COMMUNITY_READS), the line each box
+     on a board draws; a house does not, so it is asked only once /health says which this is */
+  if (!FIX && !A.readings_1h && routes.readings_1h && !DOORS_TOKEN() && nodeKind((A.health || {}).kind) === 'Community node')
+    A.readings_1h = await fetch('/' + routes.readings_1h).then(r => r.ok ? r.json() : null).catch(() => null);
   if (!A.issues) throw new Error('GET /issues did not answer this screen: the doors have nothing to draw');
   return buildD(A, (A.health || {}).locale || 'en');
 }

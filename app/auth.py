@@ -85,7 +85,9 @@ _SHARE = {"off": _SHARE_OFF, "open": _SHARE_OPEN}
 # hands out by a public link. Its figures are the node's outdoor sensors on public channels, the packs' and the
 # Index's, with distances in whole km (app/reading.py facts), and asking a model for a fuller text stays the keeper's.
 # /supply is where the node's water comes from: whole-km distances, the points of mapped works, never a typed point.
-_COMMUNITY_READS = frozenset({"/place/reading", "/supply"})
+# /aggregates is the last hours' means of every feed on a public channel (packs.public_sql), the line each box on the
+# boards draws; a stranger's copy loses the indoor sensors in _share_level, as /stats and /sensors do. A house keeps it.
+_COMMUNITY_READS = frozenset({"/place/reading", "/supply", "/aggregates"})
 
 
 def _node_tokens() -> list[str]:

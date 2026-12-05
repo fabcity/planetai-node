@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **5 Dec: the boxes on a community node's boards draw their line for anyone.** A visitor with no token saw each box
+  with its number and no line, because the last 24 hours behind it came only with the token. A community node at
+  `SHARE_LEVEL=open` now answers `GET /aggregates` without one, with the indoor sensors left out, as `/stats` already
+  is. A house keeps it to its own screens. A public link on Funnel needs one more path, `/aggregates`
+  ([sharing](docs/site/sharing.md)).
 - **5 Dec: a parent keeps the key behind each alert it receives.** When a child pushes its alert timestamps, the
   parent now writes the key that signed the push next to the child's name, so if a child loses its key and is pinned
   again under the same name you can still tell which node sent what. Schema 0.70, one new column, nothing to do on

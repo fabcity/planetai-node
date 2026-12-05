@@ -154,6 +154,17 @@ assert [h["indoor"] for h in client.get("/shape").json()["hours"]] == [None], "t
 assert client.get("/shape", headers=TOK).json()["hours"][0]["indoor"] == 5.0
 assert client.get("/report/latest").json()["text"] is None, "the keeper's report is not public"
 assert client.get("/report/latest", headers=TOK).json()["text"]
+# the boards' lines: a stranger on a community node that shares reads the outdoor feeds' hours, a house's does not
+r = client.get("/aggregates?hours=24")
+assert r.status_code == 200 and [x["sensor_id"] for x in r.json()] == ["ag-out"], r.text
+assert len(client.get("/aggregates?hours=24", headers=TOK).json()) == 2, "a token reads them all"
+settings._cache["rows"]["SHARE_LEVEL"] = "off"
+assert client.get("/aggregates?hours=24").status_code == 403, "a community node that does not share keeps them"
+settings._cache["rows"]["SHARE_LEVEL"] = "open"
+os.environ["NODE_KIND"] = "home"; _reset()
+assert client.get("/aggregates?hours=24").status_code == 403, "a house set to share keeps them"
+assert client.post("/aggregates", json={}).status_code in (401, 403, 422), "and nobody writes them without a token"
+os.environ["NODE_KIND"] = "community"; _reset()
 _raw = TestClient(main.app, raise_server_exceptions=False)
 # a stranger's questions are refused; the Wall's paragraph is not (Tomas, 27 Nov: "Allow the Wall")
 import contextlib  # noqa: E402
