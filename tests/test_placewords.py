@@ -206,9 +206,6 @@ KNOWN_FAILING = [
     "cold-start/sensor_vs_model",
     "daily_pulse",
     "example-cooking-hours/post_cooking_summary",
-    "fire/fire_near",
-    "fire/fire_upwind_near",
-    "fire/smoke_arriving",
     "forecast/heat_ahead",
     "forecast/rain_ahead",
     "heat/heat_danger",
@@ -231,24 +228,43 @@ KNOWN_FAILING = [
     "trust/peer_disagreement",
 ]
 
+# The same, for a community node alone: what is left once a rule has the words written for a place. Every rule
+# above fails on its private message (long, or a sensor's name), which this change leaves as it is.
+COMMUNITY_FAILING = [
+    "cold-start/sensor_vs_model",
+    "daily_pulse",
+    "insight/rhythm",
+    "nearby/everywhere",
+    "nearby/only_here",
+    "open-data-health/portal_gone_stale",
+    "place/place_around",
+    "season/turning",
+    "sensor_silent",
+    "thingdata/repair_commons_quiet",
+    "trust/channel_dead",
+    "trust/coverage_low",
+    "trust/peer_disagreement",
+]
+
 
 def rule_problems(rule):
     """What is wrong with this rule's text, for each role and language, as a list of short strings."""
     out = []
     for k in ("home", "community"):
         kind(k)
-        if not pw.is_house() and rule.get("community") is False:
-            continue                                  # run_rules does not send it on a community node
-        msg = (rule.get("message") or rule.get("feed")) if pw.is_house() else \
-            (rule.get("community") or rule.get("feed") or rule.get("message"))
-        for loc in ("en", "id", "es"):
+        if not pw.is_house() and not (rule.get("community") or rule.get("feed")):
+            continue                                  # run_rules says nothing for it on a community node
+        msg = (rule.get("message") or rule.get("feed")) if pw.is_house() else (rule.get("community") or rule.get("feed"))
+        # a feed line is written for subscribers, who read English or Indonesian, and may advise residents
+        via_feed = not pw.is_house() and not rule.get("community")
+        for loc in (("en", "id") if via_feed else ("en", "id", "es")):
             if not isinstance(msg, dict) or not msg.get(loc):
                 out.append(f"{k}/{loc}: no text")
                 continue
             text = rule_text(rule, loc)
             if len([x for x in text.split("\n") if x.strip()]) > 2:
                 out.append(f"{k}/{loc}: more than two lines")
-            if not pw.is_house() and HOUSEHOLD[loc].search(text):
+            if not pw.is_house() and not via_feed and HOUSEHOLD[loc].search(text):
                 out.append(f"{k}/{loc}: household word {HOUSEHOLD[loc].search(text).group(0)!r}")
             if "{name}" in text and rule["id"].split("/")[-1] not in OPS and not rule["id"].startswith("trust/"):
                 out.append(f"{k}/{loc}: {{name}} in a rule that is not about the node")
@@ -263,7 +279,12 @@ for rid in sorted(set(_bad) - set(KNOWN_FAILING)):
     check(False, f"rule {rid} {_bad[rid][:3]}")
 for rid in sorted(set(KNOWN_FAILING) - set(_bad)):
     check(False, f"rule {rid} now passes: take it off KNOWN_FAILING")
-check(len(_rules) > 30, f"{len(_rules)} rules rendered for en, id and es, private and community; {len(_bad)} fail today")
+_comm = {i for i, p in _bad.items() if any(x.startswith("community") for x in p)}
+for rid in sorted(_comm - set(COMMUNITY_FAILING)):
+    check(False, f"rule {rid} fails on a community node: {[x for x in _bad[rid] if x.startswith('community')][:3]}")
+for rid in sorted(set(COMMUNITY_FAILING) - _comm):
+    check(False, f"rule {rid} now passes on a community node: take it off COMMUNITY_FAILING")
+check(len(_rules) > 30, f"{len(_rules)} rules rendered for en, id and es, private and community; {len(_bad)} fail today, {len(_comm)} of them on a community node")
 
 print(f"\n{'FAILED' if fails else 'passed'}: placewords ({fails} failure{'s' if fails != 1 else ''})")
 sys.exit(1 if fails else 0)

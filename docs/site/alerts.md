@@ -26,8 +26,9 @@ row has none. A rule that declares a `kind:` belongs to the event engine and is 
    Python's `str.format`, `{line}` with the rule's `watch.over`, and `{act}` with the alert's own answer line, `/act 812`
    where the bot runs and `planetai act 812` where it does not. A `None` renders as a dash. A template that
    does not fit its row is sent as the raw template. On a community node the rule's `community:` text is used in
-   its place (else its feed line, else its message with the house words swapped), and a rule with `community: false`,
-   one about rooms, is skipped there and never sent.
+   its place, else its feed line. A rule with neither, `community: false` included, is skipped there: it is not run,
+   recorded or sent. A rule with a feed line is queued for the feed's subscribers and is not also sent to whoever runs
+   the node.
 3. **Record.** The alert is inserted into `alerts`, with its buttons if the rule offered valid ones, and handed to every pack's `on_alert` hook whatever its level
    (the `home-assistant` pack publishes it there). From here it is on the dashboard.
 4. **Send.** It goes out through `notify()` only if its level reaches `ALERT_LEVEL` and quiet hours do not hold it.
