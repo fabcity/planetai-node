@@ -661,7 +661,7 @@ def sheet(b: dict, locale: str = "en") -> str:
             still_above = cur
         if len(places) == 2:
             break
-    # one sentence per place, not per metric: "the kitchen's air ran higher, the kitchen's heat ran lower" is one
+    # one sentence per place, not per metric or per sensor: "the kitchen's air ran higher, the kitchen's heat ran lower" is one
     # story told twice, and the second half of it is noise.
     moved, seen = [], set()
     for s in b.get("series") or []:
@@ -671,9 +671,9 @@ def sheet(b: dict, locale: str = "en") -> str:
             continue
         if f"high_{s['metric']}" not in t:
             continue                    # a metric with no household word (bme_iaq) is never named: it reached a report raw
-        if s["sensor_id"] in seen:
-            continue
-        seen.add(s["sensor_id"]); moved.append(s)
+        if _place(s) in seen:
+            continue                    # two sensors that share a place name are one place
+        seen.add(_place(s)); moved.append(s)
         if len(moved) == 2:
             break
     for s in moved:
@@ -714,10 +714,12 @@ def sheet(b: dict, locale: str = "en") -> str:
         tail.append(t["todo_quiet"].format(place=_place(quiet)))
     elif bad_check:
         tail.append(_health_line(bad_check, t))
-    else:
-        tail.append(t["todo_none"])
-    parts.append(" ".join(tail))
+    elif house:
+        tail.append(t["todo_none"])     # a community report says nothing when there is nothing to do
+    if tail:
+        parts.append(" ".join(tail))
 
-    # 4. the invitation, always last: main.run_report puts the morning memory above it, not below
-    parts.append(t["ask"])
+    # 4. the invitation, always last on a private node: main.run_report puts the morning memory above it, not below
+    if house:
+        parts.append(t["ask"])
     return "\n\n".join(parts)      # a part with nothing to say was never appended

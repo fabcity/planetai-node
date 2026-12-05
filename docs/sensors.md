@@ -112,8 +112,8 @@ answer; Fab Lab Bali prints it.
 
 ## When the node speaks
 
-**One report every `REPORT_EVERY` hours**, counted from `REPORT_ANCHOR`, in the node's own time zone. The defaults are
-6 and 6, so 06:00, 12:00, 18:00 and 00:00. `REPORT_EVERY` takes 3, 4, 6, 8, 12 or 24 — each divides 24, so the rhythm
+**One report every `REPORT_EVERY` hours**, counted from `REPORT_ANCHOR`, in the node's own time zone. Left blank,
+`REPORT_EVERY` is 6 on a private node (06:00, 12:00, 18:00 and 00:00 with the anchor at 6) and 24 on a community node. `REPORT_EVERY` takes 3, 4, 6, 8, 12 or 24 — each divides 24, so the rhythm
 does not walk round the clock — and refuses anything else rather than leaving a household with a schedule nobody chose.
 `planetai report every 12` and `planetai report at 7` change it without a restart.
 
