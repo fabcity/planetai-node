@@ -177,7 +177,7 @@ SELECT a.id, a.ts, a.rule_id, a.sensor_id, split_part(a.text, E'\\n', 1) AS line
 # A sensor silent for three days has no row in `stats` at all (it looks back 24 hours), so "quiet" has to be asked
 # of `sensors` and answered by the absence of a fresh row, not by a large silent_minutes.
 QUIET_SQL = """
-SELECT s.sensor_id, s.name,
+SELECT s.sensor_id, s.name, s.source_name,
        (SELECT round(extract(epoch FROM now() - max(r.ts)) / 60) FROM readings r WHERE r.sensor_id = s.sensor_id) AS silent_minutes
   FROM sensors s
  WHERE s.local AND s.kind = 'sensor'
@@ -186,6 +186,13 @@ SELECT s.sensor_id, s.name,
    AND NOT EXISTS (SELECT 1 FROM stats t WHERE t.sensor_id = s.sensor_id AND t.silent_minutes < 180)
  ORDER BY s.sensor_id
 """
+
+def _quiet_row(r: dict) -> dict:
+    """One quiet sensor as the bundle carries it. `source_name` is the platform's own name, which a room the household
+    set hides (sensors.name is then the room), so two sensors in one room can still be told apart."""
+    return {"sensor_id": r["sensor_id"], "name": r["name"], "source_name": (r.get("source_name") or "").strip() or None,
+            "silent_minutes": int(r["silent_minutes"]) if r["silent_minutes"] is not None else None}
+
 
 # Where every sensor stands right now, from the same view the rules read. The window says what happened; this says
 # whether it is over. Part four of the sheet ("the kitchen is back under 35") is this against the rule's threshold.
@@ -291,9 +298,7 @@ def bundle(cur, hours: int, held_hours: int = 0) -> dict:
                        WHERE cleared_at IS NULL AND ever_sent AND level = 'act' ORDER BY opened_at""")
         b["open_events"] = [{"issue": r["issue"], "kind": r["kind"], "at": r["opened_at"].isoformat(),
                              "rooms": sorted(r.get("rooms") or [])} for r in cur.fetchall()]
-    b["sensors_quiet"] = [{"sensor_id": r["sensor_id"], "name": r["name"],
-                           "silent_minutes": int(r["silent_minutes"]) if r["silent_minutes"] is not None else None}
-                          for r in index.run_ro(cur, QUIET_SQL)]
+    b["sensors_quiet"] = [_quiet_row(r) for r in index.run_ro(cur, QUIET_SQL)]
 
     b["rho"] = {"now": index.rho(cur), "week_ago": index.rho(cur, days_ago=7)}
 
@@ -435,6 +440,7 @@ T = Localized({
         "make": "Nearest place to make or fix something: {where}.",
         "todo_above": "{place} is the one to deal with before the next report.",
         "todo_quiet": "Check {place}: it has stopped sending.",
+        "todo_quiet_device": "Check {place} ({device}): it has stopped sending.",
         "health_poll": "The node has stopped reading its sensors. Check it is switched on.",
         "health_backup": "The last backup did not run. Whoever set up the node can check it.",
         "health_frozen": "A sensor is stuck on the same number: {place}. Switching it off and on again usually fixes it.",
@@ -478,6 +484,7 @@ T = Localized({
         "make": "Tempat terdekat untuk membuat atau memperbaiki sesuatu: {where}.",
         "todo_above": "{place} yang perlu diurus sebelum laporan berikutnya.",
         "todo_quiet": "Cek {place}: sudah tidak mengirim data.",
+        "todo_quiet_device": "Cek {place} ({device}): sudah tidak mengirim data.",
         "health_poll": "Node berhenti membaca sensornya. Pastikan node menyala.",
         "health_backup": "Cadangan terakhir tidak berjalan. Orang yang memasang node bisa memeriksanya.",
         "health_frozen": "Sebuah sensor terus menunjukkan angka yang sama: {place}. Biasanya beres jika dimatikan lalu dinyalakan lagi.",
@@ -521,6 +528,7 @@ T = Localized({
         "make": "El lugar más cercano para fabricar o reparar algo: {where}.",
         "todo_above": "{place} es lo que hay que atender antes del próximo informe.",
         "todo_quiet": "Revisa {place}: dejó de enviar datos.",
+        "todo_quiet_device": "Revisa {place} ({device}): dejó de enviar datos.",
         "health_poll": "El nodo dejó de leer sus sensores. Comprueba que está encendido.",
         "health_backup": "La última copia de seguridad no se hizo. Quien instaló el nodo puede revisarlo.",
         "health_frozen": "Un sensor se quedó en el mismo número: {place}. Apagarlo y encenderlo de nuevo suele arreglarlo.",
@@ -552,6 +560,14 @@ def _place(row: dict) -> str:
     is left after the dash; anything else is used whole, and a sensor with no name at all is its id."""
     name = (row.get("name") or "").strip()
     return (name.split(" - ")[-1].strip() or name) if name else str(row.get("sensor_id") or "")
+
+
+def _device(row: dict) -> str:
+    """Which device, when the place is not enough: the platform's own name if the row has one, else the part of the
+    wizard's '<node> - <place>' name before the dash. "" when there is nothing but the place to say."""
+    name = (row.get("name") or "").strip()
+    dev = (row.get("source_name") or "").strip() or (name.split(" - ")[0].strip() if " - " in name else "")
+    return "" if dev.casefold() in ("", _place(row).casefold()) else dev
 
 
 BANDS = ("clean", "warm", "bad")
@@ -711,7 +727,9 @@ def sheet(b: dict, locale: str = "en") -> str:
     if still_above is not None:
         tail.append(t["todo_above"].format(place=_place(still_above)))
     elif quiet:
-        tail.append(t["todo_quiet"].format(place=_place(quiet)))
+        dev = _device(quiet)
+        tail.append(t["todo_quiet_device"].format(place=_place(quiet), device=dev) if dev
+                    else t["todo_quiet"].format(place=_place(quiet)))
     elif bad_check:
         tail.append(_health_line(bad_check, t))
     elif house:

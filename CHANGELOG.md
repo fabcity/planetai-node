@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **6 Dec: the report says which device went quiet.** The line that tells you a sensor stopped sending named only
+  the place, so with two sensors in one room, or two with one name, it could not say which. It now names the device
+  as well: "Check Terrace (Kit A): it has stopped sending." The device is the platform's own name for the sensor
+  (`source_name`), or on a community node the part of the name before the dash, and the line is the same as before
+  when there is none. The report's bundle carries `source_name` for each quiet sensor. Written in English, Spanish
+  and Indonesian; the Indonesian has not yet been read by a native speaker ([the report](docs/site/report.md)).
 - **6 Dec: a community node keeps its own alerts out of its parent's ρ.** Nobody can answer a community node's
   alerts, since `POST /actions` refuses there, yet each act-level one it pushed up counted in the parent's ρ for 30
   days as an ask nobody answered. A community node now pushes none of its own alerts to `POST /events`. A house with

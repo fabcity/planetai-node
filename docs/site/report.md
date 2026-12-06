@@ -56,7 +56,8 @@ its owner and its unit, never as a bare number.
    dirtier than usual." Then one clause only the models know, if its rule is loaded and crossed: a heavy swell, or
    the European air model (CAMS) putting the district past the US EPA's unhealthy level.
 3. **The one thing to do.** When the node knows one, [the nearest place to make or
-   fix](#the-nearest-place-to-make-or-fix) comes first. Then a room still over its line, a sensor gone quiet, or the
+   fix](#the-nearest-place-to-make-or-fix) comes first. Then a room still over its line, a sensor gone quiet (the place
+   and the device: "Check Terrace (Kit A): it has stopped sending."), or the
    first failing health check, in the household's words ("A sensor has gone quiet: Kitchen."), never the admin's
    fix and never a source refusing (the dashboard's Running section names those). Or "Nothing needs doing before
    the next report." A community report leaves that line out when there is nothing to do.
@@ -106,7 +107,7 @@ Everything the sheet was written from, as one JSON document, SQL only, most of i
 | `alerts` | the alerts in the window |
 | `open_act` | unanswered act alerts of the last 24 hours, at most five |
 | `open_events` | the event engine's open act events that were sent, with their rooms (on `ALERT_ENGINE=events` only) |
-| `sensors_quiet` | the house's own sensors that sent a reading and have gone quiet, never a survey such as the things it keeps, and never a radio that has not sent yet |
+| `sensors_quiet` | the house's own sensors that sent a reading and have gone quiet, each with `sensor_id`, `name`, `source_name` (the platform's own name, which a room hides, or null) and `silent_minutes`; never a survey such as the things it keeps, and never a radio that has not sent yet |
 | `rho` | ρ now and a week ago |
 | `previous` | the last sent report |
 | `cells` | the Index cells, with what changed |
