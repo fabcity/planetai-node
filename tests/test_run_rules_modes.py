@@ -32,13 +32,19 @@ class Msg:
 answers = []   # what each send names for an answer on Reticulum (channels.reticulum_answers), newest run only
 
 
+levels = []    # the level each alerts row was written with, newest run only
+
+
 def run(mode, buttons=False, house=True, rules=None, enq=None):
     sqls, notified, ran, kbs = [], [], [], []
     answers.clear()
+    levels.clear()
 
     class Cur:
         def execute(self, sql, *a):
             sqls.append(sql)
+            if sql.startswith("INSERT") and a:
+                levels.append(a[0][2])
 
         def fetchone(self):
             return {"id": 1} if sqls[-1].startswith("INSERT") else None
@@ -137,3 +143,14 @@ assert notified == ["m 1", "m 1"], f"a private node sends its message as before:
 sqls, notified, ran, kbs = run("rules", house=True, rules=[ONLY], enq=(enq := []))
 assert not enq and not notified and not sqls, "a feed_only rule on a private node writes nothing and does not run"
 print("  feed block: queued after the alerts row; feed_only records at info, never sends; a private node skips it")
+
+# `community_level:` is the level a rule speaks at on a community node. sensor_silent is warn in a house, where quiet
+# hours hold it and rho does not count it, and act on a community node, so it clears the role's act floor and reaches
+# whoever runs the node. ALERT_LEVEL is the fakes' default here: act.
+SILENT = {"id": "sensor_silent", "sql": "S_SQL", "message": "m {x}", "community": {"en": "c {x}"}, "level": "warn",
+          "community_level": "act"}
+sqls, notified, ran, kbs = run("rules", house=False, rules=[SILENT])
+assert notified == ["c 1"] and levels == ["act"], f"a community node writes and sends it at act: {notified} {levels}"
+sqls, notified, ran, kbs = run("rules", house=True, rules=[SILENT])
+assert notified == [] and levels == ["warn"], f"a private node keeps warn, below the act floor: {notified} {levels}"
+print("  community_level: act on a community node, the rule's own level in a house")

@@ -114,6 +114,14 @@ for f in sorted(glob.glob("config/rules.yml") + glob.glob("packs/*/rules.yml")):
             errs.append(f"{where}: `contributes: {con}` is not something a rule can contribute to")
         if con and msg:
             errs.append(f"{where}: `contributes: {con}` and a message — a contributor is never sent, so the message is dead")
+        # `community_level:` is the level a rule speaks at on a community node (main.py run_rules). It only means
+        # something where the rule has words for that node, and a misspelt level would write rows nothing sends.
+        cl = r.get("community_level")
+        if cl is not None:
+            if cl not in ("act", "warn", "info"):
+                errs.append(f"{where}: `community_level: {cl}` is not a level (act, warn or info)")
+            if not r.get("community"):
+                errs.append(f"{where}: `community_level:` without a `community:` line — a community node never runs it")
         # A `feed_only` rule reaches the subscribers of its feed and nobody else: its feed lines are its message.
         if r.get("feed_only") and not msg and isinstance(r.get("feed"), dict):
             msg = {k: v for k, v in r["feed"].items() if k in ("en", "id")}
