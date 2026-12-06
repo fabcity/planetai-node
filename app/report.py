@@ -562,11 +562,13 @@ def _place(row: dict) -> str:
     return (name.split(" - ")[-1].strip() or name) if name else str(row.get("sensor_id") or "")
 
 
-def _device(row: dict) -> str:
-    """Which device, when the place is not enough: the platform's own name if the row has one, else the part of the
-    wizard's '<node> - <place>' name before the dash. "" when there is nothing but the place to say."""
+def _device(row: dict, house: bool) -> str:
+    """Which device, when the place is not enough: the platform's own name if the row has one, which the house-label
+    swap covers whole. On a community node, whose sensors have no room, the part of the wizard's '<node> - <place>' name
+    before the dash stands in. A house never takes that fragment: only the whole name is swapped for a stranger.
+    "" when there is nothing but the place to say."""
     name = (row.get("name") or "").strip()
-    dev = (row.get("source_name") or "").strip() or (name.split(" - ")[0].strip() if " - " in name else "")
+    dev = (row.get("source_name") or "").strip() or (name.split(" - ")[0].strip() if not house and " - " in name else "")
     return "" if dev.casefold() in ("", _place(row).casefold()) else dev
 
 
@@ -727,7 +729,7 @@ def sheet(b: dict, locale: str = "en") -> str:
     if still_above is not None:
         tail.append(t["todo_above"].format(place=_place(still_above)))
     elif quiet:
-        dev = _device(quiet)
+        dev = _device(quiet, house)
         tail.append(t["todo_quiet_device"].format(place=_place(quiet), device=dev) if dev
                     else t["todo_quiet"].format(place=_place(quiet)))
     elif bad_check:

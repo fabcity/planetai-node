@@ -496,6 +496,11 @@ for _loc in ("en", "id", "es"):
     os.environ["NODE_KIND"] = "community"
     _w = report.sheet(_b(sensors_quiet=[_row(name="Bayu 2 - Backyard")], alerts=[], open_act=[]), _loc)
     assert _t["todo_quiet_device"].format(place="Backyard", device="Bayu 2") in _w, f"{_loc}\n{_w}"
+    # a house never takes the node's part of the name: only a whole name is swapped for a stranger
+    os.environ["NODE_KIND"] = "home"
+    assert _t["todo_quiet"].format(place="Backyard") in report.sheet(_b(sensors_quiet=[_row(name="Bayu 2 - Backyard")], alerts=[], open_act=[]), _loc)
+    assert "Bayu 2" not in report.sheet(_b(sensors_quiet=[_row(name="Bayu 2 - Backyard")], alerts=[], open_act=[]), _loc)
+    os.environ["NODE_KIND"] = "community"
     # no device to name, or one that is the place itself: the line as it was
     for _same in (_row(name="Garden radio"), _row(name="Garden radio", source_name="garden radio")):
         assert _t["todo_quiet"].format(place="Garden radio") in report.sheet(_b(sensors_quiet=[_same], alerts=[], open_act=[]), _loc)
