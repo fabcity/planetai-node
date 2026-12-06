@@ -365,6 +365,39 @@ if _lift("push_events") is None or "_parent_rooms()" not in open(os.path.join(RO
     failures.append("push_events does not read PARENT_INDOOR through _parent_rooms()")
 
 
+# A community node pushes none of its own alerts. Nobody can answer them there (POST /actions refuses), so each act row
+# would count against the parent's rho for 30 days. A house with a parent still pushes: its db is opened.
+def push_reaches_db(house: bool) -> bool:
+    import ast
+    fn = _lift("push_events")
+    if fn is None:
+        return False
+    posted, opened = [], []
+
+    class Opened(Exception):
+        pass
+
+    def db():
+        opened.append(1)
+        raise Opened
+    g = {"PARENT": lambda: "http://parent:8080", "_post_parent": lambda *a: posted.append(a),
+         "placewords": type("P", (), {"is_house": staticmethod(lambda: house)}),
+         "_parent_rooms": lambda: True, "packs": None, "db": db, "log": None, "os": os}
+    exec(compile(ast.Module(body=[fn], type_ignores=[]), "push_events", "exec"), g)
+    try:
+        g["push_events"]()
+    except Opened:
+        pass
+    return bool(opened or posted)
+
+
+if push_reaches_db(False):
+    failures.append("a community node reads or pushes its own alerts to its parent: they can never be answered there, "
+                    "so each act row would count against the parent's rho")
+if not push_reaches_db(True):
+    failures.append("a house with a parent no longer pushes its alerts (push_events never opens its db)")
+
+
 # ---- 6. readings_1h is the same answer however far the hourly table has got (init.sql, main.refresh_hourly).
 #
 # The view reads finished hours from readings_1h_done and groups the rest live from where that table ends. An empty

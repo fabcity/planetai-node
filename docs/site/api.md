@@ -794,7 +794,7 @@ A child's answer to an ask, signed as a shared map is: `{schema: "planetai.place
 ### POST /events
 Access: children
 
-A child pushes one row per alert it raised, timestamps only: `alert_id`, `rule`, `level`, `kind`, `raised_at`, `responded_at`, `acted_at`, `measured_at`. No text, actor or sensor travels. The parent counts them in its ρ. Returns `{"accepted": <n>}`.
+A child pushes one row per alert it raised, timestamps only: `alert_id`, `rule`, `level`, `kind`, `raised_at`, `responded_at`, `acted_at`, `measured_at`. No text, actor or sensor travels. The parent counts them in its ρ. A community node pushes none: nobody can answer its alerts. Returns `{"accepted": <n>}`.
 
 ### GET /children
 Access: token

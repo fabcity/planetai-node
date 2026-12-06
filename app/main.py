@@ -580,6 +580,11 @@ def push_events() -> None:
     """
     if not PARENT():
         return
+    # A community node asks nobody to act: POST /actions refuses there, so none of its act rows can ever be answered.
+    # Sent up, each one would sit in the parent's rho for 30 days as an ask nobody heard, and rho is the only reader
+    # of these rows. Its children's households still count, in its own rho (index.rho).
+    if not placewords.is_house():
+        return
     # A room's alerts stay home on the same switch as its means (Tomas, 22 Nov 2026): the rule id and the minute it was
     # raised and answered are the same rhythm. Off, an alert goes up only if its sensor is marked outside, or, where
     # it has no sensor row (`node`, a pair, a sensor since removed), if its rule is loaded here and reads no room.
