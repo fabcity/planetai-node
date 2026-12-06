@@ -177,7 +177,7 @@ for loc, d in report.T.items():
     # The report's whole placeholder vocabulary. A phrase may only ask for something the code fills,
     # so a typo like {palce} fails here rather than reaching a person as a literal brace. Growing this
     # tuple is how the vocabulary grows — {where} arrived with packs/make.
-    PLACEHOLDERS = ("{place}", "{n}", "{where}", "{at}", "{line}", "{rooms}")
+    PLACEHOLDERS = ("{place}", "{n}", "{where}", "{at}", "{line}", "{rooms}", "{device}")
     for k, v in d.items():
         bare = v
         for ph in PLACEHOLDERS:
@@ -471,3 +471,42 @@ if _k1 is None:
 else:
     os.environ["NODE_KIND"] = _k1
 print("a community report drops both closers and keeps what there is to do; two sensors named alike are one sentence")
+
+# ---- the quiet-sensor line names the device as well as the place. Two sensors in one room: only one went quiet, and
+# the line says which. The row the bundle carries has the platform's own name (`source_name`) that a room hides.
+assert "s.source_name" in report.QUIET_SQL, "the quiet query selects the platform's name"
+_row = lambda **kw: report._quiet_row(dict({"sensor_id": "x", "name": None, "source_name": None, "silent_minutes": 300}, **kw))  # noqa: E731
+assert _row(name="Living Room", source_name="Kit A")["source_name"] == "Kit A"
+assert _row(name="Living Room", source_name="  ")["source_name"] is None, "a blank platform name is none"
+_quiet2 = lambda dev, place: _b(sensors_quiet=[_row(sensor_id="sc-twin-" + dev[0], name=place, source_name=dev)],
+                                alerts=[], open_act=[])
+_k2 = os.environ.get("NODE_KIND")
+for _loc in ("en", "id", "es"):
+    _t = report.T[_loc]
+    for _role in ("home", "community"):
+        os.environ["NODE_KIND"] = _role
+        _pl = "Living Room" if _role == "home" else "Backyard"      # a community node's sensors have no room
+        _a, _z = report.sheet(_quiet2("Kit A", _pl), _loc), report.sheet(_quiet2("Kit B", _pl), _loc)
+        assert _t["todo_quiet_device"].format(place=_pl, device="Kit A") in _a, f"{_loc}/{_role}\n{_a}"
+        assert "Kit A" in _a and "Kit B" not in _a and "Kit B" in _z and _a != _z, f"{_loc}/{_role}: which one\n{_a}\n{_z}"
+        if _role == "community":
+            assert not HOUSEHOLD[_loc].search(_a), f"{_loc}: {HOUSEHOLD[_loc].search(_a).group(0)!r}\n{_a}"
+        assert len(_a.split()) <= 100 and "{" not in _a, _a
+    # a community node's sensors have no room: the wizard's '<node> - <place>' name gives the node as the device
+    os.environ["NODE_KIND"] = "community"
+    _w = report.sheet(_b(sensors_quiet=[_row(name="Bayu 2 - Backyard")], alerts=[], open_act=[]), _loc)
+    assert _t["todo_quiet_device"].format(place="Backyard", device="Bayu 2") in _w, f"{_loc}\n{_w}"
+    # a house never takes the node's part of the name: only a whole name is swapped for a stranger
+    os.environ["NODE_KIND"] = "home"
+    assert _t["todo_quiet"].format(place="Backyard") in report.sheet(_b(sensors_quiet=[_row(name="Bayu 2 - Backyard")], alerts=[], open_act=[]), _loc)
+    assert "Bayu 2" not in report.sheet(_b(sensors_quiet=[_row(name="Bayu 2 - Backyard")], alerts=[], open_act=[]), _loc)
+    os.environ["NODE_KIND"] = "community"
+    # no device to name, or one that is the place itself: the line as it was
+    for _same in (_row(name="Garden radio"), _row(name="Garden radio", source_name="garden radio")):
+        assert _t["todo_quiet"].format(place="Garden radio") in report.sheet(_b(sensors_quiet=[_same], alerts=[], open_act=[]), _loc)
+assert report.T["id"]["todo_quiet_device"] != report.T["en"]["todo_quiet_device"] != report.T["es"]["todo_quiet_device"]
+if _k2 is None:
+    os.environ.pop("NODE_KIND", None)
+else:
+    os.environ["NODE_KIND"] = _k2
+print("the quiet-sensor line names the device as well as the place, in en, id and es")
