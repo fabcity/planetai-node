@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **6 Dec: a community node keeps its own alerts out of its parent's ρ.** Nobody can answer a community node's
+  alerts, since `POST /actions` refuses there, yet each act-level one it pushed up counted in the parent's ρ for 30
+  days as an ask nobody answered. A community node now pushes none of its own alerts to `POST /events`. A house with
+  a parent pushes as before, and a community node still counts its children's households in its own ρ
+  ([ρ](docs/site/rho.md)).
 - **5 Dec: a community node tells its keeper at once when a sensor goes quiet.** `sensor_silent` is act on a
   community node and stays warn in a house. A rule can now carry `community_level:`, the level it has on a community
   node, both in its `alerts` row and when it is sent. So a community node at `ALERT_LEVEL=act`, the level its role

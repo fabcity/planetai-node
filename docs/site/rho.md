@@ -35,7 +35,8 @@ third row adds nothing.
 
 A community node asks nobody to act, so it counts only its children's households: its own alerts and events are
 left out, `funnel` in `GET /rho` is `null`, and `POST /actions` answers 409 to any answer (a `decided` row is still
-taken). The bot's `/act` says so too. A private node counts as above.
+taken). The bot's `/act` says so too. For the same reason a community node pushes none of its own alerts to a
+parent, where they would count as asks nobody could answer. A private node counts as above.
 
 ![ρ: of the act-level asks sent, the share that got an answer within 24 hours](img/rho.svg "The first acknowledged or acted answer stops the clock. The figures are an example.")
 
