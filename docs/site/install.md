@@ -187,8 +187,8 @@ it is running, or remove it. If an earlier setup stopped before the containers e
 `A set-up here did not finish, but your answers were saved.` and offers to continue with them.
 
 A node installed from the release download can install new releases by itself: `planetai update auto on`, or the
-switch in Set up › Updates. It is off until you turn it on. The node installs a release between 04:00 and 05:00 local time,
-on the first day that is at least 5 days after it first saw it, and it backs up first. If an alert at `warn` or `act`
+switch in Set up › Updates. It is off until you turn it on. The node installs a release during the first 04:00 hour, local
+time, that starts at least 5 days after it first saw it, and it backs up first. If an alert at `warn` or `act`
 came up in the last 2 hours it waits, and tries again the next day. A newer release starts its own 5 days. If an update fails, the node says
 so once on Telegram and does not try that version again by itself, and `planetai update` by hand still works. A git
 checkout refuses the switch. `planetai update auto off` turns it off, and the settings are on

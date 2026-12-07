@@ -3,9 +3,9 @@
 ## Unreleased
 
 - **7 Dec: a node installed from the release download can install new releases by itself.** `AUTO_UPDATE` is off until
-  you turn it on, in Set up › Updates ("Install new releases by myself") or with `planetai update auto on`. The node
-  installs a release between 04:00 and 05:00 local time, on the first day that is at least 5 days after it first saw
-  it, and it backs up first. A newer release starts its own 5 days, and an alert at `warn` or `act` in the last 2 hours
+  you turn it on, in Set up › Updates ("Automatic updates") or with `planetai update auto on`. The node
+  installs a release during the first 04:00 hour, local time, that starts at least 5 days after it first saw it, and it
+  backs up first. A newer release starts its own 5 days, and an alert at `warn` or `act` in the last 2 hours
   holds the update to the next day. It needs `UPDATE_CHECK` on, and a git checkout refuses it. A crontab line on the
   host, added by `planetai packs cron` and by `planetai update auto on`, runs `planetai update pending`, which writes
   `out/requests/update.status`, `update.log` and `update.failed`. A finished update is said once on Telegram as an

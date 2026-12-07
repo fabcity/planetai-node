@@ -42,19 +42,20 @@ If it then says a pack needs libraries the image does not have, run `planetai pa
 
 ## Updating by itself
 
-A node installed from the tarball can run this for you. It is off by default: turn it on with `planetai update auto on`,
-or with the switch in Set up › Updates, and `planetai update auto status` says when the node will take the next release.
-It needs `UPDATE_CHECK` on, and a git checkout refuses it.
+A node installed from the tarball can run this for you. It is off by default. Turn it on with `planetai update auto on`,
+or with the **Automatic updates** switch in Set up › Updates, and `planetai update auto status` says when the node will
+take the next release. It needs `UPDATE_CHECK` on, and a git checkout refuses it.
 
-The node installs a release between 04:00 and 05:00 local time, on the first day that is at least 5 days after it first saw it. A newer
-release starts its own 5 days. If an alert at `warn` or `act` was raised in the last 2 hours it waits for the next day.
-The update is the one above, so it backs up first. A crontab line on the host, added by `planetai packs cron` and by
-`planetai update auto on`, runs it. The line runs `planetai update pending`, which writes `out/requests/update.status`,
-`update.log` and `update.failed`.
+The node installs a release during the first 04:00 hour, local time, that starts at least 5 days after it first saw it.
+A newer release starts its own 5 days. If an alert at `warn` or `act` was raised in the last 2 hours it waits for the
+next day. The install is `planetai update`, so it backs up first. A crontab line on the host, added by
+`planetai packs cron` and by `planetai update auto on`, runs it. The line runs `planetai update pending`, which writes
+`out/requests/update.status`, `update.log` and `update.failed`.
 
-While it is on, the message that a release is out also says the day the node will install it. A finished update is said once on Telegram, as an info message that quiet hours hold like the others. A failed one is said
-once as a warning, with the last line of its log, and that version is never tried again by the node itself. If the app
-does not answer within 5 minutes of the update, the host sends one Telegram message itself. A request that is more than 2
+While it is on, the message that a release is out also says the day the node will install it. A finished update is
+said once on Telegram, as an info message that quiet hours hold like the others. A failed one is said once as a
+warning, with the last line of its log, and that version is never tried again by the node itself. If the app does not
+answer within 5 minutes of the update, the host sends one Telegram message itself. A request that is more than 2
 hours old, that was made before you turned the setting off, or for a release the channel has replaced is refused, and
 that sends nothing. **Update now** in Set up › Updates installs a newer release at once, with the admin token, and
 `planetai update` still works whatever the setting says.
