@@ -334,9 +334,13 @@ def _probe(rung) -> tuple[bool, str]:
 
 
 @router.get("/ask/status")
-def ask_status():
+def ask_status(request: Request):
     """Which model the pane asks first, where it runs, whether it answers, and what it may do. 404 when no model
-    is set up at all: none on this machine, none on the network, and no online one AGENT_PREFER allows."""
+    is set up at all: none on this machine, none on the network, and no online one AGENT_PREFER allows.
+
+    A reader who is not the household (no admin or act token, not this machine) is not given the address of a model
+    on the household's own network, which names a machine in the house, nor the act and admin tools, which only the
+    household's own screen can press. An online model's address stays: it is where a question would go."""
     order = rungs()
     if not order:
         # The page draws its no-model state from this body: what to pull for this machine, and the
@@ -346,15 +350,20 @@ def ask_status():
                                   "token_hint": "planetai agent"})
     first = order[0]
     running, why = _probe(first)
-    here = agent_loop.where_of(first)
+    house = _house(request)
+    seen = lambda w: w if house or w["leaves"] else {**w, "host": None}   # noqa: E731
+    here = seen(agent_loop.where_of(first))
+    if why and not house and first.name == "remote":
+        why = "the model on your network is not answering"
+    tools = [{"name": n, "class": TOOL_CLASS[n]} for n in sorted(agent_loop.PANE_TOOLS)
+             if house or TOOL_CLASS[n] not in ("act", "admin")]
     return {"model": first.model, "rung": first.name, "where": here["where"], "host": here["host"],
             "running": running, "why": why or None,
-            "rungs": [agent_loop.where_of(r) for r in order],
+            "rungs": [seen(agent_loop.where_of(r)) for r in order],
             # True when the question and the page's context may leave the house: an online rung is in the
             # order, which only AGENT_PREFER fallback or strongest allows.
             "leaves": any(r.leaves for r in order),
-            "tools": [{"name": n, "class": TOOL_CLASS[n]} for n in sorted(agent_loop.PANE_TOOLS)]
-                     + [{"name": n, "class": "page"} for n in sorted(agent_loop.PANE_PAGES)],
+            "tools": tools + [{"name": n, "class": "page"} for n in sorted(agent_loop.PANE_PAGES)],
             "stored": False}
 
 

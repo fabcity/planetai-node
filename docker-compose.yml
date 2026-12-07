@@ -46,6 +46,8 @@ services:
       # empty unless the profile is on; the app starts its MQTT thread / reticulum fan-out only when set
       MQTT_HOST: ${MQTT_HOST:-}
       RETICULUM_URL: ${RETICULUM_URL:-}
+      # the node's own clock for whatever reads the date without naming a zone (the agent and models containers set it too)
+      TZ: ${NODE_TZ:-UTC}
     volumes:
       - ./config:/app/config:ro      # a directory, not a file: editors that save-by-replace would break a single-file mount
       - ./packs:/app/packs:ro        # packs, core and wild — see docs/PACKS.md

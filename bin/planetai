@@ -798,6 +798,19 @@ print("%s|%s|%s" % (r.get("latest", ""), r.get("current", ""), "1" if r.get("new
   # the disk the node lives on: the database volume and the backups share it by default; when it fills, Postgres stops
   local freek; freek="$(df -Pk . 2>/dev/null | awk 'NR==2{print $4}')"; freek="${freek:-0}"
   chk "over 1 GB free on this disk" "[ \"$freek\" -gt 1048576 ]"   "$(( freek / 1024 )) MB free where the node lives. The database and tonight's backup fail when it fills: free space here, or move the backups: planetai storage set backups <dir on another disk>"
+  # the clock: red when it is behind the node's own files, amber when nothing sets it from a time server
+  local cbehind; cbehind="$(clock_behind)"
+  chk "the clock reads after this install" "[ \"$cbehind\" = 0 ]" \
+    "this machine's clock says $(date -u '+%F %H:%M') UTC, about $cbehind day(s) behind the node's own files, so readings get the wrong time and HTTPS fails. A board with no clock battery goes back to an old date after a power cut. sudo timedatectl set-ntp true, then check that a time server answers from this network (in China, cn.pool.ntp.org)"
+  case "$(clock_synced)" in
+    yes) chk "clock set from a time server" "true" "" "";;
+    no)  chk "clock set from a time server" "false" "timedatectl says the clock is not synchronised, so it drifts and is wrong after a power cut: sudo timedatectl set-ntp true. If it stays no, put a server this network reaches in NTP= in /etc/systemd/timesyncd.conf (in China, cn.pool.ntp.org)" "warn";;
+  esac
+  # a source that was set up and has stopped fails the doctor, so a check from far away sees it; one never set up
+  # stays a next step in the list below
+  local nquiet qnames; qnames="$(sources_quiet)"; nquiet="$(grep -c . <<< "$qnames" || true)"
+  chk "every data source that is set up is sending" "[ \"$nquiet\" = 0 ]" \
+    "stopped: $(paste -sd, - <<< "$qnames" | sed 's/,/, /g'). Data sources below says what to do for each"
   case ",$(envget COMPOSE_PROFILES)," in *,mqtt,*)
     # bash's own /dev/tcp, not nc: Arch (Omarchy) ships without nc, and the check read red with the broker up (15 Nov 2026)
     chk "broker up :1883"        "bash -c 'exec 3<>/dev/tcp/127.0.0.1/1883'"            "planetai logs mosquitto"
@@ -825,12 +838,45 @@ print("%s|%s|%s" % (r.get("latest", ""), r.get("current", ""), "1" if r.get("new
 #   --guide  quiet, then in a terminal: do the first one now? Never asked without one — an unattended update prints.
 #   json     the route's rows, with the backup judged here
 # The backup's age is read on this machine and handed to the route: BACKUP_DIR may be a NAS the container never sees.
-doctor_sources() {
-  local mode="${1:-full}" bd age out first; bd="$(envget BACKUP_DIR)"; bd="${bd:-./backups}"
-  # minutes since the newest dump where the backups really go; -1 for none. The node judges it with everything else.
-  age="$(python3 -c 'import glob, os, sys, time
+# Minutes since the newest dump where the backups really go; -1 for none. The node judges it with everything else.
+backup_age_min() {
+  local bd; bd="$(envget BACKUP_DIR)"; bd="${bd:-./backups}"
+  python3 -c 'import glob, os, sys, time
 d = [os.path.getmtime(f) for f in glob.glob(os.path.join(sys.argv[1], "*.sql.gz"))]
-print(round((time.time() - max(d)) / 60, 1) if d else -1)' "$bd" 2>/dev/null || echo -1)"
+print(round((time.time() - max(d)) / 60, 1) if d else -1)' "$bd" 2>/dev/null || echo -1
+}
+
+# The data sources that were set up and have stopped (state `quiet` in GET /health/sources), one name per line. A
+# source never set up is a next step, not a fault, and is left out. Nothing when the node does not answer: the
+# doctor's own "node answers" row already says so.
+sources_quiet() {
+  { api "/health/sources?backup_age=$(backup_age_min)" || true; } | python3 -c 'import json, sys
+try:
+    rows = json.load(sys.stdin)["sources"]
+except Exception:
+    sys.exit(0)
+for r in rows:
+    if r.get("state") == "quiet":
+        print(r["name"])'
+}
+
+# The machine's clock. A board with no clock battery starts at an old date after a power cut and stays there until a
+# time server answers; readings are then stamped wrong and HTTPS refuses every certificate.
+#   clock_behind   the number of days the clock is behind this install's own files (0 when it is not): a file can
+#                  not have been written after now, so a clock earlier than bin/planetai is wrong for certain
+#   clock_synced   yes or no from timedatectl, or nothing where there is none (macOS keeps its own time)
+clock_behind() {
+  python3 -c 'import os, sys, time
+t = max(os.path.getmtime(p) for p in sys.argv[1:] if os.path.exists(p))
+print(int((t - time.time()) // 86400) + 1 if time.time() < t - 3600 else 0)' "${1:-$HOME_DIR/bin/planetai}" 2>/dev/null || echo 0
+}
+clock_synced() {
+  command -v timedatectl >/dev/null 2>&1 || return 0
+  timedatectl show -p NTPSynchronized --value 2>/dev/null || true
+}
+
+doctor_sources() {
+  local mode="${1:-full}" age out first; age="$(backup_age_min)"
   out="$({ api "/health/sources?backup_age=$age" || true; } | python3 -c '
 import json, sys
 mode, port, G, R, D, B, N = sys.argv[1:8]

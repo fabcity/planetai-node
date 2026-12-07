@@ -271,3 +271,26 @@ asyncio.run(_post_answer(e, 12, "dismissed", "Ana", note="x"))
 assert e.json == {"event_id": 12, "stage": "dismissed", "actor": "Ana", "note": "x"}
 
 print("the buttons the app writes are the buttons the bot answers, and the note goes where the question was asked")
+
+# A message longer than Telegram takes is cut in telegram() itself, so no answer, /learned or /stack can be refused
+# for its length; and one update that fails inside the loop is logged and left behind instead of ending the bot
+# (Telegram hands an unconfirmed update back after a restart, so a crash there repeated for ever).
+class _Http:
+    sent = []
+    def __init__(self, **kw): pass
+    async def __aenter__(self): return self
+    async def __aexit__(self, *a): return False
+    async def post(self, url, json):
+        _Http.sent.append(json)
+        return _Resp(200, {"ok": True})
+_t = _lift("agent_loop.py", {"telegram", "TG_MAX", "TelegramError"},
+           {"httpx": type("httpx", (), {"AsyncClient": _Http, "HTTPError": Exception}), "TG_TOKEN": lambda: "t"})
+asyncio.run(_t["telegram"]("sendMessage", chat_id=1, text="x" * 9000))
+asyncio.run(_t["telegram"]("sendMessage", chat_id=1, text="short"))
+assert len(_Http.sent[0]["text"]) == 4096 and _Http.sent[0]["text"].endswith("…"), len(_Http.sent[0]["text"])
+assert _Http.sent[1]["text"] == "short"
+_src = (ROOT / "app" / "agent_loop.py").read_text()
+_loop = _src[_src.index('offset = u["update_id"] + 1'):]
+assert _loop.index("try:") < _loop.index('cq = u.get("callback_query")') \
+    and 'log.warning("update %s failed' in _loop, "each update is handled inside its own try"
+print("a long message is cut to 4,096 characters, and one update that fails does not stop the bot")

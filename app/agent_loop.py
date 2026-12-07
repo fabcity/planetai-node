@@ -736,7 +736,14 @@ class TelegramError(Exception):
     """Carries the status code only. Never the response, never the URL: both contain the bot token."""
 
 
+TG_MAX = 4096   # Telegram's longest message: a longer one is refused with 400
+
+
 async def telegram(method: str, **params):
+    # Every message is cut to what Telegram takes, here once rather than at each send: a refused reply used to end the
+    # loop, and Telegram handed the same update back after the restart, so one long answer stopped the bot for good.
+    if method in ("sendMessage", "editMessageText") and len(params.get("text") or "") > TG_MAX:
+        params["text"] = params["text"][:TG_MAX - 1] + "…"
     async with httpx.AsyncClient(timeout=40) as hc:
         try:
             r = await hc.post(f"https://api.telegram.org/bot{TG_TOKEN()}/{method}", json=params)
@@ -1250,132 +1257,137 @@ async def main():
             log.warning("telegram: %s", type(e).__name__); await asyncio.sleep(10); continue
         for u in upd.get("result", []):
             offset = u["update_id"] + 1
-            cq = u.get("callback_query")
-            if cq:
-                try:
-                    await handle_callback(hc, cq, pending)
-                except Exception as e:  # noqa: BLE001
-                    log.warning("callback failed: %s: %s", type(e).__name__, str(e)[:200])
-                continue
-            m = u.get("message") or {}
-            chat = str((m.get("chat") or {}).get("id", "")); text = (m.get("text") or "").strip()
-            if picture_of(m):          # a picture has no text, only a caption: it is answered here or not at all
-                try:
-                    await keep_picture(hc, m, chat)
-                except Exception as e:  # noqa: BLE001
-                    log.warning("picture failed: %s", type(e).__name__)
-                continue
-            if not text:
-                continue
-            if chat not in CHATS():
-                try:
-                    if await relay_offer(hc, m, chat, text, time.monotonic()):
-                        continue
-                except Exception as e:  # noqa: BLE001
-                    log.warning("offer relay failed: %s", type(e).__name__)
-                if no_act():                  # a community node: anyone can subscribe to its feeds
+            try:
+                cq = u.get("callback_query")
+                if cq:
                     try:
+                        await handle_callback(hc, cq, pending)
+                    except Exception as e:  # noqa: BLE001
+                        log.warning("callback failed: %s: %s", type(e).__name__, str(e)[:200])
+                    continue
+                m = u.get("message") or {}
+                chat = str((m.get("chat") or {}).get("id", "")); text = (m.get("text") or "").strip()
+                if picture_of(m):          # a picture has no text, only a caption: it is answered here or not at all
+                    try:
+                        await keep_picture(hc, m, chat)
+                    except Exception as e:  # noqa: BLE001
+                        log.warning("picture failed: %s", type(e).__name__)
+                    continue
+                if not text:
+                    continue
+                if chat not in CHATS():
+                    try:
+                        if await relay_offer(hc, m, chat, text, time.monotonic()):
+                            continue
+                    except Exception as e:  # noqa: BLE001
+                        log.warning("offer relay failed: %s", type(e).__name__)
+                    if no_act():                  # a community node: anyone can subscribe to its feeds
+                        try:
+                            await subscriber_message(hc, chat, text)
+                        except Exception as e:  # noqa: BLE001
+                            log.warning("subscriber message failed: %s", type(e).__name__)
+                        continue
+                    log.info("message from chat %s ignored: not in TELEGRAM_CHAT_IDS %s", chat, sorted(CHATS()))
+                    # once per chat per run, so a second person in the house learns why it is quiet (audit, 15 Oct)
+                    if chat not in told_unknown:
+                        told_unknown.add(chat)
+                        await telegram("sendMessage", chat_id=chat, text=T(
+                            f"This node answers its household only. To be added, ask whoever set it up to add this chat: {chat}.",
+                            es=f"Este nodo solo responde a su casa. Para entrar, pide a quien lo instaló que añada este chat: {chat}."))
+                    continue
+                if no_act() and text.split(maxsplit=1)[0].split("@")[0].lower() in SUB_COMMANDS:
+                    try:                          # the keeper's chats get the feeds' commands too
                         await subscriber_message(hc, chat, text)
                     except Exception as e:  # noqa: BLE001
-                        log.warning("subscriber message failed: %s", type(e).__name__)
+                        log.warning("subscriber command failed: %s", type(e).__name__)
                     continue
-                log.info("message from chat %s ignored: not in TELEGRAM_CHAT_IDS %s", chat, sorted(CHATS()))
-                # once per chat per run, so a second person in the house learns why it is quiet (audit, 15 Oct)
-                if chat not in told_unknown:
-                    told_unknown.add(chat)
-                    await telegram("sendMessage", chat_id=chat, text=T(
-                        f"This node answers its household only. To be added, ask whoever set it up to add this chat: {chat}.",
-                        es=f"Este nodo solo responde a su casa. Para entrar, pide a quien lo instaló que añada este chat: {chat}."))
-                continue
-            if no_act() and text.split(maxsplit=1)[0].split("@")[0].lower() in SUB_COMMANDS:
-                try:                          # the keeper's chats get the feeds' commands too
-                    await subscriber_message(hc, chat, text)
-                except Exception as e:  # noqa: BLE001
-                    log.warning("subscriber command failed: %s", type(e).__name__)
-                continue
-            if await _keep_alert_note(hc, pending, chat, m, text, time.monotonic()):
-                continue                              # the answer to a pack button's question
-            note_eid = note_pending(pending, chat, text, time.monotonic())
-            if note_eid is not None:
+                if await _keep_alert_note(hc, pending, chat, m, text, time.monotonic()):
+                    continue                              # the answer to a pack button's question
+                note_eid = note_pending(pending, chat, text, time.monotonic())
+                if note_eid is not None:
+                    try:
+                        await _post_answer(hc, note_eid, "dismissed", _name_of(m.get("from") or {}), note=text)
+                        said = T("Note kept with that alert.", es="Nota guardada con esa alerta.")
+                    except Exception as e:  # noqa: BLE001
+                        log.warning("note on event #%s failed: %s: %s", note_eid, type(e).__name__, str(e)[:200])
+                        said = T("⚠️ I could not keep that note on the node. The Doesn't fit stands; the note is lost.",
+                                 es="⚠️ No pude guardar esa nota en el nodo. El No encaja queda; la nota se pierde.")
+                    await telegram("sendMessage", chat_id=chat, text=said)
+                    continue
+                if await act_command(hc, chat, text):
+                    continue
+                if text.startswith("/learned"):
+                    # No model, as /stack: the node's own sentences, printed. Each learning's statement was written by
+                    # the node from its numbers (app/learn.py), so nothing here can add one.
+                    words = text.split(maxsplit=1)[1].strip() if " " in text else ""
+                    scale = words.lower() if words.lower() in ("day", "week", "month", "year") else ""
+                    try:
+                        async with node_session(hc) as (session, _t):
+                            data = _tool_json(await session.call_tool("learned", {"scale": scale} if scale else
+                                                                      {"query": words} if words else {}))
+                        if scale:   # /learned week: the newest entry of that size, as the morning carries it
+                            hits = data.get("results") or []
+                            said = data.get("kept_home") or (f"📔 {hits[0]['text']}" if hits else
+                                                             T(f"No {scale} is written yet.", es="Todavía no hay nada escrito a esa escala."))
+                            await telegram("sendMessage", chat_id=chat, text=said[:4000])
+                            continue
+                        if words:   # /learned <words>: the diary and the learnings that mention them, newest first
+                            hits = data.get("results") or []
+                            said = data.get("kept_home") or ("\n\n".join(f"• {h['label']}\n{h['text']}" for h in hits[:5])
+                                                             or T(f"Nothing in the diary mentions {words}.",
+                                                                  es=f"Nada en el diario menciona {words}."))
+                            await telegram("sendMessage", chat_id=chat, text=said[:4000])
+                            continue
+                        rows = [x for x in data.get("learnings", []) if x.get("status") != "gone"]
+                        said = (data.get("kept_home") or T("Nothing learned yet: the node checks once a day.",
+                                                          es="Nada aprendido todavía: el nodo lo revisa una vez al día.")) \
+                            if not rows else "\n\n".join(f"• {_learned_head(x)}\n{x['statement']}"
+                                                           + (T(" Matters here: ", es=" Importa aquí: ") + ", ".join(x["for_whom"]) + "." if x.get("for_whom") else "")
+                                                           for x in rows)
+                    except Exception as e:  # noqa: BLE001
+                        log.warning("/learned failed: %s: %s", type(e).__name__, str(e)[:200])
+                        said = T("⚠️ I couldn't read what the node learned. Try again in a minute.",
+                                 es="⚠️ No pude leer lo que aprendió el nodo. Inténtalo de nuevo en un minuto.")
+                    await telegram("sendMessage", chat_id=chat, text=said)
+                    continue
+                if text.startswith("/stack"):
+                    # No model, ever. /stack is a read of the node's own arithmetic printed through a
+                    # template, so it answers on a node with no agent rung reachable at all — which is
+                    # the same promise the report and the alerts already make. It sits above ask() so a
+                    # model never gets the chance to paraphrase a number.
+                    arg = text.split(maxsplit=1)[1].strip().lower() if " " in text else ""
+                    try:
+                        async with node_session(hc) as (session, _t):
+                            res = await session.call_tool("issues", {"issue": arg} if arg else {})
+                        said = stack_text(_tool_json(res), arg)
+                    except Exception as e:  # noqa: BLE001
+                        log.warning("/stack failed: %s: %s", type(e).__name__, str(e)[:200])
+                        said = T("⚠️ I can't reach the node right now, so I can't say how the air is. Try again in a minute.",
+                                 es="⚠️ Ahora no llego al nodo, así que no puedo decir cómo está el aire. Prueba en un minuto.")
+                    await telegram("sendMessage", chat_id=chat, text=said)
+                    continue
+                if text.startswith("/model"):
+                    arg = text.split(maxsplit=1)[1].strip().lower() if " " in text else ""
+                    if arg in {r.name for r in RUNGS}: pins[chat] = arg
+                    elif arg == "auto": pins.pop(chat, None)
+                    await telegram("sendMessage", chat_id=chat, text=ladder_text(pins, chat))
+                    continue
+                t0 = time.time()
                 try:
-                    await _post_answer(hc, note_eid, "dismissed", _name_of(m.get("from") or {}), note=text)
-                    said = T("Note kept with that alert.", es="Nota guardada con esa alerta.")
+                    async with node_session(hc) as (session, tools):
+                        answer, rung = await ask(session, tools, text, history.get(chat, [])[-6:], pins.get(chat))
                 except Exception as e:  # noqa: BLE001
-                    log.warning("note on event #%s failed: %s: %s", note_eid, type(e).__name__, str(e)[:200])
-                    said = T("⚠️ I could not keep that note on the node. The Doesn't fit stands; the note is lost.",
-                             es="⚠️ No pude guardar esa nota en el nodo. El No encaja queda; la nota se pierde.")
-                await telegram("sendMessage", chat_id=chat, text=said)
-                continue
-            if await act_command(hc, chat, text):
-                continue
-            if text.startswith("/learned"):
-                # No model, as /stack: the node's own sentences, printed. Each learning's statement was written by
-                # the node from its numbers (app/learn.py), so nothing here can add one.
-                words = text.split(maxsplit=1)[1].strip() if " " in text else ""
-                scale = words.lower() if words.lower() in ("day", "week", "month", "year") else ""
-                try:
-                    async with node_session(hc) as (session, _t):
-                        data = _tool_json(await session.call_tool("learned", {"scale": scale} if scale else
-                                                                  {"query": words} if words else {}))
-                    if scale:   # /learned week: the newest entry of that size, as the morning carries it
-                        hits = data.get("results") or []
-                        said = data.get("kept_home") or (f"📔 {hits[0]['text']}" if hits else
-                                                         T(f"No {scale} is written yet.", es="Todavía no hay nada escrito a esa escala."))
-                        await telegram("sendMessage", chat_id=chat, text=said[:4000])
-                        continue
-                    if words:   # /learned <words>: the diary and the learnings that mention them, newest first
-                        hits = data.get("results") or []
-                        said = data.get("kept_home") or ("\n\n".join(f"• {h['label']}\n{h['text']}" for h in hits[:5])
-                                                         or T(f"Nothing in the diary mentions {words}.",
-                                                              es=f"Nada en el diario menciona {words}."))
-                        await telegram("sendMessage", chat_id=chat, text=said[:4000])
-                        continue
-                    rows = [x for x in data.get("learnings", []) if x.get("status") != "gone"]
-                    said = (data.get("kept_home") or T("Nothing learned yet: the node checks once a day.",
-                                                      es="Nada aprendido todavía: el nodo lo revisa una vez al día.")) \
-                        if not rows else "\n\n".join(f"• {_learned_head(x)}\n{x['statement']}"
-                                                       + (T(" Matters here: ", es=" Importa aquí: ") + ", ".join(x["for_whom"]) + "." if x.get("for_whom") else "")
-                                                       for x in rows)
-                except Exception as e:  # noqa: BLE001
-                    log.warning("/learned failed: %s: %s", type(e).__name__, str(e)[:200])
-                    said = T("⚠️ I couldn't read what the node learned. Try again in a minute.",
-                             es="⚠️ No pude leer lo que aprendió el nodo. Inténtalo de nuevo en un minuto.")
-                await telegram("sendMessage", chat_id=chat, text=said)
-                continue
-            if text.startswith("/stack"):
-                # No model, ever. /stack is a read of the node's own arithmetic printed through a
-                # template, so it answers on a node with no agent rung reachable at all — which is
-                # the same promise the report and the alerts already make. It sits above ask() so a
-                # model never gets the chance to paraphrase a number.
-                arg = text.split(maxsplit=1)[1].strip().lower() if " " in text else ""
-                try:
-                    async with node_session(hc) as (session, _t):
-                        res = await session.call_tool("issues", {"issue": arg} if arg else {})
-                    said = stack_text(_tool_json(res), arg)
-                except Exception as e:  # noqa: BLE001
-                    log.warning("/stack failed: %s: %s", type(e).__name__, str(e)[:200])
-                    said = T("⚠️ I can't reach the node right now, so I can't say how the air is. Try again in a minute.",
-                             es="⚠️ Ahora no llego al nodo, así que no puedo decir cómo está el aire. Prueba en un minuto.")
-                await telegram("sendMessage", chat_id=chat, text=said)
-                continue
-            if text.startswith("/model"):
-                arg = text.split(maxsplit=1)[1].strip().lower() if " " in text else ""
-                if arg in {r.name for r in RUNGS}: pins[chat] = arg
-                elif arg == "auto": pins.pop(chat, None)
-                await telegram("sendMessage", chat_id=chat, text=ladder_text(pins, chat))
-                continue
-            t0 = time.time()
-            try:
-                async with node_session(hc) as (session, tools):
-                    answer, rung = await ask(session, tools, text, history.get(chat, [])[-6:], pins.get(chat))
+                    # The node itself, not a model: say so plainly rather than letting a model guess at it.
+                    log.warning("no session to the node for chat %s: %s: %s", chat, type(e).__name__, str(e)[:200])
+                    answer, rung = T("⚠️ I couldn't reach the node just now. It may be restarting; try again in a minute.",
+                                     es="⚠️ Ahora no pude llegar al nodo. Puede que se esté reiniciando; inténtalo de nuevo en un minuto."), "none"
+                history.setdefault(chat, []).extend([{"role": "user", "content": text}, {"role": "assistant", "content": answer}])
+                log.info("chat %s via %s: %.1fs", chat, rung, time.time() - t0)
+                await telegram("sendMessage", chat_id=chat, text=answer[:4000])
             except Exception as e:  # noqa: BLE001
-                # The node itself, not a model: say so plainly rather than letting a model guess at it.
-                log.warning("no session to the node for chat %s: %s: %s", chat, type(e).__name__, str(e)[:200])
-                answer, rung = T("⚠️ I couldn't reach the node just now. It may be restarting; try again in a minute.",
-                                 es="⚠️ Ahora no pude llegar al nodo. Puede que se esté reiniciando; inténtalo de nuevo en un minuto."), "none"
-            history.setdefault(chat, []).extend([{"role": "user", "content": text}, {"role": "assistant", "content": answer}])
-            log.info("chat %s via %s: %.1fs", chat, rung, time.time() - t0)
-            await telegram("sendMessage", chat_id=chat, text=answer[:4000])
+                # one update that fails is logged and left behind: the offset has already moved past it, so the
+                # next getUpdates confirms it and Telegram never hands it back
+                log.warning("update %s failed: %s: %s", u.get("update_id"), type(e).__name__, str(e)[:200])
 
 
 if __name__ == "__main__":

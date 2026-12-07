@@ -4431,7 +4431,7 @@ window.PAI.register({
       + row({ id: 'mesh-gateway', component: 'mesh', ref: 'radio-map',
         cols: 'minmax(0,210px) minmax(0,1fr) auto',
         left: `<span class="who"><b>${esc(d ? d.name : 'the mesh')}</b>`
-          + `<span class="m">${esc(m.root_topic)} · ${esc(m.gateway)}</span></span>`,
+          + `<span class="m">${esc(m.root_topic)}${m.gateway ? ` · ${esc(m.gateway)}` : ''}</span></span>`,
         line: `Reports over LoRa and carries no position: it is in this node's cell because this `
           + `node is. Last heard ${esc(last)}.`,
         qty: [{ num: 'nav.mesh.packets', value: String(m.packets),
@@ -9468,7 +9468,7 @@ async function status() {
 /* Where a model runs, in the pane's words. Set up → Model decides which models the pane may ask (the same
    settings as the Telegram bot); the pane's job is to say, every time, which one answered and where. */
 const whereWords = w => (!w || !w.where || w.where === 'this machine') ? 'runs on this machine'
-  : w.where === 'your network' ? `runs on ${w.host}, on your network` : `runs online at ${w.host}`;
+  : w.where === 'your network' ? (w.host ? `runs on ${w.host}, on your network` : 'runs on your network') : `runs online at ${w.host}`;
 function leaves(s) {
   const out = (s.rungs || []).find(r => r.where === 'online');
   if (!s.leaves || !out) return '';
