@@ -1645,6 +1645,129 @@ update_cron() {
   ) | crontab - && say "Update now on the page reaches this machine (a crontab line, checked every minute)"
 }
 
+# `planetai update pending`, what the crontab line above runs when out/requests/update.json is there. The app (or the
+# page's Update now) writes {version, actor, at}. Nothing in it is trusted but the version, which must be the one the
+# release channel serves now and newer than this node. An `auto` request is also refused when it is stale (the machine
+# slept through the update hour) or when AUTO_UPDATE has been turned off since. A refusal is status `failed` with one
+# plain sentence and nothing in update.failed; only an update.sh that ran and exited non-zero puts its version there,
+# and that is written BEFORE the status so the app, which treats a failed status with no such line as a refusal, says it.
+# update.status = {state, version, actor, line, t}; the run's output is out/requests/update.log.
+# PLANETAI_HEALTH_WAIT_S shortens the 300 s wait for /health after the run; the tests use it, nothing else sets it.
+update_pending() {
+  # update.sh unpacks a new bin/planetai over the one bash is reading, so run from a copy, as update.sh does for itself.
+  if [[ -z "${PLANETAI_PENDING_COPY:-}" ]]; then
+    local tmp; tmp="$(mktemp -t planetai-pending.XXXXXX)" && cp "$HOME_DIR/bin/planetai" "$tmp" \
+      && PLANETAI_PENDING_COPY="$HOME_DIR" PLANETAI_HOME="$HOME_DIR" exec bash "$tmp" update pending
+    return 1
+  fi
+  trap 'rm -f "$0"' EXIT   # the copy, by name
+  cd "$PLANETAI_PENDING_COPY" || return 1
+  local q=out/requests
+  [[ -f "$q/update.json" ]] || return 0
+  # One at a time, and never alongside a pack install: the same lock packs_pending takes, stale after half an hour.
+  find "$q/lock" -maxdepth 0 -mmin +30 -exec rmdir {} \; 2>/dev/null || true
+  mkdir "$q/lock" 2>/dev/null || return 0
+  update_pending_run "$q" || true
+  rmdir "$q/lock" 2>/dev/null || true
+  return 0
+}
+
+update_pending_run() {
+  local q="$1" req="$1/update.json" st="$1/update.status" ulog="$1/update.log"
+  local version actor at
+  read -r version actor at < <(python3 -c 'import json, re, sys
+try:
+    d = json.load(open(sys.argv[1]))
+except (ValueError, OSError):
+    d = {}
+if not isinstance(d, dict):
+    d = {}
+v, a = str(d.get("version", "")), str(d.get("actor", ""))
+try:
+    t = int(d.get("at", 0))
+except (TypeError, ValueError):
+    t = 0
+ok = re.fullmatch(r"v[0-9]+\.[0-9]+(\.[0-9]+)?", v) and a in ("auto", "gui")
+print(v if ok else "-", a if ok else "-", t)' "$req")
+  rm -f "$req"
+  update_say() { python3 -c 'import json, re, sys, time
+line = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", sys.argv[4]).strip()[:200]
+print(json.dumps({"state": sys.argv[1], "version": sys.argv[2], "actor": sys.argv[3], "line": line, "t": int(time.time())}))' "$@" > "$st.tmp" && mv "$st.tmp" "$st"; }
+  refuse() { update_say failed "${version/#-/}" "${actor/#-/}" "$1"; }
+  if [[ "$version" == "-" ]]; then refuse "the request was not a version and an actor, so nothing was installed"; return 0; fi
+  if [[ -e .git ]]; then
+    refuse "this node runs from a git checkout, so it updates only by hand: planetai update"; return 0
+  fi
+  local get="${PLANETAI_GET:-https://planetai.fab.city/node0/get}" latest
+  latest="$(curl -sf --connect-timeout 15 --max-time 900 "$get/VERSION" 2>/dev/null </dev/null | head -c 64 | tr -d '[:space:]')" || latest=
+  if [[ ! "$latest" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+    refuse "the release channel did not answer with a version, so nothing was installed; it will ask again"; return 0
+  fi
+  if [[ "$latest" != "$version" ]]; then
+    refuse "the release changed since the node asked ($version, now $latest); it will ask again"; return 0
+  fi
+  # newer than this node: the same reading of a version as requires.release_of
+  if ! python3 -c 'import re, sys
+def rel(v):
+    m = re.match(r"v(\d+)\.(\d+)(?:\.(\d+))?(?=$|-)", v or "")
+    return tuple(int(x or 0) for x in m.groups()) if m else None
+a, b = rel(sys.argv[1]), rel(sys.argv[2])
+sys.exit(0 if a and b and a > b else 1)' "$version" "$(envget NODE_VERSION)"; then
+    refuse "$version is not newer than this node ($(envget NODE_VERSION))"; return 0
+  fi
+  if [[ "$actor" == "auto" ]]; then
+    local age=$(( $(date +%s) - at ))
+    if [[ "$age" -gt 7200 ]]; then
+      refuse "asked at $(python3 -c 'import sys, time; print(time.strftime("%H:%M", time.localtime(int(sys.argv[1]))))' "$at"), too long ago; it will ask again"; return 0
+    fi
+    local auto
+    auto="$(docker compose exec -T db psql -tAqU planetai -c "SELECT value FROM settings WHERE key='AUTO_UPDATE'" planetai </dev/null 2>/dev/null | tr -d '[:space:]')" || auto=
+    # the database first; .env only when it has no answer (it may be the thing that broke), then off. The quotes keep
+    # this out of the check that .env-only reads are not made of runtime settings: this one is meant.
+    [[ -n "$auto" ]] || auto="$(envget "AUTO_UPDATE")"
+    if [[ "${auto:-off}" != "on" ]]; then refuse "automatic updates are off, so nothing was installed"; return 0; fi
+  fi
+  date "+%F %T $actor asked for $version" > "$ulog"
+  update_say running "$version" "$actor" "installing $version"
+  chmod +x update.sh 2>/dev/null || true
+  local rc=0
+  ./update.sh </dev/null >>"$ulog" 2>&1 || rc=$?
+  if [[ "$rc" -eq 0 ]]; then
+    update_say done "$version" "$actor" "installed $version"
+  else
+    local last
+    last="$(python3 -c 'import re, sys
+keep = ""
+for ln in open(sys.argv[1], errors="replace").read().splitlines()[1:]:
+    ln = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", ln).strip()
+    ln = re.sub(r"^(xx|!!|>>|[✗✓●])\s*", "", ln)
+    if re.search(r"[A-Za-z0-9]", ln):
+        keep = ln
+print(keep[:200])' "$ulog")"
+    # the version goes into update.failed before the status says failed
+    echo "$version" >> "$q/update.failed"
+    update_say failed "$version" "$actor" "${last:-update.sh stopped with exit $rc}"
+  fi
+  # the app restarts in the update: if /health never answers, the host says so itself (send only, never getUpdates)
+  local wait="${PLANETAI_HEALTH_WAIT_S:-300}" t0=$SECONDS up=0
+  while :; do
+    if curl -sf --connect-timeout 5 --max-time 10 "localhost:$(port)/health" >/dev/null 2>&1; then up=1; break; fi
+    [[ $((SECONDS - t0)) -ge "$wait" ]] && break
+    sleep 2
+  done
+  if [[ "$up" -eq 0 ]]; then
+    local tok ids id msg; tok="$(envget TELEGRAM_BOT_TOKEN)"; ids="$(envget "TELEGRAM_CHAT_IDS")"   # .env only: the database may be down
+    if [[ -n "$tok" && -n "$ids" ]]; then
+      msg="$version: the node did not come back after the update. On the node, run planetai update to try again by hand; the copy from before is in the backups folder."
+      for id in $(tr ',' ' ' <<< "$ids"); do
+        curl -s --connect-timeout 15 --max-time 60 --data-urlencode "chat_id=$id" --data-urlencode "text=$msg" \
+          "https://api.telegram.org/bot$tok/sendMessage" >/dev/null 2>&1 || true
+      done
+    fi
+  fi
+  return 0
+}
+
 # What the app cannot see from inside its container: whether this folder is a tarball install or a git checkout, and
 # whether the update line is in place. It reads out/requests/host.json, written whole or not at all.
 host_facts() {
@@ -2258,6 +2381,7 @@ cmd_place() {
 
 # ---------------------------------------------------------------- the rest
 cmd_update()  {
+  if [[ "${1:-}" == "pending" ]]; then update_pending; return; fi
   # backup.sh runs pg_dump through docker. With no runtime it fails at line 44 with "docker: command not
   # found", after the logo, after announcing the backup — which is a long way to travel to say Docker is
   # not installed.
@@ -3029,7 +3153,7 @@ case "${1:-help}" in
   setup) shift; cmd_setup "$@";;      status) shift; cmd_status "$@";;     doctor) shift; cmd_doctor "$@";;
   telegram) cmd_telegram;;            test-alert) cmd_test_alert;;  act) shift; cmd_act "$@";;
   report) shift; cmd_report "$@";;
-  update) cmd_update;;  backup) cmd_backup;;  config) shift; cmd_config "$@";;  role) shift; cmd_role "$@";;  logs) shift; cmd_logs "$@";;
+  update) shift; cmd_update "$@";;  backup) cmd_backup;;  config) shift; cmd_config "$@";;  role) shift; cmd_role "$@";;  logs) shift; cmd_logs "$@";;
   start) cmd_start;;  stop) cmd_stop;;  restart) cmd_restart;;  sensors) shift; cmd_sensors "$@";;  cells) shift; cmd_cells "$@";;
   mesh) shift; cmd_mesh "$@";;
   meshtastic) shift; cmd_meshtastic "$@";;  reticulum) shift; cmd_reticulum "$@";;  broker) cmd_broker;;
