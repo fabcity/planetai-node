@@ -19,7 +19,10 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from fastapi import APIRouter, Header, HTTPException
+
 import settings
+from auth import _admin
 
 WAIT_DAYS = 5          # each version waits its own days, counted from when this node first saw it
 HOUR = 4               # asked only from 04:00 to 04:59, the node's local time
@@ -53,6 +56,9 @@ UPDATE_WORDS = {
     },
 }
 
+STUCK_S = 180          # a request older than this was not picked up: the crontab line is missing
+
+router = APIRouter()
 _w: dict = {}
 
 
@@ -193,3 +199,49 @@ def report() -> None:
         words = UPDATE_WORDS.get(settings.get("ALERT_LOCALE", "en"), UPDATE_WORDS["en"])
         _w["notify"](level, words[state].format(latest=version, here=os.getenv("NODE_VERSION", ""),
                                                 line=s.get("line") or "", backups="backups", date=""))
+
+
+def release_view(release: dict) -> dict:
+    """The release as /health shows it: `auto` always whole, so the page never meets a missing key."""
+    a = release.get("auto") if isinstance(release.get("auto"), dict) else {}
+    return {**release, "auto": {"on": bool(a.get("on")), "from": a.get("from"), "why": a.get("why"),
+                                "last": a.get("last"), "install": a.get("install")}}
+
+
+@router.get("/update/status")
+def update_status(authorization: str = Header("")):
+    """How the last update is going: waiting (the host has not picked it up), running, done, failed, or idle."""
+    _admin(authorization)
+    req = _read(REQUEST)
+    if isinstance(req, dict):
+        age = time.time() - REQUEST.stat().st_mtime
+        return {"state": "waiting", "version": req.get("version"), "actor": req.get("actor"), "line": "",
+                "t": req.get("at"), "stuck": age > STUCK_S}
+    s = _status()
+    if not s:
+        return {"state": "idle", "stuck": False}
+    return {"state": s.get("state") or "idle", "version": s.get("version"), "actor": s.get("actor"),
+            "line": s.get("line") or "", "t": s.get("t"), "stuck": False}
+
+
+@router.post("/update")
+def update_now(body: dict, authorization: str = Header(""), x_agent: str = Header("")):
+    """Update now: asks the host to install the newer release. A person presses it: a call that says it is an agent
+    is refused, and no MCP tool calls this."""
+    _admin(authorization)
+    if x_agent:
+        raise HTTPException(403, "a person updates the node, from Set up; an agent does not")
+    if host_facts().get("install") != "tarball":
+        raise HTTPException(409, "This node runs from a git checkout, so it updates only by hand: planetai update")
+    release = _w["state"].get("release") or {}
+    latest = release.get("latest")
+    if not latest or not release.get("newer"):
+        raise HTTPException(409, "There is no newer release than this node")
+    if busy():
+        now = update_status(authorization)
+        raise HTTPException(409, f"{now.get('version') or 'An update'} is being installed: {now.get('line') or now['state']}")
+    ask(latest, "gui")
+    with _w["db"]() as con, con.cursor() as cur:
+        cur.execute("INSERT INTO actions (alert_id, stage, actor, note) VALUES (NULL, 'settings', 'gui', %s)",
+                    (f"update asked: {latest}",))
+    return {"state": "waiting", "version": latest}

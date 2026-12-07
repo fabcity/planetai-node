@@ -14,7 +14,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 T = Path(tempfile.mkdtemp())
-os.environ.update(PACK_OUT=str(T / "out"), NODE_VERSION="v0.94.0", DATABASE_URL="postgresql://unused/never-connected")
+os.environ.update(PACK_OUT=str(T / "out"), NODE_VERSION="v0.94.0", DATABASE_URL="postgresql://unused/never-connected",
+                  ADMIN_TOKEN="admin-tok", NODE_LAT="-8.8", NODE_LON="115.1")
 
 import settings  # noqa: E402
 ROWS = {"AUTO_UPDATE": "on", "UPDATE_CHECK": "on", "ALERT_LOCALE": "en"}
@@ -232,6 +233,76 @@ for loc, w in au.UPDATE_WORDS.items():
         want = {f for _, f, _, _ in string.Formatter().parse(au.UPDATE_WORDS["en"][k]) if f}
         check(got == want, f"{loc}.{k} uses {got}, en uses {want}")
 print("  every locale has done, failed and will with the same keys")
+
+# ---- the routes: POST /update and GET /update/status, and /health's release.auto
+try:
+    from fastapi.testclient import TestClient
+except ImportError:
+    TestClient = None
+    print("  route checks skipped (pip install -r app/requirements.txt)")
+if TestClient:
+    import main  # noqa: E402
+    main.db = lambda: Con()
+    au.bind(db=lambda: Con(), notify=lambda level, text: SENT.append((level, text)),
+            quiet=lambda level: QUIET[0], hour=lambda: HOUR[0], state=main.state)
+    c = TestClient(main.app)
+    H = {"Authorization": "Bearer admin-tok"}
+    def newer(latest="v0.94.1", newer=True):
+        main.state["release"] = {"latest": latest, "current": "v0.94.0", "newer": newer, "asked": 5}
+    clean(); main.state.pop("release", None); host(); newer()
+    for r in (c.post("/update", json={}), c.get("/update/status"),
+              c.post("/update", json={}, headers={"Authorization": "Bearer wrong"}),
+              c.get("/update/status", headers={"Authorization": "Bearer wrong"})):
+        check(r.status_code in (401, 403), f"no token or a wrong one: {r.status_code}")
+    check(not au.REQUEST.exists(), "a refused call writes nothing")
+    r = c.post("/update", json={}, headers={**H, "X-Agent": "claude"})
+    check(r.status_code == 403 and not au.REQUEST.exists(), f"an agent is refused: {r.status_code}")
+    host("git")
+    r = c.post("/update", json={}, headers=H)
+    check(r.status_code == 409 and "git checkout" in r.json()["detail"] and "planetai update" in r.json()["detail"], f"git: {r.text}")
+    host(); newer(newer=False)
+    check(c.post("/update", json={}, headers=H).status_code == 409, "not newer is 409")
+    main.state.pop("release")
+    check(c.post("/update", json={}, headers=H).status_code == 409, "no release known is 409")
+    newer(); au.STATUS.write_text(json.dumps({"state": "running", "version": "v0.94.1", "actor": "gui", "t": time.time()}))
+    r = c.post("/update", json={}, headers=H)
+    check(r.status_code == 409 and "v0.94.1" in r.json()["detail"] and not au.REQUEST.exists(), f"busy names the version: {r.text}")
+    au.STATUS.unlink(); Store.actions.clear()
+    r = c.post("/update", json={}, headers=H)
+    j = json.loads(au.REQUEST.read_text()) if au.REQUEST.exists() else {}
+    check(r.status_code == 200 and r.json() == {"state": "waiting", "version": "v0.94.1"}, f"happy path: {r.status_code} {r.text}")
+    check(j.get("actor") == "gui" and j.get("version") == "v0.94.1", f"the request: {j}")
+    check(Store.actions == [("update asked: v0.94.1",)], f"the actions row: {Store.actions}")
+    check(c.post("/update", json={}, headers=H).status_code == 409, "a second press while it waits is 409")
+    j = c.get("/update/status", headers=H).json()
+    check(j["state"] == "waiting" and j["version"] == "v0.94.1" and j["actor"] == "gui" and j["stuck"] is False, f"waiting: {j}")
+    old = time.time() - 200
+    os.utime(au.REQUEST, (old, old))
+    j = c.get("/update/status", headers=H).json()
+    check(j["state"] == "waiting" and j["stuck"] is True, f"a request 200 s old is stuck: {j}")
+    clean()
+    check(c.get("/update/status", headers=H).json() == {"state": "idle", "stuck": False}, "nothing asked, nothing run: idle")
+    au.REQUESTS.mkdir(parents=True, exist_ok=True)
+    au.STATUS.write_text(json.dumps({"state": "done", "version": "v0.94.1", "actor": "gui", "line": "ok", "t": 9}))
+    j = c.get("/update/status", headers=H).json()
+    check(j["state"] == "done" and j["version"] == "v0.94.1" and j["stuck"] is False, f"the host's status is passed on: {j}")
+    # /health: release.auto is whole, whatever tick left there
+    clean(); host(); newer()
+    au.tick(main.state["release"])
+    a = c.get("/health").json()["release"]["auto"]
+    check(a["on"] is True and a["install"] == "tarball" and a["last"] is None and a["why"].startswith("waiting until")
+          and a["from"], f"/health release.auto: {a}")
+    check(set(a) == {"on", "from", "why", "last", "install"}, f"the shape: {sorted(a)}")
+    main.state["release"] = {"latest": "v0.94.1", "newer": True, "asked": 5, "auto": {"why": "error"}}
+    rel = c.get("/health").json()["release"]
+    check(rel["auto"] == {"on": False, "from": None, "why": "error", "last": None, "install": None}, f"a tick error still gives the whole shape: {rel}")
+    check(rel.get("asked") == 5, "asked stays")
+    main.state["release"] = {"latest": "v0.94.1", "newer": True}
+    a = c.get("/health").json()["release"]["auto"]
+    check(a == {"on": False, "from": None, "why": None, "last": None, "install": None}, f"no auto at all: {a}")
+    main.state.pop("release", None)
+    check("release" not in c.get("/health").json(), "no release, no key")
+    print("  POST /update and GET /update/status: token, agent, git, not newer, busy, happy path, stuck; /health's auto is whole")
 
 if fails:
     print("FAIL")

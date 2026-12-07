@@ -1341,7 +1341,7 @@ def health(request: Request):
             # share level the programme's node list, the bot's username and, with SPECIES_MATCH on, 12 kB of GBIF
             # maps, every ~20 s from every screen. The keys below are docs/site/api.md's list for this route.
             **{k: state.get(k) for k in ("polls", "last_poll", "last_error", "ingested")}, "errors": state.get("errors", {}),
-            **({"release": state["release"]} if "release" in state else {}),
+            **({"release": autoupdate.release_view(state["release"])} if "release" in state else {}),
             # The household's own language, so the page can be written in it. /issues carries every
             # sentence in all three and carries no way to choose — `snap.locale` was read by the
             # dashboard and set by nothing, so the test fell through to 'en' on every node, in every
@@ -2045,6 +2045,7 @@ autoupdate.bind(db=lambda: db(), notify=lambda *a, **k: notify(*a, **k), quiet=l
                 to_local=lambda dt: dt.astimezone(_local_now().tzinfo))
 import wild  # noqa: E402 — GET /packs/all, /packs/preview, POST /packs/install (app/wild.py)
 app.include_router(wild.router)
+app.include_router(autoupdate.router)  # POST /update, GET /update/status (app/autoupdate.py)
 import wall  # noqa: E402 — GET /wall: what the Wall's map draws, tokenless at SHARE_LEVEL=open (app/wall.py)
 app.include_router(wall.router)
 

@@ -65,7 +65,7 @@ Access: public
 
 What every screen in the house polls. Answers at every `SHARE_LEVEL` and never makes an outbound request of its own.
 
-Returns `ok` (true once a poll has run), `node`, `node_id` (the short hash of this node's key, null without `NODE_KEY`), `node_key` (its public key, base64), `version`, `schema`, `uptime_s`, `lat`, `lon`, `position` (`cell` or `point`), `city`, `place` (`PLACE_NAME`, the node's name when it is empty), `kind` (`NODE_KIND`, `home` when unset), `polls`, `last_poll`, `last_error`, `ingested`, `errors` (each loop's last error), `locale`, `tz`, `cell` (`{id, res, edge_m, caption}`, null before setup), `docs`, `mcp` and `llms`. With their features on it adds `mesh` (`MQTT_HOST`), `direct` (`MQTT_HOST` with the smartcitizen pack on), `reticulum` (`RETICULUM_URL`), `parent` (`PARENT_API_URL`: `{node, at, sensors}`, the node this one's hourly means went to, when, and how many sensors; `node` is the parent's own name, given only to a reader this node trusts and null before the first push) and `release` (`{latest, current, newer, checked, asked}` from the hourly check, with `UPDATE_CHECK=on`). `schema` starts with `unreachable` when the database refuses the app, usually a wrong password after a reinstall; `planetai doctor` says why.
+Returns `ok` (true once a poll has run), `node`, `node_id` (the short hash of this node's key, null without `NODE_KEY`), `node_key` (its public key, base64), `version`, `schema`, `uptime_s`, `lat`, `lon`, `position` (`cell` or `point`), `city`, `place` (`PLACE_NAME`, the node's name when it is empty), `kind` (`NODE_KIND`, `home` when unset), `polls`, `last_poll`, `last_error`, `ingested`, `errors` (each loop's last error), `locale`, `tz`, `cell` (`{id, res, edge_m, caption}`, null before setup), `docs`, `mcp` and `llms`. With their features on it adds `mesh` (`MQTT_HOST`), `direct` (`MQTT_HOST` with the smartcitizen pack on), `reticulum` (`RETICULUM_URL`), `parent` (`PARENT_API_URL`: `{node, at, sensors}`, the node this one's hourly means went to, when, and how many sensors; `node` is the parent's own name, given only to a reader this node trusts and null before the first push) and `release` (`{latest, current, newer, checked, asked, auto}` from the hourly check, with `UPDATE_CHECK=on`; `auto` is `{on, from, why, last, install}`: whether the node installs new releases by itself, the date it would first do it, why it is not asking now, how the last run went, and `tarball` or `git`). `schema` starts with `unreachable` when the database refuses the app, usually a wrong password after a reinstall; `planetai doctor` says why.
 
 ```json
 {"ok": true, "node": "bayu-ungasan", "node_id": "cc5gqlek2e2rhfy6", "version": "v0.93.0", "schema": "0.69", "uptime_s": 86121,
@@ -743,6 +743,19 @@ Access: admin token; refused to a request carrying `X-Agent`
 `planetai packs pending` on the host, which installs that commit only if the wild list still gives it, then restarts
 the app. 409 while another install runs, or when the pack is here already. `GET /packs/install` (admin token) says how
 it is going: `idle`, `waiting` (with `stuck` after three minutes), `running`, `done` or `failed`, with the node's `line`.
+
+### POST /update
+Access: admin token; refused to a request carrying `X-Agent`
+
+Body `{}`. Asks the host to install the newer release the hourly check found: it writes one request to `out/requests/`
+for `planetai update pending`, and returns `{"state": "waiting", "version"}`. 409 when this node runs from a git
+checkout (it updates only by hand, `planetai update`), when there is no newer release, or while an update runs.
+
+### GET /update/status
+Access: admin token
+
+How the last update is going: `{state, version, actor, line, t, stuck}`, with `state` one of `idle`, `waiting` (the host
+has not picked the request up; `stuck` after three minutes), `running`, `done` or `failed`.
 
 ## Federation
 
