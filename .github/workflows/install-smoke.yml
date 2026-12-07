@@ -59,7 +59,7 @@ jobs:
           PLANETAI_REF: ${{ github.sha }}     # so the raw fallback resolves too, not only the local copy
         run: |
           cat > /tmp/node.json <<'JSON'
-          {"name": "ci-node", "lat": 39.57, "lon": 2.65, "kind": "home", "sensor": {}}
+          {"name": "ci-node", "lat": 39.57, "lon": 2.65, "tz": "Europe/Madrid", "city": "palma", "kind": "home", "sensor": {}}
           JSON
           # `cat install | bash -s --` is what the pipe does (CI signs its own tarball, so it pipes install.signed). </dev/null and no tty: a question here hangs,
           # and the timeout turns a hang into a red job instead of a twenty-minute wait.
@@ -268,7 +268,7 @@ jobs:
           for t in brew xcode-select; do printf '#!/bin/sh\necho "$0 $*" >> /tmp/forbidden\nexit 1\n' > /opt/notools/$t; chmod +x /opt/notools/$t; done
           rm -f /tmp/forbidden
           cat > /home/tester/node.json <<'JSON'
-          {"name": "ci-clean", "lat": 39.95, "lon": 4.05, "kind": "home", "sensor": {}}
+          {"name": "ci-clean", "lat": 39.95, "lon": 4.05, "tz": "Europe/Madrid", "city": "menorca", "kind": "home", "sensor": {}}
           JSON
           chown tester /home/tester/node.json
           # PLANETAI_REF, and it is load-bearing. The stub arrives on stdin here, exactly as a tester runs
@@ -388,7 +388,7 @@ jobs:
           PLANETAI_REF: ${{ github.sha }}
         run: |
           cat > /tmp/node.json <<'JSON'
-          {"name": "ci-mirror", "lat": 39.57, "lon": 2.65, "kind": "home", "sensor": {}}
+          {"name": "ci-mirror", "lat": 39.57, "lon": 2.65, "tz": "Europe/Madrid", "city": "palma", "kind": "home", "sensor": {}}
           JSON
           timeout 900 bash -c 'cat /tmp/install.flat | bash -s -- --answers /tmp/node.json' </dev/null \
             2>&1 | tee /tmp/TRANSCRIPT_mirror.txt
@@ -504,7 +504,7 @@ jobs:
         env: { PLANETAI_HOME: /Users/runner/planetai }
         run: |
           cat > /tmp/node.json <<'JSON'
-          {"name": "ci-node", "lat": 39.57, "lon": 2.65, "kind": "home", "sensor": {}}
+          {"name": "ci-node", "lat": 39.57, "lon": 2.65, "tz": "Europe/Madrid", "city": "palma", "kind": "home", "sensor": {}}
           JSON
           # No daemon here, so this stops at the runtime check. It must stop there and nowhere earlier,
           # and it must not have called xcode-select, git, sudo or brew on the way.

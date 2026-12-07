@@ -243,6 +243,9 @@ BOOTSTRAP = {
 }
 # Read at start and never shown: Set up says only whether it is set. Every other bootstrap value is printed as it is.
 BOOTSTRAP_SECRET = {"GRAFANA_ADMIN_PASSWORD"}
+# Shown only once unlocked: where the node stands to the metre, and the paths and broker host of this machine. /health
+# publishes a rounded position for anyone who needs one.
+BOOTSTRAP_LOCKED = {"NODE_LAT", "NODE_LON", "BACKUP_DIR", "DATA_DIR", "MQTT_HOST"}
 
 # Values a key refuses. Most settings are free text on purpose — a node has to keep running through a typo — but a
 # report interval the scheduler cannot honour would make the node silent instead of wrong, which is worse. The help
@@ -541,7 +544,8 @@ def describe(unlocked: bool = False, public: frozenset | set = PUBLIC) -> dict:
             import placewords
             now = placewords.role()
             help_ = help_.format(Role=now.capitalize(), other="community" if now == "private" else "private")
-        out["bootstrap"].append({"key": k, "label": label, "value": ("set" if v else "") if k in BOOTSTRAP_SECRET else v,
+        out["bootstrap"].append({"key": k, "label": label, "value": ("set" if v else "") if k in BOOTSTRAP_SECRET else
+                                 _mask(v) if k in BOOTSTRAP_LOCKED and not unlocked else v,
                                  "group": BOOTSTRAP_GROUP.get(k, "system"), "secret": k in BOOTSTRAP_SECRET,
                                  **({"help": help_} if help_ else {})})
     return out

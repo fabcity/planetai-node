@@ -39,7 +39,7 @@ def run(statuses, keyboard=KB):
         return httpx.Response(a, request=httpx.Request("POST", url))
 
     channels.httpx.post = post
-    channels.tg_state.update(ok=None, at=None)
+    channels.tg_state.update(ok=None, at=None, down_until=0.0)
     channels.notify("info", "hello", keyboard=keyboard)
 
 
@@ -80,6 +80,7 @@ channels.TG = lambda: ("tok", ["1", "2"])
 run([down, down, down, 200])
 assert [m["chat_id"] for m in sent] == ["1", "1", "1", "2"] and channels.tg_state["ok"] is True, sent
 assert slept == [3, 10], "the next chat gets one try once the line is known to be down, not three"
+assert channels.tg_state["down_until"] == 0.0, "a chat that got through clears the rest: the line is not down"
 print("  after one chat gives up, the next still gets its alert, in one try")
 
 slept.clear()
@@ -92,6 +93,14 @@ slept.clear()
 run([httpx.ReadTimeout("late")])
 assert len(sent) == 1 and channels.tg_state["ok"] is False and slept == [], "a read timeout may have arrived: no second copy"
 print("  a read timeout is never retried")
+
+slept.clear()
+run([down, down, down])
+sent.clear()
+channels.notify("act", "again")
+assert sent == [] and any("telegram not tried" in w for w in warned), "a line just found down is left alone, not retried"
+channels.tg_state["down_until"] = 0.0
+print("  after a send that never connected, Telegram rests for a while, so the rules thread is not held")
 
 slept.clear()
 run([down, 400, 200])

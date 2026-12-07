@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # planetai-node installer. Idempotent — re-run any time.
 #   ./install.sh --name <node> [--preset bali|barcelona|boston|santiago] [--lat <lat> --lon <lon>]
+#                [--tz <IANA zone>] [--city <key>]
 #                [--sc 19880] [--airgradient host,host] [--purpleair ip] [--indoor] [--no-bad] [--no-bootstrap]
 #   A node needs coordinates. Sensors are optional: with none, it still bootstraps 92 days of CAMS air quality
 #   and NASA POWER climatology for its location — free, no key, anywhere on earth.
@@ -176,13 +177,13 @@ need() { command -v "$1" >/dev/null 2>&1; }
 
 ARGS=("$@")                 # kept whole: the docker-group re-exec below needs them after the loop has shifted them away
 NAME=""; SC=""; AG=""; PA=""; LAT=""; LON=""; INDOOR=""; NOBAD=""; PRESET=""; NOBOOT=""
-SCUSER=""; KIND=""; TZ_=""; YES=0
+SCUSER=""; KIND=""; TZ_=""; CITY=""; YES=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --name) NAME="$2"; shift 2;; --sc) SC="$2"; shift 2;; --airgradient) AG="$2"; shift 2;; --purpleair) PA="$2"; shift 2;;
     --lat) LAT="$2"; shift 2;; --lon) LON="$2"; shift 2;; --indoor) INDOOR=1; shift;; --no-bad) NOBAD=1; shift;;
     --preset) PRESET="$2"; shift 2;; --no-bootstrap) NOBOOT=1; shift;;
-    --sc-user) SCUSER="$2"; shift 2;; --kind) KIND="$2"; shift 2;; --tz) TZ_="$2"; shift 2;; --yes) YES=1; shift;;
+    --sc-user) SCUSER="$2"; shift 2;; --kind) KIND="$2"; shift 2;; --tz) TZ_="$2"; shift 2;; --city) CITY="$2"; shift 2;; --yes) YES=1; shift;;
     -h|--help) sed -n '2,6p' "$0"; exit 0;; *) die "unknown flag $1";;
   esac
 done
@@ -411,13 +412,17 @@ if ! docker info >/dev/null 2>&1; then
   use_docker_group || true
 fi
 docker info >/dev/null 2>&1 || die "Docker is installed but this user cannot reach it. Log out and back in (the docker group is new), then run the same line again."
-docker compose version >/dev/null 2>&1 || die "docker compose plugin missing"
+docker compose version >/dev/null 2>&1 || die "Docker is here but its compose plugin is not (\`docker compose version\` fails).
+   Ubuntu 22.04 or newer:  sudo apt-get install -y docker-compose-v2
+   Docker's own apt repo:  sudo apt-get install -y docker-compose-plugin
+   On a Jetson, add the plugin and keep JetPack's Docker: get.docker.com would replace it and its nvidia runtime setting."
 step_ok
 
 # ---- .env
 step "writing settings to .env"
 if [[ ! -f .env ]]; then cp .env.example .env; chmod 600 .env; fi
 setenv() { local k="$1" v="$2"; if grep -q "^${k}=" .env; then
+  v="$(printf '%s' "$v" | sed -e 's/[\\&|]/\\&/g')"   # & | and \ are sed's own in a replacement
   if [[ "$PLATFORM" == macos ]]; then sed -i '' "s|^${k}=.*|${k}=${v}|" .env; else sed -i "s|^${k}=.*|${k}=${v}|" .env; fi
   else echo "${k}=${v}" >> .env; fi; }
 if [[ -n "$PRESET" ]]; then
@@ -431,6 +436,7 @@ fi
 [[ -n "${SCUSER:-}" ]] && setenv SC_USER "$SCUSER"
 [[ -n "${KIND:-}" ]] && setenv NODE_KIND "$KIND"
 [[ -n "${TZ_:-}" ]] && setenv NODE_TZ "$TZ_"
+[[ -n "${CITY:-}" ]] && setenv NODE_CITY "$CITY"
 [[ -n "$AG"   ]] && setenv AIRGRADIENT_HOSTS "$AG"
 [[ -n "$PA"   ]] && setenv PURPLEAIR_HOSTS "$PA"
 [[ -n "$INDOOR" ]] && setenv SENSOR_INDOOR 1

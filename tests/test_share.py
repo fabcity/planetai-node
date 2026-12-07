@@ -255,6 +255,15 @@ assert not {"registry", "bot", "griis", "others", "learned_on", "bootstrap"} & s
 assert {"ok", "node", "version", "polls", "last_poll", "last_error", "ingested", "errors", "locale", "tz"} <= set(_hk), sorted(_hk)
 for _k in ("registry", "bot", "griis", "others", "learned_on", "bootstrap"):
     main.state.pop(_k)
+from datetime import datetime, timedelta, timezone  # noqa: E402
+# stale: no poll in three intervals, which `ok` never says after the first poll (the compose healthcheck reads it)
+_was = main.state["last_poll"]
+main.state["last_poll"] = datetime.now(timezone.utc).isoformat()
+assert lan.get("/health").json()["stale"] is False, "a poll just now is not stale"
+main.state["last_poll"] = (datetime.now(timezone.utc) - timedelta(seconds=3 * main.POLL + 5)).isoformat()
+assert lan.get("/health").json()["stale"] is True, "three poll intervals with no poll is stale"
+main.state["last_poll"] = _was
+assert "'stale'" in open("docker-compose.yml").read(), "the app's healthcheck reads /health's stale"
 assert main._own_point({"local": True, "kind": "sensor", "lat": -8.6528, "lon": 115.1445}) == (_h["lat"], _h["lon"]), \
     "a house's own sensor in the neighbouring cell must stand where the house does"
 assert main._own_point({"local": False, "kind": "child", "lat": -8.6528, "lon": 115.1445}) == main._coarse(-8.6528, 115.1445), \

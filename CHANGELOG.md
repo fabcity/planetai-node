@@ -18,6 +18,18 @@
   `release.auto` in `/health` are new. The messages are written in English, Spanish and Indonesian, and the
   Indonesian has not yet been read by a native speaker ([updating](docs/UPDATING.md),
   [the command line](docs/site/cli.md), [configuration](docs/site/configuration.md)).
+- **7 Dec: a node holds up on a slow or filtered line.** The first start's reads of global data run beside the web
+  server, so the dashboard answers while they finish. A source host that does not answer gives up after 10 s to
+  connect, so the sensors on your network are not kept waiting behind it, and the installer's and `planetai update`'s
+  downloads give up after 15 s to connect and 15 minutes in all. After a send to Telegram that never connected, the
+  node skips Telegram for 5 minutes, so the rules keep running on time. `/health` gains `stale`, true when no poll has
+  finished in three poll intervals, and the app container's healthcheck reads it. `planetai setup --answers` no
+  longer leaves a node with Bali's city and time zone: with `lat` and `lon` it looks up the time zone and makes the
+  city key from the node's name, and with `place` from the place's name, unless the file gives `tz` and `city`. `PIP_INDEX_URL` and `PIP_TRUSTED_HOST` in `.env` build the app from a PyPI mirror. An
+  anonymous `GET /settings` shows the coordinates, the backup and database folders and the broker host only as set
+  or not. Place names from OpenStreetMap come in English. The preflight rounds memory to the nearest GB, so a board
+  sold as 4 GB, which shows Linux about 3.7 GB, is no longer refused, and when Docker has no compose plugin the
+  installer says how to add one ([install](docs/site/install.md), [API](docs/site/api.md)).
 - **6 Dec: the report says which device went quiet.** The line that tells you a sensor stopped sending named only
   the place, so with two sensors in one room, or two with one name, it could not say which. It now names the device
   as well: "Check Terrace (Kit A): it has stopped sending." The device is the platform's own name for the sensor
