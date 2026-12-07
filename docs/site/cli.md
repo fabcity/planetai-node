@@ -42,7 +42,7 @@ Docker. The installer says what each `sudo` is for before it asks.
 The doctor checks that Docker runs, the containers are up, the database answers, the node answers on its port and
 can log in to the database, the coordinates are set, `.env` has no space after an `=`, `.env` holds the node's key, the backup folder is mounted,
 the captures folder is writable, the crontab line that lets Install on Set up › Packs reach the node is there, a nightly
-backup is scheduled and more than 1 GB is free. With the `mqtt` profile
+backup is scheduled, more than 1 GB is free and the clock reads later than the node's own files. With the `mqtt` profile
 it checks the broker and that mesh packets arrive; with `reticulum`, the bridge, and a node with presence on fails the hub line when it dials no hub (run `planetai reticulum`). A few rows state a fact rather than
 pass or fail:
 
@@ -54,6 +54,7 @@ pass or fail:
 | `automatic updates: on` · `off` | whether `AUTO_UPDATE` is on | `on` is amber, with the reason in the row, when the node cannot carry it out: it is a git checkout, the crontab line is missing (`planetai update auto on` adds it), or `UPDATE_CHECK` is off. Amber does not fail the run. |
 | `KEY: .env says X, Set up says Y, and the node uses Y` | a setting saved in Set up that `.env` gives another value. Set up wins, and the `.env` line is ignored | amber, never red. A secret's values are never printed: its row names the key only. |
 | `KEY is X (from .env), and a community node starts at Y` | a setting nobody chose in Set up whose value is not the one the role starts with, in `presets/roles/` | amber, never red. Saving the value you want in Set up, or with `planetai config set`, makes it your choice and the row goes. |
+| `clock set from a time server` | whether `timedatectl` says the clock is synchronised | amber when it says no: the clock drifts, and a board with no clock battery goes back to an old date after a power cut. Absent where there is no `timedatectl`, on macOS for one. The row above it, `the clock reads after this install`, is red when the clock is earlier than `bin/planetai` was written, so readings get the wrong time and HTTPS fails. |
 | `make: …` | `off` with the licence reason, or how many fab labs lie within `MAKE_RADIUS_KM`, from which snapshot | never. Shown only when the `make` pack is installed and `PACKS_ALLOW_CODE=1`. |
 
 Under the checks, **Data sources** lists what every node needs for its basic job, from
@@ -71,7 +72,10 @@ apply or has not had its first poll:
   ✓ The map of this place                    fetched 19 Oct 2026
 ```
 
-A cross here never changes the doctor's exit code, because a node without a sensor yet is still being set up. The
+A source that was never set up reads `not set up` and does not change the doctor's exit code, because a node without
+a sensor yet is still being set up. A source that was set up and has stopped, a sensor quiet for an hour, weather or
+satellite air for three, no backup in two days or Telegram refusing a message, fails the run: the row `every data
+source that is set up is sending` names them, so a doctor run from far away, or `--json` read by a watch, sees it. The
 map's fix is `planetai run place basemap`.
 
 `quiet`, which install, update and `planetai setup` use, ends with **To finish setting up**: the crosses again, each

@@ -157,7 +157,7 @@ check('"telegram"' not in main[main.index("state = {"):main.index("state = {") +
       "Telegram's last result is kept out of `state`, which /health spreads to every reader")
 
 # ---- 4. the doctor's block: the real doctor_sources() lifted out of bin/planetai, fed the real assess()
-fn = re.search(r"^doctor_sources\(\) \{.*?^\}$", CLI, re.M | re.S).group(0)
+fn = "\n".join(re.search(rf"^{f}\(\) \{{.*?^\}}$", CLI, re.M | re.S).group(0) for f in ("backup_age_min", "doctor_sources"))
 with tempfile.TemporaryDirectory() as d:
     for name, rows in (("fresh", list(new.values())), ("good", good), ("bad", list(bad.values()))):
         with open(os.path.join(d, name + ".json"), "w") as fh:

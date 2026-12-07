@@ -1324,6 +1324,12 @@ def _stale() -> bool:
     return time.time() - since > 3 * POLL
 
 
+def _mesh_view(trusted: bool) -> dict:
+    """mesh_state as a reader sees it. The gateway's radio id is the household's own, like the `gateway` key in a
+    sensor's `meta`, so it goes only to a token or this machine; the region, the packet count and the time stay."""
+    return dict(mesh_state) if trusted else {**mesh_state, "gateway": None}
+
+
 @app.get("/health")
 def health(request: Request):
     schema = None
@@ -1379,7 +1385,7 @@ def health(request: Request):
             # Where to read about this node and how to reach its tools, so a reader holding only this answer
             # can go further: the documentation, the MCP endpoint (token-gated) and this node's own /llms.txt.
             "docs": DOCS_URL, "mcp": "/mcp", "llms": "/llms.txt",
-            **({"mesh": mesh_state} if MQTT_HOST else {}),
+            **({"mesh": _mesh_view(bool(getattr(request.state, "share_trusted", False)))} if MQTT_HOST else {}),
             # where this node's hourly means go, when it has a parent: when they last went and how many sensors, to
             # anyone; the parent's name only to a reader this node trusts (Tomas, 25 Nov 2026)
             **({"parent": {**{"node": None, "at": None, "sensors": None}, **state.get("parent", {}),

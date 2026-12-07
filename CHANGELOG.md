@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **8 Dec: the doctor fails when the clock is wrong or a source has stopped, and the bot outlives a long answer.** The app container now runs in
+  `NODE_TZ`, so the date it reads is the node's own: before, between local midnight and the hour the zone is ahead of
+  UTC (08:00 in Bali and Shenzhen), the Place reading and the bot's "yesterday" were a day behind. `planetai doctor`
+  has a red row when the clock is earlier than the node's own files, which is where a board with no clock battery
+  lands after a power cut, and an amber one when `timedatectl` says nothing sets the clock from a time server. A data
+  source that was set up and has stopped (a sensor quiet for an hour, weather or satellite air for three, no backup in
+  two days, Telegram refusing a message) now fails the doctor, so a check run from far away, or `doctor --json` read
+  by a watch, sees it; a source never set up is still a next step and fails nothing. A reader without a token no
+  longer gets the gateway radio's id in `/health` and `/issues`, and `/ask/status` gives that reader neither the
+  address of a model on your own network nor the act and admin tools. The bot cuts every message to the 4,096
+  characters Telegram takes, and a message that fails to be answered is logged and left, so the bot carries on with
+  the next one ([the command line](docs/site/cli.md), [API](docs/site/api.md)).
 - **7 Dec: a node installed from the release download can install new releases by itself.** `AUTO_UPDATE` is off until
   you turn it on, in Set up › Updates ("Automatic updates") or with `planetai update auto on`. The node
   installs a release during the first 04:00 hour, local time, that starts at least 5 days after it first saw it, and it

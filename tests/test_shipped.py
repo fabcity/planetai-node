@@ -50,6 +50,9 @@ assert open(_d + "/.env").read() == "NODE_CITY=port&bay|x\n", "setenv writes & a
 assert '--city) CITY="$2"' in open("install.sh").read() and 'setenv NODE_CITY "$CITY"' in open("install.sh").read()
 # v0.21/22 local model and the ladder
 assert "agent" in compose["services"] and compose["services"]["agent"]["command"][-1] == "agent_loop.py", "compose: agent service"
+# the app reads the date in the node's zone: date.today() in a UTC container put the Place reading and the agent's
+# "yesterday" a day behind between local midnight and 08:00 at UTC+8
+assert compose["services"]["app"]["environment"].get("TZ") == "${NODE_TZ:-UTC}", "compose: the app runs in NODE_TZ"
 for k in ("AGENT_PREFER", "AGENT_REMOTE_URL", "AGENT_REMOTE_MODEL", "AGENT_REMOTE_KEY", "AGENT_ONLINE_URL", "AGENT_ONLINE_MODEL", "AGENT_ONLINE_KEY"):
     assert f'"{k}"' in settings, f"settings.py: {k}"
     assert re.search(rf"^{k}=", env, re.M), f".env.example: {k}"
