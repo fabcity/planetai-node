@@ -28,7 +28,7 @@
 #   planetai homeassistant  publish sensors and alerts as Home Assistant entities (MQTT discovery)
 #   planetai packs          what is loaded; `packs install` adds code-pack settings to .env and their libraries to the image
 #   planetai packs add <id>  a wild pack from fabcity/planetai-wild-packs; or <owner>/<repo>[/<folder>][@<ref>] from GitHub
-#   planetai packs cron     let Install on the dashboard's Set up › Packs reach this machine (`packs pending` runs it)
+#   planetai packs cron     let Install on the dashboard's Set up › Packs reach this machine (`packs pending` runs it); also adds the update line and writes out/requests/host.json
 #   planetai place          the Fab City Index place this node belongs to: suggests the nearest; `place <slug>` sets it, `place none` clears it
 #   planetai models         the forecast models predict can run, their size and licence, and which one is on
 #   planetai models pull <name> [--yes]   fetch one (the only time a node downloads weights), turn the pack on
@@ -1618,12 +1618,42 @@ print(json.dumps({"state": sys.argv[1], "id": sys.argv[2], "commit": sys.argv[3]
 
 # The crontab line packs_pending runs from: a test of one file every minute, and the command only when the page asked.
 # The PATH is cron's own plus where Docker lives on a Mac (Homebrew, Colima, Docker Desktop's link).
+# `packs cron` also adds the update line and writes host.json, so update.sh and install.sh, which already call it,
+# need no change.
 packs_cron() {
-  command -v crontab >/dev/null || { warn "no crontab on this machine, so Install on the page cannot reach it. Use planetai packs add <id>."; return 0; }
-  grep -q planetai-packs <<< "$(crontab -l 2>/dev/null)" && return 0
+  if ! command -v crontab >/dev/null; then
+    warn "no crontab on this machine, so Install on the page cannot reach it. Use planetai packs add <id>."
+    host_facts
+    return 0
+  fi
+  if ! grep -q planetai-packs <<< "$(crontab -l 2>/dev/null)"; then
+    ( crontab -l 2>/dev/null
+      echo "* * * * * [ -f '$PWD/out/requests/pack-add.json' ] && cd '$PWD' && PATH=/opt/homebrew/bin:/usr/local/bin:\$PATH bin/planetai packs pending >/dev/null 2>&1 # planetai-packs"
+    ) | crontab - && say "Install on Set up › Packs reaches this machine (a crontab line, checked every minute)"
+  fi
+  update_cron
+  host_facts
+}
+
+# The same kind of line for a node that installs new releases by itself: update.json is the request, and the command
+# runs only when it is there.
+update_cron() {
+  command -v crontab >/dev/null || return 0
+  grep -q planetai-update <<< "$(crontab -l 2>/dev/null)" && return 0
   ( crontab -l 2>/dev/null
-    echo "* * * * * [ -f '$PWD/out/requests/pack-add.json' ] && cd '$PWD' && PATH=/opt/homebrew/bin:/usr/local/bin:\$PATH bin/planetai packs pending >/dev/null 2>&1 # planetai-packs"
-  ) | crontab - && say "Install on Set up › Packs reaches this machine (a crontab line, checked every minute)"
+    echo "* * * * * [ -f '$PWD/out/requests/update.json' ] && cd '$PWD' && PATH=/opt/homebrew/bin:/usr/local/bin:\$PATH bin/planetai update pending >/dev/null 2>&1 # planetai-update"
+  ) | crontab - && say "Update now on the page reaches this machine (a crontab line, checked every minute)"
+}
+
+# What the app cannot see from inside its container: whether this folder is a tarball install or a git checkout, and
+# whether the update line is in place. It reads out/requests/host.json, written whole or not at all.
+host_facts() {
+  local q=out/requests inst=tarball line=false
+  [[ -e .git ]] && inst=git
+  command -v crontab >/dev/null && grep -q planetai-update <<< "$(crontab -l 2>/dev/null)" && line=true
+  mkdir -p "$q" && python3 -c 'import json, sys, time
+print(json.dumps({"install": sys.argv[1], "update_line": sys.argv[2] == "true", "at": int(time.time())}))' "$inst" "$line" > "$q/host.json.tmp" \
+    && mv "$q/host.json.tmp" "$q/host.json"
 }
 
 
@@ -1802,7 +1832,7 @@ cmd_remove() {
     rows="${rows:-0}"
     vols="$(node_volumes "$PROJ")"
   fi
-  grep -q planetai-backup <<< "$(crontab -l 2>/dev/null)" && cron=1
+  grep -q -e planetai-backup -e planetai-update <<< "$(crontab -l 2>/dev/null)" && cron=1
   [[ -L "$HOME/.local/bin/planetai" ]] && link=1
 
   step "This will remove, from this machine:"
@@ -1862,7 +1892,7 @@ cmd_remove() {
     warn "docker is not running, so the containers and volumes are being left as they are"
   fi
   if [[ $cron -eq 1 ]]; then
-    crontab -l 2>/dev/null | grep -v planetai-backup | crontab - 2>/dev/null && say "nightly backup unscheduled"
+    crontab -l 2>/dev/null | grep -v -e planetai-backup -e planetai-update | crontab - 2>/dev/null && say "nightly backup and update lines unscheduled"
   fi
   [[ $link -eq 1 ]] && { rm -f "$HOME/.local/bin/planetai"; say "removed the planetai command"; }
 
@@ -1882,7 +1912,7 @@ cmd_remove() {
   fi
   [[ ! -d "$GONE" ]] || rest="${rest}the folder is still there:  rm -rf $GONE\n"
   [[ ! -L "$HOME/.local/bin/planetai" ]] || rest="${rest}the command is still linked:  rm $HOME/.local/bin/planetai\n"
-  grep -q planetai-backup <<< "$(crontab -l 2>/dev/null)" && rest="${rest}the crontab line is still there:  crontab -e\n"
+  grep -q -e planetai-backup -e planetai-update <<< "$(crontab -l 2>/dev/null)" && rest="${rest}the crontab line is still there:  crontab -e\n"
 
   echo
   if [[ $daemon -eq 0 ]]; then
