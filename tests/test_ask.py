@@ -411,6 +411,28 @@ os.environ["COMPOSE_PROFILES"] = "mqtt"
 st = local.get("/ask/status")
 check(st.status_code == 200 and [r["rung"] for r in st.json()["rungs"]] == ["remote"]
       and st.json()["host"] == "macbook.local", f"a remote model with no loop on this node: {st.text[:200]}")
+# A reader with no token is not the household: the model on the household's network is unnamed, an online one is
+# still named (it is where the question would go), and only the tools anyone may run are listed.
+ROWS.update(AGENT_PREFER="fallback", SHARE_LEVEL="open")
+st = lan.get("/ask/status").json()
+check([r["host"] for r in st["rungs"]] == [None, "api.anthropic.com"] and st["host"] is None,
+      f"a stranger reads the household's model host: {st['rungs']}")
+check({t["class"] for t in st["tools"]} == {"read", "page"}, f"a stranger is listed {st['tools']}")
+ask._probe = lambda r: (False, "macbook.local is not answering")
+st = lan.get("/ask/status").json()
+check("macbook" not in json.dumps(st), f"the stranger's status still names the machine: {st['why']}")
+check(local.get("/ask/status").json()["host"] == "macbook.local", "this machine still reads the host")
+# The gateway's radio id is the household's: /health and /issues carry the mesh's region and count to anyone, the id
+# only to a token or this machine.
+_mq = main.MQTT_HOST
+main.MQTT_HOST = "mosquitto"
+main.mesh_state.update(root_topic="msh/SG_923", gateway="!0badc0de", packets=3)
+check(lan.get("/health").json()["mesh"] == {**main.mesh_state, "gateway": None}, "a stranger's /health names the gateway")
+check(local.get("/health").json()["mesh"]["gateway"] == "!0badc0de", "this machine's /health lost the gateway")
+check("mesh=main._mesh_view(trusted)" in (ROOT / "app/issues/api.py").read_text(), "/issues takes the mesh as /health does")
+main.MQTT_HOST = _mq
+ROWS["AGENT_PREFER"] = "private"
+ROWS.pop("SHARE_LEVEL", None)
 os.environ["COMPOSE_PROFILES"] = "mqtt,agent"
 ask._probe = _probe_was
 

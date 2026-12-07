@@ -69,7 +69,7 @@ function netGroups(D, F) {
     in: [homes.length && g('homes', 'homes that send to it', homes.length, `${pl(nS, 'sensor')}${q.length ? ` · the last ${ago(Math.min(...q))} ago` : ''}`, q.some(v => v <= 60)),
       g('own', 'its own sensors', own.length, own.length ? `${own.filter(heard).length} heard in the last hour` : 'none yet', own.some(heard)),
       pub.length && g('stations', 'public stations', pub.length, `${pub.filter(heard).length} heard in the last hour`, pub.some(heard)),
-      mesh && g('mesh', 'mesh packets', mesh.packets || 0, `gateway ${mesh.gateway || 'not heard yet'} · since the restart`, mesh.packets > 0),
+      mesh && g('mesh', 'mesh packets', mesh.packets || 0, `${mesh.gateway ? `gateway ${mesh.gateway} · ` : mesh.packets ? '' : 'gateway not heard yet · '}since the restart`, mesh.packets > 0),
       models && g('models', 'model and satellite points', models, 'for this point', true)].filter(Boolean),
     out: [g('bot', 'the bot', null, 'not counted yet', false), g('link', 'public link · report, Wall', null, 'not counted yet', false),
       ret && (ret.relaying != null ? g('reticulum', 'Reticulum hub', ret.relaying, 'nodes dialled in now', ret.relaying > 0)
@@ -485,7 +485,7 @@ async function running(kept) {
   $('#running').innerHTML = [['Version', `planetai-node ${h.version} · schema ${h.schema}`, ''], ['Running for', 'since the last restart', `${fmt(h.uptime_s / 3600, 1)} h`],
     ['Readings taken in', h.last_poll ? `${h.polls} polls since the restart, the last at ${hhmm(h.last_poll)}` : 'no poll yet since the restart', h.ingested.toLocaleString('en')],
     ...hw,
-    ['Mesh in the house', mesh ? `${mesh.root_topic} · gateway ${mesh.gateway}` : 'no mesh broker set', mesh ? `${mesh.packets} packets` : 'off'],
+    ['Mesh in the house', mesh ? `${mesh.root_topic}${mesh.gateway ? ` · gateway ${mesh.gateway}` : ''}` : 'no mesh broker set', mesh ? `${mesh.packets} packets` : 'off'],
     ['Radio', (ret && ret.announce_s ? `announces its cell every ${ret.announce_s / 60} min` : 'no radio bridge set') + (ret && ret.hub != null ? (ret.hub ? ' · dialling the Fab City hub' : ' · the Fab City hub is not answering') : '') + (ret && ret.relaying != null ? ` · a hub, ${ret.relaying} node${ret.relaying === 1 ? '' : 's'} connected` : ''), ret && ret.ok ? 'on' : 'off'],
     ['This screen', DOORS_TOKEN() ? 'holds a token: it draws the map, the cells and the counts' : `${D.share === 'open' ? 'shared openly on this network' : 'not shared with this network'}, without a key: the map, the cells and the counts stay on the node`,
       DOORS_TOKEN() ? 'unlocked' : 'view only']]

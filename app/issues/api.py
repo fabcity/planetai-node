@@ -81,7 +81,7 @@ def issues_now(request: Request = None):
             facilities = main._public_rows(facilities)
             public = unplaced
         out = engine.compute(cur, main.settings, load(), earth=_earth(public=not trusted), place=place, public=public,
-                             mesh=main.mesh_state if main.MQTT_HOST else None,
+                             mesh=main._mesh_view(trusted) if main.MQTT_HOST else None,
                              facilities=facilities, now=now, events=events if trusted else nameless(events))
         return out if trusted else nameless(out)
 
