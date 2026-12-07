@@ -1,0 +1,214 @@
+"""A node asks its host to update itself, and says how the run went (app/autoupdate.py).
+
+why_not() is the whole rule for when to ask: AUTO_UPDATE on, a tarball install, a release first seen five days ago,
+the 04:00 hour, no failed try of that version, no recent alert, nothing running. tick() runs it every hour from
+check_release() and writes out/requests/update.json; report() tells the keeper once how a finished run went.
+
+    PYTHONPATH=app python3 tests/test_autoupdate.py
+"""
+import json
+import os
+import tempfile
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+T = Path(tempfile.mkdtemp())
+os.environ.update(PACK_OUT=str(T / "out"), NODE_VERSION="v0.94.0", DATABASE_URL="postgresql://unused/never-connected")
+
+import settings  # noqa: E402
+ROWS = {"AUTO_UPDATE": "on", "UPDATE_CHECK": "on", "ALERT_LOCALE": "en"}
+settings._cache = {"at": time.time() + 1e9, "rows": ROWS}
+
+import autoupdate as au  # noqa: E402
+
+fails = []
+def check(ok, why):
+    if not ok:
+        fails.append(why)
+
+NOW = datetime(2026, 12, 20, 4, 10, tzinfo=timezone.utc)
+BASE = dict(release={"latest": "v0.94.1", "current": "v0.94.0", "newer": True}, auto="on", check="on",
+            facts={"install": "tarball"}, seen_at=NOW - timedelta(days=6), now_utc=NOW, local_hour=4,
+            failed=set(), recent_alert=False, busy=False)
+def why(**kw):
+    return au.why_not(**{**BASE, **kw})
+
+check(why() is None, f"the base case should ask now: {why()}")
+check(why(auto="off") == "off", "AUTO_UPDATE off")
+check(why(check="off") == "check off", "UPDATE_CHECK off")
+check(why(facts={"install": "git"}) == "git checkout", "a git checkout")
+check(why(facts={}) == "git checkout", "unknown install counts as not a tarball")
+check(why(release={**BASE["release"], "newer": False}) == "no newer release", "nothing newer")
+w = why(seen_at=NOW - timedelta(days=4, hours=23))
+due = (NOW - timedelta(days=4, hours=23) + timedelta(days=5)).date().isoformat()
+check(w and w.startswith("waiting until") and due in w, f"4 d 23 h is not 5 days: {w}")
+check((why(seen_at=None) or "").startswith("waiting until"), "never seen is waiting")
+check(why(failed={"v0.94.1"}) == "failed before", "a failed version")
+check(why(local_hour=3) == "not the hour" and why(local_hour=5) == "not the hour", "only the 04 hour")
+check(why(recent_alert=True) == "an alert in the last 2 hours", "a recent alert")
+check(why(busy=True) == "an update is running", "an update running")
+print("  why_not: the base case asks, and each condition flipped says why not")
+
+# ---------------------------------------------------------------- the fake database
+class Store:
+    rows = {}        # version -> told_at
+    actions = []
+    alert = False
+class Cur:
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def execute(self, sql, args=()):
+        self.got = None
+        if "INSERT INTO release_notices" in sql:
+            v = args[0]
+            if v not in Store.rows:
+                Store.rows[v] = datetime.now(timezone.utc)
+                self.got = (v,)
+        elif "SELECT told_at FROM release_notices" in sql:
+            self.got = (Store.rows[args[0]],) if args[0] in Store.rows else None
+        elif "FROM alerts" in sql:
+            self.got = (1,) if Store.alert else None
+        elif "INSERT INTO actions" in sql:
+            Store.actions.append(args)
+    def fetchone(self): return self.got
+class Con:
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def cursor(self): return Cur()
+
+SENT, QUIET, HOUR, STATE = [], [False], [4], {}
+au.bind(db=lambda: Con(), notify=lambda level, text: SENT.append((level, text)),
+        quiet=lambda level: QUIET[0], hour=lambda: HOUR[0], state=STATE)
+
+def clean():
+    for p in (au.REQUEST, au.STATUS, au.FAILED, au.HOST):
+        p.unlink(missing_ok=True)
+    Store.rows.clear(); Store.actions.clear(); Store.alert = False
+    SENT.clear(); QUIET[0] = False; HOUR[0] = 4; STATE.clear()
+def host(install="tarball"):
+    au.REQUESTS.mkdir(parents=True, exist_ok=True)
+    au.HOST.write_text(json.dumps({"install": install, "update_line": True, "at": 1}))
+def release(latest):
+    r = {"latest": latest, "current": "v0.94.0", "newer": True}
+    STATE["release"] = r
+    return r
+def seen(v, days):
+    Store.rows["seen:" + v] = datetime.now(timezone.utc) - timedelta(days=days)
+
+# ---- tick asks when the rule says so
+clean(); host(); seen("v0.94.1", 6)
+au.tick(release("v0.94.1"))
+req = json.loads(au.REQUEST.read_text()) if au.REQUEST.exists() else {}
+check(req.get("version") == "v0.94.1" and req.get("actor") == "auto", f"tick should ask for v0.94.1: {req}")
+a = STATE["release"].get("auto", {})
+check(a.get("on") is True and a.get("why") is None and a.get("install") == "tarball" and a.get("last") is None, f"auto state: {a}")
+
+# ---- the first sighting is written, and kept by the next hour
+clean(); host()
+au.tick(release("v0.94.1"))
+first = Store.rows.get("seen:v0.94.1")
+check(first is not None and not au.REQUEST.exists(), "a first sighting is written and asks nothing")
+check((STATE["release"]["auto"]["why"] or "").startswith("waiting until") and STATE["release"]["auto"]["from"], "waiting, with a date")
+au.tick(release("v0.94.1"))
+check(Store.rows["seen:v0.94.1"] == first, "a second hour keeps the first sighting's time")
+
+# ---- Review focus 1: a newer release arrives mid-wait
+clean(); host(); seen("v0.94.0", 6)
+au.tick(release("v0.94.1"))
+check(not au.REQUEST.exists(), "v0.94.1 is new: nothing asked, and never for v0.94.0")
+check((STATE["release"]["auto"]["why"] or "").startswith("waiting until"), f"waits its own days: {STATE['release']['auto']}")
+
+# ---- off, a git checkout and no release asks nothing
+clean(); host(); seen("v0.94.1", 6); ROWS["AUTO_UPDATE"] = "off"
+au.tick(release("v0.94.1"))
+check(not au.REQUEST.exists() and STATE["release"]["auto"]["why"] == "off" and STATE["release"]["auto"]["on"] is False, "off asks nothing")
+check("seen:v0.94.1" in Store.rows, "the sighting is written with AUTO_UPDATE off")
+ROWS["AUTO_UPDATE"] = "on"
+clean(); host("git"); seen("v0.94.1", 6)
+au.tick(release("v0.94.1"))
+check(not au.REQUEST.exists() and STATE["release"]["auto"]["why"] == "git checkout", "a git checkout asks nothing")
+clean(); host(); seen("v0.94.1", 6); Store.alert = True
+au.tick(release("v0.94.1"))
+check(not au.REQUEST.exists() and "alert" in STATE["release"]["auto"]["why"], "a recent alert holds it")
+clean(); host(); seen("v0.94.1", 6); HOUR[0] = 9
+au.tick(release("v0.94.1"))
+check(not au.REQUEST.exists() and STATE["release"]["auto"]["why"] == "not the hour", "the hour")
+clean(); host(); seen("v0.94.1", 6); au.REQUESTS.mkdir(parents=True, exist_ok=True); au.FAILED.write_text("v0.94.1\n")
+au.tick(release("v0.94.1"))
+check(not au.REQUEST.exists() and STATE["release"]["auto"]["why"] == "failed before", "a failed version is not asked again")
+clean(); host(); seen("v0.94.1", 6)
+r = {"latest": "v0.94.0", "current": "v0.94.0", "newer": False}; STATE["release"] = r
+au.tick(r)
+check(not au.REQUEST.exists() and r["auto"]["why"] == "no newer release", "nothing newer, nothing asked")
+print("  tick asks once the rule allows it, and keeps the reason in state")
+
+# ---- Review focus 2: the app restarts while an update runs
+clean(); host(); seen("v0.94.1", 6)
+au.STATUS.write_text(json.dumps({"state": "running", "version": "v0.94.1", "actor": "auto", "t": int(time.time()) - 60}))
+check(au.busy(), "a run from a minute ago is busy")
+au.tick(release("v0.94.1"))
+check(not au.REQUEST.exists() and STATE["release"]["auto"]["why"] == "an update is running", "no second request while one runs")
+au.STATUS.write_text(json.dumps({"state": "running", "version": "v0.94.1", "actor": "auto", "t": int(time.time()) - 4000}))
+check(not au.busy(), "a run from 4000 s ago is dead")
+au.STATUS.unlink()
+au.REQUEST.write_text("{}")
+check(au.busy(), "a request waiting is busy")
+print("  a running update, or a request waiting, stops a second request")
+
+# ---- ask
+clean()
+au.ask("v0.94.1", "auto")
+j = json.loads(au.REQUEST.read_text())
+check(set(j) == {"version", "actor", "at"} and j["version"] == "v0.94.1" and j["actor"] == "auto", f"the request: {j}")
+check(not list(au.REQUESTS.glob("*.tmp")), "no temp file left")
+print("  ask writes version, actor and at")
+
+# ---- report
+def status(state, **kw):
+    au.REQUESTS.mkdir(parents=True, exist_ok=True)
+    au.STATUS.write_text(json.dumps({"state": state, "version": "v0.94.1", "actor": "auto", "line": "migrate failed", "t": 1234, **kw}))
+clean(); au.report()
+check(not SENT, "no status, nothing said")
+status("running"); au.report()
+check(not SENT and not Store.rows, "a running status says nothing")
+status("done"); au.report(); au.report()
+check(len(SENT) == 1 and SENT[0][0] == "info" and "v0.94.1" in SENT[0][1], f"done is said once, at info: {SENT}")
+check(len(Store.actions) == 1 and Store.actions[0][0] == "auto" and "done" in Store.actions[0][1], f"an actions row: {Store.actions}")
+check("told:v0.94.1:1234" in Store.rows, "the lock row")
+clean(); status("done"); QUIET[0] = True; au.report()
+check(not SENT and not Store.rows and not Store.actions, "quiet hours hold done, and the lock is not written")
+QUIET[0] = False; au.report()
+check(len(SENT) == 1, "said after quiet hours")
+clean(); status("failed"); au.FAILED.write_text("v0.94.1\n"); au.report(); au.report()
+check(len(SENT) == 1 and SENT[0][0] == "warn" and "migrate failed" in SENT[0][1] and "backups" in SENT[0][1], f"failed is said once, at warn: {SENT}")
+check(len(Store.actions) == 1 and "failed" in Store.actions[0][1], "a failed actions row")
+clean(); status("failed", line="the release changed"); au.report(); au.report()
+check(not SENT and not Store.actions and "told:v0.94.1:1234" in Store.rows, "a refusal says nothing, writes no actions row, and is locked")
+clean(); status("failed"); au.FAILED.write_text("v0.94.1\n"); QUIET[0] = False
+ROWS["ALERT_LOCALE"] = "es"; au.report(); ROWS["ALERT_LOCALE"] = "en"
+check(len(SENT) == 1 and "migrate failed" in SENT[0][1] and "copias" in SENT[0][1], f"Spanish words: {SENT}")
+print("  report says a finished run once, holds it in quiet hours, and locks a refusal silently")
+
+# ---- words
+KEYS = dict(latest="v1", here="v0", line="x", backups="b", date="2026-01-01")
+check(set(au.UPDATE_WORDS) == {"en", "es", "id"}, "three locales")
+for loc, w in au.UPDATE_WORDS.items():
+    check(set(w) == {"done", "failed", "will"}, f"{loc} has done, failed, will")
+    for k, text in w.items():
+        try:
+            text.format(**KEYS)
+        except (KeyError, IndexError) as e:
+            check(False, f"{loc}.{k} formats with other keys: {e}")
+        import string
+        got = {f for _, f, _, _ in string.Formatter().parse(text) if f}
+        want = {f for _, f, _, _ in string.Formatter().parse(au.UPDATE_WORDS["en"][k]) if f}
+        check(got == want, f"{loc}.{k} uses {got}, en uses {want}")
+print("  every locale has done, failed and will with the same keys")
+
+if fails:
+    print("FAIL")
+    for f in fails:
+        print("  -", f)
+    raise SystemExit(1)
+print("autoupdate: ok")

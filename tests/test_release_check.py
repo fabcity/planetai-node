@@ -9,6 +9,7 @@ import logging
 import os
 import time
 from contextlib import contextmanager
+from datetime import datetime, timezone
 
 os.environ.update(ADMIN_TOKEN="admin-tok", NODE_NAME="node-1", NODE_VERSION="v0.75.7-14-gafc298a",
                   DATABASE_URL="postgresql://unused/never-connected")
@@ -52,9 +53,18 @@ class Site:
         return Answer(SITE[0])
 
 class Cur:
-    def execute(self, sql, args):
-        self.got = None if args[0] in ROWS else (args[0],)
-        ROWS.add(args[0])
+    def execute(self, sql, args=()):
+        # app/autoupdate.py shares this database: its `seen:` rows and reads are not the message lock this test counts
+        # (tests/test_autoupdate.py covers them).
+        if "SELECT told_at" in sql:
+            self.got = (datetime.now(timezone.utc),)
+        elif "FROM alerts" in sql:
+            self.got = None
+        elif args[0].startswith("seen:"):
+            self.got = None
+        else:
+            self.got = None if args[0] in ROWS else (args[0],)
+            ROWS.add(args[0])
     def fetchone(self):
         return self.got
 class Con:
@@ -127,6 +137,24 @@ for text, status in (("<!doctype html><title>PLANETAI</title>", 200), ("", 503))
     check(0 < main.RELEASE_EVERY - (time.time() - rel.get("asked", 0)) <= 3600 + 5,
           "after a failed check the site should be asked again in about an hour")
 SITE[0] = "v0.75.8"
+
+# AUTO_UPDATE on, on a tarball install: the release message gains the line that says from when. A finished run is said
+# whether the site answered or not.
+import autoupdate  # noqa: E402
+settings._cache["rows"]["AUTO_UPDATE"] = "on"
+autoupdate.host_facts = lambda: {"install": "tarball"}
+fresh(); SITE[0] = "v0.75.8"
+main.check_release()
+check(len(TOLD) == 1 and "install it by itself from 20" in TOLD[0][1], f"the release message should say when the node will install it: {TOLD}")
+REPORTED = []
+real_report = autoupdate.report
+autoupdate.report = lambda: REPORTED.append(1)
+fresh(); main.hc = type("Down", (), {"get": lambda self, url, timeout=None: Answer("", 503)})()
+main.check_release()
+main.hc = Site()
+check(REPORTED, "report() should run even when the site could not be asked")
+autoupdate.report = real_report
+settings._cache["rows"].pop("AUTO_UPDATE")
 
 # Off: the site is never asked, and what the node knew is forgotten, so the header stops saying it.
 fresh(); main.check_release()

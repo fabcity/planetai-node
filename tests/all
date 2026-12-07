@@ -105,6 +105,7 @@ test_packs_add|bash tests/test_packs_add.sh
 test_update_cron|bash tests/test_update_cron.sh
 test_cli_models|bash tests/test_cli_models.sh
 test_pack_install|PYTHONPATH=app python3 tests/test_pack_install.py
+test_autoupdate|PYTHONPATH=app python3 tests/test_autoupdate.py
 test_update_guard|bash tests/test_update_guard.sh
 test_update_radio|bash tests/test_update_radio.sh
 test_mesh_packets|bash tests/test_mesh_packets.sh
@@ -252,8 +253,8 @@ printf '  %d suites: %d passed, %d failed, %d check(s) skipped\n' "$total" "$pas
 # test_terrain joined, 23 Oct 2026; test_views_pg and test_grafana joined 24 Oct). If the list and this number disagree, one of them
 # is a typo, and a runner that quietly runs twenty-five of twenty-six is the bug it was written to end.
 # (The word and the number had drifted apart by two bumps when packs/make added the forty-fourth.)
-if [ "$total" -ne 152 ]; then
-  printf '  \033[31mx\033[0m ran %d suites, expected 152 — the list in this file lost or gained a line\n' "$total"
+if [ "$total" -ne 153 ]; then
+  printf '  \033[31mx\033[0m ran %d suites, expected 153 — the list in this file lost or gained a line\n' "$total"
   exit 1
 fi
 [ "$fail" -gt 0 ] && exit 1

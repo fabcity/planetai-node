@@ -1,0 +1,184 @@
+"""A tarball node asks its host to update it, and says how the run went (AUTO_UPDATE).
+
+The app never installs anything: it writes one request, out/requests/update.json, and the host's crontab line runs
+`planetai update pending`, which checks the request again and runs update.sh. This module holds the rule for when
+to ask, and the one message a finished run earns.
+
+A version is asked for only when this node first saw it five days ago (the row `seen:<version>` in release_notices,
+written every hour the release check finds it newer, whatever AUTO_UPDATE says), in the hour from 04:00 to 04:59 of
+the node's own clock, on a tarball install, with no alert at warn or act in the last two hours, no update running,
+and no earlier failed try of that version.
+
+Nothing here imports main (importing it starts a second MQTT client): main passes in what the module needs with bind().
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import settings
+
+WAIT_DAYS = 5          # each version waits its own days, counted from when this node first saw it
+HOUR = 4               # asked only from 04:00 to 04:59, the node's local time
+ALERT_WINDOW_H = 2     # an alert at warn or act in the last two hours holds the update to the next day
+STALE_S = 7200         # the host refuses an automatic request older than this (the machine slept through the hour)
+DEAD_RUN_S = 3600      # a status `running` older than this belongs to a run that died
+
+REQUESTS = Path(os.getenv("PACK_OUT", "/app/out")) / "requests"
+REQUEST, STATUS, FAILED, HOST = (REQUESTS / n for n in ("update.json", "update.status", "update.failed", "host.json"))
+
+# What the keeper hears. `will` is the line added to the "a new release is out" message when AUTO_UPDATE is on.
+UPDATE_WORDS = {
+    "en": {
+        "done": "This node updated itself to {latest}. What changed: https://planetai.fab.city/docs/changelog/",
+        "failed": "This node tried to update itself to {latest} and it did not work. The last line was: {line} "
+                  "To try by hand, on the node: planetai update. The backup is in the backups folder in the node's folder.",
+        "will": "This node will install it by itself from {date}.",
+    },
+    "es": {
+        "done": "Este nodo se actualizó solo a {latest}. Qué cambia: https://planetai.fab.city/docs/changelog/",
+        "failed": "Este nodo intentó actualizarse solo a {latest} y no funcionó. La última línea fue: {line} "
+                  "Para probar a mano, en el nodo: planetai update. La copia está en la carpeta de copias (backups) "
+                  "dentro de la carpeta del nodo.",
+        "will": "Este nodo lo instalará solo a partir del {date}.",
+    },
+    "id": {
+        "done": "Node ini memperbarui dirinya sendiri ke {latest}. Apa yang berubah: https://planetai.fab.city/docs/changelog/",
+        "failed": "Node ini mencoba memperbarui dirinya sendiri ke {latest}, tetapi gagal. Baris terakhirnya: {line} "
+                  "Untuk mencoba sendiri, di node: planetai update. Cadangannya ada di folder backups di dalam folder node.",
+        "will": "Node ini akan memasangnya sendiri mulai {date}.",
+    },
+}
+
+_w: dict = {}
+
+
+def bind(*, db, notify, quiet, hour, state) -> None:
+    """What main hands over: the pool, Telegram, the quiet-hours check, the node's local hour, and its state dict."""
+    _w.update(db=db, notify=notify, quiet=quiet, hour=hour, state=state)
+
+
+def _read(path: Path):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def host_facts() -> dict:
+    j = _read(HOST)
+    return j if isinstance(j, dict) else {}
+
+
+def failed_versions() -> set[str]:
+    try:
+        return {ln.strip() for ln in FAILED.read_text().splitlines() if ln.strip()}
+    except OSError:
+        return set()
+
+
+def _status() -> dict | None:
+    j = _read(STATUS)
+    return j if isinstance(j, dict) else None
+
+
+def busy() -> bool:
+    """A request waiting for the host, or a run that began less than DEAD_RUN_S ago (the app may have restarted in it)."""
+    if REQUEST.exists():
+        return True
+    s = _status()
+    try:
+        return bool(s and s.get("state") == "running" and time.time() - float(s.get("t", 0)) < DEAD_RUN_S)
+    except (TypeError, ValueError):
+        return False
+
+
+def due_date(seen_at: datetime | None) -> str | None:
+    return (seen_at + timedelta(days=WAIT_DAYS)).date().isoformat() if seen_at else None
+
+
+def why_not(release: dict, *, auto: str, check: str, facts: dict, seen_at: datetime | None, now_utc: datetime,
+            local_hour: int, failed: set, recent_alert: bool, busy: bool) -> str | None:
+    """None when the node should ask now, else the reason it does not. No I/O: everything comes in as an argument."""
+    if auto != "on":
+        return "off"
+    if check == "off":
+        return "check off"
+    if facts.get("install") != "tarball":
+        return "git checkout"
+    if not release.get("newer"):
+        return "no newer release"
+    if release.get("latest") in failed:
+        return "failed before"
+    if seen_at is None or now_utc < seen_at + timedelta(days=WAIT_DAYS):
+        return f"waiting until {due_date(seen_at) or due_date(now_utc)}"
+    if local_hour != HOUR:
+        return "not the hour"
+    if recent_alert:
+        return f"an alert in the last {ALERT_WINDOW_H} hours"
+    if busy:
+        return "an update is running"
+    return None
+
+
+def ask(version: str, actor: str) -> None:
+    """Write the request the host picks up. Atomic: the host never reads half of it."""
+    REQUESTS.mkdir(parents=True, exist_ok=True)
+    tmp = REQUEST.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"version": version, "actor": actor, "at": int(time.time())}))
+    tmp.replace(REQUEST)
+
+
+def tick(release: dict) -> None:
+    """Every hour, from check_release(): note when this version was first seen, and ask when the rule allows it.
+    What it decided is kept in release["auto"], which /health shows as it is."""
+    db, latest = _w["db"], release.get("latest")
+    auto, check = settings.get("AUTO_UPDATE", "off"), settings.get("UPDATE_CHECK", "on")
+    seen_at, recent = None, False
+    if latest and release.get("newer"):
+        with db() as con, con.cursor() as cur:
+            # ON CONFLICT DO NOTHING keeps the first sighting's time: a later hour never restarts the wait.
+            cur.execute("INSERT INTO release_notices (version) VALUES (%s) ON CONFLICT DO NOTHING", ("seen:" + latest,))
+            cur.execute("SELECT told_at FROM release_notices WHERE version = %s", ("seen:" + latest,))
+            row = cur.fetchone()
+            seen_at = row[0] if isinstance(row, tuple) else (row or {}).get("told_at")
+            if auto == "on":
+                cur.execute("SELECT 1 FROM alerts WHERE ts > now() - interval '2 hours' "
+                            "AND level IN ('warn','act') LIMIT 1")
+                recent = cur.fetchone() is not None
+    facts = host_facts()
+    reason = why_not(release, auto=auto, check=check, facts=facts, seen_at=seen_at, now_utc=datetime.now(timezone.utc),
+                     local_hour=_w["hour"](), failed=failed_versions(), recent_alert=recent, busy=busy())
+    if reason is None:
+        ask(latest, "auto")
+    release["auto"] = {"on": auto == "on", "from": due_date(seen_at), "why": reason, "last": _status(),
+                       "install": facts.get("install")}
+
+
+def report() -> None:
+    """Once per finished run: say how it went, and write the actions row. The row `told:<version>:<t>` is the lock, written
+    only when the message goes out, so quiet hours hold it. A status `failed` whose version is not in update.failed is
+    a refusal (the host never ran update.sh): nothing is said, and it is locked so it is looked at once."""
+    s = _status()
+    if not s or s.get("state") not in ("done", "failed") or not s.get("version"):
+        return
+    version, state = str(s["version"]), s["state"]
+    key = f"told:{version}:{s.get('t')}"
+    db = _w["db"]
+    real = state == "done" or version in failed_versions()
+    level = "info" if state == "done" else "warn"
+    if real and _w["quiet"](level):
+        return
+    with db() as con, con.cursor() as cur:
+        cur.execute("INSERT INTO release_notices (version) VALUES (%s) ON CONFLICT DO NOTHING RETURNING version", (key,))
+        first = cur.fetchone()
+        if first and real:
+            cur.execute("INSERT INTO actions (alert_id, stage, actor, note) VALUES (NULL, 'settings', %s, %s)",
+                        (s.get("actor") or "auto", f"update to {version}: {state}"))
+    if first and real:
+        words = UPDATE_WORDS.get(settings.get("ALERT_LOCALE", "en"), UPDATE_WORDS["en"])
+        _w["notify"](level, words[state].format(latest=version, here=os.getenv("NODE_VERSION", ""),
+                                                line=s.get("line") or "", backups="backups", date=""))
