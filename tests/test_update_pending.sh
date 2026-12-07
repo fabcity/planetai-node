@@ -17,27 +17,42 @@ cp bin/planetai "$N/planetai-src" 2>/dev/null; mkdir -p "$N/bin"; cp bin/planeta
 cat > "$N/update.sh" <<'EOS'
 #!/usr/bin/env bash
 echo ran > "$(dirname "$0")/marker"
+sleep "${STUB_SLEEP:-0}"
 echo "$(printf '\033[1;32m>>\033[0m') working"
 [ "${STUB_RC:-0}" -eq 0 ] || printf '\033[1;31mxx\033[0m the migration stopped at step 3\n' >&2
 exit "${STUB_RC:-0}"
 EOS
 chmod +x "$N/update.sh"
-printf '#!/bin/sh\nif [ "$1" = info ]; then exit 0; fi\nprintf "%%s\\n" "${STUB_AUTO:-}"\n' > "$BIN/docker"
+cat > "$BIN/docker" <<'EOS'
+#!/bin/sh
+[ "$1" = info ] && exit 0
+case "$*" in
+  *AUTO_UPDATE*) printf '%s\n' "${STUB_AUTO:-}";;
+  *TELEGRAM_CHAT_IDS*) printf '%s\n' "${STUB_CHATS:-}";;
+esac
+EOS
+# a mv that records whether update.failed exists at the moment update.status is first written as failed
+cat > "$BIN/mv" <<EOS
+#!/bin/sh
+case "\$2" in *update.status) grep -q '"state": "failed"' "\$1" && { [ -e "\$(dirname "\$2")/update.failed" ] && echo before || echo after; } >> "$d/order";; esac
+exec /bin/mv "\$@"
+EOS
 cat > "$BIN/curl" <<EOS
 #!/bin/sh
-case "\$*" in
+in=; case "\$*" in *"--config -"*) in="\$(cat)";; esac
+case "\$* \$in" in
   *localhost*) echo "health \$*" >> "$d/calls"; [ "\${STUB_HEALTH:-up}" = up ] && exit 0 || exit 22;;
-  *api.telegram.org*) echo "telegram \$*" >> "$d/calls"; exit 0;;
+  *api.telegram.org*) echo "telegram \$*" >> "$d/calls"; echo "stdin \$in" >> "$d/calls"; exit 0;;
 esac
 exec /usr/bin/curl "\$@"
 EOS
-chmod +x "$BIN/docker" "$BIN/curl"
+chmod +x "$BIN/docker" "$BIN/curl" "$BIN/mv"
 
 R="$N/out/requests"
 now() { python3 -c 'import time; print(int(time.time()))'; }
 # reset <node env lines>: a clean node folder, channel at v0.94.0
 reset() {
-  rm -rf "$R" "$N/marker" "$N/.git"; : > "$d/calls"; mkdir -p "$R"
+  rm -rf "$R" "$N/marker" "$N/.git"; : > "$d/calls"; : > "$d/order"; mkdir -p "$R"
   printf 'NODE_VERSION=v0.93.0\nAPP_PORT=8123\n%s\n' "${1:-}" > "$N/.env"
   echo v0.94.0 > "$CH/VERSION"
 }
@@ -66,8 +81,7 @@ l="$(line)"
 { [ "$l" = "the migration stopped at step 3" ] && ! grep -q $'\033' <<< "$l"; } && ok "the line is the last meaningful log line, without colour" || bad "line: '$l'"
 [ ${#l} -le 200 ] && ok "line is short" || bad "line is ${#l} long"
 # update.failed must be there when the failed status is (the app treats a failed status without it as a refusal)
-order="$(cd "$R" && ls -t update.failed update.status 2>/dev/null | head -1)"
-[ -e "$R/update.failed" ] && ok "update.failed written (before the status, by construction)" || bad "no update.failed"
+[ "$(cat "$d/order")" = before ] && ok "update.failed existed when update.status first said failed" || bad "order of the two writes: '$(cat "$d/order")'"
 
 reset; req v0.94.0 auto; mkdir "$N/.git"; STUB_AUTO=on run >/dev/null
 refused "git checkout" git
@@ -112,12 +126,29 @@ reset; req v0.94.0 auto; mkdir "$R/lock"; STUB_AUTO=on run >/dev/null
 reset; req v0.94.0 auto; mkdir "$R/lock"; touch -t 202001010000 "$R/lock"; STUB_AUTO=on run >/dev/null
 ran && ok "a lock older than half an hour is taken back" || bad "stale lock: '$(st)'"
 
+# a TERM while update.sh runs: the lock is given back (the run finishes its update.sh first, then the trap runs)
+reset; req v0.94.0 auto
+PATH="$BIN:$PATH" PLANETAI_HOME="$N" PLANETAI_GET="file://$CH" PLANETAI_HEALTH_WAIT_S=2 STUB_AUTO=on STUB_SLEEP=3 bash "$N/bin/planetai" update pending >/dev/null 2>&1 &
+pid=$!; for _ in 1 2 3 4 5 6 7 8 9 10; do [ -d "$R/lock" ] && ran && break; sleep 0.3; done
+[ -d "$R/lock" ] && held=y || held=n
+kill -TERM "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+[ "$held" = y ] && [ ! -e "$R/lock" ] && ok "TERM mid-update: the lock is gone afterwards" || bad "TERM: held=$held lock=$([ -e "$R/lock" ] && echo present || echo gone)"
+ls "${TMPDIR:-/tmp}"/planetai-pending.* >/dev/null 2>&1 && bad "TERM left the temp copy" || ok "TERM: the temp copy is gone too"
+# a run that found someone else's fresh lock leaves it alone (checked above: [ -d lock ] after the run)
+
+# the chat ids come from the database first, then .env
+reset $'TELEGRAM_BOT_TOKEN=123:abc\nTELEGRAM_CHAT_IDS=111'; req v0.94.0 auto
+STUB_AUTO=on STUB_CHATS=333 STUB_HEALTH=down run >/dev/null
+grep -q 'chat_id=333' "$d/calls" && ! grep -q 'chat_id=111' "$d/calls" && ok "chat ids: the database answer wins over .env" || bad "chat ids: $(grep telegram "$d/calls")"
+
 # no /health after the run: one Telegram message per chat id, only with a token and ids
 reset $'TELEGRAM_BOT_TOKEN=123:abc\nTELEGRAM_CHAT_IDS=111, 222'; req v0.94.0 auto
 STUB_AUTO=on STUB_HEALTH=down run >/dev/null
 [ "$(grep -c '^telegram ' "$d/calls")" -eq 2 ] && grep -q 'bot123:abc/sendMessage' "$d/calls" && grep -q 'chat_id=111' "$d/calls" && grep -q 'chat_id=222' "$d/calls" \
   && ok "no health: one sendMessage per chat id" || bad "telegram calls: $(grep telegram "$d/calls" 2>&1)"
 grep 'telegram' "$d/calls" | grep -q 'v0.94.0' && grep -q 'planetai update' "$d/calls" && ok "the message names the version and planetai update" || bad "message text: $(grep telegram "$d/calls")"
+! grep '^telegram ' "$d/calls" | grep -q '123:abc' && grep -q '^stdin url = ".*bot123:abc/sendMessage"' "$d/calls" \
+  && ok "the token is on stdin, not in curl's arguments" || bad "the token is in argv or missing: $(cat "$d/calls")"
 ! grep -q getUpdates "$d/calls" && ok "getUpdates is never called" || bad "getUpdates was called"
 reset 'APP_PORT=8123'; req v0.94.0 auto; STUB_AUTO=on STUB_HEALTH=down run >/dev/null
 [ "$(grep -c '^telegram ' "$d/calls")" -eq 0 ] && ok "no token: nothing is sent" || bad "sent without a token"

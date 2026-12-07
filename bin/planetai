@@ -187,6 +187,16 @@ $1"; }
 # Falls back to .env when the node is not answering, which is the only time .env is the better answer.
 setting() { api /settings | json "print(([r['value'] for r in d['runtime'] if r['key']=='$1'] or [''])[0])" 2>/dev/null || envget "$1"; }
 
+# The value of one setting as the node has it: the database first (the dashboard writes there, and it overlays .env),
+# and .env only when the database gives no answer (it may be the thing that broke). For a host-side read that runs
+# with no app to ask, as update pending does. The key goes into SQL, so it must be capital letters and underscores.
+setting_db() {
+  [[ "${1:-}" =~ ^[A-Z_]+$ ]] || return 1
+  local v
+  v="$(docker compose exec -T db psql -tAqU planetai -c "SELECT value FROM settings WHERE key='$1'" planetai </dev/null 2>/dev/null | tr -d '[:space:]')" || v=
+  if [[ -n "$v" ]]; then echo "$v"; else envget "$1"; fi
+}
+
 # ---------------------------------------------------------------- geocode: a place name in, coordinates + timezone out
 # Open-Meteo first (free, no key, returns the time zone). It knows cities and towns. For neighbourhoods and
 # sub-districts it draws a blank, so fall back to OpenStreetMap Nominatim and fetch the time zone separately.
@@ -1667,8 +1677,12 @@ update_pending() {
   # One at a time, and never alongside a pack install: the same lock packs_pending takes, stale after half an hour.
   find "$q/lock" -maxdepth 0 -mmin +30 -exec rmdir {} \; 2>/dev/null || true
   mkdir "$q/lock" 2>/dev/null || return 0
+  # From here the lock is ours: give it back on any exit, including a TERM or INT (an update.sh already running
+  # finishes first, bash runs the trap when it returns). Set only after mkdir, so a run that found someone
+  # else's lock never removes it.
+  trap 'rmdir "$PLANETAI_PENDING_COPY/'"$q"'/lock" 2>/dev/null; rm -f "$0"' EXIT
+  trap 'exit 143' INT TERM
   update_pending_run "$q" || true
-  rmdir "$q/lock" 2>/dev/null || true
   return 0
 }
 
@@ -1720,11 +1734,7 @@ sys.exit(0 if a and b and a > b else 1)' "$version" "$(envget NODE_VERSION)"; th
     if [[ "$age" -gt 7200 ]]; then
       refuse "asked at $(python3 -c 'import sys, time; print(time.strftime("%H:%M", time.localtime(int(sys.argv[1]))))' "$at"), too long ago; it will ask again"; return 0
     fi
-    local auto
-    auto="$(docker compose exec -T db psql -tAqU planetai -c "SELECT value FROM settings WHERE key='AUTO_UPDATE'" planetai </dev/null 2>/dev/null | tr -d '[:space:]')" || auto=
-    # the database first; .env only when it has no answer (it may be the thing that broke), then off. The quotes keep
-    # this out of the check that .env-only reads are not made of runtime settings: this one is meant.
-    [[ -n "$auto" ]] || auto="$(envget "AUTO_UPDATE")"
+    local auto; auto="$(setting_db AUTO_UPDATE)"
     if [[ "${auto:-off}" != "on" ]]; then refuse "automatic updates are off, so nothing was installed"; return 0; fi
   fi
   date "+%F %T $actor asked for $version" > "$ulog"
@@ -1756,12 +1766,13 @@ print(keep[:200])' "$ulog")"
     sleep 2
   done
   if [[ "$up" -eq 0 ]]; then
-    local tok ids id msg; tok="$(envget TELEGRAM_BOT_TOKEN)"; ids="$(envget "TELEGRAM_CHAT_IDS")"   # .env only: the database may be down
+    local tok ids id msg; tok="$(envget TELEGRAM_BOT_TOKEN)"; ids="$(setting_db TELEGRAM_CHAT_IDS)"
     if [[ -n "$tok" && -n "$ids" ]]; then
       msg="$version: the node did not come back after the update. On the node, run planetai update to try again by hand; the copy from before is in the backups folder."
       for id in $(tr ',' ' ' <<< "$ids"); do
-        curl -s --connect-timeout 15 --max-time 60 --data-urlencode "chat_id=$id" --data-urlencode "text=$msg" \
-          "https://api.telegram.org/bot$tok/sendMessage" >/dev/null 2>&1 || true
+        # the URL, which carries the token, goes in on stdin: it never shows in a process listing
+        printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$tok" \
+          | curl -s --connect-timeout 15 --max-time 60 --config - --data-urlencode "chat_id=$id" --data-urlencode "text=$msg" >/dev/null 2>&1 || true
       done
     fi
   fi
