@@ -204,8 +204,11 @@ def report() -> None:
 def release_view(release: dict) -> dict:
     """The release as /health shows it: `auto` always whole, so the page never meets a missing key."""
     a = release.get("auto") if isinstance(release.get("auto"), dict) else {}
+    last = a.get("last")
+    # /health answers at every share level: the host's last output line and the actor stay behind the admin token.
+    last = {k: last.get(k) for k in ("state", "version", "t")} if isinstance(last, dict) else None
     return {**release, "auto": {"on": bool(a.get("on")), "from": a.get("from"), "why": a.get("why"),
-                                "last": a.get("last"), "install": a.get("install")}}
+                                "last": last, "install": a.get("install")}}
 
 
 @router.get("/update/status")

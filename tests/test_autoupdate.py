@@ -293,6 +293,13 @@ if TestClient:
     check(a["on"] is True and a["install"] == "tarball" and a["last"] is None and a["why"].startswith("waiting until")
           and a["from"], f"/health release.auto: {a}")
     check(set(a) == {"on", "from", "why", "last", "install"}, f"the shape: {sorted(a)}")
+    au.STATUS.write_text(json.dumps({"state": "failed", "version": "v0.94.1", "actor": "gui", "line": "/home/x: boom", "t": 7}))
+    main.state["release"] = {"latest": "v0.94.1", "newer": True, "auto": {"on": True, "last": au._status()}}
+    check(c.get("/health").json()["release"]["auto"]["last"] == {"state": "failed", "version": "v0.94.1", "t": 7},
+          "/health's last is state, version and t only")
+    check(c.get("/update/status", headers=H).json()["line"] == "/home/x: boom", "the admin status still carries the line")
+    check(main.state["release"]["auto"]["last"]["line"], "state keeps the whole status")
+    clean()
     main.state["release"] = {"latest": "v0.94.1", "newer": True, "asked": 5, "auto": {"why": "error"}}
     rel = c.get("/health").json()["release"]
     check(rel["auto"] == {"on": False, "from": None, "why": "error", "last": None, "install": None}, f"a tick error still gives the whole shape: {rel}")
