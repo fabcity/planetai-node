@@ -67,6 +67,20 @@ reset; out="$(STUB_HEALTH="$H_ON" STUB_AUTO=on STUB_STATUS='{"state":"done","ver
 grep -qi "last automatic run.*none" <<< "$out" && ok "status: a run by hand is not the last automatic run" || bad "status gui: $out"
 reset; out="$(STUB_HEALTH="$H_ON" STUB_AUTO=on STUB_STATUS_DOWN=1 pl update auto status)"
 grep -qi "could not be read" <<< "$out" && grep -qi "admin token" <<< "$out" && ! grep -q "none yet" <<< "$out" && ok "status: unreadable last run names the admin token" || bad "status 401: $out"
+# on/off is the value in force, not /health's release.auto.on (which changes at the next hourly tick, and is off while UPDATE_CHECK is off)
+reset; out="$(STUB_HEALTH="$H_OFF" STUB_AUTO=on pl update auto status)"
+grep -qiE "automatic updates +on" <<< "$out" && ! grep -qiE "automatic updates +off" <<< "$out" && ok "status: on right after auto on, before the hourly check says so" || bad "status just on: $out"
+reset; out="$(STUB_HEALTH='{"version":"v0.93.0"}' STUB_AUTO=on STUB_CHECK=off pl update auto status)"
+grep -qiE "automatic updates +on" <<< "$out" && ok "status: on with UPDATE_CHECK off (no release in /health)" || bad "status check off: $out"
+reset; out="$(STUB_HEALTH="$H_ON" STUB_AUTO=off pl update auto status)"
+grep -qiE "automatic updates +off" <<< "$out" && ! grep -q "this node takes it" <<< "$out" && ok "status: off in force wins over /health's on" || bad "status off in force: $out"
+reset; out="$(STUB_HEALTH='{"release":{"current":"v0.93.0","latest":"v0.94.0","newer":true,"auto":{"on":true,"from":null,"why":"held","last":null,"install":"tarball"}}}' STUB_AUTO=on pl update auto status)"
+grep -q "not yet (held)" <<< "$out" && ok "status: the reason comes from /health" || bad "status why: $out"
+reset; out="$(STUB_HEALTH="$H_OFF" STUB_AUTO=on pl update auto status)"
+grep -q "not yet" <<< "$out" && ! grep -q "not yet (off)" <<< "$out" && ok "status: a stale 'off' reason is not shown right after turning on" || bad "status stale why: $out"
+reset; out="$(STUB_HEALTH="$H_ON" STUB_AUTO=on STUB_STATUS='{"state":"refused","version":"v0.94.0","actor":"auto","line":"asked at 04:10, too long ago; it will ask again","t":1764900000}' pl update auto status)"
+grep -qi "last automatic run.*not installed.*too long ago" <<< "$out" && ! grep -qi "failed" <<< "$out" && ok "status: a refused run reads 'not installed: <line>'" || bad "status refused: $out"
+
 reset; out="$(STUB_DOWN=1 pl update auto status)"; rc=$?
 grep -qi "not answering" <<< "$out" && ok "status: node down says so" || bad "status down: rc=$rc $out"
 reset; out="$(pl update auto sideways)"; rc=$?

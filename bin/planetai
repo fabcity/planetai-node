@@ -2451,17 +2451,21 @@ update_auto_status() {
     warn "the node is not answering on $p, so this is what the database or .env says: AUTO_UPDATE is $(setting_db AUTO_UPDATE). Try: planetai start"; return 1
   fi
   local st; st="$(api /update/status 2>/dev/null || true)"
-  H="$h" S="$st" HERE="$([[ -e .git ]] && echo git || echo tarball)" python3 -c '
+  H="$h" S="$st" ON="$(setting AUTO_UPDATE)" HERE="$([[ -e .git ]] && echo git || echo tarball)" python3 -c '
 import json, os, time
 h = json.loads(os.environ["H"]); r = h.get("release") or {}; a = r.get("auto") or {}
 try: s = json.loads(os.environ.get("S") or "")
 except ValueError: s = None
 kind = a.get("install") or os.environ["HERE"]
-print("  automatic updates   %s   (%s install)" % ("on" if a.get("on") else "off", kind))
+# on or off is the value in force; /health shows it only after the next hourly check, and not at all with UPDATE_CHECK off
+on = os.environ.get("ON") == "on"
+print("  automatic updates   %s   (%s install)" % ("on" if on else "off", kind))
 if r.get("newer"):
     print("  latest release      %s (this node runs %s)" % (r.get("latest"), r.get("current") or "an older version"))
-    if a.get("on") and a.get("from"): print("  this node takes it  on %s, in the hour from 04:00" % a["from"])
-    elif a.get("on"): print("  this node takes it  not yet (%s)" % (a.get("why") or "waiting"))
+    why = a.get("why")
+    if why in (None, "off"): why = "the hourly check has not run since it was turned on"
+    if on and a.get("on") and a.get("from"): print("  this node takes it  on %s, in the hour from 04:00" % a["from"])
+    elif on: print("  this node takes it  not yet (%s)" % why)
 else:
     print("  latest release      %s, this node is on it" % (r.get("latest") or "not known yet"))
 def when(t):
@@ -2470,8 +2474,9 @@ def when(t):
 if s is None:
     print("  last automatic run  could not be read: /update/status needs the admin token (planetai ui prints it, and creates one if there is none)")
 elif s.get("actor") == "auto" and s.get("state") not in (None, "idle"):
-    line = ": " + s["line"] if s.get("state") == "failed" and s.get("line") else ""
-    print("  last automatic run  %s %s, %s%s" % (s["state"], s.get("version") or "", when(s.get("t")), line))
+    line = ": " + s["line"] if s.get("state") in ("failed", "refused") and s.get("line") else ""
+    word = "not installed" if s["state"] == "refused" else s["state"]
+    print("  last automatic run  %s %s, %s%s" % (word, s.get("version") or "", when(s.get("t")), line))
 else:
     print("  last automatic run  none yet")'
 }
