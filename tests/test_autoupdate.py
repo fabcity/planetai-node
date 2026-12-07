@@ -23,6 +23,17 @@ settings._cache = {"at": time.time() + 1e9, "rows": ROWS}
 
 import autoupdate as au  # noqa: E402
 
+# One fixed instant for every "now" the module reads, so a date the tests name (waiting until 2026-12-14) does not
+# change with the real clock.
+FIXED = datetime(2026, 12, 8, 2, 0, tzinfo=timezone.utc)
+class FrozenDatetime(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return FIXED if tz is None else FIXED.astimezone(tz)
+au.datetime = FrozenDatetime
+def now_utc():
+    return FIXED
+
 fails = []
 def check(ok, why):
     if not ok:
@@ -64,7 +75,7 @@ class Cur:
         if "INSERT INTO release_notices" in sql:
             v = args[0]
             if v not in Store.rows:
-                Store.rows[v] = datetime.now(timezone.utc)
+                Store.rows[v] = now_utc()
                 self.got = (v,)
         elif "SELECT told_at FROM release_notices" in sql:
             self.got = (Store.rows[args[0]],) if args[0] in Store.rows else None
@@ -95,7 +106,7 @@ def release(latest):
     STATE["release"] = r
     return r
 def seen(v, days):
-    Store.rows["seen:" + v] = datetime.now(timezone.utc) - timedelta(days=days)
+    Store.rows["seen:" + v] = now_utc() - timedelta(days=days)
 
 # ---- tick asks when the rule says so
 clean(); host(); seen("v0.94.1", 6)
