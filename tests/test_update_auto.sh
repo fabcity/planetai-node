@@ -67,6 +67,9 @@ reset; out="$(STUB_HEALTH="$H_ON" STUB_AUTO=on STUB_STATUS='{"state":"done","ver
 grep -qi "last update.*done.*v0.93.0.*Update now" <<< "$out" && ! grep -qi "none yet" <<< "$out" && ok "status: a run from Update now is the last update, and says so" || bad "status gui: $out"
 reset; out="$(STUB_HEALTH="$H_ON" STUB_AUTO=on STUB_STATUS='{"state":"waiting","version":"v0.94.0","actor":"gui","line":"","t":1764900000,"stuck":false}' pl update auto status)"
 grep -qi "last update.*v0.94.0 asked for, waiting" <<< "$out" && ! grep -qi "none yet" <<< "$out" && ok "status: a request the host has not picked up is said as waiting" || bad "status waiting: $out"
+reset; out="$(STUB_HEALTH="$H_ON" STUB_AUTO=on STUB_STATUS='{"state":"waiting","version":"v0.94.0","actor":"gui","line":"","t":1764900000,"stuck":true}' pl update auto status)"
+grep -q 'v0.94.0 asked for, but the host has not picked it up after 3 minutes. Is the "# planetai-update" line in crontab -l? planetai update auto on adds it' <<< "$out" \
+  && ! grep -q "within a minute" <<< "$out" && ok "status: a request the host left for 3 minutes names the crontab line" || bad "status stuck: $out"
 reset; out="$(STUB_HEALTH="$H_ON" STUB_AUTO=on STUB_STATUS_DOWN=1 pl update auto status)"
 grep -qi "could not be read" <<< "$out" && grep -qi "admin token" <<< "$out" && ! grep -q "none yet" <<< "$out" && ok "status: unreadable last run names the admin token" || bad "status 401: $out"
 # on/off is the value in force, not /health's release.auto.on (which changes at the next hourly tick, and is off while UPDATE_CHECK is off)
@@ -74,6 +77,8 @@ reset; out="$(STUB_HEALTH="$H_OFF" STUB_AUTO=on pl update auto status)"
 grep -qiE "automatic updates +on" <<< "$out" && ! grep -qiE "automatic updates +off" <<< "$out" && ok "status: on right after auto on, before the hourly check says so" || bad "status just on: $out"
 reset; out="$(STUB_HEALTH='{"version":"v0.93.0"}' STUB_AUTO=on STUB_CHECK=off pl update auto status)"
 grep -qiE "automatic updates +on" <<< "$out" && ok "status: on with UPDATE_CHECK off (no release in /health)" || bad "status check off: $out"
+grep -q "latest release      not checked: UPDATE_CHECK is off (planetai config set UPDATE_CHECK on)" <<< "$out" && ! grep -q "not checked yet" <<< "$out" \
+  && ok "status: UPDATE_CHECK off says why there is no release, not that the check is yet to come" || bad "status check off line: $out"
 reset; out="$(STUB_HEALTH='{"version":"v0.93.0"}' STUB_AUTO=on pl update auto status)"
 grep -q "not checked yet" <<< "$out" && ! grep -q "this node is on it" <<< "$out" && ok "status: no check yet since the start is said as that" || bad "status no check: $out"
 reset; out="$(STUB_HEALTH='{"version":"v0.93.0","release":{"error":"ConnectError","asked":1}}' STUB_AUTO=on pl update auto status)"

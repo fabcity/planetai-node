@@ -22,6 +22,8 @@ echo "${PLANETAI_UNSIGNED-unset}" > "$(dirname "$0")/unsigned-seen"
 # what the install leaves behind: STUB_VFILE is the VERSION file (keep: untouched, none: removed), STUB_VENV NODE_VERSION in .env
 case "${STUB_VFILE:-v0.94.0}" in keep) ;; none) rm -f "$(dirname "$0")/VERSION";; *) echo "${STUB_VFILE:-v0.94.0}" > "$(dirname "$0")/VERSION";; esac
 [ -z "${STUB_VENV:-}" ] || sed -i.bak "s|^NODE_VERSION=.*|NODE_VERSION=$STUB_VENV|" "$(dirname "$0")/.env"
+# STUB_STEAL=<pid>: another run's PID takes over the lock while this one works
+[ -z "${STUB_STEAL:-}" ] || echo "$STUB_STEAL" > "$(dirname "$0")/out/requests/lock/pid"
 sleep "${STUB_SLEEP:-0}"
 echo "$(printf '\033[1;32m>>\033[0m') working"
 [ "${STUB_RC:-0}" -eq 0 ] || printf '\033[1;31mxx\033[0m the migration stopped at step 3\n' >&2
@@ -45,6 +47,8 @@ exec /bin/mv "\$@"
 EOS
 cat > "$BIN/curl" <<EOS
 #!/bin/sh
+# the status file as it is when the host reads the channel
+case "\$*" in *VERSION*) cp -f "$N/out/requests/update.status" "$d/status-at-check" 2>/dev/null;; esac
 in=; case "\$*" in *"--config -"*) in="\$(cat)";; esac
 case "\$* \$in" in
   *localhost*) echo "health \$*" >> "$d/calls"; [ "\${STUB_HEALTH:-up}" = up ] && exit 0 || exit 22;;
@@ -146,12 +150,36 @@ refused "a version that is not a version" "request"
 reset; req v0.94.0 root; STUB_AUTO=on run >/dev/null
 refused "an actor that is not auto or gui" "request"
 
+# an earlier run's status never answers for this request: while the channel is read, the status already says running
+reset; req v0.94.0 auto
+printf '{"state": "done", "version": "v0.93.5", "actor": "gui", "line": "installed v0.93.5", "t": 1}' > "$R/update.status"; rm -f "$d/status-at-check"
+STUB_AUTO=on run >/dev/null
+chk="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["state"], d["version"], d["actor"])' "$d/status-at-check" 2>&1)"
+[ "$chk" = "running v0.94.0 auto" ] && ok "an old done status is replaced by running for the new version before the checks" || bad "status at the channel read: '$chk'"
+reset; echo v0.94.1 > "$CH/VERSION"; req v0.94.0 auto
+printf '{"state": "done", "version": "v0.93.5", "actor": "gui", "line": "installed v0.93.5", "t": 1}' > "$R/update.status"
+STUB_AUTO=on run >/dev/null
+refused "channel moved after the status was set" "ask again"
+
 # the lock: a fresh one leaves the request where it is
 reset; req v0.94.0 auto; mkdir "$R/lock"; STUB_AUTO=on run >/dev/null
 [ -e "$R/update.json" ] && ! ran && [ ! -e "$R/update.status" ] && [ -d "$R/lock" ] && ok "a fresh lock: request left in place, nothing run" || bad "lock: ran=$(ran && echo y || echo n)"
 # a stale one is taken back
 reset; req v0.94.0 auto; mkdir "$R/lock"; touch -t 202001010000 "$R/lock"; STUB_AUTO=on run >/dev/null
 ran && ok "a lock older than half an hour is taken back" || bad "stale lock: '$(st)'"
+
+# the lock has an owner: lock/pid
+sleep 60 & live=$!
+reset; req v0.94.0 auto; mkdir "$R/lock"; echo "$live" > "$R/lock/pid"; touch -t 202001010000 "$R/lock"; STUB_AUTO=on run >/dev/null
+[ -e "$R/update.json" ] && ! ran && [ "$(cat "$R/lock/pid")" = "$live" ] && ok "a lock whose PID is alive is not taken, even older than half an hour" || bad "live lock: ran=$(ran && echo y || echo n)"
+sleep 0 & dead=$!; wait "$dead" 2>/dev/null
+reset; req v0.94.0 auto; mkdir "$R/lock"; echo "$dead" > "$R/lock/pid"; STUB_AUTO=on run >/dev/null
+ran && [ ! -e "$R/lock" ] && ok "a lock whose PID is dead is taken back, then given back" || bad "dead lock: ran=$(ran && echo y || echo n)"
+reset; req v0.94.0 auto; mkdir "$R/lock"; touch -t 202001010000 "$R/lock"; STUB_AUTO=on run >/dev/null
+ran && ok "a lock with no pid file, older than half an hour, is taken back" || bad "old pid-less lock: '$(st)'"
+reset; req v0.94.0 auto; STUB_AUTO=on STUB_STEAL="$live" run >/dev/null
+[ "$(cat "$R/lock/pid" 2>/dev/null)" = "$live" ] && ok "the exit of a run leaves a lock whose pid is another process's" || bad "foreign lock removed at exit: '$(cat "$R/lock/pid" 2>&1)'"
+kill "$live" 2>/dev/null; wait "$live" 2>/dev/null
 
 # a TERM while update.sh runs: the lock is given back (the run finishes its update.sh first, then the trap runs)
 reset; req v0.94.0 auto
