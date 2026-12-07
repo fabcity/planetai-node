@@ -1146,7 +1146,7 @@ assert "/d/planetai-report-en" in _gf and "/d/planetai-report-id" in _gf and "#t
 assert "GRAFANA_ADMIN_PASSWORD') ?" in _gf and "esc(v('GRAFANA_ADMIN_PASSWORD'))" not in _gf, "the password is only ever set or not"
 print("doors: Set up asks before a change that leaves the machine or runs code, in the setting's own words, and never otherwise")
 
-# Set up › Updates: the switch for automatic updates, the last automatic run, and Update now (all drawn from /health's
+# Set up › Updates: the switch for automatic updates, the last update, and Update now (all drawn from /health's
 # release.auto; the line of a failed run is only ever asked for with the admin token)
 _upd = _setup[_setup.index("function sUpdates"):_setup.index("/* what the fields say")]
 for _t in ("New releases wait for you.",
@@ -1227,7 +1227,7 @@ assert "v0.94.0 · 2026-12-10 · not installed<" in _u["refLocked"]["html"] and 
 assert not any(c[0] == "/update/status" for c in _u["refLocked"]["calls"]), "a locked screen never asks for a refused line either"
 assert _u["refOpen"]["last"] == "v0.94.0 · 2026-12-10 · not installed: the download did not arrive; this node is still on v0.93.0", _u["refOpen"]
 assert ["/update/status", "GET"] in _u["failOpen"]["calls"] and _u["failOpen"]["last"] == "v0.94.0 · 2026-12-10 · failed: migrate: column is missing", _u["failOpen"]
-print("doors: Set up › Updates: the switch, the last automatic run, Update now; the failed line only with the token")
+print("doors: Set up › Updates: the switch, the last update and who started it, Update now; the failed line only with the token")
 
 # the poll behind Update now: a fake clock and a fake fetch, one state at a time
 pprog = r"""

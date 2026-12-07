@@ -2476,13 +2476,16 @@ def when(t):
     try: return time.strftime("%Y-%m-%d %H:%M", time.localtime(float(t)))
     except (TypeError, ValueError): return "a while ago"
 if s is None:
-    print("  last automatic run  could not be read: /update/status needs the admin token (planetai ui prints it, and creates one if there is none)")
-elif s.get("actor") == "auto" and s.get("state") not in (None, "idle"):
+    print("  last update         could not be read: /update/status needs the admin token (planetai ui prints it, and creates one if there is none)")
+elif s.get("state") not in (None, "idle", "waiting"):
     line = ": " + s["line"] if s.get("state") in ("failed", "refused") and s.get("line") else ""
     word = "not installed" if s["state"] == "refused" else s["state"]
-    print("  last automatic run  %s %s, %s%s" % (word, s.get("version") or "", when(s.get("t")), line))
+    who = {"auto": "by itself", "gui": "Update now"}.get(s.get("actor"), "")
+    print("  last update         %s %s, %s%s%s" % (word, s.get("version") or "", when(s.get("t")), ", " + who if who else "", line))
+elif s.get("state") == "waiting":
+    print("  last update         %s asked for, waiting for the host to pick it up (within a minute)" % (s.get("version") or "a release"))
 else:
-    print("  last automatic run  none yet")'
+    print("  last update         none yet")'
 }
 
 cmd_update()  {
