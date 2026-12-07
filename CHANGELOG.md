@@ -11,7 +11,8 @@
   `out/requests/update.status`, `update.log` and `update.failed`. A finished update is said once on Telegram as an
   info message, and a failed one once as a warning. The node does not try a failed version again, and `planetai update`
   by hand still works. A request the host refuses, such as one made before you turned the setting off, sends nothing,
-  and if the app is not back after 5 minutes the host sends one message itself. Set up › Updates also has **Update
+  and so does an install that leaves the node on its old version because the download did not arrive; both show as not
+  installed, and the node asks again. An agent cannot turn the setting on. If the app is not back after 5 minutes the host sends one message itself. Set up › Updates also has **Update
   now**, which installs a newer release at once with the admin token, and **Last automatic update**. `planetai doctor`
   has a row for it, amber when it is on and the node cannot carry it out. `POST /update`, `GET /update/status` and
   `release.auto` in `/health` are new. The messages are written in English, Spanish and Indonesian, and the

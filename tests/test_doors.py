@@ -1179,7 +1179,7 @@ const auto = o => ({ on: false, from: null, why: null, last: null, install: 'tar
   R.off = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: true, auto: auto({}) } }, rt('off', 'on'), true);
   R.on = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: true, auto: auto({ on: true, from: '2026-12-12' }) } }, rt('on', 'on'), true);
   R.git = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: true, auto: auto({ install: 'git' }) } }, rt('off', 'on'), true);
-  R.nocheck = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: true, auto: auto({}) } }, rt('off', 'off'), true);
+  R.nocheck = await run({ version: '0.93.0' }, rt('off', 'off'), true);   /* UPDATE_CHECK off: /health has no release at all */
   R.nullinstall = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: true, auto: auto({ install: null }) } }, rt('off', 'on'), true);
   R.gitnull = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: true, auto: auto({ install: 'git' }) } }, rt('off', 'off'), true);
   R.uptodate = await run({ version: '0.94.0', release: { latest: 'v0.94.0', newer: false, auto: auto({}) } }, rt('off', 'on'), true);
@@ -1187,6 +1187,9 @@ const auto = o => ({ on: false, from: null, why: null, last: null, install: 'tar
   const last = { state: 'done', version: 'v0.94.0', t: 1796860800 };
   R.lastLocked = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: false, auto: auto({ last }) } }, rt('on', 'on'), false);
   R.failLocked = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: false, auto: auto({ last: { ...last, state: 'failed' } }) } }, rt('on', 'on'), false, { state: 'failed', line: 'column is missing' });
+  R.refLocked = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: false, auto: auto({ last: { ...last, state: 'refused' } }) } }, rt('on', 'on'), false, { state: 'refused', line: 'the download did not arrive' });
+  R.refOpen = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: false, auto: auto({ last: { ...last, state: 'refused' } }) } }, rt('on', 'on'), true,
+    { state: 'refused', version: 'v0.94.0', line: 'the download did not arrive; this node is still on v0.93.0' });
   R.failOpen = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: false, auto: auto({ last: { ...last, state: 'failed' } }) } }, rt('on', 'on'), true,
     { state: 'failed', version: 'v0.94.0', line: 'migrate: column is missing' });
   console.log(JSON.stringify(R));
@@ -1197,7 +1200,8 @@ _sw = lambda h: re.search(r'<button[^>]*data-key="AUTO_UPDATE"[^>]*>', h).group(
 assert 'aria-checked="false"' in _sw(_u["off"]["html"]) and "disabled" not in _sw(_u["off"]["html"]) and "New releases wait for you." in _u["off"]["html"]
 assert 'aria-checked="true"' in _sw(_u["on"]["html"]) and "Next: v0.94.0 from 2026-12-12" in _u["on"]["html"] and "between 04:00 and 05:00" in _u["on"]["html"]
 assert "disabled" in _sw(_u["git"]["html"]) and "updates only by hand" in _u["git"]["html"] and 'id="updnow"' not in _u["git"]["html"], "a git checkout: no switch, no Update now"
-assert "disabled" in _sw(_u["nocheck"]["html"]) and "Turn on 'Tell me when a new version is out' first." in _u["nocheck"]["html"]
+assert "disabled" in _sw(_u["nocheck"]["html"]) and "Turn on 'Tell me when a new version is out' first." in _u["nocheck"]["html"] \
+    and "has not said" not in _u["nocheck"]["html"], "UPDATE_CHECK off (no release in /health): the UPDATE_CHECK line, not the install-unknown one"
 assert "disabled" in _sw(_u["nullinstall"]["html"]) and "This node has not said how it was installed yet. On the node: planetai update auto on" in _u["nullinstall"]["html"] \
     and 'id="updnow"' not in _u["nullinstall"]["html"], "an install the node has not named cannot switch on"
 assert "updates only by hand" in _u["gitnull"]["html"] and "has not said" not in _u["gitnull"]["html"], "the git line wins over the null line"
@@ -1210,6 +1214,10 @@ assert "v0.94.0 · 2026-12-10 · failed<" in _u["failLocked"]["html"], _u["failL
 assert "column is missing" not in json.dumps(_u["failLocked"])
 assert not any(c[0] == "/update/status" for c in _u["failLocked"]["calls"] + _u["lastLocked"]["calls"]), \
     "a locked screen never asks /update/status for the line"
+assert "v0.94.0 · 2026-12-10 · not installed<" in _u["refLocked"]["html"] and "download did not arrive" not in json.dumps(_u["refLocked"]) \
+    and "failed" not in _u["refLocked"]["html"], "a refused run reads 'not installed', and a locked screen has no line"
+assert not any(c[0] == "/update/status" for c in _u["refLocked"]["calls"]), "a locked screen never asks for a refused line either"
+assert _u["refOpen"]["last"] == "v0.94.0 · 2026-12-10 · not installed: the download did not arrive; this node is still on v0.93.0", _u["refOpen"]
 assert ["/update/status", "GET"] in _u["failOpen"]["calls"] and _u["failOpen"]["last"] == "v0.94.0 · 2026-12-10 · failed: migrate: column is missing", _u["failOpen"]
 print("doors: Set up › Updates: the switch, the last automatic run, Update now; the failed line only with the token")
 
@@ -1244,6 +1252,7 @@ const scenario = async (answers, o = {}) => {
   R.done = await scenario([{ body: { state: 'running', line: 'backing up' } }, { body: { state: 'done', version: 'v0.94.0' } }]);
   R.failed = await scenario([{ body: { state: 'failed', line: 'migrate died' } }]);
   R.down = await scenario([{ reject: true }, { reject: true }, { body: { state: 'done' } }]);
+  R.refused = await scenario([{ body: { state: 'running', line: 'x' } }, { body: { state: 'refused', line: 'the release changed since the node asked' } }]);
   R.denied = await scenario([{ status: 401 }]);
   R.stuck = await scenario([{ body: { state: 'waiting', stuck: true } }]);
   R.err500 = await scenario([{ status: 500 }]);
@@ -1260,6 +1269,8 @@ _p = json.loads(subprocess.run(["node", "-e", pprog], capture_output=True, text=
 assert not _p["done"]["running"] and _p["done"]["job"] == "done" and _p["done"]["steps"][-1] == "Updated to v0.94.0." and _p["done"]["log"]["fetches"] == 2, _p["done"]
 assert not _p["failed"]["running"] and _p["failed"]["job"] == "failed" and "migrate died" in _p["failed"]["steps"][-1], _p["failed"]
 assert _p["down"]["steps"][:2] == ["restarting, this takes a few minutes"] * 2 and _p["down"]["job"] == "done" and not _p["down"]["running"], "a node that is not answering is restarting; it is asked again"
+assert not _p["refused"]["running"] and _p["refused"]["job"] == "refused" and "the release changed since the node asked" in _p["refused"]["steps"][-1] \
+    and _p["refused"]["steps"][-1].startswith("Not installed"), "Update now ends on refused and shows the node's line"
 assert _p["denied"]["job"] == "denied" and not _p["denied"]["running"] and "token" in _p["denied"]["steps"][-1] and _p["denied"]["log"]["fetches"] == 1
 assert _p["stuck"]["job"] == "stuck" and not _p["stuck"]["running"] and "planetai update auto on" in _p["stuck"]["steps"][-1]
 assert _p["err500"]["job"] == "failed" and not _p["err500"]["running"] and "restarting" not in _p["err500"]["steps"][-1], "a 500 is not a restart"

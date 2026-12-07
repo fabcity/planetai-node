@@ -2464,7 +2464,7 @@ if r.get("newer"):
     print("  latest release      %s (this node runs %s)" % (r.get("latest"), r.get("current") or "an older version"))
     why = a.get("why")
     if why in (None, "off"): why = "the hourly check has not run since it was turned on"
-    if on and a.get("on") and a.get("from"): print("  this node takes it  on %s, in the hour from 04:00" % a["from"])
+    if on and a.get("from"): print("  this node takes it  on %s, in the hour from 04:00" % a["from"])
     elif on: print("  this node takes it  not yet (%s)" % why)
 else:
     print("  latest release      %s, this node is on it" % (r.get("latest") or "not known yet"))

@@ -466,9 +466,10 @@ function sUpdates() {
   };
   const unlocked = !!(SETUP.desc && SETUP.desc.unlocked), auto = rel.auto || {}, rows = (SETUP.desc && SETUP.desc.runtime) || [];
   const val = k => (rows.find(r => r.key === k) || {}).value, on = val('AUTO_UPDATE') === 'on';
+  /* git first; then UPDATE_CHECK off (/health then carries no release, so the install is not known either); then an install not named */
   const blocked = auto.install === 'git' ? 'This node runs from a git checkout, so it updates only by hand.'
-    : auto.install !== 'tarball' ? 'This node has not said how it was installed yet. On the node: planetai update auto on'
-    : val('UPDATE_CHECK') === 'off' ? "Turn on 'Tell me when a new version is out' first." : '';
+    : val('UPDATE_CHECK') === 'off' ? "Turn on 'Tell me when a new version is out' first."
+    : auto.install !== 'tarball' ? 'This node has not said how it was installed yet. On the node: planetai update auto on' : '';
   const help = blocked || (on ? 'Installs a new release by itself, 5 days after it is out, between 04:00 and 05:00. It backs up first.' : 'New releases wait for you.')
     + (!blocked && on && auto.on && auto.from && rel.latest ? ` Next: ${esc(sVer(rel.latest))} from ${esc(auto.from)}.` : '');
   const sw = `<button type="button" role="switch" aria-checked="${on}" aria-labelledby="upd-auto-l" id="set-AUTO_UPDATE" class="sw ${on ? 'on' : ''}" data-key="AUTO_UPDATE" data-onoff="1"${unlocked && !blocked ? '' : ' disabled'}><span>${on ? 'on' : 'off'}</span></button>`;
@@ -490,13 +491,13 @@ const sVer = v => /^v/.test(String(v)) ? String(v) : 'v' + v;
 function sUpdLastText() {
   const l = ((D.health.release || {}).auto || {}).last; if (!l) return '';
   const t = typeof l.t === 'number' ? l.t * 1000 : Date.parse(l.t || ''), day = t ? new Date(t).toISOString().slice(0, 10) : 'date unknown';
-  return `${sVer(l.version || '')} · ${day} · ${l.state === 'failed' ? 'failed' + (SUPD.line ? ': ' + SUPD.line : '') : l.state === 'done' ? 'done' : l.state}`;
+  return `${sVer(l.version || '')} · ${day} · ${l.state === 'failed' || l.state === 'refused' ? (l.state === 'failed' ? 'failed' : 'not installed') + (SUPD.line ? ': ' + SUPD.line : '') : l.state === 'done' ? 'done' : l.state}`;
 }
 async function sUpdLoad() {
   if (!(SETUP.desc && SETUP.desc.unlocked)) return;
   const r = await fetch('/update/status', { headers: DOORS_AUTH() }).catch(() => null);
   const s = r && r.ok ? await r.json().catch(() => null) : null; if (!s) return;
-  if (s.state === 'failed' && s.line) { SUPD.line = s.line; const el = sq('#updlast'); if (el) el.textContent = sUpdLastText(); }
+  if ((s.state === 'failed' || s.state === 'refused') && s.line) { SUPD.line = s.line; const el = sq('#updlast'); if (el) el.textContent = sUpdLastText(); }
   if (/waiting|running/.test(s.state) && !SUPD.job) { SUPD.job = { state: s.stuck ? 'stuck' : s.state, version: s.version, line: s.line, from: D.health.version, t0: Date.now() }; sUpdShow(); if (!s.stuck) sUpdPoll(); }
 }
 function sUpdJobLine() {
@@ -508,6 +509,7 @@ function sUpdJobLine() {
   if (j.state === 'done') return `Updated to ${sVer(j.version)}.`;
   if (j.state === 'lost') return 'The node did not come back in 15 minutes. Check it on the node: planetai doctor.';
   if (j.state === 'denied') return 'The admin token is no longer accepted. Unlock Set up again.';
+  if (j.state === 'refused') return `Not installed: ${j.line || 'the node did not say why'}.`;
   return `Not updated: ${j.line || 'the node did not say why'}. The whole log is out/requests/update.log on the node.`;
 }
 function sUpdShow() {
@@ -527,13 +529,13 @@ function sUpdStop() { clearTimeout(SUPD.timer); clearTimeout(SUPD.reload); SUPD.
 function sUpdEnd(state, line) {
   const job = SUPD.job; if (!job) return;
   Object.assign(job, { state, line: line || job.line });
-  if (state === 'failed') SUPD.line = job.line;
+  if (state === 'failed' || state === 'refused') SUPD.line = job.line;
   sUpdShow();
   if (state === 'done') {
     toast2(`The node updated to ${sVer(job.version)}.`);
     const here = () => !SETUP.dirty && SETUP.group === 'updates' && sq('#updjob') && typeof location !== 'undefined';
     if (here()) SUPD.reload = setTimeout(() => { if (here()) location.reload(); }, 2500);   /* asked again when it fires: the person may have moved on */
-  } else toast2('The update did not finish.', true);
+  } else toast2(state === 'refused' ? 'Nothing was installed.' : 'The update did not finish.', true);
 }
 /* every five seconds, for at most 15 minutes. A request that cannot connect is the node restarting, and is said so;
    a proxy's 502, 503 or 504 says the same; any other answer that is not an update status ends the wait with what it was. */
@@ -553,7 +555,7 @@ function sUpdPoll() {
     if (SUPD.job !== job) return;
     if (!s) return sUpdEnd('failed', `the node answered ${r.status} instead of a status`);
     if (s.state === 'done') return sUpdEnd('done');
-    if (s.state === 'failed') return sUpdEnd('failed', s.line || '');
+    if (s.state === 'failed' || s.state === 'refused') return sUpdEnd(s.state, s.line || '');
     if (s.state === 'waiting' && s.stuck) return sUpdEnd('stuck');
     if (s.state === 'waiting' || s.state === 'running') { job.state = s.state; job.line = s.line || ''; sUpdShow(); }
     sUpdPoll();

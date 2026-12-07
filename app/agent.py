@@ -253,7 +253,10 @@ def settings_get() -> dict:
 @mcp.tool()
 def settings_set(changes: dict, agent: str = "agent") -> dict:
     """Change runtime settings, e.g. {"SC_USER": "tomasdiez", "MESH_ALERTS": "1"}. Live within ~20 s, no restart. Blank returns a
-    key to its .env value. Only keys listed by settings_get under `runtime` are allowed."""
+    key to its .env value. Only keys listed by settings_get under `runtime` are allowed. AUTO_UPDATE is not one an agent can
+    set: a person turns it on, from Set up or `planetai update auto on`."""
+    if "AUTO_UPDATE" in changes:
+        raise ValueError("AUTO_UPDATE is turned on by a person, from Set up or planetai update auto on; an agent does not set it")
     r = httpx.put(API + "/settings", json=changes, headers=_admin_headers(agent), timeout=30)
     r.raise_for_status()
     return r.json()

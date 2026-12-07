@@ -27,6 +27,7 @@ from auth import _admin
 WAIT_DAYS = 5          # each version waits its own days, counted from when this node first saw it
 HOUR = 4               # asked only from 04:00 to 04:59, the node's local time
 ALERT_WINDOW_H = 2     # an alert at warn or act in the last two hours holds the update to the next day
+ALERT_WHY = f"an alert in the last {ALERT_WINDOW_H} hours"   # state keeps it whole; /health says only "held"
 STALE_S = 7200         # the host refuses an automatic request older than this (the machine slept through the hour)
 DEAD_RUN_S = 3600      # a status `running` older than this belongs to a run that died
 
@@ -38,22 +39,28 @@ UPDATE_WORDS = {
     "en": {
         "done": "This node updated itself to {latest}. What changed: https://planetai.fab.city/docs/changelog/",
         "failed": "This node tried to update itself to {latest} and it did not work. The last line was: {line} "
-                  "To try by hand, on the node: planetai update. The backup is in the backups folder in the node's folder.",
+                  "To try by hand, on the node: planetai update. The backup is in {backups}.",
         "will": "This node will install it by itself from {date}.",
     },
     "es": {
         "done": "Este nodo se actualizó solo a {latest}. Qué cambia: https://planetai.fab.city/docs/changelog/",
         "failed": "Este nodo intentó actualizarse solo a {latest} y no funcionó. La última línea fue: {line} "
-                  "Para probar a mano, en el nodo: planetai update. La copia está en la carpeta de copias (backups) "
-                  "dentro de la carpeta del nodo.",
+                  "Para probar a mano, en el nodo: planetai update. La copia está en {backups}.",
         "will": "Este nodo lo instalará solo a partir del {date}.",
     },
     "id": {
         "done": "Node ini memperbarui dirinya sendiri ke {latest}. Apa yang berubah: https://planetai.fab.city/docs/changelog/",
         "failed": "Node ini mencoba memperbarui dirinya sendiri ke {latest}, tetapi gagal. Baris terakhirnya: {line} "
-                  "Untuk mencoba sendiri, di node: planetai update. Cadangannya ada di folder backups di dalam folder node.",
+                  "Untuk mencoba sendiri, di node: planetai update. Cadangannya ada di {backups}.",
         "will": "Node ini akan memasangnya sendiri mulai {date}.",
     },
+}
+
+# Where the backup is, in the words of each locale, when BACKUP_DIR is not set (or is the default folder).
+BACKUP_PLACE = {
+    "en": "the backups folder in the node's folder",
+    "es": "la carpeta de copias (backups) dentro de la carpeta del nodo",
+    "id": "folder backups di dalam folder node",
 }
 
 STUCK_S = 180          # a request older than this was not picked up: the crontab line is missing
@@ -134,7 +141,7 @@ def why_not(release: dict, *, auto: str, check: str, facts: dict, seen_at: datet
     if local_hour != HOUR:
         return "not the hour"
     if recent_alert:
-        return f"an alert in the last {ALERT_WINDOW_H} hours"
+        return ALERT_WHY
     if busy:
         return "an update is running"
     return None
@@ -175,17 +182,24 @@ def tick(release: dict) -> None:
                        "install": facts.get("install")}
 
 
+def backup_place(locale: str) -> str:
+    """Where the backup is: BACKUP_DIR when it points somewhere other than the default folder, else the node's own folder."""
+    d = os.getenv("BACKUP_DIR", "").strip()
+    return d if d and d.rstrip("/") not in ("./backups", "backups") else BACKUP_PLACE.get(locale, BACKUP_PLACE["en"])
+
+
 def report() -> None:
     """Once per finished run: say how it went, and write the actions row. The row `told:<version>:<t>` is the lock, written
-    only when the message goes out, so quiet hours hold it. A status `failed` whose version is not in update.failed is
-    a refusal (the host never ran update.sh): nothing is said, and it is locked so it is looked at once."""
+    only when the message goes out, so quiet hours hold it. A status `refused` (the host did not install anything, or
+    update.sh left the node on its old version) says nothing: it is locked once so it is looked at once. Only `done`
+    and `failed` are announced."""
     s = _status()
-    if not s or s.get("state") not in ("done", "failed") or not s.get("version"):
+    if not s or s.get("state") not in ("done", "failed", "refused") or not s.get("version"):
         return
     version, state = str(s["version"]), s["state"]
     key = f"told:{version}:{s.get('t')}"
     db = _w["db"]
-    real = state == "done" or version in failed_versions()
+    real = state in ("done", "failed")
     level = "info" if state == "done" else "warn"
     if real and _w["quiet"](level):
         return
@@ -196,9 +210,10 @@ def report() -> None:
             cur.execute("INSERT INTO actions (alert_id, stage, actor, note) VALUES (NULL, 'settings', %s, %s)",
                         (s.get("actor") or "auto", f"update to {version}: {state}"))
     if first and real:
-        words = UPDATE_WORDS.get(settings.get("ALERT_LOCALE", "en"), UPDATE_WORDS["en"])
+        loc = settings.get("ALERT_LOCALE", "en")
+        words = UPDATE_WORDS.get(loc, UPDATE_WORDS["en"])
         _w["notify"](level, words[state].format(latest=version, here=os.getenv("NODE_VERSION", ""),
-                                                line=s.get("line") or "", backups="backups", date=""))
+                                                line=s.get("line") or "", backups=backup_place(loc), date=""))
 
 
 def release_view(release: dict) -> dict:
@@ -207,13 +222,15 @@ def release_view(release: dict) -> dict:
     last = a.get("last")
     # /health answers at every share level: the host's last output line and the actor stay behind the admin token.
     last = {k: last.get(k) for k in ("state", "version", "t")} if isinstance(last, dict) else None
-    return {**release, "auto": {"on": bool(a.get("on")), "from": a.get("from"), "why": a.get("why"),
+    why = "held" if a.get("why") == ALERT_WHY else a.get("why")   # /health is public: it does not say an alert was raised
+    return {**release, "auto": {"on": bool(a.get("on")), "from": a.get("from"), "why": why,
                                 "last": last, "install": a.get("install")}}
 
 
 @router.get("/update/status")
 def update_status(authorization: str = Header("")):
-    """How the last update is going: waiting (the host has not picked it up), running, done, failed, or idle."""
+    """How the last update is going: waiting (the host has not picked it up), running, done, failed, refused (the host installed
+    nothing and says why in `line`), or idle."""
     _admin(authorization)
     req = _read(REQUEST)
     if isinstance(req, dict):

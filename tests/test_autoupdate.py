@@ -15,7 +15,7 @@ from pathlib import Path
 
 T = Path(tempfile.mkdtemp())
 os.environ.update(PACK_OUT=str(T / "out"), NODE_VERSION="v0.94.0", DATABASE_URL="postgresql://unused/never-connected",
-                  ADMIN_TOKEN="admin-tok", NODE_LAT="-8.8", NODE_LON="115.1")
+                  ADMIN_TOKEN="admin-tok", PLANETAI_GET="https://channel.example/get/", BACKUP_DIR="/Volumes/nas/planetai", NODE_LAT="-8.8", NODE_LON="115.1")
 
 import settings  # noqa: E402
 ROWS = {"AUTO_UPDATE": "on", "UPDATE_CHECK": "on", "ALERT_LOCALE": "en"}
@@ -114,7 +114,7 @@ check((STATE["release"]["auto"]["why"] or "").startswith("waiting until") and ST
 au.tick(release("v0.94.1"))
 check(Store.rows["seen:v0.94.1"] == first, "a second hour keeps the first sighting's time")
 
-# ---- Review focus 1: a newer release arrives mid-wait
+# ---- a newer release arrives mid-wait: the node waits for it its own days and never asks for the older one
 clean(); host(); seen("v0.94.0", 6)
 au.tick(release("v0.94.1"))
 check(not au.REQUEST.exists(), "v0.94.1 is new: nothing asked, and never for v0.94.0")
@@ -171,7 +171,7 @@ au.tick(r)
 check(not au.REQUEST.exists() and r["auto"]["why"] == "no newer release", "nothing newer, nothing asked")
 print("  tick asks once the rule allows it, and keeps the reason in state")
 
-# ---- Review focus 2: the app restarts while an update runs
+# ---- the app restarts while an update runs: no second request
 clean(); host(); seen("v0.94.1", 6)
 au.STATUS.write_text(json.dumps({"state": "running", "version": "v0.94.1", "actor": "auto", "t": int(time.time()) - 60}))
 check(au.busy(), "a run from a minute ago is busy")
@@ -209,13 +209,33 @@ check(not SENT and not Store.rows and not Store.actions, "quiet hours hold done,
 QUIET[0] = False; au.report()
 check(len(SENT) == 1, "said after quiet hours")
 clean(); status("failed"); au.FAILED.write_text("v0.94.1\n"); au.report(); au.report()
-check(len(SENT) == 1 and SENT[0][0] == "warn" and "migrate failed" in SENT[0][1] and "backups" in SENT[0][1], f"failed is said once, at warn: {SENT}")
+check(len(SENT) == 1 and SENT[0][0] == "warn" and "migrate failed" in SENT[0][1] and "/Volumes/nas/planetai" in SENT[0][1], f"failed is said once, at warn, and names where BACKUP_DIR is: {SENT}")
 check(len(Store.actions) == 1 and "failed" in Store.actions[0][1], "a failed actions row")
-clean(); status("failed", line="the release changed"); au.report(); au.report()
+clean(); status("failed"); au.FAILED.write_text("v0.94.1\n"); os.environ.pop("BACKUP_DIR"); au.report()
+check(len(SENT) == 1 and "backups folder in the node's folder" in SENT[0][1], f"no BACKUP_DIR: the words stay: {SENT}")
+clean(); status("failed"); au.FAILED.write_text("v0.94.1\n"); os.environ["BACKUP_DIR"] = "./backups"; au.report()
+check(len(SENT) == 1 and "backups folder in the node's folder" in SENT[0][1], f"the default BACKUP_DIR keeps the words: {SENT}")
+os.environ["BACKUP_DIR"] = "/Volumes/nas/planetai"
+clean(); status("refused", line="the release changed"); au.report(); au.report()
 check(not SENT and not Store.actions and "told:v0.94.1:1234" in Store.rows, "a refusal says nothing, writes no actions row, and is locked")
+Store.rows.clear(); au.FAILED.write_text("v0.94.1\n"); au.report()
+check(not SENT and not Store.actions and "told:v0.94.1:1234" in Store.rows, "a refusal of a version that failed before is still a refusal, not a failure")
+clean(); status("refused"); QUIET[0] = True; au.report()
+check("told:v0.94.1:1234" in Store.rows and not SENT, "a refusal is locked even in quiet hours: it sends nothing, so nothing waits")
+clean(); status("refused"); check(not au.busy(), "a refused status is not a run in progress")
+au.STATUS.write_text(json.dumps({"state": "refused", "version": "v0.94.1", "actor": "auto", "line": "x", "t": int(time.time())}))
+host(); seen("v0.94.1", 6); au.tick(release("v0.94.1"))
+check(au.REQUEST.exists(), "after a refusal the node asks again the next time the rule allows it")
+clean(); status("failed"); au.report()
+check(len(SENT) == 1 and SENT[0][0] == "warn", f"a failed status is a real failure: {SENT}")
 clean(); status("failed"); au.FAILED.write_text("v0.94.1\n"); QUIET[0] = False
 ROWS["ALERT_LOCALE"] = "es"; au.report(); ROWS["ALERT_LOCALE"] = "en"
-check(len(SENT) == 1 and "migrate failed" in SENT[0][1] and "copias" in SENT[0][1], f"Spanish words: {SENT}")
+check(len(SENT) == 1 and "migrate failed" in SENT[0][1] and "/Volumes/nas/planetai" in SENT[0][1], f"Spanish words: {SENT}")
+check("copias" in au.UPDATE_WORDS["es"]["failed"] or "{backups}" in au.UPDATE_WORDS["es"]["failed"], "es names the backup place")
+os.environ.pop("BACKUP_DIR")
+clean(); status("failed"); au.FAILED.write_text("v0.94.1\n"); ROWS["ALERT_LOCALE"] = "es"; au.report(); ROWS["ALERT_LOCALE"] = "en"
+check(len(SENT) == 1 and "copias" in SENT[0][1], f"Spanish words with no BACKUP_DIR: {SENT}")
+os.environ["BACKUP_DIR"] = "/Volumes/nas/planetai"
 print("  report says a finished run once, holds it in quiet hours, and locks a refusal silently")
 
 # ---- words
@@ -286,6 +306,32 @@ if TestClient:
     au.STATUS.write_text(json.dumps({"state": "done", "version": "v0.94.1", "actor": "gui", "line": "ok", "t": 9}))
     j = c.get("/update/status", headers=H).json()
     check(j["state"] == "done" and j["version"] == "v0.94.1" and j["stuck"] is False, f"the host's status is passed on: {j}")
+    # AUTO_UPDATE is saved only by the person's own front-ends: a call that names any other agent is refused, nothing saved
+    saved = {}
+    settings.set = lambda k, v: saved.__setitem__(k, v)
+    for who in ("agent", "claude", "kitchen-claude", "doors-fake"):
+        saved.clear()
+        r = c.put("/settings", json={"AUTO_UPDATE": "on"}, headers={**H, "X-Agent": who})
+        check(r.status_code == 403 and not saved, f"X-Agent {who} cannot save AUTO_UPDATE: {r.status_code} {saved}")
+    saved.clear()
+    r = c.put("/settings", json={"MAP_TILES": "on", "AUTO_UPDATE": "on"}, headers={**H, "X-Agent": "agent"})
+    check(r.status_code == 403 and not saved, f"one refused key saves nothing at all: {saved}")
+    for who in ("doors", "dashboard", "planetai-cli", ""):
+        saved.clear()
+        r = c.put("/settings", json={"AUTO_UPDATE": "on"}, headers={**H, "X-Agent": who} if who else H)
+        check(r.status_code == 200 and saved == {"AUTO_UPDATE": "on"}, f"X-Agent '{who}' saves it: {r.status_code} {saved}")
+    saved.clear()
+    r = c.put("/settings", json={"MAP_TILES": "on"}, headers={**H, "X-Agent": "agent"})
+    check(r.status_code == 200 and saved == {"MAP_TILES": "on"}, f"an agent still saves other settings: {r.status_code}")
+    check(c.put("/settings", json={"AUTO_UPDATE": "on"}).status_code in (401, 403), "no token, no save")
+    import agent as agent_mod
+    try:
+        agent_mod.settings_set({"AUTO_UPDATE": "on"})
+        check(False, "the MCP tool settings_set should refuse AUTO_UPDATE")
+    except Exception as e:  # noqa: BLE001
+        check("AUTO_UPDATE" in str(e) and "person" in str(e), f"the MCP tool says so plainly: {e}")
+    # the channel is read without its trailing slash
+    check(main.RELEASE_URL == "https://channel.example/get/VERSION", f"PLANETAI_GET loses a trailing /: {main.RELEASE_URL}")
     # /health: release.auto is whole, whatever tick left there
     clean(); host(); newer()
     au.tick(main.state["release"])
@@ -299,6 +345,14 @@ if TestClient:
           "/health's last is state, version and t only")
     check(c.get("/update/status", headers=H).json()["line"] == "/home/x: boom", "the admin status still carries the line")
     check(main.state["release"]["auto"]["last"]["line"], "state keeps the whole status")
+    # a public reader is not told that an alert was raised: that one reason is "held" on /health, whole in state
+    clean(); host(); seen("v0.94.1", 6); Store.alert = True; newer()
+    au.tick(main.state["release"])
+    check("alert" in main.state["release"]["auto"]["why"], "state keeps the whole reason")
+    pub = c.get("/health").json()["release"]["auto"]
+    check(pub["why"] == "held" and "alert" not in json.dumps(pub), f"/health says held, not why: {pub}")
+    main.state["release"]["auto"]["why"] = "waiting until 2026-12-21"
+    check(c.get("/health").json()["release"]["auto"]["why"] == "waiting until 2026-12-21", "other reasons are shown as they are")
     clean()
     main.state["release"] = {"latest": "v0.94.1", "newer": True, "asked": 5, "auto": {"why": "error"}}
     rel = c.get("/health").json()["release"]

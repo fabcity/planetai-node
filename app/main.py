@@ -618,7 +618,7 @@ def push_events() -> None:
 # The file tools/ship.sh publishes beside the signed tarball: one line, the version a tester downloading now gets.
 # It is not signed, and it need not be: the most a forged one can do is say a version is out, and `planetai update`
 # still refuses a tarball the release key did not sign.
-RELEASE_URL = os.getenv("PLANETAI_GET", "https://planetai.fab.city/node0/get") + "/VERSION"  # the channel update.sh reads
+RELEASE_URL = os.getenv("PLANETAI_GET", "https://planetai.fab.city/node0/get").rstrip("/") + "/VERSION"  # the channel update.sh reads
 RELEASE_EVERY = 3600  # one line of text: a release is on every node's page within the hour
 RELEASE_WORDS = {
     "en": "PLANETAI {latest} is out; this node runs {here}. On the node: planetai update (it backs up first). "
@@ -2548,10 +2548,15 @@ def get_settings(request: Request, authorization: str = Header("")):
     return settings.describe(unlocked=unlocked, public={"UI_LAYOUT", "SHARE_LEVEL"} if reduced else settings.PUBLIC)
 
 
+PERSON_FRONT_ENDS = {"doors", "dashboard", "planetai-cli"}   # the X-Agent names the person's own pages and the CLI send
+
+
 @app.put("/settings")
 def put_settings(body: dict, authorization: str = Header(""), x_agent: str = Header("")):
     """Change runtime settings. {"KEY": "value", ...}. Blank returns a key to its .env value. Effective within ~20 s."""
     _admin(authorization)
+    if "AUTO_UPDATE" in body and x_agent and x_agent not in PERSON_FRONT_ENDS:
+        raise HTTPException(403, "AUTO_UPDATE is turned on by a person, from Set up or planetai update auto on; an agent does not")
     changed = []
     for k, v in body.items():
         if not settings.writable(k):       # RUNTIME, or a key an installed pack declares

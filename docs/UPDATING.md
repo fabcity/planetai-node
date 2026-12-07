@@ -57,7 +57,8 @@ said once on Telegram, as an info message that quiet hours hold like the others.
 warning, with the last line of its log, and that version is never tried again by the node itself. If the app does not
 answer within 5 minutes of the update, the host sends one Telegram message itself. A request that is more than 2
 hours old, that was made before you turned the setting off, or for a release the channel has replaced is refused, and
-that sends nothing. **Update now** in Set up › Updates installs a newer release at once, with the admin token, and
+that sends nothing. So is an update that finished but left the node on its old version, because the download did not
+arrive. Set up › Updates and `planetai update auto status` call these runs not installed, and the node asks again. **Update now** in Set up › Updates installs a newer release at once, with the admin token, and
 `planetai update` still works whatever the setting says.
 
 ## Updates are signed
