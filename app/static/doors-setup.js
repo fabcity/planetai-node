@@ -137,6 +137,7 @@ function setupDraw() {
   });
   SETUP.drawnPacks = sPackSwitches(); SETUP.loaded = sValues(); SETUP.dirty = false; sCount();
   const tokForm = sq('#sunlock'); if (tokForm) tokForm.onsubmit = sUnlock;
+  if (g !== 'updates') sUpdStop();
   if (g === 'updates') { const un = sq('#updnow'); if (un) un.onclick = sUpdNow; sUpdLoad(); }
   const qrB = sq('#sqrb'); if (qrB) qrB.onclick = sQR;
   const lockB = sq('#slock'); if (lockB) lockB.onclick = () => { try { localStorage.removeItem('planetai_admin'); localStorage.removeItem('planetai_act'); } catch (e) { /* none */ } location.reload(); };
@@ -299,7 +300,7 @@ function sRow(r, unlocked) {
 }
 
 function sGroup(g, unlocked) {
-  const d = SETUP.desc, rows = (d.runtime || []).filter(r => r.group === g), mine = rows.filter(r => !r.pack);
+  const d = SETUP.desc, rows = (d.runtime || []).filter(r => r.group === g), mine = rows.filter(r => !r.pack && r.key !== 'AUTO_UPDATE');   /* AUTO_UPDATE is drawn as a switch in Set up › Updates, which knows when it cannot work */
   const gate = unlocked ? '' : `<p class="gate">This screen reads the settings the node makes public and cannot change any of them. <a href="#setup/screen" data-go="screen">Unlock it with the admin token</a> to change them.</p>`;
   let body = mine.map(r => sRow(r, unlocked)).join('');
   if (g === 'sharing') body = sIdentity() + body;
@@ -466,6 +467,7 @@ function sUpdates() {
   const unlocked = !!(SETUP.desc && SETUP.desc.unlocked), auto = rel.auto || {}, rows = (SETUP.desc && SETUP.desc.runtime) || [];
   const val = k => (rows.find(r => r.key === k) || {}).value, on = val('AUTO_UPDATE') === 'on';
   const blocked = auto.install === 'git' ? 'This node runs from a git checkout, so it updates only by hand.'
+    : auto.install !== 'tarball' ? 'This node has not said how it was installed yet. On the node: planetai update auto on'
     : val('UPDATE_CHECK') === 'off' ? "Turn on 'Tell me when a new version is out' first." : '';
   const help = blocked || (on ? 'Installs a new release by itself, 5 days after it is out, between 04:00 and 05:00. It backs up first.' : 'New releases wait for you.')
     + (!blocked && on && auto.on && auto.from && rel.latest ? ` Next: ${esc(sVer(rel.latest))} from ${esc(auto.from)}.` : '');
@@ -495,14 +497,17 @@ async function sUpdLoad() {
   const r = await fetch('/update/status', { headers: DOORS_AUTH() }).catch(() => null);
   const s = r && r.ok ? await r.json().catch(() => null) : null; if (!s) return;
   if (s.state === 'failed' && s.line) { SUPD.line = s.line; const el = sq('#updlast'); if (el) el.textContent = sUpdLastText(); }
-  if (/waiting|running/.test(s.state) && !SUPD.job) { SUPD.job = { state: s.state, version: s.version, line: s.line, stuck: !!s.stuck, from: D.health.version }; sUpdShow(); sUpdPoll(); }
+  if (/waiting|running/.test(s.state) && !SUPD.job) { SUPD.job = { state: s.stuck ? 'stuck' : s.state, version: s.version, line: s.line, from: D.health.version, t0: Date.now() }; sUpdShow(); if (!s.stuck) sUpdPoll(); }
 }
 function sUpdJobLine() {
   const j = SUPD.job; if (!j) return '';
-  if (j.state === 'waiting') return j.stuck ? 'Asked and not picked up: this node has no crontab line for it. On the node, run planetai update auto on.' : 'waiting for the node (up to a minute)';
+  if (j.state === 'waiting') return 'waiting for the node (up to a minute)';
+  if (j.state === 'stuck') return 'Asked and not picked up: this node has no crontab line for it. On the node, run planetai update auto on.';
   if (j.state === 'running') return j.line || 'running…';
   if (j.state === 'restarting') return 'restarting, this takes a few minutes';
   if (j.state === 'done') return `Updated to ${sVer(j.version)}.`;
+  if (j.state === 'lost') return 'The node did not come back in 15 minutes. Check it on the node: planetai doctor.';
+  if (j.state === 'denied') return 'The admin token is no longer accepted. Unlock Set up again.';
   return `Not updated: ${j.line || 'the node did not say why'}. The whole log is out/requests/update.log on the node.`;
 }
 function sUpdShow() {
@@ -514,26 +519,42 @@ async function sUpdNow() {
   const q = await fetch('/update', { method: 'POST', headers: { 'content-type': 'application/json', ...DOORS_AUTH() }, body: '{}' }).catch(() => null);
   const j = q ? await q.json().catch(() => ({})) : {};
   if (!(q && q.ok)) { if (b) b.disabled = false; return toast2(typeof j.detail === 'string' ? j.detail : 'The node did not take the request.', true); }
-  SUPD.job = { state: 'waiting', version: j.version, line: '', stuck: false, from: D.health.version }; sUpdShow(); sUpdPoll();
+  SUPD.job = { state: 'waiting', version: j.version, line: '', from: D.health.version, t0: Date.now() }; sUpdShow(); sUpdPoll();
 }
-/* every five seconds. The node goes away while it restarts: that is said, and /health says when it is back, on the new version */
+/* Leaving the Updates pane stops the poll (setupDraw calls this): a person who has gone elsewhere is not followed,
+   and coming back asks the node again (sUpdLoad). */
+function sUpdStop() { clearTimeout(SUPD.timer); SUPD.job = null; }
+function sUpdEnd(state, line) {
+  const job = SUPD.job; if (!job) return;
+  Object.assign(job, { state, line: line || job.line });
+  if (state === 'failed') SUPD.line = job.line;
+  sUpdShow();
+  if (state === 'done') {
+    toast2(`The node updated to ${sVer(job.version)}.`);
+    if (!SETUP.dirty && SETUP.group === 'updates' && sq('#updjob') && typeof location !== 'undefined') setTimeout(() => location.reload(), 2500);
+  } else toast2('The update did not finish.', true);
+}
+/* every five seconds, for at most 15 minutes. A request that cannot connect is the node restarting, and is said so;
+   any other answer that is not an update status ends the wait with what it was. */
 function sUpdPoll() {
   clearTimeout(SUPD.timer);
   SUPD.timer = setTimeout(async () => {
     const job = SUPD.job; if (!job) return;
-    const r = await fetch('/update/status', { headers: DOORS_AUTH() }).catch(() => null);
-    const s = r && r.ok ? await r.json().catch(() => null) : null;
-    if (s && /waiting|running/.test(s.state)) Object.assign(job, { state: s.state, line: s.line || '', stuck: !!s.stuck });
-    else if (s && s.state === 'failed') { Object.assign(job, { state: 'failed', line: s.line || '' }); SUPD.line = job.line; }
-    else {
-      job.state = 'restarting';
-      const h = await fetch('/health').then(x => x.ok ? x.json() : null).catch(() => null);
-      if (h && h.version && h.version !== job.from) { job.state = 'done'; D.health.version = h.version; }
-    }
-    sUpdShow();
-    if (/waiting|running|restarting/.test(job.state)) return sUpdPoll();
-    if (job.state === 'done') { toast2(`The node updated to ${sVer(job.version)}.`); if (!SETUP.dirty && typeof location !== 'undefined') setTimeout(() => location.reload(), 2500); }
-    else toast2('The update did not finish.', true);
+    if (SETUP.group !== 'updates') return sUpdStop();
+    if (Date.now() - job.t0 > 15 * 60 * 1000) return sUpdEnd('lost');
+    let r;
+    try { r = await fetch('/update/status', { headers: DOORS_AUTH() }); }
+    catch (e) { if (SUPD.job !== job) return; job.state = 'restarting'; sUpdShow(); return sUpdPoll(); }
+    if (SUPD.job !== job) return;
+    if (r.status === 401 || r.status === 403) return sUpdEnd('denied');
+    const s = r.ok ? await r.json().catch(() => null) : null;
+    if (SUPD.job !== job) return;
+    if (!s) return sUpdEnd('failed', `the node answered ${r.status} instead of a status`);
+    if (s.state === 'done') return sUpdEnd('done');
+    if (s.state === 'failed') return sUpdEnd('failed', s.line || '');
+    if (s.state === 'waiting' && s.stuck) return sUpdEnd('stuck');
+    if (s.state === 'waiting' || s.state === 'running') { job.state = s.state; job.line = s.line || ''; sUpdShow(); }
+    sUpdPoll();
   }, 5000);
 }
 
