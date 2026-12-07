@@ -36,10 +36,13 @@ def _answers(a):
     with _tf.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
         _json.dump(a, fh)
     return _sp.run(["python3", "-c", _py, fh.name], capture_output=True, text=True)
-_r = _answers({"name": "sz-1", "lat": 22.54, "lon": 114.06})
-assert _r.returncode and '"tz"' in _r.stderr, "coordinates without tz and city must stop, not keep Bali"
 _r = _answers({"name": "sz-1", "lat": 22.54, "lon": 114.06, "tz": "Asia/Shanghai", "city": "shenzhen"})
 assert _r.returncode == 0 and "--tz\nAsia/Shanghai" in _r.stdout and "--city\nshenzhen" in _r.stdout, _r
+_r = _answers({"name": "Lab Futian 2", "lat": 22.54, "lon": 114.06, "tz": "Asia/Shanghai"})
+assert _r.returncode == 0 and "--city\nlab-futian-2" in _r.stdout, "no city: a key from the node's name, never bali"
+_r = _answers({"name": "深圳", "lat": 22.54, "lon": 114.06, "tz": "Asia/Shanghai"})
+assert _r.returncode and '"city"' in _r.stderr, "no city and no Latin name: stop and ask for one"
+assert "timezone=auto" in _py and 'add "tz"' in _py, "no tz: looked up from the coordinates, and a failed lookup stops"
 assert '--city) CITY="$2"' in open("install.sh").read() and 'setenv NODE_CITY "$CITY"' in open("install.sh").read()
 # v0.21/22 local model and the ladder
 assert "agent" in compose["services"] and compose["services"]["agent"]["command"][-1] == "agent_loop.py", "compose: agent service"

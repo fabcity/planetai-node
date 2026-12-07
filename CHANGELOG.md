@@ -7,9 +7,9 @@
   connect, so the sensors on your network are not kept waiting behind it, and the installer's and `planetai update`'s
   downloads give up after 15 s to connect and 15 minutes in all. After a send to Telegram that never connected, the
   node skips Telegram for 5 minutes, so the rules keep running on time. `/health` gains `stale`, true when no poll has
-  finished in three poll intervals, and the app container's healthcheck reads it. `planetai setup --answers` with
-  `lat` and `lon` now needs `tz` and `city` in the file and stops without them, and with `place` it takes the city
-  key from the place's name. `PIP_INDEX_URL` and `PIP_TRUSTED_HOST` in `.env` build the app from a PyPI mirror. An
+  finished in three poll intervals, and the app container's healthcheck reads it. `planetai setup --answers` no
+  longer leaves a node with Bali's city and time zone: with `lat` and `lon` it looks up the time zone and makes the
+  city key from the node's name, and with `place` from the place's name, unless the file gives `tz` and `city`. `PIP_INDEX_URL` and `PIP_TRUSTED_HOST` in `.env` build the app from a PyPI mirror. An
   anonymous `GET /settings` shows the coordinates, the backup and database folders and the broker host only as set
   or not. Place names from OpenStreetMap come in English. The preflight rounds memory to the nearest GB, so a board
   sold as 4 GB, which shows Linux about 3.7 GB, is no longer refused, and when Docker has no compose plugin the

@@ -265,19 +265,27 @@ cmd_setup() {
 import json, sys, urllib.request, urllib.parse
 a = json.load(open(sys.argv[1]))
 out = ["--name", a["name"], "--kind", a.get("kind", "home")]
+def key(name):   # "Palma de Mallorca" -> palma-de-mallorca; a name with no Latin letters gives ""
+    return "-".join("".join(c if c.isascii() and c.isalnum() else " " for c in name.lower()).split())
 city = a.get("city", "")
 if "lat" in a and "lon" in a:
     # .env.example is a node in Bali: coordinates alone kept its city and time zone wherever the node stood
-    if not (a.get("tz") and city): sys.exit('with "lat" and "lon", the file also needs "tz" (e.g. "Asia/Shanghai") and "city" (e.g. "shenzhen")')
     out += ["--lat", str(a["lat"]), "--lon", str(a["lon"])]
+    if not a.get("tz"):
+        try:
+            u = "https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s&timezone=auto&current=temperature_2m"
+            out += ["--tz", json.load(urllib.request.urlopen(u % (a["lat"], a["lon"]), timeout=20))["timezone"]]
+        except Exception as e:
+            sys.exit('could not look up the time zone for %s, %s (%s): add "tz" to the file, e.g. "Asia/Shanghai"' % (a["lat"], a["lon"], e))
+    city = city or key(a["name"])
 else:
     q = urllib.parse.quote(a["place"])
     r = json.load(urllib.request.urlopen("https://geocoding-api.open-meteo.com/v1/search?name=%s&count=1" % q, timeout=20))
     hit = (r.get("results") or [None])[0]
     if not hit: sys.exit("could not geocode %r" % a["place"])
     out += ["--lat", str(hit["latitude"]), "--lon", str(hit["longitude"]), "--tz", hit.get("timezone", "UTC")]
-    city = city or "-".join("".join(c if c.isascii() and c.isalnum() else " " for c in hit["name"].lower()).split())
-    if not city: sys.exit('could not make a city key from %r: add "city" to the file' % hit["name"])
+    city = city or key(hit["name"])
+if not city: sys.exit('could not make a city key from the names here: add "city" to the file, e.g. "shenzhen"')
 if a.get("tz"): out += ["--tz", a["tz"]]
 out += ["--city", city]
 s = a.get("sensor") or {}
