@@ -220,57 +220,57 @@ strings:
     en: "the big one: several hundred MB of packages, and it says little while it works"
   - key: install:422
     en: "writing settings to .env"
-  - key: install:428
-    en: "no preset ' '. Available"
   - key: install:429
+    en: "no preset ' '. Available"
+  - key: install:430
     en: "applying preset"
-  - key: install:443
+  - key: install:444
     en: "this node needs coordinates: pass --lat and --lon, or --preset <site>"
-  - key: install:445
-    en: "no sensor configured — that is fine. On first start this node will pull 92 days of CAMS air quality"
   - key: install:446
-    en: "and NASA POWER climatology for its coordinates, so it has something true to say before hardware arrives."
+    en: "no sensor configured — that is fine. On first start this node will pull 92 days of CAMS air quality"
   - key: install:447
+    en: "and NASA POWER climatology for its coordinates, so it has something true to say before hardware arrives."
+  - key: install:448
     en: "Add a sensor later with --sc (a Smart Citizen kit), or edit .env."
-  - key: install:468
-    en: "a database from an earlier node is still on this machine ( :-Docker volume ), and this is a new .env,"
   - key: install:469
-    en: "so its password cannot match. Two ways out"
+    en: "a database from an earlier node is still on this machine ( :-Docker volume ), and this is a new .env,"
   - key: install:470
+    en: "so its password cannot match. Two ways out"
+  - key: install:471
     en: "keep that data: put the earlier .env back in this folder, then run this again"
-  - key: install:472
+  - key: install:473
     en: "not starting a node whose app cannot log in to its database"
-  - key: install:484
-    en: "port is already in use on this machine"
   - key: install:485
+    en: "port is already in use on this machine"
+  - key: install:486
     en: "set APP_PORT=8081 (or any free port) in .env and re-run"
-  - key: install:489
+  - key: install:490
     en: "creating the folders the containers write to"
-  - key: install:499
+  - key: install:500
     en: "downloading the database image (about 162 MB)"
-  - key: install:506
+  - key: install:507
     en: "building this node's own image and starting both containers"
-  - key: install:512
+  - key: install:513
     en: "waiting for the database, then applying the schema"
-  - key: install:515
+  - key: install:516
     en: "s waiting for the database to accept connections"
-  - key: install:520
+  - key: install:521
     en: "the schema was already there (a fresh volume applies it itself)"
-  - key: install:522
+  - key: install:523
     en: "the database did not answer in 60s — the checks below will say so"
-  - key: install:527
+  - key: install:528
     en: "checking what is running"
-  - key: install:536
+  - key: install:537
     en: "✓ backup.sh made executable"
-  - key: install:542
+  - key: install:543
     en: "nightly backup scheduled (03:17)"
-  - key: install:549
-    en: "a Telegram bot token is visible in this node's container logs (from a version before v0.4.3)."
   - key: install:550
+    en: "a Telegram bot token is visible in this node's container logs (from a version before v0.4.3)."
+  - key: install:551
     en: "Revoke it: message @BotFather -> /revoke -> pick the bot -> put the new token in .env -> make restart"
-  - key: install:555
+  - key: install:556
     en: "first start pulls ~4,400 rows of history for your location (CAMS 92 days + NASA POWER normals)."
-  - key: install:560
+  - key: install:561
     en: "install OK — , steps in s, on localhost"
-  - key: install:562
+  - key: install:563
     en: "First reading lands within s."

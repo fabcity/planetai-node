@@ -139,7 +139,7 @@ def notify(level: str, text: str, keyboard: list | None = None, home: str = "", 
                 r = _tg_post(url, body, waits)
             r.raise_for_status()
             log.info("telegram -> %s ok", chat)
-            tg_state.update(ok=True, at=time.time())
+            tg_state.update(ok=True, at=time.time(), down_until=0.0)
         except Exception as e:  # noqa: BLE001
             # never interpolate the exception's URL: httpx puts the token in it
             log.warning("telegram -> %s failed: %s", chat, type(e).__name__)

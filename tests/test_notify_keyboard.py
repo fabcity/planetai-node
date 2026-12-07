@@ -80,6 +80,7 @@ channels.TG = lambda: ("tok", ["1", "2"])
 run([down, down, down, 200])
 assert [m["chat_id"] for m in sent] == ["1", "1", "1", "2"] and channels.tg_state["ok"] is True, sent
 assert slept == [3, 10], "the next chat gets one try once the line is known to be down, not three"
+assert channels.tg_state["down_until"] == 0.0, "a chat that got through clears the rest: the line is not down"
 print("  after one chat gives up, the next still gets its alert, in one try")
 
 slept.clear()

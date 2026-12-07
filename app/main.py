@@ -861,7 +861,9 @@ def bootstrap_once() -> None:
     with db() as con, con.cursor() as cur:
         # "already bootstrapped" means model history exists, not "any row": the wizard recreates the app container
         # seconds after the first start, and a poll that landed before the kill left 14 rows that skipped this forever
-        cur.execute("SELECT count(*) AS n FROM readings WHERE sensor_id='cams-point' AND ts < now() - interval '2 days'")
+        # and the climatology too: a restart between the two steps (the app answers during bootstrap now) left it out
+        cur.execute("""SELECT EXISTS (SELECT 1 FROM readings WHERE sensor_id='cams-point' AND ts < now() - interval '2 days')
+                          AND EXISTS (SELECT 1 FROM readings WHERE sensor_id='power-point') AS n""")
         if (cur.fetchone() or {}).get("n"):
             return
         log.info("first start: bootstrapping from global open data (no sensor needed)")
@@ -1021,6 +1023,10 @@ def start() -> None:
     def _boot():
         try:
             bootstrap_once()
+            if state.get("bootstrap"):   # the history it wrote reaches readings_1h and usual_by_hour now, not tomorrow
+                state.pop("hourly_full_on", None)
+                refresh_hourly()
+                refresh_usual()
         except Exception as e:  # noqa: BLE001  — never block startup on it
             log.warning("bootstrap failed: %s", e)
     # in a thread: three slow global reads held the web server for minutes on a first start over a poor line

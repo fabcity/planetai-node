@@ -38,6 +38,9 @@ assert not _started and main._STARTED is False, f"importing main started {_start
 _start = open(main.__file__).read().split("def start()")[1].split("\ndef ")[0]
 assert 'threading.Thread(target=_boot' in _start and "\n    bootstrap_once()" not in _start, \
     "start() runs the first-start bootstrap in a thread: in the lifespan it held the web server"
+assert "refresh_hourly()" in _start.split("def _boot")[1], "after the bootstrap, readings_1h is rebuilt from its history"
+_bo = open(main.__file__).read().split("def bootstrap_once")[1].split("\ndef ")[0]
+assert "cams-point" in _bo and "power-point" in _bo, "bootstrap counts as done only with both of its steps in"
 import db  # noqa: E402
 assert main.db is db.db and db._pool is None, "importing main opened the connection pool; it opens on first use"
 

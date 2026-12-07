@@ -422,6 +422,7 @@ step_ok
 step "writing settings to .env"
 if [[ ! -f .env ]]; then cp .env.example .env; chmod 600 .env; fi
 setenv() { local k="$1" v="$2"; if grep -q "^${k}=" .env; then
+  v="$(printf '%s' "$v" | sed -e 's/[\\&|]/\\&/g')"   # & | and \ are sed's own in a replacement
   if [[ "$PLATFORM" == macos ]]; then sed -i '' "s|^${k}=.*|${k}=${v}|" .env; else sed -i "s|^${k}=.*|${k}=${v}|" .env; fi
   else echo "${k}=${v}" >> .env; fi; }
 if [[ -n "$PRESET" ]]; then

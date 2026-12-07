@@ -43,6 +43,10 @@ assert _r.returncode == 0 and "--city\nlab-futian-2" in _r.stdout, "no city: a k
 _r = _answers({"name": "深圳", "lat": 22.54, "lon": 114.06, "tz": "Asia/Shanghai"})
 assert _r.returncode and '"city"' in _r.stderr, "no city and no Latin name: stop and ask for one"
 assert "timezone=auto" in _py and 'add "tz"' in _py, "no tz: looked up from the coordinates, and a failed lookup stops"
+_d = _tf.mkdtemp(); open(_d + "/.env", "w").write("NODE_CITY=bali\n")
+_fn = re.search(r"^setenv\(\) \{.*?fi; \}$", open("install.sh").read(), re.S | re.M).group(0)
+_sp.run(["bash", "-c", _fn + "\nPLATFORM=linux; [ \"$(uname)\" = Darwin ] && PLATFORM=macos; setenv NODE_CITY 'port&bay|x'"], cwd=_d, check=True)
+assert open(_d + "/.env").read() == "NODE_CITY=port&bay|x\n", "setenv writes & and | as they are"
 assert '--city) CITY="$2"' in open("install.sh").read() and 'setenv NODE_CITY "$CITY"' in open("install.sh").read()
 # v0.21/22 local model and the ladder
 assert "agent" in compose["services"] and compose["services"]["agent"]["command"][-1] == "agent_loop.py", "compose: agent service"
