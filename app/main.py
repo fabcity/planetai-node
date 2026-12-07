@@ -635,6 +635,13 @@ RELEASE_WORDS = {
 from requires import release_of  # noqa: E402
 
 
+def _auto_report() -> None:
+    try:
+        autoupdate.report()
+    except Exception:  # noqa: BLE001
+        log.exception("autoupdate: report failed")
+
+
 def check_release() -> None:
     """Every hour, ask which version is current; say so in /health, and once per version on Telegram, when it is
     newer than this node. A message held back by quiet hours goes out the next morning. UPDATE_CHECK=off asks nothing and forgets what it knew."""
@@ -654,7 +661,7 @@ def check_release() -> None:
                 raise ValueError("the answer is not a version")
         except Exception as e:  # noqa: BLE001
             state["release"] = {**known, "error": type(e).__name__, "asked": time.time() - RELEASE_EVERY + 3600}
-            autoupdate.report()  # a run that finished while the channel was out of reach is still said
+            _auto_report()  # a run that finished while the channel was out of reach is still said
             return
         here = os.getenv("NODE_VERSION", "")
         mine, theirs = release_of(here), release_of(latest)
@@ -663,8 +670,12 @@ def check_release() -> None:
         state["release"] = known
     # Before the quiet-hours return: the update hour is 04:00, and quiet hours hold messages, not the update.
     if known.get("latest"):
-        autoupdate.tick(known)
-    autoupdate.report()
+        try:
+            autoupdate.tick(known)
+        except Exception:  # noqa: BLE001 — the release message must not depend on the request folder or the database
+            log.exception("autoupdate: tick failed")
+            known["auto"] = {**(known.get("auto") or {}), "why": "error"}
+    _auto_report()
     if not known.get("newer") or _quiet("info"):
         return
     # One row per version, and the row is the lock: two checks racing, or a restart, cannot send it twice.
@@ -2030,7 +2041,8 @@ import machine  # noqa: E402 — GET /machine, /storage (app/machine.py)
 app.include_router(machine.router)
 import autoupdate  # noqa: E402 — the hourly decision to ask the host for an update, and what the keeper hears (app/autoupdate.py)
 autoupdate.bind(db=lambda: db(), notify=lambda *a, **k: notify(*a, **k), quiet=lambda level: _quiet(level),
-                hour=lambda: _local_now().hour, state=state)
+                hour=lambda: _local_now().hour, state=state,
+                to_local=lambda dt: dt.astimezone(_local_now().tzinfo))
 import wild  # noqa: E402 — GET /packs/all, /packs/preview, POST /packs/install (app/wild.py)
 app.include_router(wild.router)
 import wall  # noqa: E402 — GET /wall: what the Wall's map draws, tokenless at SHARE_LEVEL=open (app/wall.py)

@@ -41,7 +41,7 @@ check(why(facts={"install": "git"}) == "git checkout", "a git checkout")
 check(why(facts={}) == "git checkout", "unknown install counts as not a tarball")
 check(why(release={**BASE["release"], "newer": False}) == "no newer release", "nothing newer")
 w = why(seen_at=NOW - timedelta(days=4, hours=23))
-due = (NOW - timedelta(days=4, hours=23) + timedelta(days=5)).date().isoformat()
+due = "2026-12-21"  # seen 05:10 on the 15th: due 05:10 on the 20th, so the first 04:00 slot is the 21st
 check(w and w.startswith("waiting until") and due in w, f"4 d 23 h is not 5 days: {w}")
 check((why(seen_at=None) or "").startswith("waiting until"), "never seen is waiting")
 check(why(failed={"v0.94.1"}) == "failed before", "a failed version")
@@ -118,6 +118,22 @@ clean(); host(); seen("v0.94.0", 6)
 au.tick(release("v0.94.1"))
 check(not au.REQUEST.exists(), "v0.94.1 is new: nothing asked, and never for v0.94.0")
 check((STATE["release"]["auto"]["why"] or "").startswith("waiting until"), f"waits its own days: {STATE['release']['auto']}")
+
+# ---- the date named is the local date of the first 04:00 slot: seen 23:00 UTC on 7 Dec, a node at +8
+from zoneinfo import ZoneInfo  # noqa: E402
+bali = lambda dt: dt.astimezone(ZoneInfo("Asia/Makassar"))
+seen_utc = datetime(2026, 12, 7, 23, 0, tzinfo=timezone.utc)
+check(au.due_date(seen_utc, bali) == "2026-12-14", f"Bali date: {au.due_date(seen_utc, bali)}")
+check(au.due_date(seen_utc) == "2026-12-13", "on UTC's own clock it is the 13th")
+check(au.due_date(datetime(2026, 12, 7, 18, 30, tzinfo=timezone.utc), bali) == "2026-12-13", "02:30 local waits for that day's 04:00")
+au.bind(db=lambda: Con(), notify=lambda level, text: SENT.append((level, text)), quiet=lambda level: QUIET[0],
+        hour=lambda: HOUR[0], state=STATE, to_local=bali)
+clean(); host(); Store.rows["seen:v0.94.1"] = seen_utc
+au.tick(release("v0.94.1"))
+check(STATE["release"]["auto"]["from"] == "2026-12-14" and STATE["release"]["auto"]["why"] == "waiting until 2026-12-14",
+      f"tick names the local date: {STATE['release']['auto']}")
+au.bind(db=lambda: Con(), notify=lambda level, text: SENT.append((level, text)), quiet=lambda level: QUIET[0],
+        hour=lambda: HOUR[0], state=STATE)
 
 # ---- off, a git checkout and no release asks nothing
 clean(); host(); seen("v0.94.1", 6); ROWS["AUTO_UPDATE"] = "off"

@@ -56,9 +56,10 @@ UPDATE_WORDS = {
 _w: dict = {}
 
 
-def bind(*, db, notify, quiet, hour, state) -> None:
-    """What main hands over: the pool, Telegram, the quiet-hours check, the node's local hour, and its state dict."""
-    _w.update(db=db, notify=notify, quiet=quiet, hour=hour, state=state)
+def bind(*, db, notify, quiet, hour, state, to_local=lambda dt: dt) -> None:
+    """What main hands over: the pool, Telegram, the quiet-hours check, the node's local hour, its state dict, and a
+    function that puts a datetime on the node's own clock."""
+    _w.update(db=db, notify=notify, quiet=quiet, hour=hour, state=state, to_local=to_local)
 
 
 def _read(path: Path):
@@ -96,13 +97,18 @@ def busy() -> bool:
         return False
 
 
-def due_date(seen_at: datetime | None) -> str | None:
-    return (seen_at + timedelta(days=WAIT_DAYS)).date().isoformat() if seen_at else None
+def due_date(seen_at: datetime | None, to_local=lambda dt: dt) -> str | None:
+    """The local date of the first update hour at or after seen_at + WAIT_DAYS: the day the node first installs it."""
+    if not seen_at:
+        return None
+    t = to_local(seen_at + timedelta(days=WAIT_DAYS))
+    return (t.date() + timedelta(days=1 if t.hour > HOUR else 0)).isoformat()
 
 
 def why_not(release: dict, *, auto: str, check: str, facts: dict, seen_at: datetime | None, now_utc: datetime,
-            local_hour: int, failed: set, recent_alert: bool, busy: bool) -> str | None:
-    """None when the node should ask now, else the reason it does not. No I/O: everything comes in as an argument."""
+            local_hour: int, failed: set, recent_alert: bool, busy: bool, due: str | None = None) -> str | None:
+    """None when the node should ask now, else the reason it does not. No I/O: everything comes in as an argument.
+    `due` is the local date to name while waiting; without it the date is worked out on seen_at's own clock."""
     if auto != "on":
         return "off"
     if check == "off":
@@ -114,7 +120,7 @@ def why_not(release: dict, *, auto: str, check: str, facts: dict, seen_at: datet
     if release.get("latest") in failed:
         return "failed before"
     if seen_at is None or now_utc < seen_at + timedelta(days=WAIT_DAYS):
-        return f"waiting until {due_date(seen_at) or due_date(now_utc)}"
+        return f"waiting until {due or due_date(seen_at) or due_date(now_utc)}"
     if local_hour != HOUR:
         return "not the hour"
     if recent_alert:
@@ -149,12 +155,12 @@ def tick(release: dict) -> None:
                 cur.execute("SELECT 1 FROM alerts WHERE ts > now() - interval '2 hours' "
                             "AND level IN ('warn','act') LIMIT 1")
                 recent = cur.fetchone() is not None
-    facts = host_facts()
+    facts, due = host_facts(), due_date(seen_at, _w["to_local"])
     reason = why_not(release, auto=auto, check=check, facts=facts, seen_at=seen_at, now_utc=datetime.now(timezone.utc),
-                     local_hour=_w["hour"](), failed=failed_versions(), recent_alert=recent, busy=busy())
+                     local_hour=_w["hour"](), failed=failed_versions(), recent_alert=recent, busy=busy(), due=due)
     if reason is None:
         ask(latest, "auto")
-    release["auto"] = {"on": auto == "on", "from": due_date(seen_at), "why": reason, "last": _status(),
+    release["auto"] = {"on": auto == "on", "from": due, "why": reason, "last": _status(),
                        "install": facts.get("install")}
 
 

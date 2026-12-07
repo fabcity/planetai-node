@@ -154,6 +154,19 @@ main.check_release()
 main.hc = Site()
 check(REPORTED, "report() should run even when the site could not be asked")
 autoupdate.report = real_report
+# A failing ask (a full or read-only out/requests) must not stop the release message.
+def boom(*a, **k):
+    raise OSError("read-only file system")
+real_tick = autoupdate.tick
+autoupdate.tick = boom
+fresh(); SITE[0] = "v0.75.8"
+main.check_release()
+check(len(TOLD) == 1 and main.state["release"].get("auto", {}).get("why") == "error", f"a failing tick stopped the message: {TOLD}")
+autoupdate.tick = real_tick
+autoupdate.report = boom
+fresh(); main.check_release()
+check(len(TOLD) == 1, "a failing report stopped the message")
+autoupdate.report = real_report
 settings._cache["rows"].pop("AUTO_UPDATE")
 
 # Off: the site is never asked, and what the node knew is forgotten, so the header stops saying it.
