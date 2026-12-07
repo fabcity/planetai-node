@@ -22,7 +22,7 @@ esac
 case "\$*" in
   *"-X PUT"*) echo "put \$*" >> "$d/puts"; printf '\n200'; exit 0;;
   */health*) printf '%s' "\${STUB_HEALTH:-}";;
-  */update/status*) printf '%s' "\${STUB_STATUS:-}";;
+  */update/status*) [ "\${STUB_STATUS_DOWN:-}" = 1 ] && exit 22; printf '%s' "\${STUB_STATUS:-}";;
   */settings*) printf '{"runtime":[{"key":"AUTO_UPDATE","group":"sharing","secret":false,"restart":false,"value":"%s","source":"gui","help":""},{"key":"UPDATE_CHECK","group":"sharing","secret":false,"restart":false,"value":"%s","source":"gui","help":""}],"bootstrap":[]}' "\${STUB_AUTO:-off}" "\${STUB_CHECK:-on}";;
 esac
 EOS
@@ -44,9 +44,10 @@ reset; out="$(STUB_HEALTH="$H_ON" pl update auto on)"; rc=$?
 [ $rc -eq 0 ] && grep -q "# planetai-update" "$d/crontab" && grep -q 'AUTO_UPDATE":"on"' "$d/puts" \
   && ok "tarball: exit 0, crontab line added, AUTO_UPDATE on written" || bad "tarball: rc=$rc puts=$(cat "$d/puts") cron=$(cat "$d/crontab" 2>&1)"
 grep -q '"update_line": true' "$N/out/requests/host.json" && ok "host.json shows the line just added" || bad "host.json: $(cat "$N/out/requests/host.json" 2>&1)"
-grep -q "2026-12-12" <<< "$out" && ok "says the date it will install" || bad "no date: $out"
+grep -q "5 days after this node first saw it" <<< "$out" && grep -q "update auto status" <<< "$out" && ! grep -q "2026-12-12" <<< "$out" \
+  && ok "says what it does and points to status, no date guessed" || bad "closing line: $out"
 reset; out="$(STUB_HEALTH="$H_NONE" pl update auto on)"
-grep -q "no newer release yet" <<< "$out" && ok "no newer release: says so" || bad "none: $out"
+grep -q "update auto status" <<< "$out" && ok "no newer release: same closing line" || bad "none: $out"
 reset; out="$(STUB_HEALTH="$H_ON" STUB_CHECK=off pl update auto on)"
 grep -qi "UPDATE_CHECK" <<< "$out" && grep -q 'AUTO_UPDATE":"on"' "$d/puts" && ok "UPDATE_CHECK off: warned, still set" || bad "check off: $out"
 
@@ -64,6 +65,8 @@ reset; out="$(STUB_HEALTH="$H_ON" STUB_AUTO=on STUB_STATUS='{"state":"failed","v
 grep -qi "last automatic run.*failed" <<< "$out" && grep -q "the migration stopped at step 3" <<< "$out" && ok "status: a failed run shows its line" || bad "status failed: $out"
 reset; out="$(STUB_HEALTH="$H_ON" STUB_AUTO=on STUB_STATUS='{"state":"done","version":"v0.93.0","actor":"gui","line":"","t":1764900000}' pl update auto status)"
 grep -qi "last automatic run.*none" <<< "$out" && ok "status: a run by hand is not the last automatic run" || bad "status gui: $out"
+reset; out="$(STUB_HEALTH="$H_ON" STUB_AUTO=on STUB_STATUS_DOWN=1 pl update auto status)"
+grep -qi "could not be read" <<< "$out" && grep -qi "admin token" <<< "$out" && ! grep -q "none yet" <<< "$out" && ok "status: unreadable last run names the admin token" || bad "status 401: $out"
 reset; out="$(STUB_DOWN=1 pl update auto status)"; rc=$?
 grep -qi "not answering" <<< "$out" && ok "status: node down says so" || bad "status down: rc=$rc $out"
 reset; out="$(pl update auto sideways)"; rc=$?

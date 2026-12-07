@@ -2415,16 +2415,13 @@ update_auto() {
         warn "This node runs from a git checkout, so it updates only by hand: planetai update"; return 1
       fi
       update_cron
+      command -v crontab >/dev/null || warn "There is no crontab on this machine, so the line that runs the update could not be added and nothing will run it."
       host_facts
       config_set AUTO_UPDATE on || return 1
       [[ "$(setting UPDATE_CHECK)" == off ]] && warn "UPDATE_CHECK is off, so the node does not look for new releases and will install none: planetai config set UPDATE_CHECK on"
-      local when; when="$(curl -sf "localhost:$p/health" 2>/dev/null | json '
-r = d.get("release") or {}
-a = r.get("auto") or {}
-if not r.get("newer"): print("")
-elif a.get("from"): print("%s installs on %s, in the hour from 04:00" % (r.get("latest"), a["from"]))
-else: print("%s is out; the node installs it once it has known of it for 5 days, in the hour from 04:00" % r.get("latest"))' 2>/dev/null || true)"
-      say "${when:-no newer release yet}";;
+      # The setting applies within about 20 s and the date is worked out by the hourly release check, so no date here.
+      say "Automatic updates are on. A new release installs 5 days after this node first saw it, between 04:00 and 05:00, after a backup."
+      echo "  planetai update auto status shows the date once the node has checked (within the hour).";;
     off) config_set AUTO_UPDATE off;;
     status) update_auto_status;;
     *) echo "usage: planetai update auto on|off|status"; return 1;;
@@ -2441,8 +2438,8 @@ update_auto_status() {
   H="$h" S="$st" HERE="$([[ -e .git ]] && echo git || echo tarball)" python3 -c '
 import json, os, time
 h = json.loads(os.environ["H"]); r = h.get("release") or {}; a = r.get("auto") or {}
-try: s = json.loads(os.environ.get("S") or "{}")
-except ValueError: s = {}
+try: s = json.loads(os.environ.get("S") or "")
+except ValueError: s = None
 kind = a.get("install") or os.environ["HERE"]
 print("  automatic updates   %s   (%s install)" % ("on" if a.get("on") else "off", kind))
 if r.get("newer"):
@@ -2454,7 +2451,9 @@ else:
 def when(t):
     try: return time.strftime("%Y-%m-%d %H:%M", time.localtime(float(t)))
     except (TypeError, ValueError): return "a while ago"
-if s.get("actor") == "auto" and s.get("state") not in (None, "idle"):
+if s is None:
+    print("  last automatic run  could not be read: /update/status needs the admin token (planetai ui prints it, and creates one if there is none)")
+elif s.get("actor") == "auto" and s.get("state") not in (None, "idle"):
     line = ": " + s["line"] if s.get("state") == "failed" and s.get("line") else ""
     print("  last automatic run  %s %s, %s%s" % (s["state"], s.get("version") or "", when(s.get("t")), line))
 else:
