@@ -150,5 +150,16 @@ check("function releaseBar(h)" in js and "${releaseBar(health)}</header>" in js,
 check("is out (this node runs" in open("bin/planetai").read(), "planetai doctor does not say a release is out")
 check("CREATE TABLE IF NOT EXISTS release_notices" in open("init.sql").read(), "init.sql has no release_notices table")
 
+# ---------------------------------------------------------------- AUTO_UPDATE is declared, and the agent never sees it
+check(settings.CHOICES.get("AUTO_UPDATE") == ("off", "on"), "AUTO_UPDATE should offer off (default) then on")
+au = settings.RUNTIME.get("AUTO_UPDATE") or ("", "", False, False, "")
+check(au[0] == "sharing" and au[1] == "Install new releases by myself" and not au[2] and not au[3],
+      "AUTO_UPDATE should be a plain sharing setting labelled 'Install new releases by myself'")
+check(all(w in au[4] for w in ("5 days", "04:00", "backs up", "UPDATE_CHECK")), "AUTO_UPDATE help misses the wait, the hour, the backup or UPDATE_CHECK")
+check("AUTO_UPDATE" in settings.PUBLIC and "AUTO_UPDATE" not in settings.OUTWARD, "AUTO_UPDATE should be public and not outward")
+uc = settings.RUNTIME["UPDATE_CHECK"][4]
+check("Nothing is installed: `planetai update` stays yours to run" not in uc and "AUTO_UPDATE" in uc, "UPDATE_CHECK help still says nothing is ever installed")
+check("AUTO_UPDATE" not in open("app/tool_classes.py").read(), "AUTO_UPDATE must not be reachable by the agent")
+
 print("\n".join(f"  x {f}" for f in fails) or "  release: asked every hour, told once per version, off asks nothing")
 raise SystemExit(1 if fails else 0)
