@@ -220,8 +220,9 @@ def release_view(release: dict) -> dict:
     """The release as /health shows it: `auto` always whole, so the page never meets a missing key."""
     a = release.get("auto") if isinstance(release.get("auto"), dict) else {}
     last = a.get("last")
-    # /health answers at every share level: the host's last output line and the actor stay behind the admin token.
-    last = {k: last.get(k) for k in ("state", "version", "t")} if isinstance(last, dict) else None
+    # /health answers at every share level: the host's last output line stays behind the admin token. Who started the
+    # run (auto or gui) is shown, so the page can say whether the node did it by itself.
+    last = {k: last.get(k) for k in ("state", "version", "t", "actor")} if isinstance(last, dict) else None
     why = "held" if a.get("why") == ALERT_WHY else a.get("why")   # /health is public: it does not say an alert was raised
     return {**release, "auto": {"on": bool(a.get("on")), "from": a.get("from"), "why": why,
                                 "last": last, "install": a.get("install")}}

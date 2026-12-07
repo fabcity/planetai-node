@@ -1154,7 +1154,7 @@ for _t in ("New releases wait for you.",
            "This node runs from a git checkout, so it updates only by hand.",
            "Turn on 'Tell me when a new version is out' first.",
            "waiting for the node (up to a minute)", "restarting, this takes a few minutes", "planetai update auto on",
-           "Automatic updates", "Last automatic update", "Update now"):
+           "Automatic updates", "Last update", "Update now"):
     assert _t in _upd, f"Set up › Updates lost: {_t}"
 assert "fetch('/update'" in _upd and "'/update/status'" in _upd and "5000" in _upd
 assert "rel.newer && auto.install === 'tarball'" in _upd, "Update now shows only for a newer release on a tarball node"
@@ -1193,6 +1193,8 @@ const auto = o => ({ on: false, from: null, why: null, last: null, install: 'tar
     { state: 'refused', version: 'v0.94.0', line: 'the download did not arrive; this node is still on v0.93.0' });
   R.failOpen = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: false, auto: auto({ last: { ...last, state: 'failed' } }) } }, rt('on', 'on'), true,
     { state: 'failed', version: 'v0.94.0', line: 'migrate: column is missing' });
+  R.byAuto = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: false, auto: auto({ last: { ...last, actor: 'auto' } }) } }, rt('on', 'on'), false);
+  R.byGui = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: false, auto: auto({ last: { ...last, actor: 'gui' } }) } }, rt('on', 'on'), false);
   console.log(JSON.stringify(R));
 })();
 """
@@ -1212,8 +1214,10 @@ assert 'id="updnow"' not in _u["norelease"]["html"] and "Automatic updates" in _
 assert "disabled" in _sw(_u["norelease"]["html"]) and "looks for a new release a few minutes after it starts" in _u["norelease"]["html"] \
     and "has not said" not in _u["norelease"]["html"], "no check yet (right after a start or an update): says so, not that the install is unknown"
 assert "could not reach the release site" in _u["unreached"]["html"] and "has not said" not in _u["unreached"]["html"], "a channel out of reach is said as that"
-assert "Last automatic update" not in _u["off"]["html"], "hidden until there has been one"
-assert "Last automatic update" in _u["lastLocked"]["html"] and "v0.94.0 · 2026-12-10 · done" in _u["lastLocked"]["html"], _u["lastLocked"]["html"]
+assert "Last update" not in _u["off"]["html"], "hidden until there has been one"
+assert "v0.94.0 · 2026-12-10 · by itself · done" in _u["byAuto"]["html"], _u["byAuto"]["html"][-500:]
+assert "v0.94.0 · 2026-12-10 · Update now · done" in _u["byGui"]["html"], _u["byGui"]["html"][-500:]
+assert "Last update" in _u["lastLocked"]["html"] and "v0.94.0 · 2026-12-10 · done" in _u["lastLocked"]["html"], _u["lastLocked"]["html"]
 assert "v0.94.0 · 2026-12-10 · failed<" in _u["failLocked"]["html"], _u["failLocked"]["html"][-700:]
 assert "column is missing" not in json.dumps(_u["failLocked"])
 assert not any(c[0] == "/update/status" for c in _u["failLocked"]["calls"] + _u["lastLocked"]["calls"]), \

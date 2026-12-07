@@ -481,21 +481,22 @@ function sUpdates() {
     ? `<p><button type="button" class="sbtn primary" id="updnow"${unlocked && !(SUPD.job && /waiting|running|restarting/.test(SUPD.job.state)) ? '' : ' disabled'}>Update now</button></p><p class="fine" id="updjob" role="status">${esc(sUpdJobLine())}</p>` : '';
   return `<h2>Updates</h2><p class="blurb">A release tarball is checked against fabcity’s signature before anything is unpacked. A node run from a git checkout takes no tarball and has no signature to check.</p><div class="rows">`
     + `<div class="srow"><div class="sl"><label id="upd-auto-l">Automatic updates</label><p class="help">${help}</p></div><div class="sc">${sw}</div></div>`
-    + (auto.last ? `<div class="srow"><div class="sl"><label>Last automatic update</label></div><div class="sc txt" id="updlast">${esc(sUpdLastText())}</div></div>` : '')
+    + (auto.last ? `<div class="srow"><div class="sl"><label>Last update</label></div><div class="sc txt" id="updlast">${esc(sUpdLastText())}</div></div>` : '')
     + [['Running', `planetai-node ${esc(h.version)} · schema ${esc(h.schema || '')}`], ['Latest release', rel.latest ? `${esc(rel.latest)}${rel.newer ? ' — newer than this node' : ' — this node has it'} · ${checkedAgo(rel.checked)}` : 'not checked yet'],
        ['To update', `<code>planetai update</code> on the node: a backup first, then fetch, check, migrate, rebuild and verify. The readings and the settings stay.${now}`],
        ['Signatures', `<a href="${esc(docs)}install/#signed-installs-and-updates" target="_blank" rel="noopener">How releases are signed and checked ↗</a>`]]
       .map(([t, v]) => `<div class="srow"><div class="sl"><label>${t}</label></div><div class="sc txt">${v}</div></div>`).join('') + `</div>`;
 }
 
-/* The last automatic run, from /health (version, time, state: nothing else is public). The host's line for a failed run
+/* The last update the host ran, from /health (version, time, state and who started it: nothing else is public). The host's line for a failed run
    is behind the admin token, so it is asked for only when Set up is unlocked, and a locked screen never asks. */
 const SUPD = { job: null, timer: 0, reload: 0, line: '' };
 const sVer = v => /^v/.test(String(v)) ? String(v) : 'v' + v;
 function sUpdLastText() {
   const l = ((D.health.release || {}).auto || {}).last; if (!l) return '';
   const t = typeof l.t === 'number' ? l.t * 1000 : Date.parse(l.t || ''), day = t ? new Date(t).toISOString().slice(0, 10) : 'date unknown';
-  return `${sVer(l.version || '')} · ${day} · ${l.state === 'failed' || l.state === 'refused' ? (l.state === 'failed' ? 'failed' : 'not installed') + (SUPD.line ? ': ' + SUPD.line : '') : l.state === 'done' ? 'done' : l.state}`;
+  const who = l.actor === 'auto' ? 'by itself · ' : l.actor === 'gui' ? 'Update now · ' : '';
+  return `${sVer(l.version || '')} · ${day} · ${who}${l.state === 'failed' || l.state === 'refused' ? (l.state === 'failed' ? 'failed' : 'not installed') + (SUPD.line ? ': ' + SUPD.line : '') : l.state === 'done' ? 'done' : l.state}`;
 }
 async function sUpdLoad() {
   if (!(SETUP.desc && SETUP.desc.unlocked)) return;

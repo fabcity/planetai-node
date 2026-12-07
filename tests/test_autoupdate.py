@@ -341,8 +341,8 @@ if TestClient:
     check(set(a) == {"on", "from", "why", "last", "install"}, f"the shape: {sorted(a)}")
     au.STATUS.write_text(json.dumps({"state": "failed", "version": "v0.94.1", "actor": "gui", "line": "/home/x: boom", "t": 7}))
     main.state["release"] = {"latest": "v0.94.1", "newer": True, "auto": {"on": True, "last": au._status()}}
-    check(c.get("/health").json()["release"]["auto"]["last"] == {"state": "failed", "version": "v0.94.1", "t": 7},
-          "/health's last is state, version and t only")
+    check(c.get("/health").json()["release"]["auto"]["last"] == {"state": "failed", "version": "v0.94.1", "t": 7, "actor": "gui"},
+          "/health's last is state, version, t and actor only")
     check(c.get("/update/status", headers=H).json()["line"] == "/home/x: boom", "the admin status still carries the line")
     check(main.state["release"]["auto"]["last"]["line"], "state keeps the whole status")
     # a public reader is not told that an alert was raised: that one reason is "held" on /health, whole in state
