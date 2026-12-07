@@ -29,6 +29,18 @@ assert '"BACKUP_TOKEN"' in settings and "BACKUP_TOKEN" in open("update.sh").read
 assert "_mcp_auth" in main and "def settings_raw" in main and "x_agent" in main
 assert "JSON -eq 1" in cli and "--answers" in cli and "cmd_agent()" in cli
 assert "sc-user" in open("install.sh").read()
+# --answers with coordinates names its time zone and city, or stops: .env.example is a node in Bali (7 Dec 2026)
+import json as _json, subprocess as _sp, tempfile as _tf  # noqa: E401,E402
+_py = cli.split("""python3 - "$f" <<'PY'\n""")[1].split("\nPY\n")[0]
+def _answers(a):
+    with _tf.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
+        _json.dump(a, fh)
+    return _sp.run(["python3", "-c", _py, fh.name], capture_output=True, text=True)
+_r = _answers({"name": "sz-1", "lat": 22.54, "lon": 114.06})
+assert _r.returncode and '"tz"' in _r.stderr, "coordinates without tz and city must stop, not keep Bali"
+_r = _answers({"name": "sz-1", "lat": 22.54, "lon": 114.06, "tz": "Asia/Shanghai", "city": "shenzhen"})
+assert _r.returncode == 0 and "--tz\nAsia/Shanghai" in _r.stdout and "--city\nshenzhen" in _r.stdout, _r
+assert '--city) CITY="$2"' in open("install.sh").read() and 'setenv NODE_CITY "$CITY"' in open("install.sh").read()
 # v0.21/22 local model and the ladder
 assert "agent" in compose["services"] and compose["services"]["agent"]["command"][-1] == "agent_loop.py", "compose: agent service"
 for k in ("AGENT_PREFER", "AGENT_REMOTE_URL", "AGENT_REMOTE_MODEL", "AGENT_REMOTE_KEY", "AGENT_ONLINE_URL", "AGENT_ONLINE_MODEL", "AGENT_ONLINE_KEY"):
@@ -593,6 +605,9 @@ import glob as _glob  # noqa: E402
 _rns = [f for f in _glob.glob("**/*.py", recursive=True) if not f.startswith(("reticulum/", "docs/"))
         and re.search(r"^\s*(import|from)\s+(RNS|LXMF)\b", open(f, encoding="utf-8").read(), re.M)]
 assert not _rns, f"these import RNS or LXMF, which belong in fabcity/planetai-reticulum: {_rns}"
+for _svc in ("app", "agent"):   # a PyPI mirror reaches the build from .env, blank by default
+    assert compose["services"][_svc]["build"]["args"]["PIP_INDEX_URL"] == "${PIP_INDEX_URL:-}", _svc
+assert "ARG PIP_INDEX_URL" in open("app/Dockerfile").read()
 assert compose["services"]["reticulum"]["build"] == {"context": "./reticulum"}, \
     "the bridge is built from the copy planetai reticulum fetches, not from anything in this repository"
 assert re.search(r'^RETICULUM_REF="[0-9a-f]{40}"$', cli, re.M), "the bridge is pinned to one full commit, never a branch"

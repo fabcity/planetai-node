@@ -9,8 +9,12 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends libexpat1 \
  && rm -rf /var/lib/apt/lists/*
 COPY requirements*.txt ./
+# A PyPI mirror where pypi.org is slow or blocked: PIP_INDEX_URL and PIP_TRUSTED_HOST in .env, blank by default
+ARG PIP_INDEX_URL=""
+ARG PIP_TRUSTED_HOST=""
 # requirements-packs.txt is written by `planetai packs` from the `pip:` lists of code packs (gitignored)
-RUN pip install --no-cache-dir -r requirements.txt \
+RUN { [ -n "$PIP_INDEX_URL" ] || unset PIP_INDEX_URL; } && { [ -n "$PIP_TRUSTED_HOST" ] || unset PIP_TRUSTED_HOST; } \
+ && pip install --no-cache-dir -r requirements.txt \
  && if [ -s requirements-packs.txt ]; then pip install --no-cache-dir -r requirements-packs.txt; fi
 # every module, not a list — a list silently omits new files and the app dies on import (v0.4.1)
 COPY *.py ./

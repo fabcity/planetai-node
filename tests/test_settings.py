@@ -118,6 +118,16 @@ os.environ.pop("GRAFANA_ADMIN_PASSWORD")
 assert {b["key"]: b for b in settings.describe()["bootstrap"]}["GRAFANA_ADMIN_PASSWORD"]["value"] == ""
 print("settings: Grafana's address and port are shown, its password only as set or not")
 
+# The exact position, the paths and the broker host only once unlocked: /health has a rounded position for anyone
+os.environ.update(NODE_LAT="22.5431", NODE_LON="114.0579", DATA_DIR="/srv/pg", BACKUP_DIR="/srv/bk", MQTT_HOST="10.0.0.9")
+_anon = json.dumps(settings.describe()["bootstrap"])
+assert not any(v in _anon for v in ("22.5431", "114.0579", "/srv/pg", "/srv/bk", "10.0.0.9")), _anon
+_open = {b["key"]: b["value"] for b in settings.describe(unlocked=True)["bootstrap"]}
+assert _open["NODE_LAT"] == "22.5431" and _open["MQTT_HOST"] == "10.0.0.9", _open
+for _k in ("NODE_LAT", "NODE_LON", "DATA_DIR", "BACKUP_DIR", "MQTT_HOST"):
+    os.environ.pop(_k)
+print("settings: an anonymous read gets no coordinates, paths or broker host")
+
 # --- LOCAL_RADIUS_M is retired: own cells in node_cells replace the circle (SPEC_eyes §5) --------------------
 assert "LOCAL_RADIUS_M" not in settings.RUNTIME, "LOCAL_RADIUS_M must leave settings.RUNTIME"
 assert "LOCAL_RADIUS_M" not in settings.PUBLIC, "LOCAL_RADIUS_M must leave settings.PUBLIC"

@@ -35,6 +35,9 @@ import threading  # noqa: E402
 # A second import used to run a second node inside the first, and its MQTT client knocked node #1 off the broker.
 _started = sorted(t.name for t in threading.enumerate() if t.name in ("poll_sources", "run_rules", "mqtt", "sc-forward"))
 assert not _started and main._STARTED is False, f"importing main started {_started}"
+_start = open(main.__file__).read().split("def start()")[1].split("\ndef ")[0]
+assert 'threading.Thread(target=_boot' in _start and "\n    bootstrap_once()" not in _start, \
+    "start() runs the first-start bootstrap in a thread: in the lifespan it held the web server"
 import db  # noqa: E402
 assert main.db is db.db and db._pool is None, "importing main opened the connection pool; it opens on first use"
 

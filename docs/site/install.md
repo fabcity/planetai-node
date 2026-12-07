@@ -112,7 +112,7 @@ JSON
 planetai setup --answers node.json
 ```
 
-`place` is geocoded with Open-Meteo, first hit, or replaced by `"lat"` and `"lon"`. `kind` is `home` (the default),
+`place` is geocoded with Open-Meteo, first hit, which gives the time zone and the city key (`NODE_CITY`, the place's name in lowercase with dashes). It can be replaced by `"lat"` and `"lon"`, and then the file also needs `"tz"` (an IANA zone) and `"city"`, or setup stops rather than keep the example's Bali values. `"tz"` and `"city"` beside `place` replace what the geocoder found. `kind` is `home` (the default),
 `business`, `community` or `district`. `sensor` is `{}` or one of `{"sc": "19880"}`, `{"sc_user": "name"}`,
 `{"airgradient": "host"}`, `{"purpleair": "ip"}`; the last two set `AIRGRADIENT_HOSTS` and `PURPLEAIR_HOSTS`. The answers
 become `install.sh` flags and the installer runs with `--yes`. It needs `python3`, standard library only, and ends

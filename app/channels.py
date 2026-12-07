@@ -41,7 +41,10 @@ mesh_state = {"root_topic": None, "gateway": None, "packets": 0, "last": None}
 
 # Whether the last message to Telegram went through, for GET /health/sources. Kept apart from `state`, which /health
 # once spread to every reader at every share level: whether this house's alerts reach it is not theirs to read.
-tg_state: dict = {"ok": None, "at": None}
+tg_state: dict = {"ok": None, "at": None, "down_until": 0.0}
+# After a send whose connection never opened, Telegram is skipped this long: where it is blocked, every act alert
+# would otherwise hold the rules thread for its ~28 s of retries.
+TG_DOWN_S = 300
 
 
 # Connecting to Telegram takes ~0.2 s from node #1, so 5 s to connect is generous; it bounds a chat's three tries at
@@ -114,6 +117,9 @@ def notify(level: str, text: str, keyboard: list | None = None, home: str = "", 
     tok, chats = TG()
     if not tok or not chats:
         return
+    if time.time() < tg_state["down_until"]:
+        log.warning("telegram not tried: unreachable at the last try")
+        return
     # Once one chat has spent its retries the line is down, and the chats after it get one try each: four chats
     # retrying in turn could hold POST /report/now past an MCP client's 180 s, though the report is already stored.
     waits = (3, 10)
@@ -140,3 +146,4 @@ def notify(level: str, text: str, keyboard: list | None = None, home: str = "", 
             tg_state.update(ok=False, at=time.time())
             if isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout)):
                 waits = ()
+                tg_state["down_until"] = time.time() + TG_DOWN_S

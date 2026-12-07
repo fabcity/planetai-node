@@ -839,7 +839,8 @@ def loop(fn, every: int, delay: int = 0):
     threading.Thread(target=run, daemon=True, name=name).start()
 
 
-hc = httpx.Client(timeout=60, headers={"User-Agent": "planetai-node"})
+# connect=10: a blocked host fails in 10 s, not 60, so the LAN sensors polled after it are not held behind it
+hc = httpx.Client(timeout=httpx.Timeout(60, connect=10), headers={"User-Agent": "planetai-node"})
 
 
 def _pack_job(pack: str, name: str):
@@ -1017,10 +1018,13 @@ def start() -> None:
     if _STARTED:
         return
     _STARTED = True
-    try:
-        bootstrap_once()
-    except Exception as e:  # noqa: BLE001  — never block startup on it
-        log.warning("bootstrap failed: %s", e)
+    def _boot():
+        try:
+            bootstrap_once()
+        except Exception as e:  # noqa: BLE001  — never block startup on it
+            log.warning("bootstrap failed: %s", e)
+    # in a thread: three slow global reads held the web server for minutes on a first start over a poor line
+    threading.Thread(target=_boot, daemon=True, name="bootstrap").start()
     try:
         load_channel_roles()
     except Exception as e:  # noqa: BLE001  — a node whose schema predates 0.22 has no channel_roles table yet
@@ -1283,6 +1287,14 @@ for _r in agent.http_routes():        # MCP at exactly /mcp, no trailing-slash r
     app.router.routes.append(_r)
 
 
+def _stale() -> bool:
+    """True when no poll has finished in three poll intervals (since start, before the first): the loop is hung or the
+    database is gone. `ok` stays true after the first poll; this is what the container's healthcheck reads."""
+    last = state["last_poll"]
+    since = datetime.fromisoformat(last).timestamp() if last else STARTED
+    return time.time() - since > 3 * POLL
+
+
 @app.get("/health")
 def health(request: Request):
     schema = None
@@ -1306,7 +1318,7 @@ def health(request: Request):
     # `node` stays: /export publishes it under CC BY by design, /aggregates posts it to a parent, agent.py reads it
     # out of here, and the dashboard prints it in five places. If the name is ever sensitive it comes out of all of
     # them at once, which is a different change.
-    return {"ok": state["last_poll"] is not None, "node": NODE, "version": os.getenv("NODE_VERSION", "?"),
+    return {"ok": state["last_poll"] is not None, "stale": _stale(), "node": NODE, "version": os.getenv("NODE_VERSION", "?"),
             # who this node is (docs/SPEC_identity.md): the short hash of its public key, and the key. Public by design.
             "node_id": identity.node_id(), "node_key": identity.public_key(),
             "schema": schema, "uptime_s": int(time.time() - STARTED),

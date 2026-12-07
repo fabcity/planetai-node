@@ -254,7 +254,8 @@ esac
 
 # ---------------------------------------------------------------- memory
 MEMB="$(probe_mem_bytes)"; MEMB="${MEMB:-0}"
-MEMGB=$(( MEMB / 1073741824 ))
+# rounded to the nearest GB, not down: a board sold as 4 GB shows Linux about 3.7 GiB (firmware and GPU reserve the rest)
+MEMGB=$(( (MEMB + 536870912) / 1073741824 ))
 MEMNEED="$NODE_min_ram_gb"; [[ "$PLATFORM" == wsl ]] && MEMNEED="$WINDOWS_min_ram_gb"
 if [[ $MEMB -eq 0 ]]; then row memory "could not read it" 1
 else row memory "${MEMGB} GB" "$([[ $MEMGB -ge $MEMNEED ]] && echo 1 || echo 0)" \
