@@ -8,6 +8,7 @@
 #   planetai telegram       connect a bot: guided, finds your chat id for you
 #   planetai test-alert     make a real alert fire now, so you see the whole path
 #   planetai update         back up, pull, migrate, rebuild, verify
+#   planetai update auto on|off|status   a tarball node installs new releases by itself, a few days after it first sees them
 #   planetai logs           follow the node's log
 #   planetai config         go to the setting you want: categories, then settings. s saves, q cancels
 #   planetai config list    see them all without changing anything
@@ -761,6 +762,19 @@ print("%s|%s|%s" % (r.get("latest", ""), r.get("current", ""), "1" if r.get("new
   # a new node's two expected crosses read as the next steps they are rather than as a broken node.
   chk "Install on the page reaches the node" "grep -q planetai-packs <<< \"\$(crontab -l 2>/dev/null)\""   "no crontab line for it: planetai packs cron"
   chk "nightly backup scheduled" "grep -q planetai-backup <<< \"\$(crontab -l 2>/dev/null)\""   "no cron entry. Add it: (crontab -l 2>/dev/null; echo '17 3 * * * cd $PWD && ./backup.sh >/dev/null 2>&1 # planetai-backup') | crontab -   (macOS: give cron Full Disk Access first)"
+  # Automatic updates (AUTO_UPDATE). Plain when off. When on, amber if nothing on this machine could carry out the
+  # request: no crontab line, a git checkout, or no release check to learn of a new version. The values are the ones in force.
+  local au_on au_chk au_why="" au_fix=""
+  au_on="$(setting AUTO_UPDATE)"; au_chk="$(setting UPDATE_CHECK)"
+  if [[ "$au_on" == on ]]; then
+    if [[ -e .git ]]; then au_why="this node runs from a git checkout"; au_fix="it updates only by hand: planetai update. Turn this off: planetai update auto off"
+    elif ! grep -q planetai-update <<< "$(crontab -l 2>/dev/null)"; then au_why="no crontab line carries it out"; au_fix="planetai update auto on"
+    elif [[ "$au_chk" == off ]]; then au_why="UPDATE_CHECK is off, so no release is ever found"; au_fix="planetai config set UPDATE_CHECK on"; fi
+    if [[ -n "$au_why" ]]; then chk "automatic updates: on, but $au_why" "false" "$au_fix" "warn"
+    else chk "automatic updates: on" "true" "" ""; fi
+  else
+    chk "automatic updates: off" "true" "" ""
+  fi
   # .env, Set up and the role's starting settings, where they disagree (settings_drift). Amber: the node runs either way,
   # but a keeper who reads one place while the node uses another is told something that is not so.
   local drow dfix
@@ -2391,8 +2405,65 @@ cmd_place() {
 }
 
 # ---------------------------------------------------------------- the rest
+# `planetai update auto on|off|status`: whether this node installs new releases by itself (AUTO_UPDATE). A git checkout
+# updates only by hand. The values come from the node (setting reads what is in force, not what .env says).
+update_auto() {
+  local sub="${1:-}" p; p="$(port)"
+  case "$sub" in
+    on)
+      if [[ -e .git ]]; then
+        warn "This node runs from a git checkout, so it updates only by hand: planetai update"; return 1
+      fi
+      update_cron
+      host_facts
+      config_set AUTO_UPDATE on || return 1
+      [[ "$(setting UPDATE_CHECK)" == off ]] && warn "UPDATE_CHECK is off, so the node does not look for new releases and will install none: planetai config set UPDATE_CHECK on"
+      local when; when="$(curl -sf "localhost:$p/health" 2>/dev/null | json '
+r = d.get("release") or {}
+a = r.get("auto") or {}
+if not r.get("newer"): print("")
+elif a.get("from"): print("%s installs on %s, in the hour from 04:00" % (r.get("latest"), a["from"]))
+else: print("%s is out; the node installs it once it has known of it for 5 days, in the hour from 04:00" % r.get("latest"))' 2>/dev/null || true)"
+      say "${when:-no newer release yet}";;
+    off) config_set AUTO_UPDATE off;;
+    status) update_auto_status;;
+    *) echo "usage: planetai update auto on|off|status"; return 1;;
+  esac
+}
+
+update_auto_status() {
+  local p h; p="$(port)"
+  h="$(curl -sf "localhost:$p/health" 2>/dev/null || true)"
+  if [[ -z "$h" ]]; then
+    warn "the node is not answering on $p, so this is what the database or .env says: AUTO_UPDATE is $(setting_db AUTO_UPDATE). Try: planetai start"; return 1
+  fi
+  local st; st="$(api /update/status 2>/dev/null || true)"
+  H="$h" S="$st" HERE="$([[ -e .git ]] && echo git || echo tarball)" python3 -c '
+import json, os, time
+h = json.loads(os.environ["H"]); r = h.get("release") or {}; a = r.get("auto") or {}
+try: s = json.loads(os.environ.get("S") or "{}")
+except ValueError: s = {}
+kind = a.get("install") or os.environ["HERE"]
+print("  automatic updates   %s   (%s install)" % ("on" if a.get("on") else "off", kind))
+if r.get("newer"):
+    print("  latest release      %s (this node runs %s)" % (r.get("latest"), r.get("current") or "an older version"))
+    if a.get("on") and a.get("from"): print("  this node takes it  on %s, in the hour from 04:00" % a["from"])
+    elif a.get("on"): print("  this node takes it  not yet (%s)" % (a.get("why") or "waiting"))
+else:
+    print("  latest release      %s, this node is on it" % (r.get("latest") or "not known yet"))
+def when(t):
+    try: return time.strftime("%Y-%m-%d %H:%M", time.localtime(float(t)))
+    except (TypeError, ValueError): return "a while ago"
+if s.get("actor") == "auto" and s.get("state") not in (None, "idle"):
+    line = ": " + s["line"] if s.get("state") == "failed" and s.get("line") else ""
+    print("  last automatic run  %s %s, %s%s" % (s["state"], s.get("version") or "", when(s.get("t")), line))
+else:
+    print("  last automatic run  none yet")'
+}
+
 cmd_update()  {
   if [[ "${1:-}" == "pending" ]]; then update_pending; return; fi
+  if [[ "${1:-}" == "auto" ]]; then shift; update_auto "$@"; return; fi
   # backup.sh runs pg_dump through docker. With no runtime it fails at line 44 with "docker: command not
   # found", after the logo, after announcing the backup — which is a long way to travel to say Docker is
   # not installed.
