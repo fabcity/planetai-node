@@ -1184,6 +1184,7 @@ const auto = o => ({ on: false, from: null, why: null, last: null, install: 'tar
   R.gitnull = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: true, auto: auto({ install: 'git' }) } }, rt('off', 'off'), true);
   R.uptodate = await run({ version: '0.94.0', release: { latest: 'v0.94.0', newer: false, auto: auto({}) } }, rt('off', 'on'), true);
   R.norelease = await run({ version: '0.93.0' }, rt('off', 'on'), true);
+  R.unreached = await run({ version: '0.93.0', release: { error: 'ConnectError', asked: 1 } }, rt('on', 'on'), true);
   const last = { state: 'done', version: 'v0.94.0', t: 1796860800 };
   R.lastLocked = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: false, auto: auto({ last }) } }, rt('on', 'on'), false);
   R.failLocked = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: false, auto: auto({ last: { ...last, state: 'failed' } }) } }, rt('on', 'on'), false, { state: 'failed', line: 'column is missing' });
@@ -1208,6 +1209,9 @@ assert "updates only by hand" in _u["gitnull"]["html"] and "has not said" not in
 assert 'id="updnow"' in _u["off"]["html"] and 'id="updnow"' in _u["on"]["html"], "a newer release on a tarball node offers Update now"
 assert 'id="updnow"' not in _u["uptodate"]["html"], "nothing newer, no Update now"
 assert 'id="updnow"' not in _u["norelease"]["html"] and "Automatic updates" in _u["norelease"]["html"], "no release in /health still draws the page"
+assert "disabled" in _sw(_u["norelease"]["html"]) and "looks for a new release a few minutes after it starts" in _u["norelease"]["html"] \
+    and "has not said" not in _u["norelease"]["html"], "no check yet (right after a start or an update): says so, not that the install is unknown"
+assert "could not reach the release site" in _u["unreached"]["html"] and "has not said" not in _u["unreached"]["html"], "a channel out of reach is said as that"
 assert "Last automatic update" not in _u["off"]["html"], "hidden until there has been one"
 assert "Last automatic update" in _u["lastLocked"]["html"] and "v0.94.0 · 2026-12-10 · done" in _u["lastLocked"]["html"], _u["lastLocked"]["html"]
 assert "v0.94.0 · 2026-12-10 · failed<" in _u["failLocked"]["html"], _u["failLocked"]["html"][-700:]

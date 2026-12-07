@@ -466,9 +466,13 @@ function sUpdates() {
   };
   const unlocked = !!(SETUP.desc && SETUP.desc.unlocked), auto = rel.auto || {}, rows = (SETUP.desc && SETUP.desc.runtime) || [];
   const val = k => (rows.find(r => r.key === k) || {}).value, on = val('AUTO_UPDATE') === 'on';
-  /* git first; then UPDATE_CHECK off (/health then carries no release, so the install is not known either); then an install not named */
+  /* git first; then UPDATE_CHECK off (/health then carries no release, so the install is not known either); then no answer
+     from the release site yet (the first check runs a few minutes after the app starts, so right after every update too);
+     then an install not named */
   const blocked = auto.install === 'git' ? 'This node runs from a git checkout, so it updates only by hand.'
     : val('UPDATE_CHECK') === 'off' ? "Turn on 'Tell me when a new version is out' first."
+    : !rel.latest ? (rel.error ? 'The node could not reach the release site, it tries again within the hour.'
+      : 'The node looks for a new release a few minutes after it starts, this fills in then.')
     : auto.install !== 'tarball' ? 'This node has not said how it was installed yet. On the node: planetai update auto on' : '';
   const help = blocked || (on ? 'Installs a new release by itself, 5 days after it is out, between 04:00 and 05:00. It backs up first.' : 'New releases wait for you.')
     + (!blocked && on && auto.on && auto.from && rel.latest ? ` Next: ${esc(sVer(rel.latest))} from ${esc(auto.from)}.` : '');

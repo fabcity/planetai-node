@@ -2466,8 +2466,12 @@ if r.get("newer"):
     if why in (None, "off"): why = "the hourly check has not run since it was turned on"
     if on and a.get("from"): print("  this node takes it  on %s, in the hour from 04:00" % a["from"])
     elif on: print("  this node takes it  not yet (%s)" % why)
+elif r.get("latest"):
+    print("  latest release      %s, this node is on it" % r["latest"])
+elif r.get("error"):
+    print("  latest release      not known: the node could not reach the release site, it tries again within the hour")
 else:
-    print("  latest release      %s, this node is on it" % (r.get("latest") or "not known yet"))
+    print("  latest release      not checked yet: the node asks a few minutes after it starts")
 def when(t):
     try: return time.strftime("%Y-%m-%d %H:%M", time.localtime(float(t)))
     except (TypeError, ValueError): return "a while ago"
