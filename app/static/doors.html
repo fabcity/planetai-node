@@ -1180,7 +1180,7 @@ body:not(.classic) .hero .ladder.folded{display:none}
 .tile .ts{font:500 var(--t-cap) var(--mono);color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .tile .kinds{display:flex;gap:0;border:1px solid var(--wire)}.tile .kinds button{background:none;border:0;border-right:1px solid var(--wire);color:var(--mute);font:600 12px var(--mono);text-transform:uppercase;letter-spacing:.06em;padding:3px 6px;cursor:pointer;min-height:24px}
 /* a finger needs about 44 px: the board's buttons and the plain links keep their size and get a larger place to land (review, 7 Dec) */
-@media (pointer:coarse){.tile .tx,.tile .kinds button{position:relative}.tile .tx::after{content:"";position:absolute;inset:-10px}.tile .kinds button::after{content:"";position:absolute;inset:-10px 0}
+@media (pointer:coarse){.tile .tx,.tile .kinds button{position:relative}.tile .tx::after{content:"";position:absolute;inset:-10px -3px}.tile .kinds button::after{content:"";position:absolute;inset:-10px 0}
   .view a:not([class]){padding:10px 0}}
 .tile .kinds button:last-child{border-right:0}.tile .kinds button[aria-pressed="true"]{background:var(--amber);color:#0E0E10}
 .tile .tk{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:0 10px 8px}

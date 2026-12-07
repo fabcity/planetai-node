@@ -337,7 +337,9 @@ Promise.all([loadD(), fetch(NODE + 'learn.json').then(r => r.json()).catch(() =>
    the node's own sentence, and the one way in, the token. Without this the page stayed blank and could not be unlocked. */
 async function refused(e) {
   const [h, r] = await Promise.all([fetch('/health').then(x => x.json()).catch(() => ({})),
-    doorsFetch('/issues').then(async x => x.ok ? null : (await x.json().catch(() => ({}))).error || (await x.text().catch(() => ''))).catch(() => null)]);
+    doorsFetch('/issues').then(async x => x.ok ? null : [x.status, (await x.json().catch(() => ({}))).error || (await x.text().catch(() => ''))]).catch(() => null)]);
+  /* a 403 is the sharing setting; anything else is a node that did not answer, and says so */
+  const shut = !!r && r[0] === 403, said = (r && r[1]) || e.message;
   $('#who').innerHTML = whoHTML(h.node || 'this node', h.city, h.kind);
   placeWatch(h.kind);
   $('#asof').textContent = 'private';
@@ -350,9 +352,9 @@ async function refused(e) {
   /* a stranger on the network meets this first: what it is and who can change it, in plain words; the node's own
      sentence (it names the setting and the route, for whoever runs it) folds under it, and the reply token behind a
      second press, since the person holding one already knows they do (review, 7 Dec) */
-  $('#setupv2').innerHTML = `<header class="sh"><div class="k">${esc(h.node || 'this node')} · private</div><h1>This node keeps its readings private.</h1>`
-    + `<p class="lede">Whoever runs it can share them with the screens on this network, in Set up › Sharing. If you run it, unlock this screen with the admin token: <code>planetai ui</code> on the node prints it.</p>`
-    + (r || e.message ? `<details class="fine"><summary>What the node said</summary><p>${esc(r || e.message)}</p></details>` : '') + `</header>`
+  $('#setupv2').innerHTML = `<header class="sh"><div class="k">${esc(h.node || 'this node')} · private</div><h1>${shut ? 'This node keeps its readings private.' : 'This node did not answer.'}</h1>`
+    + `<p class="lede">${shut ? '' : 'Its readings may be private, or it may be busy or starting up. '}Whoever runs it can share them with the screens on this network, in Set up › Sharing. If you run it, unlock this screen with the admin token: <code>planetai ui</code> on the node prints it.</p>`
+    + (said ? `<details class="fine"><summary>What the node said</summary><p>${esc(said)}</p></details>` : '') + `</header>`
     + `<form class="unlock2" id="sunlock"><label>Admin token<input type="password" id="stok" autocomplete="off" placeholder="changes settings, reads everything"></label>`
     + `<details class="reply"><summary>I have a reply token</summary><label>Reply token<input type="password" id="sact" autocomplete="off" placeholder="answers alerts, changes nothing"></label></details>`
     + `<div><button type="submit" class="sbtn primary">Unlock this screen</button></div></form>`;

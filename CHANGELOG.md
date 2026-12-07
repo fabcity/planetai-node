@@ -5,7 +5,8 @@
 - **7 Dec: the doors say what they mean to someone who has never seen a node.** A screen a private node does not share
   with now says "This node keeps its readings private.", who can share it and where, and asks for the admin token; the
   reply token (it was called the token for closing a loop) is one press further, and the node's own sentence about
-  `SHARE_LEVEL` folds under "What the node said". The bar says `view only` where it said `locked`. The quiet state is
+  `SHARE_LEVEL` folds under "What the node said"; a node that refused for any other reason says "This node did not
+  answer." instead, on the phone too. The bar says `view only` where it said `locked`. The quiet state is
   printed "no alert", not "fine", so Air no longer reads fine beside "5 h over the line today", and context is "for
   context". A distance with no reading all day draws no dial on Now. The two Index counts say what they count:
   "measured on the Index" on Now, "Index cells this node computes" on Place and Node. Data names altitude, cloud,

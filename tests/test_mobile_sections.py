@@ -48,7 +48,7 @@ const F = JSON.parse(fs.readFileSync('app/issues/fixtures/node1-2026-10-06-figur
 F.issues.sections = JSON.parse(process.argv[1]);
 const src = ['esc', 'hhmm', 'fmt', 'NODE', 'said', 'sign', 'PROV', 'prov', 'num', 'ago', 'ANSWER_STAGE', 'hasToken', 'CAPTURE_KINDS'].map(n => pick(mob, n)).join('\n') + '\n'
   + pick(load, 'DECL_STAGES') + '\n' + pick(load, 'DECL_AT') + '\n' + fn(load, 'declaredBands') + fn(load, 'declaredBand')
-  + fn(mob, 'drawNow') + fn(mob, 'decideHTML') + fn(mob, 'captureHTML');
+  + fn(mob, 'drawNow') + fn(mob, 'decideHTML') + fn(mob, 'captureHTML') + fn(mob, 'actorName');
 const out = {};
 for (const [lc, tok] of [['en', ''], ['id', ''], ['en', 't']]) {
   const D = L.buildD({ ...F, days: F.issues_days }, lc), els = {};

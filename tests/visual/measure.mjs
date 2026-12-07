@@ -3279,11 +3279,13 @@ async function mobile() {
     await r.page.waitForSelector('.refused', { timeout: 15000 });
     const got = await r.page.evaluate(() => ({
       lede: document.querySelector('.refused .lede')?.textContent || '',
+      said: document.querySelector('.refused .said')?.textContent || '',
       unlock: !!document.querySelector('#sunlock'),
       node: document.querySelector('#node-v')?.textContent || '',
     }));
     const want = JSON.parse(REFUSAL('/issues')).error;
-    ok(norm(got.lede) === norm(want), 'the refused block does not carry the node\'s own 403 sentence');
+    ok(norm(got.lede) === 'This node keeps its readings private.', `a 403 phone opens with the private line: "${got.lede}"`);
+    ok(norm(got.said) === norm(want), 'the refused block does not carry the node\'s own 403 sentence');
     ok(got.unlock, 'the refused block has no unlock field');
     ok(got.node.includes((fx.health || {}).node || 'this node'), 'Node did not draw from /health on a locked phone');
     await r.browser.close();
