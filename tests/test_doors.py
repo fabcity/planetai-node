@@ -1146,6 +1146,68 @@ assert "/d/planetai-report-en" in _gf and "/d/planetai-report-id" in _gf and "#t
 assert "GRAFANA_ADMIN_PASSWORD') ?" in _gf and "esc(v('GRAFANA_ADMIN_PASSWORD'))" not in _gf, "the password is only ever set or not"
 print("doors: Set up asks before a change that leaves the machine or runs code, in the setting's own words, and never otherwise")
 
+# Set up › Updates: the switch for automatic updates, the last automatic run, and Update now (all drawn from /health's
+# release.auto; the line of a failed run is only ever asked for with the admin token)
+_upd = _setup[_setup.index("function sUpdates"):_setup.index("/* what the fields say")]
+for _t in ("New releases wait for you.",
+           "Installs a new release by itself, 5 days after it is out, between 04:00 and 05:00. It backs up first.",
+           "This node runs from a git checkout, so it updates only by hand.",
+           "Turn on 'Tell me when a new version is out' first.",
+           "waiting for the node (up to a minute)", "restarting, this takes a few minutes", "planetai update auto on",
+           "Automatic updates", "Last automatic update", "Update now"):
+    assert _t in _upd, f"Set up › Updates lost: {_t}"
+assert "fetch('/update'" in _upd and "'/update/status'" in _upd and "5000" in _upd and "'/health'" in _upd
+assert "rel.newer && auto.install === 'tarball'" in _upd, "Update now shows only for a newer release on a tarball node"
+assert "X-Agent" not in _upd, "POST /update refuses a call that says it is an agent"
+uprog = r"""
+const fs = require('fs'), vm = require('vm');
+const src = fs.readFileSync('./app/static/doors-setup.js', 'utf8');
+const body = src.slice(src.indexOf('function sUpdates'), src.indexOf('/* what the fields say'));
+const run = (health, runtime, unlocked, statusBody) => {
+  const calls = [], ctx = { out: null, calls, D: { health }, SETUP: { desc: { unlocked, runtime }, dirty: false },
+    esc: s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])),
+    DOORS_AUTH: () => unlocked ? { authorization: 'Bearer t' } : {}, toast2() {}, sq: () => null, sqa: () => [], setTimeout() { return 1; }, clearTimeout() {},
+    fetch: async (u, i) => { calls.push([u, (i && i.method) || 'GET']); return { ok: true, status: 200, json: async () => statusBody || {} }; } };
+  ctx.doorsFetch = ctx.fetch; vm.createContext(ctx);
+  vm.runInContext(body + `;(async () => { const html = sUpdates(); await sUpdLoad(); out = { html, last: sUpdLastText() }; })()`, ctx);
+  return new Promise(r => setImmediate(() => setImmediate(() => r({ ...ctx.out, calls }))));
+};
+const rt = (a, c) => [{ key: 'AUTO_UPDATE', value: a }, { key: 'UPDATE_CHECK', value: c }];
+const auto = o => ({ on: false, from: null, why: null, last: null, install: 'tarball', ...o });
+(async () => {
+  const R = {};
+  R.off = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: true, auto: auto({}) } }, rt('off', 'on'), true);
+  R.on = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: true, auto: auto({ on: true, from: '2026-12-12' }) } }, rt('on', 'on'), true);
+  R.git = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: true, auto: auto({ install: 'git' }) } }, rt('off', 'on'), true);
+  R.nocheck = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: true, auto: auto({}) } }, rt('off', 'off'), true);
+  R.uptodate = await run({ version: '0.94.0', release: { latest: 'v0.94.0', newer: false, auto: auto({}) } }, rt('off', 'on'), true);
+  R.norelease = await run({ version: '0.93.0' }, rt('off', 'on'), true);
+  const last = { state: 'done', version: 'v0.94.0', t: 1796860800 };
+  R.lastLocked = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: false, auto: auto({ last }) } }, rt('on', 'on'), false);
+  R.failLocked = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: false, auto: auto({ last: { ...last, state: 'failed' } }) } }, rt('on', 'on'), false, { state: 'failed', line: 'column is missing' });
+  R.failOpen = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: false, auto: auto({ last: { ...last, state: 'failed' } }) } }, rt('on', 'on'), true,
+    { state: 'failed', version: 'v0.94.0', line: 'migrate: column is missing' });
+  console.log(JSON.stringify(R));
+})();
+"""
+_u = json.loads(subprocess.run(["node", "-e", uprog], capture_output=True, text=True, check=True).stdout)
+_sw = lambda h: re.search(r'<button[^>]*data-key="AUTO_UPDATE"[^>]*>', h).group(0)
+assert 'aria-checked="false"' in _sw(_u["off"]["html"]) and "disabled" not in _sw(_u["off"]["html"]) and "New releases wait for you." in _u["off"]["html"]
+assert 'aria-checked="true"' in _sw(_u["on"]["html"]) and "Next: v0.94.0 from 2026-12-12" in _u["on"]["html"] and "between 04:00 and 05:00" in _u["on"]["html"]
+assert "disabled" in _sw(_u["git"]["html"]) and "updates only by hand" in _u["git"]["html"] and 'id="updnow"' not in _u["git"]["html"], "a git checkout: no switch, no Update now"
+assert "disabled" in _sw(_u["nocheck"]["html"]) and "Turn on 'Tell me when a new version is out' first." in _u["nocheck"]["html"]
+assert 'id="updnow"' in _u["off"]["html"] and 'id="updnow"' in _u["on"]["html"], "a newer release on a tarball node offers Update now"
+assert 'id="updnow"' not in _u["uptodate"]["html"], "nothing newer, no Update now"
+assert 'id="updnow"' not in _u["norelease"]["html"] and "Automatic updates" in _u["norelease"]["html"], "no release in /health still draws the page"
+assert "Last automatic update" not in _u["off"]["html"], "hidden until there has been one"
+assert "Last automatic update" in _u["lastLocked"]["html"] and "v0.94.0 · 2026-12-10 · done" in _u["lastLocked"]["html"], _u["lastLocked"]["html"]
+assert "v0.94.0 · 2026-12-10 · failed<" in _u["failLocked"]["html"], _u["failLocked"]["html"][-700:]
+assert "column is missing" not in json.dumps(_u["failLocked"])
+assert not any(c[0] == "/update/status" for c in _u["failLocked"]["calls"] + _u["lastLocked"]["calls"]), \
+    "a locked screen never asks /update/status for the line"
+assert ["/update/status", "GET"] in _u["failOpen"]["calls"] and _u["failOpen"]["last"] == "v0.94.0 · 2026-12-10 · failed: migrate: column is missing", _u["failOpen"]
+print("doors: Set up › Updates: the switch, the last automatic run, Update now; the failed line only with the token")
+
 # 44 px targets: the tab bars (Data's and Set up's), Set up's switches and buttons, the ledger's filter; the tab bar
 # holds on a phone and wraps rather than clipping; the gear says when Set up is open.
 for _sel in (".snav a{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;min-width:44px",

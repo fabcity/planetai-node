@@ -137,6 +137,7 @@ function setupDraw() {
   });
   SETUP.drawnPacks = sPackSwitches(); SETUP.loaded = sValues(); SETUP.dirty = false; sCount();
   const tokForm = sq('#sunlock'); if (tokForm) tokForm.onsubmit = sUnlock;
+  if (g === 'updates') { const un = sq('#updnow'); if (un) un.onclick = sUpdNow; sUpdLoad(); }
   const qrB = sq('#sqrb'); if (qrB) qrB.onclick = sQR;
   const lockB = sq('#slock'); if (lockB) lockB.onclick = () => { try { localStorage.removeItem('planetai_admin'); localStorage.removeItem('planetai_act'); } catch (e) { /* none */ } location.reload(); };
   sq('#ssave').onclick = () => sSave(); sq('#sdiscard').onclick = () => { SETUP.dirty = false; setupDraw(); };
@@ -462,11 +463,78 @@ function sUpdates() {
     return m < 1 ? 'checked just now' : m < 60 ? `checked ${Math.round(m)} min ago`
       : m < 1440 ? `checked ${Math.round(m / 60)} h ago` : `checked ${Math.round(m / 1440)} days ago`;
   };
+  const unlocked = !!(SETUP.desc && SETUP.desc.unlocked), auto = rel.auto || {}, rows = (SETUP.desc && SETUP.desc.runtime) || [];
+  const val = k => (rows.find(r => r.key === k) || {}).value, on = val('AUTO_UPDATE') === 'on';
+  const blocked = auto.install === 'git' ? 'This node runs from a git checkout, so it updates only by hand.'
+    : val('UPDATE_CHECK') === 'off' ? "Turn on 'Tell me when a new version is out' first." : '';
+  const help = blocked || (on ? 'Installs a new release by itself, 5 days after it is out, between 04:00 and 05:00. It backs up first.' : 'New releases wait for you.')
+    + (!blocked && on && auto.on && auto.from && rel.latest ? ` Next: ${esc(sVer(rel.latest))} from ${esc(auto.from)}.` : '');
+  const sw = `<button type="button" role="switch" aria-checked="${on}" aria-labelledby="upd-auto-l" id="set-AUTO_UPDATE" class="sw ${on ? 'on' : ''}" data-key="AUTO_UPDATE" data-onoff="1"${unlocked && !blocked ? '' : ' disabled'}><span>${on ? 'on' : 'off'}</span></button>`;
+  const now = rel.newer && auto.install === 'tarball'
+    ? `<p><button type="button" class="sbtn primary" id="updnow"${unlocked && !(SUPD.job && /waiting|running|restarting/.test(SUPD.job.state)) ? '' : ' disabled'}>Update now</button></p><p class="fine" id="updjob" role="status">${esc(sUpdJobLine())}</p>` : '';
   return `<h2>Updates</h2><p class="blurb">A release tarball is checked against fabcity’s signature before anything is unpacked. A node run from a git checkout takes no tarball and has no signature to check.</p><div class="rows">`
+    + `<div class="srow"><div class="sl"><label id="upd-auto-l">Automatic updates</label><p class="help">${help}</p></div><div class="sc">${sw}</div></div>`
+    + (auto.last ? `<div class="srow"><div class="sl"><label>Last automatic update</label></div><div class="sc txt" id="updlast">${esc(sUpdLastText())}</div></div>` : '')
     + [['Running', `planetai-node ${esc(h.version)} · schema ${esc(h.schema || '')}`], ['Latest release', rel.latest ? `${esc(rel.latest)}${rel.newer ? ' — newer than this node' : ' — this node has it'} · ${checkedAgo(rel.checked)}` : 'not checked yet'],
-       ['To update', `<code>planetai update</code> on the node: a backup first, then fetch, check, migrate, rebuild and verify. The readings and the settings stay.`],
+       ['To update', `<code>planetai update</code> on the node: a backup first, then fetch, check, migrate, rebuild and verify. The readings and the settings stay.${now}`],
        ['Signatures', `<a href="${esc(docs)}install/#signed-installs-and-updates" target="_blank" rel="noopener">How releases are signed and checked ↗</a>`]]
       .map(([t, v]) => `<div class="srow"><div class="sl"><label>${t}</label></div><div class="sc txt">${v}</div></div>`).join('') + `</div>`;
+}
+
+/* The last automatic run, from /health (version, time, state: nothing else is public). The host's line for a failed run
+   is behind the admin token, so it is asked for only when Set up is unlocked, and a locked screen never asks. */
+const SUPD = { job: null, timer: 0, line: '' };
+const sVer = v => /^v/.test(String(v)) ? String(v) : 'v' + v;
+function sUpdLastText() {
+  const l = ((D.health.release || {}).auto || {}).last; if (!l) return '';
+  const t = typeof l.t === 'number' ? l.t * 1000 : Date.parse(l.t || ''), day = t ? new Date(t).toISOString().slice(0, 10) : 'date unknown';
+  return `${sVer(l.version || '')} · ${day} · ${l.state === 'failed' ? 'failed' + (SUPD.line ? ': ' + SUPD.line : '') : l.state === 'done' ? 'done' : l.state}`;
+}
+async function sUpdLoad() {
+  if (!(SETUP.desc && SETUP.desc.unlocked)) return;
+  const r = await fetch('/update/status', { headers: DOORS_AUTH() }).catch(() => null);
+  const s = r && r.ok ? await r.json().catch(() => null) : null; if (!s) return;
+  if (s.state === 'failed' && s.line) { SUPD.line = s.line; const el = sq('#updlast'); if (el) el.textContent = sUpdLastText(); }
+  if (/waiting|running/.test(s.state) && !SUPD.job) { SUPD.job = { state: s.state, version: s.version, line: s.line, stuck: !!s.stuck, from: D.health.version }; sUpdShow(); sUpdPoll(); }
+}
+function sUpdJobLine() {
+  const j = SUPD.job; if (!j) return '';
+  if (j.state === 'waiting') return j.stuck ? 'Asked and not picked up: this node has no crontab line for it. On the node, run planetai update auto on.' : 'waiting for the node (up to a minute)';
+  if (j.state === 'running') return j.line || 'running…';
+  if (j.state === 'restarting') return 'restarting, this takes a few minutes';
+  if (j.state === 'done') return `Updated to ${sVer(j.version)}.`;
+  return `Not updated: ${j.line || 'the node did not say why'}. The whole log is out/requests/update.log on the node.`;
+}
+function sUpdShow() {
+  const el = sq('#updjob'), b = sq('#updnow'); if (el) el.textContent = sUpdJobLine();
+  if (b) b.disabled = !!(SUPD.job && /waiting|running|restarting/.test(SUPD.job.state));
+}
+async function sUpdNow() {
+  const b = sq('#updnow'); if (b) b.disabled = true;
+  const q = await fetch('/update', { method: 'POST', headers: { 'content-type': 'application/json', ...DOORS_AUTH() }, body: '{}' }).catch(() => null);
+  const j = q ? await q.json().catch(() => ({})) : {};
+  if (!(q && q.ok)) { if (b) b.disabled = false; return toast2(typeof j.detail === 'string' ? j.detail : 'The node did not take the request.', true); }
+  SUPD.job = { state: 'waiting', version: j.version, line: '', stuck: false, from: D.health.version }; sUpdShow(); sUpdPoll();
+}
+/* every five seconds. The node goes away while it restarts: that is said, and /health says when it is back, on the new version */
+function sUpdPoll() {
+  clearTimeout(SUPD.timer);
+  SUPD.timer = setTimeout(async () => {
+    const job = SUPD.job; if (!job) return;
+    const r = await fetch('/update/status', { headers: DOORS_AUTH() }).catch(() => null);
+    const s = r && r.ok ? await r.json().catch(() => null) : null;
+    if (s && /waiting|running/.test(s.state)) Object.assign(job, { state: s.state, line: s.line || '', stuck: !!s.stuck });
+    else if (s && s.state === 'failed') { Object.assign(job, { state: 'failed', line: s.line || '' }); SUPD.line = job.line; }
+    else {
+      job.state = 'restarting';
+      const h = await fetch('/health').then(x => x.ok ? x.json() : null).catch(() => null);
+      if (h && h.version && h.version !== job.from) { job.state = 'done'; D.health.version = h.version; }
+    }
+    sUpdShow();
+    if (/waiting|running|restarting/.test(job.state)) return sUpdPoll();
+    if (job.state === 'done') { toast2(`The node updated to ${sVer(job.version)}.`); if (!SETUP.dirty && typeof location !== 'undefined') setTimeout(() => location.reload(), 2500); }
+    else toast2('The update did not finish.', true);
+  }, 5000);
 }
 
 /* what the fields say, read the same way when drawn and when saved, so the difference is what somebody changed */
@@ -476,6 +544,7 @@ function sValues() {
   sqa('[data-key]').forEach(el => {
     const k = el.dataset.key;
     if (el.type === 'radio') { if (el.checked) out[k] = el.value; }
+    else if (el.dataset.onoff) out[k] = el.classList.contains('on') ? 'on' : 'off';
     else if (el.dataset.bool) out[k] = el.classList.contains('on') ? '1' : '0';
     else if (el.type === 'password') { if (el.value) out[k] = el.value; }
     else out[k] = el.value;
