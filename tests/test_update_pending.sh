@@ -17,6 +17,11 @@ cp bin/planetai "$N/planetai-src" 2>/dev/null; mkdir -p "$N/bin"; cp bin/planeta
 cat > "$N/update.sh" <<'EOS'
 #!/usr/bin/env bash
 echo ran > "$(dirname "$0")/marker"
+echo "${PLANETAI_GET-unset}" > "$(dirname "$0")/get-seen"
+echo "${PLANETAI_UNSIGNED-unset}" > "$(dirname "$0")/unsigned-seen"
+# what the install leaves behind: STUB_VFILE is the VERSION file (keep: untouched, none: removed), STUB_VENV NODE_VERSION in .env
+case "${STUB_VFILE:-v0.94.0}" in keep) ;; none) rm -f "$(dirname "$0")/VERSION";; *) echo "${STUB_VFILE:-v0.94.0}" > "$(dirname "$0")/VERSION";; esac
+[ -z "${STUB_VENV:-}" ] || sed -i.bak "s|^NODE_VERSION=.*|NODE_VERSION=$STUB_VENV|" "$(dirname "$0")/.env"
 sleep "${STUB_SLEEP:-0}"
 echo "$(printf '\033[1;32m>>\033[0m') working"
 [ "${STUB_RC:-0}" -eq 0 ] || printf '\033[1;31mxx\033[0m the migration stopped at step 3\n' >&2
@@ -29,6 +34,7 @@ cat > "$BIN/docker" <<'EOS'
 case "$*" in
   *AUTO_UPDATE*) printf '%s\n' "${STUB_AUTO:-}";;
   *TELEGRAM_CHAT_IDS*) printf '%s\n' "${STUB_CHATS:-}";;
+  *TELEGRAM_BOT_TOKEN*) printf '%s\n' "${STUB_TOKEN:-}";;
 esac
 EOS
 # a mv that records whether update.failed exists at the moment update.status is first written as failed
@@ -52,9 +58,9 @@ R="$N/out/requests"
 now() { python3 -c 'import time; print(int(time.time()))'; }
 # reset <node env lines>: a clean node folder, channel at v0.94.0
 reset() {
-  rm -rf "$R" "$N/marker" "$N/.git"; : > "$d/calls"; : > "$d/order"; mkdir -p "$R"
+  rm -rf "$R" "$N/marker" "$N/get-seen" "$N/unsigned-seen" "$N/.git"; : > "$d/calls"; : > "$d/order"; mkdir -p "$R"
   printf 'NODE_VERSION=v0.93.0\nAPP_PORT=8123\n%s\n' "${1:-}" > "$N/.env"
-  echo v0.94.0 > "$CH/VERSION"
+  echo v0.94.0 > "$CH/VERSION"; echo v0.93.0 > "$N/VERSION"
 }
 # req <version> <actor> [age seconds]
 req() { printf '{"version": "%s", "actor": "%s", "at": %s}' "$1" "$2" "$(( $(now) - ${3:-0} ))" > "$R/update.json"; }
@@ -64,7 +70,7 @@ line() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["line"]
 ran() { [ -f "$N/marker" ]; }
 refused() { # refused <label> <word the line must contain>
   local out; out="$(line)"
-  [ "$(st | cut -d' ' -f1)" = failed ] && ! ran && [ ! -e "$R/update.failed" ] && [ ! -e "$R/update.json" ] && grep -qi "$2" <<< "$out" \
+  [ "$(st | cut -d' ' -f1)" = refused ] && ! ran && [ ! -e "$R/update.failed" ] && [ ! -e "$R/update.json" ] && grep -qi "$2" <<< "$out" \
     && ok "$1: refused, not run, not a failed version ($out)" || bad "$1: status '$(st)' line '$out' ran=$(ran && echo y || echo n) failed=$(cat "$R/update.failed" 2>&1)"
 }
 
@@ -86,7 +92,7 @@ l="$(line)"
 reset; req v0.94.0 auto; mkdir "$N/.git"; STUB_AUTO=on run >/dev/null
 refused "git checkout" git
 
-# Review Focus 3: the channel is unreachable or answers garbage
+# the channel is unreachable or answers garbage
 reset; req v0.94.0 auto; rm -f "$CH/VERSION"; STUB_AUTO=on run >/dev/null
 refused "channel missing" channel
 reset; req v0.94.0 auto; echo '<html><body>Not found</body></html>' > "$CH/VERSION"; STUB_AUTO=on run >/dev/null
@@ -97,13 +103,13 @@ refused "channel moved" "ask again"
 reset; echo v0.93.0 > "$CH/VERSION"; req v0.93.0 auto; STUB_AUTO=on run >/dev/null
 refused "not newer" newer
 
-# Review Focus 4: the Mac slept through 04:00
+# an automatic request older than two hours (the machine slept through the update hour)
 reset; req v0.94.0 auto 7300; STUB_AUTO=on run >/dev/null
 refused "stale auto request" "too long ago"
 reset; req v0.94.0 gui 7300; STUB_AUTO=on run >/dev/null
 [ "$(st | cut -d' ' -f1)" = done ] && ran && ok "a gui request of the same age runs" || bad "gui stale: '$(st)'"
 
-# Review Focus 5: the keeper turned it off while the request waited
+# AUTO_UPDATE turned off while the request waited
 reset; req v0.94.0 auto; STUB_AUTO=off run >/dev/null
 refused "AUTO_UPDATE off in the database" "off"
 reset; req v0.94.0 gui; STUB_AUTO=off run >/dev/null
@@ -112,6 +118,27 @@ reset 'AUTO_UPDATE=on'; req v0.94.0 auto; STUB_AUTO= run >/dev/null
 [ "$(st | cut -d' ' -f1)" = done ] && ran && ok "no database answer: .env AUTO_UPDATE=on is used" || bad "env on: '$(st)'"
 reset; req v0.94.0 auto; STUB_AUTO= run >/dev/null
 refused "no database answer, nothing in .env" "off"
+
+# the install exited 0 but the node did not reach the version (update.sh keeps the old one when the download fails)
+reset; req v0.94.0 auto; STUB_AUTO=on STUB_VFILE=keep run >/dev/null
+out="$(line)"
+[ "$(st | cut -d' ' -f1)" = refused ] && ran && [ ! -e "$R/update.failed" ] && grep -q "download did not arrive" <<< "$out" && grep -q "v0.93.0" <<< "$out" \
+  && ok "exit 0 but VERSION unchanged: refused, says the node is still on v0.93.0, nothing in update.failed ($out)" || bad "no-op install: '$(st)' line '$out' failed=$(cat "$R/update.failed" 2>&1)"
+reset; req v0.94.0 auto; STUB_AUTO=on STUB_VFILE=none run >/dev/null
+[ "$(st | cut -d' ' -f1)" = refused ] && ok "exit 0, no VERSION file, NODE_VERSION unchanged: refused" || bad "no VERSION file: '$(st)'"
+reset; req v0.94.0 auto; STUB_AUTO=on STUB_VFILE=none STUB_VENV=v0.94.0 run >/dev/null
+[ "$(st | cut -d' ' -f1)" = done ] && ok "no VERSION file: NODE_VERSION in .env says the node is on it, done" || bad "env version: '$(st)'"
+reset; req v0.94.0 gui; STUB_VFILE=keep run >/dev/null
+[ "$(st | cut -d' ' -f1)" = refused ] && ok "Update now with an install that changed nothing: refused too" || bad "gui no-op: '$(st)'"
+
+# PLANETAI_GET from .env when the environment has none (cron has no shell environment); never PLANETAI_UNSIGNED
+reset $'PLANETAI_GET=file://'"$CH"$'/\nPLANETAI_UNSIGNED=1'; req v0.94.0 auto
+PATH="$BIN:$PATH" PLANETAI_HOME="$N" PLANETAI_HEALTH_WAIT_S=2 STUB_AUTO=on env -u PLANETAI_GET bash "$N/bin/planetai" update pending >/dev/null 2>&1
+[ "$(st | cut -d' ' -f1)" = done ] && [ "$(cat "$N/get-seen" 2>/dev/null)" = "file://$CH" ] \
+  && ok ".env PLANETAI_GET read, trailing slash stripped, exported to update.sh" || bad ".env channel: '$(st)' update.sh saw '$(cat "$N/get-seen" 2>&1)'"
+[ "$(cat "$N/unsigned-seen" 2>/dev/null)" = unset ] && ok "PLANETAI_UNSIGNED in .env is not exported" || bad "PLANETAI_UNSIGNED reached update.sh: $(cat "$N/unsigned-seen" 2>&1)"
+reset $'PLANETAI_GET=file:///nowhere'; req v0.94.0 auto; STUB_AUTO=on run >/dev/null
+[ "$(st | cut -d' ' -f1)" = done ] && [ "$(cat "$N/get-seen")" = "file://$CH" ] && ok "the environment's PLANETAI_GET wins over .env" || bad "env over .env: '$(st)' $(cat "$N/get-seen" 2>&1)"
 
 # bad requests
 reset; echo '{"version": "v0.94.0; rm -rf /", "actor": "auto", "at": 1}' > "$R/update.json"; STUB_AUTO=on run >/dev/null
@@ -155,6 +182,12 @@ reset 'APP_PORT=8123'; req v0.94.0 auto; STUB_AUTO=on STUB_HEALTH=down run >/dev
 reset $'TELEGRAM_BOT_TOKEN=123:abc\nTELEGRAM_CHAT_IDS=111'; req v0.94.0 auto
 STUB_AUTO=on STUB_HEALTH=up run >/dev/null
 [ "$(grep -c '^telegram ' "$d/calls")" -eq 0 ] && ok "health answers: nothing is sent" || bad "sent although health answered"
+
+# a token saved in Set up is in the database, not in .env
+reset 'TELEGRAM_CHAT_IDS=111'; req v0.94.0 auto
+STUB_AUTO=on STUB_TOKEN=456:def STUB_HEALTH=down run >/dev/null
+grep -q '^stdin url = ".*bot456:def/sendMessage"' "$d/calls" && ! grep '^telegram ' "$d/calls" | grep -q '456:def' \
+  && ok "the bot token from the database is used, and stays out of argv" || bad "database token: $(cat "$d/calls")"
 
 # every network curl carries both timeouts (read from the source)
 awk '/^update_pending\(\)|^update_pending_run\(\)/,/^}$/' bin/planetai | grep -c 'curl ' | grep -qv '^0$' || bad "no curl found in update pending"

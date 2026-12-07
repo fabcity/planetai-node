@@ -1672,9 +1672,10 @@ update_cron() {
 # `planetai update pending`, what the crontab line above runs when out/requests/update.json is there. The app (or the
 # page's Update now) writes {version, actor, at}. Nothing in it is trusted but the version, which must be the one the
 # release channel serves now and newer than this node. An `auto` request is also refused when it is stale (the machine
-# slept through the update hour) or when AUTO_UPDATE has been turned off since. A refusal is status `failed` with one
-# plain sentence and nothing in update.failed; only an update.sh that ran and exited non-zero puts its version there,
-# and that is written BEFORE the status so the app, which treats a failed status with no such line as a refusal, says it.
+# slept through the update hour) or when AUTO_UPDATE has been turned off since. A refusal is status `refused` with one
+# plain sentence and nothing in update.failed. So is an update.sh that exited 0 and left the node on its old version
+# (it keeps the version you have when the download fails). Only an update.sh that ran and exited non-zero is `failed`,
+# and its version goes into update.failed BEFORE the status is written.
 # update.status = {state, version, actor, line, t}; the run's output is out/requests/update.log.
 # PLANETAI_HEALTH_WAIT_S shortens the 300 s wait for /health after the run; the tests use it, nothing else sets it.
 update_pending() {
@@ -1721,12 +1722,16 @@ print(v if ok else "-", a if ok else "-", t)' "$req")
   update_say() { python3 -c 'import json, re, sys, time
 line = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", sys.argv[4]).strip()[:200]
 print(json.dumps({"state": sys.argv[1], "version": sys.argv[2], "actor": sys.argv[3], "line": line, "t": int(time.time())}))' "$@" > "$st.tmp" && mv "$st.tmp" "$st"; }
-  refuse() { update_say failed "${version/#-/}" "${actor/#-/}" "$1"; }
+  refuse() { update_say refused "${version/#-/}" "${actor/#-/}" "$1"; }
   if [[ "$version" == "-" ]]; then refuse "the request was not a version and an actor, so nothing was installed"; return 0; fi
   if [[ -e .git ]]; then
     refuse "this node runs from a git checkout, so it updates only by hand: planetai update"; return 0
   fi
-  local get="${PLANETAI_GET:-https://planetai.fab.city/node0/get}" latest
+  # The channel the app reads: PLANETAI_GET from the environment, else from .env (cron has no shell environment). It is
+  # exported so update.sh reads the same one. PLANETAI_UNSIGNED is never read from a file.
+  local get="${PLANETAI_GET:-$(envget PLANETAI_GET)}" latest
+  get="${get:-https://planetai.fab.city/node0/get}"; get="${get%/}"
+  export PLANETAI_GET="$get"
   latest="$(curl -sf --connect-timeout 15 --max-time 900 "$get/VERSION" 2>/dev/null </dev/null | head -c 64 | tr -d '[:space:]')" || latest=
   if [[ ! "$latest" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
     refuse "the release channel did not answer with a version, so nothing was installed; it will ask again"; return 0
@@ -1757,7 +1762,18 @@ sys.exit(0 if a and b and a > b else 1)' "$version" "$(envget NODE_VERSION)"; th
   local rc=0
   ./update.sh </dev/null >>"$ulog" 2>&1 || rc=$?
   if [[ "$rc" -eq 0 ]]; then
-    update_say done "$version" "$actor" "installed $version"
+    # update.sh keeps the version you have when the download fails, and still exits 0: say what the node is on now
+    local now; now="$(tr -d '[:space:]' < VERSION 2>/dev/null || true)"; [[ -n "$now" ]] || now="$(envget NODE_VERSION)"
+    if python3 -c 'import re, sys
+def rel(v):
+    m = re.match(r"v(\d+)\.(\d+)(?:\.(\d+))?(?=$|-)", v or "")
+    return tuple(int(x or 0) for x in m.groups()) if m else None
+a, b = rel(sys.argv[1]), rel(sys.argv[2])
+sys.exit(0 if a and b and a >= b else 1)' "$now" "$version"; then
+      update_say done "$version" "$actor" "installed $version"
+    else
+      update_say refused "$version" "$actor" "the download did not arrive; this node is still on ${now:-an unknown version}"
+    fi
   else
     local last
     last="$(python3 -c 'import re, sys
@@ -1780,7 +1796,7 @@ print(keep[:200])' "$ulog")"
     sleep 2
   done
   if [[ "$up" -eq 0 ]]; then
-    local tok ids id msg; tok="$(envget TELEGRAM_BOT_TOKEN)"; ids="$(setting_db TELEGRAM_CHAT_IDS)"
+    local tok ids id msg; tok="$(setting_db TELEGRAM_BOT_TOKEN)"; ids="$(setting_db TELEGRAM_CHAT_IDS)"
     if [[ -n "$tok" && -n "$ids" ]]; then
       msg="$version: the node did not come back after the update. On the node, run planetai update to try again by hand; the copy from before is in the backups folder."
       for id in $(tr ',' ' ' <<< "$ids"); do
