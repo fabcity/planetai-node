@@ -113,7 +113,7 @@ A pack's `cells.yml` computes the other Index cells the node has the data to fil
 | push events | hourly | if `PARENT_API_URL` is set, posts this node's alert timestamps of the last 36 hours to the parent's `/events`, a room's alerts only with `PARENT_INDOOR=on` |
 | shared maps | 60 s | if `PARENT_API_URL` is set, sends each shared Place map that changed since it last went up, and the picture of a photo somebody here pressed Send on, to the parent's `/place/maps/received` and `/place/photos/received` |
 | drawings counted | hourly | once a local day, writes how many drawings the household has made and how much ground they cover to the private sensor `place-gis`. Nothing is written until something is drawn |
-| release check | hourly | unless `UPDATE_CHECK=off`, asks planetai.fab.city which version is current and says so in `/health`, the page's top bar and once per version on Telegram. It installs nothing |
+| release check | hourly | unless `UPDATE_CHECK=off`, asks planetai.fab.city which version is current and says so in `/health`, the page's top bar and once per version on Telegram. It installs only when `AUTO_UPDATE` is on |
 | node list | hourly | unless `UPDATE_CHECK=off`, reads the programme's `registry.json` from GitHub and serves it at `/nodes`, each other node's point to one decimal and no contact |
 | wild packs | hourly | unless `UPDATE_CHECK=off`, reads the list of wild packs from GitHub and tells the household once about a pack that is new on it |
 | workbench firmware | 6 hours | unless `UPDATE_CHECK=off`, keeps a copy of the Bayu and Meshtastic firmware in `out/firmware/`, so the workbench flashes with no internet |

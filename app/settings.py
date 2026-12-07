@@ -153,8 +153,15 @@ RUNTIME = {
                            "on (default) = every hour the node asks planetai.fab.city which version is current, with a plain "
                            "request that carries nothing about this house. It does show Fab City's host this house's internet "
                            "address and that a PLANETAI node lives there. When a newer version is out, the page's header says so, "
-                           "`planetai doctor` says so, and Telegram says so once per version. Nothing is installed: "
-                           "`planetai update` stays yours to run. off = the node never asks."),
+                           "`planetai doctor` says so, and Telegram says so once per version. A new release is installed "
+                           "by hand with `planetai update`, unless Install new releases by myself (AUTO_UPDATE) is on. "
+                           "off = the node never asks."),
+    "AUTO_UPDATE":        ("sharing", "Install new releases by myself", False, False,
+                           "off (default) = a new release waits for you to run `planetai update` or press Update now. "
+                           "on = this node installs a new release by itself, 5 days after it first saw it, "
+                           "between 04:00 and 05:00 in its local time, and not within 2 hours of a warn or act alert. It backs up first. A failed update is said once "
+                           "and that version is not tried again. It needs UPDATE_CHECK on, and only works on a node "
+                           "installed from the release download, not on a git checkout."),
     "SPECIES_MATCH":      ("sharing", "Name species with GBIF", False, False,
                            "off (default) = a plant or animal found in an image keeps the scientific name as somebody "
                            "here typed it, with no key. on = the node asks api.gbif.org which taxon that name is, so the "
@@ -205,7 +212,7 @@ RUNTIME = {
 # the role from /health anyway).
 PUBLIC = {"REPORT_EVERY", "REPORT_ANCHOR", "REPORT_DEPTH", "LEARN_PUSH", "ALERT_LEVEL", "QUIET_HOURS", "QUIET_FROM", "QUIET_TO", "ALERT_LOCALE",
           "MESH_ALERTS", "HA_DISCOVERY", "PACKS_ENABLED", "PACKS_ALLOW_CODE", "OPENMETEO_ENABLED",
-          "SENSOR_INDOOR", "COAST_MAX_KM", "AGENT_PREFER", "AGENT_REMOTE_MODEL", "AGENT_ONLINE_MODEL", "EYES_MODEL", "UI_LAYOUT", "UI_MODE", "UI_ASK", "UI_GROUND", "MAP_TILES", "UPDATE_CHECK", "SPECIES_MATCH", "STATIONS_SHOWN", "SHARE_LEVEL", "NODE_ISSUES",
+          "SENSOR_INDOOR", "COAST_MAX_KM", "AGENT_PREFER", "AGENT_REMOTE_MODEL", "AGENT_ONLINE_MODEL", "EYES_MODEL", "UI_LAYOUT", "UI_MODE", "UI_ASK", "UI_GROUND", "MAP_TILES", "UPDATE_CHECK", "AUTO_UPDATE", "SPECIES_MATCH", "STATIONS_SHOWN", "SHARE_LEVEL", "NODE_ISSUES",
           "RETICULUM_PRESENCE", "RETICULUM_PRESENCE_RES"}
 # Which Set up tab shows each bootstrap key, read-only. The place itself is Basics; the machinery is System.
 BOOTSTRAP_GROUP = {k: "basics" for k in ("NODE_NAME", "NODE_CITY", "NODE_LAT", "NODE_LON", "NODE_TZ", "NODE_SCALE", "NODE_KIND")}
@@ -259,6 +266,7 @@ CHOICES = {
     "PARENT_INDOOR": ("off", "on"),                          # a room's hourly mean on a parent's disk; off unless the keeper turns it on
     "MAP_TILES":     ("off", "on"),                          # live tiles leave the house; off by default, a keeper turns them on in Set up
     "UPDATE_CHECK":  ("on", "off"),
+    "AUTO_UPDATE":   ("off", "on"),                          # installs a release by itself; off unless the keeper turns it on
     "SPECIES_MATCH": ("on", "off"),                          # a plant or animal name asked of api.gbif.org; off by default (SPEC_species §2)                          # a daily request to planetai.fab.city; on by default (Tomas, 30 Sep 2026)
 }
 

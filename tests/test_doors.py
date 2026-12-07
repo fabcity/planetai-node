@@ -1146,6 +1146,163 @@ assert "/d/planetai-report-en" in _gf and "/d/planetai-report-id" in _gf and "#t
 assert "GRAFANA_ADMIN_PASSWORD') ?" in _gf and "esc(v('GRAFANA_ADMIN_PASSWORD'))" not in _gf, "the password is only ever set or not"
 print("doors: Set up asks before a change that leaves the machine or runs code, in the setting's own words, and never otherwise")
 
+# Set up › Updates: the switch for automatic updates, the last update, and Update now (all drawn from /health's
+# release.auto; the line of a failed run is only ever asked for with the admin token)
+_upd = _setup[_setup.index("function sUpdates"):_setup.index("/* what the fields say")]
+for _t in ("New releases wait for you.",
+           "Installs a new release by itself, 5 days after it is out, between 04:00 and 05:00. It backs up first.",
+           "This node runs from a git checkout, so it updates only by hand.",
+           "Turn on 'Tell me when a new version is out' first.",
+           "waiting for the node (up to a minute)", "restarting, this takes a few minutes", "planetai update auto on",
+           "Automatic updates", "Last update", "Update now"):
+    assert _t in _upd, f"Set up › Updates lost: {_t}"
+assert "fetch('/update'" in _upd and "'/update/status'" in _upd and "5000" in _upd
+assert "rel.newer && auto.install === 'tarball'" in _upd, "Update now shows only for a newer release on a tarball node"
+assert "X-Agent" not in _upd, "POST /update refuses a call that says it is an agent"
+uprog = r"""
+const fs = require('fs'), vm = require('vm');
+const src = fs.readFileSync('./app/static/doors-setup.js', 'utf8');
+const body = src.slice(src.indexOf('function sUpdates'), src.indexOf('/* what the fields say'));
+const run = (health, runtime, unlocked, statusBody) => {
+  const calls = [], ctx = { out: null, calls, D: { health }, SETUP: { desc: { unlocked, runtime }, dirty: false },
+    esc: s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])),
+    DOORS_AUTH: () => unlocked ? { authorization: 'Bearer t' } : {}, toast2() {}, sq: () => null, sqa: () => [], setTimeout() { return 1; }, clearTimeout() {},
+    fetch: async (u, i) => { calls.push([u, (i && i.method) || 'GET']); return { ok: true, status: 200, json: async () => statusBody || {} }; } };
+  ctx.doorsFetch = ctx.fetch; vm.createContext(ctx);
+  vm.runInContext(body + `;(async () => { const html = sUpdates(); await sUpdLoad(); out = { html, last: sUpdLastText() }; })()`, ctx);
+  return new Promise(r => setImmediate(() => setImmediate(() => r({ ...ctx.out, calls }))));
+};
+const rt = (a, c) => [{ key: 'AUTO_UPDATE', value: a }, { key: 'UPDATE_CHECK', value: c }];
+const auto = o => ({ on: false, from: null, why: null, last: null, install: 'tarball', ...o });
+(async () => {
+  const R = {};
+  R.off = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: true, auto: auto({}) } }, rt('off', 'on'), true);
+  R.on = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: true, auto: auto({ on: true, from: '2026-12-12' }) } }, rt('on', 'on'), true);
+  R.git = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: true, auto: auto({ install: 'git' }) } }, rt('off', 'on'), true);
+  R.nocheck = await run({ version: '0.93.0' }, rt('off', 'off'), true);   /* UPDATE_CHECK off: /health has no release at all */
+  R.nullinstall = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: true, auto: auto({ install: null }) } }, rt('off', 'on'), true);
+  R.gitnull = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: true, auto: auto({ install: 'git' }) } }, rt('off', 'off'), true);
+  R.uptodate = await run({ version: '0.94.0', release: { latest: 'v0.94.0', newer: false, auto: auto({}) } }, rt('off', 'on'), true);
+  R.norelease = await run({ version: '0.93.0' }, rt('off', 'on'), true);
+  R.unreached = await run({ version: '0.93.0', release: { error: 'ConnectError', asked: 1 } }, rt('on', 'on'), true);
+  const last = { state: 'done', version: 'v0.94.0', t: 1796860800 };
+  R.lastLocked = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: false, auto: auto({ last }) } }, rt('on', 'on'), false);
+  R.failLocked = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: false, auto: auto({ last: { ...last, state: 'failed' } }) } }, rt('on', 'on'), false, { state: 'failed', line: 'column is missing' });
+  R.refLocked = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: false, auto: auto({ last: { ...last, state: 'refused' } }) } }, rt('on', 'on'), false, { state: 'refused', line: 'the download did not arrive' });
+  R.refOpen = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: false, auto: auto({ last: { ...last, state: 'refused' } }) } }, rt('on', 'on'), true,
+    { state: 'refused', version: 'v0.94.0', line: 'the download did not arrive; this node is still on v0.93.0' });
+  R.failOpen = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: false, auto: auto({ last: { ...last, state: 'failed' } }) } }, rt('on', 'on'), true,
+    { state: 'failed', version: 'v0.94.0', line: 'migrate: column is missing' });
+  R.byAuto = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: false, auto: auto({ last: { ...last, actor: 'auto' } }) } }, rt('on', 'on'), false);
+  R.byGui = await run({ version: '0.93.0', release: { latest: 'v0.94.0', newer: false, auto: auto({ last: { ...last, actor: 'gui' } }) } }, rt('on', 'on'), false);
+  console.log(JSON.stringify(R));
+})();
+"""
+_u = json.loads(subprocess.run(["node", "-e", uprog], capture_output=True, text=True, check=True).stdout)
+_sw = lambda h: re.search(r'<button[^>]*data-key="AUTO_UPDATE"[^>]*>', h).group(0)
+assert 'aria-checked="false"' in _sw(_u["off"]["html"]) and "disabled" not in _sw(_u["off"]["html"]) and "New releases wait for you." in _u["off"]["html"]
+assert 'aria-checked="true"' in _sw(_u["on"]["html"]) and "Next: v0.94.0 from 2026-12-12" in _u["on"]["html"] and "between 04:00 and 05:00" in _u["on"]["html"]
+assert "disabled" in _sw(_u["git"]["html"]) and "updates only by hand" in _u["git"]["html"] and 'id="updnow"' not in _u["git"]["html"], "a git checkout: no switch, no Update now"
+assert "disabled" in _sw(_u["nocheck"]["html"]) and "Turn on 'Tell me when a new version is out' first." in _u["nocheck"]["html"] \
+    and "has not said" not in _u["nocheck"]["html"], "UPDATE_CHECK off (no release in /health): the UPDATE_CHECK line, not the install-unknown one"
+assert "disabled" in _sw(_u["nullinstall"]["html"]) and "This node has not said how it was installed yet. On the node: planetai update auto on" in _u["nullinstall"]["html"] \
+    and 'id="updnow"' not in _u["nullinstall"]["html"], "an install the node has not named cannot switch on"
+assert "updates only by hand" in _u["gitnull"]["html"] and "has not said" not in _u["gitnull"]["html"], "the git line wins over the null line"
+assert 'id="updnow"' in _u["off"]["html"] and 'id="updnow"' in _u["on"]["html"], "a newer release on a tarball node offers Update now"
+assert 'id="updnow"' not in _u["uptodate"]["html"], "nothing newer, no Update now"
+assert 'id="updnow"' not in _u["norelease"]["html"] and "Automatic updates" in _u["norelease"]["html"], "no release in /health still draws the page"
+assert "disabled" in _sw(_u["norelease"]["html"]) and "looks for a new release a few minutes after it starts" in _u["norelease"]["html"] \
+    and "has not said" not in _u["norelease"]["html"], "no check yet (right after a start or an update): says so, not that the install is unknown"
+assert "could not reach the release site" in _u["unreached"]["html"] and "has not said" not in _u["unreached"]["html"], "a channel out of reach is said as that"
+assert "Last update" not in _u["off"]["html"], "hidden until there has been one"
+assert "v0.94.0 · 2026-12-10 · by itself · done" in _u["byAuto"]["html"], _u["byAuto"]["html"][-500:]
+assert "v0.94.0 · 2026-12-10 · Update now · done" in _u["byGui"]["html"], _u["byGui"]["html"][-500:]
+assert "Last update" in _u["lastLocked"]["html"] and "v0.94.0 · 2026-12-10 · done" in _u["lastLocked"]["html"], _u["lastLocked"]["html"]
+assert "v0.94.0 · 2026-12-10 · failed<" in _u["failLocked"]["html"], _u["failLocked"]["html"][-700:]
+assert "column is missing" not in json.dumps(_u["failLocked"])
+assert not any(c[0] == "/update/status" for c in _u["failLocked"]["calls"] + _u["lastLocked"]["calls"]), \
+    "a locked screen never asks /update/status for the line"
+assert "v0.94.0 · 2026-12-10 · not installed<" in _u["refLocked"]["html"] and "download did not arrive" not in json.dumps(_u["refLocked"]) \
+    and "failed" not in _u["refLocked"]["html"], "a refused run reads 'not installed', and a locked screen has no line"
+assert not any(c[0] == "/update/status" for c in _u["refLocked"]["calls"]), "a locked screen never asks for a refused line either"
+assert _u["refOpen"]["last"] == "v0.94.0 · 2026-12-10 · not installed: the download did not arrive; this node is still on v0.93.0", _u["refOpen"]
+assert ["/update/status", "GET"] in _u["failOpen"]["calls"] and _u["failOpen"]["last"] == "v0.94.0 · 2026-12-10 · failed: migrate: column is missing", _u["failOpen"]
+print("doors: Set up › Updates: the switch, the last update and who started it, Update now; the failed line only with the token")
+
+# the poll behind Update now: a fake clock and a fake fetch, one state at a time
+pprog = r"""
+const fs = require('fs'), vm = require('vm');
+const src = fs.readFileSync('./app/static/doors-setup.js', 'utf8');
+const body = src.slice(src.indexOf('function sUpdates'), src.indexOf('/* what the fields say'));
+const flush = () => new Promise(r => setImmediate(() => setImmediate(r)));
+const scenario = async (answers, o = {}) => {
+  const el = { textContent: '' }, btn = { disabled: false }, log = { reloads: 0, fetches: 0, toasts: [] }; let timer = null, reloadFn = null, now = 1e9;
+  const ctx = { out: null, log, D: { health: { version: '0.93.0' } }, SETUP: { group: 'updates', dirty: false, desc: { unlocked: true, runtime: [] } },
+    esc: s => String(s), DOORS_AUTH: () => ({}), toast2: (m, bad) => log.toasts.push([m, !!bad]),
+    sq: s => !ctx.SETUP.shown && ctx.SETUP.group !== 'updates' ? null : s === '#updjob' ? el : s === '#updnow' ? btn : null, sqa: () => [],
+    setTimeout: (fn, ms) => { if (ms === 2500) { reloadFn = fn; return 2; } timer = fn; return 1; }, clearTimeout: id => { if (id === 2) reloadFn = null; else timer = null; },
+    location: { reload: () => { log.reloads++; } }, Date: { now: () => now } };
+  ctx.fetch = async () => { log.fetches++; const a = answers.shift() || { reject: true }; if (a.reject) throw new Error('down');
+    return { ok: a.status === undefined || a.status < 300, status: a.status || 200, json: async () => a.body || {} }; };
+  vm.createContext(ctx); vm.runInContext(body, ctx);
+  vm.runInContext(`SUPD.job = { state: 'waiting', version: 'v0.94.0', line: '', from: '0.93.0', t0: ${now} }; sUpdPoll();`, ctx);
+  const steps = [];
+  for (let i = 0; i < (o.max || 8) && timer; i++) {
+    if (o.jump && i === o.jump[0]) now += o.jump[1];
+    if (o.leave && i === o.leave) ctx.SETUP.group = 'rooms';
+    const fn = timer; timer = null; await fn(); await flush(); steps.push(el.textContent);
+  }
+  if (o.afterDone && reloadFn) { o.afterDone(ctx); if (reloadFn) reloadFn(); }
+  return { steps, pending: !!reloadFn, running: !!timer, job: vm.runInContext('SUPD.job && SUPD.job.state', ctx), log, button: btn.disabled };
+};
+(async () => {
+  const R = {};
+  R.done = await scenario([{ body: { state: 'running', line: 'backing up' } }, { body: { state: 'done', version: 'v0.94.0' } }]);
+  R.failed = await scenario([{ body: { state: 'failed', line: 'migrate died' } }]);
+  R.down = await scenario([{ reject: true }, { reject: true }, { body: { state: 'done' } }]);
+  R.refused = await scenario([{ body: { state: 'running', line: 'x' } }, { body: { state: 'refused', line: 'the release changed since the node asked' } }]);
+  R.denied = await scenario([{ status: 401 }]);
+  R.stuck = await scenario([{ body: { state: 'waiting', stuck: true } }]);
+  R.err500 = await scenario([{ status: 500 }]);
+  R.bound = await scenario([{ body: { state: 'waiting' } }], { jump: [1, 16 * 60 * 1000] });
+  R.proxy = await scenario([{ status: 502 }, { status: 503 }, { status: 504 }, { body: { state: 'done' } }]);
+  R.reloadOn = await scenario([{ body: { state: 'done' } }], { afterDone: () => {} });
+  R.reloadGone = await scenario([{ body: { state: 'done' } }], { afterDone: c => { c.SETUP.group = 'rooms'; } });
+  R.reloadDirty = await scenario([{ body: { state: 'done' } }], { afterDone: c => { c.SETUP.dirty = true; } });
+  R.leave = await scenario([{ body: { state: 'running', line: 'x' } }, { body: { state: 'done' } }], { leave: 1 });
+  console.log(JSON.stringify(R));
+})();
+"""
+_p = json.loads(subprocess.run(["node", "-e", pprog], capture_output=True, text=True, check=True).stdout)
+assert not _p["done"]["running"] and _p["done"]["job"] == "done" and _p["done"]["steps"][-1] == "Updated to v0.94.0." and _p["done"]["log"]["fetches"] == 2, _p["done"]
+assert not _p["failed"]["running"] and _p["failed"]["job"] == "failed" and "migrate died" in _p["failed"]["steps"][-1], _p["failed"]
+assert _p["down"]["steps"][:2] == ["restarting, this takes a few minutes"] * 2 and _p["down"]["job"] == "done" and not _p["down"]["running"], "a node that is not answering is restarting; it is asked again"
+assert not _p["refused"]["running"] and _p["refused"]["job"] == "refused" and "the release changed since the node asked" in _p["refused"]["steps"][-1] \
+    and _p["refused"]["steps"][-1].startswith("Not installed"), "Update now ends on refused and shows the node's line"
+assert _p["denied"]["job"] == "denied" and not _p["denied"]["running"] and "token" in _p["denied"]["steps"][-1] and _p["denied"]["log"]["fetches"] == 1
+assert _p["stuck"]["job"] == "stuck" and not _p["stuck"]["running"] and "planetai update auto on" in _p["stuck"]["steps"][-1]
+assert _p["err500"]["job"] == "failed" and not _p["err500"]["running"] and "restarting" not in _p["err500"]["steps"][-1], "a 500 is not a restart"
+assert _p["bound"]["job"] == "lost" and not _p["bound"]["running"] and "15 minutes" in _p["bound"]["steps"][-1], _p["bound"]
+assert _p["leave"]["job"] is None and not _p["leave"]["running"] and _p["leave"]["log"]["reloads"] == 0 and _p["leave"]["log"]["fetches"] == 1, "leaving the pane stops the poll, with no reload"
+assert _p["proxy"]["steps"][:3] == ["restarting, this takes a few minutes"] * 3 and _p["proxy"]["job"] == "done", "a proxy's 502/503/504 is a restart"
+assert _p["reloadOn"]["log"]["reloads"] == 1, "done on the Updates pane reloads it"
+assert _p["reloadGone"]["log"]["reloads"] == 0 and _p["reloadDirty"]["log"]["reloads"] == 0, "no reload once the person has left, or has an unsaved edit"
+_sg = _setup[_setup.index("function sGroup"):_setup.index("function sGrafana")]
+assert "r.key !== 'AUTO_UPDATE'" in _sg and "if (g !== 'updates') sUpdStop();" in _setup, "Sharing does not draw AUTO_UPDATE; leaving Updates stops the poll"
+_sh = subprocess.run(["node", "-e", r"""
+const fs = require('fs'), vm = require('vm');
+const src = fs.readFileSync('./app/static/doors-setup.js', 'utf8');
+const body = src.slice(src.indexOf('function sGroup'), src.indexOf('function sGrafana'));
+const rows = [{ key: 'AUTO_UPDATE', group: 'sharing', label: 'Install new releases by myself', value: 'off', help: 'h', choices: ['off', 'on'] },
+              { key: 'UPDATE_CHECK', group: 'sharing', label: 'Tell me', value: 'on', help: 'h', choices: ['off', 'on'] }];
+const ctx = { out: null, SETUP: { desc: { runtime: rows }, packs: [], listed: [], wild: null }, esc: s => String(s), sIdentity: () => '', sTitle: g => g, SECTIONS: () => [], SETUP_GROUPS: {}, SETUP_TIPS: {}, sName: g => g, sHolds: () => '', wdhm: x => x, D: { health: {}, node: {} }, sRow: r => '<row ' + r.key + '>', sOpenAll: () => false };
+vm.createContext(ctx); vm.runInContext(body + ';out = sGroup("sharing", true)', ctx); console.log(JSON.stringify(ctx.out));
+"""], capture_output=True, text=True, check=True).stdout
+assert "UPDATE_CHECK" in _sh and "AUTO_UPDATE" not in _sh, "Set up › Sharing draws no second control for AUTO_UPDATE"
+assert "r.source === 'gui' && r.key !== 'AUTO_UPDATE'" in _setup[_setup.index("const setHere"):_setup.index("const setHere") + 160], "the Sharing tab does not count AUTO_UPDATE as one of its settings"
+assert 'data-key="AUTO_UPDATE" data-onoff="1"' in _upd and "el.dataset.onoff) out[k] = el.classList.contains('on') ? 'on' : 'off'" in _setup, "the Updates switch is read by the save bar as on/off"
+print("doors: Update now's poll ends on done, failed, 401, stuck and 15 minutes, says restarting only when the node does not answer, and stops when the pane is left")
+
 # 44 px targets: the tab bars (Data's and Set up's), Set up's switches and buttons, the ledger's filter; the tab bar
 # holds on a phone and wraps rather than clipping; the gear says when Set up is open.
 for _sel in (".snav a{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;min-width:44px",

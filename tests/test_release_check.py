@@ -9,6 +9,7 @@ import logging
 import os
 import time
 from contextlib import contextmanager
+from datetime import datetime, timezone
 
 os.environ.update(ADMIN_TOKEN="admin-tok", NODE_NAME="node-1", NODE_VERSION="v0.75.7-14-gafc298a",
                   DATABASE_URL="postgresql://unused/never-connected")
@@ -52,9 +53,18 @@ class Site:
         return Answer(SITE[0])
 
 class Cur:
-    def execute(self, sql, args):
-        self.got = None if args[0] in ROWS else (args[0],)
-        ROWS.add(args[0])
+    def execute(self, sql, args=()):
+        # app/autoupdate.py shares this database: its `seen:` rows and reads are not the message lock this test counts
+        # (tests/test_autoupdate.py covers them).
+        if "SELECT told_at" in sql:
+            self.got = (datetime.now(timezone.utc),)
+        elif "FROM alerts" in sql:
+            self.got = None
+        elif args[0].startswith("seen:"):
+            self.got = None
+        else:
+            self.got = None if args[0] in ROWS else (args[0],)
+            ROWS.add(args[0])
     def fetchone(self):
         return self.got
 class Con:
@@ -128,6 +138,43 @@ for text, status in (("<!doctype html><title>PLANETAI</title>", 200), ("", 503))
           "after a failed check the site should be asked again in about an hour")
 SITE[0] = "v0.75.8"
 
+# AUTO_UPDATE on, on a tarball install: the release message gains the line that says from when. A finished run is said
+# whether the site answered or not.
+import autoupdate  # noqa: E402
+settings._cache["rows"]["AUTO_UPDATE"] = "on"
+autoupdate.host_facts = lambda: {"install": "tarball"}
+fresh(); SITE[0] = "v0.75.8"
+main.check_release()
+check(len(TOLD) == 1 and "install it by itself from 20" in TOLD[0][1], f"the release message should say when the node will install it: {TOLD}")
+real_failed = autoupdate.failed_versions
+autoupdate.failed_versions = lambda: {"v0.75.8"}
+fresh(); SITE[0] = "v0.75.8"
+main.check_release()
+check(len(TOLD) == 1 and "install it by itself" not in TOLD[0][1], f"a version that failed here is not promised: {TOLD}")
+autoupdate.failed_versions = real_failed
+REPORTED = []
+real_report = autoupdate.report
+autoupdate.report = lambda: REPORTED.append(1)
+fresh(); main.hc = type("Down", (), {"get": lambda self, url, timeout=None: Answer("", 503)})()
+main.check_release()
+main.hc = Site()
+check(REPORTED, "report() should run even when the site could not be asked")
+autoupdate.report = real_report
+# A failing ask (a full or read-only out/requests) must not stop the release message.
+def boom(*a, **k):
+    raise OSError("read-only file system")
+real_tick = autoupdate.tick
+autoupdate.tick = boom
+fresh(); SITE[0] = "v0.75.8"
+main.check_release()
+check(len(TOLD) == 1 and main.state["release"].get("auto", {}).get("why") == "error", f"a failing tick stopped the message: {TOLD}")
+autoupdate.tick = real_tick
+autoupdate.report = boom
+fresh(); main.check_release()
+check(len(TOLD) == 1, "a failing report stopped the message")
+autoupdate.report = real_report
+settings._cache["rows"].pop("AUTO_UPDATE")
+
 # Off: the site is never asked, and what the node knew is forgotten, so the header stops saying it.
 fresh(); main.check_release()
 settings._cache["rows"]["UPDATE_CHECK"] = "off"
@@ -149,6 +196,17 @@ js = open("app/static/dashboard.js").read()
 check("function releaseBar(h)" in js and "${releaseBar(health)}</header>" in js, "the header does not draw the release line")
 check("is out (this node runs" in open("bin/planetai").read(), "planetai doctor does not say a release is out")
 check("CREATE TABLE IF NOT EXISTS release_notices" in open("init.sql").read(), "init.sql has no release_notices table")
+
+# ---------------------------------------------------------------- AUTO_UPDATE is declared, and the agent never sees it
+check(settings.CHOICES.get("AUTO_UPDATE") == ("off", "on"), "AUTO_UPDATE should offer off (default) then on")
+au = settings.RUNTIME.get("AUTO_UPDATE") or ("", "", False, False, "")
+check(au[0] == "sharing" and au[1] == "Install new releases by myself" and not au[2] and not au[3],
+      "AUTO_UPDATE should be a plain sharing setting labelled 'Install new releases by myself'")
+check(all(w in au[4] for w in ("5 days", "04:00", "backs up", "UPDATE_CHECK")), "AUTO_UPDATE help misses the wait, the hour, the backup or UPDATE_CHECK")
+check("AUTO_UPDATE" in settings.PUBLIC and "AUTO_UPDATE" not in settings.OUTWARD, "AUTO_UPDATE should be public and not outward")
+uc = settings.RUNTIME["UPDATE_CHECK"][4]
+check("Nothing is installed: `planetai update` stays yours to run" not in uc and "AUTO_UPDATE" in uc, "UPDATE_CHECK help still says nothing is ever installed")
+check("AUTO_UPDATE" not in open("app/tool_classes.py").read(), "AUTO_UPDATE must not be reachable by the agent")
 
 print("\n".join(f"  x {f}" for f in fails) or "  release: asked every hour, told once per version, off asks nothing")
 raise SystemExit(1 if fails else 0)

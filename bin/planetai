@@ -8,6 +8,7 @@
 #   planetai telegram       connect a bot: guided, finds your chat id for you
 #   planetai test-alert     make a real alert fire now, so you see the whole path
 #   planetai update         back up, pull, migrate, rebuild, verify
+#   planetai update auto on|off|status   a tarball node installs new releases by itself, a few days after it first sees them
 #   planetai logs           follow the node's log
 #   planetai config         go to the setting you want: categories, then settings. s saves, q cancels
 #   planetai config list    see them all without changing anything
@@ -28,7 +29,7 @@
 #   planetai homeassistant  publish sensors and alerts as Home Assistant entities (MQTT discovery)
 #   planetai packs          what is loaded; `packs install` adds code-pack settings to .env and their libraries to the image
 #   planetai packs add <id>  a wild pack from fabcity/planetai-wild-packs; or <owner>/<repo>[/<folder>][@<ref>] from GitHub
-#   planetai packs cron     let Install on the dashboard's Set up › Packs reach this machine (`packs pending` runs it)
+#   planetai packs cron     let Install on the dashboard's Set up › Packs reach this machine (`packs pending` runs it); also adds the update line and writes out/requests/host.json
 #   planetai place          the Fab City Index place this node belongs to: suggests the nearest; `place <slug>` sets it, `place none` clears it
 #   planetai models         the forecast models predict can run, their size and licence, and which one is on
 #   planetai models pull <name> [--yes]   fetch one (the only time a node downloads weights), turn the pack on
@@ -186,6 +187,16 @@ $1"; }
 # "SHARE_LEVEL is off, a screen gets no readings" while the wall was happily drawing at `open` (11 Sep 2026).
 # Falls back to .env when the node is not answering, which is the only time .env is the better answer.
 setting() { api /settings | json "print(([r['value'] for r in d['runtime'] if r['key']=='$1'] or [''])[0])" 2>/dev/null || envget "$1"; }
+
+# The value of one setting as the node has it: the database first (the dashboard writes there, and it overlays .env),
+# and .env only when the database gives no answer (it may be the thing that broke). For a host-side read that runs
+# with no app to ask, as update pending does. The key goes into SQL, so it must be capital letters and underscores.
+setting_db() {
+  [[ "${1:-}" =~ ^[A-Z_]+$ ]] || return 1
+  local v
+  v="$(docker compose exec -T db psql -tAqU planetai -c "SELECT value FROM settings WHERE key='$1'" planetai </dev/null 2>/dev/null | tr -d '[:space:]')" || v=
+  if [[ -n "$v" ]]; then echo "$v"; else envget "$1"; fi
+}
 
 # ---------------------------------------------------------------- geocode: a place name in, coordinates + timezone out
 # Open-Meteo first (free, no key, returns the time zone). It knows cities and towns. For neighbourhoods and
@@ -767,6 +778,19 @@ print("%s|%s|%s" % (r.get("latest", ""), r.get("current", ""), "1" if r.get("new
   # a new node's two expected crosses read as the next steps they are rather than as a broken node.
   chk "Install on the page reaches the node" "grep -q planetai-packs <<< \"\$(crontab -l 2>/dev/null)\""   "no crontab line for it: planetai packs cron"
   chk "nightly backup scheduled" "grep -q planetai-backup <<< \"\$(crontab -l 2>/dev/null)\""   "no cron entry. Add it: (crontab -l 2>/dev/null; echo '17 3 * * * cd $PWD && ./backup.sh >/dev/null 2>&1 # planetai-backup') | crontab -   (macOS: give cron Full Disk Access first)"
+  # Automatic updates (AUTO_UPDATE). Plain when off. When on, amber if nothing on this machine could carry out the
+  # request: no crontab line, a git checkout, or no release check to learn of a new version. The values are the ones in force.
+  local au_on au_chk au_why="" au_fix=""
+  au_on="$(setting AUTO_UPDATE)"; au_chk="$(setting UPDATE_CHECK)"
+  if [[ "$au_on" == on ]]; then
+    if [[ -e .git ]]; then au_why="this node runs from a git checkout"; au_fix="it updates only by hand: planetai update. Turn this off: planetai update auto off"
+    elif ! grep -q planetai-update <<< "$(crontab -l 2>/dev/null)"; then au_why="no crontab line carries it out"; au_fix="planetai update auto on"
+    elif [[ "$au_chk" == off ]]; then au_why="UPDATE_CHECK is off, so no release is ever found"; au_fix="planetai config set UPDATE_CHECK on"; fi
+    if [[ -n "$au_why" ]]; then chk "automatic updates: on, but $au_why" "false" "$au_fix" "warn"
+    else chk "automatic updates: on" "true" "" ""; fi
+  else
+    chk "automatic updates: off" "true" "" ""
+  fi
   # .env, Set up and the role's starting settings, where they disagree (settings_drift). Amber: the node runs either way,
   # but a keeper who reads one place while the node uses another is told something that is not so.
   local drow dfix
@@ -1587,6 +1611,30 @@ print(e[0].get("source", ""), e[0].get("commit", "-"), e[0].get("status", "liste
   say "planetai restart loads it. To remove it: delete packs/$id and restart."
 }
 
+# The lock packs_pending and update_pending share, out/requests/lock: a directory (a Mac has no flock) with the PID of
+# the process holding it in lock/pid. lock_take fails while that PID is alive, takes the lock back from a dead one, and
+# for a lock with no pid file (an older version left it) keeps the old rule: taken back after half an hour.
+# lock_give removes the lock only when it holds this process's PID, so a run never removes another run's lock.
+lock_take() {
+  local lk="$1/lock" pid=
+  if mkdir "$lk" 2>/dev/null; then echo "$$" > "$lk/pid"; return 0; fi
+  [[ -d "$lk" ]] || return 1
+  [[ -f "$lk/pid" ]] && pid="$(tr -d '[:space:]' < "$lk/pid" 2>/dev/null)"
+  if [[ "$pid" =~ ^[0-9]+$ ]]; then
+    kill -0 "$pid" 2>/dev/null && return 1
+  else
+    [[ -n "$(find "$lk" -maxdepth 0 -mmin +30 2>/dev/null)" ]] || return 1
+  fi
+  rm -rf "$lk"
+  mkdir "$lk" 2>/dev/null || return 1
+  echo "$$" > "$lk/pid"
+}
+lock_give() {
+  local lk="$1/lock"
+  [[ -f "$lk/pid" && "$(tr -d '[:space:]' < "$lk/pid" 2>/dev/null)" == "$$" ]] && rm -rf "$lk"
+  return 0
+}
+
 # ---------------------------------------------------------------- packs pending: an Install pressed on the page
 # Set up › Packs writes out/requests/pack-add.json, {id, commit}, and the crontab line `packs cron` adds runs this when
 # that file is there (docs/decisions/2026-10-27-pack-install-from-the-page.md). Nothing in the request is trusted but
@@ -1596,10 +1644,8 @@ print(e[0].get("source", ""), e[0].get("commit", "-"), e[0].get("status", "liste
 packs_pending() {
   local q=out/requests; local req="$q/pack-add.json" st="$q/pack-add.status" plog="$q/pack-add.log"
   [[ -f "$req" ]] || return 0
-  # One at a time: a rebuild takes minutes and cron starts another run every minute. mkdir is the lock (a Mac has no
-  # flock); one left by a run that died is taken back after half an hour.
-  find "$q/lock" -maxdepth 0 -mmin +30 -exec rmdir {} \; 2>/dev/null || true
-  mkdir "$q/lock" 2>/dev/null || return 0
+  # One at a time: a rebuild takes minutes and cron starts another run every minute (lock_take, above).
+  lock_take "$q" || return 0
   local id commit
   read -r id commit < <(python3 -c 'import json, re, sys
 try:
@@ -1612,10 +1658,10 @@ print(i if re.fullmatch(r"[a-z0-9][a-z0-9-]*", i) else "-", c if re.fullmatch(r"
   pending_say() { python3 -c 'import json, sys, time
 print(json.dumps({"state": sys.argv[1], "id": sys.argv[2], "commit": sys.argv[3], "line": sys.argv[4], "t": int(time.time())}))' "$@" > "$st.tmp" && mv "$st.tmp" "$st"; }
   if [[ "$id" == "-" || "$commit" == "-" ]]; then
-    pending_say failed "" "" "the request was not a pack id and a commit, so nothing was fetched"; rmdir "$q/lock"; return 0
+    pending_say failed "" "" "the request was not a pack id and a commit, so nothing was fetched"; lock_give "$q"; return 0
   fi
   if [[ -e "packs/$id" ]]; then
-    pending_say failed "$id" "$commit" "packs/$id is already here. To update a wild pack: planetai packs add $id, on the node"; rmdir "$q/lock"; return 0
+    pending_say failed "$id" "$commit" "packs/$id is already here. To update a wild pack: planetai packs add $id, on the node"; lock_give "$q"; return 0
   fi
   date "+%F %T asked from the page: $id at $commit" > "$plog"
   pending_say running "$id" "$commit" "fetching $id at ${commit:0:12} and installing it"
@@ -1629,17 +1675,188 @@ print(json.dumps({"state": sys.argv[1], "id": sys.argv[2], "commit": sys.argv[3]
     rm -rf "packs/$id"
     pending_say failed "$id" "$commit" "$(awk '/^─/{n++; next} n==2 && NF {sub(/^ +/, ""); print; exit}' "$plog")"
   fi
-  rmdir "$q/lock"
+  lock_give "$q"
 }
 
 # The crontab line packs_pending runs from: a test of one file every minute, and the command only when the page asked.
 # The PATH is cron's own plus where Docker lives on a Mac (Homebrew, Colima, Docker Desktop's link).
+# `packs cron` also adds the update line and writes host.json, so update.sh and install.sh, which already call it,
+# need no change.
 packs_cron() {
-  command -v crontab >/dev/null || { warn "no crontab on this machine, so Install on the page cannot reach it. Use planetai packs add <id>."; return 0; }
-  grep -q planetai-packs <<< "$(crontab -l 2>/dev/null)" && return 0
+  if ! command -v crontab >/dev/null; then
+    warn "no crontab on this machine, so Install on the page cannot reach it. Use planetai packs add <id>."
+    host_facts
+    return 0
+  fi
+  if ! grep -q planetai-packs <<< "$(crontab -l 2>/dev/null)"; then
+    ( crontab -l 2>/dev/null
+      echo "* * * * * [ -f '$PWD/out/requests/pack-add.json' ] && cd '$PWD' && PATH=/opt/homebrew/bin:/usr/local/bin:\$PATH bin/planetai packs pending >/dev/null 2>&1 # planetai-packs"
+    ) | crontab - && say "Install on Set up › Packs reaches this machine (a crontab line, checked every minute)"
+  fi
+  update_cron
+  host_facts
+}
+
+# The same kind of line for a node that installs new releases by itself: update.json is the request, and the command
+# runs only when it is there.
+update_cron() {
+  command -v crontab >/dev/null || return 0
+  grep -q planetai-update <<< "$(crontab -l 2>/dev/null)" && return 0
   ( crontab -l 2>/dev/null
-    echo "* * * * * [ -f '$PWD/out/requests/pack-add.json' ] && cd '$PWD' && PATH=/opt/homebrew/bin:/usr/local/bin:\$PATH bin/planetai packs pending >/dev/null 2>&1 # planetai-packs"
-  ) | crontab - && say "Install on Set up › Packs reaches this machine (a crontab line, checked every minute)"
+    echo "* * * * * [ -f '$PWD/out/requests/update.json' ] && cd '$PWD' && PATH=/opt/homebrew/bin:/usr/local/bin:\$PATH bin/planetai update pending >/dev/null 2>&1 # planetai-update"
+  ) | crontab - && say "Update now on the page reaches this machine (a crontab line, checked every minute)"
+}
+
+# `planetai update pending`, what the crontab line above runs when out/requests/update.json is there. The app (or the
+# page's Update now) writes {version, actor, at}. Nothing in it is trusted but the version, which must be the one the
+# release channel serves now and newer than this node. An `auto` request is also refused when it is stale (the machine
+# slept through the update hour) or when AUTO_UPDATE has been turned off since. A refusal is status `refused` with one
+# plain sentence and nothing in update.failed. So is an update.sh that exited 0 and left the node on its old version
+# (it keeps the version you have when the download fails). Only an update.sh that ran and exited non-zero is `failed`,
+# and its version goes into update.failed BEFORE the status is written.
+# update.status = {state, version, actor, line, t}; the run's output is out/requests/update.log.
+# PLANETAI_HEALTH_WAIT_S shortens the 300 s wait for /health after the run; the tests use it, nothing else sets it.
+update_pending() {
+  # update.sh unpacks a new bin/planetai over the one bash is reading, so run from a copy, as update.sh does for itself.
+  if [[ -z "${PLANETAI_PENDING_COPY:-}" ]]; then
+    local tmp; tmp="$(mktemp -t planetai-pending.XXXXXX)" && cp "$HOME_DIR/bin/planetai" "$tmp" \
+      && PLANETAI_PENDING_COPY="$HOME_DIR" PLANETAI_HOME="$HOME_DIR" exec bash "$tmp" update pending
+    return 1
+  fi
+  trap 'rm -f "$0"' EXIT   # the copy, by name
+  cd "$PLANETAI_PENDING_COPY" || return 1
+  local q=out/requests
+  [[ -f "$q/update.json" ]] || return 0
+  # One at a time, and never alongside a pack install: the same lock packs_pending takes (lock_take, above).
+  lock_take "$q" || return 0
+  # From here the lock is ours: give it back on any exit, including a TERM or INT (an update.sh already running
+  # finishes first, bash runs the trap when it returns). lock_give removes it only while it holds this PID.
+  trap 'lock_give "$PLANETAI_PENDING_COPY/'"$q"'"; rm -f "$0"' EXIT
+  trap 'exit 143' INT TERM
+  update_pending_run "$q" || true
+  return 0
+}
+
+update_pending_run() {
+  local q="$1" req="$1/update.json" st="$1/update.status" ulog="$1/update.log"
+  local version actor at
+  read -r version actor at < <(python3 -c 'import json, re, sys
+try:
+    d = json.load(open(sys.argv[1]))
+except (ValueError, OSError):
+    d = {}
+if not isinstance(d, dict):
+    d = {}
+v, a = str(d.get("version", "")), str(d.get("actor", ""))
+try:
+    t = int(d.get("at", 0))
+except (TypeError, ValueError):
+    t = 0
+ok = re.fullmatch(r"v[0-9]+\.[0-9]+(\.[0-9]+)?", v) and a in ("auto", "gui")
+print(v if ok else "-", a if ok else "-", t)' "$req")
+  update_say() { python3 -c 'import json, re, sys, time
+line = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", sys.argv[4]).strip()[:200]
+print(json.dumps({"state": sys.argv[1], "version": sys.argv[2], "actor": sys.argv[3], "line": line, "t": int(time.time())}))' "$@" > "$st.tmp" && mv "$st.tmp" "$st"; }
+  # The request is parsed: from here the status is this run's, so the page never reads an earlier run's `done`
+  # while the checks below run. Later refuse/failed/done overwrite it.
+  if [[ "$version" != "-" ]]; then update_say running "$version" "$actor" "checking $version"; fi
+  rm -f "$req"
+  refuse() { update_say refused "${version/#-/}" "${actor/#-/}" "$1"; }
+  if [[ "$version" == "-" ]]; then refuse "the request was not a version and an actor, so nothing was installed"; return 0; fi
+  if [[ -e .git ]]; then
+    refuse "this node runs from a git checkout, so it updates only by hand: planetai update"; return 0
+  fi
+  # The channel the app reads: PLANETAI_GET from the environment, else from .env (cron has no shell environment). It is
+  # exported so update.sh reads the same one. PLANETAI_UNSIGNED is never read from a file.
+  local get="${PLANETAI_GET:-$(envget PLANETAI_GET)}" latest
+  get="${get:-https://planetai.fab.city/node0/get}"; get="${get%/}"
+  export PLANETAI_GET="$get"
+  latest="$(curl -sf --connect-timeout 15 --max-time 900 "$get/VERSION" 2>/dev/null </dev/null | head -c 64 | tr -d '[:space:]')" || latest=
+  if [[ ! "$latest" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+    refuse "the release channel did not answer with a version, so nothing was installed; it will ask again"; return 0
+  fi
+  if [[ "$latest" != "$version" ]]; then
+    refuse "the release changed since the node asked ($version, now $latest); it will ask again"; return 0
+  fi
+  # newer than this node: the same reading of a version as requires.release_of
+  if ! python3 -c 'import re, sys
+def rel(v):
+    m = re.match(r"v(\d+)\.(\d+)(?:\.(\d+))?(?=$|-)", v or "")
+    return tuple(int(x or 0) for x in m.groups()) if m else None
+a, b = rel(sys.argv[1]), rel(sys.argv[2])
+sys.exit(0 if a and b and a > b else 1)' "$version" "$(envget NODE_VERSION)"; then
+    refuse "$version is not newer than this node ($(envget NODE_VERSION))"; return 0
+  fi
+  if [[ "$actor" == "auto" ]]; then
+    local age=$(( $(date +%s) - at ))
+    if [[ "$age" -gt 7200 ]]; then
+      refuse "asked at $(python3 -c 'import sys, time; print(time.strftime("%H:%M", time.localtime(int(sys.argv[1]))))' "$at"), too long ago; it will ask again"; return 0
+    fi
+    local auto; auto="$(setting_db AUTO_UPDATE)"
+    if [[ "${auto:-off}" != "on" ]]; then refuse "automatic updates are off, so nothing was installed"; return 0; fi
+  fi
+  date "+%F %T $actor asked for $version" > "$ulog"
+  update_say running "$version" "$actor" "installing $version"
+  chmod +x update.sh 2>/dev/null || true
+  local rc=0
+  ./update.sh </dev/null >>"$ulog" 2>&1 || rc=$?
+  if [[ "$rc" -eq 0 ]]; then
+    # update.sh keeps the version you have when the download fails, and still exits 0: say what the node is on now
+    local now; now="$(tr -d '[:space:]' < VERSION 2>/dev/null || true)"; [[ -n "$now" ]] || now="$(envget NODE_VERSION)"
+    if python3 -c 'import re, sys
+def rel(v):
+    m = re.match(r"v(\d+)\.(\d+)(?:\.(\d+))?(?=$|-)", v or "")
+    return tuple(int(x or 0) for x in m.groups()) if m else None
+a, b = rel(sys.argv[1]), rel(sys.argv[2])
+sys.exit(0 if a and b and a >= b else 1)' "$now" "$version"; then
+      update_say done "$version" "$actor" "installed $version"
+    else
+      update_say refused "$version" "$actor" "the download did not arrive; this node is still on ${now:-an unknown version}"
+    fi
+  else
+    local last
+    last="$(python3 -c 'import re, sys
+keep = ""
+for ln in open(sys.argv[1], errors="replace").read().splitlines()[1:]:
+    ln = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", ln).strip()
+    ln = re.sub(r"^(xx|!!|>>|[✗✓●])\s*", "", ln)
+    if re.search(r"[A-Za-z0-9]", ln):
+        keep = ln
+print(keep[:200])' "$ulog")"
+    # the version goes into update.failed before the status says failed
+    echo "$version" >> "$q/update.failed"
+    update_say failed "$version" "$actor" "${last:-update.sh stopped with exit $rc}"
+  fi
+  # the app restarts in the update: if /health never answers, the host says so itself (send only, never getUpdates)
+  local wait="${PLANETAI_HEALTH_WAIT_S:-300}" t0=$SECONDS up=0
+  while :; do
+    if curl -sf --connect-timeout 5 --max-time 10 "localhost:$(port)/health" >/dev/null 2>&1; then up=1; break; fi
+    [[ $((SECONDS - t0)) -ge "$wait" ]] && break
+    sleep 2
+  done
+  if [[ "$up" -eq 0 ]]; then
+    local tok ids id msg; tok="$(setting_db TELEGRAM_BOT_TOKEN)"; ids="$(setting_db TELEGRAM_CHAT_IDS)"
+    if [[ -n "$tok" && -n "$ids" ]]; then
+      msg="$version: the node did not come back after the update. On the node, run planetai update to try again by hand; the copy from before is in the backups folder."
+      for id in $(tr ',' ' ' <<< "$ids"); do
+        # the URL, which carries the token, goes in on stdin: it never shows in a process listing
+        printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$tok" \
+          | curl -s --connect-timeout 15 --max-time 60 --config - --data-urlencode "chat_id=$id" --data-urlencode "text=$msg" >/dev/null 2>&1 || true
+      done
+    fi
+  fi
+  return 0
+}
+
+# What the app cannot see from inside its container: whether this folder is a tarball install or a git checkout, and
+# whether the update line is in place. It reads out/requests/host.json, written whole or not at all.
+host_facts() {
+  local q=out/requests inst=tarball line=false
+  [[ -e .git ]] && inst=git
+  command -v crontab >/dev/null && grep -q planetai-update <<< "$(crontab -l 2>/dev/null)" && line=true
+  mkdir -p "$q" && python3 -c 'import json, sys, time
+print(json.dumps({"install": sys.argv[1], "update_line": sys.argv[2] == "true", "at": int(time.time())}))' "$inst" "$line" > "$q/host.json.tmp" \
+    && mv "$q/host.json.tmp" "$q/host.json"
 }
 
 
@@ -1818,7 +2035,7 @@ cmd_remove() {
     rows="${rows:-0}"
     vols="$(node_volumes "$PROJ")"
   fi
-  grep -q planetai-backup <<< "$(crontab -l 2>/dev/null)" && cron=1
+  grep -q -e planetai-backup -e planetai-update <<< "$(crontab -l 2>/dev/null)" && cron=1
   [[ -L "$HOME/.local/bin/planetai" ]] && link=1
 
   step "This will remove, from this machine:"
@@ -1878,7 +2095,7 @@ cmd_remove() {
     warn "docker is not running, so the containers and volumes are being left as they are"
   fi
   if [[ $cron -eq 1 ]]; then
-    crontab -l 2>/dev/null | grep -v planetai-backup | crontab - 2>/dev/null && say "nightly backup unscheduled"
+    crontab -l 2>/dev/null | grep -v -e planetai-backup -e planetai-update | crontab - 2>/dev/null && say "nightly backup and update lines unscheduled"
   fi
   [[ $link -eq 1 ]] && { rm -f "$HOME/.local/bin/planetai"; say "removed the planetai command"; }
 
@@ -1898,7 +2115,7 @@ cmd_remove() {
   fi
   [[ ! -d "$GONE" ]] || rest="${rest}the folder is still there:  rm -rf $GONE\n"
   [[ ! -L "$HOME/.local/bin/planetai" ]] || rest="${rest}the command is still linked:  rm $HOME/.local/bin/planetai\n"
-  grep -q planetai-backup <<< "$(crontab -l 2>/dev/null)" && rest="${rest}the crontab line is still there:  crontab -e\n"
+  grep -q -e planetai-backup -e planetai-update <<< "$(crontab -l 2>/dev/null)" && rest="${rest}the crontab line is still there:  crontab -e\n"
 
   echo
   if [[ $daemon -eq 0 ]]; then
@@ -2243,7 +2460,82 @@ cmd_place() {
 }
 
 # ---------------------------------------------------------------- the rest
+# `planetai update auto on|off|status`: whether this node installs new releases by itself (AUTO_UPDATE). A git checkout
+# updates only by hand. The values come from the node (setting reads what is in force, not what .env says).
+update_auto() {
+  local sub="${1:-}" p; p="$(port)"
+  case "$sub" in
+    on)
+      if [[ -e .git ]]; then
+        warn "This node runs from a git checkout, so it updates only by hand: planetai update"; return 1
+      fi
+      update_cron
+      command -v crontab >/dev/null || warn "There is no crontab on this machine, so the line that runs the update could not be added and nothing will run it."
+      host_facts
+      config_set AUTO_UPDATE on || return 1
+      [[ "$(setting UPDATE_CHECK)" == off ]] && warn "UPDATE_CHECK is off, so the node does not look for new releases and will install none: planetai config set UPDATE_CHECK on"
+      # The setting applies within about 20 s and the date is worked out by the hourly release check, so no date here.
+      say "Automatic updates are on. A new release installs 5 days after this node first saw it, between 04:00 and 05:00, after a backup."
+      echo "  planetai update auto status shows the date once the node has checked (within the hour).";;
+    off) config_set AUTO_UPDATE off;;
+    status) update_auto_status;;
+    *) echo "usage: planetai update auto on|off|status"; return 1;;
+  esac
+}
+
+update_auto_status() {
+  local p h; p="$(port)"
+  h="$(curl -sf "localhost:$p/health" 2>/dev/null || true)"
+  if [[ -z "$h" ]]; then
+    warn "the node is not answering on $p, so this is what the database or .env says: AUTO_UPDATE is $(setting_db AUTO_UPDATE). Try: planetai start"; return 1
+  fi
+  local st; st="$(api /update/status 2>/dev/null || true)"
+  H="$h" S="$st" ON="$(setting AUTO_UPDATE)" CHECK="$(setting UPDATE_CHECK)" HERE="$([[ -e .git ]] && echo git || echo tarball)" python3 -c '
+import json, os, time
+h = json.loads(os.environ["H"]); r = h.get("release") or {}; a = r.get("auto") or {}
+try: s = json.loads(os.environ.get("S") or "")
+except ValueError: s = None
+kind = a.get("install") or os.environ["HERE"]
+# on or off is the value in force; /health shows it only after the next hourly check, and not at all with UPDATE_CHECK off
+on = os.environ.get("ON") == "on"
+print("  automatic updates   %s   (%s install)" % ("on" if on else "off", kind))
+if r.get("newer"):
+    print("  latest release      %s (this node runs %s)" % (r.get("latest"), r.get("current") or "an older version"))
+    why = a.get("why")
+    if why in (None, "off"): why = "the hourly check has not run since it was turned on"
+    if on and a.get("from"): print("  this node takes it  on %s, in the hour from 04:00" % a["from"])
+    elif on: print("  this node takes it  not yet (%s)" % why)
+elif r.get("latest"):
+    print("  latest release      %s, this node is on it" % r["latest"])
+elif r.get("error"):
+    print("  latest release      not known: the node could not reach the release site, it tries again within the hour")
+elif os.environ.get("CHECK") == "off":
+    print("  latest release      not checked: UPDATE_CHECK is off (planetai config set UPDATE_CHECK on)")
+else:
+    print("  latest release      not checked yet: the node asks a few minutes after it starts")
+def when(t):
+    try: return time.strftime("%Y-%m-%d %H:%M", time.localtime(float(t)))
+    except (TypeError, ValueError): return "a while ago"
+if s is None:
+    print("  last update         could not be read: /update/status needs the admin token (planetai ui prints it, and creates one if there is none)")
+elif s.get("state") not in (None, "idle", "waiting"):
+    line = ": " + s["line"] if s.get("state") in ("failed", "refused") and s.get("line") else ""
+    word = "not installed" if s["state"] == "refused" else s["state"]
+    who = {"auto": "by itself", "gui": "Update now"}.get(s.get("actor"), "")
+    print("  last update         %s %s, %s%s%s" % (word, s.get("version") or "", when(s.get("t")), ", " + who if who else "", line))
+elif s.get("state") == "waiting":
+    v = s.get("version") or "a release"
+    if s.get("stuck"):
+        print("  last update         %s asked for, but the host has not picked it up after 3 minutes. Is the \"# planetai-update\" line in crontab -l? planetai update auto on adds it" % v)
+    else:
+        print("  last update         %s asked for, waiting for the host to pick it up (within a minute)" % v)
+else:
+    print("  last update         none yet")'
+}
+
 cmd_update()  {
+  if [[ "${1:-}" == "pending" ]]; then update_pending; return; fi
+  if [[ "${1:-}" == "auto" ]]; then shift; update_auto "$@"; return; fi
   # backup.sh runs pg_dump through docker. With no runtime it fails at line 44 with "docker: command not
   # found", after the logo, after announcing the backup — which is a long way to travel to say Docker is
   # not installed.
@@ -3015,7 +3307,7 @@ case "${1:-help}" in
   setup) shift; cmd_setup "$@";;      status) shift; cmd_status "$@";;     doctor) shift; cmd_doctor "$@";;
   telegram) cmd_telegram;;            test-alert) cmd_test_alert;;  act) shift; cmd_act "$@";;
   report) shift; cmd_report "$@";;
-  update) cmd_update;;  backup) cmd_backup;;  config) shift; cmd_config "$@";;  role) shift; cmd_role "$@";;  logs) shift; cmd_logs "$@";;
+  update) shift; cmd_update "$@";;  backup) cmd_backup;;  config) shift; cmd_config "$@";;  role) shift; cmd_role "$@";;  logs) shift; cmd_logs "$@";;
   start) cmd_start;;  stop) cmd_stop;;  restart) cmd_restart;;  sensors) shift; cmd_sensors "$@";;  cells) shift; cmd_cells "$@";;
   mesh) shift; cmd_mesh "$@";;
   meshtastic) shift; cmd_meshtastic "$@";;  reticulum) shift; cmd_reticulum "$@";;  broker) cmd_broker;;

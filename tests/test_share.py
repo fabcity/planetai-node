@@ -113,7 +113,7 @@ _secret = set(re.findall(r'^\s*"([A-Z_]+)":\s*\([^)]*?,\s*True,\s*(?:True|False)
 _runtime = set(re.findall(r'^\s*"([A-Z_]+)":\s*\(', SETTINGS, re.M))
 assert "SHARE_LEVEL" in _runtime and "TELEGRAM_BOT_TOKEN" in _secret, "the settings.py parse above went stale"
 _stale = [f"bin/planetai:{i} {k}" for i, line in enumerate(_cli.splitlines(), 1)
-          for k in re.findall(r'envget (\w+)', line) if k in _runtime - _secret]
+          for k in re.findall(r'envget "?(\w+)"?', line) if k in _runtime - _secret]
 assert not _stale, ("these read a non-secret runtime setting from .env, which the database overlays, so they "
                     f"report or act on a value the node may not be using — use setting(): {_stale}")
 assert "setting() {" in _cli, "bin/planetai needs the setting() helper that reads the effective value"

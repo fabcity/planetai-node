@@ -65,7 +65,7 @@ Access: public
 
 What every screen in the house polls. Answers at every `SHARE_LEVEL` and never makes an outbound request of its own.
 
-Returns `ok` (true once a poll has run), `stale` (true when no poll has finished in three `POLL_SECONDS`, which the app container's healthcheck reads), `node`, `node_id` (the short hash of this node's key, null without `NODE_KEY`), `node_key` (its public key, base64), `version`, `schema`, `uptime_s`, `lat`, `lon`, `position` (`cell` or `point`), `city`, `place` (`PLACE_NAME`, the node's name when it is empty), `kind` (`NODE_KIND`, `home` when unset), `polls`, `last_poll`, `last_error`, `ingested`, `errors` (each loop's last error), `locale`, `tz`, `cell` (`{id, res, edge_m, caption}`, null before setup), `docs`, `mcp` and `llms`. With their features on it adds `mesh` (`MQTT_HOST`), `direct` (`MQTT_HOST` with the smartcitizen pack on), `reticulum` (`RETICULUM_URL`), `parent` (`PARENT_API_URL`: `{node, at, sensors}`, the node this one's hourly means went to, when, and how many sensors; `node` is the parent's own name, given only to a reader this node trusts and null before the first push) and `release` (`{latest, current, newer, checked, asked}` from the hourly check, with `UPDATE_CHECK=on`). `schema` starts with `unreachable` when the database refuses the app, usually a wrong password after a reinstall; `planetai doctor` says why.
+Returns `ok` (true once a poll has run), `stale` (true when no poll has finished in three `POLL_SECONDS`, which the app container's healthcheck reads), `node`, `node_id` (the short hash of this node's key, null without `NODE_KEY`), `node_key` (its public key, base64), `version`, `schema`, `uptime_s`, `lat`, `lon`, `position` (`cell` or `point`), `city`, `place` (`PLACE_NAME`, the node's name when it is empty), `kind` (`NODE_KIND`, `home` when unset), `polls`, `last_poll`, `last_error`, `ingested`, `errors` (each loop's last error), `locale`, `tz`, `cell` (`{id, res, edge_m, caption}`, null before setup), `docs`, `mcp` and `llms`. With their features on it adds `mesh` (`MQTT_HOST`), `direct` (`MQTT_HOST` with the smartcitizen pack on), `reticulum` (`RETICULUM_URL`), `parent` (`PARENT_API_URL`: `{node, at, sensors}`, the node this one's hourly means went to, when, and how many sensors; `node` is the parent's own name, given only to a reader this node trusts and null before the first push) and `release` (`{latest, current, newer, checked, asked, auto}` from the hourly check, with `UPDATE_CHECK=on`). `auto` is `{on, from, why, last, install}`: whether `AUTO_UPDATE` is on, the date the node first installs the release that is out (`from`), why it is not asking now (`why`; an alert in the last 2 hours reads `held`), how the last run went (`last`, `{state, version, t, actor}` or null, with `state` `running`, `done`, `failed` or `refused` and `actor` `auto` for the node by itself or `gui` for Update now), and `tarball` or `git` for how the node was installed. The line the host printed for that run is behind the admin token, at `GET /update/status`. `schema` starts with `unreachable` when the database refuses the app, usually a wrong password after a reinstall; `planetai doctor` says why.
 
 ```json
 {"ok": true, "node": "bayu-ungasan", "node_id": "cc5gqlek2e2rhfy6", "version": "v0.93.0", "schema": "0.69", "uptime_s": 86121,
@@ -744,6 +744,25 @@ Access: admin token; refused to a request carrying `X-Agent`
 the app. 409 while another install runs, or when the pack is here already. `GET /packs/install` (admin token) says how
 it is going: `idle`, `waiting` (with `stuck` after three minutes), `running`, `done` or `failed`, with the node's `line`.
 
+### POST /update
+Access: admin token; refused to a request carrying `X-Agent`
+
+Body `{}`. Asks the host to install the newer release the hourly check found, at once, whatever the 5 days and the
+hour say: it writes one request to `out/requests/` for `planetai update pending`, and returns
+`{"state": "waiting", "version"}`. 409 when this node runs from a git checkout, which updates only by hand with
+`planetai update`, when there is no newer release, or while an update runs. A request carrying `X-Agent` is refused,
+and no MCP tool calls it.
+
+### GET /update/status
+Access: admin token
+
+How the last update is going: `{state, version, actor, line, t, stuck}`. `state` is `idle`, `waiting` (the host has not
+picked the request up, and `stuck` is true after three minutes), `running`, `done`, `failed` or `refused`. `actor` is `auto` for the
+node's own request and `gui` for Update now, and `line` is the last line the host's update printed. `failed` means the
+update ran and stopped, and that version is not tried again by the node. `refused` means nothing was installed: the
+request was more than 2 hours old, `AUTO_UPDATE` was off by then, the channel no longer served that release, or the
+download did not arrive and the node is still on its old version. The reason is in `line`, and the node asks again.
+
 ## Federation
 
 A child sends its parent hourly means and alert timestamps. Raw readings do not travel this way. See [federation](federation.md).
@@ -852,7 +871,7 @@ Every runtime setting with its group, label, help and value, the bootstrap keys,
 ### PUT /settings
 Access: admin
 
-`{"KEY": "value", ...}` sets runtime settings and pack keys, in effect within about 20 seconds; a blank value goes back to `.env`. An unknown key or a value outside its choices is 400. Each call writes a `settings` row to the ledger under the `X-Agent` name (default `gui`). Returns `{changed, by, effective_within_s}`.
+`{"KEY": "value", ...}` sets runtime settings and pack keys, in effect within about 20 seconds; a blank value goes back to `.env`. An unknown key or a value outside its choices is 400. Each call writes a `settings` row to the ledger under the `X-Agent` name (default `gui`). `AUTO_UPDATE` is guarded by the admin token, like every write here. The `X-Agent` check on top only keeps the node's own agents out: they name themselves in that header (the local model's and the MCP tools' requests do), so a call whose `X-Agent` is not `doors`, `dashboard` or `planetai-cli` is refused with 403, and a call with no `X-Agent` is taken as a person's. The MCP `settings_set` tool refuses the key on its own. Returns `{changed, by, effective_within_s}`.
 
 ### GET /settings/phone
 Access: admin

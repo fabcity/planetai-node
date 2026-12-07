@@ -618,7 +618,7 @@ def push_events() -> None:
 # The file tools/ship.sh publishes beside the signed tarball: one line, the version a tester downloading now gets.
 # It is not signed, and it need not be: the most a forged one can do is say a version is out, and `planetai update`
 # still refuses a tarball the release key did not sign.
-RELEASE_URL = "https://planetai.fab.city/node0/get/VERSION"
+RELEASE_URL = os.getenv("PLANETAI_GET", "https://planetai.fab.city/node0/get").rstrip("/") + "/VERSION"  # the channel update.sh reads
 RELEASE_EVERY = 3600  # one line of text: a release is on every node's page within the hour
 RELEASE_WORDS = {
     "en": "PLANETAI {latest} is out; this node runs {here}. On the node: planetai update (it backs up first). "
@@ -633,6 +633,13 @@ RELEASE_WORDS = {
 # The release a version string is at. It lives in requires.py because the packs loader and the CLI need it too,
 # and nothing may import this module to get it (a second import starts a second MQTT client).
 from requires import release_of  # noqa: E402
+
+
+def _auto_report() -> None:
+    try:
+        autoupdate.report()
+    except Exception:  # noqa: BLE001
+        log.exception("autoupdate: report failed")
 
 
 def check_release() -> None:
@@ -654,12 +661,21 @@ def check_release() -> None:
                 raise ValueError("the answer is not a version")
         except Exception as e:  # noqa: BLE001
             state["release"] = {**known, "error": type(e).__name__, "asked": time.time() - RELEASE_EVERY + 3600}
+            _auto_report()  # a run that finished while the channel was out of reach is still said
             return
         here = os.getenv("NODE_VERSION", "")
         mine, theirs = release_of(here), release_of(latest)
         known = {"latest": latest, "current": here, "newer": bool(mine and theirs > mine),
                  "checked": datetime.now(timezone.utc).isoformat(timespec="seconds"), "asked": time.time()}
         state["release"] = known
+    # Before the quiet-hours return: the update hour is 04:00, and quiet hours hold messages, not the update.
+    if known.get("latest"):
+        try:
+            autoupdate.tick(known)
+        except Exception:  # noqa: BLE001 — the release message must not depend on the request folder or the database
+            log.exception("autoupdate: tick failed")
+            known["auto"] = {**(known.get("auto") or {}), "why": "error"}
+    _auto_report()
     if not known.get("newer") or _quiet("info"):
         return
     # One row per version, and the row is the lock: two checks racing, or a restart, cannot send it twice.
@@ -669,7 +685,14 @@ def check_release() -> None:
         first = cur.fetchone()
     if first:
         words = RELEASE_WORDS.get(settings.get("ALERT_LOCALE", "en"), RELEASE_WORDS["en"])
-        notify("info", words.format(latest=known["latest"], here=known["current"] or "an older version"))
+        text = words.format(latest=known["latest"], here=known["current"] or "an older version")
+        due = (known.get("auto") or {}).get("from")
+        # Not for a version that already failed here: the node does not try that one again by itself.
+        if (known.get("auto") or {}).get("on") and (known.get("auto") or {}).get("install") == "tarball" and due \
+                and known["latest"] not in autoupdate.failed_versions():
+            will = autoupdate.UPDATE_WORDS.get(settings.get("ALERT_LOCALE", "en"), autoupdate.UPDATE_WORDS["en"])["will"]
+            text += " " + will.format(date=due)
+        notify("info", text)
 
 
 # A pack new on the wild list is said once, like a release (Tomas, 27 Oct 2026). Same switch, same hour, same table:
@@ -1338,7 +1361,7 @@ def health(request: Request):
             # share level the programme's node list, the bot's username and, with SPECIES_MATCH on, 12 kB of GBIF
             # maps, every ~20 s from every screen. The keys below are docs/site/api.md's list for this route.
             **{k: state.get(k) for k in ("polls", "last_poll", "last_error", "ingested")}, "errors": state.get("errors", {}),
-            **({"release": state["release"]} if "release" in state else {}),
+            **({"release": autoupdate.release_view(state["release"])} if "release" in state else {}),
             # The household's own language, so the page can be written in it. /issues carries every
             # sentence in all three and carries no way to choose — `snap.locale` was read by the
             # dashboard and set by nothing, so the test fell through to 'en' on every node, in every
@@ -2036,8 +2059,13 @@ app.include_router(maps.router)
 app.include_router(maps.received)  # POST /place/maps/received: a child's shared map, on AGGREGATE_TOKEN
 import machine  # noqa: E402 — GET /machine, /storage (app/machine.py)
 app.include_router(machine.router)
+import autoupdate  # noqa: E402 — the hourly decision to ask the host for an update, and what the keeper hears (app/autoupdate.py)
+autoupdate.bind(db=lambda: db(), notify=lambda *a, **k: notify(*a, **k), quiet=lambda level: _quiet(level),
+                hour=lambda: _local_now().hour, state=state,
+                to_local=lambda dt: dt.astimezone(_local_now().tzinfo))
 import wild  # noqa: E402 — GET /packs/all, /packs/preview, POST /packs/install (app/wild.py)
 app.include_router(wild.router)
+app.include_router(autoupdate.router)  # POST /update, GET /update/status (app/autoupdate.py)
 import wall  # noqa: E402 — GET /wall: what the Wall's map draws, tokenless at SHARE_LEVEL=open (app/wall.py)
 app.include_router(wall.router)
 
@@ -2540,10 +2568,15 @@ def get_settings(request: Request, authorization: str = Header("")):
     return settings.describe(unlocked=unlocked, public={"UI_LAYOUT", "SHARE_LEVEL"} if reduced else settings.PUBLIC)
 
 
+PERSON_FRONT_ENDS = {"doors", "dashboard", "planetai-cli"}   # the X-Agent names the person's own pages and the CLI send
+
+
 @app.put("/settings")
 def put_settings(body: dict, authorization: str = Header(""), x_agent: str = Header("")):
     """Change runtime settings. {"KEY": "value", ...}. Blank returns a key to its .env value. Effective within ~20 s."""
     _admin(authorization)
+    if "AUTO_UPDATE" in body and x_agent and x_agent not in PERSON_FRONT_ENDS:
+        raise HTTPException(403, "AUTO_UPDATE is turned on by a person, from Set up or planetai update auto on; an agent does not")
     changed = []
     for k, v in body.items():
         if not settings.writable(k):       # RUNTIME, or a key an installed pack declares

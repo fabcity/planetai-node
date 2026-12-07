@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **7 Dec: a node installed from the release download can install new releases by itself.** `AUTO_UPDATE` is off until
+  you turn it on, in Set up › Updates ("Automatic updates") or with `planetai update auto on`. The node
+  installs a release during the first 04:00 hour, local time, that starts at least 5 days after it first saw it, and it
+  backs up first. A newer release starts its own 5 days, and an alert at `warn` or `act` in the last 2 hours
+  holds the update to the next day. It needs `UPDATE_CHECK` on, and a git checkout refuses it. A crontab line on the
+  host, added by `planetai packs cron` and by `planetai update auto on`, runs `planetai update pending`, which writes
+  `out/requests/update.status`, `update.log` and `update.failed`. A finished update is said once on Telegram as an
+  info message, and a failed one once as a warning. The node does not try a failed version again, and `planetai update`
+  by hand still works. A request the host refuses, such as one made before you turned the setting off, sends nothing,
+  and so does an install that leaves the node on its old version because the download did not arrive; both show as not
+  installed, and the node asks again. The node's own agents cannot turn the setting on; the admin token is still what it takes. If the app is not back after 5 minutes the host sends one message itself. Set up › Updates also has **Update
+  now**, which installs a newer release at once with the admin token, and **Last update**, which says whether the node did it by itself. `planetai doctor`
+  has a row for it, amber when it is on and the node cannot carry it out. `POST /update`, `GET /update/status` and
+  `release.auto` in `/health` are new. The messages are written in English, Spanish and Indonesian, and the
+  Indonesian has not yet been read by a native speaker ([updating](docs/UPDATING.md),
+  [the command line](docs/site/cli.md), [configuration](docs/site/configuration.md)).
 - **7 Dec: a node holds up on a slow or filtered line.** The first start's reads of global data run beside the web
   server, so the dashboard answers while they finish. A source host that does not answer gives up after 10 s to
   connect, so the sensors on your network are not kept waiting behind it, and the installer's and `planetai update`'s
