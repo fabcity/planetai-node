@@ -12,265 +12,265 @@
 strings:
   - key: tools_preflight:234
     en: "preflight no questions, no changes, nothing installed"
-  - key: tools_preflight:299
-    en: "no container runtime installs on macOS — see the verdict below"
   - key: tools_preflight:300
+    en: "no container runtime installs on macOS — see the verdict below"
+  - key: tools_preflight:301
     en: "install Docker Desktop for Windows, turn on 'Use the WSL 2 based engine' and WSL integration for this distro, then run this again"
-  - key: tools_preflight:349
+  - key: tools_preflight:350
     en: "the install starts it and waits up to 5 minutes ( )"
-  - key: tools_preflight:364
-    en: "see what the kernel says about the disk"
   - key: tools_preflight:365
+    en: "see what the kernel says about the disk"
+  - key: tools_preflight:366
     en: "mount | grep \" / \""
-  - key: tools_preflight:367
-    en: "Linux remounts a filesystem read-only when it finds errors on the drive."
   - key: tools_preflight:368
-    en: "A reboot usually brings it back and runs a check; if it returns, the drive"
+    en: "Linux remounts a filesystem read-only when it finds errors on the drive."
   - key: tools_preflight:369
+    en: "A reboot usually brings it back and runs a check; if it returns, the drive"
+  - key: tools_preflight:370
     en: "is failing and this machine should not be a node until it is replaced."
-  - key: tools_preflight:380
+  - key: tools_preflight:381
     en: "python3 comes with the Xcode Command Line Tools: xcode-select --install"
-  - key: tools_preflight:387
+  - key: tools_preflight:388
     en: "install python3 (the standard library is enough; nothing here runs pip)"
-  - key: tools_preflight:406
+  - key: tools_preflight:407
     en: "site, github, registry, open-meteo"
-  - key: tools_preflight:406
+  - key: tools_preflight:407
     en: "cannot reach"
-  - key: tools_preflight:417
+  - key: tools_preflight:418
     en: "8080, 5432 free"
-  - key: tools_preflight:425
+  - key: tools_preflight:426
     en: "This is a laptop. Three things, none of them failures"
-  - key: tools_preflight:428
+  - key: tools_preflight:429
     en: "sleep a sleeping machine is a stopped node. Closing the lid counts."
-  - key: tools_preflight:430
-    en: "battery a laptop left plugged in for years is worth a look before you rely on it"
   - key: tools_preflight:431
-    en: "system_profiler SPPowerDataType | grep -E \"Cycle Count|Condition\""
-  - key: tools_preflight:433
-    en: "sleep a sleeping machine is a stopped node. Closing the lid counts."
-  - key: tools_preflight:436
     en: "battery a laptop left plugged in for years is worth a look before you rely on it"
+  - key: tools_preflight:432
+    en: "system_profiler SPPowerDataType | grep -E \"Cycle Count|Condition\""
+  - key: tools_preflight:434
+    en: "sleep a sleeping machine is a stopped node. Closing the lid counts."
   - key: tools_preflight:437
+    en: "battery a laptop left plugged in for years is worth a look before you rely on it"
+  - key: tools_preflight:438
     en: "cat /sys/class/power_supply/BAT0/health /sys/class/power_supply/BAT0/cycle_count"
-  - key: tools_preflight:439
-    en: "ethernet no wired port here. For a node that stays on, a USB gigabit adapter"
   - key: tools_preflight:440
+    en: "ethernet no wired port here. For a node that stays on, a USB gigabit adapter"
+  - key: tools_preflight:441
     en: "is the wired path; WiFi drops and a node notices."
-  - key: tools_preflight:466
+  - key: tools_preflight:467
     en: "This hardware is a capable node — cores, GB, GB free. The OS is the only blocker."
-  - key: tools_preflight:469
-    en: "No container runtime can be installed on ."
   - key: tools_preflight:470
+    en: "No container runtime can be installed on ."
+  - key: tools_preflight:471
     en: "needs , needs , needs here."
-  - key: tools_preflight:477
+  - key: tools_preflight:478
     en: "Is upgrading a route?"
-  - key: tools_preflight:479
+  - key: tools_preflight:480
     en: "I do not have a last-supported macOS for , so I will not guess."
-  - key: tools_preflight:481
+  - key: tools_preflight:482
     en: "If this Mac can reach macOS , upgrade and run this again."
-  - key: tools_preflight:483
+  - key: tools_preflight:484
     en: "Yes. can run macOS — upgrade, then run this again."
-  - key: tools_preflight:485
-    en: "No. This model cannot go past macOS — upgrading is not a route."
   - key: tools_preflight:486
+    en: "No. This model cannot go past macOS — upgrading is not a route."
+  - key: tools_preflight:487
     en: ", and Apple ships nothing newer for it."
-  - key: tools_preflight:490
-    en: "Two routes that work on this machine"
   - key: tools_preflight:491
-    en: "1. Linux in a virtual machine, on this Mac. UTM is free, needs no account, and on Intel"
+    en: "Two routes that work on this machine"
   - key: tools_preflight:492
-    en: "it uses Apple"
+    en: "1. Linux in a virtual machine, on this Mac. UTM is free, needs no account, and on Intel"
   - key: tools_preflight:493
+    en: "it uses Apple"
+  - key: tools_preflight:494
     en: "UTM supports macOS — this Mac included."
-  - key: tools_preflight:495
+  - key: tools_preflight:496
     en: "open ~/Downloads/UTM.dmg"
-  - key: tools_preflight:497
-    en: "Then in UTM: Create a New Virtual Machine → Virtualize → Linux → that .iso."
   - key: tools_preflight:498
-    en: "Give it 2 CPUs, 4096 MB, 25 GB. Install Ubuntu Server, then inside the VM run"
+    en: "Then in UTM: Create a New Virtual Machine → Virtualize → Linux → that .iso."
   - key: tools_preflight:499
-    en: "the same line you ran here."
+    en: "Give it 2 CPUs, 4096 MB, 25 GB. Install Ubuntu Server, then inside the VM run"
   - key: tools_preflight:500
-    en: "2. Linux on the metal, and this laptop becomes the node. The better end state: no"
+    en: "the same line you ran here."
   - key: tools_preflight:501
-    en: "macOS underneath, nothing to keep awake, and the floor stops moving. Two choices,"
+    en: "2. Linux on the metal, and this laptop becomes the node. The better end state: no"
   - key: tools_preflight:502
-    en: "depending on whether anyone still uses this machine day to day"
+    en: "macOS underneath, nothing to keep awake, and the floor stops moving. Two choices,"
   - key: tools_preflight:503
+    en: "depending on whether anyone still uses this machine day to day"
+  - key: tools_preflight:504
     en: "Ubuntu Server — nobody uses it, it just runs. No desktop, ssh in, lowest upkeep."
-  - key: tools_preflight:505
-    en: "Omarchy — a laptop somebody uses AND a node. Arch underneath, a finished desktop,"
   - key: tools_preflight:506
+    en: "Omarchy — a laptop somebody uses AND a node. Arch underneath, a finished desktop,"
+  - key: tools_preflight:507
     en: "five questions from stick to working machine."
-  - key: tools_preflight:508
-    en: "The walk-through for either: docs/REVIVE_A_LAPTOP.md — a USB stick and about an hour."
   - key: tools_preflight:509
+    en: "The walk-through for either: docs/REVIVE_A_LAPTOP.md — a USB stick and about an hour."
+  - key: tools_preflight:510
     en: "Nothing was installed and nothing was changed. Floors: data/platform_floors.yml"
-  - key: tools_preflight:513
-    en: "This machine cannot run a node yet, and the reason is its disk."
   - key: tools_preflight:514
-    en: "The filesystem is mounted read-only, so nothing can be installed or written anywhere"
+    en: "This machine cannot run a node yet, and the reason is its disk."
   - key: tools_preflight:515
-    en: "not a node, not a log, not a settings file. Everything else above may be fine."
+    en: "The filesystem is mounted read-only, so nothing can be installed or written anywhere"
   - key: tools_preflight:516
-    en: "Do this before anything else"
+    en: "not a node, not a log, not a settings file. Everything else above may be fine."
   - key: tools_preflight:517
+    en: "Do this before anything else"
+  - key: tools_preflight:518
     en: "mount | grep \" / \" is it ro?"
-  - key: tools_preflight:520
-    en: "If it goes read-only again after a reboot, the drive is failing. Copy anything you want off"
   - key: tools_preflight:521
-    en: "it first. A node writes to its disk every few minutes, so a failing drive is the one piece of"
+    en: "If it goes read-only again after a reboot, the drive is failing. Copy anything you want off"
   - key: tools_preflight:522
-    en: "hardware it cannot tolerate."
+    en: "it first. A node writes to its disk every few minutes, so a failing drive is the one piece of"
   - key: tools_preflight:523
+    en: "hardware it cannot tolerate."
+  - key: tools_preflight:524
     en: "Nothing was installed and nothing was changed."
-  - key: tools_preflight:527
+  - key: tools_preflight:528
     en: "This machine can run a node."
-  - key: tools_preflight:532
-    en: "Worth knowing, while it is working: this is an Intel Mac, and every container runtime"
   - key: tools_preflight:533
-    en: "for macOS has raised its floor in the last two years. Linux on this machine does not have"
+    en: "Worth knowing, while it is working: this is an Intel Mac, and every container runtime"
   - key: tools_preflight:534
-    en: "that problem, and it is a better node — nothing to keep awake, and the floor stops moving."
+    en: "for macOS has raised its floor in the last two years. Linux on this machine does not have"
   - key: tools_preflight:535
-    en: "Ubuntu Server nobody uses it, it just runs"
+    en: "that problem, and it is a better node — nothing to keep awake, and the floor stops moving."
   - key: tools_preflight:536
+    en: "Ubuntu Server nobody uses it, it just runs"
+  - key: tools_preflight:537
     en: "Omarchy a laptop somebody uses, and a node"
-  - key: tools_preflight:542
+  - key: tools_preflight:543
     en: "check failed. Each line above carries the fix. Nothing was installed."
-  - key: install:72
+  - key: install:73
     en: "the download arrived but could not be written. This is the disk."
-  - key: install:74
+  - key: install:75
     en: "what the kernel already logged, which settles it"
-  - key: install:80
+  - key: install:81
     en: "and the space, which rules a full filesystem in or out"
-  - key: install:83
+  - key: install:84
     en: "whether either filesystem is full: df -h / /var/lib/docker"
-  - key: install:96
+  - key: install:97
     en: "the registry could not be reached. A proxy, a captive portal, or the line itself."
-  - key: install:98
+  - key: install:99
     en: "the registry refused the image name. That is a bug here, not on your machine. Please tell us."
-  - key: install:112
-    en: "resume planetai setup (your answers are saved; it will not ask them again)"
   - key: install:113
-    en: "install FAILED at step / \" \" after s"
-  - key: install:124
-    en: "$1 needs your password, once. Nothing else in this install uses sudo."
-  - key: install:167
     en: "resume planetai setup (your answers are saved; it will not ask them again)"
-  - key: install:168
+  - key: install:114
     en: "install FAILED at step / \" \" after s"
-  - key: install:171
+  - key: install:125
+    en: "$1 needs your password, once. Nothing else in this install uses sudo."
+  - key: install:168
+    en: "resume planetai setup (your answers are saved; it will not ask them again)"
+  - key: install:169
+    en: "install FAILED at step / \" \" after s"
+  - key: install:172
     en: "install FAILED before the first step"
-  - key: install:186
+  - key: install:187
     en: "unknown flag $1"
-  - key: install:192
+  - key: install:193
     en: "unsupported arch (32-bit ARM? use a 64-bit OS)"
-  - key: install:198
-    en: "unsupported OS"
   - key: install:199
+    en: "unsupported OS"
+  - key: install:200
     en: "Windows (WSL2) detected"
-  - key: install:207
+  - key: install:208
     en: "is missing and the node needs it. This asks for your password to install just that package"
-  - key: install:212
+  - key: install:213
     en: "is missing and I do not recognise this distribution's package manager. Install , then run this again."
-  - key: install:232
-    en: "OrbStack|open -a OrbStack"
   - key: install:233
-    en: "Docker Desktop|open -a Docker"
+    en: "OrbStack|open -a OrbStack"
   - key: install:234
+    en: "Docker Desktop|open -a Docker"
+  - key: install:235
     en: "Colima|colima start"
-  - key: install:265
+  - key: install:266
     en: "container runtime is up"
-  - key: install:270
+  - key: install:271
     en: "\r waiting for the container runtime … : left\033[K"
-  - key: install:283
+  - key: install:284
     en: "making sure a container runtime is running"
-  - key: install:287
+  - key: install:288
     en: "is installed but not running. Starting it — this takes up to a minute on a cold boot."
-  - key: install:299
+  - key: install:300
     en: "the start command returned — waiting anyway, in case it is only slow"
-  - key: install:320
+  - key: install:321
     en: "no container runtime on this Mac. Run 'planetai preflight' — it names the one that installs on this macOS version."
-  - key: install:322
+  - key: install:323
     en: "Docker not visible inside WSL. Install Docker Desktop for Windows, enable 'Use the WSL 2 based engine' and turn on WSL integration for this distro (Settings → Resources → WSL integration), then re-run."
-  - key: install:337
-    en: "Podman is installed here and Docker is not. Not installing Docker over it."
   - key: install:338
+    en: "Podman is installed here and Docker is not. Not installing Docker over it."
+  - key: install:339
     en: "The node drives a runtime through the 'docker' command, and Podman can provide one"
-  - key: install:342
+  - key: install:343
     en: "export DOCKER_HOST=unix://\ /podman/podman.sock"
-  - key: install:344
-    en: "Then run this same line again; it will find 'docker' and carry on."
   - key: install:345
+    en: "Then run this same line again; it will find 'docker' and carry on."
+  - key: install:346
     en: "No node has been run on Podman and no CI leg covers it, so you would be the first. If you"
-  - key: install:347
+  - key: install:348
     en: "Podman is here, Docker is not, and the node needs a 'docker' command. The three lines above give it one."
-  - key: install:349
+  - key: install:350
     en: "there is no container runtime on this machine, and the node is two containers. Installing Docker."
-  - key: install:373
-    en: "this is :-a derivative} on Ubuntu . Using Docker's Ubuntu repository directly"
   - key: install:374
+    en: "this is :-a derivative} on Ubuntu . Using Docker's Ubuntu repository directly"
+  - key: install:375
     en: "Docker's own installer mis-reads derivatives as Debian and leaves apt broken."
-  - key: install:378
+  - key: install:379
     en: "removing an earlier Docker repository that does not match this machine"
-  - key: install:390
+  - key: install:391
     en: "repository added. Now the packages — this is the large download."
-  - key: install:396
+  - key: install:397
     en: "the big one: several hundred MB of packages, and it says little while it works"
-  - key: install:418
+  - key: install:422
     en: "writing settings to .env"
-  - key: install:424
+  - key: install:429
     en: "no preset ' '. Available"
-  - key: install:425
+  - key: install:430
     en: "applying preset"
-  - key: install:438
+  - key: install:444
     en: "this node needs coordinates: pass --lat and --lon, or --preset <site>"
-  - key: install:440
+  - key: install:446
     en: "no sensor configured — that is fine. On first start this node will pull 92 days of CAMS air quality"
-  - key: install:441
+  - key: install:447
     en: "and NASA POWER climatology for its coordinates, so it has something true to say before hardware arrives."
-  - key: install:442
+  - key: install:448
     en: "Add a sensor later with --sc (a Smart Citizen kit), or edit .env."
-  - key: install:463
+  - key: install:469
     en: "a database from an earlier node is still on this machine ( :-Docker volume ), and this is a new .env,"
-  - key: install:464
+  - key: install:470
     en: "so its password cannot match. Two ways out"
-  - key: install:465
+  - key: install:471
     en: "keep that data: put the earlier .env back in this folder, then run this again"
-  - key: install:467
+  - key: install:473
     en: "not starting a node whose app cannot log in to its database"
-  - key: install:479
+  - key: install:485
     en: "port is already in use on this machine"
-  - key: install:480
+  - key: install:486
     en: "set APP_PORT=8081 (or any free port) in .env and re-run"
-  - key: install:484
+  - key: install:490
     en: "creating the folders the containers write to"
-  - key: install:494
+  - key: install:500
     en: "downloading the database image (about 162 MB)"
-  - key: install:501
-    en: "building this node's own image and starting both containers"
   - key: install:507
+    en: "building this node's own image and starting both containers"
+  - key: install:513
     en: "waiting for the database, then applying the schema"
-  - key: install:510
+  - key: install:516
     en: "s waiting for the database to accept connections"
-  - key: install:515
+  - key: install:521
     en: "the schema was already there (a fresh volume applies it itself)"
-  - key: install:517
+  - key: install:523
     en: "the database did not answer in 60s — the checks below will say so"
-  - key: install:522
+  - key: install:528
     en: "checking what is running"
-  - key: install:531
-    en: "✓ backup.sh made executable"
   - key: install:537
+    en: "✓ backup.sh made executable"
+  - key: install:543
     en: "nightly backup scheduled (03:17)"
-  - key: install:544
-    en: "a Telegram bot token is visible in this node's container logs (from a version before v0.4.3)."
-  - key: install:545
-    en: "Revoke it: message @BotFather -> /revoke -> pick the bot -> put the new token in .env -> make restart"
   - key: install:550
+    en: "a Telegram bot token is visible in this node's container logs (from a version before v0.4.3)."
+  - key: install:551
+    en: "Revoke it: message @BotFather -> /revoke -> pick the bot -> put the new token in .env -> make restart"
+  - key: install:556
     en: "first start pulls ~4,400 rows of history for your location (CAMS 92 days + NASA POWER normals)."
-  - key: install:555
+  - key: install:561
     en: "install OK — , steps in s, on localhost"
-  - key: install:557
+  - key: install:563
     en: "First reading lands within s."

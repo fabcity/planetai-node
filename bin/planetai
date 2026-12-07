@@ -213,7 +213,7 @@ geocode() { # prints lines: lat|lon|name|admin|country_code|timezone
   # Nominatim answers "Mahon" with Maó, Menorca, first hit; it answers "Menorca" with the island where
   # Open-Meteo answers with the airport, 15 km from him. It knows local and alternate names, so it leads.
   # Two requests at setup, once. Nominatim's policy is one per second and a real User-Agent: we make one.
-  local nm; nm="$(curl -sf -A "planetai-node setup (+https://planetai.fab.city)"       "https://nominatim.openstreetmap.org/search?q=${q}&format=json&limit=3&addressdetails=1" | python3 -c '
+  local nm; nm="$(curl -sf -A "planetai-node setup (+https://planetai.fab.city)"       "https://nominatim.openstreetmap.org/search?q=${q}&format=json&limit=3&addressdetails=1&accept-language=en" | python3 -c '
 import sys, json
 for x in json.load(sys.stdin)[:3]:
     a = x.get("address", {})
@@ -248,7 +248,7 @@ cmd_setup() {
   : > "$LOG"
   exec 3>>"$LOG"
   # An agent, or a script, installs without a terminal: planetai setup --answers node.json
-  # {"name":"bayu-2","place":"Kuta Selatan" | "lat":-8.83,"lon":115.16, "kind":"home","sensor":{"sc_user":"x"} | {"sc":"19880"} | {"airgradient":"host"} | {"purpleair":"ip"}}
+  # {"name":"bayu-2","place":"Kuta Selatan" | "lat":-8.83,"lon":115.16,"tz":"Asia/Makassar","city":"bali", "kind":"home","sensor":{"sc_user":"x"} | {"sc":"19880"} | {"airgradient":"host"} | {"purpleair":"ip"}}
   if [[ "${1:-}" == "--finish" ]]; then finish_setup; return; fi     # re-entered under the docker group, see below
   if [[ "${1:-}" == "--answers" ]]; then
     local f="${2:?usage: planetai setup --answers file.json}"
@@ -260,18 +260,34 @@ cmd_setup() {
    Arch/Omarchy:   sudo pacman -S --noconfirm python
    Fedora:         sudo dnf install -y python3
    Then run the same line again. Nothing here runs pip; the standard library is enough."
+    FAIL_WHAT="reading the answers file"
     local flags; flags="$(python3 - "$f" <<'PY'
 import json, sys, urllib.request, urllib.parse
 a = json.load(open(sys.argv[1]))
 out = ["--name", a["name"], "--kind", a.get("kind", "home")]
+def key(name):   # "Palma de Mallorca" -> palma-de-mallorca; a name with no Latin letters gives ""
+    return "-".join("".join(c if c.isascii() and c.isalnum() else " " for c in name.lower()).split())
+city = a.get("city", "")
 if "lat" in a and "lon" in a:
+    # .env.example is a node in Bali: coordinates alone kept its city and time zone wherever the node stood
     out += ["--lat", str(a["lat"]), "--lon", str(a["lon"])]
+    if not a.get("tz"):
+        try:
+            u = "https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s&timezone=auto&current=temperature_2m"
+            out += ["--tz", json.load(urllib.request.urlopen(u % (a["lat"], a["lon"]), timeout=20))["timezone"]]
+        except Exception as e:
+            sys.exit('could not look up the time zone for %s, %s (%s): add "tz" to the file, e.g. "Asia/Shanghai"' % (a["lat"], a["lon"], e))
+    city = city or key(a["name"])
 else:
     q = urllib.parse.quote(a["place"])
     r = json.load(urllib.request.urlopen("https://geocoding-api.open-meteo.com/v1/search?name=%s&count=1" % q, timeout=20))
     hit = (r.get("results") or [None])[0]
     if not hit: sys.exit("could not geocode %r" % a["place"])
     out += ["--lat", str(hit["latitude"]), "--lon", str(hit["longitude"]), "--tz", hit.get("timezone", "UTC")]
+    city = city or key(hit["name"])
+if not city: sys.exit('could not make a city key from the names here: add "city" to the file, e.g. "shenzhen"')
+if a.get("tz"): out += ["--tz", a["tz"]]
+out += ["--city", city]
 s = a.get("sensor") or {}
 if "sc_user" in s: out += ["--sc-user", s["sc_user"]]
 if "sc" in s: out += ["--sc", str(s["sc"])]

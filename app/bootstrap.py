@@ -63,7 +63,7 @@ def place_name(hc: httpx.Client, lat: float, lon: float) -> str | None:
     but its usage policy is one request per second and a real User-Agent — hence once, at install, never in a loop."""
     try:
         r = hc.get("https://nominatim.openstreetmap.org/reverse",
-                   params={"lat": lat, "lon": lon, "format": "json", "zoom": 12},
+                   params={"lat": lat, "lon": lon, "format": "json", "zoom": 12, "accept-language": "en"},
                    headers={"User-Agent": f"planetai-node/{os.getenv('NODE_VERSION', '0.3')} (+https://planetai.fab.city)"})
         r.raise_for_status()
         a = r.json().get("address") or {}

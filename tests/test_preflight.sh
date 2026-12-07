@@ -170,6 +170,15 @@ run PF_OS=Linux PF_OS_PRETTY="Linux Mint 22.3" PF_ARCH=x86_64 PF_WRITABLE=1 PF_H
 has   "  and passes when the disk is writable"    "writable      yes"
 has   "  saying so"                               "This machine can run a node"
 
+echo "19. memory rounds to the nearest GB: a 4 GB board shows Linux about 3.7 GiB"
+run PF_OS=Linux PF_OS_PRETTY="Ubuntu 22.04 LTS" PF_ARCH=arm64 PF_HAVE="docker python3" PF_DOCKER_RUNNING=1 PF_MEM_BYTES=3972844748
+has   "  reads as 4 GB"                           "memory.*4 GB"
+ok    "  and passes"                              "$RC" 0
+run PF_OS=Linux PF_OS_PRETTY="Ubuntu 22.04 LTS" PF_ARCH=arm64 PF_HAVE="docker python3" PF_DOCKER_RUNNING=1 PF_MEM_BYTES=3006477107
+has   "  2.8 GiB reads as 3 GB"                   "memory.*3 GB"
+ok    "  and is still refused"                    "$RC" 1
+grep -q "docker-compose-v2" install.sh && echo "  ok   a missing compose plugin names its fix" || { echo "  FAIL install.sh names no fix for a missing compose plugin"; fails=$((fails+1)); }
+
 echo "18. it fits 80 columns"
 run "${MAC_LUCAS[@]}"
 wide="$(awk '{ n=length($0); if (n>m) m=n } END { print m+0 }' <<<"$(sed -n '/preflight/,/ports/p' <<<"$OUT")")"
