@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **7 Dec: a node installed from the release download can install new releases by itself.** `AUTO_UPDATE` is off until
+  you turn it on, in Set up › Updates ("Install new releases by myself") or with `planetai update auto on`. The node
+  installs a release between 04:00 and 05:00 local time, on the first day that is at least 5 days after it first saw
+  it, and it backs up first. A newer release starts its own 5 days, and an alert at `warn` or `act` in the last 2 hours
+  holds the update to the next day. It needs `UPDATE_CHECK` on, and a git checkout refuses it. A crontab line on the
+  host, added by `planetai packs cron` and by `planetai update auto on`, runs `planetai update pending`, which writes
+  `out/requests/update.status`, `update.log` and `update.failed`. A finished update is said once on Telegram as an
+  info message, and a failed one once as a warning. The node does not try a failed version again, and `planetai update`
+  by hand still works. A request the host refuses, such as one made before you turned the setting off, sends nothing,
+  and if the app is not back after 5 minutes the host sends one message itself. Set up › Updates also has **Update
+  now**, which installs a newer release at once with the admin token, and **Last automatic update**. `planetai doctor`
+  has a row for it, amber when it is on and the node cannot carry it out. `POST /update`, `GET /update/status` and
+  `release.auto` in `/health` are new. The messages are written in English, Spanish and Indonesian, and the
+  Indonesian has not yet been read by a native speaker ([updating](docs/UPDATING.md),
+  [the command line](docs/site/cli.md), [configuration](docs/site/configuration.md)).
 - **6 Dec: the report says which device went quiet.** The line that tells you a sensor stopped sending named only
   the place, so with two sensors in one room, or two with one name, it could not say which. It now names the device
   as well: "Check Terrace (Kit A): it has stopped sending." The device is the platform's own name for the sensor

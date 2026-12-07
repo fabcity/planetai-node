@@ -288,7 +288,7 @@ which settings it holds.
 | **Rooms** | the household's word for where each of its sensors is, which every alert, the report and every page then use. Never on the Wall; a screen without the token reads "Room A" and "Sensor 1", see [Sharing](sharing.md#rooms-and-sensor-names-stay-in-the-house) |
 | **Machine** | the machine under the node (`GET /machine`) and how long its disk lasts (`GET /storage`) |
 | **This screen** | the two token fields and **Unlock this screen**. With the admin token, **Show the code** under "A phone" draws a QR code that opens the phone page holding the token for closing a loop |
-| **Updates** | the version running, a newer release if there is one, and how to update |
+| **Updates** | the version running, the latest release, and how to update. **Automatic updates** is the switch for `AUTO_UPDATE` (it is drawn only in Updates): it is greyed out on a git checkout and while `UPDATE_CHECK` is off, and it needs the admin token to change. When it is on, the line under it says which release is next and from what day. **Last automatic update** shows the version, the date and whether it was done or failed. **Update now** shows when a newer release is out on a node installed from the release download, needs the admin token, and installs at once, without the 5 days or the hour. It says what the host is doing while it runs, and the page reloads when the node is back |
 
 A save sends only the fields you edited. A value saved here is live within 20 seconds and wins over `.env`; a blank
 returns the key to `.env`. Every change is an `actions` row with `stage='settings'` and the actor `dashboard`

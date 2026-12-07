@@ -153,13 +153,13 @@ RUNTIME = {
                            "on (default) = every hour the node asks planetai.fab.city which version is current, with a plain "
                            "request that carries nothing about this house. It does show Fab City's host this house's internet "
                            "address and that a PLANETAI node lives there. When a newer version is out, the page's header says so, "
-                           "`planetai doctor` says so, and Telegram says so once per version. Nothing is installed "
-                           "unless Install new releases by myself (AUTO_UPDATE) is on; otherwise `planetai update` stays yours to run. "
+                           "`planetai doctor` says so, and Telegram says so once per version. A new release is installed "
+                           "by hand with `planetai update`, unless Install new releases by myself (AUTO_UPDATE) is on. "
                            "off = the node never asks."),
     "AUTO_UPDATE":        ("sharing", "Install new releases by myself", False, False,
                            "off (default) = a new release waits for you to run `planetai update` or press Update now. "
                            "on = this node installs a new release by itself, 5 days after it first saw it, "
-                           "between 04:00 and 05:00 in its local time. It backs up first. A failed update is said once "
+                           "between 04:00 and 05:00 in its local time, and not within 2 hours of a warn or act alert. It backs up first. A failed update is said once "
                            "and that version is not tried again. It needs UPDATE_CHECK on, and only works on a node "
                            "installed from the release download, not on a git checkout."),
     "SPECIES_MATCH":      ("sharing", "Name species with GBIF", False, False,
