@@ -102,13 +102,16 @@ def due_date(seen_at: datetime | None, to_local=lambda dt: dt) -> str | None:
     if not seen_at:
         return None
     t = to_local(seen_at + timedelta(days=WAIT_DAYS))
-    return (t.date() + timedelta(days=1 if t.hour > HOUR else 0)).isoformat()
+    return (t.date() + timedelta(days=1 if t > t.replace(hour=HOUR, minute=0, second=0, microsecond=0) else 0)).isoformat()
 
 
 def why_not(release: dict, *, auto: str, check: str, facts: dict, seen_at: datetime | None, now_utc: datetime,
-            local_hour: int, failed: set, recent_alert: bool, busy: bool, due: str | None = None) -> str | None:
+            local_hour: int, failed: set, recent_alert: bool, busy: bool, due: str | None = None,
+            local_date: str | None = None) -> str | None:
     """None when the node should ask now, else the reason it does not. No I/O: everything comes in as an argument.
-    `due` is the local date to name while waiting; without it the date is worked out on seen_at's own clock."""
+    `due` is the local date of the first update hour (due_date), `local_date` the node's local date today; the node
+    waits while today is before `due`, so the date it names is the day it installs. Without them both are worked out
+    on UTC."""
     if auto != "on":
         return "off"
     if check == "off":
@@ -119,8 +122,9 @@ def why_not(release: dict, *, auto: str, check: str, facts: dict, seen_at: datet
         return "no newer release"
     if release.get("latest") in failed:
         return "failed before"
-    if seen_at is None or now_utc < seen_at + timedelta(days=WAIT_DAYS):
-        return f"waiting until {due or due_date(seen_at) or due_date(now_utc)}"
+    due = due or due_date(seen_at)
+    if due is None or (local_date or now_utc.date().isoformat()) < due:
+        return f"waiting until {due or due_date(now_utc)}"
     if local_hour != HOUR:
         return "not the hour"
     if recent_alert:
@@ -157,7 +161,8 @@ def tick(release: dict) -> None:
                 recent = cur.fetchone() is not None
     facts, due = host_facts(), due_date(seen_at, _w["to_local"])
     reason = why_not(release, auto=auto, check=check, facts=facts, seen_at=seen_at, now_utc=datetime.now(timezone.utc),
-                     local_hour=_w["hour"](), failed=failed_versions(), recent_alert=recent, busy=busy(), due=due)
+                     local_hour=_w["hour"](), failed=failed_versions(), recent_alert=recent, busy=busy(), due=due,
+                     local_date=_w["to_local"](datetime.now(timezone.utc)).date().isoformat())
     if reason is None:
         ask(latest, "auto")
     release["auto"] = {"on": auto == "on", "from": due, "why": reason, "last": _status(),

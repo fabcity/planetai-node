@@ -135,6 +135,17 @@ check(STATE["release"]["auto"]["from"] == "2026-12-14" and STATE["release"]["aut
 au.bind(db=lambda: Con(), notify=lambda level, text: SENT.append((level, text)), quiet=lambda level: QUIET[0],
         hour=lambda: HOUR[0], state=STATE)
 
+# ---- the date is the first 04:00 slot at or after seen + 5 days, and the decision agrees with it
+at = lambda h, m, d=7: datetime(2026, 12, d, h, m, tzinfo=timezone.utc) - timedelta(days=5)   # seen_at, so that +5 d is d h:m
+check(au.due_date(at(4, 30, 20)) == "2026-12-21", "due 04:30 means the next day's 04:00")
+check(au.due_date(at(4, 0, 20)) == "2026-12-20", "due exactly 04:00:00 means that day")
+check(au.due_date(at(3, 59, 20)) == "2026-12-20", "due 03:59 means that day")
+d20 = at(4, 30, 20)
+check(why(seen_at=d20, now_utc=datetime(2026, 12, 20, 4, 40, tzinfo=timezone.utc)) == "waiting until 2026-12-21", "04:40 on the due time's own day still waits")
+check(why(seen_at=d20, now_utc=datetime(2026, 12, 21, 4, 40, tzinfo=timezone.utc)) is None, "ready on the due date's 04 hour")
+check(why(seen_at=at(4, 0, 20), now_utc=datetime(2026, 12, 20, 4, 40, tzinfo=timezone.utc)) is None, "due at 04:00:00 is ready that day")
+check(why(seen_at=at(4, 0, 20), now_utc=datetime(2026, 12, 19, 4, 40, tzinfo=timezone.utc)) == "waiting until 2026-12-20", "the day before waits")
+
 # ---- off, a git checkout and no release asks nothing
 clean(); host(); seen("v0.94.1", 6); ROWS["AUTO_UPDATE"] = "off"
 au.tick(release("v0.94.1"))
