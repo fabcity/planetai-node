@@ -485,7 +485,7 @@ function sUpdates() {
 
 /* The last automatic run, from /health (version, time, state: nothing else is public). The host's line for a failed run
    is behind the admin token, so it is asked for only when Set up is unlocked, and a locked screen never asks. */
-const SUPD = { job: null, timer: 0, line: '' };
+const SUPD = { job: null, timer: 0, reload: 0, line: '' };
 const sVer = v => /^v/.test(String(v)) ? String(v) : 'v' + v;
 function sUpdLastText() {
   const l = ((D.health.release || {}).auto || {}).last; if (!l) return '';
@@ -523,7 +523,7 @@ async function sUpdNow() {
 }
 /* Leaving the Updates pane stops the poll (setupDraw calls this): a person who has gone elsewhere is not followed,
    and coming back asks the node again (sUpdLoad). */
-function sUpdStop() { clearTimeout(SUPD.timer); SUPD.job = null; }
+function sUpdStop() { clearTimeout(SUPD.timer); clearTimeout(SUPD.reload); SUPD.job = null; }
 function sUpdEnd(state, line) {
   const job = SUPD.job; if (!job) return;
   Object.assign(job, { state, line: line || job.line });
@@ -531,11 +531,12 @@ function sUpdEnd(state, line) {
   sUpdShow();
   if (state === 'done') {
     toast2(`The node updated to ${sVer(job.version)}.`);
-    if (!SETUP.dirty && SETUP.group === 'updates' && sq('#updjob') && typeof location !== 'undefined') setTimeout(() => location.reload(), 2500);
+    const here = () => !SETUP.dirty && SETUP.group === 'updates' && sq('#updjob') && typeof location !== 'undefined';
+    if (here()) SUPD.reload = setTimeout(() => { if (here()) location.reload(); }, 2500);   /* asked again when it fires: the person may have moved on */
   } else toast2('The update did not finish.', true);
 }
 /* every five seconds, for at most 15 minutes. A request that cannot connect is the node restarting, and is said so;
-   any other answer that is not an update status ends the wait with what it was. */
+   a proxy's 502, 503 or 504 says the same; any other answer that is not an update status ends the wait with what it was. */
 function sUpdPoll() {
   clearTimeout(SUPD.timer);
   SUPD.timer = setTimeout(async () => {
@@ -546,6 +547,7 @@ function sUpdPoll() {
     try { r = await fetch('/update/status', { headers: DOORS_AUTH() }); }
     catch (e) { if (SUPD.job !== job) return; job.state = 'restarting'; sUpdShow(); return sUpdPoll(); }
     if (SUPD.job !== job) return;
+    if ([502, 503, 504].includes(r.status)) { job.state = 'restarting'; sUpdShow(); return sUpdPoll(); }   /* a proxy answers for a node that is restarting */
     if (r.status === 401 || r.status === 403) return sUpdEnd('denied');
     const s = r.ok ? await r.json().catch(() => null) : null;
     if (SUPD.job !== job) return;

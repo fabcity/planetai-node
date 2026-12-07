@@ -1220,11 +1220,11 @@ const src = fs.readFileSync('./app/static/doors-setup.js', 'utf8');
 const body = src.slice(src.indexOf('function sUpdates'), src.indexOf('/* what the fields say'));
 const flush = () => new Promise(r => setImmediate(() => setImmediate(r)));
 const scenario = async (answers, o = {}) => {
-  const el = { textContent: '' }, btn = { disabled: false }, log = { reloads: 0, fetches: 0, toasts: [] }; let timer = null, now = 1e9;
+  const el = { textContent: '' }, btn = { disabled: false }, log = { reloads: 0, fetches: 0, toasts: [] }; let timer = null, reloadFn = null, now = 1e9;
   const ctx = { out: null, log, D: { health: { version: '0.93.0' } }, SETUP: { group: 'updates', dirty: false, desc: { unlocked: true, runtime: [] } },
     esc: s => String(s), DOORS_AUTH: () => ({}), toast2: (m, bad) => log.toasts.push([m, !!bad]),
     sq: s => !ctx.SETUP.shown && ctx.SETUP.group !== 'updates' ? null : s === '#updjob' ? el : s === '#updnow' ? btn : null, sqa: () => [],
-    setTimeout: fn => { timer = fn; return 1; }, clearTimeout: () => { timer = null; },
+    setTimeout: (fn, ms) => { if (ms === 2500) { reloadFn = fn; return 2; } timer = fn; return 1; }, clearTimeout: id => { if (id === 2) reloadFn = null; else timer = null; },
     location: { reload: () => { log.reloads++; } }, Date: { now: () => now } };
   ctx.fetch = async () => { log.fetches++; const a = answers.shift() || { reject: true }; if (a.reject) throw new Error('down');
     return { ok: a.status === undefined || a.status < 300, status: a.status || 200, json: async () => a.body || {} }; };
@@ -1236,7 +1236,8 @@ const scenario = async (answers, o = {}) => {
     if (o.leave && i === o.leave) ctx.SETUP.group = 'rooms';
     const fn = timer; timer = null; await fn(); await flush(); steps.push(el.textContent);
   }
-  return { steps, running: !!timer, job: vm.runInContext('SUPD.job && SUPD.job.state', ctx), log, button: btn.disabled };
+  if (o.afterDone && reloadFn) { o.afterDone(ctx); if (reloadFn) reloadFn(); }
+  return { steps, pending: !!reloadFn, running: !!timer, job: vm.runInContext('SUPD.job && SUPD.job.state', ctx), log, button: btn.disabled };
 };
 (async () => {
   const R = {};
@@ -1247,6 +1248,10 @@ const scenario = async (answers, o = {}) => {
   R.stuck = await scenario([{ body: { state: 'waiting', stuck: true } }]);
   R.err500 = await scenario([{ status: 500 }]);
   R.bound = await scenario([{ body: { state: 'waiting' } }], { jump: [1, 16 * 60 * 1000] });
+  R.proxy = await scenario([{ status: 502 }, { status: 503 }, { status: 504 }, { body: { state: 'done' } }]);
+  R.reloadOn = await scenario([{ body: { state: 'done' } }], { afterDone: () => {} });
+  R.reloadGone = await scenario([{ body: { state: 'done' } }], { afterDone: c => { c.SETUP.group = 'rooms'; } });
+  R.reloadDirty = await scenario([{ body: { state: 'done' } }], { afterDone: c => { c.SETUP.dirty = true; } });
   R.leave = await scenario([{ body: { state: 'running', line: 'x' } }, { body: { state: 'done' } }], { leave: 1 });
   console.log(JSON.stringify(R));
 })();
@@ -1260,6 +1265,9 @@ assert _p["stuck"]["job"] == "stuck" and not _p["stuck"]["running"] and "planeta
 assert _p["err500"]["job"] == "failed" and not _p["err500"]["running"] and "restarting" not in _p["err500"]["steps"][-1], "a 500 is not a restart"
 assert _p["bound"]["job"] == "lost" and not _p["bound"]["running"] and "15 minutes" in _p["bound"]["steps"][-1], _p["bound"]
 assert _p["leave"]["job"] is None and not _p["leave"]["running"] and _p["leave"]["log"]["reloads"] == 0 and _p["leave"]["log"]["fetches"] == 1, "leaving the pane stops the poll, with no reload"
+assert _p["proxy"]["steps"][:3] == ["restarting, this takes a few minutes"] * 3 and _p["proxy"]["job"] == "done", "a proxy's 502/503/504 is a restart"
+assert _p["reloadOn"]["log"]["reloads"] == 1, "done on the Updates pane reloads it"
+assert _p["reloadGone"]["log"]["reloads"] == 0 and _p["reloadDirty"]["log"]["reloads"] == 0, "no reload once the person has left, or has an unsaved edit"
 _sg = _setup[_setup.index("function sGroup"):_setup.index("function sGrafana")]
 assert "r.key !== 'AUTO_UPDATE'" in _sg and "if (g !== 'updates') sUpdStop();" in _setup, "Sharing does not draw AUTO_UPDATE; leaving Updates stops the poll"
 _sh = subprocess.run(["node", "-e", r"""
