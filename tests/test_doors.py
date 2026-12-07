@@ -1291,6 +1291,7 @@ const ctx = { out: null, SETUP: { desc: { runtime: rows }, packs: [], listed: []
 vm.createContext(ctx); vm.runInContext(body + ';out = sGroup("sharing", true)', ctx); console.log(JSON.stringify(ctx.out));
 """], capture_output=True, text=True, check=True).stdout
 assert "UPDATE_CHECK" in _sh and "AUTO_UPDATE" not in _sh, "Set up › Sharing draws no second control for AUTO_UPDATE"
+assert "r.source === 'gui' && r.key !== 'AUTO_UPDATE'" in _setup[_setup.index("const setHere"):_setup.index("const setHere") + 160], "the Sharing tab does not count AUTO_UPDATE as one of its settings"
 assert 'data-key="AUTO_UPDATE" data-onoff="1"' in _upd and "el.dataset.onoff) out[k] = el.classList.contains('on') ? 'on' : 'off'" in _setup, "the Updates switch is read by the save bar as on/off"
 print("doors: Update now's poll ends on done, failed, 401, stuck and 15 minutes, says restarting only when the node does not answer, and stops when the pane is left")
 

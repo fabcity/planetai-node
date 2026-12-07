@@ -120,7 +120,7 @@ function setupDraw() {
     return;
   }
   const unlocked = !!d.unlocked, rows = d.runtime || [], g = SETUP.group;
-  const setHere = k => rows.filter(r => r.group === k && r.source === 'gui').length;
+  const setHere = k => rows.filter(r => r.group === k && r.source === 'gui' && r.key !== 'AUTO_UPDATE').length;   /* the Updates switch is not a Sharing row */
   el.innerHTML = `<header class="sh" data-learn="settings" data-reads="/settings" data-pack="core"><div class="k">Set up · ${esc(D.node.name)}</div><h1>How this node was told to behave.</h1>`
     + `<p class="lede">Everything here is live within about twenty seconds; nothing needs a restart. A blank field hands the setting back to <code>.env</code>, and a value set here overrides it.</p></header>`
     + `<div class="sgrid" data-learn="setup-sections" data-reads="/settings /health/sources"><nav class="snav" aria-label="Set up sections">${sCats().map(([cat, secs]) => `<div class="scat" aria-hidden="true">${esc(cat)}</div>`
