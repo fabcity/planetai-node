@@ -131,7 +131,7 @@ import re
 
 strip = lambda h: re.sub(r"<[^>]+>", "", h)
 page, rep = r["rows"]["both"][:2]
-check('data-k="supply"' in page and "PDAM Tirta Mangutama, piped, fails often, from 12 km away, in another basin" in page and "Water trucks, truck" in page
+check('data-k="supply"' in page and "PDAM Tirta Mangutama, piped, fails often, from 12 km away, in another basin" in page and "Water trucks" in page and "Water trucks, truck" not in page
       and page.index("PDAM") < page.index("Water trucks"), f"both sources, in order: {page}")
 check('id="psupplygo"' in page and "psupplygo" not in rep, "the map link only on the page, never on the report")
 none = r["rows"]["none"][0]
@@ -141,7 +141,7 @@ check("Bad line: not read (no kind)" in r["rows"]["bad"][0], "an entry that did 
 check(r["rows"]["empty"] == ["", "", "", ""], "an answer with no state draws no row")
 aw = r["around"]
 check(aw["both"].startswith('<button class="row" data-k="water"') and "PDAM Tirta Mangutama, piped, fails often, from 12 km away, in another basin" in aw["both"]
-      and "Water trucks, truck" in aw["both"] and aw["both"].index("PDAM") < aw["both"].index("Water trucks"), f"Now's water row, both sources in order: {aw['both']}")
+      and "Water trucks" in aw["both"] and "Water trucks, truck" not in aw["both"] and aw["both"].index("PDAM") < aw["both"].index("Water trucks"), f"Now's water row, both sources in order: {aw['both']}")
 check('<span class="state">fails often</span>' in aw["both"] and '<span class="v">piped</span>' in aw["both"], f"the row's state and value: {aw['both']}")
 check("from 12 km away" in aw["report"] and "12.3" not in aw["report"], f"whole km on Now: {aw['report']}")
 check(all(aw[k] == "" for k in ("none", "mapped", "wifi", "empty", "off", "bad", "nullsnone")), "no row without a stated source")
@@ -151,7 +151,8 @@ check("psupplygo" not in r["rows"]["wifi"][0] and "psupplygo" not in r["rows"]["
 check(not any(c in page for c in ("—", "undefined", "null")), f"no dash or stray word: {page}")
 trucks = re.sub(r"\s+", " ", strip(page))
 check("from 12 km away" in trucks and "outside the basins" not in trucks, "only the first source is said in full")
-check("Well, well, steady, within a kilometre, in the same basin" in r["rows"]["near"][0], r["rows"]["near"][0])
+# a kind the name already says ("Well, well") is not said twice
+check("Well, steady, within a kilometre, in the same basin" in r["rows"]["near"][0], r["rows"]["near"][0])
 L = {k: v["tok"] for k, v in r["layer"].items()}
 row = L["both"]["row"]
 check(row["on"] is False and row["cake"] == "built" and row["pack"] == "supply" and not row["empty"], f"the layer is there, off, in the built row: {row}")

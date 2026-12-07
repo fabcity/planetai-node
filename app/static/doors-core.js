@@ -322,7 +322,7 @@ Promise.all([loadD(), fetch(NODE + 'learn.json').then(r => r.json()).catch(() =>
   if (D.askOff) $('#askbtn').hidden = true;                 /* UI_ASK off: no ask here either */
   $('#who').innerHTML = whoHTML(D.node.name, D.node.place, D.health.kind);
   placeWatch(D.health.kind);
-  $('#asof').textContent = `${new URLSearchParams(location.search).get('fixture') ? 'CAPTURE' : 'LIVE'} · as of ${hhmm(D.as_of)}${DOORS_TOKEN() ? '' : ' · locked'}`;   /* the version is in the footer (audit, 15 Oct) */
+  $('#asof').textContent = `${new URLSearchParams(location.search).get('fixture') ? 'CAPTURE' : 'LIVE'} · as of ${hhmm(D.as_of)}${DOORS_TOKEN() ? '' : ' · view only'}`;   /* the version is in the footer (audit, 15 Oct) */
   const rel = D.health.release || {};                        /* a newer release: one small line in the bar, to Set up › Updates */
   $('#relnote').hidden = !rel.newer; $('#relnote').textContent = rel.newer ? `${rel.latest} is out` : '';
   try { D.ngeo = await nodeGeo(D); } catch (e) { D.ngeo = null; D.ngeoErr = e.message; }
@@ -340,17 +340,21 @@ async function refused(e) {
     doorsFetch('/issues').then(async x => x.ok ? null : (await x.json().catch(() => ({}))).error || (await x.text().catch(() => ''))).catch(() => null)]);
   $('#who').innerHTML = whoHTML(h.node || 'this node', h.city, h.kind);
   placeWatch(h.kind);
-  $('#asof').textContent = 'locked';
+  $('#asof').textContent = 'private';
   document.querySelectorAll('.view').forEach(el => { el.hidden = el.dataset.view !== 'setup'; });
   /* a Wall is a screen nobody operates: one line it can be read by from across the room, never a token form (audit, 15 Oct) */
   if (/^#wall/.test(location.hash)) {
     $('#setupv2').innerHTML = `<header class="sh"><h1>This screen needs sharing turned on.</h1><p class="lede">Whoever set up ${esc(h.node || 'this node')} can turn it on in Set up › Sharing. Then this screen shows the house by itself.</p></header>`;
     return;
   }
-  $('#setupv2').innerHTML = `<header class="sh"><div class="k">${esc(h.node || 'this node')} · not sharing with this screen</div><h1>This node is not sharing its readings with this screen.</h1>`
-    + `<p class="lede">${esc(r || e.message)}</p><p class="lede">Unlock this screen with a token, or ask whoever set this node up to turn sharing on (Set up → Sharing). <code>planetai ui</code> on the node prints the tokens.</p></header>`
+  /* a stranger on the network meets this first: what it is and who can change it, in plain words; the node's own
+     sentence (it names the setting and the route, for whoever runs it) folds under it, and the reply token behind a
+     second press, since the person holding one already knows they do (review, 7 Dec) */
+  $('#setupv2').innerHTML = `<header class="sh"><div class="k">${esc(h.node || 'this node')} · private</div><h1>This node keeps its readings private.</h1>`
+    + `<p class="lede">Whoever runs it can share them with the screens on this network, in Set up › Sharing. If you run it, unlock this screen with the admin token: <code>planetai ui</code> on the node prints it.</p>`
+    + (r || e.message ? `<details class="fine"><summary>What the node said</summary><p>${esc(r || e.message)}</p></details>` : '') + `</header>`
     + `<form class="unlock2" id="sunlock"><label>Admin token<input type="password" id="stok" autocomplete="off" placeholder="changes settings, reads everything"></label>`
-    + `<label>Token for closing a loop<input type="password" id="sact" autocomplete="off" placeholder="answers alerts, changes nothing"></label>`
+    + `<details class="reply"><summary>I have a reply token</summary><label>Reply token<input type="password" id="sact" autocomplete="off" placeholder="answers alerts, changes nothing"></label></details>`
     + `<div><button type="submit" class="sbtn primary">Unlock this screen</button></div></form>`;
   $('#sunlock').onsubmit = ev => { ev.preventDefault(); const t1 = $('#stok').value.trim(), t2 = $('#sact').value.trim();
     try { if (t1) localStorage.setItem('planetai_admin', t1); if (t2) localStorage.setItem('planetai_act', t2); } catch (x) { /* no storage here */ } location.reload(); };
@@ -494,7 +498,7 @@ $('#qform').onsubmit = async ev => {
 function foot() {
   const h = D.health, docs = h.docs || 'https://planetai.fab.city/docs/', rel = h.release || {};
   $('#foot').innerHTML = `<div><b>This node</b><p>${notHouse(h.kind) ? `A ${esc(h.kind)} node` : 'A home monitor'} for air, heat, sea and land, part of Fab City’s PLANETAI.</p><p>${esc(D.node.name)}${D.node.place ? ` · ${esc(D.node.place)}` : ''} · planetai-node ${esc(h.version || '')}</p>`
-    + `<p>${rel.newer ? `${esc(rel.latest)} is out: <code>planetai update</code> on the node.` : 'A node of PLANETAI, the Fab City programme’s network of homes that read their place, decide and act.'}</p></div>`
+    + (rel.newer ? `<p>${esc(rel.latest)} is out: <code>planetai update</code> on the node.</p>` : '') + `</div>`   /* the second sentence said the first again, and called every node a home (review, 7 Dec) */
     + `<div><b>Read</b><a href="${esc(docs)}" target="_blank" rel="noopener">Documentation</a><a href="${esc(docs)}dashboard/" target="_blank" rel="noopener">These pages, explained</a>`
     + `<a href="${esc(h.llms || '/llms.txt')}">For agents: llms.txt</a>${D.askOff ? '' : '<button class="linkish" type="button" id="footask">Ask the node</button>'}</div>`
     + `<div><b>${asHouse('This house')}</b><a href="#setup">Set up</a><a href="#setup/screen">Unlock this screen</a><a href="/export?day=${esc(dayOf(D.as_of))}">Today’s open data, CC BY 4.0</a></div>`

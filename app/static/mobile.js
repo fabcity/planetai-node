@@ -265,7 +265,7 @@ function drawNode(h) {
   const share = D ? D.share : null;
   s += `<div class="fact"><div class="l">This phone</div>`
     + (hasToken() ? `unlocked · <a href="#lock" data-lock>Lock this phone</a>`
-                  : `locked · ${share === 'open' ? 'it reads what the node shares, and cannot answer it' : 'this phone is not shown the readings'} · <a href="#unlock" data-unlock>Unlock this phone</a>`)
+                  : `view only · ${share === 'open' ? 'it reads what the node shares, and cannot answer it' : 'this phone is not shown the readings'} · <a href="#unlock" data-unlock>Unlock this phone</a>`)
     + `</div></div>`;
   $('#node-v').innerHTML = s;
 }
@@ -275,17 +275,17 @@ function drawRefused() {
   const h = refusedHealth || {};
   document.documentElement.lang = h.locale || 'en';
   $('#who').innerHTML = who(h.node, h.city, h.kind);
-  $('#asof').textContent = 'locked';
+  $('#asof').textContent = 'private';
   for (const el of [$('#walk'), $('.down')]) if (el) el.remove();   /* nothing to walk through on a refused phone */
-  const block = `<div class="refused"><p class="lede">${esc(refusedSentence || 'This node is not sharing its readings with this screen.')}</p>`
-    + `<p class="mut">Unlock this phone with the token for closing a loop, or ask whoever set this node up to turn sharing on. <code>planetai ui</code> on the node prints the tokens.</p>`
+  const block = `<div class="refused"><p class="lede">This node keeps its readings private.</p>`
+    + `<p class="mut">Whoever runs it can share them with the screens on this network, in Set up › Sharing. If you hold the reply token, unlock this phone with it: <code>planetai ui</code> on the node prints it.</p>`
     + unlockHTML() + `</div>`;
   $('#now-v').innerHTML = block;
   drawNode(h);
 }
 
 function unlockHTML() {
-  return `<form class="unlock" id="sunlock"><label for="sact">Token for closing a loop</label>`
+  return `<form class="unlock" id="sunlock"><label for="sact">Reply token</label>`
     + `<input type="password" id="sact" autocomplete="off" placeholder="answers alerts, changes nothing">`
     + `<button type="submit" class="sbtn primary">Unlock this phone</button></form>`;
 }
@@ -360,8 +360,9 @@ boot().then(() => {
     wio.observe($('#walk'));
   }
   if ('IntersectionObserver' in window) {
-    const links = [...document.querySelectorAll('.bar nav a')];
-    const sections = links.map(a => document.querySelector(a.getAttribute('href')));
+    /* a refused phone removes the walk, so its link has no section any more: keep only the pairs that do */
+    const pairs = [...document.querySelectorAll('.bar nav a')].map(a => [a, document.querySelector(a.getAttribute('href'))]).filter(([, el]) => el);
+    const links = pairs.map(([a]) => a), sections = pairs.map(([, el]) => el);
     const mark = () => {
       const bar = document.querySelector('.bar');
       const barBottom = bar.getBoundingClientRect().bottom + 24;

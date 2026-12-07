@@ -15,7 +15,7 @@ The address `/` opens one of three pages:
 | `/?layout=classic` | the classic dashboard, with its ladder, its three modes and its six views, see [The classic dashboard](#the-classic-dashboard) |
 
 All three read the same routes with the same token, kept in the browser as `planetai_admin` (the admin token) or
-`planetai_act` (the token for closing a loop, which can answer the node and change nothing). Every file the pages load,
+`planetai_act` (the reply token, for closing a loop, which can answer the node and change nothing). Every file the pages load,
 scripts, stylesheets, fonts and the vendored map and drawing libraries, is served by name from `GET /static/{name}`,
 so the dashboard draws on a network with no route out.
 
@@ -45,7 +45,7 @@ so the dashboard draws on a network with no route out.
 ## The bar and the foot
 
 The bar runs along the top of every door but the Wall: the node's name, what kind of node it is, its place, the five doors in the order Now,
-Place, Node, Data, Wall, then an as-of line (`LIVE · as of 19:00`, or `CAPTURE` on a fixture, with `· locked` on a
+Place, Node, Data, Wall, then an as-of line (`LIVE · as of 19:00`, or `CAPTURE` on a fixture, with `· view only` on a
 screen without a token), the **Paper** / **Dark** switch, the documentation, **Ask the node** and the gear for Set up.
 When a newer release is out, one small line says so ("v0.84.0 is out") and opens Set up › Updates. On a phone the bar
 also offers **Phone view**.
@@ -323,7 +323,7 @@ network with no route out. On the classic dashboard, learn is a mode, see [Modes
 
 `GET /issues` is the whole of what the page knows about the place. For every issue the keeper declared in `NODE_ISSUES` (an undeclared one is still shown, as `watched: false`), the node computes a `state`: `act` (something is asked), `notable` (something changed), `quiet`, `context` (an issue that informs and never asks) or `none` (no record).
 
-The doors print those states as "act now", "worth a look", "fine", "background" and "not read". With the state come
+The doors print those states as "act now", "worth a look", "no alert", "for context" and "not read". With the state come
 the four distances, each with its value and provenance word. The wire keys are `room`, `yard`, `ring` and `region`; the
 page prints house, street, ring and region. Then the sentence in three languages, with its title and tagline, the open
 asks (`open_asks`) and `asking`, the series for the day, the `digest`, the geometry the ladder is drawn from, the

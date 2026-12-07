@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **7 Dec: the doors say what they mean to someone who has never seen a node.** A screen a private node does not share
+  with now says "This node keeps its readings private.", who can share it and where, and asks for the admin token; the
+  reply token (it was called the token for closing a loop) is one press further, and the node's own sentence about
+  `SHARE_LEVEL` folds under "What the node said". The bar says `view only` where it said `locked`. The quiet state is
+  printed "no alert", not "fine", so Air no longer reads fine beside "5 h over the line today", and context is "for
+  context". A distance with no reading all day draws no dial on Now. The two Index counts say what they count:
+  "measured on the Index" on Now, "Index cells this node computes" on Place and Node. Data names altitude, cloud,
+  dew point and visibility (Alt, Cld, Td, Vis) and the family labels no longer sit on their colour bar; the report's
+  sensor list keeps each source's name with its sensors and has larger boxes. Node's Running and its refusals line up
+  with the sections above them, module numbers run 01, 02 … 10 and leave out the cards inside Also read here, the red
+  figures on Now and the Wall's list are easier to read, a finger gets a larger place to land on the board's buttons
+  and on plain links, and the Wall's corner caption keeps clear of the map credit on a phone. The foot says what the
+  node is once. The phone page no longer stops on a private node because the walk has gone
+  ([the dashboard](docs/site/dashboard.md)).
 - **7 Dec: a node installed from the release download can install new releases by itself.** `AUTO_UPDATE` is off until
   you turn it on, in Set up › Updates ("Automatic updates") or with `planetai update auto on`. The node
   installs a release during the first 04:00 hour, local time, that starts at least 5 days after it first saw it, and it

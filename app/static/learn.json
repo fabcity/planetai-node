@@ -43,7 +43,7 @@
      "Seberapa baru bacaan di halaman ini?"
     ]
    },
-   "quote": "The bar runs along the top of every door but the Wall: the node's name, what kind of node it is, its place, the five doors in the order Now,\nPlace, Node, Data, Wall, then an as-of line (`LIVE · as of 19:00`, or `CAPTURE` on a fixture, with `· locked` on a\nscreen without a token)",
+   "quote": "The bar runs along the top of every door but the Wall: the node's name, what kind of node it is, its place, the five doors in the order Now,\nPlace, Node, Data, Wall, then an as-of line (`LIVE · as of 19:00`, or `CAPTURE` on a fixture, with `· view only` on a\nscreen without a token)",
    "section": "The bar and the foot",
    "title": "The bar at the top",
    "url": "https://planetai.fab.city/docs/dashboard/#the-bar-and-the-foot"

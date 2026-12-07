@@ -500,7 +500,6 @@ PRIVATE_ONLY = [
 KNOWN_FAILING = [
     ('doors-core.js', "'RAW READINGS STAY HOME',"),
     ('doors-core.js', 'screen shows the house by'),
-    ('doors-core.js', 'network of homes that read'),
     ('doors-data.js', "= asHouse('What this house reads');"),
     ('doors-data.js', '/aggregates, is the household’s own'),
     ('doors-data.js', "+ grp(asHouse('This house'),"),
@@ -512,7 +511,7 @@ KNOWN_FAILING = [
     ('doors-data.js', 'yet. Add what this home keeps and'),
     ('doors-data.js', "findings are the household\\'s now.');"),
     ('doors-data.js', 'the household added,'),
-    ('doors-fig.js', 'the house heavy, the'),
+    ('doors-fig.js', 'the house solid, the'),
     ('doors-flow.js', "? 'phone' : 'the household’s phone',"),
     ('doors-flow.js', "'red', 'to the household’s phone'],"),
     ('doors-load.js', 'screen is on the home network,'),

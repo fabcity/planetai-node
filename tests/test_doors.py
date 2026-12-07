@@ -1411,7 +1411,7 @@ assert "Choose this node's Index place" in _ip["none"] and "<code>planetai place
 assert "last read 2026-11-05 · tried 2026-11-08" in _ip["stale"] and ">0.454<" in _ip["stale"], "a failed read keeps the last values and dates them by the file"
 assert "not read yet" in _ip["unread"] and "not read</span>" in _ip["unread"] and "data-num=\"place.fci\"" not in _ip["unread"], _ip["unread"]
 assert _b.count('<div id="psupply"></div>') == 1 and _b.index('id="phydro"') < _b.index('id="psupply"') < _b.index("Production and trade · Soil · Forecast"), "the supply row's place is after Rivers"
-_row = lambda h: h.split("Index cells<small>")[0]
+_row = lambda h: h.split("Index cells this node computes<small>")[0]
 assert "sign-prov-partial" in _row(_b) and "sign-prov-live" not in _row(_b), "the Index's numbers are a portal's: partial, never live"
 assert "sign-prov-cached" in _row(_ip["stale"]) and "sign-prov-partial" not in _row(_ip["stale"]), "a failed read is cached"
 assert "sign-prov-partial" in _row(_a) and "sign-prov-live" not in _row(_a)

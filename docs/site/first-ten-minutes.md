@@ -122,7 +122,7 @@ read a secret or change a setting".
 1. Open `http://localhost:8080/`. At the default `SHARE_LEVEL=off` every browser, including one on the node's
    own machine, sees the node's name and status and no readings. The page opens on the five doors, Now,
    Place, Node, Data and Wall, with **Set up** behind the gear. A phone is sent to the phone page.
-2. In Set up › This screen, paste the admin token (or the act token, in "Token for closing a loop") and press
+2. In Set up › This screen, paste the admin token (or the act token, in "Reply token") and press
    **Unlock this screen**. The readings appear.
 3. With the admin token in, "A phone" shows a QR code. Scan it and the phone page opens holding the act token,
    so the phone can answer the node with nothing typed.
