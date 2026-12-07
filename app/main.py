@@ -687,7 +687,9 @@ def check_release() -> None:
         words = RELEASE_WORDS.get(settings.get("ALERT_LOCALE", "en"), RELEASE_WORDS["en"])
         text = words.format(latest=known["latest"], here=known["current"] or "an older version")
         due = (known.get("auto") or {}).get("from")
-        if (known.get("auto") or {}).get("on") and (known.get("auto") or {}).get("install") == "tarball" and due:
+        # Not for a version that already failed here: the node does not try that one again by itself.
+        if (known.get("auto") or {}).get("on") and (known.get("auto") or {}).get("install") == "tarball" and due \
+                and known["latest"] not in autoupdate.failed_versions():
             will = autoupdate.UPDATE_WORDS.get(settings.get("ALERT_LOCALE", "en"), autoupdate.UPDATE_WORDS["en"])["will"]
             text += " " + will.format(date=due)
         notify("info", text)

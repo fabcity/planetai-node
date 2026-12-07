@@ -146,6 +146,12 @@ autoupdate.host_facts = lambda: {"install": "tarball"}
 fresh(); SITE[0] = "v0.75.8"
 main.check_release()
 check(len(TOLD) == 1 and "install it by itself from 20" in TOLD[0][1], f"the release message should say when the node will install it: {TOLD}")
+real_failed = autoupdate.failed_versions
+autoupdate.failed_versions = lambda: {"v0.75.8"}
+fresh(); SITE[0] = "v0.75.8"
+main.check_release()
+check(len(TOLD) == 1 and "install it by itself" not in TOLD[0][1], f"a version that failed here is not promised: {TOLD}")
+autoupdate.failed_versions = real_failed
 REPORTED = []
 real_report = autoupdate.report
 autoupdate.report = lambda: REPORTED.append(1)
