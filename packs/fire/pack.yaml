@@ -5,7 +5,7 @@ description: >-
   direction, and whether they lie where the wind is coming from. It says when a fire is near, when one is
   upwind, and, only when the air outside is rising too, that smoke is probably arriving.
 author: PLANETAI core (official, prototype); the upwind idea is from saadcaffeine's wild fire-smoke pack
-version: 0.1.0
+version: 0.2.0
 requires: { node: ">=0.81.0" }
 kind: code
 domain: air
@@ -54,6 +54,8 @@ sections:
           label: { en: nearest fire, id: api terdekat, es: fuego más cercano } }
       - { metric: fires_nearest_bearing, sensor_id: firms-fires, unit: "° from north", dp: 0,
           label: { en: direction of the nearest fire, id: arah api terdekat, es: dirección del fuego más cercano } }
+share:
+  open: [/smoke]
 thresholds: >-
   Written for Kuta Selatan, Bali, from one day of FIRMS (14 Oct 2026). Any fire within the local ring is an info;
   any local fire upwind (within 45° of where the wind comes from) is a warn; 25 or more burning places upwind in the
