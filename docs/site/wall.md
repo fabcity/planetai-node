@@ -58,7 +58,7 @@ order:
 - **The size**, its name and a row for each of its chapters, a title and a figure. The chapter on the map is lit and
   carries its provenance word. A size with nothing yet says "The node holds nothing at this size yet." and keeps its
   cells on the map.
-- **The node, thinking aloud**, in its own box under the size, only once there is text.
+- **The node, thinking aloud**, in its own box right under the size's rows, only once there is text.
 - **The strip**, under the map and the column: fine dust, apparent heat, the swell and the wind at the replayed hour,
   each with its unit, its hour, its provenance word and where it comes from, and its last 24 hours as a thin line
   with the hour marked and the red line where the reading has one. The swell and the wind have a needle that points
