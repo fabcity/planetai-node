@@ -9,6 +9,11 @@
   on the ladder answers. A model on your own machines reads the results whole, as before. The weekly message says
   "on one day" where it said "on 1 days". The reason line under an issue says "a warning at 14:03" and "an event open
   since 07:18 (a dangerous level)" where it printed the codes `warn` and `danger`, in English, Indonesian and Spanish.
+- **8 Dec: the Place door has a picture for each year where the buildings had a bar.** Under then and now there are
+  ten Sentinel-2 pictures of the node's cell, one for each of the last ten years, with the buildings that were not
+  there in 2016 in orange and the count under each year. The orange comes from Open Buildings, the dataset behind the
+  count, and stops in 2023. `planetai run earth-engine timelapse --outline` draws the pictures, and a node that
+  has not run it keeps the bars ([Place](docs/site/place.md), [API](docs/site/api.md)).
 - **8 Dec: the doctor fails when the clock is wrong or a source has stopped, and the bot outlives a long answer.** The app container now runs in
   `NODE_TZ`, so the date it reads is the node's own: before, between local midnight and the hour the zone is ahead of
   UTC (08:00 in Bali and Shenzhen), the Place reading and the bot's "yesterday" were a day behind. `planetai doctor`
@@ -28,7 +33,8 @@
   answer." instead, on the phone too. The bar says `view only` where it said `locked`. The quiet state is
   printed "no alert", not "fine", so Air no longer reads fine beside "5 h over the line today", and context is "for
   context". A distance with no reading all day draws no dial on Now. The two Index counts say what they count:
-  "measured on the Index" on Now, "Index cells this node computes" on Place and Node. Data names altitude, cloud,
+  "measured on the Index" on Now, "Index cells this node computes" on Place and Node, and "Index cells it computes"
+  in Node's two lists of what it serves. Data names altitude, cloud,
   dew point and visibility (Alt, Cld, Td, Vis) and the family labels no longer sit on their colour bar; the report's
   sensor list keeps each source's name with its sensors and has larger boxes. Node's Running and its refusals line up
   with the sections above them, module numbers run 01, 02 … 10 and leave out the cards inside Also read here, the red

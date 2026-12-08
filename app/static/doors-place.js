@@ -133,14 +133,16 @@ async function speciesBlock() {
 /* WHAT CHANGED, YEAR ON YEAR, end to end under the screen (Tomas, 5 Nov 2026; the lower band's right on 4 Nov, over the
    satellite on the screen before that). The latest pass on the right, fixed; the past on the left, stepped through the passes the node keeps. Single
    shows one year at a time. The hectares that changed between the two are the node's own count (AlphaEarth, GET /earth),
-   drawn only for a pair it computed. Under them the buildings the satellite counts round the node, a bar a year (the
-   place pack's Open Buildings series, GET /history). The photographs are not registered to the node's point, so they
+   drawn only for a pair it computed. Under them the land a year at a time (Tomas, 8 Dec 2026: pictures, not bars):
+   Sentinel-2 over the node's cell, the buildings that are new since Open Buildings' first year outlined in orange
+   (`timelapse --outline`, imagery.built), the place pack's count under each year (GET /history). A node with no such
+   frames yet keeps a bar a year. The photographs are not registered to the node's point, so they
    sit beside the map, never on it. Given `into`, the report's page 3 (SPEC_place_report §5): then and now as the screen
    has them, without the switches. */
 function layer(into) {
-  const el = into || $('#pchange'), ys = (D.earth || {}).sentinel || [], Y = D.place_yearly || [];
+  const el = into || $('#pchange'), ys = (D.earth || {}).sentinel || [], B = (D.earth || {}).built || [], Y = D.place_yearly || [];
   let h = `<h3 class="pmh">what changed, year on year <b>Sentinel-2 · AlphaEarth</b></h3>`;
-  if (!ys.length && !Y.length) { el.innerHTML = h + '<p class="fine">This node holds no satellite years yet.</p>'; return; }
+  if (!ys.length && !Y.length && !B.length) { el.innerHTML = h + '<p class="fine">This node holds no satellite years yet.</p>'; return; }
   if (ys.length) {
     const NOW = ys[ys.length - 1]; if (!ys.includes(YEAR)) YEAR = NOW;
     if (!ys.includes(PAST) || PAST === NOW) PAST = ys[0];
@@ -156,7 +158,14 @@ function layer(into) {
         : `<img class="photo" src="${SAT(YEAR)}" alt="Sentinel-2 annual median, ${YEAR}, about 3 km across">`)
       + `<p class="pairnote fine">${D.earth.credit.map(esc).join(' ')} About 3 km across, not registered to the node’s point.</p>`;
   }
-  if (Y.length) {
+  if (B.length) {
+    const n = Object.fromEntries(Y.map(r => [r.year, Math.round(r.value)])), a = Y[0], z = Y[Y.length - 1];
+    h += `<div class="fr"><span>A picture for each year<small>Sentinel-2 over the node’s cell. Orange marks the buildings Open Buildings sees that were not there in ${a ? a.year : 2016}${z ? `, up to ${z.year}, where its record ends` : ''}. The number under each year is the buildings it counts around the node.</small></span>`
+      + (a ? `<b>${num('place.buildings.yearly', `${Math.round(a.value)} → ${Math.round(z.value)}`, `the satellite’s count in ${a.year} against ${z.year}`)} ${prov('model')}</b>` : '') + '</div>'
+      + `<div class="ytiles" style="--n:${B.length}">${B.map(y => `<figure><a href="${SAT(y, 'built')}" target="_blank" rel="noopener"><img src="${SAT(y, 'built')}" alt="Sentinel-2, ${y}, about 2 km across${n[y] != null ? `, ${n[y]} buildings counted` : ''}" loading="lazy"></a>`
+        + `<figcaption><b>${y}</b>${n[y] != null ? `<span>${n[y].toLocaleString('en')}</span>` : ''}</figcaption></figure>`).join('')}</div>`
+      + (ys.length ? '' : `<p class="pairnote fine">${(D.earth.credit || []).slice(0, 1).map(esc).join(' ')} Google Open Buildings Temporal, CC BY 4.0.</p>`);
+  } else if (Y.length) {
     const top = Math.max(...Y.map(r => r.value)) || 1, a = Y[0], z = Y[Y.length - 1];
     h += `<div class="fr"><span>Buildings the satellite counts<small>Open Buildings, around the node, a bar for each year</small></span>`
       + `<b>${num('place.buildings.yearly', `${Math.round(a.value)} → ${Math.round(z.value)}`, `the satellite’s count in ${a.year} against ${z.year}`)} ${prov('model')}</b></div>`
@@ -256,10 +265,10 @@ $('#prwrite').onclick = () => doorsFetch('/place/reading', { method: 'POST' }).t
    reach the page, so those two lines are their pack.yaml's, as written there. */
 function reportParts(s, H, RD, FC, S) {
   const P = D.index_place, E = D.earth || {}, ch = {}, Y = D.place_yearly || [], read = P && P.place && P.read && P.read.at;
-  if ((E.sentinel || []).length || Y.length) layer(ch);
+  if ((E.sentinel || []).length || (E.built || []).length || Y.length) layer(ch);
   return { date: s.date, reading: RD, forecast: FC, figures: figures(riversRow(H), supplyRow(S)), cake: window.placeCake(), change: ch.innerHTML || null,
     index: read && P.links && /^https:\/\//.test(P.links.report || '') ? { name: P.place.name || P.chosen, url: P.links.report } : null,
-    credits: [...(s.credits || []), ...((RD && RD.credits) || []), ...((FC && (FC.days || []).length && FC.attribution) || []), ...((E.sentinel || []).length ? E.credit : []), ...((E.changes || []).length && E.attribution ? [E.attribution] : []),
+    credits: [...(s.credits || []), ...((RD && RD.credits) || []), ...((FC && (FC.days || []).length && FC.attribution) || []), ...((E.sentinel || []).length || (E.built || []).length ? E.credit : []), ...((E.changes || []).length && E.attribution ? [E.attribution] : []),
       ...(Y.length ? ['Google Open Buildings V3 and Temporal v1 (CC BY 4.0) via Earth Engine'] : []), ...(H && H.nearest && H.attribution ? [H.attribution] : []), ...((S && S.attribution) || []),
       ...(read ? ['Fab City Index, CC BY 4.0, Fab City Foundation'] : [])] };
 }

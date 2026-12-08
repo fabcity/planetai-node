@@ -44,7 +44,7 @@ const fmt = (v, dp) => v == null || Number.isNaN(+v) ? '—' : (+v).toFixed(dp);
 const lineLab = it => `${/^WHO\b/.test(it.line_source || '') ? 'WHO' : 'line'} ${fmt(it.line, it.dp)}`;
 const plain = s => String(s ?? '').replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, '').replace(/\s+/g, ' ').trim();
 /* the node's own Sentinel-2 annual median for a year (GET /earth/frame.png, open) */
-const SAT = y => `/earth/frame.png?year=${y}&source=sentinel`;
+const SAT = (y, s = 'sentinel') => `/earth/frame.png?year=${y}&source=${s}`;
 const km = ([lon1, lat1], [lon2, lat2]) => d3.geoDistance([lon1, lat1], [lon2, lat2]) * 6371;
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 /* The header ramp (evolution variation): pairs of [name, value, unit, second line under the name, second line under
