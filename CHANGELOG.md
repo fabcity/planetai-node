@@ -6,6 +6,11 @@
   sat at the foot of the column. Now it comes straight after the rows, in a plain box with its label in the column's
   capitals and the words in italic. It still opens only once a model has written something
   ([the Wall](docs/site/wall.md)).
+- **8 Dec: the Place door has a picture for each year where the buildings had a bar.** Under then and now there are
+  ten Sentinel-2 pictures of the node's cell, one for each of the last ten years, with the buildings that were not
+  there in 2016 in orange and the count under each year. The orange comes from Open Buildings, the dataset behind the
+  count, and stops in 2023. `planetai run earth-engine timelapse --outline` draws the pictures, and a node that
+  has not run it keeps the bars ([Place](docs/site/place.md), [API](docs/site/api.md)).
 - **8 Dec: the doctor fails when the clock is wrong or a source has stopped, and the bot outlives a long answer.** The app container now runs in
   `NODE_TZ`, so the date it reads is the node's own: before, between local midnight and the hour the zone is ahead of
   UTC (08:00 in Bali and Shenzhen), the Place reading and the bot's "yesterday" were a day behind. `planetai doctor`

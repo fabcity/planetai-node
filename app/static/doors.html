@@ -567,6 +567,14 @@ body:not(.classic) .hero .ladder.folded{display:none}
 @media (min-width:761px){#pchange .pair figure{aspect-ratio:auto;height:min(420px,calc(50vw - 40px))}#pchange .pair img{object-fit:contain;object-position:center}
   #pchange .photo{height:min(420px,calc(100vw - 80px));object-fit:contain;object-position:center}}
 .years{display:grid;gap:4px;align-items:end;height:98px;margin-top:8px}.years i{background:var(--ink);opacity:.55;border-radius:1px}
+/* the land a year at a time, in place of the bars (Tomas, 8 Dec 2026): a picture a year across the page; on a phone a row
+   the finger slides along */
+.ytiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:10px 0 12px}
+@media (min-width:1200px){.ytiles{grid-template-columns:repeat(var(--n,10),minmax(0,1fr))}}
+.ytiles figure{margin:0;min-width:0}.ytiles img{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:var(--screen);border-radius:2px}
+.ytiles figcaption{display:flex;justify-content:space-between;gap:6px;padding:4px 1px 0;font:400 11px var(--mono);color:var(--mute)}
+.ytiles figcaption b{font-weight:500;color:var(--ink)}
+@media (max-width:760px){.ytiles{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:44%;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}.ytiles figure{scroll-snap-align:start}}
 .yl{display:grid;gap:3px;margin:3px 0 10px;font:400 11px var(--mono);color:var(--mute);text-align:center}
 /* the open map's table: a swatch in the drawing's own colour is the one place a drawing colour sits off the screen */
 .mtbl .mrow{display:inline-flex;align-items:center;min-height:32px;padding:0;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
