@@ -190,5 +190,16 @@ assert '"${perr:-planetai printer now, or planetai logs printer}"' in _dr[:900],
 assert "sed 's/^$/" not in _pr and "sed 's/^$/planetai printer" not in _dr[:900], "no sed s/^$/ default on possibly-empty input in the printer code"
 assert _dr.index("*,printer,*)") < _dr.index("Place report PDF printed"), "doctor printer line outside its case"
 
+# printer_json runs under `set -euo pipefail` in the doctor: with no JSON yet it must print nothing and return 0
+import subprocess as _sp, tempfile as _tf, os as _os
+_fn = next(l for l in cli.splitlines() if l.startswith("printer_json()"))
+with _tf.TemporaryDirectory() as _d:
+    _r = _sp.run(["bash", "-c", f'set -euo pipefail; {_fn}; cd "{_d}"; v="$(printer_json error)"; echo "ok:$v"'], capture_output=True, text=True)
+    assert _r.returncode == 0 and _r.stdout.strip() == "ok:", f"printer_json with no JSON must return 0 and print nothing: {_r}"
+    _os.makedirs(_d + "/out/reports")
+    open(_d + "/out/reports/place-report.json", "w").write('{\n "pages": 6,\n "error": "Blocked: the page says \\"household\\"."\n}')
+    _r = _sp.run(["bash", "-c", f'set -euo pipefail; {_fn}; cd "{_d}"; v="$(printer_json error)"; echo "ok:$v"'], capture_output=True, text=True)
+    assert _r.returncode == 0 and _r.stdout.strip() == 'ok:Blocked: the page says "household".', f"printer_json must return the error: {_r}"
+
 print("config: separator safe, subcommands wired, writes routed, banner says Fab City and a version")
 print(f"config: {len(_declared)} pack-declared keys reach /settings with their defaults and help")

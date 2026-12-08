@@ -2251,7 +2251,7 @@ cmd_grafana() {
 
 # One value from out/reports/place-report.json, which the printer writes with one key per line (printer/print.py).
 # Plain sed: the host may have neither jq nor python.
-printer_json() { sed -n "s/^ *\"$1\": *\"\{0,1\}\(.*[^\",]\)\"\{0,1\},\{0,1\}$/\1/p" out/reports/place-report.json 2>/dev/null | head -1 | sed 's/\\"/"/g'; }
+printer_json() { sed -n "s/^ *\"$1\": *\"\{0,1\}\(.*[^\",]\)\"\{0,1\},\{0,1\}$/\1/p" out/reports/place-report.json 2>/dev/null | head -1 | sed 's/\\"/"/g' || true; }
 
 cmd_printer() {
   step "Place report PDF"
