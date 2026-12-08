@@ -25,12 +25,13 @@ sys.path.insert(0, str(src.parent))
 import actions  # noqa: E402
 import placewords  # noqa: E402
 import buttons  # noqa: E402
+import feeds  # noqa: E402
 
 ACT = {"id": "surf/tomorrow", "sql": "ACT_SQL", "message": "go {x} {act}", "level": "act"}
 PLAIN = {"id": "heat/plain", "sql": "PLAIN_SQL", "message": "plain {x}", "level": "act"}
 
 
-def run(rules, profiles):
+def run(rules, profiles, row=None):
     calls, notified = [], []
 
     class Cur:
@@ -54,12 +55,12 @@ def run(rules, profiles):
     packs, index, events_pg, settings, log = NS(), NS(), NS(), NS(), NS()
     packs.load_rules = lambda: rules
     packs.emit = lambda *a: None
-    index.run_ro = lambda cur, sql: [{"sensor_id": "s", "x": 1}]
+    index.run_ro = lambda cur, sql: [dict(row or {"sensor_id": "s", "x": 1})]
     settings.get = lambda k, d=None: d
     settings.num = lambda k, d=0: d
     log.warning = log.info = lambda *a: None
     os.environ["COMPOSE_PROFILES"] = profiles
-    g = dict(packs=packs, index=index, events_pg=events_pg, settings=settings, log=log, db=db, _act=actions, os=os, placewords=placewords, buttons=buttons, json=json,
+    g = dict(packs=packs, index=index, events_pg=events_pg, settings=settings, log=log, db=db, _act=actions, os=os, placewords=placewords, buttons=buttons, json=json, _BLANK=feeds.BLANK,
              notify=lambda lvl, text, keyboard=None, home="", answer="": notified.append(text),
              _alert_home=lambda issue: "", run_report=lambda cur: None, _quiet=lambda lvl: False,
              LOCALE=lambda: "en", _local_now=lambda: "now")
@@ -84,6 +85,14 @@ assert not any(s.startswith("UPDATE alerts") for s, _ in calls), "a message with
 ins = [a for s, a in calls if s.startswith("INSERT INTO alerts")]
 assert ins and ins[0][3] == "plain 1", ins
 print("  no {act}: inserted once, unchanged")
+
+# A column that came back NULL is said as a dash whatever the placeholder's format asks. `{n:.0f}` on a plain "—"
+# raises, and the alert then went out as the template itself, braces and all.
+SPEC = {"id": "place/around", "sql": "SPEC_SQL", "message": "{n:.0f} buildings, the nearest clinic {m:.0f} m away", "level": "info"}
+calls, notified = run([SPEC], "agent", row={"sensor_id": "s", "n": 730.0, "m": None})
+ins = [a for s, a in calls if s.startswith("INSERT INTO alerts")]
+assert ins and ins[0][3] == "730 buildings, the nearest clinic — m away", ins
+print("  a NULL column under a format spec: a dash, never the template")
 
 # tools/check_rules.py on a pack whose message has {act} and whose SQL returns only x
 tmp = pathlib.Path(tempfile.mkdtemp())

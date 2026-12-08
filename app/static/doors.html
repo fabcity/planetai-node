@@ -403,6 +403,9 @@ body.preport .page[data-view="place"]>:not(#preport){display:none}
   body.pweekly #wpages{display:block!important}
   body.pweekly .wpage{page:weekly;break-inside:avoid}
   body.pweekly .wpage:not(:last-child){break-after:page}
+  body.psmoke>:not(#wpages){display:none!important}
+  body.psmoke #wpages{display:block!important}
+  body.psmoke .wpage{page:weekly;break-inside:avoid}
   body.preport>:not([data-view="place"]),body.preport .prbar{display:none!important}
   body.preport .page[data-view="place"]{max-width:none;margin:0;padding:0;border:0;background:none}
   body.preport .psheets{display:block;padding:0;background:none}
@@ -748,6 +751,17 @@ body:not(.classic) .hero .ladder.folded{display:none}
 .wpage .lnp{fill:none;stroke:var(--ink);stroke-width:1.4}.wpage .bar{fill:var(--ink);opacity:.75}.wpage .grid{stroke:var(--hair)}.wpage svg text{fill:var(--mute);font:400 9px var(--mono)}.wpage td.wr{color:var(--signal-worse)}.wpage .how p{margin:0 0 2mm;color:var(--mute);font-size:9pt}
 .wpage .wfoot{position:absolute;left:15mm;right:15mm;bottom:12mm;display:flex;justify-content:space-between;gap:6mm;border-top:1px solid var(--hair);padding-top:2mm;font:400 7.5pt var(--mono);color:var(--mute)}
 .wpage .tbl{font-size:8.5pt}
+/* smoke days (doors-data.js smokeBlock): a cell a day, filled for smoke, outlined for clear, nothing for a day not heard */
+.sklead{max-width:72ch;margin:0 0 10px}.skcal{display:grid;grid-template-columns:3.6em repeat(31,minmax(0,1fr));gap:2px;max-width:640px;align-items:center}
+.skm{font:400 var(--t-cap) var(--mono);color:var(--mute);white-space:nowrap}
+.skd{display:inline-block;aspect-ratio:1;min-width:6px;box-sizing:border-box}.skd.smoke{background:var(--ink)}.skd.clear{border:1px solid var(--mute)}.skd.out{visibility:hidden}
+.rlegend .skd{width:12px;vertical-align:-.1em;margin-left:6px}.rlegend .skd.gap{border:1px dashed var(--hair)}
+.skbars{display:flex;align-items:flex-end;gap:3px;height:110px;max-width:640px}.skb{flex:1 1 0;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+.skb i{display:block;width:100%;background:var(--ink);opacity:.75}.skb b{font:600 var(--t-cap) var(--mono)}.skb small{font:400 var(--t-cap) var(--mono);color:var(--mute);height:1.4em;white-space:nowrap}
+.skmo .skb{max-width:48px}.skhr{height:80px;gap:1px}.skwind{display:flex;gap:18px;align-items:center;flex-wrap:wrap}.skwind p{margin:0 0 4px}
+.skrose .grid{fill:none;stroke:var(--hair)}.skrose .bar{fill:var(--ink);opacity:.75}.skrose text{fill:var(--mute);font:400 9px var(--mono)}.skhow{max-width:72ch;margin-top:14px}
+.wpage.spage .sklead{font-size:10pt}.wpage.spage h3{margin:4mm 0 1.5mm}.wpage.spage .skcal{max-width:150mm}.wpage.spage .skbars{max-width:150mm;height:28mm}.wpage.spage .skhr{height:20mm}
+.wpage.spage .skrose{width:42mm}.wpage.spage .skhow{font-size:8.5pt;color:var(--mute)}
 .sm{margin:0}.sm figcaption{font-size:var(--t-small);margin-bottom:2px}.sm svg{width:100%;height:auto;display:block}
 .sm .grid{stroke:var(--hair)}
 .cols2{display:grid;grid-template-columns:1fr 1fr;gap:48px}
@@ -808,20 +822,21 @@ body:not(.classic) .hero .ladder.folded{display:none}
 .wchap .n u{font:500 var(--wf) var(--mono);text-decoration:none;margin-left:.2em;letter-spacing:0}
 .wnone{margin:.6em 0 0;font:500 var(--wf)/1.3 var(--body);color:var(--mute)}
 .wpw{display:inline-block;margin-left:.35em;padding:0 .3em;border:1px solid currentColor;font:500 var(--wf)/1.2 var(--mono);letter-spacing:0;vertical-align:.1em;color:var(--ink)}
-/* the node, thinking aloud: a voice, set apart from the node's figures, at the foot of the column. Figtree Italic, light,
-   is speech against the upright facts around it. Collapsed ([hidden]) until there is text. */
-.wnarr{margin-top:auto;min-height:0;flex:0 1 auto;display:grid;grid-template-rows:auto minmax(0,1fr);max-height:calc(var(--wf) * 10);border:1px solid var(--hair)}
-/* its label is a header ramp: whose words, in black, then that they are never a reading, in grey */
-.wnarr .nh{display:flex;flex-wrap:wrap;margin:0;padding:0;border:0;font:500 var(--wf)/1.25 var(--body);color:var(--ink)}
-.wnarr .nh>span{padding:.25em .5em}.wnarr .nh>.nl{background:#000;white-space:nowrap}.wnarr .nh>span+span{flex:1 1 10em;background:#3a3a3a}
-.wnarr .nl{color:var(--ink);font-weight:600}.wnarr .nl .dot{display:inline-block;margin-right:.4em;vertical-align:.15em}
-.wnarr .dot{width:.3em;height:.3em;background:var(--ink);opacity:.35}
+/* the node, thinking aloud: a voice, set apart from the node's figures, right under the size's rows (Tomas, 8 Dec: it
+   belongs below the data, as in the satellite mockup of 18 Nov). A plain box in a hair line, its label in the column's
+   mono capitals, its words in italic against the upright facts around it. Collapsed ([hidden]) until there is text. */
+.wnarr{min-height:0;flex:0 1 auto;display:grid;grid-template-rows:auto minmax(0,1fr);border:1px solid var(--hair);padding:.6em .8em}   /* as tall as its words, up to the room the column has left; past that it rolls */
+/* its label: whose words, then that they are never a reading */
+.wnarr .nh{display:block;margin:0 0 .3em;padding:0;border:0;font:600 var(--wf)/1.25 var(--mono);text-transform:uppercase;letter-spacing:.02em;color:var(--mute)}
+.wnarr .nh>span+span{text-transform:none;font-weight:500;letter-spacing:0}.wnarr .nh>span+span::before{content:" · "}   /* one run, as the size's own heading above it */
+.wnarr .nl{white-space:nowrap}.wnarr .nl .dot{display:inline-block;margin-right:.4em;vertical-align:.15em}
+.wnarr .dot{width:.3em;height:.3em;background:var(--mute);opacity:.35}
 /* the only two motions in the box, each a datum's cadence, stepped: the model is asked (the dot), a letter is typed (the caret) */
 #wallv{--motion-model-asking:1.6s;--motion-caret-typing:1s}
 .wnarr.busy .dot{opacity:1;animation:breathe var(--motion-model-asking) steps(1) infinite}
 @keyframes breathe{50%{opacity:.25;transform:scale(.7)}}
-.wnarr .nw{min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:.4em .6em 0}
-.wnarr .nt{font:italic 300 var(--wf)/1.35 Figtree,var(--body);letter-spacing:-.005em;margin:0;text-wrap:pretty}
+.wnarr .nw{min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-start}
+.wnarr .nt{font:italic 400 var(--wf)/1.35 var(--body);color:var(--ink);margin:0;text-wrap:pretty}
 .wnarr .caret{display:inline-block;width:.42em;height:.95em;margin-left:3px;vertical-align:-.1em;background:var(--ink);animation:blink var(--motion-caret-typing) steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
 .wnarr .nw.roll{justify-content:flex-start}
@@ -849,7 +864,6 @@ body:not(.classic) .hero .ladder.folded{display:none}
   #wallv .wmap{grid-row:1;grid-column:1;border-right:0}#wallv .wcol{grid-row:2;grid-column:1;padding:16px;overflow:visible}
   #wallv .wstrip{grid-row:3;grid-column:1;grid-template-columns:repeat(2,minmax(0,1fr))}
   #wallv .wg{border-bottom:1px solid var(--hair)}#wallv .wg:nth-child(2n){border-right:0}#wallv .wclock{grid-column:1/-1}
-  #wallv .wnarr{max-height:none}
   #wallv .whex{display:none}   /* on a narrow map it would sit under the chapter's words */
   #wallv .wcap{max-width:calc(100% - 2.8vw)}
 }
@@ -1482,6 +1496,7 @@ body:not(.classic) .hero .ladder.folded{display:none}
       <section id="d-images" class="dsec" data-learn="data-images" data-reads="/captures" data-stage="observe" data-pack="core" data-kind="row"></section>
       <section id="d-things" class="dsec" data-learn="data-things" data-reads="/things" data-stage="observe" data-pack="core" data-kind="row"></section>
       <section id="d-report" class="dsec" data-reads="/weekly" data-pack="core"></section>
+      <section id="d-smoke" class="dsec" data-reads="/smoke" data-pack="fire" hidden></section>
       <section id="ledger" class="dsec" data-learn="data-ledger" data-reads="/actions /alerts" data-stage="act" data-pack="core" data-kind="row"></section>
       <p class="fine dsec" id="dnote">The diary, what is usual and what worked are on <a href="#node/remember">Node › What it remembers</a>; the Index cells on <a href="#node/cells">Node</a>, under the flow.</p>
       <section id="api" class="dsec" data-learn="data-api" data-reads="/static/docs_site.json" data-pack="core"></section>

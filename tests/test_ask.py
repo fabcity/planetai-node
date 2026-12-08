@@ -91,6 +91,54 @@ for name in ("sensors", "stations"):
     check(leaks(raw) and not leaks(scrub(raw)), f"a {name} tool result reaches the model with {leaks(scrub(raw))}")
 print("  privacy: the context and a tool result carry no position, name, id or meta")
 
+
+# ---------------------------------------------------------------- the bot, on a rung that leaves the house
+# The Telegram loop walks the same ladder. What a tool returns must reach a model outside the network scrubbed the
+# way the pane's is, reach a model at home whole, and not reach the outside model at all when the names to look
+# for could not be read.
+def bot_asks(url: str, scrub_fn):
+    import agent_loop as al                         # noqa: PLC0415
+    seen = []
+
+    class Res:
+        content = [type("C", (), {"text": json.dumps(FIX["sensors"], ensure_ascii=False)})()]
+
+    class Session:
+        async def call_tool(self, fn, args):
+            return Res()
+
+    async def chat(hc, rung, messages, tools, final=False, system=None):
+        seen.append(json.dumps(messages, ensure_ascii=False))
+        if len(seen) == 1:
+            return {"role": "assistant", "content": "", "tool_calls": [{"id": "1", "function": {"name": "sensors", "arguments": "{}"}}]}
+        return {"role": "assistant", "content": "done"}
+
+    tools = [{"type": "function", "function": {"name": "sensors", "parameters": {"properties": {}}}}]
+    keep = al.RUNGS, al.chat
+    al.RUNGS, al.chat = [al.Rung("online", url, "m")], chat
+    try:
+        answer, _ = asyncio.run(al.ask(Session(), tools, "how is the air?", scrub_fn=scrub_fn))
+    finally:
+        al.RUNGS, al.chat = keep
+    return answer, seen
+
+
+async def _bot_scrub(hc):
+    return scrub
+
+
+async def _bot_no_names(hc):
+    raise OSError("the node did not answer")
+
+
+_, seen = bot_asks("https://api.example.com/v1", _bot_scrub)
+check(len(seen) == 2 and not leaks(seen[-1]), f"the bot hands a model outside the house {leaks(seen[-1])}")
+_, seen = bot_asks("http://ollama:11434/v1", _bot_scrub)
+check(len(seen) == 2 and leaks(seen[-1]), "a model at home lost the sensor names: only a rung that leaves is scrubbed")
+answer, seen = bot_asks("https://api.example.com/v1", _bot_no_names)
+check(not seen and "can't answer" in answer, "with the node's names unread, a model outside the house was still asked")
+print("  the bot: a rung that leaves reads scrubbed tool results, a rung at home reads them whole")
+
 # ---------------------------------------------------------------- the stubs every request below uses
 LOG = io.StringIO()
 logging.disable(logging.NOTSET)

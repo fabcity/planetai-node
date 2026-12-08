@@ -51,7 +51,7 @@ def test_usual_needs_seven_days():
         if t.hour == 5 and t.date() < date(2026, 10, 8):
             s[k] = float(t.day)
     assert S.usual_at(s, b, i) == 4.0, "median of 1..7"
-    assert S.rule_id() == "35.5/1.5/2/3/14"
+    assert S.rule_id() == "25/1.5/2/3/14"
 
 
 def one_judged(usual, value, count=5):
@@ -63,7 +63,8 @@ def one_judged(usual, value, count=5):
 
 def test_smoke_hour_needs_line_and_ratio():
     assert one_judged(10, 36) is True
-    assert one_judged(10, 30) is False
+    assert one_judged(10, 30) is True
+    assert one_judged(5, 20) is False, "over 1.5 times its usual but under the line"
     assert one_judged(30, 40) is False
 
 

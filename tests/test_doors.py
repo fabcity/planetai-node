@@ -621,7 +621,7 @@ assert "No event was open" not in _fg["air"]["now"], "at the live hour Now speak
 assert "Nothing is asked now." in _fg["heat"]["wall"] and "answered: Done" in _fg["heat"]["now"] and 'class="ans"' not in _fg["heat"]["now"]
 # 09:00, events: the danger event asks, and the Wall counts it with the two nearby alerts still true. This capture has
 # no /issues/days, so no event row: Now says the node's own words for it rather than "nothing is asked".
-assert "3 things are asked of this house." in _ev["air"]["wall"] and "an event open since 07:18 (danger)" in _ev["air"]["now"], _ev["air"]
+assert "3 things are asked of this house." in _ev["air"]["wall"] and "an event open since 07:18 (a dangerous level)" in _ev["air"]["now"], _ev["air"]
 # 21 Sep, rules: heat's alert is still true and no event stands for it; Now draws the alert, the Wall counts it
 assert "One thing is asked of this house." in _ru["heat"]["wall"] and "and still true" in _ru["heat"]["now"] and "Reply /act" in _ru["heat"]["now"], _ru["heat"]
 # the card says when it was asked once, in the node's own words (4 Nov: "asked since 07:14 · still open" sat over "asked at 07:14, and still true")
@@ -1024,7 +1024,7 @@ vm.runInContext(['esc', 'asHouse', 'WD', 'loc', 'dayOf', 'dLabel', 'wdhm', 'fmt'
   + `\nD.dates = [...new Set(D.buckets.map(dayOf))]; D.now = D.buckets.length - 1; D.sens = Object.fromEntries(D.sensors.map(s => [s.sensor_id, s]));
    const calls = [], spy = n => { globalThis[n] = () => calls.push(n); };
    const real = { ledgerBlock, modelsBlock };
-   ['metricTiles', 'sensorsBlock', 'issuesBlock', 'perdayBlock', 'reportBlock', 'modelsBlock', 'predictBlock', 'calibrateBlock', 'imagesBlock', 'thingsBlock', 'ledgerBlock', 'apiBlock', 'workbenchBlock'].forEach(spy);
+   ['metricTiles', 'sensorsBlock', 'issuesBlock', 'perdayBlock', 'reportBlock', 'smokeBlock', 'modelsBlock', 'predictBlock', 'calibrateBlock', 'imagesBlock', 'thingsBlock', 'ledgerBlock', 'apiBlock', 'workbenchBlock'].forEach(spy);
    const draw = h => { calls.length = 0; location.hash = h; location.replaced = null; VIEWS.data();
      return { calls: calls.slice(), shown: Object.values(DTABS).flatMap(t => t[1]).filter(id => !document.getElementById(id).hidden),
        on: (document.getElementById('dnav').innerHTML.match(/href="(#data\\/\\w+)"[^>]*class="on"/) || [])[1] || null, node: location.replaced }; };
@@ -1050,7 +1050,7 @@ console.log(JSON.stringify(ctx.out));
 """
 _d = json.loads(subprocess.run(["node", "-e", dprog, FIX], capture_output=True, text=True, check=True).stdout)
 _want = {"readings": (["metricTiles", "sensorsBlock", "issuesBlock", "perdayBlock"], ["d-readings", "issues7", "perday"]),
-         "report": (["reportBlock"], ["d-report"]),
+         "report": (["reportBlock", "smokeBlock"], ["d-report", "d-smoke"]),
          "models": (["modelsBlock", "predictBlock"], ["models", "predict"]), "corrections": (["calibrateBlock"], ["calibrate"]), "home": (["imagesBlock", "thingsBlock"], ["d-images", "d-things"]),
          "ledger": (["ledgerBlock"], ["ledger", "dnote"]), "api": (["apiBlock"], ["api"]),
          "workbench": (["workbenchBlock"], ["d-workbench"])}

@@ -387,6 +387,12 @@ en = feeds.weekly_texts(wk, date(2026, 11, 24), "Ungasan", "")["en"].split("\n")
 assert en[1] == "Air was unhealthy on 2 days; Wednesday was the worst, 88 µg/m³ near Sempidi.", en
 assert "12.3 mm of rain fell, most on Friday." in en
 assert "Hujan 12,3 mm, paling banyak hari Jumat." in feeds.weekly_texts(wk, date(2026, 11, 24), "Ungasan", "")["id"].split("\n") and not any("Evenings" in x for x in en), en
+# one unhealthy day is "one day", never "1 days"; Indonesian counts without a plural and keeps its line
+STUB["air"] = _air(date(2026, 11, 18), 60.0, "Sempidi", 88.4, 1)
+one = feeds.weekly_texts(wk, date(2026, 11, 24), "Ungasan", "")
+assert one["en"].split("\n")[1] == "Air was unhealthy on one day, Wednesday: 88 µg/m³ near Sempidi.", one["en"]
+assert "Udara tidak sehat 1 hari; Rabu paling buruk" in one["id"], one["id"]
+STUB["air"] = _air(date(2026, 11, 18), 60.0, "Sempidi", 88.4, 2)
 STUB["rain"] = {"rain": {"mm": 0.0, "day": date(2026, 11, 20)}}
 assert not any("rain fell" in x for x in feeds.weekly_texts(wk, date(2026, 11, 24), "Ungasan", "")["en"].split("\n"))
 # a week with no rows is the head alone, and the job queues nothing for it

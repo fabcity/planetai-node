@@ -831,10 +831,13 @@ def _reason_text(reason: dict, loc: str) -> str:
         t = t.astimezone(reason["today"][1])
         # ponytail: English month names in every locale; a locale's own when id/es get a native reader
         when_ = f"{t:%H:%M}" if t.date() == reason["today"][0] else f"{t:%-d %b %H:%M}"
-    return words.get(code, "").format(when=when_, level=reason.get("level", ""),
+    # the level and the kind are codes (warn, spike); a person reads their words. A code with no word yet prints as it is.
+    level, kind = reason.get("level") or "", reason.get("kind") or ""
+    said = words.get(code, "").format(when=when_, level=words.get(f"level_{level}", level),
                                       id=reason.get("alert_id", ""), peak=reason.get("peak", ""),
-                                      peak_at=reason.get("peak_at", ""), kind=reason.get("kind", ""),
+                                      peak_at=reason.get("peak_at", ""), kind=words.get(f"kind_{kind}", kind),
                                       who=reason.get("who") or words.get("someone", ""), word=word)
+    return said
 
 
 def _clock(data: dict):
@@ -1765,12 +1768,8 @@ def _local_days(buckets: list, tz) -> list[tuple]:
     return out
 
 
-def days(cur, settings, decl: dict, n: int, now: datetime | None = None, loc: str = "en") -> dict:
-    """GET /issues/days: each declared issue's hourly series over n local days, computed by the same `_series` that
-    gives /issues its 24 hours, so a cell of the page's strip is what the lead's numeral said at that hour
-    (docs/SPEC_dashboard_figures.md §3.4). The node counts the hours over the line, so the page prints a count it did
-    not make. Buckets are generated, not observed: an hour with no row at all is a null, never a skipped column.
-    Node #1 reads 90 days of readings_1h in 164 ms (6 October 2026), so there is no cache."""
+def _window(cur, n: int, now: datetime | None) -> tuple[list, dict, ZoneInfo, str]:
+    """The n local days ending at the current hour: (buckets, hourly rows by bucket, the node's zone, its name)."""
     now = now or datetime.now(timezone.utc)
     n = max(1, min(int(n), DAYS_MAX))
     cur.execute("SELECT current_setting('TimeZone') AS tz")
@@ -1785,10 +1784,22 @@ def days(cur, settings, decl: dict, n: int, now: datetime | None = None, loc: st
     buckets = [(top - timedelta(hours=k)).astimezone(tz) for k in range(n * 24 - 1, -1, -1)]
     hourly: dict = {b: [] for b in buckets}
     for r in _rows(cur, "SELECT h.bucket, h.sensor_id, h.metric, h.mean, s.indoor, s.local, s.kind "
-                        "FROM readings_1h h JOIN sensors s USING (sensor_id) WHERE h.bucket >= %s", buckets[0]):
+                        "FROM readings_1h h JOIN sensors s USING (sensor_id) WHERE h.bucket >= %s AND h.bucket <= %s", buckets[0], buckets[-1]):
         b = r["bucket"] if isinstance(r["bucket"], datetime) else datetime.fromisoformat(r["bucket"])
         if b in hourly:
             hourly[b].append(r)
+    return buckets, hourly, tz, tzname
+
+
+def days(cur, settings, decl: dict, n: int, now: datetime | None = None, loc: str = "en") -> dict:
+    """GET /issues/days: each declared issue's hourly series over n local days, computed by the same `_series` that
+    gives /issues its 24 hours, so a cell of the page's strip is what the lead's numeral said at that hour
+    (docs/SPEC_dashboard_figures.md §3.4). The node counts the hours over the line, so the page prints a count it did
+    not make. Buckets are generated, not observed: an hour with no row at all is a null, never a skipped column.
+    Node #1 reads 90 days of readings_1h in 164 ms (6 October 2026), so there is no cache."""
+    now = now or datetime.now(timezone.utc)
+    n = max(1, min(int(n), DAYS_MAX))
+    buckets, hourly, tz, tzname = _window(cur, n, now)
     declared, _ = order(settings.get("NODE_ISSUES", ""), decl)
     groups = _local_days(buckets, tz)
     issues: dict = {}
@@ -1823,6 +1834,35 @@ def days(cur, settings, decl: dict, n: int, now: datetime | None = None, loc: st
             "issues": issues,
             "events": [{**{k: v for k, v in e.items() if k not in ("rooms", "places")},
                         "opened_at": iso(e["opened_at"]), "cleared_at": iso(e["cleared_at"])} for e in events]}
+
+
+def series_counts(d: dict, hourly: dict, buckets: list, dist: str) -> list[int]:
+    """How many stations made each bucket's value at this distance: the sensors `_values` admits there (the
+    distance's metrics, `_ambient` for its place), each with every metric present."""
+    spec = (d.get("distances") or {}).get(dist)
+    out = []
+    for b in buckets:
+        per: dict[str, dict] = {}
+        for r in hourly.get(b, []):
+            if r["metric"] not in spec["metrics"] or not _ambient(r, spec["place"]):
+                continue
+            per.setdefault(r["sensor_id"], {})[r["metric"]] = r.get("mean")
+        out.append(_combine(per, spec["metrics"], spec.get("function"), spec["aggregate"])[1])
+    return out
+
+
+def outdoor(cur, decl: dict, n: int, now: datetime | None = None, key: str = "air") -> dict:
+    """The issue's outdoor hourly series over n local days with the stations behind each hour: the ring's, or the
+    yard's when the ring read nothing in the window. `distance` is None, and the lists empty, when neither did."""
+    n = max(1, min(int(n), DAYS_MAX))
+    buckets, hourly, _, tzname = _window(cur, n, now)
+    d = decl[key]
+    series = _series(d, hourly, buckets, {})
+    dist = next((x for x in ("ring", "yard") if series.get(x)), None)
+    if not dist:
+        return {"buckets": [], "series": [], "counts": [], "distance": None, "tz": tzname}
+    return {"buckets": buckets, "series": series[dist], "counts": series_counts(d, hourly, buckets, dist),
+            "distance": dist, "tz": tzname}
 
 
 def _sections(decl: list[dict], obs: list[dict], now: datetime) -> list[dict]:
