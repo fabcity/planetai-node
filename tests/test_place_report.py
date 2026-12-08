@@ -256,3 +256,45 @@ assert "!(typeof notHouse === 'function' && notHouse((D.health || {}).kind))) re
 assert "notAHouse() ? fetch('/place/reading', { headers: DOORS_AUTH() }) : doorsFetch('/place/reading')" in PSRC, "a community node's page asks for the reading with no token; a house's does not"
 assert "get('/forecast')" in PSRC and "forecast: FC" in PSRC, "the report asks for the forecast"
 print("  report: what is coming, from the forecast's days; a community node hands out the picture; the report carries the place's name")
+
+# The page says when it is done (the printer, a browser with no token, waits on it), and shows the PDF the node printed.
+rep = PSRC[PSRC.index("function report(again)"):PSRC.index("function pages(RD)")]
+assert "delete document.documentElement.dataset.preport" in rep and rep.index("delete document.documentElement.dataset.preport") < rep.index("PTAKING = Promise.all"), "a new picture clears the flag before it is taken"
+assert rep.index("pages(RD)") < rep.index("dataset.preport = 'ready'") < rep.index(".catch(e =>"), "ready is set after the pages are drawn and shown"
+assert "show(true); window.scrollTo(0, 0);\n    document.documentElement.dataset.preport = 'ready'" in rep, "ready follows show(true)"
+assert "dataset.preport = 'failed'" in rep[rep.index(".catch(e =>"):], "a failed picture says so"
+foot = HTML[HTML.index('id="preportfoot"'):HTML.index('id="preport"')]
+assert re.search(r'<a id="prfpdf"[^>]*\bhidden\b', foot), "the foot holds a hidden link to the printed PDF"
+assert "fetch('/place/report.pdf', { method: 'HEAD', headers: DOORS_AUTH() })" in PSRC and "notAHouse()" in PSRC[PSRC.index("function printedPdf"):PSRC.index("function footPdf")], "a community node asks once, by HEAD"
+SETSRC = open("app/static/doors-setup.js").read()
+sp = SETSRC[SETSRC.index("function sPrinter"):SETSRC.index("function sGrafana")]
+assert "sPrinter(" in SETSRC and SETSRC.index("sGrafana(d.bootstrap") < SETSRC.index("sPrinter(d.bootstrap"), "Set up draws the printer after Grafana"
+assert re.search(r"if \(!notHouse\(D\.health\.kind\)\) return ''", sp), "a house has no printer block"
+assert "place/#the-pdf-a-community-node-prints" in sp and "planetai printer on" in sp and "'06:00'" in sp
+# lifted: the foot link and the Set up block, run under node
+lift = subprocess.run(["node", "-e", r"""
+const fs = require('fs'), vm = require('vm');
+const place = fs.readFileSync('./app/static/doors-place.js', 'utf8'), setup = fs.readFileSync('./app/static/doors-setup.js', 'utf8');
+const cut = (s, a, b) => s.slice(s.indexOf(a), s.indexOf(b));
+const run = async kind => {
+  const a = { hidden: true, textContent: '' }, calls = [];
+  const c = { notHouse: k => k === 'community', D: { health: { kind } }, DOORS_AUTH: () => ({}), longDay: i => i.slice(0, 10), esc: s => String(s), $: () => a, setTimeout: f => f(),
+    document: { getElementById: () => null },
+    fetch: (u, o) => (calls.push(o.method), Promise.resolve({ ok: true, headers: { get: () => 'Tue, 08 Dec 2026 06:00:12 GMT' } })) };
+  vm.createContext(c);
+  vm.runInContext('const notAHouse = () => notHouse((D.health || {}).kind); let PPDF = null;\n' + cut(place, 'function printedPdf', 'function footWho') + '\nfootPdf(); footPdf();', c);
+  await new Promise(r => setTimeout(r, 10));
+  const B = [{ key: 'COMPOSE_PROFILES', value: 'printer' }, { key: 'PRINT_AT', value: '07:30' }], R = [{ key: 'PUBLIC_URL', value: 'https://x.example' }];
+  const html = (vm.runInContext(cut(setup, 'function sPrinter', 'function sGrafana') + '\nsPrinter', c))(B, R);
+  const off = (vm.runInContext('sPrinter', c))([], []);
+  return { a, calls, html, off };
+};
+(async () => { const c = await run('community'), h = await run('private'); console.log(JSON.stringify({ c, h })); })();
+"""], capture_output=True, text=True)
+assert lift.stdout.strip(), lift.stderr
+L = json.loads(lift.stdout)
+assert L["c"]["calls"] == ["HEAD"] and L["c"]["a"]["hidden"] is False and L["c"]["a"]["textContent"] == "The PDF this node printed on 2026-12-08", L["c"]
+assert L["h"]["calls"] == [] and L["h"]["a"]["hidden"] is True and L["h"]["html"] == "", "a house asks for nothing and shows nothing"
+assert "07:30, node time" in L["c"]["html"] and "https://x.example/place/report.pdf" in L["c"]["html"] and "Not printed yet." in L["c"]["html"] and ">On.<" in L["c"]["html"], L["c"]["html"]
+assert "Off. <code>planetai printer on</code>" in L["c"]["off"] and "06:00, node time" in L["c"]["off"] and "Public address" not in L["c"]["off"]
+print("  report: the page flags ready or failed for the printer, and shows the PDF the node printed")

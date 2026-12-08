@@ -233,6 +233,8 @@ function report(again) {
   if (PTAKING) return PTAKING;
   if (PSHEET && !again) { show(true); return null; }
   show(false);
+  /* the printer (a browser with no token) waits on this flag: gone while a picture is taken, set only once the sheet and pages are on screen */
+  delete document.documentElement.dataset.preport;
   const get = p => doorsFetch(p).then(r => (r.ok ? r.json() : null)).catch(() => null), reg = PREG;
   return (PTAKING = Promise.all([window.placeSheet(reg === 'paper'), get('/geo/cell?id=' + D.health.cell.id), get('/hydro'), get('/supply?reader=1'), readingFetch().then(r => (r.ok ? r.json() : null)).catch(() => null), get('/forecast')]).then(([s, c8, H, S, RD, FC]) => {
     PTAKING = null;
@@ -241,7 +243,8 @@ function report(again) {
     PSHEET = s; PPARTS = { c8, H, FC, S }; pages(RD);
     box.querySelectorAll('[data-reg]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.reg === PREG)));
     show(true); window.scrollTo(0, 0);
-  }).catch(e => { PTAKING = null; $('#psheets').innerHTML = `<p class="fine">The picture was not taken: ${esc(e.message)}</p>`; show(true); }));
+    document.documentElement.dataset.preport = 'ready';
+  }).catch(e => { PTAKING = null; $('#psheets').innerHTML = `<p class="fine">The picture was not taken: ${esc(e.message)}</p>`; show(true); document.documentElement.dataset.preport = 'failed'; }));
 }
 /* THE READING ON THE REPORT (SPEC_place_report §11). pages() draws the sheet already taken and the pages after it with
    the reading it is given, so a new reading redraws them without a new picture. With the admin token and a model on the
@@ -279,12 +282,23 @@ $('#prprint').onclick = () => window.print();
 document.querySelectorAll('#preportfoot [data-prf]').forEach(b => b.onclick = () => window.placeReport(b.dataset.prf));
 /* beside them, who wrote the reading and when (§11): asked once when the figures are drawn, on a screen holding the
    token, and written again by the report when a new reading lands */
-let PWHO = false;
+let PWHO = false, PPDF = null;
+/* The PDF a community node printed (GET /place/report.pdf): asked once, by HEAD, and only on a community node. null when there is none. */
+function printedPdf() {
+  if (!notAHouse()) return Promise.resolve(null);
+  return (PPDF ||= fetch('/place/report.pdf', { method: 'HEAD', headers: DOORS_AUTH() })
+    .then(r => { const t = r.ok && Date.parse(r.headers.get('last-modified') || ''); return t ? { href: '/place/report.pdf', day: longDay(new Date(t).toISOString()) } : null; })
+    .catch(() => null));
+}
+function footPdf() {
+  printedPdf().then(f => { const a = $('#prfpdf'); if (!f || !a) return; a.href = f.href; a.target = '_blank'; a.textContent = `The PDF this node printed on ${f.day}`; a.hidden = false; });
+}
 function footWho(RD) { if (RD && RD.rules) $('#prfwho').textContent = readingFoot(RD); }
 function who() {
   if (PWHO) return; PWHO = true;
   /* a house keeps its map and its reading to its own screens; a community node hands both out */
   if (!DOORS_TOKEN() && !notAHouse()) { $('#prfhow').textContent = 'Your browser prints it or saves it as a PDF, and nothing is sent anywhere. ' + window.placeNoMap; return; }
+  footPdf();
   readingFetch().then(r => (r.ok ? r.json() : null)).then(footWho).catch(() => {});
 }
 /* the Ask pane's button (doors-core.js): the report in the register asked for */
