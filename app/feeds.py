@@ -164,7 +164,7 @@ def _build(lang: str, picked: list[str], carry: bool = False) -> dict:
     langs = [{"text": ("✓ " if lang == code else "") + label, "callback_data": "fl:" + code}
              for code, label in (("en", "English"), ("id", "Bahasa Indonesia"))]
     return {"text": f"{w['title'].format(place=place())}\n{w['pick']}\n\n{w['keeps']}",
-            "keyboard": [btn[:4], btn[4:], langs], "lang": lang, "other": w["other"]}
+            "keyboard": [btn[:4], btn[4:], langs], "lang": lang, "other": w["other"], "name": place()}
 
 
 def card(cur, chat: str) -> dict | None:

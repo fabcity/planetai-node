@@ -110,9 +110,11 @@ assert "c1" not in ROWS, "start makes no row"
 assert not any("✓" in b["text"] for row in c["keyboard"][:-1] for b in row), c["keyboard"]   # no feed ticked (the last row is the language)
 assert c == feeds.blank_card() and c["lang"] == "en"
 assert feeds.card(cur, "c1") is None
+assert c["name"] == feeds.place() and feeds.blank_card("id")["name"] == feeds.place(), "the bot's hello line names the place"
 feeds.toggle(cur, "c1", "air")
 assert ROWS["c1"]["feeds"] == ["air"], ROWS                              # the first feed tap makes the row, with that feed only
 assert feeds.start(cur, "c1")["keyboard"][0][1]["text"] == "✓ Air"      # a subscriber gets the ticked card
+assert feeds.start(cur, "c1")["name"] == feeds.place() and feeds.card(cur, "c1")["name"] == feeds.place()
 c = feeds.toggle(cur, "c2", "lang:id")
 assert "c2" not in ROWS and c["text"].startswith("Node komunitas Ungasan"), c   # a language tap alone makes nothing
 assert c == feeds.blank_card("id") and not any("✓" in b["text"] for row in c["keyboard"][:-1] for b in row)
