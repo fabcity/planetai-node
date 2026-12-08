@@ -193,11 +193,11 @@ A community node's Telegram bot offers a list of feeds, and a pack can add to it
 
 ```yaml
 feeds:
-  - name: surf               # the feed's own name: no colon, 40 bytes at most, not one the node already has
-    icon: "🏄"
+  - name: tide               # the feed's own name: no colon, 40 bytes at most, not one the node already has
+    icon: "⚓"
     after: heat              # the feed it goes behind; leave it out or name none and it goes before the swell warning
-    en: { label: Surf, about: "The good hours at each spot tomorrow.", when: "Every day at 17:00" }
-    id: { label: Selancar, about: "Jam bagus di setiap tempat besok.", when: "Setiap hari pukul 17.00" }
+    en: { label: Tides, about: "The high and low tides at the harbour tomorrow.", when: "Every evening at 18:00" }
+    id: { label: Pasang surut, about: "Pasang dan surut di pelabuhan besok.", when: "Setiap sore pukul 18.00" }
 ```
 
 `label` is the button's text and the row's title on the page, `about` says what the feed sends, `when` says when. English is required. A missing Indonesian word reads as the English one. A feed with no name, no icon or an incomplete `en` block, or with a name that is taken, is left out with a line in the log, and the rest still load. The feed is on the page and the card while the pack is on, and goes when the pack is turned off. Nobody has it ticked to begin with.
@@ -206,13 +206,13 @@ A feed has lines only if a rule sends them. Give that rule a `feed:` block named
 
 ```yaml
 feed:
-  name: surf
-  en: "Tomorrow at {spot}: good from {from} to {to}."
-  id: "Besok di {spot}: bagus dari {from} sampai {to}."
-  data: windows              # optional: a column of the row, as JSON
+  name: tide
+  en: "Tomorrow at the harbour: high at {high}, low at {low}."
+  id: "Besok di pelabuhan: pasang pukul {high}, surut pukul {low}."
+  data: levels               # optional: a column of the row, as JSON
 ```
 
-`data:` names a column of the row that holds JSON, a list or an object, as text or already decoded. The node keeps it beside the line, and the page reads it, for example to draw a spot's good hours under the line. It is never sent in the message, and a value that does not parse is left out while the line still goes. A pack that declares `feeds:` should ask for the node release that first reads it in `requires`, as an older node ignores the block.
+`data:` names a column of the row that holds JSON, a list or an object, as text or already decoded. The node keeps it beside the line, and the page reads it, for example to draw the day's tide levels under the line. It is never sent in the message, and a value that does not parse is left out while the line still goes. A pack that declares `feeds:` should ask for the node release that first reads it in `requires`, as an older node ignores the block.
 
 ### Channel roles
 

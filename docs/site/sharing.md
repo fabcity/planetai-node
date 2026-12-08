@@ -276,7 +276,7 @@ notes above](#share-level)), and a public link hands it to anyone.
    `/start` button and its menu button open `<PUBLIC_URL>/tg/` ([Feeds](feeds.md)).
 4. **Check it from outside.** On a phone off your Wi-Fi, the Wall draws, and `/readings`, `/history`, `/ask`,
    `/settings` and `/issues/fixtures` each answer `404 page not found`. `POST /tg/api/me` with no Telegram signature
-   answers 401, and the bot's button opens the page.
+   answers 401 on a community node that has `TELEGRAM_BOT_TOKEN` set, and the bot's button opens the page.
 
 A stranger sees the node's whole page, with all its doors, and reads only what those paths answer, so the other doors
 have gaps where they would read a shut path. Under `/earth` the other earth pictures are open too, cut around the

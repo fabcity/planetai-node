@@ -41,8 +41,8 @@ a room or a house. [Feeds](feeds.md) has that, and the notes below are for a pri
 A community node's bot also opens a page inside Telegram, where a person picks their feeds, reads what they said today
 and reads the week. `/start` and `/feeds` send a button for it in a private chat, and the bot's menu button, "Feeds",
 opens it. The bot sets the menu button when it starts and keeps it right as `PUBLIC_URL` changes, so nobody sets it in
-BotFather. On every other node the menu button is Telegram's list of commands, and the bot puts it back to that if
-another one was set. The page needs `PUBLIC_URL` to be an `https://` address, and the node's `/tg` path reachable from
+BotFather. On a private node, and on a community node with no `https://` `PUBLIC_URL`, the menu button is Telegram's list of
+commands, and the bot puts it back to that if another one was set. The page needs `PUBLIC_URL` to be an `https://` address, and the node's `/tg` path reachable from
 outside ([Sharing](sharing.md#a-public-link-for-the-report-and-the-wall)). A group chat keeps the card of buttons, because
 Telegram opens a page from a button in a private chat only, and so does a node with no `PUBLIC_URL`.
 

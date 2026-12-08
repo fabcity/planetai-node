@@ -12,7 +12,7 @@ A person opens the bot and sends `/start`. In a private chat the bot says what i
 The page has three tabs.
 
 - **Feeds** lists every feed the node offers with what it sends and when, and a switch for each. A switch saves at once. The chat is added to the node when the first feed is switched on, and deleted when the last one is switched off, the same as `/stop`. The language, English or Bahasa Indonesia, is chosen under the feeds.
-- **Today** shows the newest line each of your feeds has sent since local midnight, with its time. A feed that has said nothing yet is listed under "Nothing today". A feed from a pack can show more than its line, such as Surf's good hours for each spot.
+- **Today** shows the newest line each of your feeds has sent since local midnight, with its time. A feed that has said nothing yet is listed under "Nothing today". A feed from a pack can show more than its line, such as a set of good hours for each spot.
 - **Week** shows the newest weekly message: the head line, the fine dust for each of the seven days as bars, and one row for each line the week supports. When the message ends with a link, a button at the bottom, "Open the full report", opens it.
 
 The page opens on Feeds for someone who has not picked a feed, and on Today for everyone else. It takes its colours from the person's Telegram, light or dark, and starts in Bahasa Indonesia when Telegram is set to it. It loads nothing from anyone but the node. It works only when opened from the bot in a person's own chat; opened from a group, or outside Telegram, it says so and shows nothing.
@@ -30,7 +30,7 @@ To have it, the node must be a community node, with `TELEGRAM_BOT_TOKEN` set and
 | Fire | satellites saw fire near, and fire upwind | any time, even at night | the fire pack |
 | Rain and floods | heavy rain in the next 24 hours | once a day at most | the forecast, against `RAIN_HEAVY_MM` |
 
-The swell warning is the feed called `waves` in the node's data, and a chat that picked it before keeps it. Surf, the surf forecast for the node's spots, is a separate feed that comes with the surf pack, so it is on the page only on a node where that pack runs.
+The swell warning is the feed called `waves` in the node's data, and a chat that picked it before keeps it. A pack can add a feed of its own, such as a forecast for a spot, and it is shown only while that pack runs.
 
 Any pack can add a feed to the page. The pack names it, gives it an icon and says what it sends and when in English, and in Bahasa Indonesia where it likes (English shows where it does not), in a `feeds:` block of its `pack.yaml` ([Packs](packs.md#fields-in-packyaml)). The feed appears while the pack is on and goes when the pack is turned off. It starts unticked for everyone.
 
