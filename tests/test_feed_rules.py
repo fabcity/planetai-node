@@ -32,7 +32,7 @@ for rid, feed in NEW.items():
     r = LOADED.get(rid)
     assert r, f"{rid} is not loaded"
     assert r.get("feed_only") is True and r.get("level") == "info" and r.get("cooldown_minutes") == 1440, rid
-    assert r["feed"]["name"] == feed and feed in feeds.NAMES, rid
+    assert r["feed"]["name"] == feed and feed in feeds.names(), rid
     assert "indoor" not in re.sub(r"NOT (\w+\.)?indoor", "", r["sql"]), f"{rid}: indoor appears other than as NOT indoor"
 assert LOADED["forecast/rain_ahead"].get("params") == {"rain_heavy_mm": "RAIN_HEAVY_MM"}
 assert not LOADED["forecast/heat_ahead"].get("params") and not LOADED["air-quality/air_unhealthy_around"].get("params")
@@ -260,3 +260,7 @@ for rid in NEW:
     for lang in ("en", "id"):
         assert "{" not in LOADED[rid]["feed"][lang].format(**row), (rid, lang)
 print("feed rules: air around, heat ahead and rain ahead fire on their cases and stay quiet on the rest")
+
+# A NULL column under a format spec is a dash in a feed line too, the same rule as an alert's message.
+assert feeds._fill("{n:.0f} here, {m:.1f} there", {"n": 3.0, "m": None}) == "3 here, — there"
+print("  a NULL column under a format spec in a feed line: a dash")

@@ -35,6 +35,7 @@ import httpx
 import placewords
 import re
 from buttons import pick
+from scrub import scrub_for
 from contextlib import asynccontextmanager
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
@@ -200,12 +201,15 @@ async def refresh_ladder(hc: httpx.AsyncClient) -> None:
             KIND = (await hc.get(node_url("/health"), timeout=10)).json().get("kind") or KIND
         except Exception as e:  # noqa: BLE001
             log.warning("health unreachable at %s: %s", MCP_URL, type(e).__name__)
+        read = True
         try:
             r = await hc.get(node_url("/settings/raw"))
             cfg = r.json() if r.status_code == 200 else {}
             if r.status_code != 200:
+                read = False
                 log.warning("settings/raw -> %s (is ADMIN_TOKEN the same as the app's?)", r.status_code)
         except Exception as e:  # noqa: BLE001
+            read = False
             log.warning("settings/raw unreachable at %s: %s", MCP_URL, type(e).__name__)
             cfg = {}
         CFG.clear(); CFG.update(cfg)
@@ -215,6 +219,8 @@ async def refresh_ladder(hc: httpx.AsyncClient) -> None:
         if [(x.name, x.model, x.url) for x in new] != [(x.name, x.model, x.url) for x in RUNGS]:
             log.info("ladder: %s", [f"{x.name}:{x.model}" for x in new])
         RUNGS = new
+        if read:                               # startup and every minute after; it sends only a change. With no settings
+            await sync_menu_button()           # read, cfg() answers from the environment and the button would flap
         await asyncio.sleep(60)
 
 SYSTEM = f"""You run PLANETAI node '{NODE}', a small computer that connects everything measuring one place, from sensors on
@@ -410,8 +416,30 @@ async def node_session(hc: httpx.AsyncClient, url: str | None = None, keep=None)
             yield session, (keep(listed) if keep else to_openai_tools(listed))
 
 
-async def ask(session: ClientSession, tools: list[dict], user: str, history: list[dict] | None = None, pin: str | None = None) -> tuple[str, str]:
-    """Returns (answer, rung name). Walks the ladder; a rung that fails is skipped for five minutes."""
+async def leaving_scrub(hc: httpx.AsyncClient):
+    """The scrubber for a rung outside this house: the pane's own (scrub.py), built from what the node knows now.
+
+    Read with the bot's token, because the names to look for are the household's: a sensor's name, its room, the
+    platform's name for it, its id, and the stations in /issues. Raises when the node cannot be read. A model
+    outside the house is then not asked at all: with no list of names there is nothing to take them out with.
+    """
+    auth = {"Authorization": f"Bearer {TOKEN}", "X-Agent": NAME}
+    got = []
+    for path in ("/sensors", "/issues"):
+        r = await hc.get(node_url(path), headers=auth, timeout=20)
+        r.raise_for_status()
+        got.append(r.json())
+    rows, doc = got
+    names = [v for r in rows for v in (r.get("name"), r.get("room"), r.get("source_name"), r.get("sensor_id")) if v]
+    return scrub_for(doc if isinstance(doc, dict) else {}, names, os.getenv("NODE_LAT"), os.getenv("NODE_LON"))
+
+
+async def ask(session: ClientSession, tools: list[dict], user: str, history: list[dict] | None = None, pin: str | None = None,
+              scrub_fn=None) -> tuple[str, str]:
+    """Returns (answer, rung name). Walks the ladder; a rung that fails is skipped for five minutes.
+
+    A rung that leaves the house reads every tool result through the scrubber the pane uses, so what Set up
+    promises of the pane holds for the bot too. `scrub_fn(hc)` builds it; the tests pass their own."""
     now = time.time()
     order = [r for r in RUNGS if (pin is None or r.name == pin) and r.skip_until < now] or [r for r in RUNGS if pin is None or r.name == pin]
     last_err = None
@@ -419,6 +447,14 @@ async def ask(session: ClientSession, tools: list[dict], user: str, history: lis
         for rung in order:
             # A rung that leaves the house gets what the pane gets: no settings, no report bundle, no day's export.
             tools_ = [t for t in tools if t["function"]["name"] not in PANE_WITHHELD] if rung.leaves else tools
+            scrub = None
+            if rung.leaves:
+                try:
+                    scrub = await (scrub_fn or leaving_scrub)(hc)
+                except Exception as e:  # noqa: BLE001 — closed, not open: no list of names, no model outside the house
+                    last_err = e
+                    log.warning("[%s] not asked: the node's names could not be read (%s)", rung.name, type(e).__name__)
+                    continue
             messages = [{"role": "system", "content": bot_system()}, *(history or []), {"role": "user", "content": user}]
             try:
                 for _ in range(MAX_ROUNDS):
@@ -451,7 +487,8 @@ async def ask(session: ClientSession, tools: list[dict], user: str, history: lis
                         log.info("[%s] tool %s %s", rung.name, fn, json.dumps(shown)[:160])   # never the values of settings_set: a Telegram token or an AI key would land in the container log
                         try:
                             res = await session.call_tool(fn, args)
-                            text = cap("\n".join(getattr(x, "text", "") for x in res.content))
+                            text = "\n".join(getattr(x, "text", "") for x in res.content)
+                            text = cap(scrub(text) if scrub else text)
                         except Exception as e:  # noqa: BLE001
                             # Log it as well as handing it to the model. A tool error the model turns into "I cannot
                             # reach the node" is invisible otherwise: the line above logs the call, and nothing logs
@@ -1129,20 +1166,80 @@ async def _sub(hc, route: str, chat: str, **more):
     return r
 
 
-async def subscriber_message(hc, chat: str, text: str) -> None:
+# The page in Telegram (docs: the node serves it at <PUBLIC_URL>/tg/). Telegram opens a web_app button in a private chat
+# only, so a group keeps the card. First-draft words; the Indonesian waits for a native reader.
+PAGE_WORDS = {
+    "en": {"pick": "Pick your feeds", "change": "Change your feeds", "menu": "Feeds",
+           "hello": "I send you what you pick about the air, the heat, the swell, fire and rain here."},
+    "id": {"pick": "Pilih kabarmu", "change": "Ubah kabarmu", "menu": "Kabar",
+           "hello": "Saya mengirim kabar yang kamu pilih tentang udara, panas, ombak, api, dan hujan di sini."},
+}
+
+
+def page_button(public_url: str, lang: str, subscribed: bool) -> dict | None:
+    """The inline button that opens the feeds page, or None when this node has no https address to open."""
+    if not (public_url or "").startswith("https://"):
+        return None
+    w = PAGE_WORDS.get(lang) or PAGE_WORDS["en"]
+    return {"inline_keyboard": [[{"text": w["change" if subscribed else "pick"],
+                                  "web_app": {"url": public_url.rstrip("/") + "/tg/"}}]]}
+
+
+def menu_button(public_url: str, community: bool) -> dict:
+    """The bot's menu button: the page on a community node that has an address for it, else Telegram's command list."""
+    if community and page_button(public_url, "en", False):
+        return {"type": "web_app", "text": PAGE_WORDS["en"]["menu"], "web_app": {"url": public_url.rstrip("/") + "/tg/"}}
+    return {"type": "commands"}
+
+
+def page_hello(name: str, lang: str) -> str:
+    """The line above the page button: the place, then what the bot does."""
+    line = (PAGE_WORDS.get(lang) or PAGE_WORDS["en"])["hello"]
+    return f"{name}\n{line}" if name else line
+
+
+MENU_SENT = None      # the menu button Telegram was last given; a change, not a minute passing, sends it again
+
+
+async def sync_menu_button() -> None:
+    """Give the bot its menu button (setChatMenuButton with no chat_id: every chat). Called at startup and by the
+    minute refresh; it sends only when the wanted button differs from the last one sent. A failure costs the
+    button, never the loop, and logs the exception type only."""
+    global MENU_SENT
+    if not TG_TOKEN():
+        return
+    want = menu_button(cfg("PUBLIC_URL"), no_act())
+    if want == MENU_SENT:
+        return
+    try:
+        await telegram("setChatMenuButton", menu_button=want)
+        MENU_SENT = want
+    except Exception as e:  # noqa: BLE001 — a type name only: the token must not reach the log
+        log.warning("menu button not set: %s", type(e).__name__)
+
+
+async def subscriber_message(hc, chat: str, text: str, chat_type: str = "private", language_code: str | None = None) -> None:
     """One message to a community node's bot: a command through its route, the card for a chat with no row (or
-    /start, /feeds), and the subscriber's `other` line for anything else."""
+    /start, /feeds), and the subscriber's `other` line for anything else. In a private chat on a node with a page
+    the card gives way to a hello line with the button that opens the page; a group keeps the card."""
     cmd = text.split(maxsplit=1)[0].split("@")[0].lower() if text else ""
     if cmd in ("/now", "/week", "/stop"):
         await telegram("sendMessage", chat_id=chat, text=(await _sub(hc, cmd[1:], chat)).json()["text"])
         return
     r = await _sub(hc, "card", chat)
-    if r.status_code == 404:
-        r = await _sub(hc, "start", chat)
+    subscribed = r.status_code != 404
+    if not subscribed:
+        r = await _sub(hc, "start", chat)           # makes no row; the blank card carries the place's name
     elif cmd not in ("/start", "/feeds"):
         await telegram("sendMessage", chat_id=chat, text=r.json()["other"])
         return
     c = r.json()
+    if chat_type == "private":
+        lang = c.get("lang") if subscribed else ("id" if str(language_code or "").lower().startswith("id") else "en")
+        button = page_button(cfg("PUBLIC_URL"), lang, subscribed)
+        if button:
+            await telegram("sendMessage", chat_id=chat, text=page_hello(c.get("name", ""), lang), reply_markup=button)
+            return
     await telegram("sendMessage", chat_id=chat, text=c["text"], reply_markup={"inline_keyboard": c["keyboard"]})
 
 
@@ -1283,7 +1380,8 @@ async def main():
                         log.warning("offer relay failed: %s", type(e).__name__)
                     if no_act():                  # a community node: anyone can subscribe to its feeds
                         try:
-                            await subscriber_message(hc, chat, text)
+                            await subscriber_message(hc, chat, text, (m.get("chat") or {}).get("type", "private"),
+                                                     (m.get("from") or {}).get("language_code"))
                         except Exception as e:  # noqa: BLE001
                             log.warning("subscriber message failed: %s", type(e).__name__)
                         continue
@@ -1297,7 +1395,8 @@ async def main():
                     continue
                 if no_act() and text.split(maxsplit=1)[0].split("@")[0].lower() in SUB_COMMANDS:
                     try:                          # the keeper's chats get the feeds' commands too
-                        await subscriber_message(hc, chat, text)
+                        await subscriber_message(hc, chat, text, (m.get("chat") or {}).get("type", "private"),
+                                                 (m.get("from") or {}).get("language_code"))
                     except Exception as e:  # noqa: BLE001
                         log.warning("subscriber command failed: %s", type(e).__name__)
                     continue

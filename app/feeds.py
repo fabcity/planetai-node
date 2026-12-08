@@ -5,7 +5,9 @@ only: it is not logged, not put in a URL, and `backup.sh` leaves the table's dat
 """
 from __future__ import annotations
 
+import json
 import logging
+import math
 import os
 import re
 import time
@@ -22,22 +24,112 @@ log = logging.getLogger("planetai")
 STALE = timedelta(hours=12)   # a held line older than this is dropped, never sent late
 _sleep = time.sleep
 
-FEEDS = [
-    {"name": "weekly", "en": "Weekly report, Mondays", "id": "Laporan mingguan, tiap Senin", "urgent": set()},
-    {"name": "air", "en": "Air", "id": "Udara", "urgent": set()},
-    {"name": "heat", "en": "Heat", "id": "Panas", "urgent": set()},
-    {"name": "waves", "en": "Waves", "id": "Ombak", "urgent": set()},
-    {"name": "fire", "en": "Fire", "id": "Api", "urgent": {"fire/fire_upwind_near"}},
-    {"name": "rain", "en": "Rain and floods", "id": "Hujan dan banjir", "urgent": set()},
-]
-NAMES = [f["name"] for f in FEEDS]
 LANGS = ("en", "id")
+# The six feeds every community node has, in the order the page shows them. `after` in a pack's feed names one of
+# these (or another pack's feed) and the pack's feed goes right behind it; with no match it goes before `waves`.
+# What a feed sends is in `about` and `when`; the words are the node's, so a pack's feed words are its own.
+_CORE = [
+    {"name": "weekly", "icon": "📋", "group": "week",
+     "en": {"label": "Weekly report",
+            "about": "The week here in a few lines: the worst air, the hottest afternoon, the highest swell, the rain.",
+            "when": "Mondays at 07:00"},
+     "id": {"label": "Laporan mingguan",
+            "about": "Seminggu di sini dalam beberapa baris: udara terburuk, sore terpanas, ombak tertinggi, hujan.",
+            "when": "Senin pukul 07.00"}},
+    {"name": "air", "icon": "🌫️", "group": "event",
+     "en": {"label": "Air", "about": "When the air around here turns unhealthy, or smoke arrives.",
+            "when": "Once a day at most"},
+     "id": {"label": "Udara", "about": "Saat udara di sekitar sini menjadi tidak sehat, atau asap datang.",
+            "when": "Paling banyak sekali sehari"}},
+    {"name": "heat", "icon": "🌡️", "group": "event",
+     "en": {"label": "Heat", "about": "When tomorrow will feel hotter than usual.", "when": "The evening before"},
+     "id": {"label": "Panas", "about": "Saat besok akan terasa lebih panas dari biasanya.",
+            "when": "Malam sebelumnya"}},
+    {"name": "waves", "icon": "🌊", "group": "event",
+     "en": {"label": "Big swell warning",
+            "about": "A heavy, long-period swell is coming. Sheltered beaches only, small boats stay in.",
+            "when": "When it happens"},
+     "id": {"label": "Peringatan ombak besar",
+            "about": "Ombak besar berperiode panjang akan datang: hanya pantai yang terlindung, perahu kecil tetap di darat.",
+            "when": "Saat itu terjadi"}},
+    {"name": "fire", "icon": "🔥", "group": "event",
+     "en": {"label": "Fire", "about": "Fire seen by satellite near here, or upwind.", "when": "Any time, even at night"},
+     "id": {"label": "Api", "about": "Api terlihat satelit di dekat sini, atau di arah datangnya angin.",
+            "when": "Kapan saja, juga malam hari"}},
+    {"name": "rain", "icon": "🌧️", "group": "event",
+     "en": {"label": "Rain and floods", "about": "Heavy rain in the next 24 hours.", "when": "Once a day at most"},
+     "id": {"label": "Hujan dan banjir", "about": "Hujan lebat dalam 24 jam ke depan.",
+            "when": "Paling banyak sekali sehari"}},
+]
+_CORE_NAMES = [f["name"] for f in _CORE]
+_RESERVED = ("lang",)   # a button's `lang:<code>` is the language, so no feed goes by that name
+_WARNED: set = set()   # a left-out pack feed is said once, not on every read of the catalogue
+URGENT = {"fire": {"fire/fire_upwind_near"}}   # rules that skip the one-line-a-day cap, by feed
+
+
+def _warn(*key) -> None:
+    if key not in _WARNED:
+        _WARNED.add(key)
+        log.warning(key[0], *key[1:])
+
+
+def _pack_feeds() -> list[dict]:
+    """The feeds the enabled packs declare in `pack.yaml` (`feeds:`), as {name, icon, after, en, id}. A feed with no
+    name, no icon or no English label, about and when, or one named like a core feed or an earlier pack feed, is left
+    out with a warning. A missing Indonesian word reads as the English one."""
+    out: list[dict] = []
+    for m in packs.manifests():
+        pid = str(m.get("id"))
+        block = m.get("feeds")
+        if block is not None and not isinstance(block, list):
+            _warn("pack %s: `feeds:` is not a list and is left out", pid)
+            continue
+        for raw in block or []:
+            ok = isinstance(raw, dict) and isinstance(raw.get("name"), str) and raw["name"] and raw.get("icon")
+            en = raw.get("en") if ok and isinstance(raw.get("en"), dict) else {}
+            if not ok or not all(en.get(k) for k in ("label", "about", "when")):
+                _warn("pack %s: a feed is left out (needs name, icon, and en label, about, when)", pid)
+                continue
+            if ":" in raw["name"] or len(raw["name"].encode()) > 40:   # `fd:<name>:<lang>` must fit Telegram's 64 bytes
+                _warn("pack %s: feed %s is left out (the name has a colon or is over 40 bytes)", pid, raw["name"][:40])
+                continue
+            if raw["name"] in _CORE_NAMES or raw["name"] in _RESERVED or any(raw["name"] == f["name"] for f in out):
+                _warn("pack %s: feed %s is left out (the name is taken)", pid, raw["name"])
+                continue
+            idn = raw.get("id") if isinstance(raw.get("id"), dict) else {}
+            out.append({"name": raw["name"], "icon": str(raw["icon"]), "after": raw.get("after"), "group": "event",
+                        "en": {k: str(en[k]) for k in ("label", "about", "when")},
+                        "id": {k: str(idn.get(k) or en[k]) for k in ("label", "about", "when")}})
+    return out
+
+
+def _ordered() -> list[dict]:
+    order = [dict(f) for f in _CORE]
+    for f in _pack_feeds():
+        at = next((i + 1 for i, g in enumerate(order) if g["name"] == f["after"]), None)
+        if at is None:
+            at = next(i for i, g in enumerate(order) if g["name"] == "waves")
+        order.insert(at, f)
+    return order
+
+
+def catalogue(lang: str = "en") -> list[dict]:
+    """Every feed this node offers, in order: {name, label, about, when, icon, group}. `group` is "week" for the
+    weekly report and "event" for the rest. Packs that are turned off declare nothing, so their feeds are not here."""
+    lang = lang if lang in LANGS else "en"
+    return [{"name": f["name"], "label": f[lang]["label"], "about": f[lang]["about"], "when": f[lang]["when"],
+             "icon": f["icon"], "group": f["group"]} for f in _ordered()]
+
+
+def names() -> list[str]:
+    return [f["name"] for f in _ordered()]
+
 
 WORDS = {
     "en": {
         "title": "{place} community node",
         "pick": "Pick what you want to get. /feeds changes it any time.",
-        "keeps": "This node keeps your chat number and what you picked, nothing else. /stop deletes it.",
+        "keeps": "This node keeps only your chat number and what you picked. /stop deletes it.",
         "other": "I send what you picked here. /feeds changes it, /stop ends it.",
         "stopped": "Done. This node no longer keeps your chat. /start to come back.",
         "nothing_now": "Nothing new today for {feeds}.",
@@ -64,37 +156,75 @@ def _row(cur, chat: str):
     return cur.fetchone()
 
 
-def card(cur, chat: str) -> dict | None:
-    """The subscribe card for this chat, or None when it is not a subscriber."""
-    row = _row(cur, chat)
-    if not row:
-        return None
-    lang, picked = row["lang"], row["feeds"]
+def _build(lang: str, picked: list[str], carry: bool = False) -> dict:
+    """The card. `carry` puts the language in each feed button (`fd:<name>:<lang>`): a chat with no row has nowhere
+    else to keep the language it chose, and its first pick must not lose it."""
     w = WORDS[lang]
-    btn = [{"text": ("✓ " if f["name"] in picked else "") + f[lang], "callback_data": "fd:" + f["name"]} for f in FEEDS]
+    tail = ":" + lang if carry and lang != "en" else ""
+    btn = [{"text": ("✓ " if f["name"] in picked else "") + f["label"], "callback_data": "fd:" + f["name"] + tail}
+           for f in catalogue(lang)]
     langs = [{"text": ("✓ " if lang == code else "") + label, "callback_data": "fl:" + code}
              for code, label in (("en", "English"), ("id", "Bahasa Indonesia"))]
     return {"text": f"{w['title'].format(place=place())}\n{w['pick']}\n\n{w['keeps']}",
-            "keyboard": [btn[:4], btn[4:], langs], "lang": lang, "other": w["other"]}
+            "keyboard": [btn[:4], btn[4:], langs], "lang": lang, "other": w["other"], "name": place()}
+
+
+def card(cur, chat: str) -> dict | None:
+    """The subscribe card for this chat, or None when it is not a subscriber."""
+    row = _row(cur, chat)
+    return _build(row["lang"], row["feeds"]) if row else None
+
+
+def blank_card(lang: str = "en") -> dict:
+    """The card with no feed ticked: what a chat sees before it has picked a feed. It keeps nothing, so a language
+    other than English rides in the feed buttons (`fd:<name>:<lang>`) and `toggle` reads it back on the first pick."""
+    return _build(lang if lang in LANGS else "en", [], carry=True)
 
 
 def start(cur, chat: str) -> dict:
-    cur.execute("INSERT INTO subscribers (chat_id) VALUES (%s) ON CONFLICT DO NOTHING", (chat,))
-    return card(cur, chat)
+    """The card for a subscriber, else the blank one. Looking at the card never makes a row."""
+    return card(cur, chat) or blank_card()
+
+
+def save(cur, chat: str, picks: list[str], lang: str) -> list[str] | None:
+    """Store the picks this node offers (in catalogue order; a name it does not offer is dropped), making the row if
+    there is none. With no known pick the row is deleted and this returns None. A `lang` that is not one of LANGS
+    keeps the row's language, or English."""
+    want = set(picks)
+    known = [n for n in names() if n in want]
+    if not known:
+        stop(cur, chat)
+        return None
+    if lang not in LANGS:
+        row = _row(cur, chat)
+        lang = row["lang"] if row else "en"
+    cur.execute("INSERT INTO subscribers (chat_id, feeds, lang) VALUES (%s, %s, %s) "
+                "ON CONFLICT (chat_id) DO UPDATE SET feeds = EXCLUDED.feeds, lang = EXCLUDED.lang",
+                (chat, known, lang))
+    return known
 
 
 def toggle(cur, chat: str, what: str) -> dict:
-    """Flip a feed or set the language; anything else leaves the row as it is."""
+    """Flip a feed or set the language; anything else leaves the row as it is. With no row, a feed makes it with that
+    feed alone, and a language makes nothing (it is only the blank card in that language)."""
     row = _row(cur, chat)
+    name, _, code = what.partition(":")          # a feed's button is `<name>`, or `<name>:<lang>` from a blank card
+    pick = name if name in names() and name not in _RESERVED and ":" not in code else None
     if not row:
-        return start(cur, chat)
+        if pick:
+            save(cur, chat, [pick], code if code in LANGS else "en")
+            return card(cur, chat)
+        return blank_card(what[5:] if what.startswith("lang:") else "en")
     feeds, lang = list(row["feeds"]), row["lang"]
     if what.startswith("lang:") and what[5:] in LANGS:
         lang = what[5:]
-    elif what in NAMES:
-        feeds = [n for n in NAMES if (n in feeds) != (n == what)]
+    elif pick:
+        feeds = [n for n in names() if (n in feeds) != (n == pick)]
     else:
         return card(cur, chat)
+    if not feeds:                         # the last pick unticked: nobody is subscribed to nothing
+        stop(cur, chat)
+        return blank_card(lang)
     cur.execute("UPDATE subscribers SET feeds = %s, lang = %s WHERE chat_id = %s", (feeds, lang, chat))
     return card(cur, chat)
 
@@ -107,7 +237,7 @@ def stop(cur, chat: str) -> bool:
 def counts(cur) -> dict:
     cur.execute("SELECT feeds FROM subscribers")
     rows = cur.fetchall()
-    return {"total": len(rows), "feeds": {n: sum(n in r["feeds"] for r in rows) for n in NAMES}}
+    return {"total": len(rows), "feeds": {n: sum(n in r["feeds"] for r in rows) for n in names()}}
 
 
 def allowed(cur, sensor_id: str, metric: str | None) -> bool:
@@ -122,21 +252,58 @@ def allowed(cur, sensor_id: str, metric: str | None) -> bool:
     return bool(row) and not row["indoor"] and bool(row["pub"])
 
 
+class _Blank(str):
+    """A column that came back NULL, said as a dash whatever the placeholder's format asks: `{n:.0f}` on a plain
+    "—" raises, and the caller's fallback then sends the template itself, braces and all."""
+
+    def __format__(self, spec):
+        return str(self)
+
+
+BLANK = _Blank("—")
+
+
 def _fill(tmpl: str, row: dict) -> str:
-    return tmpl.format(**{k: ("—" if v is None else v) for k, v in row.items()})
+    return tmpl.format(**{k: (BLANK if v is None else v) for k, v in row.items()})
+
+
+def _plain(v):
+    """JSON has no NaN or infinity, and Jsonb refuses them: they become null."""
+    if isinstance(v, float) and not math.isfinite(v):
+        return None
+    if isinstance(v, list):
+        return [_plain(x) for x in v]
+    if isinstance(v, dict):
+        return {k: _plain(x) for k, x in v.items()}
+    return v
+
+
+def _data(block: dict, row: dict):
+    """What the feed block's `data: <column>` names in the row, as JSON (a string is parsed, a decoded list or dict is
+    kept as plain numbers and strings: Postgres hands a numeric back as a Decimal, which Jsonb cannot store), or None
+    when there is no such column or its value is not JSON."""
+    col = block.get("data")
+    got = row.get(col) if isinstance(col, str) else None
+    try:
+        if isinstance(got, (str, bytes)):
+            got = json.loads(got)
+        got = json.loads(json.dumps(got, default=float))
+    except (TypeError, ValueError, OverflowError, RecursionError):
+        return None
+    return _plain(got) if isinstance(got, (list, dict)) else None
 
 
 def enqueue(cur, rule: dict, row: dict, sensor_id: str, now: datetime) -> bool:
     """Queue the rule's feed line (its `feed:` block) for the next send pass. True when a row was queued. One line a
     feed per local day, except for the feed's urgent rules; indoor and private readings never get here."""
     block = rule.get("feed")
-    feed = next((f for f in FEEDS if block and f["name"] == block.get("name")), None)
+    feed = next((f for f in catalogue() if block and f["name"] == block.get("name")), None)
     if placewords.is_house() or not feed:
         return False
     metric = block.get("metric") or (rule.get("watch") or {}).get("metric")
     if not allowed(cur, sensor_id, metric):
         return False
-    urgent = rule["id"] in feed["urgent"]
+    urgent = rule["id"] in URGENT.get(feed["name"], ())
     if not urgent:
         midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
         cur.execute("SELECT 1 FROM feed_queue WHERE feed = %s AND ts >= %s LIMIT 1", (feed["name"], midnight))
@@ -147,6 +314,9 @@ def enqueue(cur, rule: dict, row: dict, sensor_id: str, now: datetime) -> bool:
         texts = {"en": en, "id": _fill(block["id"], row) if block.get("id") else en}
     except (KeyError, IndexError, ValueError, TypeError):
         return False                      # a line with a hole in it is never sent
+    data = _data(block, row)
+    if data is not None:
+        texts["data"] = data              # beside the words, for the page; `_text` reads the words only
     cur.execute("INSERT INTO feed_queue (feed, rule_id, texts, urgent) VALUES (%s, %s, %s, %s)",
                 (feed["name"], rule["id"], Jsonb(texts), urgent))
     return True
@@ -236,13 +406,13 @@ def now_text(cur, chat: str, now: datetime | None = None) -> str:
     lang = row["lang"] if row else "en"
     midnight = _local_midnight(now)
     out, quiet = [], []
-    for f in FEEDS:
+    for f in catalogue(lang):
         if f["name"] == "weekly" or (row and f["name"] not in row["feeds"]):
             continue
         cur.execute("SELECT texts FROM feed_queue WHERE feed = %s AND ts >= %s ORDER BY ts DESC LIMIT 1",
                     (f["name"], midnight))
         got = cur.fetchone()
-        (out if got else quiet).append(_text(got["texts"], lang) if got else f[lang])
+        (out if got else quiet).append(_text(got["texts"], lang) if got else f["label"])
     if quiet:
         out.append(WORDS[lang]["nothing_now"].format(feeds=", ".join(quiet)))
     return "\n\n".join(out)
@@ -257,6 +427,65 @@ def week_text(cur, chat: str) -> str:
     return _text(got["texts"], lang) if got else WORDS[lang]["no_week"]
 
 
+def today(cur, chat: str, now: datetime | None = None) -> dict:
+    """What this subscriber's feeds said since local midnight, for the page: `lines` is the newest line of each picked
+    feed (never the weekly) with its local time and any data it carries, `quiet` the picked feeds with none. A chat
+    with no row has nothing picked, so both are empty."""
+    row = _row(cur, chat)
+    midnight = _local_midnight(now)
+    out = {"date": midnight.date().isoformat(), "lines": [], "quiet": []}
+    if not row:
+        return out
+    for f in catalogue(row["lang"]):
+        if f["name"] == "weekly" or f["name"] not in row["feeds"]:
+            continue
+        cur.execute("SELECT ts, texts FROM feed_queue WHERE feed = %s AND ts >= %s ORDER BY ts DESC LIMIT 1",
+                    (f["name"], midnight))
+        got = cur.fetchone()
+        if not got:
+            out["quiet"].append({"feed": f["name"], "icon": f["icon"], "label": f["label"]})
+            continue
+        ts = got["ts"].astimezone(midnight.tzinfo) if got["ts"].tzinfo else got["ts"]
+        out["lines"].append({"feed": f["name"], "icon": f["icon"], "label": f["label"], "time": ts.strftime("%H:%M"),
+                             "text": _text(got["texts"], row["lang"]), "data": got["texts"].get("data")})
+    return out
+
+
+def week(cur, chat: str) -> dict:
+    """The newest weekly message for the page: the first line is the head, a last line with a link moves to `link`
+    (the URL alone), the rest are `lines`, and `bars` are the seven days stored beside the text. Before the first
+    Monday it is the fixed line."""
+    row = _row(cur, chat)
+    lang = row["lang"] if row else "en"
+    cur.execute("SELECT ts, texts FROM feed_queue WHERE feed = %s ORDER BY ts DESC LIMIT 1", ("weekly",))
+    got = cur.fetchone()
+    if not got:
+        return {"head": WORDS[lang]["no_week"], "lines": [], "link": None, "bars": []}
+    parts = _text(got["texts"], lang).split("\n")
+    link = None
+    if len(parts) > 1 and (m := re.search(r"https?://\S+", parts[-1])):
+        link = m.group(0)
+        parts.pop()
+    data = got["texts"].get("data")
+    bars = data.get("bars") if isinstance(data, dict) else None
+    if not isinstance(bars, list):   # queued before the bars were stored: read them from the readings, as the job would
+        bars = _old_week_bars(cur, got["ts"])
+    return {"head": parts[0], "lines": parts[1:], "link": link, "bars": bars}
+
+
+def _old_week_bars(cur, queued: datetime) -> list[dict]:
+    """The seven days the weekly message queued at `queued` is about (the Monday-to-Sunday before its Monday, local
+    time), or [] when none of them has a reading."""
+    try:
+        tz = ZoneInfo(os.getenv("NODE_TZ", "").strip() or "UTC")
+    except Exception:  # noqa: BLE001
+        tz = timezone.utc
+    monday = queued.astimezone(tz).date()
+    monday -= timedelta(days=monday.weekday())
+    bars = _week_bars(cur, monday - timedelta(days=7), monday)
+    return bars if any(b["pm25"] is not None for b in bars) else []
+
+
 DAYS = {"en": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
         "id": ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]}
 MONTHS = {"en": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
@@ -265,6 +494,7 @@ WEEK = {
     "en": {"clean": "Air was clean all week; the worst moment was {v} µg/m³ near {name}, {day}.",
            "mostly": "Air was mostly clean; {day} was the worst, {v} µg/m³ near {name}.",
            "bad": "Air was unhealthy on {k} days; {day} was the worst, {v} µg/m³ near {name}.",
+           "bad_one": "Air was unhealthy on one day, {day}: {v} µg/m³ near {name}.",
            "heat": "The hottest afternoon was {day}, {v} °C.",
            "sea": "Swell peaked {day}, {v} m.",
            "rain": "{v} mm of rain fell, most on {day}.",
@@ -388,9 +618,23 @@ def _week(cur, week_start: date, place_name: str, public_url: str):
             day = DAYS[lang][ln["day"].weekday()] if ln.get("day") else ""
             v = _fmt(*ln["num"], lang) if "num" in ln else ln["v"]
             name = NEIGHBOUR[lang] if ln.get("child") else _name(ln.get("name"))
-            out.append(WEEK[lang][ln["key"]].format(v=v, day=day, name=name, k=ln.get("k")))
+            # one day is its own sentence where the language counts differently ("on 1 days")
+            tmpl = (ln.get("k") == 1 and WEEK[lang].get(ln["key"] + "_one")) or WEEK[lang][ln["key"]]
+            out.append(tmpl.format(v=v, day=day, name=name, k=ln.get("k")))
         texts[lang] = "\n".join(out)
     return texts, n
+
+
+def _week_bars(cur, w0: date, w1: date) -> list[dict]:
+    """Seven {"day", "pm25"} for the Monday-to-Sunday span from `w0` to `w1`: the day's median of the outdoor, public
+    hourly means (the filters `_week` reads), or None for a day with no rows."""
+    cur.execute(
+        "SELECT r.bucket::date AS day, percentile_cont(0.5) WITHIN GROUP (ORDER BY r.mean) AS pm25 "
+        f"FROM readings_1h r JOIN sensors s USING (sensor_id) WHERE r.metric = 'pm25' AND {_OUT} "
+        f"AND {packs.public_sql('r')} GROUP BY 1", (w0, w1))
+    got = {r["day"]: r["pm25"] for r in cur.fetchall()}
+    days = [w0 + timedelta(days=i) for i in range(7)]
+    return [{"day": d.isoformat(), "pm25": float(got[d]) if got.get(d) is not None else None} for d in days]
 
 
 def weekly_texts(cur, week_start: date, place: str, public_url: str) -> dict:  # noqa: A002
@@ -410,6 +654,7 @@ def weekly_job(cur, now: datetime) -> bool:
     texts, n = _week(cur, now.date(), place(), settings.get("PUBLIC_URL", ""))
     if not n:
         return False
+    texts["data"] = {"bars": _week_bars(cur, now.date() - timedelta(days=7), now.date())}
     cur.execute("INSERT INTO feed_queue (feed, rule_id, texts, urgent) VALUES (%s, %s, %s, %s)",
                 ("weekly", None, Jsonb(texts), False))
     return True

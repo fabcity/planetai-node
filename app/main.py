@@ -359,6 +359,9 @@ def refresh_usual() -> None:
         cur.execute("REFRESH MATERIALIZED VIEW usual_by_hour")
 
 
+_BLANK = feeds.BLANK          # a NULL column in a rule's row: a dash under any format spec (see feeds._Blank)
+
+
 def run_rules() -> None:
     rules = packs.load_rules()
     mode = settings.get("ALERT_ENGINE", "rules") or "rules"
@@ -421,7 +424,7 @@ def run_rules() -> None:
                 line_f = {"line": f"{float(watch_over):g}"} \
                     if isinstance(watch_over, (int, float)) else {}
                 try:
-                    text = tmpl.format(**line_f, act="{act}", **{k: ("—" if v is None else v) for k, v in row.items()})
+                    text = tmpl.format(**line_f, act="{act}", **{k: (_BLANK if v is None else v) for k, v in row.items()})
                 except (KeyError, ValueError, TypeError):
                     text = tmpl
                 # `community_level:` is the level the rule speaks at on a community node: sensor_silent is the node's
@@ -1259,6 +1262,8 @@ async def _share_level(request, call_next):
         return JSONResponse(status_code=403, content={"error":
             f"this node is set to SHARE_LEVEL={level}, so {request.url.path} answers only this machine or a request "
             f"carrying a token. {fix}"})
+    if request.url.path == "/tg" or request.url.path.startswith("/tg/"):
+        return await call_next(request)    # the page's calls guard themselves by Telegram's signature (app/tg.py); a catalogue word or a JSON key must reach the page as it is
     from fastapi.responses import JSONResponse, Response
     # a stranger's /ask is gated in app/ask.py: the Wall's paragraph answers, nothing else does
     resp = await call_next(request)
@@ -1308,6 +1313,8 @@ import ask  # noqa: E402 — GET /ask/status, POST /ask, GET /docs/search: the d
 app.include_router(ask.router)
 import subscribers  # noqa: E402 — POST /subscribers/*: the community bot's subscriber store, admin only (app/subscribers.py)
 app.include_router(subscribers.router)
+import tg  # noqa: E402 — GET /tg/ and POST /tg/api/*: the bot's page in Telegram, open to the web, signed by Telegram only (app/tg.py)
+app.include_router(tg.router)
 app.include_router(basemap.router)  # GET /ground/*: the map kept on this node's disk (app/basemap.py)
 for _r in packs.routers():           # GET /forecast, /nearby: each official pack's routes.py, 404 while that pack is off
     app.include_router(_r)
