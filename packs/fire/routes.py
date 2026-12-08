@@ -39,16 +39,27 @@ smoke = _load("smoke")
 KINDS = ("calm", "mixed", "none")
 
 
-def _bring_up_to_date(cur) -> None:
-    cur.execute("SELECT pg_try_advisory_lock(%s) AS ok", (LOCK_KEY,))
-    if not cur.fetchone()["ok"]:
+def _bring_up_to_date(con, cur) -> None:
+    try:
+        cur.execute("SELECT pg_try_advisory_lock(%s) AS ok", (LOCK_KEY,))
+        if not cur.fetchone()["ok"]:
+            return
+    except Exception:  # noqa: BLE001 — no lock, no walk: it answers from what is stored
+        log.warning("smoke days: could not ask for the lock", exc_info=True)
         return
     try:
         smoke.write(cur, issues.load())
     except Exception:  # noqa: BLE001 — a stranger reads this: it answers from what is stored
         log.warning("smoke days: the write failed", exc_info=True)
     finally:
-        cur.execute("SELECT pg_advisory_unlock(%s)", (LOCK_KEY,))
+        try:
+            cur.execute("SELECT pg_advisory_unlock(%s)", (LOCK_KEY,))
+        except Exception:  # noqa: BLE001 — a lock must not outlive its connection: drop the connection
+            log.warning("smoke days: the unlock failed, closing the connection", exc_info=True)
+            try:
+                con.close()
+            except Exception:  # noqa: BLE001
+                pass
 
 
 def _state(r: dict) -> str:
@@ -61,11 +72,11 @@ def _state(r: dict) -> str:
 @router.get("/smoke")
 def smoke_days():
     with db.db() as con, con.cursor() as cur:
-        _bring_up_to_date(cur)
+        _bring_up_to_date(con, cur)
         stored = smoke.rows(cur)
-        starts = None if stored else smoke.start(cur)
-    rid = smoke_core.rule_id()
-    rows = [r for r in stored if r["rule"] == rid]
+        rid = smoke_core.rule_id()
+        rows = [r for r in stored if r["rule"] == rid]
+        starts = None if rows else smoke.start(cur)
     if not rows:
         return {"schema": "smoke-days-v0", "days": [], "starts": None if starts is None else starts.isoformat()}
     days, months = [], {}

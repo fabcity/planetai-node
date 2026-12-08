@@ -38,6 +38,8 @@ LOCK = {"free": True}
 class Cur:
     def execute(self, sql, args=None):
         self.sql = sql
+        if FAIL and FAIL[0] in sql:
+            raise RuntimeError("the database went away")
         CALLS.append(("sql", " ".join(sql.split())))
 
     def fetchone(self):
@@ -47,6 +49,11 @@ class Cur:
 
 
 class Con:
+    closed = False
+
+    def close(self):
+        Con.closed = True
+
     @contextlib.contextmanager
     def cursor(self):
         yield Cur()
@@ -65,6 +72,7 @@ def write(cur, decl, since=None, now=None):
 
 
 WRITE_ERR = []
+FAIL = []
 RT.db = types.SimpleNamespace(db=fake_db)
 RT.issues = types.SimpleNamespace(load=lambda: {})
 RT.smoke = types.SimpleNamespace(write=write, rows=lambda cur: list(STORE), start=lambda cur, *a, **k: date(2026, 9, 15))
@@ -157,6 +165,26 @@ sqls = [x[1] for x in CALLS if x[0] == "sql"]
 assert any("pg_try_advisory_lock" in s for s in sqls) and any("pg_advisory_unlock" in s for s in sqls)
 assert [x[0] for x in CALLS].index("write") < len(CALLS)
 print("  a failed write still answers; a held lock means no walk; the lock is released")
+
+# ---- the lock itself failing: no walk, and a failed unlock closes the connection; never a 500
+del CALLS[:]
+FAIL[:] = ["pg_try_advisory_lock"]
+r = get()
+assert r.status_code == 200 and len(r.json()["days"]) == 2 and ("write",) not in CALLS, r.text
+FAIL[:] = ["pg_advisory_unlock"]
+Con.closed = False
+r = get()
+assert r.status_code == 200 and len(r.json()["days"]) == 2 and Con.closed, "a lock that cannot be released closes its connection"
+FAIL.clear()
+print("  a lock that fails to take or to release never makes it a 500")
+
+# ---- rows of another rule only: the record has not begun under this one
+keep = list(STORE)
+STORE[:] = [day("2026-09-01", 5, mask=m(1), rule="99/9/9/9/9")]
+j = get().json()
+assert j["days"] == [] and j["starts"] == "2026-09-15", j
+STORE[:] = keep
+print("  rows of another rule only: empty, and it names its start")
 
 # ---- the gate
 ROWS["PACKS_ENABLED"] = "forecast"
