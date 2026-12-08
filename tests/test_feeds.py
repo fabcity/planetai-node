@@ -643,9 +643,20 @@ wkr = feeds.week(cur, "t1")
 assert wkr == {"head": "📊 Ungasan, 1–7 Dec.", "lines": ["line one"], "link": URLW, "bars": BARS}, wkr
 assert feeds.week(cur, "t2")["head"] == "📊 Ungasan, 1–7 Dec."                                   # no id text: reads as English
 QUEUE[:] = [dict(line("weekly", "x", ts=D0), texts={"en": "📊 H\nL1\nL2\nThe full report: https://x.ts.net:8443/ui#place/report"})]
-assert feeds.week(cur, "t1") == {"head": "📊 H", "lines": ["L1", "L2"], "link": "https://x.ts.net:8443/ui#place/report", "bars": []}
+assert feeds.week(wk, "t1") == {"head": "📊 H", "lines": ["L1", "L2"], "link": "https://x.ts.net:8443/ui#place/report", "bars": []}
 QUEUE[:] = [dict(line("weekly", "x", ts=D0), texts={"en": "📊 H\nL1"})]
-assert feeds.week(cur, "t1") == {"head": "📊 H", "lines": ["L1"], "link": None, "bars": []}
+assert feeds.week(wk, "t1") == {"head": "📊 H", "lines": ["L1"], "link": None, "bars": []}
+# a weekly queued before the bars were stored: the days come from the readings, for the week it is about
+STUB.clear(); STUB["bars"] = [{"day": date(2026, 11, 30) + timedelta(days=i), "mean": 10.0 + i, "indoor": False} for i in range(7)]
+SEEN.clear()
+old = feeds.week(wk, "t1")                                                                 # D0 is Tuesday 8 Dec 09:00 local
+assert [b["day"] for b in old["bars"]] == [f"2026-11-{30}", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04",
+                                           "2026-12-05", "2026-12-06"], old["bars"]
+assert [b["pm25"] for b in old["bars"]] == [10.0 + i for i in range(7)], old["bars"]
+assert SEEN[-1][2] == (date(2026, 11, 30), date(2026, 12, 7)), SEEN[-1][2]           # Monday 7 Dec is the end, local time
+STUB["bars"] = []
+assert feeds.week(wk, "t1")["bars"] == [], "no readings at all: no bars rather than seven empty ones"
+STUB.clear()
 QUEUE.clear()
 assert feeds.week(cur, "t1") == {"head": feeds.WORDS["en"]["no_week"], "lines": [], "link": None, "bars": []}
 assert feeds.week(cur, "t2")["head"] == feeds.WORDS["id"]["no_week"]

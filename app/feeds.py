@@ -457,7 +457,7 @@ def week(cur, chat: str) -> dict:
     Monday it is the fixed line."""
     row = _row(cur, chat)
     lang = row["lang"] if row else "en"
-    cur.execute("SELECT texts FROM feed_queue WHERE feed = %s ORDER BY ts DESC LIMIT 1", ("weekly",))
+    cur.execute("SELECT ts, texts FROM feed_queue WHERE feed = %s ORDER BY ts DESC LIMIT 1", ("weekly",))
     got = cur.fetchone()
     if not got:
         return {"head": WORDS[lang]["no_week"], "lines": [], "link": None, "bars": []}
@@ -468,7 +468,22 @@ def week(cur, chat: str) -> dict:
         parts.pop()
     data = got["texts"].get("data")
     bars = data.get("bars") if isinstance(data, dict) else None
-    return {"head": parts[0], "lines": parts[1:], "link": link, "bars": bars if isinstance(bars, list) else []}
+    if not isinstance(bars, list):   # queued before the bars were stored: read them from the readings, as the job would
+        bars = _old_week_bars(cur, got["ts"])
+    return {"head": parts[0], "lines": parts[1:], "link": link, "bars": bars}
+
+
+def _old_week_bars(cur, queued: datetime) -> list[dict]:
+    """The seven days the weekly message queued at `queued` is about (the Monday-to-Sunday before its Monday, local
+    time), or [] when none of them has a reading."""
+    try:
+        tz = ZoneInfo(os.getenv("NODE_TZ", "").strip() or "UTC")
+    except Exception:  # noqa: BLE001
+        tz = timezone.utc
+    monday = queued.astimezone(tz).date()
+    monday -= timedelta(days=monday.weekday())
+    bars = _week_bars(cur, monday - timedelta(days=7), monday)
+    return bars if any(b["pm25"] is not None for b in bars) else []
 
 
 DAYS = {"en": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
