@@ -88,8 +88,13 @@ def step(state: str | None, agree: bool, now: datetime, day_start: datetime,
     """The state to record and send for a hazard's day after one evaluation, or None when nothing is sent.
 
     possible: from nothing, when the sources agree. still_on: the first agreeing evaluation within 12 h of the day's
-    start. off: two evaluations in a row, at least 6 h apart, without agreement. back_on: from off, once, when they
-    agree again. At most three messages a day, so nothing comes after `sent` reaches three. `lapsed` is the caller's.
+    start. off: the first evaluation without agreement that comes at least 6 h after a run of evaluations without
+    agreement began. back_on: from off, once, when they agree again. At most three messages a day, so nothing comes
+    after `sent` reaches three. `lapsed` is the caller's.
+
+    `last_eval` is where the current run of identical results began: (the time of the first evaluation of the run,
+    its result). While evaluations keep giving the same result the caller keeps the earlier time; when the result
+    flips it replaces it with (now, the new result). None before the first evaluation.
     """
     if sent >= MAX_MESSAGES:
         return None
@@ -155,7 +160,7 @@ def scorecard(rows: list[dict], line: float, half: float) -> dict:
 def proposals(rows: list[dict], lines: list[float], half_rule) -> list[dict]:
     """For each candidate line, what the record would have done with it: the pair opens when one source is at or
     above the line and another at or above `half_rule(line)`, and the day is reached at or above the line. Recorded
-    heads-ups and states are ignored."""
+    heads-ups and states are ignored. The caller passes the rows of one lead."""
     out = []
     for line in lines:
         half = half_rule(line)

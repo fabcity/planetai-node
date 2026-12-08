@@ -85,6 +85,34 @@ assert S("possible", False, t0 + 12 * h, day_start, (t0 + 6 * h, False), 3, Fals
 assert S("off", True, at("2026-12-09T19:00"), day_start, None, 3, False) is None
 assert S("possible", False, t0 + 12 * h, day_start, (t0 + 6 * h, False), 2, False) == "off"
 
+
+
+def run_steps(times, agree_at, day_start):
+    """Carry state, last_eval (the start of the current run of identical results) and sent through evaluations."""
+    state, last, sent, used, out = None, None, 0, False, []
+    for t in times:
+        a = agree_at(t)
+        new = S(state, a, t, day_start, last, sent, used)
+        if last is None or last[1] != a:
+            last = (t, a)
+        if new:
+            out.append((t.strftime("%d %H:%M"), new))
+            state, sent, used = new, sent + 1, used or new == "back_on"
+    return out
+
+
+# agreement flips every 6 h: possible once, still_on inside the last 12 h, never off
+alt = [at("2026-12-08T09:00") + n * 6 * h for n in range(8)]                 # 8th 09:00 .. 10th 03:00
+flip = lambda t: alt.index(t) % 2 == 0  # noqa: E731
+assert run_steps(alt, flip, day_start) == [("08 09:00", "possible"), ("09 21:00", "still_on")]
+# agreement for an hour, then none, every ten minutes for 10 h: off once, 6 h after the disagreement began
+ten = [at("2026-12-08T09:00") + n * timedelta(minutes=10) for n in range(0, 6 * 11 + 1)]   # to 20:00
+drop = lambda t: t < at("2026-12-08T10:00")  # noqa: E731
+assert run_steps(ten, drop, day_start) == [("08 09:00", "possible"), ("08 16:00", "off")]
+# still agreeing every ten minutes right up to the day: possible, then still_on once
+near = [at("2026-12-08T09:00") + n * timedelta(minutes=10) for n in range(0, 6 * 45)]    # to 9th 21:50
+assert run_steps(near, lambda t: True, day_start) == [("08 09:00", "possible"), ("09 18:00", "still_on")]
+
 # --- scorecard
 rows = [  # one hit, one miss, one false alarm, one right off, one with no outcome
     {"day": date(2026, 12, 1), "lead": "tomorrow", "sources": {"forecast-bmkg": 60, "forecast-om": 30}, "outcome": 55, "opened": True, "final_state": "still_on"},
