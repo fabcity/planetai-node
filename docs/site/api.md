@@ -902,7 +902,7 @@ Returns the subscribe card: `{text, keyboard, lang}`, where `keyboard` is rows o
 ### POST /subscribers/toggle
 Access: admin
 
-`{"chat", "what"}` where `what` is a feed (`weekly`, `air`, `heat`, `waves`, `fire`, `rain`) or `lang:en` or `lang:id`. Flips the feed or sets the language and returns the card. A chat with no row gets one with the first feed it picks; a language alone makes none, and the card comes back with nothing ticked in that language. Unticking the last feed deletes the row. Anything else leaves the row as it was.
+`{"chat", "what"}` where `what` is a feed (`weekly`, `air`, `heat`, `waves`, `fire`, `rain`) or `lang:en` or `lang:id`. Flips the feed or sets the language and returns the card. A chat with no row gets one with the first feed it picks (the blank card's buttons for a language other than English send `<feed>:<lang>`, such as `air:id`, so the pick keeps the language); a language alone makes none, and the card comes back with nothing ticked in that language. Unticking the last feed deletes the row. Anything else leaves the row as it was.
 
 ### POST /subscribers/stop
 Access: admin

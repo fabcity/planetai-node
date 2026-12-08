@@ -37,8 +37,8 @@ class _Cur:
         sql = " ".join(sql.split())
         self._out, self.rowcount = [], 0
         if sql.startswith("INSERT INTO subscribers"):
-            if p[0] not in ROWS:
-                ROWS[p[0]] = {"feeds": list(p[1]), "lang": p[2]}
+            assert "ON CONFLICT (chat_id) DO UPDATE" in sql, sql      # a double tap cannot race: one upsert, no read first
+            ROWS[p[0]] = dict(ROWS.get(p[0], {}), feeds=list(p[1]), lang=p[2])
         elif sql.startswith("SELECT feeds, lang"):
             self._out = [dict(ROWS[p[0]])] if p[0] in ROWS else []
         elif sql.startswith("UPDATE subscribers SET feeds"):
@@ -128,7 +128,18 @@ assert feeds.save(cur, "c3", [], "id") is None and "c3" not in ROWS      # no pi
 assert feeds.save(cur, "c3", [], "id") is None                           # and again with no row: nothing, no error
 assert feeds.save(cur, "c4", ["nope"], "en") is None and "c4" not in ROWS   # an unknown name is dropped, not an error
 assert feeds.save(cur, "c4", ["nope", "heat", "heat"], "xx") == ["heat"] and ROWS["c4"]["lang"] == "en"
-for k in ("c1", "c2", "c3", "c4"):
+# the language chosen before the first pick rides in the blank card's feed buttons, so the first pick keeps it
+bc = feeds.blank_card("id")
+assert [b["callback_data"] for b in bc["keyboard"][0]][:2] == ["fd:weekly:id", "fd:air:id"], bc["keyboard"][0]
+assert [b["callback_data"] for b in feeds.blank_card()["keyboard"][0]][:2] == ["fd:weekly", "fd:air"]   # English is unchanged
+c = feeds.toggle(cur, "c7", bc["keyboard"][0][0]["callback_data"][3:])   # what the bot hands toggle: the data after "fd:"
+assert ROWS["c7"] == {"feeds": ["weekly"], "lang": "id"} and c["text"].startswith("Node komunitas Ungasan"), (ROWS["c7"], c["text"])
+assert c["keyboard"][0][0]["callback_data"] == "fd:weekly"                 # a card for a subscriber carries no language
+c = feeds.toggle(cur, "c8", "air:xx")                                       # a bad language falls back to English
+assert ROWS["c8"] == {"feeds": ["air"], "lang": "en"} and c["text"].startswith("Ungasan community node"), ROWS["c8"]
+feeds.toggle(cur, "c9", "nope:id"); feeds.toggle(cur, "c9", "air:id:id")    # not a feed of this node: nothing
+assert "c9" not in ROWS
+for k in ("c1", "c2", "c3", "c4", "c7", "c8"):
     ROWS.pop(k, None)
 print("ok  pick first")
 
@@ -181,6 +192,11 @@ try:
             got = feeds.names()
             assert got == (CORE if key == "en" else ["weekly", "air", "heat", "surf", "waves", "fire", "rain"]), (key, got)
         assert next(f for f in feeds.catalogue("id") if f["name"] == "surf")["label"] == "Surf"   # `id:` bad: reads as English
+        for bad_name in ("a:b", "s" * 41):                                          # a name that would break a 64-byte callback
+            feeds.packs.manifests = lambda bad_name=bad_name: [{"id": "x", "feeds": [dict(SURF, name=bad_name)]}]
+            assert feeds.names() == CORE, bad_name
+        feeds.packs.manifests = lambda: [{"id": "x", "feeds": [dict(SURF, name="s" * 40)]}]
+        assert "s" * 40 in feeds.names() and len(feeds.blank_card("id")["keyboard"][0][0]["callback_data"].encode()) <= 64
         feeds.packs.manifests = lambda: [{"id": "x", "feeds": ["surf", 5, None, [SURF]]}]   # entries that are not mappings
         assert feeds.names() == CORE
         assert any("not a list" in m for m in _w.msgs), _w.msgs
@@ -259,7 +275,7 @@ assert r["dropped"] == 1 and SENT == [] and QUEUE[0]["done"]
 # a line queued before someone subscribed does not reach them
 QUEUE[:] = [line("air", "Before", ts=T0 - timedelta(days=2))]; SENT.clear()
 assert feeds.send_pass(cur, T0 - timedelta(hours=1), quiet=False, post=fake)["sent"] == 0 and SENT == []
-# 403 deletes the row, and a new start makes a fresh one with the weekly ticked
+# 403 deletes the row, and a new start makes nothing until the chat picks a feed
 QUEUE[:] = [line("air", "Air")]; STATUS["5550001"] = [403]; SENT.clear()
 r = feeds.send_pass(cur, T0, quiet=False, post=fake)
 assert r["gone"] == 1 and "5550001" not in ROWS

@@ -87,6 +87,9 @@ def _pack_feeds() -> list[dict]:
             if not ok or not all(en.get(k) for k in ("label", "about", "when")):
                 _warn("pack %s: a feed is left out (needs name, icon, and en label, about, when)", pid)
                 continue
+            if ":" in raw["name"] or len(raw["name"].encode()) > 40:   # `fd:<name>:<lang>` must fit Telegram's 64 bytes
+                _warn("pack %s: feed %s is left out (the name has a colon or is over 40 bytes)", pid, raw["name"][:40])
+                continue
             if raw["name"] in _CORE_NAMES or any(raw["name"] == f["name"] for f in out):
                 _warn("pack %s: feed %s is left out (the name is taken)", pid, raw["name"])
                 continue
@@ -150,9 +153,12 @@ def _row(cur, chat: str):
     return cur.fetchone()
 
 
-def _build(lang: str, picked: list[str]) -> dict:
+def _build(lang: str, picked: list[str], carry: bool = False) -> dict:
+    """The card. `carry` puts the language in each feed button (`fd:<name>:<lang>`): a chat with no row has nowhere
+    else to keep the language it chose, and its first pick must not lose it."""
     w = WORDS[lang]
-    btn = [{"text": ("✓ " if f["name"] in picked else "") + f["label"], "callback_data": "fd:" + f["name"]}
+    tail = ":" + lang if carry and lang != "en" else ""
+    btn = [{"text": ("✓ " if f["name"] in picked else "") + f["label"], "callback_data": "fd:" + f["name"] + tail}
            for f in catalogue(lang)]
     langs = [{"text": ("✓ " if lang == code else "") + label, "callback_data": "fl:" + code}
              for code, label in (("en", "English"), ("id", "Bahasa Indonesia"))]
@@ -167,8 +173,9 @@ def card(cur, chat: str) -> dict | None:
 
 
 def blank_card(lang: str = "en") -> dict:
-    """The card with nothing ticked: what a chat sees before it has picked a feed. It keeps nothing."""
-    return _build(lang if lang in LANGS else "en", [])
+    """The card with no feed ticked: what a chat sees before it has picked a feed. It keeps nothing, so a language
+    other than English rides in the feed buttons (`fd:<name>:<lang>`) and `toggle` reads it back on the first pick."""
+    return _build(lang if lang in LANGS else "en", [], carry=True)
 
 
 def start(cur, chat: str) -> dict:
@@ -180,17 +187,17 @@ def save(cur, chat: str, picks: list[str], lang: str) -> list[str] | None:
     """Store the picks this node offers (in catalogue order; a name it does not offer is dropped), making the row if
     there is none. With no known pick the row is deleted and this returns None. A `lang` that is not one of LANGS
     keeps the row's language, or English."""
-    known = [n for n in names() if n in set(picks)]
-    row = _row(cur, chat)
+    want = set(picks)
+    known = [n for n in names() if n in want]
     if not known:
         stop(cur, chat)
         return None
     if lang not in LANGS:
+        row = _row(cur, chat)
         lang = row["lang"] if row else "en"
-    if row:
-        cur.execute("UPDATE subscribers SET feeds = %s, lang = %s WHERE chat_id = %s", (known, lang, chat))
-    else:
-        cur.execute("INSERT INTO subscribers (chat_id, feeds, lang) VALUES (%s, %s, %s)", (chat, known, lang))
+    cur.execute("INSERT INTO subscribers (chat_id, feeds, lang) VALUES (%s, %s, %s) "
+                "ON CONFLICT (chat_id) DO UPDATE SET feeds = EXCLUDED.feeds, lang = EXCLUDED.lang",
+                (chat, known, lang))
     return known
 
 
@@ -199,8 +206,9 @@ def toggle(cur, chat: str, what: str) -> dict:
     feed alone, and a language makes nothing (it is only the blank card in that language)."""
     row = _row(cur, chat)
     if not row:
-        if what in names():
-            save(cur, chat, [what], "en")
+        name, _, code = what.partition(":")      # a blank card's feed button is `<name>` or `<name>:<lang>`
+        if name in names() and ":" not in code:
+            save(cur, chat, [name], code if code in LANGS else "en")
             return card(cur, chat)
         return blank_card(what[5:] if what.startswith("lang:") else "en")
     feeds, lang = list(row["feeds"]), row["lang"]
