@@ -1,9 +1,10 @@
 """The smoke-day record's store: wind by the hour, one row a local day in smoke_days, and the rows back out.
 
 wind_rows reads the raw readings (a mean of degrees is wrong across north, so the direction is the circular mean of
-each hour's readings): the node's own wind kit and portal stations when the hour has one, else the BMKG forecast for that hour, whose
-speed comes in km/h. write walks the days a window at a time through engine.outdoor and smoke_core.days_of and
-upserts what they return. Direction is kept as one of eight sectors, calm, mixed or none, never as a bearing.
+each hour's readings): the node's own wind kit and portal stations when the hour has one, else the BMKG forecast for
+that hour. Wind speed is stored in km/h like every wind_speed on the node, and is handed on in m/s.
+write walks the days a window at a time through engine.outdoor and smoke_core.days_of and upserts what they return.
+Direction is kept as one of eight sectors, calm, mixed or none, never as a bearing.
 """
 import os
 import sys
@@ -65,7 +66,7 @@ def _read(cur, sql, t0, t1):
 
 
 def wind_rows(cur, t0: datetime, t1: datetime) -> dict:
-    """{hour: (degrees from, speed in m/s, "measured" | "forecast")} for the hours from t0 up to t1.
+    """{hour: (degrees from, speed in m/s (stored as km/h), "measured" | "forecast")} for the hours from t0 up to t1.
 
     Open-Meteo is never read. An hour with neither a direction and speed of ours nor of the BMKG forecast is absent.
     """
@@ -74,7 +75,7 @@ def wind_rows(cur, t0: datetime, t1: datetime) -> dict:
     out = ByInstant()
     for h in sorted(set(own) | set(fc)):
         if "deg" in own.get(h, {}) and "speed" in own[h]:
-            out[h] = (own[h]["deg"] % 360, own[h]["speed"], "measured")
+            out[h] = (own[h]["deg"] % 360, own[h]["speed"] / 3.6, "measured")
         elif "deg" in fc.get(h, {}) and "speed" in fc[h]:
             out[h] = (fc[h]["deg"] % 360, fc[h]["speed"] / 3.6, "forecast")
     return out

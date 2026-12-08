@@ -82,7 +82,7 @@ def test_write_then_rows():
     for h in (8, 9, 10):
         t = local_midnight(date(2020, 3, 18)) + timedelta(hours=h)
         wind(own, t, "wind_direction", 315.0)
-        wind(own, t, "wind_speed", 3.0)
+        wind(own, t, "wind_speed", 10.8)          # km/h, 3 m/s
     n = smoke.write(cur, DECL, now=NOW)
     got = {r["day"]: r for r in smoke.rows(cur)}
     assert n == 6 and sorted(got) == [f"2020-03-{d:02d}" for d in range(15, 21)], sorted(got)   # 14 days after the first reading
@@ -166,10 +166,10 @@ def test_wind_prefers_measured():
         wind(fc, h + timedelta(hours=hh - 20), "fc_wind_speed", 36.0)           # km/h
     wind(own, h, "wind_direction", 350.0)
     wind(sensor("anemometer2", local=True), h, "wind_direction", 10.0)         # the mean of 350 and 10 is north, not 180
-    wind(own, h, "wind_speed", 2.0)
+    wind(own, h, "wind_speed", 7.2)               # km/h, 2 m/s
     w = smoke.wind_rows(cur, h - timedelta(hours=1), h + timedelta(hours=3))
     deg, spd, how = w[h.astimezone(BALI)]
-    assert how == "measured" and (deg < 1 or deg > 359) and spd == 2.0, (deg, spd, how)
+    assert how == "measured" and (deg < 1 or deg > 359) and abs(spd - 2.0) < 1e-9, (deg, spd, how)
     deg, spd, how = w[(h + timedelta(hours=1)).astimezone(BALI)]
     assert how == "forecast" and abs(deg - 90) < 1e-6 and abs(spd - 10.0) < 1e-9, (deg, spd, how)
     assert (h + timedelta(hours=2)).astimezone(BALI) not in w
@@ -179,25 +179,34 @@ def test_portal_wind_counts_as_measured():
     h = local_midnight(date(2020, 3, 18)) + timedelta(hours=5)
     po = sensor("portal-wind", source="smoke-test-portal", kind="portal")
     wind(po, h, "wind_direction", 200.0)
-    wind(po, h, "wind_speed", 5.0)
+    wind(po, h, "wind_speed", 18.0)               # km/h
     deg, spd, how = smoke.wind_rows(cur, h - timedelta(hours=1), h + timedelta(hours=1))[h.astimezone(BALI)]
-    assert how == "measured" and abs(deg - 200) < 1e-6 and spd == 5.0, (deg, spd, how)
+    assert how == "measured" and abs(deg - 200) < 1e-6 and abs(spd - 5.0) < 1e-9, (deg, spd, how)
+
+
+def test_measured_km_h_decides_calm():
+    h = local_midnight(date(2020, 3, 18)) + timedelta(hours=9)
+    wind(sensor("anemometer", local=True), h, "wind_direction", 90.0)
+    wind(sensor("anemometer", local=True), h, "wind_speed", 3.0)                     # 3 km/h, 0.83 m/s
+    deg, spd, how = smoke.wind_rows(cur, h - timedelta(hours=1), h + timedelta(hours=1))[h.astimezone(BALI)]
+    assert how == "measured" and abs(spd - 3.0 / 3.6) < 1e-9
+    assert smoke_core.wind_of([(deg, spd)]) == ("calm", None)
 
 
 def test_model_row_is_not_measured_wind():
     h = local_midnight(date(2020, 3, 18)) + timedelta(hours=6)
     mo = sensor("model-wind", source="smoke-test-model", kind="model")
     wind(mo, h, "wind_direction", 100.0)
-    wind(mo, h, "wind_speed", 5.0)
+    wind(mo, h, "wind_speed", 18.0)
     assert h.astimezone(BALI) not in smoke.wind_rows(cur, h - timedelta(hours=1), h + timedelta(hours=1))
 
 
 def test_local_and_portal_wind_average_circularly():
     h = local_midnight(date(2020, 3, 18)) + timedelta(hours=7)
     wind(sensor("anemometer", local=True), h, "wind_direction", 350.0)
-    wind(sensor("anemometer", local=True), h, "wind_speed", 2.0)
+    wind(sensor("anemometer", local=True), h, "wind_speed", 7.2)
     wind(sensor("portal-wind", source="smoke-test-portal", kind="portal"), h, "wind_direction", 10.0)
-    wind(sensor("portal-wind", source="smoke-test-portal", kind="portal"), h, "wind_speed", 4.0)
+    wind(sensor("portal-wind", source="smoke-test-portal", kind="portal"), h, "wind_speed", 14.4)
     deg, spd, how = smoke.wind_rows(cur, h - timedelta(hours=1), h + timedelta(hours=1))[h.astimezone(BALI)]
     assert how == "measured" and (deg < 1 or deg > 359) and abs(spd - 3.0) < 1e-9, (deg, spd)
 
@@ -237,9 +246,9 @@ def test_fall_back_hour_has_its_own_wind():
         first = datetime(2026, 10, 24, 22, tzinfo=timezone.utc)      # 00:00 CEST on the 25th
         cest, cet = first + timedelta(hours=2), first + timedelta(hours=3)     # both read 02:00 on the wall
         wind(own, cest, "wind_direction", 90.0)
-        wind(own, cest, "wind_speed", 4.0)
+        wind(own, cest, "wind_speed", 14.4)
         wind(own, cet, "wind_direction", 270.0)
-        wind(own, cet, "wind_speed", 4.0)
+        wind(own, cet, "wind_speed", 14.4)
         w = smoke.wind_rows(cur, first.astimezone(MADRID), (first + timedelta(hours=25)).astimezone(MADRID))
         a, b = cest.astimezone(MADRID), cet.astimezone(MADRID)
         assert a == b and a.fold == 0 and b.fold == 1, "the two repeated hours read alike on the wall"
@@ -253,7 +262,7 @@ def test_fall_back_hour_has_its_own_wind():
 clean()
 try:
     for t in (test_write_then_rows, test_silent_day_inside_the_record_has_a_row, test_write_twice_is_one_row, test_rule_change_rewrites, test_trailing_silent_day_is_read_again, test_old_non_air_reading_does_not_move_the_start, test_wind_prefers_measured,
-              test_portal_wind_counts_as_measured, test_model_row_is_not_measured_wind,
+              test_portal_wind_counts_as_measured, test_measured_km_h_decides_calm, test_model_row_is_not_measured_wind,
               test_local_and_portal_wind_average_circularly, test_wind_never_open_meteo, test_window_longer_than_ninety_days, test_fall_back_hour_has_its_own_wind):
         t()
         print(f"  ok: {t.__name__}")

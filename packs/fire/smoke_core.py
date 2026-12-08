@@ -17,7 +17,7 @@ SECTORS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 
 
 def rule_id(rule=RULE):
-    """The rule's numbers as one short string, e.g. "35.5/1.5/2/3/14"."""
+    """The rule's numbers as one short string, e.g. "25/1.5/2/3/14"."""
     return "/".join(f"{rule[k]:g}" if isinstance(rule[k], float) else str(rule[k])
                     for k in ("line", "ratio", "hours", "stations", "usual_days"))
 
