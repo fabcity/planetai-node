@@ -314,17 +314,17 @@ function hydroRows() {
    and Spanish are the assistant's until a native reader has read them. Whatever draws a point says it sees the street, not the yard,
    and whether anyone has confirmed water there. */
 const WGW = {
-  en: { name: 'Water gathers', title: 'Where water gathers', sub: 'from the shape of the ground, 30 m', model: 'From a 30 m surface model: it sees the street, not the yard.',
+  en: { name: 'Water gathers', sub: 'from the shape of the ground, 30 m', model: 'From a 30 m surface model: it sees the street, not the yard.',
     drains: '{ha} ha drains here', runoff: ' · {m3} m³ if the forecast’s rain all ran off', no: 'Nobody has confirmed water here yet', yes: 'Water stood here on {n} days', yes1: 'Water stood here on 1 day',
     k: 'Where water gathers', onmap: 'on the map ↑', many: '{n} places in this cell; the largest drains {ha} ha', one: '1 place in this cell, and it drains {ha} ha',
     none: 'Nowhere in this cell gathers much water, by the shape of the ground.', fetch: 'Run {cmd} to find them.', hidden: 'The ground model in use has no licence set, so nothing is shown.',
     from: 'from this node', hollow: 'hollow', hollowv: '{h} m deep before it runs on' },
-  id: { name: 'Air berkumpul', title: 'Tempat air berkumpul', sub: 'dari bentuk permukaan tanah, 30 m', model: 'Dari model permukaan 30 m: ia melihat jalan, bukan pekarangan.',
+  id: { name: 'Air berkumpul', sub: 'dari bentuk permukaan tanah, 30 m', model: 'Dari model permukaan 30 m: ia melihat jalan, bukan pekarangan.',
     drains: '{ha} ha mengalir ke sini', runoff: ' · {m3} m³ jika semua hujan prakiraan mengalir habis', no: 'Belum ada yang memastikan ada air di sini', yes: 'Air pernah menggenang di sini selama {n} hari', yes1: 'Air pernah menggenang di sini selama 1 hari',
     k: 'Tempat air berkumpul', onmap: 'di peta ↑', many: '{n} tempat di sel ini; yang terbesar menampung aliran dari {ha} ha', one: '1 tempat di sel ini, menampung aliran dari {ha} ha',
     none: 'Tidak ada tempat di sel ini yang banyak mengumpulkan air, menurut bentuk permukaan tanah.', fetch: 'Jalankan {cmd} untuk mencarinya.', hidden: 'Model permukaan yang dipakai belum punya lisensi, jadi tidak ada yang ditampilkan.',
     from: 'dari node ini', hollow: 'cekungan', hollowv: '{h} m sebelum air mengalir lagi' },
-  es: { name: 'Agua acumulada', title: 'Dónde se junta el agua', sub: 'por la forma del terreno, 30 m', model: 'De un modelo de superficie de 30 m: ve la calle, no el patio.',
+  es: { name: 'Agua acumulada', sub: 'por la forma del terreno, 30 m', model: 'De un modelo de superficie de 30 m: ve la calle, no el patio.',
     drains: '{ha} ha drenan aquí', runoff: ' · {m3} m³ si toda la lluvia del pronóstico escurriera', no: 'Nadie ha confirmado agua aquí todavía', yes: 'El agua se acumuló aquí durante {n} días', yes1: 'El agua se acumuló aquí durante 1 día',
     k: 'Dónde se junta el agua', onmap: 'en el mapa ↑', many: '{n} lugares en esta celda; el mayor drena {ha} ha', one: '1 lugar en esta celda, y drena {ha} ha',
     none: 'Ningún lugar de esta celda junta mucha agua, por la forma del terreno.', fetch: 'Ejecuta {cmd} para encontrarlos.', hidden: 'El modelo de terreno en uso no tiene licencia indicada, así que no se muestra nada.',
@@ -332,8 +332,9 @@ const WGW = {
 };
 const wgw = (k, v = {}) => { const W = WGW[(D.health || {}).locale] || WGW.en; return String(W[k] ?? WGW.en[k]).replace(/\{(\w+)\}/g, (_, n) => v[n] ?? ''); };
 const WGLOC = { en: 'en', id: 'id-ID', es: 'es' };
-const wgPts = T => ((T && T.points) || []).filter(p => p && p.lat != null && p.lon != null && p.upslope_ha != null);   // the layer and the row count the same points
-const wgHa = h => (+h < 10 ? (+h).toFixed(1) : String(Math.round(+h))).replace(/\.0$/, '');
+const wgPts = T => (!T || T.state ? [] : (T.points || [])).filter(p => p && p.lat != null && p.lon != null && p.upslope_ha != null);   // the layer and the row count the same points
+/* hectares in the node's own number format: one decimal under 10 (3.2, or 3,2 in id and es), whole above */
+const wgHa = h => (+h < 10 ? (+h).toLocaleString(WGLOC[(D.health || {}).locale] || 'en', { maximumFractionDigits: 1 }) : String(Math.round(+h)));
 /* a low point as its label says it (plain text; the callers escape): the drainage, the water if the forecast's rain ran off, and what is known of water standing there */
 function lowLabel(p) {
   const m3 = p.water_24h_m3 == null ? '' : wgw('runoff', { m3: (+p.water_24h_m3).toLocaleString(WGLOC[(D.health || {}).locale] || 'en') });
@@ -343,7 +344,7 @@ function lowLabel(p) {
 function lowRows() {
   const T = PM.low, l = LAYERS.find(x => x.id === 'lowpoints'), n = wgPts(T).length;
   l.name = wgw('name'); l.empty = !n; l.why = 'planetai run terrain fetch';
-  l.none = !T || T.state === 'not fetched' ? null : T.state === 'not shown' ? wgw('hidden') : n === 0 && T.points ? wgw('none') : null;
+  l.none = !T || (T.state && T.state !== 'not shown') ? null : T.state ? wgw('hidden') : n === 0 && Array.isArray(T.points) ? wgw('none') : null;   // a state without points is never "none"
   l.sub = [wgw('sub'), wgw('model'), n && T.attribution].filter(Boolean).join(' · ');
   if (n) l.src = `${n} ${n === 1 ? 'place' : 'places'}`;
 }
@@ -1861,7 +1862,7 @@ window.placeSupply = () => {
 };
 /* the figures' Where water gathers row: the layer on, and the map out to Cell scale, where the points are in frame */
 window.placeWater = () => { setLayer('lowpoints', true); if (PM.map) fly(8); };
-window.waterWords = wgw; window.waterHa = wgHa;
+window.waterWords = wgw; window.waterHa = wgHa; window.waterPts = wgPts;
 window.placeRivers = () => { setLayer('rivers', true); setLayer('basin', true); if (PM.map) fly(6); };
 /* the Images panel added one: ask again, so its kind's row and its square appear */
 window.placeImagesChanged = async () => { if (!PM.map && !PM.flat) return; [PM.caps, PM.species] = await Promise.all([ask('captures?limit=500').catch(() => null), ask('species').catch(() => null)]); imageRows(); panel(); redraw(); };

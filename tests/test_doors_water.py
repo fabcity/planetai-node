@@ -54,12 +54,23 @@ for (const loc of ['en', 'id', 'es']) {{
     vm.createContext(c);
     vm.runInContext(layers + '\\n' + pm.match(/^const WGW = [\\s\\S]*?\\n}};/m)[0] + '\\n' + pm.match(/^const wgw = .*$/m)[0] + '\\n' + pm.match(/^const WGLOC = .*$/m)[0] + '\\n' + pm.match(/^const wgPts = .*$/m)[0] + '\\n' + pm.match(/^const wgHa = .*$/m)[0]
       + '\\n' + lift(pm, 'lowLabel') + lift(pm, 'lowRows') + lift(pm, 'lowFacts') + lift(pl, 'lowRow')
-      + 'window.waterWords = wgw; window.waterHa = wgHa; lowRows();'
+      + 'window.waterWords = wgw; window.waterHa = wgHa; window.waterPts = wgPts; lowRows();'
       + 'this.l = LAYERS.find(l => l.id === "lowpoints"); this.labels = ((PM.low || {{}}).points || []).map(lowLabel);'
       + 'this.fact = ((PM.low || {{}}).points || []).slice(0, 1).map(q => lowFacts(q, (a, b) => `<i>${{a}}=${{b}}</i>`, h => `<u>${{h}}</u>`)).join("");'
       + 'this.r = [lowRow(PM.low, true), lowRow(PM.low, false)];', c);
     out.layer[loc][k] = {{ l: c.l, onAfter: !!c.l.on }}; out.row[loc][k] = c.r; out.fact[loc][k] = c.fact; out.label[loc][k] = c.labels;
   }}
+}}
+/* the real code path with a hostile attribution: the layer's note as about() builds it, and the credit as credits() sets it */
+out.hostile = {{}};
+for (const loc of ['en', 'id', 'es']) {{
+  const sunk = {{ text: null, html: null }}, el = {{ set textContent(v) {{ sunk.text = v; }}, set innerHTML(v) {{ sunk.html = v; }} }};
+  const c = {{ D: {{ health: {{ locale: loc }} }}, PM: {{ low: cases.evil, on: {{ lowpoints: true }}, map: null, meta: null, flat: false }}, esc, window: {{}}, SAT_MAX: 15, WH: '', UNLOCK_AT: '', FLAT: [],
+    DOORS_TOKEN: () => 't', $: () => el }}; vm.createContext(c);
+  vm.runInContext(layers + '\\n' + pm.match(/^const WGW = [\\s\\S]*?\\n}};/m)[0] + '\\n' + pm.match(/^const wgw = .*$/m)[0] + '\\n' + pm.match(/^const WGLOC = .*$/m)[0] + '\\n' + pm.match(/^const wgPts = .*$/m)[0] + '\\n' + pm.match(/^const wgHa = .*$/m)[0]
+    + '\\n' + lift(pm, 'lowLabel') + lift(pm, 'lowRows') + lift(pm, 'about') + lift(pm, 'creditList') + pm.match(/^function credits\\(\\) .*$/m)[0]
+    + 'lowRows(); this.note = about(LAYERS.find(l => l.id === "lowpoints")).long; credits(); this.list = creditList();', c);
+  out.hostile[loc] = {{ note: c.note, list: c.list, sunk }};
 }}
 const cc = {{ PM: {{ on: {{ lowpoints: true }}, low: cases.points }} }}; vm.createContext(cc);
 out.aboutEsc = /esc\\(l\\.sub\\)/.test(pm) && /el\\.textContent = creditList\\(\\)/.test(pm);
@@ -91,7 +102,23 @@ check("lowpoints" not in r["on"], "off by default")
 for loc, nm in (("en", "Water gathers"), ("id", "Air berkumpul"), ("es", "Agua acumulada")):
     got = r["layer"][loc]["points"]["l"]["name"]
     check(got == nm and len(got) <= 14, f"{loc}: the toggle name fits the column: {got}")
-check(r["aboutEsc"] and r["six"], "the note is escaped where drawn, the credit is text, and the map labels the largest six")
+check(r["six"], "the map labels the largest six")
+for loc, h in r["hostile"].items():
+    check("<img" not in h["note"] and "&lt;img" in h["note"], f"{loc}: the layer note, built by about(), has no live element: {h['note'][:120]}")
+    check(h["sunk"]["html"] is None and h["sunk"]["text"] and EVIL in h["sunk"]["text"], f"{loc}: credits() sets text, never html")
+    check(any(EVIL in c for c in h["list"]) and not any("<script" in c for c in h["list"]), f"{loc}: the credit list carries the notice as a string")
+# the number format follows the node's language
+check("3.2 ha drains here" in r["label"]["en"]["points"][0], "en: 3.2")
+check(r["label"]["id"]["points"][0].startswith("3,2 ha mengalir ke sini · 1.920 m³"), f"id: 3,2 and 1.920: {r['label']['id']['points'][0]}")
+check(r["label"]["es"]["points"][0].startswith("3,2 ha drenan aquí · 1920 m³"), f"es: 3,2: {r['label']['es']['points'][0]}")
+check("drains 3.2 ha" in r["row"]["en"]["one"][0] and "dari 3,2 ha" in r["row"]["id"]["one"][0] and "drena 3,2 ha" in r["row"]["es"]["one"][0], "the row follows the node's format too")
+# a state without points: the row says the state, the layer says nothing and draws nothing, and neither says none
+for loc in ("en", "id", "es"):
+    for st in ("unfetched", "hidden"):
+        L = r["layer"][loc][st]["l"]
+        check(L["empty"] is True, f"{loc} {st}: draws nothing")
+        check("Nowhere" not in json.dumps(L) and "Tidak ada tempat" not in json.dumps(L) and "Ningún lugar" not in json.dumps(L), f"{loc} {st}: the layer never says none: {L}")
+        check(r["row"][loc][st][0] != "", f"{loc} {st}: the row says the state")
 ev = r["layer"]["en"]["evil"]["l"]
 esc_ = lambda t: t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 check("<img" not in esc_(ev["sub"]) and EVIL in ev["sub"], "a hostile attribution reaches the note only through esc")

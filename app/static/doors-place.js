@@ -392,10 +392,11 @@ async function supply() {
    model's own sentence is on the row: it sees the street, not the yard. Nothing without the pack; the command before the fetch. */
 function lowRow(T, here) {
   if (!T || !T.state && !Array.isArray(T.points)) return '';
-  const W = window.waterWords || (k => k), pts = ((T.points || [])).filter(p => p && p.lat != null && p.lon != null && p.upslope_ha != null), WH = window.waterHa || (h => h);
+  const W = window.waterWords || (k => k), pts = (window.waterPts || (t => t.points || []))(T), WH = window.waterHa || (h => h);
   const row = (said, b) => `<div class="fr" data-k="lowpoints"><span>${esc(W('k'))}<small>${said}</small></span><b>${b}</b></div>`;
   if (T.state === 'not fetched') return row(esc(W('fetch', { cmd: '\u0001' })).replace('\u0001', '<code>planetai run terrain fetch</code>'), '<span class="soon">not yet</span>');
   if (T.state === 'not shown') return row(esc(W('hidden')), '<span class="soon">not shown</span>');
+  if (T.state) return '';
   if (!pts.length) return row(esc(W('none')), '<span class="soon">none</span>');
   const big = pts.reduce((m, p) => (+p.upslope_ha > +m.upslope_ha ? p : m)), ha = WH(big.upslope_ha);
   const said = pts.length === 1 ? W('one', { ha }) : W('many', { n: pts.length, ha });
