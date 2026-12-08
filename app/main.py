@@ -359,6 +359,9 @@ def refresh_usual() -> None:
         cur.execute("REFRESH MATERIALIZED VIEW usual_by_hour")
 
 
+_BLANK = feeds.BLANK          # a NULL column in a rule's row: a dash under any format spec (see feeds._Blank)
+
+
 def run_rules() -> None:
     rules = packs.load_rules()
     mode = settings.get("ALERT_ENGINE", "rules") or "rules"
@@ -421,7 +424,7 @@ def run_rules() -> None:
                 line_f = {"line": f"{float(watch_over):g}"} \
                     if isinstance(watch_over, (int, float)) else {}
                 try:
-                    text = tmpl.format(**line_f, act="{act}", **{k: ("—" if v is None else v) for k, v in row.items()})
+                    text = tmpl.format(**line_f, act="{act}", **{k: (_BLANK if v is None else v) for k, v in row.items()})
                 except (KeyError, ValueError, TypeError):
                     text = tmpl
                 # `community_level:` is the level the rule speaks at on a community node: sensor_silent is the node's

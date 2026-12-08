@@ -260,3 +260,7 @@ for rid in NEW:
     for lang in ("en", "id"):
         assert "{" not in LOADED[rid]["feed"][lang].format(**row), (rid, lang)
 print("feed rules: air around, heat ahead and rain ahead fire on their cases and stay quiet on the rest")
+
+# A NULL column under a format spec is a dash in a feed line too, the same rule as an alert's message.
+assert feeds._fill("{n:.0f} here, {m:.1f} there", {"n": 3.0, "m": None}) == "3 here, — there"
+print("  a NULL column under a format spec in a feed line: a dash")
