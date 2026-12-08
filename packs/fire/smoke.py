@@ -32,6 +32,8 @@ FORECAST_SQL = ("SELECT date_trunc('hour', r.ts) AS h, r.metric, " + _DIR + ", a
 class ByInstant(dict):
     """{bucket: value} where a bucket is found by the instant it names, not by its wall-clock reading.
 
+    Only get, item set/read and `in` convert their key; this is not a general dict.
+
     Two tz-aware datetimes of one zone that read the same compare equal whatever their fold, so on the day clocks go
     back the repeated hour would be one key. Keys are held in UTC; a local bucket asks and is converted.
     """
@@ -101,26 +103,26 @@ UPSERT = ("INSERT INTO smoke_days (day, smoke_hours, judged_hours, high_hours, p
 def write(cur, decl: dict, since: date | None = None, now: datetime | None = None) -> int:
     """Write a row for each local day from `since` to yesterday that can be judged; returns how many were upserted.
 
-    `since` defaults to the day after the newest row made under the current rule, or the day of the oldest reading.
-    Days are done in windows of at most 60, each read with the days before it that "usual" needs, one window at a
-    time. A day with no judged hour (no station, or no usual yet) gets no row. A window the outdoor series has no
-    reading in writes nothing.
+    `since` defaults to the day after the newest row made under the current rule, and never goes before the record's
+    start, 14 days after the oldest reading. Days are done in windows of at most 60, each read with the days before it
+    that "usual" needs, one window at a time. From the start on a day nothing could be judged on still gets a row, with
+    judged_hours 0. A window the outdoor series has no reading in writes nothing.
     """
     now = now or datetime.now(UTC)
     tz = _zone(cur)
     last = now.astimezone(tz).date() - timedelta(days=1)
     rid = smoke_core.rule_id()
+    cur.execute("SELECT min(ts) AS t FROM readings")
+    t = cur.fetchone()["t"]
+    if t is None:
+        return 0
+    # the record starts a full set of usual days after the first reading: no row is written before that day
+    begin = t.astimezone(tz).date() + timedelta(days=smoke_core.RULE["usual_days"])
     if since is None:
         cur.execute("SELECT max(day) AS d FROM smoke_days WHERE rule = %s", (rid,))
         d = cur.fetchone()["d"]
-        if d is not None:
-            since = d + timedelta(days=1)
-        else:
-            cur.execute("SELECT min(ts) AS t FROM readings")
-            t = cur.fetchone()["t"]
-            if t is None:
-                return 0
-            since = t.astimezone(tz).date()
+        since = d + timedelta(days=1) if d is not None else begin
+    since = max(since, begin)
     done = 0
     start = since
     while start <= last:
@@ -132,7 +134,7 @@ def write(cur, decl: dict, since: date | None = None, now: datetime | None = Non
             buckets = out["buckets"]
             w = wind_rows(cur, buckets[0], buckets[-1] + timedelta(hours=1))
             for r in smoke_core.days_of(out["series"], out["counts"], buckets, w):
-                if start <= r["day"] <= end and r["judged_hours"]:
+                if start <= r["day"] <= end:
                     cur.execute(UPSERT, {**r, "distance": out["distance"], "rule": rid})
                     done += 1
         start = end + timedelta(days=1)

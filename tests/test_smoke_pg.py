@@ -85,7 +85,7 @@ def test_write_then_rows():
         wind(own, t, "wind_speed", 3.0)
     n = smoke.write(cur, DECL, now=NOW)
     got = {r["day"]: r for r in smoke.rows(cur)}
-    assert n == 13 and sorted(got) == [f"2020-03-{d:02d}" for d in range(8, 21)], sorted(got)   # a usual needs 7 days
+    assert n == 6 and sorted(got) == [f"2020-03-{d:02d}" for d in range(15, 21)], sorted(got)   # 14 days after the first reading
     r = got["2020-03-18"]
     assert (r["smoke_hours"], r["sector"], r["wind"], r["distance"], r["first_hour"]) == (3, "NW", "measured", "ring", 8), r
     assert r["hour_mask"] == (1 << 8 | 1 << 9 | 1 << 10) and r["peak"] == 60.0 and r["stations"] == 4 and r["judged_hours"] == 24
@@ -94,14 +94,23 @@ def test_write_then_rows():
     assert not [k for k in r if k in ("lat", "lon", "bearing", "deg", "point", "street", "station")]
 
 
+def test_silent_day_inside_the_record_has_a_row():
+    cur.execute("DELETE FROM readings_1h_done WHERE bucket >= %s AND bucket < %s AND sensor_id LIKE 'smoke-test-ring%%'",
+                (local_midnight(date(2020, 3, 17)), local_midnight(date(2020, 3, 18))))
+    smoke.write(cur, DECL, since=date(2020, 3, 17), now=NOW)
+    r = {x["day"]: x for x in smoke.rows(cur)}["2020-03-17"]
+    assert r["judged_hours"] == 0 and r["smoke_hours"] == 0 and r["sector"] is None, r
+    assert "2020-03-14" not in {x["day"] for x in smoke.rows(cur)}, "no row before the record starts"
+
+
 def test_write_twice_is_one_row():
     again = smoke.write(cur, DECL, now=NOW)
     cur.execute("SELECT count(*) AS n FROM smoke_days WHERE day < '2021-01-01'")
-    assert again == 0 and cur.fetchone()["n"] == 13, again
+    assert again == 0 and cur.fetchone()["n"] == 6, again
     # an explicit since re-reads the days and upserts them: still one row each
     assert smoke.write(cur, DECL, since=date(2020, 3, 18), now=NOW) == 3
     cur.execute("SELECT count(*) AS n FROM smoke_days WHERE day < '2021-01-01'")
-    assert cur.fetchone()["n"] == 13
+    assert cur.fetchone()["n"] == 6
 
 
 def test_rule_change_rewrites():
@@ -109,7 +118,7 @@ def test_rule_change_rewrites():
     n = smoke.write(cur, DECL, now=NOW)
     cur.execute("SELECT rule, smoke_hours FROM smoke_days WHERE day = '2020-03-18'")
     r = cur.fetchone()
-    assert n == 13 and r["rule"] == smoke_core.rule_id() and r["smoke_hours"] == 3, (n, r)
+    assert n == 6 and r["rule"] == smoke_core.rule_id() and r["smoke_hours"] == 3, (n, r)
 
 
 def test_wind_prefers_measured():
@@ -153,8 +162,8 @@ def test_window_longer_than_ninety_days():
     now = datetime(2020, 7, 9, 12, tzinfo=BALI)                      # 130 days from 1 March end on 8 July
     n = smoke.write(cur, DECL, now=now)
     days = [r["day"] for r in smoke.rows(cur)]
-    want = [(first + timedelta(days=k)).isoformat() for k in range(7, 130)]
-    assert n == 123 and days == want, (n, days[:2], days[-2:])
+    want = [(first + timedelta(days=k)).isoformat() for k in range(14, 130)]
+    assert n == 116 and days == want, (n, days[:2], days[-2:])
     assert [r["smoke_hours"] for r in smoke.rows(cur) if r["day"] == "2020-06-09"] == [2]
 
 
@@ -181,7 +190,7 @@ def test_fall_back_hour_has_its_own_wind():
 
 clean()
 try:
-    for t in (test_write_then_rows, test_write_twice_is_one_row, test_rule_change_rewrites, test_wind_prefers_measured,
+    for t in (test_write_then_rows, test_silent_day_inside_the_record_has_a_row, test_write_twice_is_one_row, test_rule_change_rewrites, test_wind_prefers_measured,
               test_wind_never_open_meteo, test_window_longer_than_ninety_days, test_fall_back_hour_has_its_own_wind):
         t()
         print(f"  ok: {t.__name__}")
