@@ -346,7 +346,7 @@ function figures(hydro, supplyHtml, lowHtml) {
   const h = `<h3 class="pmh">the place in figures</h3>` + yearly() + indexRow(D.index_place)
     + `<div class="fr"><span>Index cells this node computes<small>from its own readings and alerts · <a href="#node/cells">Node › Index cells</a></small></span>`
     + `<b>${num('place.index', `${nI} of 20`, 'cells of the Fab City Index holding a value')} ${prov('partial')}</b></div>`
-    + (hydro ?? `<div id="phydro"></div>`) + (supplyHtml ?? `<div id="psupply"></div>`) + (lowHtml ?? `<div id="plow"></div>`)
+    + (hydro ?? `<div id="phydro"></div>`) + (lowHtml ?? `<div id="plow"></div>`) + (supplyHtml ?? `<div id="psupply"></div>`)
     + `<div class="fr"><span>Production and trade · Soil · Forecast<small>coming to this place: no adapter, no source, or no village code yet</small></span><b><span class="soon">not yet</span></b></div>`
     + (ch ? `<p class="fine">Land: AlphaEarth, ${ch.year_a} → ${ch.year_b}.</p>` : '');
   if (hydro != null) return h;
@@ -387,17 +387,17 @@ async function supply() {
   const go = $('#psupplygo');
   if (go) go.onclick = e => { e.preventDefault(); if (window.placeSupply) window.placeSupply(); const m = $('#map'); if (m) m.scrollIntoView({ block: 'center' }); };
 }
-/* WHERE WATER GATHERS, the row after Water supply (GET /terrain/low, open to a screen with no token): how many low points
+/* WHERE WATER GATHERS, the row after Rivers (GET /terrain/low, open to a screen with no token): how many low points
    the node's cells hold and how much the largest drains, in the node's language, and a way up to them on the map. The
    model's own sentence is on the row: it sees the street, not the yard. Nothing without the pack; the command before the fetch. */
 function lowRow(T, here) {
   if (!T || !T.state && !Array.isArray(T.points)) return '';
-  const W = window.waterWords || (k => k), pts = (T.points || []).filter(p => p && p.upslope_ha != null);
+  const W = window.waterWords || (k => k), pts = ((T.points || [])).filter(p => p && p.lat != null && p.lon != null && p.upslope_ha != null), WH = window.waterHa || (h => h);
   const row = (said, b) => `<div class="fr" data-k="lowpoints"><span>${esc(W('k'))}<small>${said}</small></span><b>${b}</b></div>`;
   if (T.state === 'not fetched') return row(esc(W('fetch', { cmd: '\u0001' })).replace('\u0001', '<code>planetai run terrain fetch</code>'), '<span class="soon">not yet</span>');
   if (T.state === 'not shown') return row(esc(W('hidden')), '<span class="soon">not shown</span>');
-  if (!pts.length) return row(esc(W('none')) + ' ' + esc(W('model')), '<span class="soon">none</span>');
-  const big = pts.reduce((m, p) => (+p.upslope_ha > +m.upslope_ha ? p : m)), ha = window.waterHa(big.upslope_ha);
+  if (!pts.length) return row(esc(W('none')), '<span class="soon">none</span>');
+  const big = pts.reduce((m, p) => (+p.upslope_ha > +m.upslope_ha ? p : m)), ha = WH(big.upslope_ha);
   const said = pts.length === 1 ? W('one', { ha }) : W('many', { n: pts.length, ha });
   return row(`${esc(said)}. ${esc(W('model'))}${here ? ` · <a href="#place" id="plowgo">${esc(W('onmap'))}</a>` : ''}`, `${num('place.lowpoints', pts.length, 'low points the node found in its cells, from a 30 m surface model')} ${prov('model')}`);
 }

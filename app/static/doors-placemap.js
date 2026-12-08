@@ -113,7 +113,7 @@ const LAYERS = [
   { id: 'rivers', cake: 'water', pack: 'hydro', src: 'HydroRIVERS', name: 'Rivers', sub: 'HydroSHEDS, traced at about 500 m', on: false, empty: true },
   { id: 'basin', cake: 'water', pack: 'hydro', src: 'HydroBASINS', name: 'Basins', sub: 'level 12, the one the node drains through drawn brighter', on: false, empty: true },
   /* where the ground drains to inside the node's cells (GET /terrain/low, open like the supply works): a 30 m surface model, so a street block, never a yard */
-  { id: 'lowpoints', cake: 'water', pack: 'terrain', src: 'Copernicus DEM', name: 'Where water gathers', sub: 'from the shape of the ground, 30 m', on: false, empty: true },
+  { id: 'lowpoints', cake: 'water', pack: 'terrain', src: 'Copernicus DEM', name: 'Water gathers', sub: 'from the shape of the ground, 30 m', on: false, empty: true },
   { id: 'rain', cake: 'water', pack: 'terrain', src: 'terrain', name: 'Rain', sub: 'where the rain goes, the terrain pack', soon: true, empty: true },
   { id: 'watersamples', cake: 'water', pack: 'core', src: 'samples', name: 'Water samples', sub: 'taken here', soon: true, empty: true },
   { id: 'terrain', cake: 'ground', pack: 'terrain', src: 'GLO-30', name: 'Terrain', sub: 'GLO-30', soon: true, empty: true },
@@ -314,34 +314,36 @@ function hydroRows() {
    and Spanish are the assistant's until a native reader has read them. Whatever draws a point says it sees the street, not the yard,
    and whether anyone has confirmed water there. */
 const WGW = {
-  en: { name: 'Where water gathers', sub: 'from the shape of the ground, 30 m', model: 'From a 30 m surface model: it sees the street, not the yard.',
+  en: { name: 'Water gathers', title: 'Where water gathers', sub: 'from the shape of the ground, 30 m', model: 'From a 30 m surface model: it sees the street, not the yard.',
     drains: '{ha} ha drains here', runoff: ' · {m3} m³ if the forecast’s rain all ran off', no: 'Nobody has confirmed water here yet', yes: 'Water stood here on {n} days', yes1: 'Water stood here on 1 day',
     k: 'Where water gathers', onmap: 'on the map ↑', many: '{n} places in this cell; the largest drains {ha} ha', one: '1 place in this cell, and it drains {ha} ha',
     none: 'Nowhere in this cell gathers much water, by the shape of the ground.', fetch: 'Run {cmd} to find them.', hidden: 'The ground model in use has no licence set, so nothing is shown.',
     from: 'from this node', hollow: 'hollow', hollowv: '{h} m deep before it runs on' },
-  id: { name: 'Tempat air berkumpul', sub: 'dari bentuk permukaan tanah, 30 m', model: 'Dari model permukaan 30 m: ia melihat jalan, bukan pekarangan.',
+  id: { name: 'Air berkumpul', title: 'Tempat air berkumpul', sub: 'dari bentuk permukaan tanah, 30 m', model: 'Dari model permukaan 30 m: ia melihat jalan, bukan pekarangan.',
     drains: '{ha} ha mengalir ke sini', runoff: ' · {m3} m³ jika semua hujan prakiraan mengalir habis', no: 'Belum ada yang memastikan ada air di sini', yes: 'Air pernah menggenang di sini selama {n} hari', yes1: 'Air pernah menggenang di sini selama 1 hari',
     k: 'Tempat air berkumpul', onmap: 'di peta ↑', many: '{n} tempat di sel ini; yang terbesar menampung aliran dari {ha} ha', one: '1 tempat di sel ini, menampung aliran dari {ha} ha',
     none: 'Tidak ada tempat di sel ini yang banyak mengumpulkan air, menurut bentuk permukaan tanah.', fetch: 'Jalankan {cmd} untuk mencarinya.', hidden: 'Model permukaan yang dipakai belum punya lisensi, jadi tidak ada yang ditampilkan.',
     from: 'dari node ini', hollow: 'cekungan', hollowv: '{h} m sebelum air mengalir lagi' },
-  es: { name: 'Dónde se junta el agua', sub: 'por la forma del terreno, 30 m', model: 'De un modelo de superficie de 30 m: ve la calle, no el patio.',
+  es: { name: 'Agua acumulada', title: 'Dónde se junta el agua', sub: 'por la forma del terreno, 30 m', model: 'De un modelo de superficie de 30 m: ve la calle, no el patio.',
     drains: '{ha} ha drenan aquí', runoff: ' · {m3} m³ si toda la lluvia del pronóstico escurriera', no: 'Nadie ha confirmado agua aquí todavía', yes: 'El agua se acumuló aquí durante {n} días', yes1: 'El agua se acumuló aquí durante 1 día',
     k: 'Dónde se junta el agua', onmap: 'en el mapa ↑', many: '{n} lugares en esta celda; el mayor drena {ha} ha', one: '1 lugar en esta celda, y drena {ha} ha',
     none: 'Ningún lugar de esta celda junta mucha agua, por la forma del terreno.', fetch: 'Ejecuta {cmd} para encontrarlos.', hidden: 'El modelo de terreno en uso no tiene licencia indicada, así que no se muestra nada.',
     from: 'desde este nodo', hollow: 'hondonada', hollowv: '{h} m de profundidad antes de que corra' },
 };
 const wgw = (k, v = {}) => { const W = WGW[(D.health || {}).locale] || WGW.en; return String(W[k] ?? WGW.en[k]).replace(/\{(\w+)\}/g, (_, n) => v[n] ?? ''); };
+const WGLOC = { en: 'en', id: 'id-ID', es: 'es' };
+const wgPts = T => ((T && T.points) || []).filter(p => p && p.lat != null && p.lon != null && p.upslope_ha != null);   // the layer and the row count the same points
 const wgHa = h => (+h < 10 ? (+h).toFixed(1) : String(Math.round(+h))).replace(/\.0$/, '');
 /* a low point as its label says it (plain text; the callers escape): the drainage, the water if the forecast's rain ran off, and what is known of water standing there */
 function lowLabel(p) {
-  const m3 = p.water_24h_m3 == null ? '' : wgw('runoff', { m3: (+p.water_24h_m3).toLocaleString('en') });
+  const m3 = p.water_24h_m3 == null ? '' : wgw('runoff', { m3: (+p.water_24h_m3).toLocaleString(WGLOC[(D.health || {}).locale] || 'en') });
   return wgw('drains', { ha: wgHa(p.upslope_ha) }) + m3 + ' · ' + (+p.yes_days > 0 ? wgw(+p.yes_days === 1 ? 'yes1' : 'yes', { n: +p.yes_days }) : wgw('no'));
 }
 /* after GET /terrain/low: points draw; no points, not fetched and not shown say so on the row, never a blank */
 function lowRows() {
-  const T = PM.low, l = LAYERS.find(x => x.id === 'lowpoints'), n = ((T && T.points) || []).filter(p => p.lat != null && p.lon != null).length;
+  const T = PM.low, l = LAYERS.find(x => x.id === 'lowpoints'), n = wgPts(T).length;
   l.name = wgw('name'); l.empty = !n; l.why = 'planetai run terrain fetch';
-  l.none = !T || T.state === 'not fetched' ? null : T.state === 'not shown' ? wgw('hidden') : T.none ? wgw('none') : null;
+  l.none = !T || T.state === 'not fetched' ? null : T.state === 'not shown' ? wgw('hidden') : n === 0 && T.points ? wgw('none') : null;
   l.sub = [wgw('sub'), wgw('model'), n && T.attribution].filter(Boolean).join(' · ');
   if (n) l.src = `${n} ${n === 1 ? 'place' : 'places'}`;
 }
@@ -472,12 +474,12 @@ function layers() {
     out.push(new Dk.TextLayer({ characterSet: 'auto', id: 'supply-l', data: [...M.origins, ...(z >= 11 ? M.works.filter(w => w.name) : [])], getPosition: lngLat, getText: w => w.name, getSize: 11,
       fontFamily: 'Figtree, sans-serif', getColor: A(p.ink, .8 * a('supply')), getTextAnchor: 'start', getPixelOffset: [12, 0], background: true, getBackgroundColor: A(p.halo, .85), backgroundPadding: [3, 1] }));
   }
-  /* where water gathers: a ring sized by the ground that drains to it (the area's square root, so the eye reads length, not area), its label from z 12.5 */
+  /* where water gathers: a ring sized by the ground that drains to it (the area's square root, so the eye reads length, not area), the largest six labelled from z 12.5 */
   if (L.lowpoints && PM.low && PM.low.points) {
-    const P = PM.low.points.filter(q => q.lat != null && q.lon != null);
+    const P = wgPts(PM.low);
     out.push(new Dk.ScatterplotLayer({ id: 'lowpoints', data: P, getPosition: lngLat, ...px, pickable: true, stroked: true, filled: true, getRadius: q => 5 + 4 * Math.sqrt(Math.max(+q.upslope_ha || 0, 0)),
       radiusMaxPixels: 40, getLineWidth: 1.6, getLineColor: A(WATER, a('lowpoints')), getFillColor: A(WATER, .35 * a('lowpoints')) }));
-    if (z >= 12.5) out.push(new Dk.TextLayer({ characterSet: 'auto', id: 'lowpoints-l', data: P, getPosition: lngLat, getText: lowLabel, getSize: 11,
+    if (z >= 12.5) out.push(new Dk.TextLayer({ characterSet: 'auto', id: 'lowpoints-l', data: [...P].sort((x, y) => +y.upslope_ha - +x.upslope_ha).slice(0, 6), getPosition: lngLat, getText: lowLabel, getSize: 11,
       fontFamily: 'Figtree, sans-serif', getColor: A(p.ink, .85 * a('lowpoints')), getTextAnchor: 'start', getPixelOffset: [14, 0], background: true, getBackgroundColor: A(p.halo, .88), backgroundPadding: [3, 1] }));
   }
   if (L.rings && RINGS && !SH) {

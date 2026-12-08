@@ -52,7 +52,7 @@ for (const loc of ['en', 'id', 'es']) {{
   for (const [k, T] of Object.entries(cases)) {{
     const c = {{ D: {{ health: {{ locale: loc }} }}, PM: {{ low: T, on: {{ lowpoints: true }} }}, esc, num: (key, v, cmp) => `<span data-num="${{key}}">${{v}}</span>`, prov: w => `[${{w}}]`, window: {{}} }};
     vm.createContext(c);
-    vm.runInContext(layers + '\\n' + pm.match(/^const WGW = [\\s\\S]*?\\n}};/m)[0] + '\\n' + pm.match(/^const wgw = .*$/m)[0] + '\\n' + pm.match(/^const wgHa = .*$/m)[0]
+    vm.runInContext(layers + '\\n' + pm.match(/^const WGW = [\\s\\S]*?\\n}};/m)[0] + '\\n' + pm.match(/^const wgw = .*$/m)[0] + '\\n' + pm.match(/^const WGLOC = .*$/m)[0] + '\\n' + pm.match(/^const wgPts = .*$/m)[0] + '\\n' + pm.match(/^const wgHa = .*$/m)[0]
       + '\\n' + lift(pm, 'lowLabel') + lift(pm, 'lowRows') + lift(pm, 'lowFacts') + lift(pl, 'lowRow')
       + 'window.waterWords = wgw; window.waterHa = wgHa; lowRows();'
       + 'this.l = LAYERS.find(l => l.id === "lowpoints"); this.labels = ((PM.low || {{}}).points || []).map(lowLabel);'
@@ -62,6 +62,8 @@ for (const loc of ['en', 'id', 'es']) {{
   }}
 }}
 const cc = {{ PM: {{ on: {{ lowpoints: true }}, low: cases.points }} }}; vm.createContext(cc);
+out.aboutEsc = /esc\\(l\\.sub\\)/.test(pm) && /el\\.textContent = creditList\\(\\)/.test(pm);
+out.six = /sort\\(\\(x, y\\) => \\+y\\.upslope_ha - \\+x\\.upslope_ha\\)\\.slice\\(0, 6\\)/.test(pm);
 out.creditSrc = /where water gathers: ' \\+ PM\\.low\\.attribution/.test(pm);
 out.drawn = /id: 'lowpoints'/.test(pm) && /id: 'lowpoints-l'/.test(pm) && /id === 'lowpoints' \\? \\{{ kind: 'low'/.test(pm) && /window\\.placeWater = \\(\\) => \\{{ setLayer\\('lowpoints', true\\); if \\(PM\\.map\\) fly\\(8\\); \\}};/.test(pm);
 out.asked = /ask\\('terrain\\/low'\\)/.test(pm) && /doorsFetch\\('\\/terrain\\/low'\\)/.test(pl);
@@ -84,8 +86,15 @@ def check(ok, msg):
 strip = lambda h: re.sub(r"<[^>]+>", "", h)
 d = r["def"]
 check(d["on"] is False and d["cake"] == "water" and d["pack"] == "terrain" and d["src"] == "Copernicus DEM" and d["empty"] is True, f"the layer: {d}")
-check(d["name"] == "Where water gathers" and d["sub"] == "from the shape of the ground, 30 m", f"its words: {d}")
+check(d["name"] == "Water gathers" and d["sub"] == "from the shape of the ground, 30 m", f"its words: {d}")
 check("lowpoints" not in r["on"], "off by default")
+for loc, nm in (("en", "Water gathers"), ("id", "Air berkumpul"), ("es", "Agua acumulada")):
+    got = r["layer"][loc]["points"]["l"]["name"]
+    check(got == nm and len(got) <= 14, f"{loc}: the toggle name fits the column: {got}")
+check(r["aboutEsc"] and r["six"], "the note is escaped where drawn, the credit is text, and the map labels the largest six")
+ev = r["layer"]["en"]["evil"]["l"]
+esc_ = lambda t: t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+check("<img" not in esc_(ev["sub"]) and EVIL in ev["sub"], "a hostile attribution reaches the note only through esc")
 check(r["drawn"] and r["asked"] and r["creditSrc"], "marks, labels, the pick, the way up and the credit are wired")
 
 en = r["label"]["en"]["points"]
@@ -105,7 +114,7 @@ for loc, street in (("en", "it sees the street, not the yard"), ("id", "melihat 
     pg, rp = rows["points"]
     check(street in pg and 'data-k="lowpoints"' in pg and 'id="plowgo"' in pg and "plowgo" not in rp, f"{loc}: the row says it sees the street, and links up only on the page: {pg}")
     check(street in r["fact"][loc]["points"], f"{loc}: the inspector says it too: {r['fact'][loc]['points']}")
-    check(street in rows["none"][0], f"{loc}: none found says it sees the street")
+    check("<code>" not in rows["none"][0] and street not in rows["none"][0], f"{loc}: none found is the brief's sentence alone")
     check("planetai run terrain fetch" in rows["unfetched"][0] and "<code>" in rows["unfetched"][0], f"{loc}: not fetched names the command: {rows['unfetched'][0]}")
     check(rows["off"] == ["", ""], f"{loc}: pack off, no row")
     check("<img" not in rows["evil"][0] and "<img" not in r["fact"][loc]["evil"], f"{loc}: escaped: {rows['evil'][0]} {r['fact'][loc]['evil']}")
