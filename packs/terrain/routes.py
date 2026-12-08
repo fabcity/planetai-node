@@ -35,7 +35,8 @@ def _confirmed() -> dict:
     try:
         import water
         import psycopg
-        with psycopg.connect(os.environ["DATABASE_URL"]) as con, con.cursor() as cur:
+        from psycopg.rows import dict_row    # water.py reads its rows by column name
+        with psycopg.connect(os.environ["DATABASE_URL"], row_factory=dict_row) as con, con.cursor() as cur:
             return dict(water.confirmed(cur))
     except (ImportError, AttributeError):
         return {}

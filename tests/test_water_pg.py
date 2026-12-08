@@ -440,6 +440,22 @@ def test_real_route_body_holds_neither_chat_nor_hash():
     assert len(rows()) == 1 and rows()[0]["who"] == h and rows()[0]["answer"] is False, rows()
 
 
+def test_the_terrain_route_reads_the_counts_from_a_real_connection():
+    """The route opens its own connection, so this test commits one row of its own and removes it again."""
+    import importlib.util  # noqa: PLC0415
+    spec = importlib.util.spec_from_file_location("wg_routes", "packs/terrain/routes.py")
+    routes = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(routes)
+    day = date(2001, 1, 1)
+    with psycopg.connect(url, autocommit=True) as other:
+        try:
+            other.execute("INSERT INTO water_answers (day, who, answer, low_point, at) VALUES (%s, 'keeper', true, 'lp1', now())", (day,))
+            assert routes._confirmed() == {"lp1": 1}, routes._confirmed()
+        finally:
+            other.execute("DELETE FROM water_answers WHERE day = %s", (day,))
+    assert routes._confirmed() == {}
+
+
 ok = 0
 for name, fn in list(globals().items()):
     if name.startswith("test_"):
