@@ -54,6 +54,7 @@ except AttributeError:
 t0 = at("2026-12-08T09:00")
 day_start = at("2026-12-10T06:00")
 h = timedelta(hours=1)
+MIN = timedelta(minutes=1)
 S = W.step
 assert S(None, True, t0, day_start, None, 0, False) == "possible"
 assert S("possible", False, t0 + 6 * h, day_start, (t0, True), 1, False) is None
@@ -68,6 +69,16 @@ assert S("possible", True, at("2026-12-09T19:00"), day_start, (at("2026-12-09T13
 assert S("possible", True, at("2026-12-09T17:59"), day_start, (at("2026-12-09T13:00"), True), 1, False) is None
 assert S("possible", True, at("2026-12-09T18:00"), day_start, (at("2026-12-09T13:00"), True), 1, False) == "still_on"
 assert S("still_on", True, at("2026-12-09T23:00"), day_start, (at("2026-12-09T19:00"), True), 2, False) is None
+# a still_on follows a heads-up only 6 h after its state last changed (changed_at); without it, as before
+opened = at("2026-12-09T20:00")
+for gap, want in ((timedelta(minutes=5), None), (timedelta(hours=5, minutes=59), None), (6 * h, "still_on"), (7 * h, "still_on")):
+    assert S("possible", True, opened + gap, day_start, (opened, True), 1, False, opened) == want, (gap, want)
+assert S("possible", True, opened + 5 * MIN, day_start, (opened, True), 1, False) == "still_on", "no changed_at, no wait"
+assert S("possible", True, opened + 5 * MIN, day_start, (opened, True), 1, False, None) == "still_on"
+assert S("possible", True, at("2026-12-09T17:59"), day_start, (at("2026-12-09T08:00"), True), 1, False, at("2026-12-09T08:00")) is None   # still outside the 12 h
+assert S("possible", True, at("2026-12-09T18:00"), day_start, (at("2026-12-09T08:00"), True), 1, False, at("2026-12-09T08:00")) == "still_on"
+assert S("possible", False, opened + 6 * h, day_start, (opened, False), 1, False, opened) == "off", "off keeps its own rule"
+assert S("off", True, opened + 5 * MIN, day_start, (opened, True), 2, False, opened) == "back_on", "back_on has no gap"
 # possible is only opened from nothing
 assert S("possible", True, t0, day_start, None, 1, False) is None
 assert S("off", False, t0 + 12 * h, day_start, (t0 + 6 * h, False), 2, False) is None

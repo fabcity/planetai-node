@@ -167,7 +167,7 @@ Sources that come as packs (stations, forecast, earth and place data, fab labs) 
 | `WARN_BAR_WARNED` | `2` | whole number | How many of those days the heads-up must have come the day before. | runtime |
 | `WARN_BAR_FALSE_PER_HIT` | `1` | number | The most false alarms the record may hold for each day warned right. | runtime |
 | `WARN_LIVE` | blank | comma-separated hazards | The hazards that send. Blank while they run in shadow: the node records the heads-up it would send and sends nothing. | runtime |
-| `WARN_RUN_FRESH_H` | `12` | whole number, hours | How long a forecast source's last run counts for a heads-up. A source that stops answering drops out after this, and the hazard no longer agrees on it. | runtime |
+| `WARN_RUN_FRESH_H` | `12` | number, hours (fractions allowed) | How long a forecast source's last run counts for a heads-up. A source that stops answering drops out after this, and the hazard no longer agrees on it. A blank, unreadable or zero value is 12. | runtime |
 | `HOME_HAS` | blank | `purifier`, `ac`, `fan`, `windows` | What this home has; the event engine suggests only these. | runtime |
 | `ALERT_LOCALE` | `en` | `en`, `id`, `es` | Language of the alerts, the reports, the test alert and the bot. The dashboard and terminal stay in English. | runtime · public |
 | `HA_DISCOVERY` | `0` | `1`, `0` | Publishes local sensors and alerts as Home Assistant entities over MQTT, through the `home-assistant` pack, whose switch this is. `planetai homeassistant` sets it. | runtime · public · outward |

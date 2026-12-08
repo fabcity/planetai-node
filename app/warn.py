@@ -17,6 +17,7 @@ log = logging.getLogger("planetai.warn")
 DAY_STARTS = 6              # local hour a day begins
 TODAY_UNTIL = 12            # today is still listed before this local hour
 STILL_ON_WITHIN = timedelta(hours=12)   # the "still on" message is for the last 12 h before the day starts
+STILL_ON_GAP = timedelta(hours=6)       # a still-on follows a heads-up only after this long since its state last changed
 OFF_GAP = timedelta(hours=6)            # two evaluations this far apart, both without agreement, take a heads-up back
 MAX_MESSAGES = 3            # per hazard and day
 LEADS = ("today", "tomorrow", "after")
@@ -88,17 +89,22 @@ def agrees(h: Hazard, values: dict[str, float | None]) -> bool:
 
 
 def step(state: str | None, agree: bool, now: datetime, day_start: datetime,
-         last_eval: tuple[datetime, bool] | None, sent: int, back_on_used: bool) -> str | None:
+         last_eval: tuple[datetime, bool] | None, sent: int, back_on_used: bool,
+         changed_at: datetime | None = None) -> str | None:
     """The state to record and send for a hazard's day after one evaluation, or None when nothing is sent.
 
     possible: from nothing, when the sources agree. still_on: the first agreeing evaluation within 12 h of the day's
-    start. off: the first evaluation without agreement that comes at least 6 h after a run of evaluations without
-    agreement began. back_on: from off, once, when they agree again. At most three messages a day, so nothing comes
-    after `sent` reaches three. `lapsed` is the caller's.
+    start (and, given `changed_at`, 6 h after the last change). off: the first evaluation without agreement that comes
+    at least 6 h after a run of evaluations without agreement began. back_on: from off, once, when they agree again.
+    At most three messages a day, so nothing comes after `sent` reaches three. `lapsed` is the caller's.
 
     `last_eval` is where the current run of identical results began: (the time of the first evaluation of the run,
     its result). While evaluations keep giving the same result the caller keeps the earlier time; when the result
     flips it replaces it with (now, the new result). None before the first evaluation.
+
+    `changed_at` is when the state last changed. With it, still_on also waits until STILL_ON_GAP (6 h) has passed since
+    then, so a heads-up that opens inside the last 6 h before its day gets no still_on and ends quietly. None means no
+    such wait.
     """
     if sent >= MAX_MESSAGES:
         return None
@@ -109,7 +115,9 @@ def step(state: str | None, agree: bool, now: datetime, day_start: datetime,
     if state not in ("possible", "still_on"):
         return None
     if agree:
-        return "still_on" if state == "possible" and now >= day_start - STILL_ON_WITHIN else None
+        if state != "possible" or now < day_start - STILL_ON_WITHIN:
+            return None
+        return None if changed_at is not None and now - changed_at < STILL_ON_GAP else "still_on"
     if last_eval and not last_eval[1] and now - last_eval[0] >= OFF_GAP:
         return "off"
     return None

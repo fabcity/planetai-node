@@ -25,7 +25,6 @@ log = logging.getLogger("planetai.warn")
 
 FRESH_H = 12.0          # a source's run older than this (setting WARN_RUN_FRESH_H) no longer counts for an evaluation
 REPEAT = timedelta(hours=1)   # an unchanged value is written again only when the last row is this old
-OPEN = ("possible", "still_on", "back_on")
 DAY_WORDS = (("today", "hari ini"), ("tomorrow", "besok"), ("the day after", "lusa"))
 
 
@@ -124,7 +123,7 @@ def _write_runs(cur, h: warn.Hazard, now: datetime, tz: ZoneInfo, got: dict, lat
 def _evaluate(cur, h: warn.Hazard, day: date, now: datetime, tz: ZoneInfo, today: date, latest: dict) -> int:
     runs = {s: (latest[(s, day)][0], latest[(s, day)][1]) for s in h.sources if (s, day) in latest}
     agree = warn.agrees(h, {s: v for s, (v, _) in runs.items()})
-    cur.execute("SELECT id, state, messages, back_on_used, last_eval_at, last_eval_agree FROM warn_heads "
+    cur.execute("SELECT id, state, messages, back_on_used, last_eval_at, last_eval_agree, updated_at FROM warn_heads "
                 "WHERE hazard = %s AND day = %s", (h.id, day))
     head = cur.fetchone()
     if head is None and not agree:
@@ -135,7 +134,8 @@ def _evaluate(cur, h: warn.Hazard, day: date, now: datetime, tz: ZoneInfo, today
     last = (now, agree) if flipped else prev
     day_start = datetime.combine(day, time(warn.DAY_STARTS), tzinfo=tz)
     state = warn.step(head["state"] if head else None, agree, now, day_start, last,
-                      head["messages"] if head else 0, bool(head and head["back_on_used"]))
+                      head["messages"] if head else 0, bool(head and head["back_on_used"]),
+                      head["updated_at"] if head else None)
     if state is None:
         if head and flipped:
             cur.execute("UPDATE warn_heads SET last_eval_at = %s, last_eval_agree = %s WHERE id = %s",
@@ -174,7 +174,13 @@ def _hazard_after_poll(cur, h: warn.Hazard, ids: set, now: datetime, tz: ZoneInf
     latest = {(r["source"], r["day"]): (r["value"], r["peak_hour"], r["at"]) for r in cur.fetchall()}
     _write_runs(cur, h, now, tz, got, latest)
     today = warn.day_of(now, tz)
-    return sum(_evaluate(cur, h, day, now, tz, today, latest) for day in days)
+    changes = 0
+    for day in days:
+        try:
+            changes += _evaluate(cur, h, day, now, tz, today, latest)
+        except Exception as e:  # noqa: BLE001 — one day failing leaves the others
+            log.warning("warnings ahead: %s %s failed (%s)", h.id, day, type(e).__name__)
+    return changes
 
 
 def after_poll(cur, readings: list, now: datetime) -> int:
@@ -225,15 +231,16 @@ def _outcomes(cur, now: datetime) -> int:
             written += 1
         except Exception as e:  # noqa: BLE001
             log.warning("warnings ahead: %s outcome failed (%s)", h.id, type(e).__name__)
-    cur.execute("UPDATE warn_heads SET state = 'lapsed', updated_at = %s WHERE day = %s "
+    cur.execute("UPDATE warn_heads SET state = 'lapsed', updated_at = %s WHERE day <= %s "
                 "AND state IN ('possible', 'still_on', 'back_on')", (now, yesterday))
     return written
 
 
 def outcomes_job(now: datetime | None = None, cur=None) -> int:
     """Once a local day has closed (from 07:00 the next morning): write its outcome for each hazard whose pack can
-    say what happened, once, and mark that day's open heads-ups `lapsed`. Returns the outcomes written. Nothing on a
-    private node, and never an exception. Called every hour; `cur` is for a caller that has one."""
+    say what happened, once, and mark the open heads-ups of that day and any earlier one `lapsed`. Returns the
+    outcomes written. Nothing on a private node, and never an exception. Called every hour; `cur` is for a caller
+    that has one."""
     try:
         if placewords.is_house():
             return 0

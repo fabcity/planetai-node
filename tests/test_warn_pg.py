@@ -66,7 +66,7 @@ class Cur:
             hazard, source, day, value, peak, lead, when = args
             if not any((r["hazard"], r["source"], r["day"], r["at"]) == (hazard, source, day, when) for r in self.runs):
                 self.runs.append(dict(hazard=hazard, source=source, day=day, value=value, peak_hour=peak, lead_h=lead, at=when))
-        elif s.startswith("SELECT id, state, messages, back_on_used, last_eval_at, last_eval_agree FROM warn_heads"):
+        elif s.startswith("SELECT id, state, messages, back_on_used, last_eval_at, last_eval_agree, updated_at FROM warn_heads"):
             self.rows = [dict(h) for h in self.heads if (h["hazard"], h["day"]) == tuple(args)]
         elif s.startswith("INSERT INTO warn_heads"):
             hazard, day, state, texts, opened, updated, last_at, last_agree = args
@@ -79,7 +79,7 @@ class Cur:
         elif s.startswith("UPDATE warn_heads SET state = 'lapsed'"):
             when, day = args
             for h in self.heads:
-                if h["day"] == day and h["state"] in ("possible", "still_on", "back_on"):
+                if h["day"] <= day and h["state"] in ("possible", "still_on", "back_on"):
                     h.update(state="lapsed", updated_at=when)
                     self.rowcount += 1
         elif s.startswith("UPDATE warn_heads SET state = %s"):
@@ -231,6 +231,23 @@ assert cap.lines and all("pw@host" not in line and "db is down" not in line for 
 assert P.outcomes_job(at("2026-12-09T08:00"), Broken()) == 0
 print("  a failing database never raises out of after_poll or outcomes_job, and nothing of its message is logged")
 
+# --- one day failing leaves the other days of the hazard for that poll
+MODS["fpack"] = Mod({("rain", s): {D9: v, D10: v} for s, v in (("forecast-bmkg", (60.0, 14)), ("forecast-om", (30.0, 20)))})
+
+
+class FailsD9(Cur):
+    def execute(self, sql, args=()):
+        if sql.lstrip().startswith("SELECT id, state") and args[1] == D9:
+            raise RuntimeError("day 9 broke")
+        super().execute(sql, args)
+
+
+c = FailsD9()
+cap.lines.clear()
+assert P.after_poll(c, rd("forecast-bmkg", "forecast-om"), NOW) == 1
+assert [h["day"] for h in c.heads] == [D10] and any("RuntimeError" in line for line in cap.lines), (c.heads, cap.lines)
+print("  a day that fails is logged by type and the hazard's other days still evaluate")
+
 # --- a source whose last run is older than WARN_RUN_FRESH_H is ignored
 MODS["fpack"] = Mod({("rain", "forecast-bmkg"): {D9: (60.0, 14)}, ("rain", "forecast-om"): {D9: (30.0, 20)}})
 c = Cur()
@@ -293,7 +310,7 @@ n = len([r for r in c.runs if r["source"] == "forecast-bmkg"])
 assert n <= 8, n          # 84 polls over 7 h of the same value: one row an hour
 print("  an unchanged value is written at most once an hour, so 84 polls leave", n, "rows")
 
-# --- a flip-flop never produces two possible, and three messages is the most a day gets
+# --- a flip-flop never produces two possible; no still_on follows within minutes; three messages is the most a day gets
 MODS["fpack"] = Mod(dict(RAIN_AGREE))
 c = Cur()
 t = at("2026-12-08T18:30")                       # inside the 12 h before the day starts
@@ -302,18 +319,36 @@ fire = []
 for i, agree in enumerate(seq):
     MODS["fpack"].values[("rain", "forecast-om")] = {D9: (30.0 if agree else 10.0, 20)}
     fire.append(P.after_poll(c, rd("forecast-bmkg", "forecast-om"), t + i * 5 * MIN))
-assert len(c.heads) == 1 and fire[0] == 1, (c.heads, fire)
-assert c.heads[0]["state"] == "still_on" and c.heads[0]["messages"] == 2, c.heads[0]
+assert len(c.heads) == 1 and fire == [1, 0, 0, 0, 0, 0, 0], (c.heads, fire)
+assert c.heads[0]["state"] == "possible" and c.heads[0]["messages"] == 1, "no still_on 5 minutes after the heads-up"
+# agreeing every 5 minutes: nothing until 6 h after the heads-up, then the still_on, once
+MODS["fpack"].values[("rain", "forecast-om")] = {D9: (30.0, 20)}
+seen = []
+for k in range(7, 6 * 12 + 3):
+    if P.after_poll(c, rd("forecast-bmkg", "forecast-om"), t + k * 5 * MIN):
+        seen.append((t + k * 5 * MIN, c.heads[0]["state"]))
+assert seen == [(t + timedelta(hours=6), "still_on")], seen
+assert c.heads[0]["messages"] == 2 and c.heads[0]["updated_at"] == t + timedelta(hours=6)
 # six hours without agreement: off (the third), then agreement again: the cap holds, no back_on
 MODS["fpack"].values[("rain", "forecast-om")] = {D9: (10.0, 20)}
-start_no = t + 30 * MIN
+start_no = t + timedelta(hours=6, minutes=40)
 for k in range(0, 6 * 12 + 2):
     P.after_poll(c, rd("forecast-bmkg", "forecast-om"), start_no + k * 5 * MIN)
 assert c.heads[0]["state"] == "off" and c.heads[0]["messages"] == 3, c.heads[0]
 MODS["fpack"].values[("rain", "forecast-om")] = {D9: (30.0, 20)}
 assert P.after_poll(c, rd("forecast-bmkg", "forecast-om"), start_no + timedelta(hours=7)) == 0
 assert c.heads[0]["state"] == "off" and c.heads[0]["messages"] == 3 and c.heads[0]["back_on_used"] is False
-print("  a flip-flop opens one head, and the cap of three messages stops the fourth")
+print("  a flip-flop opens one head; no still_on within 6 h of it; the cap of three messages stops the fourth")
+
+# --- a head that opens in the last 6 h before its day gets no still_on and ends quietly
+MODS["fpack"] = Mod(dict(RAIN_AGREE))
+c = Cur()
+t = at("2026-12-09T00:30")                       # 5.5 h before the day starts
+assert P.after_poll(c, rd("forecast-bmkg", "forecast-om"), t) == 1
+for k in range(1, 6 * 12):
+    assert P.after_poll(c, rd("forecast-bmkg", "forecast-om"), t + k * 5 * MIN) == 0
+assert c.heads[0]["state"] == "possible" and c.heads[0]["messages"] == 1
+print("  a head opened inside the last 6 h before its day never gets a still_on")
 
 # --- off, then back_on once when messages remain
 MODS["fpack"] = Mod(dict(RAIN_AGREE))
@@ -361,13 +396,15 @@ c.heads += [dict(id=1, hazard="rain", day=D8, state="possible", sent=False, text
                  last_eval_at=NOW, last_eval_agree=True, opened_at=NOW, updated_at=NOW),
             dict(id=2, hazard="heat", day=D8, state="off", sent=False, texts={}, messages=3, back_on_used=False,
                  last_eval_at=NOW, last_eval_agree=False, opened_at=NOW, updated_at=NOW),
+            dict(id=4, hazard="swell", day=date(2026, 12, 6), state="still_on", sent=False, texts={}, messages=2, back_on_used=False,
+                 last_eval_at=NOW, last_eval_agree=True, opened_at=NOW, updated_at=NOW),
             dict(id=3, hazard="rain", day=D9, state="possible", sent=False, texts={}, messages=1, back_on_used=False,
                  last_eval_at=NOW, last_eval_agree=True, opened_at=NOW, updated_at=NOW)]
 assert P.outcomes_job(at("2026-12-09T06:30"), c) == 0 and c.sql == [] and c.outcomes == [], "before 07:00 nothing is written"
 assert P.outcomes_job(at("2026-12-09T07:10"), c) == 1
 assert [(o["hazard"], o["day"], o["value"], o["src"]) for o in c.outcomes] == [("rain", D8, 31.5, "digital-subak (x)")], c.outcomes
 assert not any(o["hazard"] == "swell" for o in c.outcomes)
-assert [h["state"] for h in c.heads] == ["lapsed", "off", "possible"], "yesterday's open head lapses, an off one stays, tomorrow's is not touched"
+assert [h["state"] for h in c.heads] == ["lapsed", "off", "lapsed", "possible"], "an open head of yesterday or an earlier day lapses, an off one stays, tomorrow's is not touched"
 assert P.outcomes_job(at("2026-12-09T08:10"), c) == 0 and len(c.outcomes) == 1, "written once"
 MODS["fpack"].outs["heat"] = lambda d: (40.2, "median of 3 outdoor stations at 13:00")      # a later hour, the stations reported
 assert P.outcomes_job(at("2026-12-09T09:10"), c) == 1 and {o["hazard"] for o in c.outcomes} == {"rain", "heat"}
