@@ -95,6 +95,12 @@ RUNTIME = {
     "WARN_SWELL_S":       ("alerts", "Big swell, seconds", False, False,
                            "How long the swell's period must be, in seconds, for its height to count toward a big swell. "
                            "A tall swell of short period is not the one that reaches the shore as a danger. Default 12."),
+    "WARN_SMOKE_PM25":    ("alerts", "Smoke, air forecast µg/m³", False, False,
+                           "The PM2.5 the air forecast (CAMS) must reach, in µg/m³, for smoke to be worth a heads-up "
+                           "when the fires upwind agree. One at this line and the other at half of it counts. Default 25."),
+    "WARN_SMOKE_FIRES":   ("alerts", "Smoke, fires upwind", False, False,
+                           "How many burning places upwind in the regional ring make smoke worth a heads-up when the air "
+                           "forecast agrees. One at this line and the other at half of it, rounded up, counts. Default 25."),
     "HOME_HAS":           ("alerts", "What this home has", False, False,
                            "Comma-separated: purifier, ac, fan, windows (windows that open). The event engine "
                            "only suggests what is here to use."),

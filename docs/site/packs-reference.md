@@ -1323,6 +1323,15 @@ Selatan (`thresholds:` in `pack.yaml`).
 25 is about half of everything the 150 km ring held on the day the pack was written. It is a first guess
 and has not been calibrated.
 
+The pack also declares `smoke` under `warn:`, a day or two ahead, on the `air` feed. The air forecast (the forecast pack's
+`forecast-cams` at the node's own point) and the fires upwind agree when one is at its line and the other at half of
+it: `WARN_SMOKE_PM25` (25 µg/m³) for the forecast, `WARN_SMOKE_FIRES` (25 burning places) for the fires, whose half is
+rounded up. A day's fires are the burning places in the pack's own file, within the regional ring and the upwind angle of
+the day's forecast wind (BMKG, else Open-Meteo), from a look at most 12 hours old; with no recent look the source has
+no value. The calm morning (forecast wind under 3.6 km/h from 04:00 to 10:00 after three dry days) is recorded beside
+them and never compared. A day counts as smoke when `smoke_days`, where a node holds it, has two or more smoke hours.
+It needs the `forecast` pack with `FORECAST_OPENMETEO=1`.
+
 ### Settings
 
 | setting | default | meaning |

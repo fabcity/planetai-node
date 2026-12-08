@@ -128,6 +128,12 @@ WARN_SWELL_M:
 WARN_SWELL_S:
   default: "12"
   help: "A swell counts toward that only at this period (seconds) or longer."
+WARN_SMOKE_PM25:
+  default: "25"
+  help: "The PM2.5 (µg/m³) in the air forecast at which it and the fires upwind agreeing make a smoke day: one at this line, the other at half of it."
+WARN_SMOKE_FIRES:
+  default: "25"
+  help: "The burning places upwind in the regional ring at which they and the air forecast agreeing make a smoke day: one at this line, the other at half of it, rounded up."
 HOME_HAS:
   default: ""
   help: "What this home has, comma-separated: purifier, ac, fan, windows."

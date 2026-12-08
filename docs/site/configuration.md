@@ -161,6 +161,8 @@ Sources that come as packs (stations, forecast, earth and place data, fab labs) 
 | `WARN_HEAT_FELT` | `39` | whole number, °C felt | The felt temperature at which a forecast counts a hot day: one forecast at this line and the other within 2 °C of it. Felt is the apparent temperature, with the forecast wind. | runtime |
 | `WARN_SWELL_M` | `2.5` | number, metres | The swell height at which the two wave models agreeing count a big swell: one at this line and the other at half of it. | runtime |
 | `WARN_SWELL_S` | `12` | number, seconds | The period a swell must have for its height to count toward that. | runtime |
+| `WARN_SMOKE_PM25` | `25` | number, µg/m³ | The PM2.5 in the air forecast (CAMS) at which it and the fires upwind agreeing count a smoke day: one at this line and the other at half of it. | runtime |
+| `WARN_SMOKE_FIRES` | `25` | whole number | The burning places upwind in the fire pack's regional ring at which they and the air forecast agreeing count a smoke day: one at this line and the other at half of it, rounded up. | runtime |
 | `HOME_HAS` | blank | `purifier`, `ac`, `fan`, `windows` | What this home has; the event engine suggests only these. | runtime |
 | `ALERT_LOCALE` | `en` | `en`, `id`, `es` | Language of the alerts, the reports, the test alert and the bot. The dashboard and terminal stay in English. | runtime · public |
 | `HA_DISCOVERY` | `0` | `1`, `0` | Publishes local sensors and alerts as Home Assistant entities over MQTT, through the `home-assistant` pack, whose switch this is. `planetai homeassistant` sets it. | runtime · public · outward |

@@ -62,3 +62,37 @@ thresholds: >-
 attribution: >-
   NASA FIRMS (Fire Information for Resource Management System), VIIRS 375 m active fire detections from NOAA-20,
   NOAA-21 and Suomi NPP, distributed by LANCE. NASA data are CC0; FIRMS asks to be cited as "NASA FIRMS".
+# Warnings ahead: smoke, read by app/warn.py. The air forecast (CAMS, stored by the forecast pack at the node's own
+# point) and the fires upwind (counted from this pack's own file of detections, against the forecast wind) are the two
+# sources. `firms-upwind` is a label for that count, not a sensor; `reads` lists the sensors whose new readings make a
+# re-check worth doing. A day is reached when a smoke day is recorded (outcome 1.0), so `reach` is 1. The calm morning
+# is recorded beside them and never compared. Both lines are settings; the fires source takes half of its line rounded
+# up (`fires`), the air forecast half of its own (`half`). `off` is quoted because YAML reads a bare off as false. The
+# Indonesian lines are assistant-written and need a native reader.
+warn:
+  - id: smoke
+    feed: air
+    sources: [forecast-cams, firms-upwind]
+    scored: [calm-morning]
+    reads: { forecast-cams: [forecast-cams], firms-upwind: [firms-fires, forecast-bmkg, forecast-om] }
+    line: { setting: WARN_SMOKE_PM25, default: 25 }
+    half: half
+    reach: 1
+    source_lines:
+      forecast-cams: { line: { setting: WARN_SMOKE_PM25, default: 25 }, half: half }
+      firms-upwind: { line: { setting: WARN_SMOKE_FIRES, default: 25 }, half: fires }
+    unit: "µg/m³"
+    icon: "😷"
+    words:
+      possible:
+        en: "{icon} Smoke may reach us {when[en]}.\nThe air forecast and the fires upwind both point to it. I'll say again before it."
+        id: "{icon} Asap mungkin sampai ke sini {when[id]}.\nPrakiraan udara dan titik api searah angin sama-sama menunjukkannya. Saya akan kabari lagi sebelumnya."
+      still_on:
+        en: "{icon} Still on for {when[en]}: smoke may still reach us."
+        id: "{icon} Masih berlaku untuk {when[id]}: asap mungkin masih sampai ke sini."
+      "off":
+        en: "{icon} The smoke for {when[en]} is off: the air forecast and the fires no longer agree."
+        id: "{icon} Asap untuk {when[id]} batal: prakiraan udara dan titik api tidak lagi sejalan."
+      back_on:
+        en: "{icon} The smoke for {when[en]} is back: the air forecast and the fires agree again."
+        id: "{icon} Asap untuk {when[id]} muncul lagi: prakiraan udara dan titik api kembali sejalan."
