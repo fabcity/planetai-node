@@ -44,6 +44,7 @@ CELL = h3.latlng_to_cell(-8.8, 115.1, 8)
 for n in (f"bayu-2-{CELL}-2016-sentinel-3km.png", f"bayu-2-{CELL}-2019-sentinel-3km.png",
           f"bayu-2-{CELL}-2022-sentinel-3km.png", f"bayu-2-{CELL}-2025-sentinel-3km.png",
           f"bayu-2-{CELL}-2012-landsat-2km.png", f"bayu-2-{CELL}-2025-landsat-2km.png",
+          f"bayu-2-{CELL}-2017-built-2km.png", f"bayu-2-{CELL}-2024-built-2km.png",   # timelapse --outline
           "bayu-2-2013-sentinel-3km.png",            # made before frames named their cell: never served
           f"bayu-2-{h3.latlng_to_cell(-8.7, 115.2, 8)}-2014-sentinel-3km.png",   # centred on another cell
           "bayu-2-timelapse-sentinel.html",          # not a frame
@@ -55,6 +56,8 @@ if sorted(got) != [2016, 2019, 2022, 2025]:
     fails.append(f"sentinel frames found {sorted(got)}, expected [2016, 2019, 2022, 2025]")
 if sorted(EER.frames("landsat")) != [2012, 2025]:
     fails.append(f"landsat frames found {sorted(EER.frames('landsat'))}, expected [2012, 2025]")
+if sorted(EER.frames("built")) != [2017, 2024]:
+    fails.append(f"outlined frames found {sorted(EER.frames('built'))}, expected [2017, 2024]")
 if any("timelapse" in p.name or p.name.startswith("change_") for p in got.values()):
     fails.append("the glob picked up something that is not a frame")
 
@@ -79,6 +82,13 @@ for v in (_v[0], _v[3]):                                    # near opposite corn
     with contextlib.redirect_stdout(buf):
         runpy.run_path(str(ROOT / "packs/earth-engine/timelapse.py"), run_name="__main__")
     said.append(buf.getvalue())
+# --outline: the last ten years of Sentinel-2, under the name /earth/frame.png?source=built finds
+buf, sys.argv = io.StringIO(), ["timelapse", "--dry-run", "--outline"]
+with contextlib.redirect_stdout(buf):
+    runpy.run_path(str(ROOT / "packs/earth-engine/timelapse.py"), run_name="__main__")
+_last = __import__("datetime").datetime.now().year - 1
+if f"10 frames" not in buf.getvalue() or "[built]" not in buf.getvalue() or f"{_last - 9}, " not in buf.getvalue():
+    fails.append(f"timelapse --outline must plan ten Sentinel-2 years tagged built: {buf.getvalue()}")
 os.environ.update(NODE_LAT="-8.8", NODE_LON="115.1")
 if said[0] != said[1] or f"{_c[0]}, {_c[1]}" not in said[0] or CELL not in said[0]:
     fails.append(f"the timelapse must be centred on the cell's middle and name the cell: {said}")
@@ -95,6 +105,8 @@ if ER.pack.node() != "bayu-ungasan":
 body = ER.earth()
 if "imagery" not in body or sorted(body["imagery"]["sentinel"]) != [2016, 2019, 2022, 2025]:
     fails.append(f"/earth must publish which imagery years exist: {body.get('imagery')}")
+if body["imagery"].get("built") != [2017, 2024]:
+    fails.append(f"/earth must list the outlined years apart from the photographs: {body['imagery']}")
 if body["imagery"]["sentinel"] == body.get("frames"):
     fails.append("the two satellite records must not be the same list")
 if not any("Copernicus" in c for c in body["imagery"]["credit"]):
