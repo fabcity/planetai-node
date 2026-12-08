@@ -22,16 +22,97 @@ log = logging.getLogger("planetai")
 STALE = timedelta(hours=12)   # a held line older than this is dropped, never sent late
 _sleep = time.sleep
 
-FEEDS = [
-    {"name": "weekly", "en": "Weekly report, Mondays", "id": "Laporan mingguan, tiap Senin", "urgent": set()},
-    {"name": "air", "en": "Air", "id": "Udara", "urgent": set()},
-    {"name": "heat", "en": "Heat", "id": "Panas", "urgent": set()},
-    {"name": "waves", "en": "Waves", "id": "Ombak", "urgent": set()},
-    {"name": "fire", "en": "Fire", "id": "Api", "urgent": {"fire/fire_upwind_near"}},
-    {"name": "rain", "en": "Rain and floods", "id": "Hujan dan banjir", "urgent": set()},
-]
-NAMES = [f["name"] for f in FEEDS]
 LANGS = ("en", "id")
+# The six feeds every community node has, in the order the page shows them. `after` in a pack's feed names one of
+# these (or another pack's feed) and the pack's feed goes right behind it; with no match it goes before `waves`.
+# What a feed sends is in `about` and `when`; the words are the node's, so a pack's feed words are its own.
+_CORE = [
+    {"name": "weekly", "icon": "📋", "group": "week",
+     "en": {"label": "Weekly report",
+            "about": "The week here in a few lines: the worst air, the hottest afternoon, the highest swell, the rain.",
+            "when": "Mondays at 07:00"},
+     "id": {"label": "Laporan mingguan",
+            "about": "Seminggu di sini dalam beberapa baris: udara terburuk, sore terpanas, ombak tertinggi, hujan.",
+            "when": "Senin pukul 07.00"}},
+    {"name": "air", "icon": "🌫️", "group": "event",
+     "en": {"label": "Air", "about": "When the air around here turns unhealthy, or smoke arrives.",
+            "when": "Once a day at most"},
+     "id": {"label": "Udara", "about": "Saat udara di sekitar sini menjadi tidak sehat, atau asap datang.",
+            "when": "Paling banyak sekali sehari"}},
+    {"name": "heat", "icon": "🌡️", "group": "event",
+     "en": {"label": "Heat", "about": "When tomorrow will feel hotter than usual.", "when": "The evening before"},
+     "id": {"label": "Panas", "about": "Saat besok akan terasa lebih panas dari biasanya.",
+            "when": "Malam sebelumnya"}},
+    {"name": "waves", "icon": "🌊", "group": "event",
+     "en": {"label": "Big swell warning",
+            "about": "A heavy, long-period swell is coming: sheltered beaches only, small boats stay in.",
+            "when": "When it happens"},
+     "id": {"label": "Peringatan ombak besar",
+            "about": "Ombak besar berperiode panjang akan datang: hanya pantai yang terlindung, perahu kecil tetap di darat.",
+            "when": "Saat itu terjadi"}},
+    {"name": "fire", "icon": "🔥", "group": "event",
+     "en": {"label": "Fire", "about": "Fire seen by satellite near here, or upwind.", "when": "Any time, even at night"},
+     "id": {"label": "Api", "about": "Api terlihat satelit di dekat sini, atau di arah datangnya angin.",
+            "when": "Kapan saja, juga malam hari"}},
+    {"name": "rain", "icon": "🌧️", "group": "event",
+     "en": {"label": "Rain and floods", "about": "Heavy rain in the next 24 hours.", "when": "Once a day at most"},
+     "id": {"label": "Hujan dan banjir", "about": "Hujan lebat dalam 24 jam ke depan.",
+            "when": "Paling banyak sekali sehari"}},
+]
+_CORE_NAMES = [f["name"] for f in _CORE]
+_WARNED: set = set()   # a left-out pack feed is said once, not on every read of the catalogue
+URGENT = {"fire": {"fire/fire_upwind_near"}}   # rules that skip the one-line-a-day cap, by feed
+
+
+def _warn(*key) -> None:
+    if key not in _WARNED:
+        _WARNED.add(key)
+        log.warning(key[0], *key[1:])
+
+
+def _pack_feeds() -> list[dict]:
+    """The feeds the enabled packs declare in `pack.yaml` (`feeds:`), as {name, icon, after, en, id}. A feed with no
+    name, no icon or no English label, about and when, or one named like a core feed or an earlier pack feed, is left
+    out with a warning. A missing Indonesian word reads as the English one."""
+    out: list[dict] = []
+    for m in packs.manifests():
+        for raw in m.get("feeds") or []:
+            ok = isinstance(raw, dict) and isinstance(raw.get("name"), str) and raw["name"] and raw.get("icon")
+            en = (raw.get("en") if ok else None) or {}
+            if not ok or not all(en.get(k) for k in ("label", "about", "when")):
+                _warn("pack %s: a feed is left out (needs name, icon, and en label, about, when)", m.get("id"))
+                continue
+            if raw["name"] in _CORE_NAMES or any(raw["name"] == f["name"] for f in out):
+                _warn("pack %s: feed %s is left out (the name is taken)", m.get("id"), raw["name"])
+                continue
+            idn = raw.get("id") if isinstance(raw.get("id"), dict) else {}
+            out.append({"name": raw["name"], "icon": str(raw["icon"]), "after": raw.get("after"), "group": "event",
+                        "en": {k: str(en[k]) for k in ("label", "about", "when")},
+                        "id": {k: str(idn.get(k) or en[k]) for k in ("label", "about", "when")}})
+    return out
+
+
+def _ordered() -> list[dict]:
+    order = [dict(f) for f in _CORE]
+    for f in _pack_feeds():
+        at = next((i + 1 for i, g in enumerate(order) if g["name"] == f["after"]), None)
+        if at is None:
+            at = next(i for i, g in enumerate(order) if g["name"] == "waves")
+        order.insert(at, f)
+    return order
+
+
+def catalogue(lang: str = "en") -> list[dict]:
+    """Every feed this node offers, in order: {name, label, about, when, icon, group}. `group` is "week" for the
+    weekly report and "event" for the rest. Packs that are turned off declare nothing, so their feeds are not here."""
+    lang = lang if lang in LANGS else "en"
+    return [{"name": f["name"], "label": f[lang]["label"], "about": f[lang]["about"], "when": f[lang]["when"],
+             "icon": f["icon"], "group": f["group"]} for f in _ordered()]
+
+
+def names() -> list[str]:
+    return [f["name"] for f in _ordered()]
+
 
 WORDS = {
     "en": {
@@ -71,7 +152,8 @@ def card(cur, chat: str) -> dict | None:
         return None
     lang, picked = row["lang"], row["feeds"]
     w = WORDS[lang]
-    btn = [{"text": ("✓ " if f["name"] in picked else "") + f[lang], "callback_data": "fd:" + f["name"]} for f in FEEDS]
+    btn = [{"text": ("✓ " if f["name"] in picked else "") + f["label"], "callback_data": "fd:" + f["name"]}
+           for f in catalogue(lang)]
     langs = [{"text": ("✓ " if lang == code else "") + label, "callback_data": "fl:" + code}
              for code, label in (("en", "English"), ("id", "Bahasa Indonesia"))]
     return {"text": f"{w['title'].format(place=place())}\n{w['pick']}\n\n{w['keeps']}",
@@ -91,8 +173,8 @@ def toggle(cur, chat: str, what: str) -> dict:
     feeds, lang = list(row["feeds"]), row["lang"]
     if what.startswith("lang:") and what[5:] in LANGS:
         lang = what[5:]
-    elif what in NAMES:
-        feeds = [n for n in NAMES if (n in feeds) != (n == what)]
+    elif what in names():
+        feeds = [n for n in names() if (n in feeds) != (n == what)]
     else:
         return card(cur, chat)
     cur.execute("UPDATE subscribers SET feeds = %s, lang = %s WHERE chat_id = %s", (feeds, lang, chat))
@@ -107,7 +189,7 @@ def stop(cur, chat: str) -> bool:
 def counts(cur) -> dict:
     cur.execute("SELECT feeds FROM subscribers")
     rows = cur.fetchall()
-    return {"total": len(rows), "feeds": {n: sum(n in r["feeds"] for r in rows) for n in NAMES}}
+    return {"total": len(rows), "feeds": {n: sum(n in r["feeds"] for r in rows) for n in names()}}
 
 
 def allowed(cur, sensor_id: str, metric: str | None) -> bool:
@@ -130,13 +212,13 @@ def enqueue(cur, rule: dict, row: dict, sensor_id: str, now: datetime) -> bool:
     """Queue the rule's feed line (its `feed:` block) for the next send pass. True when a row was queued. One line a
     feed per local day, except for the feed's urgent rules; indoor and private readings never get here."""
     block = rule.get("feed")
-    feed = next((f for f in FEEDS if block and f["name"] == block.get("name")), None)
+    feed = next((f for f in catalogue() if block and f["name"] == block.get("name")), None)
     if placewords.is_house() or not feed:
         return False
     metric = block.get("metric") or (rule.get("watch") or {}).get("metric")
     if not allowed(cur, sensor_id, metric):
         return False
-    urgent = rule["id"] in feed["urgent"]
+    urgent = rule["id"] in URGENT.get(feed["name"], ())
     if not urgent:
         midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
         cur.execute("SELECT 1 FROM feed_queue WHERE feed = %s AND ts >= %s LIMIT 1", (feed["name"], midnight))
@@ -236,13 +318,13 @@ def now_text(cur, chat: str, now: datetime | None = None) -> str:
     lang = row["lang"] if row else "en"
     midnight = _local_midnight(now)
     out, quiet = [], []
-    for f in FEEDS:
+    for f in catalogue(lang):
         if f["name"] == "weekly" or (row and f["name"] not in row["feeds"]):
             continue
         cur.execute("SELECT texts FROM feed_queue WHERE feed = %s AND ts >= %s ORDER BY ts DESC LIMIT 1",
                     (f["name"], midnight))
         got = cur.fetchone()
-        (out if got else quiet).append(_text(got["texts"], lang) if got else f[lang])
+        (out if got else quiet).append(_text(got["texts"], lang) if got else f["label"])
     if quiet:
         out.append(WORDS[lang]["nothing_now"].format(feeds=", ".join(quiet)))
     return "\n\n".join(out)

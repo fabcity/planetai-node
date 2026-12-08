@@ -79,7 +79,7 @@ class _Cur:
 cur = _Cur()
 c = feeds.start(cur, "777")
 assert c["text"].startswith("Ungasan community node") and "/stop deletes it" in c["text"], c["text"]
-assert ["✓ Weekly report, Mondays", "Air", "Heat", "Waves"] == [b["text"] for b in c["keyboard"][0]]
+assert ["✓ Weekly report", "Air", "Heat", "Big swell warning"] == [b["text"] for b in c["keyboard"][0]]
 assert [b["text"] for b in c["keyboard"][1]] == ["Fire", "Rain and floods"]
 assert [b["callback_data"] for b in c["keyboard"][-1]] == ["fl:en", "fl:id"]
 assert c["keyboard"][0][1]["callback_data"] == "fd:air"
@@ -94,10 +94,48 @@ before = dict(ROWS["777"])
 feeds.toggle(cur, "777", "nonsense"); feeds.toggle(cur, "777", "lang:xx")   # unknown: unchanged, no error
 assert ROWS["777"] == before
 assert feeds.counts(cur) == {"total": 1, "feeds": {"weekly": 1, "air": 0, "heat": 0, "waves": 0, "fire": 0, "rain": 0}}
-assert feeds.NAMES == ["weekly", "air", "heat", "waves", "fire", "rain"]
+assert feeds.names() == ["weekly", "air", "heat", "waves", "fire", "rain"]
 for k in feeds.WORDS["en"]:
     assert k in feeds.WORDS["id"]
 print("ok  feeds store")
+
+# the feed catalogue: core feeds in a fixed order, feeds a pack declares slotted in, every one with its words
+CORE = ["weekly", "air", "heat", "waves", "fire", "rain"]
+assert [f["name"] for f in feeds.catalogue()] == CORE and feeds.names() == CORE
+for lang in feeds.LANGS:
+    for f in feeds.catalogue(lang):
+        assert set(f) == {"name", "label", "about", "when", "icon", "group"}, f
+        assert all(f[k] for k in ("label", "about", "when", "icon")), (lang, f["name"])
+        assert f["group"] in ("week", "event"), f
+assert next(f for f in feeds.catalogue() if f["name"] == "waves")["label"] == "Big swell warning"
+assert next(f for f in feeds.catalogue("id") if f["name"] == "waves")["label"] == "Peringatan ombak besar"
+assert feeds.catalogue("xx") == feeds.catalogue("en")                  # an unknown language reads as English
+assert [f["group"] for f in feeds.catalogue()] == ["week"] + ["event"] * 5
+assert [f["icon"] for f in feeds.catalogue()] == ["📋", "🌫️", "🌡️", "🌊", "🔥", "🌧️"]
+SURF = {"name": "surf", "icon": "🏄", "after": "heat",
+        "en": {"label": "Surf", "about": "A good day for the waves.", "when": "Mornings"},
+        "id": {"label": "Selancar", "about": "Hari yang bagus untuk ombak.", "when": "Pagi hari"}}
+_manifests = feeds.packs.manifests
+feeds.packs.manifests = lambda: [{"id": "surf", "feeds": [SURF]}]
+try:
+    assert feeds.names() == ["weekly", "air", "heat", "surf", "waves", "fire", "rain"], feeds.names()
+    assert next(f for f in feeds.catalogue("id") if f["name"] == "surf")["label"] == "Selancar"
+    feeds.toggle(cur, "777", "surf")
+    assert ROWS["777"]["feeds"] == ["weekly", "surf"], ROWS["777"]
+    assert feeds.counts(cur)["feeds"]["surf"] == 1
+    feeds.packs.manifests = lambda: [{"id": "x", "feeds": [dict(SURF, after="nowhere")]}]   # no such `after`: before waves
+    assert feeds.names() == ["weekly", "air", "heat", "surf", "waves", "fire", "rain"]
+    feeds.packs.manifests = lambda: [{"id": "x", "feeds": [dict(SURF, en={"label": "Surf"})]}]   # words missing: left out
+    assert feeds.names() == CORE
+    feeds.packs.manifests = lambda: [{"id": "x", "feeds": [dict(SURF, name="air")]}]   # a core name is ignored
+    assert feeds.names() == CORE and [f["label"] for f in feeds.catalogue() if f["name"] == "air"] == ["Air"]
+finally:
+    feeds.packs.manifests = _manifests
+ROWS["777"]["feeds"] = ["weekly"]
+before = dict(ROWS["777"])
+feeds.toggle(cur, "777", "surf")                                         # the pack is off: nothing to flip
+assert ROWS["777"] == before, ROWS["777"]
+print("ok  feed catalogue")
 
 # the send pass, with 7-digit chat ids so a digit in a count cannot match one in the log
 saved_rows, saved_queue = dict(ROWS), list(QUEUE)
@@ -266,7 +304,7 @@ assert len(QUEUE) == n
 os.environ["NODE_KIND"] = "community"
 for rid, rule in RULES.items():
     if "feed" in rule:
-        assert rule["feed"]["name"] in feeds.NAMES and {"en", "id"} <= set(rule["feed"]), rid
+        assert rule["feed"]["name"] in feeds.names() and {"en", "id"} <= set(rule["feed"]), rid
         assert all(t.count("\n") <= 1 for t in (rule["feed"]["en"], rule["feed"]["id"])), rid
 assert [k for k, v in RULES.items() if "feed" in v] == ["air-quality/air_unhealthy_around", "coast/heavy_swell", "fire/fire_near",
                                                        "fire/fire_upwind_near", "fire/smoke_arriving", "forecast/heat_ahead",
