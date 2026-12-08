@@ -186,6 +186,8 @@ assert _pr.index("mkdir -p out/reports") < _pr.index("docker compose up -d print
     "printer on must create out/reports as the CLI's user before docker compose up makes it as root"
 _dr = cli[cli.index("*,printer,*)"):]
 assert "Place report PDF printed in the last two days" in _dr[:900], "the doctor's printer line must sit inside the *,printer,* case"
+assert '"${perr:-planetai printer now, or planetai logs printer}"' in _dr[:900], "the doctor's default fix must be a shell default: sed s/^$/ on empty input prints nothing"
+assert "sed 's/^$/" not in _pr and "sed 's/^$/planetai printer" not in _dr[:900], "no sed s/^$/ default on possibly-empty input in the printer code"
 assert _dr.index("*,printer,*)") < _dr.index("Place report PDF printed"), "doctor printer line outside its case"
 
 print("config: separator safe, subcommands wired, writes routed, banner says Fab City and a version")

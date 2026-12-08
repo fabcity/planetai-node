@@ -825,8 +825,9 @@ print("%s|%s|%s" % (r.get("latest", ""), r.get("current", ""), "1" if r.get("new
   case ",$(envget COMPOSE_PROFILES)," in *,models,*)
     chk "forecast model $(envget PREDICT_MODEL | sed 's/^$/not set/') running"  "[ -n \"\$(docker compose ps --status running -q models)\" ]"   "planetai models pull <name>, or planetai logs models";; esac
   case ",$(envget COMPOSE_PROFILES)," in *,printer,*)
+    local perr; perr="$(printer_json error)"   # a shell default: sed's s/^$/ never fires on empty input
     chk "Place report PDF printed in the last two days" "[ -n \"\$(find out/reports -name place-report.pdf -mmin -2880 2>/dev/null)\" ]" \
-      "$(printer_json error | sed 's/^$/planetai printer now, or planetai logs printer/')" "warn";; esac
+      "${perr:-planetai printer now, or planetai logs printer}" "warn";; esac
   if [[ $JSON -eq 1 ]]; then
     printf '{"ok":%s,"checks":[%s],"sources":%s}\n' "$([[ $ok -eq 1 ]] && echo true || echo false)" "${rows%,}" "$(doctor_sources json || echo null)"
     return $(( 1 - ok )); fi
@@ -2262,7 +2263,8 @@ cmd_printer() {
     profiles_add printer
     docker compose build printer >>"$LOG" 2>&1 || fail "could not build the printer; see $LOG"
     docker compose up -d printer >>"$LOG" 2>&1 || fail "could not start the printer; see $LOG"
-    say "on. It prints at $(envget PRINT_AT | sed 's/^$/06:00/'), node time, and now if nothing was printed today."
+    local at; at="$(envget PRINT_AT)"
+    say "on. It prints at ${at:-06:00}, node time, and now if nothing was printed today."
     echo "  Only a community node at SHARE_LEVEL=open prints. planetai printer now asks for a print at once.";;
   off)
     envset COMPOSE_PROFILES "$(envget COMPOSE_PROFILES | tr ',' '\n' | { grep -vx printer || true; } | paste -sd, -)"
@@ -2284,7 +2286,7 @@ cmd_printer() {
     if [[ -n "$(printer_json error)" ]]; then warn "did not print: $(printer_json error)"; return 1; fi
     say "printed: $(printer_json pages) pages, $(printer_json printed_at)";;
   "")
-    case ",$(envget COMPOSE_PROFILES)," in *,printer,*) say "on, prints at $(envget PRINT_AT | sed 's/^$/06:00/'), node time";; *) warn "off: planetai printer on";; esac
+    case ",$(envget COMPOSE_PROFILES)," in *,printer,*) say "on, prints at $(envget PRINT_AT | grep . || echo 06:00), node time";; *) warn "off: planetai printer on";; esac
     if [[ -n "$(printer_json printed_at)" ]]; then echo "  newest: $(printer_json printed_at), $(printer_json pages) pages"
     else echo "  nothing printed yet"; fi
     [[ -n "$(printer_json error)" ]] && warn "last try failed at $(printer_json failed_at): $(printer_json error)"
