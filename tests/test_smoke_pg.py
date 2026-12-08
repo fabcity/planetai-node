@@ -175,6 +175,33 @@ def test_wind_prefers_measured():
     assert (h + timedelta(hours=2)).astimezone(BALI) not in w
 
 
+def test_portal_wind_counts_as_measured():
+    h = local_midnight(date(2020, 3, 18)) + timedelta(hours=5)
+    po = sensor("portal-wind", source="smoke-test-portal", kind="portal")
+    wind(po, h, "wind_direction", 200.0)
+    wind(po, h, "wind_speed", 5.0)
+    deg, spd, how = smoke.wind_rows(cur, h - timedelta(hours=1), h + timedelta(hours=1))[h.astimezone(BALI)]
+    assert how == "measured" and abs(deg - 200) < 1e-6 and spd == 5.0, (deg, spd, how)
+
+
+def test_model_row_is_not_measured_wind():
+    h = local_midnight(date(2020, 3, 18)) + timedelta(hours=6)
+    mo = sensor("model-wind", source="smoke-test-model", kind="model")
+    wind(mo, h, "wind_direction", 100.0)
+    wind(mo, h, "wind_speed", 5.0)
+    assert h.astimezone(BALI) not in smoke.wind_rows(cur, h - timedelta(hours=1), h + timedelta(hours=1))
+
+
+def test_local_and_portal_wind_average_circularly():
+    h = local_midnight(date(2020, 3, 18)) + timedelta(hours=7)
+    wind(sensor("anemometer", local=True), h, "wind_direction", 350.0)
+    wind(sensor("anemometer", local=True), h, "wind_speed", 2.0)
+    wind(sensor("portal-wind", source="smoke-test-portal", kind="portal"), h, "wind_direction", 10.0)
+    wind(sensor("portal-wind", source="smoke-test-portal", kind="portal"), h, "wind_speed", 4.0)
+    deg, spd, how = smoke.wind_rows(cur, h - timedelta(hours=1), h + timedelta(hours=1))[h.astimezone(BALI)]
+    assert how == "measured" and (deg < 1 or deg > 359) and abs(spd - 3.0) < 1e-9, (deg, spd)
+
+
 def test_wind_never_open_meteo():
     d = date(2020, 3, 18)
     h = local_midnight(d) + timedelta(hours=3)
@@ -226,7 +253,8 @@ def test_fall_back_hour_has_its_own_wind():
 clean()
 try:
     for t in (test_write_then_rows, test_silent_day_inside_the_record_has_a_row, test_write_twice_is_one_row, test_rule_change_rewrites, test_trailing_silent_day_is_read_again, test_old_non_air_reading_does_not_move_the_start, test_wind_prefers_measured,
-              test_wind_never_open_meteo, test_window_longer_than_ninety_days, test_fall_back_hour_has_its_own_wind):
+              test_portal_wind_counts_as_measured, test_model_row_is_not_measured_wind,
+              test_local_and_portal_wind_average_circularly, test_wind_never_open_meteo, test_window_longer_than_ninety_days, test_fall_back_hour_has_its_own_wind):
         t()
         print(f"  ok: {t.__name__}")
 finally:

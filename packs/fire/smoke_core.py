@@ -11,7 +11,7 @@ import math
 from datetime import timedelta, timezone
 from statistics import median, median_low
 
-RULE = {"line": 35.5, "ratio": 1.5, "hours": 2, "stations": 3, "usual_days": 14, "usual_least": 7, "full_day": 18}
+RULE = {"line": 25.0, "ratio": 1.5, "hours": 2, "stations": 3, "usual_days": 14, "usual_least": 7, "full_day": 18}
 
 SECTORS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 

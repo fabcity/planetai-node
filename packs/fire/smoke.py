@@ -1,7 +1,7 @@
 """The smoke-day record's store: wind by the hour, one row a local day in smoke_days, and the rows back out.
 
 wind_rows reads the raw readings (a mean of degrees is wrong across north, so the direction is the circular mean of
-each hour's readings): the node's own wind kit when the hour has one, else the BMKG forecast for that hour, whose
+each hour's readings): the node's own wind kit and portal stations when the hour has one, else the BMKG forecast for that hour, whose
 speed comes in km/h. write walks the days a window at a time through engine.outdoor and smoke_core.days_of and
 upserts what they return. Direction is kept as one of eight sectors, calm, mixed or none, never as a bearing.
 """
@@ -22,7 +22,7 @@ UTC = timezone.utc
 _DIR = ("degrees(atan2(avg(sin(radians(r.value))), avg(cos(radians(r.value))))) AS deg")
 MEASURED_SQL = ("SELECT date_trunc('hour', r.ts) AS h, r.metric, " + _DIR + ", avg(r.value) AS mean "
                 "FROM readings r JOIN sensors s USING (sensor_id) "
-                "WHERE s.kind = 'sensor' AND s.local AND r.metric IN ('wind_direction', 'wind_speed') "
+                "WHERE ((s.kind = 'sensor' AND s.local) OR s.kind = 'portal') AND r.metric IN ('wind_direction', 'wind_speed') "
                 "AND r.ts >= %s AND r.ts < %s GROUP BY 1, 2")
 FORECAST_SQL = ("SELECT date_trunc('hour', r.ts) AS h, r.metric, " + _DIR + ", avg(r.value) AS mean "
                 "FROM readings r JOIN sensors s USING (sensor_id) "
