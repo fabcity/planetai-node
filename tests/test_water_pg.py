@@ -230,6 +230,95 @@ def test_hash_is_not_the_chat():
     assert water.who(KEEPER) == "keeper" and len(water.who("5001")) == 64
 
 
+def queue():
+    cur.execute("SELECT * FROM feed_queue WHERE rule_id = 'water/ask' ORDER BY id")
+    return cur.fetchall()
+
+
+def gauge_day(mm):
+    sensor("w-gauge", True)
+    reading("w-gauge", "rain", at(3), mm)
+
+
+def test_asks_once_after_seven():
+    clean(); cur.execute("DELETE FROM feed_queue"); os.environ["NODE_KIND"] = "community"
+    gauge_day(25.0)
+    nxt = DAY + timedelta(days=1)
+    assert water.ask_pass(cur, at(6, nxt) + timedelta(minutes=59)) is False and queue() == []
+    assert water.ask_pass(cur, at(7, nxt)) is True
+    q = queue()
+    assert len(q) == 1 and q[0]["feed"] == "rain" and q[0]["urgent"] is False, q
+    assert q[0]["texts"]["en"] == "It rained 25 mm yesterday. Did water stand or run near you?", q[0]["texts"]
+    assert q[0]["texts"]["id"].startswith("Kemarin hujan 25 mm")
+    assert q[0]["keyboard"]["en"][0][0]["callback_data"] == "wa:20261203:y" and q[0]["keyboard"]["id"][0][1]["text"] == "Tidak"
+    assert water.ask_pass(cur, at(8, nxt)) is False and len(queue()) == 1
+    cur.execute("SELECT asked_at FROM rain_days WHERE day = %s", (DAY,))
+    assert cur.fetchone()["asked_at"] is not None
+
+
+def test_no_question_under_twenty_mm():
+    clean(); cur.execute("DELETE FROM feed_queue"); os.environ["NODE_KIND"] = "community"
+    gauge_day(19.0)
+    assert water.ask_pass(cur, at(9, DAY + timedelta(days=1))) is False and queue() == []
+
+
+def test_house_node_never_asks():
+    clean(); cur.execute("DELETE FROM feed_queue")
+    gauge_day(40.0)
+    for kind in ("home", ""):
+        os.environ["NODE_KIND"] = kind
+        assert water.ask_pass(cur, at(9, DAY + timedelta(days=1))) is False and queue() == []
+    os.environ["NODE_KIND"] = "community"
+
+
+def test_where_step_only_with_low_points():
+    clean(); asked(); sub("5001")
+    got = water.tap(cur, "5001", "wa:20261203:y", "en", NOW)
+    assert got["text"].startswith("Where?"), got
+    kb = got["keyboard"]
+    assert [b[0]["callback_data"] for b in kb] == ["wp:20261203:lp1", "wp:20261203:lp2", "wp:20261203:x"], kb
+    assert kb[-1][0]["text"] == "Somewhere else"
+    assert all("115" not in b[0]["text"] and "-8.8" not in b[0]["text"] for b in kb)
+    f = Path(out, "terrain", "wtest", "terrain.json"); old = f.read_text()
+    f.write_text(json.dumps({"low_points": [{"id": "lp1", "lat": -8.8100, "lon": 115.0900}]}))
+    try:
+        txt = water.card(cur, "5001", DAY, "where", "en")["keyboard"][0][0]["text"]
+        sector, dist = txt.split(", ")
+        assert sector in water.WORDS["en"]["sectors"] and dist.endswith(" m") and int(dist[:-2]) % 100 == 0 and int(dist[:-2]) >= 100, txt
+        f.write_text(json.dumps({"low_points": []}))
+        got = water.tap(cur, "5001", "wa:20261203:y", "en", NOW)
+        assert got["text"].startswith("Thank you") and got["keyboard"] is None, got
+        assert rows()[0]["answer"] is True and rows()[0]["low_point"] is None
+    finally:
+        f.write_text(old)
+    got = water.tap(cur, "5001", "wp:20261203:lp2", "en", NOW)
+    assert got["text"].startswith("Thank you") and rows()[0]["low_point"] == "lp2", rows()
+    assert water.tap(cur, "5001", "wp:20261203:lp9", "en", NOW) is None
+    assert water.tap(cur, "5001", "wa:20261203:maybe", "en", NOW) is None
+    assert water.tap(cur, "5002", "wa:20261203:y", "en", NOW) is None and len(rows()) == 1       # not a subscriber
+    assert water.tap(cur, "5001", "wa:20261201:y", "en", NOW)["text"] == "This question has closed."
+
+
+def test_thanks_hides_small_counts():
+    clean(); asked()
+    for c in ("5001", "5002", "5003"):
+        sub(c)
+    water.answer(cur, "5001", DAY, False, None, NOW)
+    water.answer(cur, "5002", DAY, True, None, NOW)
+    assert water.card(cur, "5001", DAY, "thanks", "en") == {"text": "Thank you.", "keyboard": None}
+    water.answer(cur, "5003", DAY, False, None, NOW)
+    got = water.card(cur, "5001", DAY, "thanks", "en")
+    assert got["text"] == "Thank you. 3 neighbours have answered for 3 December." and got["keyboard"] is None, got
+    assert water.card(cur, "5001", DAY, "thanks", "id")["text"].startswith("Terima kasih. 3 tetangga")
+
+
+def test_card_never_holds_the_chat():
+    clean(); asked(); sub("5001")
+    for step in ("ask", "where", "thanks"):
+        assert "5001" not in json.dumps(water.card(cur, "5001", DAY, step, "en"))
+    assert "5001" not in json.dumps(water.tap(cur, "5001", "wa:20261203:y", "en", NOW))
+
+
 ok = 0
 for name, fn in list(globals().items()):
     if name.startswith("test_"):

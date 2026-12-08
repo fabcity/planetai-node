@@ -332,6 +332,26 @@ QUEUE[:] = [line("air", "Air")]; LOGS.clear()
 feeds.send_pass(cur, T0, quiet=False, post=slow)
 assert "feeds: telegram answered 429" in LOGS and not QUEUE[0]["done"]
 assert not any(c in m for m in LOGS for c in ("5550001", "5550002")), LOGS
+# a line with buttons goes alone, with reply_markup; plain lines still join
+KB = {"en": [[{"text": "Yes", "callback_data": "wa:20261126:y"}]], "id": [[{"text": "Ya", "callback_data": "wa:20261126:y"}]]}
+POSTS = []
+def keep(url, body): POSTS.append(body); return _Resp(200)
+def test_keyboard_line_goes_alone():
+    QUEUE[:] = [line("rain", "Rain line"), dict(line("rain", "Did water stand?"), keyboard=KB)]
+    ROWS.clear(); ROWS["5550001"] = sub(["rain"]); POSTS.clear()
+    assert feeds.send_pass(cur, T0, quiet=False, post=keep)["sent"] == 1
+    assert [b["text"] for b in POSTS] == ["Rain line", "Did water stand?"], POSTS
+    assert "reply_markup" not in POSTS[0] and POSTS[1]["reply_markup"] == {"inline_keyboard": KB["en"]}, POSTS
+    assert all(q["done"] for q in QUEUE)
+    ROWS["5550001"]["lang"] = "id"; QUEUE[:] = [dict(line("rain", "Q"), keyboard=KB)]; POSTS.clear()
+    feeds.send_pass(cur, T0, quiet=False, post=keep)
+    assert POSTS[0]["text"] == "Q (id)" and POSTS[0]["reply_markup"]["inline_keyboard"] == KB["id"], POSTS
+def test_plain_lines_still_join():
+    QUEUE[:] = [line("air", "Air line"), line("rain", "Rain line")]
+    ROWS.clear(); ROWS["5550001"] = sub(["air", "rain"]); POSTS.clear()
+    feeds.send_pass(cur, T0, quiet=False, post=keep)
+    assert [b["text"] for b in POSTS] == ["Air line\n\nRain line"] and "reply_markup" not in POSTS[0], POSTS
+test_keyboard_line_goes_alone(); test_plain_lines_still_join()
 # /now and /week
 QUEUE[:] = [line("air", "Air today", ts=T0), line("weekly", "Week en", ts=T0 - timedelta(days=3))]
 ROWS["5550001"] = sub(["weekly", "air", "heat"], lang="id")
@@ -439,10 +459,25 @@ r = anon.post("/subscribers/now", json={"chat": "888"}, headers=H); assert r.sta
 assert anon.post("/subscribers/week", json={"chat": "888"}, headers=H).json() == {"text": feeds.WORDS["en"]["no_week"]}
 assert anon.post("/subscribers/stop", json={"chat": "888"}, headers=H).json() == {"text": feeds.WORDS["en"]["stopped"]}
 assert "888" not in ROWS
+# the rain question's tap: admin only, the next card or the closed line, 404 when nothing was stored
+_tap = subscribers.water.tap
+SEEN = []
+subscribers.water.tap = lambda cur, chat, data, lang, now: (SEEN.append((data, lang)), {"text": "Thank you.", "keyboard": None})[1] \
+    if data.endswith(":n") else None
+try:
+    assert anon.post("/subscribers/answer", json={"chat": "888", "data": "wa:20261126:n"}).status_code == 403
+    assert anon.post("/subscribers/answer", json={"chat": "888"}, headers=H).status_code == 422
+    r = anon.post("/subscribers/answer", json={"chat": "888", "data": "wa:20261126:n"}, headers=H)
+    assert r.status_code == 200 and r.json() == {"text": "Thank you.", "keyboard": None} and SEEN == [("wa:20261126:n", "en")], r.text
+    assert "888" not in r.text
+    assert anon.post("/subscribers/answer", json={"chat": "888", "data": "wa:20261126:y"}, headers=H).status_code == 404
+finally:
+    subscribers.water.tap = _tap
 os.environ["NODE_KIND"] = "home"
 r = anon.post("/subscribers/start", json={"chat": "777"}, headers=H)
 assert r.status_code == 409 and r.json() == {"error": main.placewords.NO_ACT}, r.text
 assert anon.get("/subscribers/counts", headers=H).status_code == 409
+assert anon.post("/subscribers/answer", json={"chat": "777", "data": "wa:20261126:n"}, headers=H).status_code == 409
 print("ok  feeds routes")
 
 # ---- the weekly message. The SQL is stubbed per line (the fixture week is the one in the spec); a check that the

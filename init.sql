@@ -739,5 +739,7 @@ CREATE TABLE IF NOT EXISTS water_answers (
   PRIMARY KEY (day, who)
 );
 REVOKE ALL ON water_answers FROM planetai_ro;
+-- a queue line may carry buttons: {"en": rows, "id": rows}, each row a list of {text, callback_data}
+ALTER TABLE feed_queue ADD COLUMN IF NOT EXISTS keyboard JSONB;
 GRANT SELECT ON rain_days TO planetai_ro;
 INSERT INTO schema_version (version) VALUES ('0.71') ON CONFLICT DO NOTHING;

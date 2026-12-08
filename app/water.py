@@ -16,6 +16,9 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from psycopg.types.json import Jsonb
+
+import placewords
 import settings
 
 ASK_MM, OPEN_HOURS = 20.0, 48
@@ -119,12 +122,16 @@ def who(chat: str) -> str:
     return hashlib.sha256((_salt() + chat).encode()).hexdigest()
 
 
-def _low_ids() -> set[str]:
+def _low_points() -> list[dict]:
     try:
         f = Path(os.getenv("PACK_OUT", "/app/out")) / "terrain" / (os.getenv("NODE_NAME") or "node") / "terrain.json"
-        return {str(p["id"]) for p in json.loads(f.read_text()).get("low_points") or []}
-    except (OSError, ValueError, KeyError, TypeError):
-        return set()
+        return [p for p in json.loads(f.read_text()).get("low_points") or [] if isinstance(p, dict) and "id" in p]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return []
+
+
+def _low_ids() -> set[str]:
+    return {str(p["id"]) for p in _low_points()}
 
 
 def answer(cur, chat: str, day: date, yes: bool, low_point: str | None, now: datetime) -> str:
@@ -173,3 +180,141 @@ def yes_days(cur) -> dict[str | None, list[date]]:
 def confirmed(cur) -> dict[str, int]:
     """Low point id to the number of days it was confirmed. The routes read this."""
     return {k: len(v) for k, v in yes_days(cur).items() if k is not None}
+
+
+# ---------------------------------------------------------------- the question
+
+ASK_FROM_HOUR = 7
+# First-draft Indonesian and Spanish, written by an assistant and not yet read by a native speaker.
+WORDS = {
+    "en": {"ask": "It rained {mm} mm yesterday. Did water stand or run near you?", "yes": "Yes", "no": "No",
+           "where": "Where? The nearest of these, or somewhere else.", "else": "Somewhere else",
+           "thanks": "Thank you.", "thanks_n": "Thank you. {n} neighbours have answered for {day}.",
+           "closed": "This question has closed.",
+           "sectors": ("north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"),
+           "months": ("January", "February", "March", "April", "May", "June", "July", "August", "September",
+                      "October", "November", "December")},
+    "id": {"ask": "Kemarin hujan {mm} mm. Apakah air menggenang atau mengalir di dekat Anda?", "yes": "Ya",
+           "no": "Tidak", "where": "Di mana? Yang terdekat dari ini, atau tempat lain.", "else": "Tempat lain",
+           "thanks": "Terima kasih.", "thanks_n": "Terima kasih. {n} tetangga sudah menjawab untuk {day}.",
+           "closed": "Pertanyaan ini sudah ditutup.",
+           "sectors": ("utara", "timur laut", "timur", "tenggara", "selatan", "barat daya", "barat", "barat laut"),
+           "months": ("Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September",
+                      "Oktober", "November", "Desember")},
+    "es": {"ask": "Ayer llovieron {mm} mm. ¿Se estancó o corrió agua cerca de ti?", "yes": "Sí", "no": "No",
+           "where": "¿Dónde? El más cercano de estos, u otro lugar.", "else": "Otro lugar",
+           "thanks": "Gracias.", "thanks_n": "Gracias. {n} vecinos han respondido para el {day}.",
+           "closed": "Esta pregunta ya se cerró.",
+           "sectors": ("norte", "noreste", "este", "sureste", "sur", "suroeste", "oeste", "noroeste"),
+           "months": ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
+                      "octubre", "noviembre", "diciembre")},
+}
+LOCALES = tuple(WORDS)
+THANKS_FROM = 3      # a count under this is never shown
+
+
+def _w(lang: str) -> dict:
+    return WORDS.get(lang) or WORDS["en"]
+
+
+def closed_text(lang: str = "en") -> str:
+    return _w(lang)["closed"]
+
+
+def _ymd(day: date) -> str:
+    return day.strftime("%Y%m%d")
+
+
+def _ask_keyboard(day: date, lang: str) -> list[list[dict]]:
+    w = _w(lang)
+    return [[{"text": w["yes"], "callback_data": f"wa:{_ymd(day)}:y"},
+             {"text": w["no"], "callback_data": f"wa:{_ymd(day)}:n"}]]
+
+
+def ask_pass(cur, now: datetime) -> bool:
+    """Queue the question about yesterday's rain, at most once for that day. Never on a house node, never before 07:00
+    local, never under ASK_MM. True when a line was queued. The `rain` feed carries it, as a line with buttons."""
+    if placewords.is_house() or now.hour < ASK_FROM_HOUR:
+        return False
+    day = now.date() - timedelta(days=1)
+    got = note_day(cur, day)
+    if got is None or got["mm"] < ASK_MM:
+        return False
+    cur.execute("UPDATE rain_days SET asked_at = %s WHERE day = %s AND asked_at IS NULL RETURNING day", (now, day))
+    if not cur.fetchone():
+        return False
+    mm = f"{got['mm']:.0f}"
+    texts = {k: v["ask"].format(mm=mm) for k, v in WORDS.items()}
+    keyboard = {k: _ask_keyboard(day, k) for k in WORDS}
+    cur.execute("INSERT INTO feed_queue (feed, rule_id, texts, urgent, keyboard) VALUES (%s, %s, %s, %s, %s)",
+                ("rain", "water/ask", Jsonb(texts), False, Jsonb(keyboard)))
+    return True
+
+
+def _bearing_m(lat: float, lon: float) -> tuple[float, float] | None:
+    """(bearing in degrees, distance in metres) from the middle of the node's res-8 cell to a point."""
+    try:
+        a, b = float(os.getenv("NODE_LAT") or "x"), float(os.getenv("NODE_LON") or "x")
+    except ValueError:
+        return None
+    try:
+        import ground  # noqa: PLC0415 — h3 may be missing in an image that never asks
+        a, b = ground.middle(a, b)
+    except Exception:  # noqa: BLE001
+        pass
+    dy = math.radians(lat - a) * 6371000.0
+    dx = math.radians(lon - b) * 6371000.0 * math.cos(math.radians(a))
+    return (math.degrees(math.atan2(dx, dy)) + 360.0) % 360.0, math.hypot(dx, dy)
+
+
+def _label(p: dict, lang: str) -> str:
+    """"south-west, 300 m": the sector and whole hundreds of metres from the cell's middle, never a coordinate."""
+    got = _bearing_m(float(p["lat"]), float(p["lon"])) if p.get("lat") is not None and p.get("lon") is not None else None
+    if got is None:
+        return str(p["id"])
+    deg, m = got
+    return f"{_w(lang)['sectors'][int(((deg + 22.5) % 360) // 45)]}, {max(100, int(round(m / 100.0)) * 100)} m"
+
+
+def card(cur, chat: str, day: date, step: str, lang: str) -> dict:
+    """The message for one step of the question: "ask" (the question), "where" (the low points, when there are any)
+    or "thanks". {"text", "keyboard"}; the keyboard is None on the last step. The chat is not read or kept here."""
+    w = _w(lang)
+    if step == "ask":
+        cur.execute("SELECT mm FROM rain_days WHERE day = %s", (day,))
+        r = cur.fetchone()
+        return {"text": w["ask"].format(mm=f"{r['mm']:.0f}" if r else "?"), "keyboard": _ask_keyboard(day, lang)}
+    if step == "where":
+        rows = [[{"text": _label(p, lang), "callback_data": f"wp:{_ymd(day)}:{p['id']}"}] for p in _low_points()]
+        rows.append([{"text": w["else"], "callback_data": f"wp:{_ymd(day)}:x"}])
+        return {"text": w["where"], "keyboard": rows}
+    cur.execute("SELECT count(*) AS n FROM water_answers WHERE day = %s", (day,))
+    n = int(cur.fetchone()["n"])
+    if n < THANKS_FROM:
+        return {"text": w["thanks"], "keyboard": None}
+    return {"text": w["thanks_n"].format(n=n, day=f"{day.day} {w['months'][day.month - 1]}"), "keyboard": None}
+
+
+def tap(cur, chat: str, data: str, lang: str, now: datetime) -> dict | None:
+    """One tap on the question. `wa:<YYYYMMDD>:y|n` or `wp:<YYYYMMDD>:<low point id>|x`. Stores the answer and returns
+    the next card, {"text": closed} when the window is over, or None for a chat that is not a subscriber or a tap
+    that does not parse (nothing is stored)."""
+    parts = str(data).split(":", 2)
+    if len(parts) != 3 or parts[0] not in ("wa", "wp") or not parts[2]:
+        return None
+    try:
+        day = datetime.strptime(parts[1], "%Y%m%d").date()
+    except ValueError:
+        return None
+    kind, pick = parts[0], parts[2]
+    if kind == "wa" and pick not in ("y", "n"):
+        return None
+    yes = pick != "n"
+    low = None if kind == "wa" or pick == "x" else pick
+    got = answer(cur, chat, day, yes, low, now)
+    if got == "unknown":
+        return None
+    if got == "closed":
+        return {"text": closed_text(lang)}
+    step = "where" if kind == "wa" and yes and _low_points() else "thanks"
+    return card(cur, chat, day, step, lang)

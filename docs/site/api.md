@@ -929,6 +929,11 @@ Access: admin
 
 The latest weekly message in the chat's language, or a fixed line before the first Monday. Returns `{text}`.
 
+### POST /subscribers/answer
+Access: admin
+
+`{"chat", "data"}` where `data` is the callback string of a button on the rain question: `wa:<YYYYMMDD>:y` or `wa:<YYYYMMDD>:n` for the first question, `wp:<YYYYMMDD>:<low point id>` or `wp:<YYYYMMDD>:x` (somewhere else) for the second. Stores the answer, one for each person and day, a later one replacing an earlier one, and returns the message for the next step as `{text, keyboard}`, where `keyboard` is rows of `{text, callback_data}` or null on the last step. After the answer window has closed it returns `{"text": "This question has closed."}` and stores nothing. A chat that is not a subscriber (and not the node's own chat), a day nobody was asked about, a low point the node does not have, or a string that is not a button answers 404 and stores nothing. The chat id is not in any reply.
+
 ### GET /subscribers/counts
 Access: admin
 
