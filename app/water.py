@@ -8,12 +8,10 @@ the read-only role, nothing here logs a chat, and `forget` cuts the link when a 
 from __future__ import annotations
 
 import hashlib
-import json
 import math
 import os
 import secrets
 from datetime import date, datetime, time, timedelta
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from psycopg.types.json import Jsonb
@@ -80,16 +78,17 @@ def _forecast_mm(cur, day: date) -> float | None:
     return None if sid is None else float(by[sid])
 
 
-def note_day(cur, day: date) -> dict | None:
-    """Write (or refresh) the row of a finished local day. None when nothing measured it. `asked_at` is left alone."""
+def note_day(cur, day: date, at: datetime | None = None) -> dict | None:
+    """Write (or refresh) the row of a finished local day. None when nothing measured it. `asked_at` is left alone;
+    `noted_at` is when this was measured (`at`, else now)."""
     got = measured(cur, day)
     if got is None:
         return None
     mm, source = got
     fc = _forecast_mm(cur, day)
-    cur.execute("INSERT INTO rain_days (day, mm, source, fc_mm) VALUES (%s, %s, %s, %s) "
-                "ON CONFLICT (day) DO UPDATE SET mm = EXCLUDED.mm, source = EXCLUDED.source, fc_mm = EXCLUDED.fc_mm",
-                (day, mm, source, fc))
+    cur.execute("INSERT INTO rain_days (day, mm, source, fc_mm, noted_at) VALUES (%s, %s, %s, %s, coalesce(%s, now())) "
+                "ON CONFLICT (day) DO UPDATE SET mm = EXCLUDED.mm, source = EXCLUDED.source, fc_mm = EXCLUDED.fc_mm, "
+                "noted_at = EXCLUDED.noted_at", (day, mm, source, fc, at))
     return {"day": day, "mm": mm, "source": source, "fc_mm": fc}
 
 
@@ -123,10 +122,17 @@ def who(chat: str) -> str:
 
 
 def _low_points() -> list[dict]:
+    """The low points `GET /terrain/low` would show: the terrain pack's own result for this place and radius, none when
+    the pack is off, nothing was fetched, the file is for another point or DEM, or an operator's own DEM has no licence
+    typed for showing it."""
     try:
-        f = Path(os.getenv("PACK_OUT", "/app/out")) / "terrain" / (os.getenv("NODE_NAME") or "node") / "terrain.json"
-        return [p for p in json.loads(f.read_text()).get("low_points") or [] if isinstance(p, dict) and "id" in p]
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        import packs  # noqa: PLC0415
+        mod = packs.module("terrain")
+        r = mod.result() if mod else {}
+        if not r or (r.get("dem") or {}).get("kind") == "file" and not os.getenv("TERRAIN_DEM_LICENCE"):
+            return []
+        return [p for p in r.get("low_points") or [] if isinstance(p, dict) and "id" in p]
+    except Exception:  # noqa: BLE001 — no points means the where step is skipped, never an error
         return []
 
 
@@ -231,19 +237,44 @@ def _ask_keyboard(day: date, lang: str) -> list[list[dict]]:
              {"text": w["no"], "callback_data": f"wa:{_ymd(day)}:n"}]]
 
 
+_TRIED: dict[date, date] = {}     # a day nothing measured: the local date it was last tried, so a pass tries once a day
+
+
+def record_day(cur, now: datetime, day: date) -> dict | None:
+    """The row for a finished local day, measured once after local midnight: a row noted since then is read as it is,
+    and a day nothing measured is tried once a local day. None when there is no row."""
+    cur.execute("SELECT mm, asked_at, noted_at FROM rain_days WHERE day = %s", (day,))
+    r = cur.fetchone()
+    if r and r["noted_at"] is not None and r["noted_at"] >= _span(now.date())[0]:
+        return r
+    if not r and _TRIED.get(day) == now.date():
+        return None
+    got = note_day(cur, day, now)
+    if got is None:
+        _TRIED[day] = now.date()
+        for k in [k for k in _TRIED if k < day]:
+            del _TRIED[k]
+        return r
+    cur.execute("SELECT mm, asked_at, noted_at FROM rain_days WHERE day = %s", (day,))
+    return cur.fetchone()
+
+
 def ask_pass(cur, now: datetime) -> bool:
-    """Queue the question about yesterday's rain, at most once for that day. Never on a house node, never before 07:00
-    local, never under ASK_MM. True when a line was queued. The `rain` feed carries it, as a line with buttons."""
-    if settings.get("WATER_ASK", "0") != "1" or placewords.is_house() or now.hour < ASK_FROM_HOUR:
+    """From 07:00 local, keep yesterday's row (on every node, whether or not the node asks), then queue the question
+    about it at most once for that day. The question is behind `WATER_ASK` (off until switched on), never on a house
+    node and never under ASK_MM. True when a line was queued. The `rain` feed carries it, as a line with buttons."""
+    if now.hour < ASK_FROM_HOUR:
         return False
     day = now.date() - timedelta(days=1)
-    got = note_day(cur, day)
-    if got is None or got["mm"] < ASK_MM:
+    row = record_day(cur, now, day)
+    if settings.get("WATER_ASK", "0") != "1" or placewords.is_house() or row is None or row["asked_at"] is not None:
+        return False
+    if row["mm"] < ASK_MM:
         return False
     cur.execute("UPDATE rain_days SET asked_at = %s WHERE day = %s AND asked_at IS NULL RETURNING day", (now, day))
     if not cur.fetchone():
         return False
-    mm = f"{got['mm']:.0f}"
+    mm = f"{row['mm']:.0f}"
     texts = {k: v["ask"].format(mm=mm) for k, v in WORDS.items()}
     keyboard = {k: _ask_keyboard(day, k) for k in WORDS}
     cur.execute("INSERT INTO feed_queue (feed, rule_id, texts, urgent, keyboard) VALUES (%s, %s, %s, %s, %s)",

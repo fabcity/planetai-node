@@ -730,6 +730,7 @@ CREATE TABLE IF NOT EXISTS rain_days (
   fc_mm    DOUBLE PRECISION,
   asked_at TIMESTAMPTZ
 );
+ALTER TABLE rain_days ADD COLUMN IF NOT EXISTS noted_at TIMESTAMPTZ;
 CREATE TABLE IF NOT EXISTS water_answers (
   day       DATE NOT NULL,
   who       TEXT NOT NULL,

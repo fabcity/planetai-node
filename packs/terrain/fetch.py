@@ -29,6 +29,12 @@ if p["stuck"]:
 own = A.node_cells()
 low = A.lows(z, sea, dx, dy, own)
 lls = [A.pixel_latlon(z.shape, lat, lon, radius, q["row"], q["col"]) for q in low]
+try:
+    old_low = json.loads(A.result_file().read_text()).get("low_points") or []
+except (OSError, ValueError, AttributeError):
+    old_low = []
+for q, new_id in zip(low, A.keep_ids([{"lat": ll[0], "lon": ll[1]} for ll in lls], old_low)):
+    q["id"] = new_id
 out = {"lat": lat, "lon": lon, "radius_m": radius, "computed_at": datetime.now(timezone.utc).isoformat(),
        "dem": {k: cov[k] for k in ("kind", "tiles", "missing", "why")} | ({"path": cov["path"]} if "path" in cov else {}),
        "release": A.RELEASE if cov["kind"] != "file" else None,

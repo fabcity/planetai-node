@@ -311,7 +311,7 @@ function hydroRows() {
   if (H && H.basin && H.basin.level4) bs.sub = `level 12 here; the node’s bioregion is level-4 basin ${H.basin.level4.pfaf_id}`;
 }
 /* WHERE WATER GATHERS: the words, in the node's own language (en, id, es; the page's other Place words are English). The Indonesian
-   and Spanish are the assistant's until a native reader has read them. Whatever draws a point says it sees the street, not the yard,
+   and Spanish are the node's own wording. Whatever draws a point says it sees the street, not the yard,
    and whether anyone has confirmed water there. */
 const WGW = {
   en: { name: 'Water gathers', sub: 'from the shape of the ground, 30 m', model: 'From a 30 m surface model: it sees the street, not the yard.',

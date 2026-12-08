@@ -394,6 +394,32 @@ def low_points(acc, depth, k, sea, inside, dx: float, dy: float) -> list[dict]:
     return out
 
 
+def keep_ids(new: list[dict], old: list[dict]) -> list[str]:
+    """The ids for `new` low points ({lat, lon}, largest first) given the `old` ones ({id, lat, lon}) of a result
+    being replaced. A new point within LOW_APART_M of a not yet matched old point takes its id (the nearest first, in
+    the new points' order); the rest take the smallest `lp<n>` that neither this run nor the old file used. With no
+    old points the ids are the ranks, lp1, lp2, and so on. So a confirmation kept against an id stays at its place."""
+    used = {str(o["id"]) for o in old if isinstance(o, dict) and "id" in o}
+    free = [o for o in old if isinstance(o, dict) and all(k in o for k in ("id", "lat", "lon"))]
+    out: list[str | None] = []
+    for q in new:
+        best = min(free, key=lambda o: metres(q["lat"], q["lon"], o["lat"], o["lon"]), default=None)
+        if best is not None and metres(q["lat"], q["lon"], best["lat"], best["lon"]) <= LOW_APART_M:
+            free.remove(best)
+            out.append(str(best["id"]))
+        else:
+            out.append(None)
+    taken, n = {i for i in out if i}, 0
+    for i, v in enumerate(out):
+        if v is None:
+            n += 1
+            while f"lp{n}" in used or f"lp{n}" in taken:
+                n += 1
+            out[i] = f"lp{n}"
+            taken.add(out[i])
+    return out  # type: ignore[return-value]
+
+
 # ---------------------------------------------------------------- the rain
 
 RAIN_SQL = """SELECT sensor_id, sum(value), count(*), max(ts) FROM readings

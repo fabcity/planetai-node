@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **8 Dec: the terrain pack finds where water gathers.** `planetai run terrain fetch` now also keeps up to five low points inside the
+  node's own cells: the places where the most ground drains, each with its position, the hectares draining through it and how deep
+  water would stand. A point keeps its id when the fetch runs again, so what people said about it stays with that place.
+
+- **8 Dec: `GET /terrain/low` lists those low points** with the water the next 24 hours of forecast rain would put on each (as if none
+  soaked in) and the number of days people confirmed water there. It is open to a household on `SHARE_LEVEL=open`.
+
+- **8 Dec: Place shows where water gathers.** The map has a "Water gathers" layer drawing the low points, and the place in figures has
+  a "Where water gathers" row that counts them and says how much the largest drains, in the node's language.
+
 - **8 Dec: after heavy rain, a community node's rain feed asks whether water stood or ran nearby.** When a finished day measured 20 mm
   or more, the next morning from 07:00 local the rain feed sends one message with Yes and No buttons, in English or Indonesian by
   the subscriber's language (the Spanish wording is there too). It is off until `WATER_ASK` is set to `1`. After Yes the message asks where, with a button for each low point the terrain pack found (named by

@@ -220,6 +220,20 @@ got = A.compute(zf, sf, 30.0, 30.0, (20.4, 20.6))
 check(set(got) == set(want) and all(abs(got[key] - want[key]) < 1e-9 if isinstance(want[key], float) else got[key] == want[key]
                                      for key in want), "compute()'s existing keys and values equal the fixture")
 
+# ids stay with their places when the fetch runs again
+check(A.keep_ids([{"lat": -8.80, "lon": 115.10}, {"lat": -8.81, "lon": 115.11}], []) == ["lp1", "lp2"], "no old file: rank order")
+OLD = [{"id": "lp1", "lat": -8.80, "lon": 115.10}, {"id": "lp2", "lat": -8.81, "lon": 115.11},
+       {"id": "lp3", "lat": -8.82, "lon": 115.12}]
+NEW = [{"lat": -8.8200, "lon": 115.1200},                   # old lp3, now the largest
+       {"lat": -8.7000, "lon": 115.0000},                   # a new place
+       {"lat": -8.8100 + 0.0008, "lon": 115.1100},          # old lp2, moved about 90 m
+       {"lat": -8.80, "lon": 115.10}]                       # old lp1
+ids = A.keep_ids(NEW, OLD)
+check(ids == ["lp3", "lp4", "lp2", "lp1"], f"old ids stay, the new place takes an unused one, got {ids}")
+check(len(set(ids)) == len(ids), "nothing is duplicated")
+check(A.keep_ids([{"lat": -8.9, "lon": 115.2}], OLD) == ["lp4"], "a place far from every old one takes a fresh id, never a reused one")
+check(A.keep_ids([{"lat": -8.80 + 0.0027, "lon": 115.10}], OLD) == ["lp4"], "more than 150 m away is a new place")
+
 if fails:
     print("\n".join(f"  ✗ {f}" for f in fails))
     sys.exit(1)

@@ -24,7 +24,16 @@ out = tempfile.mkdtemp()
 os.environ.update({"NODE_TZ": "Asia/Makassar", "NODE_LAT": "-8.8", "NODE_LON": "115.1", "NODE_NAME": "wtest",
                    "PACK_OUT": out, "DATABASE_URL": url})
 Path(out, "terrain", "wtest").mkdir(parents=True)
-Path(out, "terrain", "wtest", "terrain.json").write_text(json.dumps({"low_points": [{"id": "lp1"}, {"id": "lp2"}]}))
+TERRAIN = Path(out, "terrain", "wtest", "terrain.json")
+
+
+def terrain(points, **over):
+    """A terrain.json as the pack's fetch writes it, for this node's point."""
+    TERRAIN.write_text(json.dumps({"lat": -8.8, "lon": 115.1, "radius_m": 5000, "dem": {"kind": "copernicus"},
+                                   "low_points": points} | over))
+
+
+terrain([{"id": "lp1", "lat": -8.8100, "lon": 115.0900}, {"id": "lp2", "lat": -8.7900, "lon": 115.1200}])
 import settings  # noqa: E402
 KEEPER = "9000001"
 settings._cache = {"at": time.time() + 1e9, "rows": {"WATER_SALT": "test-salt", "TELEGRAM_CHAT_IDS": KEEPER, "WATER_ASK": "1"}}
@@ -255,6 +264,46 @@ def test_gate_off_by_default_asks_nothing():
     settings._cache["rows"]["WATER_ASK"] = "1"
 
 
+def test_gate_off_still_records_the_day_once_and_never_asks():
+    clean(); cur.execute("DELETE FROM feed_queue"); os.environ["NODE_KIND"] = "community"
+    gauge_day(40.0)
+    nxt = DAY + timedelta(days=1)
+    settings._cache["rows"]["WATER_ASK"] = "0"
+    calls = []
+    real = water.measured
+    water.measured = lambda c, d: (calls.append(d), real(c, d))[1]
+    try:
+        for h in (7, 8, 9, 12):
+            assert water.ask_pass(cur, at(h, nxt)) is False
+        assert calls == [DAY], calls                                          # measured once, not on every pass
+        cur.execute("SELECT mm, asked_at, noted_at FROM rain_days WHERE day = %s", (DAY,))
+        r = cur.fetchone()
+        assert r["mm"] == 40.0 and r["asked_at"] is None and r["noted_at"] is not None and queue() == [], r
+        assert water.ask_pass(cur, at(8, nxt + timedelta(days=1))) is False   # a later day tries that day, not this one
+        assert calls == [DAY, nxt], calls
+        water.ask_pass(cur, at(9, nxt + timedelta(days=1)))
+        assert calls == [DAY, nxt], "a day nothing measured is tried once a local day"
+    finally:
+        water.measured = real
+        settings._cache["rows"]["WATER_ASK"] = "1"
+
+
+def test_repeated_passes_do_not_re_measure_when_on():
+    clean(); cur.execute("DELETE FROM feed_queue"); os.environ["NODE_KIND"] = "community"
+    gauge_day(25.0)
+    nxt = DAY + timedelta(days=1)
+    calls = []
+    real = water.measured
+    water.measured = lambda c, d: (calls.append(d), real(c, d))[1]
+    try:
+        assert water.ask_pass(cur, at(7, nxt)) is True
+        for h in (8, 9, 10):
+            assert water.ask_pass(cur, at(h, nxt)) is False
+        assert calls == [DAY] and len(queue()) == 1, calls
+    finally:
+        water.measured = real
+
+
 def test_asks_once_after_seven():
     clean(); cur.execute("DELETE FROM feed_queue"); os.environ["NODE_KIND"] = "community"
     gauge_day(25.0)
@@ -294,24 +343,55 @@ def test_where_step_only_with_low_points():
     assert [b[0]["callback_data"] for b in kb] == ["wp:20261203:lp1", "wp:20261203:lp2", "wp:20261203:x"], kb
     assert kb[-1][0]["text"] == "Somewhere else"
     assert all("115" not in b[0]["text"] and "-8.8" not in b[0]["text"] for b in kb)
-    f = Path(out, "terrain", "wtest", "terrain.json"); old = f.read_text()
-    f.write_text(json.dumps({"low_points": [{"id": "lp1", "lat": -8.8100, "lon": 115.0900}]}))
+    old = TERRAIN.read_text()
     try:
         txt = water.card(cur, "5001", DAY, "where", "en")["keyboard"][0][0]["text"]
         sector, dist = txt.split(", ")
         assert sector in water.WORDS["en"]["sectors"] and dist.endswith(" m") and int(dist[:-2]) % 100 == 0 and int(dist[:-2]) >= 100, txt
-        f.write_text(json.dumps({"low_points": []}))
+        terrain([])
         got = water.tap(cur, "5001", "wa:20261203:y", "en", NOW)
         assert got["text"].startswith("Thank you") and got["keyboard"] is None, got
         assert rows()[0]["answer"] is True and rows()[0]["low_point"] is None
     finally:
-        f.write_text(old)
+        TERRAIN.write_text(old)
     got = water.tap(cur, "5001", "wp:20261203:lp2", "en", NOW)
     assert got["text"].startswith("Thank you") and rows()[0]["low_point"] == "lp2", rows()
     assert water.tap(cur, "5001", "wp:20261203:lp9", "en", NOW) is None
     assert water.tap(cur, "5001", "wa:20261203:maybe", "en", NOW) is None
     assert water.tap(cur, "5002", "wa:20261203:y", "en", NOW) is None and len(rows()) == 1       # not a subscriber
     assert water.tap(cur, "5001", "wa:20261201:y", "en", NOW)["text"] == "This question has closed."
+
+
+def test_no_points_when_the_terrain_route_would_not_show_them():
+    old = TERRAIN.read_text()
+    pts = [{"id": "lp1", "lat": -8.81, "lon": 115.09}]
+    try:
+        terrain(pts)
+        assert [p["id"] for p in water._low_points()] == ["lp1"]
+        terrain(pts, dem={"kind": "file", "path": "/dem.tif"})                  # an own DEM: no path set, so stale for this node
+        assert water._low_points() == []
+        os.environ["TERRAIN_DEM_PATH"] = "/dem.tif"
+        try:
+            assert water._low_points() == []                                    # an own DEM with no licence is not shown
+            os.environ["TERRAIN_DEM_LICENCE"] = "survey, open"
+            assert [p["id"] for p in water._low_points()] == ["lp1"]
+        finally:
+            os.environ.pop("TERRAIN_DEM_PATH"); os.environ.pop("TERRAIN_DEM_LICENCE", None)
+        terrain(pts, lat=-8.5)                                                  # computed around another point
+        assert water._low_points() == []
+        terrain(pts, radius_m=2000)                                             # or another square
+        assert water._low_points() == []
+        TERRAIN.unlink()
+        assert water._low_points() == []
+    finally:
+        TERRAIN.write_text(old)
+    assert len(water._low_points()) == 2
+    clean(); asked(); sub("5001")
+    TERRAIN.write_text(json.dumps({"low_points": [{"id": "lp1"}]}))              # not a result for this place
+    try:
+        assert water.tap(cur, "5001", "wa:20261203:y", "en", NOW)["text"].startswith("Thank you")
+    finally:
+        TERRAIN.write_text(old)
 
 
 def test_thanks_hides_small_counts():

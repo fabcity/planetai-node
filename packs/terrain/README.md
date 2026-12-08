@@ -8,7 +8,7 @@ decides what to clear, lift or move before tonight. The pack only says where the
 ```
 planetai run terrain coverage    # which elevation this point would use, before anything is downloaded
 planetai run terrain fetch       # read the square (about half a megabyte), fill, route, keep the result
-planetai run terrain verify      # five checks, and the one that fails if the fill breaks
+planetai run terrain verify      # six checks, and the one that fails if the fill breaks
 ```
 
 Then add `water` to `NODE_ISSUES` to see it on the page.
@@ -53,7 +53,10 @@ street.
 cannot be reached):
 the places inside those cells where the most ground drains, largest first, each at least 150 m from the others, and
 never two on one channel within 500 m. Each has its position, the hectares draining through it and its hollow depth;
-an empty list means no ground in the cells drains half a hectare.
+an empty list means no ground in the cells drains half a hectare. Run `fetch` again when the node moves, the radius
+changes, the DEM changes or the cells the node claims change. A low point keeps its id (`lp1`, `lp2`, and so on) when
+`fetch` runs again: a new point within 150 m of an old one takes the old one's id, and the others take an id that no
+earlier file used, so what people said about `lp2` stays with that place.
 
 `water_24h_m3` = next-24-hour rain × upslope area, **as if none of it soaked in**. It is an upper bound, and the
 sentence says so. The rain is `fc_rain` from the forecast pack, summed over rows timestamped in the next 24 hours,
