@@ -6,6 +6,10 @@
   prints, the alert went out as the message's own template, with `{buildings:.0f}` and the rest in braces. This
   happened to the monthly "What is around you" message in a place where no clinic is on the map. The missing number
   is now a dash, in alerts and in the lines the feeds send, and the rest of the message is written as usual.
+- **8 Dec: on the Wall, the node's own words sit right under the size's rows.** The box where the node thinks aloud
+  sat at the foot of the column. Now it comes straight after the rows, in a plain box with its label in the column's
+  capitals and the words in italic. It still opens only once a model has written something
+  ([the Wall](docs/site/wall.md)).
 - **8 Dec: the bot scrubs what it hands a model outside your network, and the weekly line and the reason line use plain words.** When the
   model that answers on Telegram is outside your network (`AGENT_PREFER` set to `fallback` or `strongest`, with an
   online key), every tool result now goes through the same scrub as the ask pane: no position, no sensor, room or
