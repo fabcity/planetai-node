@@ -259,11 +259,27 @@ def test_fall_back_hour_has_its_own_wind():
         cur.execute("DELETE FROM readings WHERE sensor_id = %s", (PRE + "anemometer-es",))
 
 
+def test_fresh_after_a_write_of_yesterday():
+    """fresh() reads the newest row under the rule and its made_at, which the database stamps"""
+    cur.execute("SELECT (now() AT TIME ZONE 'Asia/Makassar')::date - 1 AS y, now() AS t")
+    y, t = (lambda r: (r["y"], r["t"]))(cur.fetchone())
+    row = {"day": y, "smoke_hours": 0, "judged_hours": 24, "high_hours": 0, "peak": None, "first_hour": None, "hour_mask": 0,
+           "sector": None, "wind": "none", "stations": 3, "distance": "ring", "rule": smoke_core.rule_id()}
+    try:
+        cur.execute(smoke.UPSERT, row)
+        assert smoke.fresh(cur, now=t + timedelta(minutes=5))
+        assert not smoke.fresh(cur, now=t + timedelta(minutes=65)), "made over an hour ago"
+        cur.execute("UPDATE smoke_days SET rule = 'other' WHERE day = %s", (y,))
+        assert not smoke.fresh(cur, now=t), "a row of another rule is not fresh"
+    finally:
+        cur.execute("DELETE FROM smoke_days WHERE day = %s", (y,))
+
+
 clean()
 try:
     for t in (test_write_then_rows, test_silent_day_inside_the_record_has_a_row, test_write_twice_is_one_row, test_rule_change_rewrites, test_trailing_silent_day_is_read_again, test_old_non_air_reading_does_not_move_the_start, test_wind_prefers_measured,
               test_portal_wind_counts_as_measured, test_measured_km_h_decides_calm, test_model_row_is_not_measured_wind,
-              test_local_and_portal_wind_average_circularly, test_wind_never_open_meteo, test_window_longer_than_ninety_days, test_fall_back_hour_has_its_own_wind):
+              test_local_and_portal_wind_average_circularly, test_wind_never_open_meteo, test_window_longer_than_ninety_days, test_fall_back_hour_has_its_own_wind, test_fresh_after_a_write_of_yesterday):
         t()
         print(f"  ok: {t.__name__}")
 finally:

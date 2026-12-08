@@ -1,8 +1,10 @@
 """GET /smoke: the place's smoke days, one row a local day, and what they add up to.
 
-Mounted by app/packs.py::routers() and answered 404 while PACKS_ENABLED lists packs and not this one. Open: on
-packs/fire/pack.yaml's share list. Before it answers it brings the record up to yesterday (smoke.write), once at a
-time: a request that finds another one already writing answers from what is stored, and so does one whose write fails.
+Mounted by app/packs.py::routers() and answered 404 while PACKS_ENABLED lists packs and not this one, and 404 on a
+private node: the record is a community node's. It does not follow FIRE_ENABLED, which is the FIRMS download's switch.
+Open: on packs/fire/pack.yaml's share list. Before it answers it brings the record up to yesterday (smoke.write) unless
+yesterday's row was made in the last hour (smoke.fresh), once at a time: a request that finds another one already
+writing answers from what is stored, and so does one whose write fails.
 Only days written under the rule in smoke_core.RULE are served. No sensor, station, coordinate or bearing is in the
 answer: wind is one of eight sectors, calm, mixed or none, and its source is a kind, measured or forecast.
 """
@@ -13,10 +15,11 @@ import logging
 import sys
 from pathlib import Path
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
 import db
 import issues
+import placewords
 
 router = APIRouter()
 log = logging.getLogger("planetai.fire")
@@ -39,18 +42,30 @@ smoke = _load("smoke")
 KINDS = ("calm", "mixed", "none")
 
 
-def _bring_up_to_date(con, cur) -> None:
+def _stored(cur, rid: str) -> tuple[list[dict], object]:
+    """The rows under the current rule and, only when there are none, the day the record can begin."""
+    rows = [r for r in smoke.rows(cur) if r["rule"] == rid]
+    return rows, (None if rows else smoke.start(cur))
+
+
+def _read(con, cur, rid: str) -> tuple[list[dict], object]:
+    """Brings the record up to yesterday when it is not already fresh, then reads it, all before the lock is let go:
+    a connection the unlock had to close is never read from again."""
     try:
         cur.execute("SELECT pg_try_advisory_lock(%s) AS ok", (LOCK_KEY,))
-        if not cur.fetchone()["ok"]:
-            return
+        locked = bool(cur.fetchone()["ok"])
     except Exception:  # noqa: BLE001 — no lock, no walk: it answers from what is stored
         log.warning("smoke days: could not ask for the lock", exc_info=True)
-        return
+        locked = False
+    if not locked:
+        return _stored(cur, rid)
     try:
-        smoke.write(cur, issues.load())
-    except Exception:  # noqa: BLE001 — a stranger reads this: it answers from what is stored
-        log.warning("smoke days: the write failed", exc_info=True)
+        try:
+            if not smoke.fresh(cur):
+                smoke.write(cur, issues.load())
+        except Exception:  # noqa: BLE001 — a stranger reads this: it answers from what is stored
+            log.warning("smoke days: the write failed", exc_info=True)
+        return _stored(cur, rid)
     finally:
         try:
             cur.execute("SELECT pg_advisory_unlock(%s)", (LOCK_KEY,))
@@ -71,12 +86,10 @@ def _state(r: dict) -> str:
 
 @router.get("/smoke")
 def smoke_days():
+    if placewords.is_house():
+        raise HTTPException(404, "the smoke-day record is kept on a community node")
     with db.db() as con, con.cursor() as cur:
-        _bring_up_to_date(con, cur)
-        stored = smoke.rows(cur)
-        rid = smoke_core.rule_id()
-        rows = [r for r in stored if r["rule"] == rid]
-        starts = None if rows else smoke.start(cur)
+        rows, starts = _read(con, cur, smoke_core.rule_id())
     if not rows:
         return {"schema": "smoke-days-v0", "days": [], "starts": None if starts is None else starts.isoformat()}
     days, months = [], {}

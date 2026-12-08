@@ -173,6 +173,19 @@ def write(cur, decl: dict, since: date | None = None, now: datetime | None = Non
     return done
 
 
+FRESH = timedelta(hours=1)
+
+
+def fresh(cur, now: datetime | None = None) -> bool:
+    """True when the newest row under the current rule is yesterday's (local) and was made less than an hour ago, so an
+    open GET does not walk the days again for every reader."""
+    now = now or datetime.now(UTC)
+    yesterday = now.astimezone(_zone(cur)).date() - timedelta(days=1)
+    cur.execute("SELECT day, made_at FROM smoke_days WHERE rule = %s ORDER BY day DESC LIMIT 1", (smoke_core.rule_id(),))
+    r = cur.fetchone()
+    return bool(r) and r["day"] == yesterday and r["made_at"] is not None and now - r["made_at"] < FRESH
+
+
 def rows(cur) -> list[dict]:
     """Every row, oldest first; `day` as YYYY-MM-DD. Nothing in it is a bearing or a place."""
     cur.execute("SELECT day, smoke_hours, judged_hours, high_hours, peak, first_hour, hour_mask, sector, wind, stations,"

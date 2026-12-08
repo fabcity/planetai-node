@@ -1,5 +1,6 @@
 """GET /smoke: the states, that a stranger may read it and it names no place, the sums, the hours, an empty record, the
-404, a write that fails, a write already running, and rows made under another rule.
+404s (the pack left out, a private node), a write that fails, a write already running, a fresh record, an unlock that
+closes the connection, and rows made under another rule.
 
 Run: PACKS_DIR=packs PYTHONPATH=app python3 tests/test_smoke_routes.py
 The mounted module (what app/packs.py::routers() loaded) has `db`, `smoke` and `issues` replaced by fakes: nothing here
@@ -11,7 +12,7 @@ import time
 import types
 from datetime import date
 
-os.environ.update(PACKS_DIR="packs", ADMIN_TOKEN="admin-tok", NODE_LAT="-8.8", NODE_LON="115.1",
+os.environ.update(PACKS_DIR="packs", ADMIN_TOKEN="admin-tok", NODE_LAT="-8.8", NODE_LON="115.1", NODE_KIND="community",
                   DATABASE_URL="postgresql://unused/never-connected")
 os.environ.pop("NODE_TZ", None)
 
@@ -28,6 +29,7 @@ settings._cache = {"at": time.time() + 1e9, "rows": ROWS}
 import main  # noqa: E402
 import packs  # noqa: E402
 
+main._INDOOR.update(at=1.0, ids=set(), names=set())    # a community node has read its indoor sensors: none
 RT = packs.ROUTES["fire"]
 CORE = RT.smoke_core
 RID = CORE.rule_id()
@@ -36,7 +38,12 @@ LOCK = {"free": True}
 
 
 class Cur:
+    def __init__(self, con):
+        self.con = con
+
     def execute(self, sql, args=None):
+        if self.con.closed:
+            raise RuntimeError("the connection is closed")
         self.sql = sql
         if FAIL and FAIL[0] in sql:
             raise RuntimeError("the database went away")
@@ -49,14 +56,19 @@ class Cur:
 
 
 class Con:
-    closed = False
+    def __init__(self):
+        self.closed = False
+        OPENED.append(self)
 
     def close(self):
-        Con.closed = True
+        self.closed = True
 
     @contextlib.contextmanager
     def cursor(self):
-        yield Cur()
+        yield Cur(self)
+
+
+OPENED = []
 
 
 @contextlib.contextmanager
@@ -75,7 +87,53 @@ WRITE_ERR = []
 FAIL = []
 RT.db = types.SimpleNamespace(db=fake_db)
 RT.issues = types.SimpleNamespace(load=lambda: {})
-RT.smoke = types.SimpleNamespace(write=write, rows=lambda cur: list(STORE), start=lambda cur, *a, **k: date(2026, 9, 15))
+FRESH = {"v": False}
+
+
+def rows(cur):
+    cur.execute("SELECT the stored rows")
+    return list(STORE)
+
+
+def fresh(cur):
+    CALLS.append(("fresh",))
+    return FRESH["v"]
+
+
+def starts_on(d):
+    def start(cur, *a, **k):
+        CALLS.append(("start",))
+        cur.execute("SELECT the first reading")
+        return d
+    return start
+
+
+# ---- smoke.fresh, the real one, on a cursor that answers its two questions
+REAL = RT.smoke
+from datetime import datetime, timedelta, timezone  # noqa: E402
+
+
+class FreshCur:
+    def __init__(self, row):
+        self.row, self.q = row, None
+
+    def execute(self, sql, args=None):
+        self.q = sql
+
+    def fetchone(self):
+        return {"tz": "Asia/Makassar"} if "TimeZone" in self.q else self.row
+
+
+NOW = datetime(2026, 12, 8, 2, tzinfo=timezone.utc)                  # 10:00 on 8 Dec in Bali: yesterday is the 7th
+Y = date(2026, 12, 7)
+assert REAL.fresh(FreshCur({"day": Y, "made_at": NOW - timedelta(minutes=20)}), NOW)
+assert not REAL.fresh(FreshCur({"day": Y, "made_at": NOW - timedelta(minutes=61)}), NOW), "made over an hour ago"
+assert not REAL.fresh(FreshCur({"day": date(2026, 12, 6), "made_at": NOW}), NOW), "yesterday not written yet"
+assert not REAL.fresh(FreshCur(None), NOW), "no row under the rule"
+assert not REAL.fresh(FreshCur({"day": Y, "made_at": None}), NOW)
+print("  fresh: yesterday's row, made in the last hour, and nothing else")
+
+RT.smoke = types.SimpleNamespace(write=write, rows=rows, fresh=fresh, start=starts_on(date(2026, 9, 15)))
 
 
 def day(d, smoke, judged=24, mask=0, sector=None, wind="none", peak=None, first=None, rule=None):
@@ -95,9 +153,12 @@ get = lambda: c.get("/smoke")      # noqa: E731  no token: a stranger
 r = get()
 assert r.status_code == 200, r.text
 assert r.json()["schema"] == "smoke-days-v0" and r.json()["days"] == [] and r.json()["starts"] == "2026-09-15", r.json()
-RT.smoke.start = lambda cur, *a, **k: None
+RT.smoke.start = starts_on(None)
 assert get().json()["starts"] is None
-RT.smoke.start = lambda cur, *a, **k: date(2026, 9, 15)
+RT.smoke.start = starts_on(date(2026, 9, 15))
+del CALLS[:]
+get()
+assert [x for x in CALLS if x == ("start",)] == [("start",)], "the start is asked for once a request"
 print("  no rows: an empty list and the day the record can begin (null while the node has no outdoor air)")
 
 # ---- the states, the rule from smoke_core, the privacy of the body
@@ -173,8 +234,20 @@ get()
 assert ("write",) in CALLS
 sqls = [x[1] for x in CALLS if x[0] == "sql"]
 assert any("pg_try_advisory_lock" in s for s in sqls) and any("pg_advisory_unlock" in s for s in sqls)
-assert [x[0] for x in CALLS].index("write") < len(CALLS)
-print("  a failed write still answers; a held lock means no walk; the lock is released")
+order = [x[0] if x[0] != "sql" else x[1] for x in CALLS]
+at = lambda pred: next(i for i, x in enumerate(order) if pred(x))   # noqa: E731
+assert at(lambda x: "pg_try_advisory_lock" in x) < at(lambda x: x == "fresh") < at(lambda x: x == "write") \
+    < at(lambda x: "the stored rows" in x) < at(lambda x: "pg_advisory_unlock" in x), order
+assert ("start",) not in CALLS, "rows under the rule: the start is not asked for"
+print("  a failed write still answers; a held lock means no walk; lock, fresh, write, read, then unlock")
+
+# ---- fresh: yesterday's row made in the last hour is not written again
+del CALLS[:]
+FRESH["v"] = True
+r = get()
+assert r.status_code == 200 and ("fresh",) in CALLS and ("write",) not in CALLS, CALLS
+FRESH["v"] = False
+print("  a fresh record is read, not walked again")
 
 # ---- the lock itself failing: no walk, and a failed unlock closes the connection; never a 500
 del CALLS[:]
@@ -182,9 +255,15 @@ FAIL[:] = ["pg_try_advisory_lock"]
 r = get()
 assert r.status_code == 200 and len(r.json()["days"]) == 2 and ("write",) not in CALLS, r.text
 FAIL[:] = ["pg_advisory_unlock"]
-Con.closed = False
+del OPENED[:]
 r = get()
-assert r.status_code == 200 and len(r.json()["days"]) == 2 and Con.closed, "a lock that cannot be released closes its connection"
+assert r.status_code == 200 and len(r.json()["days"]) == 2 and OPENED[-1].closed, "a lock that cannot be released closes its connection"
+keep = list(STORE)
+STORE[:] = []
+del OPENED[:]
+r = get()
+assert r.status_code == 200 and r.json()["starts"] == "2026-09-15" and OPENED[-1].closed, ("an empty record reads its start before the unlock", r.text)
+STORE[:] = keep
 FAIL.clear()
 print("  a lock that fails to take or to release never makes it a 500")
 
@@ -201,4 +280,16 @@ ROWS["PACKS_ENABLED"] = "forecast"
 assert get().status_code == 404, "the pack left out of PACKS_ENABLED is a 404"
 ROWS["PACKS_ENABLED"] = ""
 print("  404 while the pack is left out")
+
+# ---- a private node keeps no record: 404, and nothing is written
+del CALLS[:]
+for k in ("home", ""):
+    os.environ["NODE_KIND"] = k
+    r = get()
+    assert r.status_code == 404 and "community node" in r.json()["detail"], r.text
+assert not CALLS, "a private node asks nothing of the database"
+os.environ["NODE_KIND"] = "district"
+assert get().status_code == 200, "a district keeps it too"
+os.environ["NODE_KIND"] = "community"
+print("  a private node answers 404 and writes nothing")
 print("smoke routes: ok")
