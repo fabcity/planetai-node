@@ -11,12 +11,12 @@ A person opens the bot and sends `/start`. The bot answers with a card: the node
 |---|---|---|
 | Weekly report | Monday at 07:00 local, a head line with the dates, then one line for each thing the week's readings support | the node's own readings and the model points |
 | Air | the air around here is unhealthy, or smoke has reached the node | the outdoor stations the node reads, and the fire rules |
-| Heat | tomorrow feels hotter than usual | the forecast, compared with the last 30 days |
+| Heat | nothing of its own at the moment; the week's hottest afternoon is in the weekly report | the node's own readings |
 | Waves | a heavy, long-period swell is arriving | the marine model point |
 | Fire | satellites saw fire near, and fire upwind | the fire pack |
 | Rain and floods | heavy rain in the next 24 hours | the forecast, against `RAIN_HEAVY_MM` |
 
-The heat feed needs about three weeks of the node's own forecasts before it can say "hotter than usual", so a new node sends no heat line for its first weeks.
+No rule sends to the heat feed at the moment, so somebody who picks only Heat hears nothing until one does.
 
 Each line has two parts: what is happening, then what to do. Air readings are in µg/m³ of fine dust (PM2.5). A feed sends at most one line a local day. The exception is a fire upwind of the node, which can send again. The smoke line and the air-around line share the air feed's one line a day, so on a day the air was already called unhealthy the smoke line waits.
 

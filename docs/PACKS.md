@@ -6,8 +6,9 @@ about air, water or heat; the packs do. Thirty-one ship in `packs/`.
 ```
 packs/<id>/
   pack.yaml     id, name, description, kind (data | code), version, requires:, domain:, sources:, needs:, pip:, env:,
-                secrets:, switch:, stations:, footprint:, share:, agent_scripts:, readouts:, sections:, ahead:, (read by people only) author:, attribution:,
+                secrets:, switch:, stations:, footprint:, share:, agent_scripts:, readouts:, sections:, ahead:, warn:, (read by people only) author:, attribution:,
                 metrics:, scales:, thresholds:
+  warn.py       day_values and outcome for the hazards `warn:` names; code packs only
   rules.yml     alerts: SQL that returns rows, one message per row
   cells.yml     Index cells: SQL that returns one `value`
   issue.yml     the issue this pack watches, its `key:`, name, metric, line, `alert:`, sentences (air-quality, heat, coast, earth)
@@ -454,6 +455,32 @@ is taken as the date where the node is, and a time with no zone is read as UTC. 
 meaning today, so the line goes quiet until the pack fetches again. One that is not well formed (an id with capitals,
 a title missing a locale, `days` with anything but two keys) is left out with one line in the log, and the rest of
 the pack loads as before. `tests/test_forecast_days.py` holds this, on both sides.
+
+### A hazard to warn about ahead
+
+A pack can name a hazard whose forecast two sources can agree on, with `warn:` in its `pack.yaml` and a `warn.py`
+beside it. `forecast` declares rain and heat.
+
+```yaml
+warn:
+  - id: rain
+    feed: rain                       # one of the node's feeds (app/feeds.py)
+    sources: [forecast-bmkg, forecast-om]
+    reads: { forecast-bmkg: [forecast-bmkg], forecast-om: [forecast-om] }   # sensors whose new readings matter
+    line: { setting: RAIN_HEAVY_MM, default: 50 }   # a number, or a setting with a default
+    half: half                       # half | minus2 | swell | fires: the second source's line, from the first's
+    unit: mm
+    icon: "🌧️"
+    words: { possible: { en: "...", id: "..." }, still_on: ..., "off": ..., back_on: ... }
+```
+
+The hazard is reached when one source is at or above the line and the other at or above its half. `reach:` (a day is
+counted as reached at this level instead of the line), `source_lines:` (a `line:` and `half:` per source) and
+`scored:` (more sources that are recorded and not compared) are optional. Quote `"off"`, which YAML reads as false.
+`warn.py` has `day_values(cur, hazard, source, days, tz)`, the value and local peak hour of each day from that source,
+and `outcome(cur, hazard, day, tz)`, what the day turned out to be. A day runs from 06:00 to 06:00 local time.
+`warn.hazards()` leaves out, with one line in the log, a hazard whose feed the node does not have or whose pack has no
+`warn.py`. `tests/test_warn_forecast.py` holds this.
 
 ## The hero
 

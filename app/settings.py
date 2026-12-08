@@ -86,6 +86,9 @@ RUNTIME = {
     "RAIN_HEAVY_MM":      ("alerts", "Heavy rain, mm in 24 h", False, False,
                            "A community node's rain feed says heavy rain when the forecast for the next 24 hours "
                            "reaches this. 50 mm is BMKG's heavy rain (hujan lebat); check it for your place."),
+    "WARN_HEAT_FELT":     ("alerts", "Hot day, felt °C", False, False,
+                           "The felt temperature, in °C, that two forecasts both near or above make a hot day worth "
+                           "a heads-up. One forecast at this and the other within 2 °C of it counts. Default 39."),
     "HOME_HAS":           ("alerts", "What this home has", False, False,
                            "Comma-separated: purifier, ac, fan, windows (windows that open). The event engine "
                            "only suggests what is here to use."),

@@ -119,6 +119,9 @@ ALERT_MAX_PER_DAY:
 RAIN_HEAVY_MM:
   default: "50"
   help: "A community node's rain feed says heavy rain when the forecast for the next 24 hours reaches this many mm. 50 mm is BMKG's heavy rain (hujan lebat); check it for your place."
+WARN_HEAT_FELT:
+  default: "39"
+  help: "The felt temperature (°C) at which two forecasts agreeing make a hot day: one at this line, the other within 2 °C of it."
 HOME_HAS:
   default: ""
   help: "What this home has, comma-separated: purifier, ac, fan, windows."

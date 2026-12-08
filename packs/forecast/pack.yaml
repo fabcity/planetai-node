@@ -40,3 +40,52 @@ attribution: >-
 # The paths this pack's routes.py serves that a household on SHARE_LEVEL=open shares with its own WiFi (app/auth.py).
 share:
   open: [/forecast]
+# Warnings ahead: what this pack can warn about a day or two before, read by app/warn.py. Each hazard names the two
+# sources to compare (the readings `warn.py` reads for them are the sensors of the same name, the node's own point),
+# the line that counts as reached, and the rule for the half-line the other source must also pass. The lines are
+# settings, so a node can change them. `reads` is the sensors whose new readings make a re-check worth doing.
+# `off` is quoted because YAML reads a bare off as false. The Indonesian lines are assistant-written and need a
+# native reader.
+warn:
+  - id: rain
+    feed: rain
+    sources: [forecast-bmkg, forecast-om]
+    reads: { forecast-bmkg: [forecast-bmkg], forecast-om: [forecast-om] }
+    line: { setting: RAIN_HEAVY_MM, default: 50 }
+    half: half
+    unit: mm
+    icon: "🌧️"
+    words:
+      possible:
+        en: "{icon} Heavy rain possible {when[en]}, {lo}–{hi} mm.\nBMKG and the model both see it. I'll say again before it."
+        id: "{icon} Hujan lebat mungkin terjadi {when[id]}, {lo}–{hi} mm.\nBMKG dan modelnya sama-sama melihatnya. Saya akan kabari lagi sebelumnya."
+      still_on:
+        en: "{icon} Still on for {when[en]}, up to {hi} mm."
+        id: "{icon} Masih berlaku untuk {when[id]}, sampai {hi} mm."
+      "off":
+        en: "{icon} The heavy rain for {when[en]} is off: the forecasts dropped it."
+        id: "{icon} Hujan lebat untuk {when[id]} batal: prakiraan sudah menurunkannya."
+      back_on:
+        en: "{icon} The heavy rain for {when[en]} is back in the forecasts, up to {hi} mm."
+        id: "{icon} Hujan lebat untuk {when[id]} muncul lagi di prakiraan, sampai {hi} mm."
+  - id: heat
+    feed: heat
+    sources: [forecast-bmkg, forecast-om]
+    reads: { forecast-bmkg: [forecast-bmkg], forecast-om: [forecast-om] }
+    line: { setting: WARN_HEAT_FELT, default: 39 }
+    half: minus2
+    unit: "°C"
+    icon: "🥵"
+    words:
+      possible:
+        en: "{icon} Heat possible {when[en]}, felt {lo}–{hi} °C.\nBMKG and the model both see it. I'll say again before it."
+        id: "{icon} Panas terik mungkin terjadi {when[id]}, terasa {lo}–{hi} °C.\nBMKG dan modelnya sama-sama melihatnya. Saya akan kabari lagi sebelumnya."
+      still_on:
+        en: "{icon} Still on for {when[en]}, felt up to {hi} °C."
+        id: "{icon} Masih berlaku untuk {when[id]}, terasa sampai {hi} °C."
+      "off":
+        en: "{icon} The heat for {when[en]} is off: the forecasts dropped it."
+        id: "{icon} Panas untuk {when[id]} batal: prakiraan sudah menurunkannya."
+      back_on:
+        en: "{icon} The heat for {when[en]} is back in the forecasts, felt up to {hi} °C."
+        id: "{icon} Panas untuk {when[id]} muncul lagi di prakiraan, terasa sampai {hi} °C."

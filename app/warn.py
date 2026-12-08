@@ -6,9 +6,13 @@ night after an evening still belongs to that evening.
 """
 from __future__ import annotations
 
+import logging
+import math
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
+
+log = logging.getLogger("planetai.warn")
 
 DAY_STARTS = 6              # local hour a day begins
 TODAY_UNTIL = 12            # today is still listed before this local hour
@@ -197,3 +201,86 @@ def render(h: Hazard, state: str, lang: str, fill: dict) -> str:
     if not words:
         return ""
     return feeds._fill(words.get(lang) or words["en"], fill)
+
+
+# ---------------------------------------------------------------------------------------- what packs declare
+HALF_RULES = {
+    "half": lambda line: line / 2,
+    "minus2": lambda line: line - 2,
+    "swell": lambda line: line / 2,
+    "fires": lambda line: math.ceil(line / 2),
+}
+STATES = ("possible", "still_on", "off", "back_on")
+
+
+def _number(spec, get) -> float:
+    """A threshold as a pack declares it: a plain number, or `{setting: KEY, default: N}`, where the setting wins
+    when it holds a number and a blank or unreadable one is the default."""
+    if isinstance(spec, dict):
+        raw = str(get(spec["setting"], "") or "").strip()
+        try:
+            return float(raw)
+        except ValueError:
+            return float(spec["default"])
+    return float(spec)
+
+
+def _half(spec, line: float) -> float:
+    """`half:` is the name of a rule applied to the line, or a number to use as it is."""
+    if isinstance(spec, str):
+        return HALF_RULES[spec](line)
+    return float(spec)
+
+
+def _hazard(pack: str, b: dict, get) -> Hazard:
+    line = _number(b["line"], get)
+    raw = b["words"]
+    if False in raw and "off" not in raw:        # YAML reads a bare `off:` as false
+        raw = {**raw, "off": raw[False]}
+    words = {st: {lang: str(t) for lang, t in (raw[st] or {}).items()} for st in STATES}
+    for st, w in words.items():
+        if "en" not in w:
+            raise KeyError(f"words.{st}.en")
+    per_source = {src: (_number(v["line"], get), _half(v["half"], _number(v["line"], get)))
+                  for src, v in (b.get("source_lines") or {}).items()}
+    reach = b.get("reach")
+    return Hazard(
+        id=str(b["id"]), pack=pack, feed=str(b["feed"]), sources=tuple(b["sources"]),
+        scored=tuple(b.get("scored") or ()), line=line, half=_half(b["half"], line),
+        unit=str(b["unit"]), icon=str(b["icon"]), words=words,
+        reach=None if reach is None else _number(reach, get),
+        per_source=per_source,
+        reads={src: tuple(ids) for src, ids in (b.get("reads") or {}).items()})
+
+
+def hazards(get=None) -> list[Hazard]:
+    """What the packs on this node declare under `warn:` in pack.yaml, one Hazard each.
+
+    A hazard is left out, with one line in the log, when its feed is not one of the node's feeds, when its pack has no
+    warn.py to read its days and outcomes, or when its block does not read. `get(key, default)` reads a setting; it
+    is `settings.get` unless a caller passes another.
+    """
+    import feeds
+    import packs
+    import settings
+    get = get or settings.get
+    out = []
+    for m in packs.manifests():
+        blocks = m.get("warn") or []
+        if not blocks:
+            continue
+        pack = m["id"]
+        if packs.module(pack, "warn") is None:
+            log.warning("warnings ahead: pack %s declares %d hazard(s) and has no warn.py, left out", pack, len(blocks))
+            continue
+        for b in blocks:
+            hid = (b or {}).get("id", "?")
+            if (b or {}).get("feed") not in feeds.NAMES:
+                log.warning("warnings ahead: %s/%s names feed %r, which this node does not have, left out",
+                            pack, hid, (b or {}).get("feed"))
+                continue
+            try:
+                out.append(_hazard(pack, b, get))
+            except (KeyError, ValueError, TypeError, AttributeError) as e:
+                log.warning("warnings ahead: %s/%s does not read (%s: %s), left out", pack, hid, type(e).__name__, e)
+    return out

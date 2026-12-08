@@ -30,7 +30,7 @@ the pack is off.
 | `insight` | data | cross-domain | 2 info | `digest` | | | |
 | `cold-start` | data | cross-domain | 3 info | | | | |
 | `calibrate` | code | cross-domain | none | | | | `CALIBRATE_PAIRS` |
-| `forecast` | code | weather | 2 info for subscribers | `ahead` | | `fetch` `status` `verify` `windfield` | `FORECAST_*`, `RAIN_HEAVY_MM` (declared by the core) |
+| `forecast` | code | weather | 1 info for subscribers | `ahead` | | `fetch` `status` `verify` `windfield` | `FORECAST_*`, `RAIN_HEAVY_MM`, `WARN_HEAT_FELT` (declared by the core) |
 | `coast` | code | coast | 2 info | | 1 | | `COAST_MAX_KM` |
 | `surface-heat` | code | heat | none | `ground` | | | `SURFACE_HEAT_*` |
 | `earth` | code | land | none | | 1 | `fetch` `change` `frames` `status` `verify` `similar` | `EARTH_*` |
@@ -50,10 +50,10 @@ the pack is off.
 | `predict` | code | cross-domain | none | | | | `PREDICT_MODEL` (declared by the core) |
 | `example-cooking-hours` | data | (none) | 1 info | | | | |
 
-That is 36 rules with a message (29, and the 7 only the event engine reads), 5 report contributors and 12
+That is 35 rules with a message (28, and the 7 only the event engine reads), 5 report contributors and 12
 cells. Every message is in `en`, `id` and `es`; the node picks `message[ALERT_LOCALE]` and falls back to `en`.
-Three of the 29 are `feed_only`: `air_unhealthy_around`, `heat_ahead` and `rain_ahead` run on a community node only
-and feed the people subscribed to it, and never send to a household. A rule with a `feed:` block (those three, and
+Two of the 28 are `feed_only`: `air_unhealthy_around` and `rain_ahead` run on a community node only
+and feed the people subscribed to it, and never send to a household. A rule with a `feed:` block (those two, and
 `heavy_swell`, `fire_near`, `fire_upwind_near` and `smoke_arriving`) also has a line in English and Bahasa Indonesia
 for those subscribers; [Feeds](feeds.md) says how they pick one.
 On a community node eight rules that read rooms (the three indoor and the spike rule in `air-quality`, the three in
@@ -572,13 +572,12 @@ that is on by default; Open-Meteo works anywhere and is off until the operator t
 | `ahead` | (report) | | the next 24 hours from `readings` of `kind='model'` with `source IN ('forecast-bmkg','forecast-om')`: `wind_kmh`, `wind_from_deg`, `rain_mm`, `rain_from`, `lead_hours` |
 
 `ahead` has no level and no message. A forecast is wrong often, and wrong about tomorrow; there is nothing a
-household does at 9 pm because of rain predicted for tomorrow that it would not do by looking out of the window. Two
-rules are `feed_only` and run on a community node only, from the forecast it already reads, for the people subscribed
-to heat and rain. They never send to a household.
+household does at 9 pm because of rain predicted for tomorrow that it would not do by looking out of the window. One
+rule is `feed_only` and runs on a community node only, from the forecast it already reads, for the people subscribed
+to rain. It never sends to a household.
 
 | rule | level | cooldown | fires when |
 |---|---|---|---|
-| `heat_ahead` | info | 1440 | between 06:00 and 09:00, tomorrow's highest feels-like temperature is above the 90th percentile of the daily highest of the last 30 days of the node's own forecasts, with at least 20 such days. The node holds no climate normals, so a hot spell's second week reads as usual |
 | `rain_ahead` | info | 1440 | the forecast rain of the next 24 hours, at the forecast point with the most, is at least `RAIN_HEAVY_MM` |
 
 ### Scripts
@@ -603,6 +602,7 @@ commands.
 | `FORECAST_WIND_N` | `8` | points a side of the wind field: 8 × 8 |
 | `FORECAST_WIND_KM` | `30` | half-width of the wind field's square, in km |
 | `RAIN_HEAVY_MM` | `50` | declared by the core: the rain in the next 24 hours that `rain_ahead` calls heavy, in mm. 50 is BMKG's heavy rain; check it for your place |
+| `WARN_HEAT_FELT` | `39` | declared by the core: the felt temperature, in °C, at which one forecast counts a hot day when the other is within 2 °C of it. The pack's `warn:` block in `pack.yaml` names it |
 
 It also reads `NODE_LAT`, `NODE_LON` and `NODE_SCALE`, which decides how many points Open-Meteo and CAMS are asked for: 7 at `community`, 19 at `city` and `region`.
 
