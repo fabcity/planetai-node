@@ -221,6 +221,9 @@ def _number(spec, get) -> float:
         try:
             return float(raw)
         except ValueError:
+            if raw:
+                log.warning("warnings ahead: setting %s holds %r, which is not a number; using %s",
+                            spec["setting"], raw, spec["default"])
             return float(spec["default"])
     return float(spec)
 

@@ -20,6 +20,7 @@ import packs
 from issues.engine import apparent
 from warn import DAY_STARTS, day_of
 
+GAUGE_HOURS = 20                    # a gauge holding fewer of the day's 24 hourly buckets did not measure the day
 GAUGE_KM = 10                       # a Digital Subak gauge farther from the node than this is not the node's rain
 SYNOP_SOURCE = "bmkg-synop"
 SYNOP_WITHIN = timedelta(hours=3)   # a SYNOP total reported farther than this from 06:00 is another day's
@@ -86,7 +87,13 @@ def day_values(cur, hazard: str, source: str, days: list[date], tz: ZoneInfo) ->
 
 
 def outcome(cur, hazard: str, day: date, tz: ZoneInfo) -> tuple[float, str] | None:
-    """(value, where it came from) for a day that has closed, or None when nothing measured it."""
+    """(value, where it came from) for a day that has closed, or None when nothing measured it.
+
+    rain: the nearest Digital Subak gauge within GAUGE_KM that holds at least GAUGE_HOURS of the day's hourly buckets
+    (a nearer gauge that missed hours is skipped, the next is tried); else the airport's SYNOP 24 h total, taken from
+    a report whose time (the observation's, not the fetch's) is within SYNOP_WITHIN of 06:00 the next morning.
+    heat: the fallback wind comes from public portals only, on purpose: a private source's wind never enters a number
+    that is kept and may be shown."""
     if hazard == "rain":
         return _rain_outcome(cur, day, tz)
     if hazard == "heat":
@@ -119,9 +126,9 @@ def _rain_outcome(cur, day: date, tz: ZoneInfo) -> tuple[float, str] | None:
         for km, sid in near:
             if km > GAUGE_KM:
                 break
-            got = _query(cur, "SELECT h.mean FROM readings_1h h WHERE h.sensor_id = %s AND h.metric = 'rainfall_1h' "
+            got = _query(cur, "SELECT extract(epoch FROM h.bucket) AS t, h.mean FROM readings_1h h WHERE h.sensor_id = %s AND h.metric = 'rainfall_1h' "
                               "AND h.bucket >= to_timestamp(%s) AND h.bucket < to_timestamp(%s)", (sid, lo, hi))
-            if got:
+            if len({float(r["t"]) for r in got}) >= GAUGE_HOURS:      # a gauge that missed hours is not the day's total
                 return round(math.fsum(float(r["mean"]) for r in got), 1), f"digital-subak ({sid})"
     # No gauge close enough: the airport's own 24 h total, reported nearest 06:00 the next morning.
     target = hi

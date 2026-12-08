@@ -76,6 +76,16 @@ hz = {h.id: h for h in W.hazards(get=get)}
 assert (hz["rain"].line, hz["rain"].half, hz["heat"].line, hz["heat"].half) == (60.0, 30.0, 36.0, 34.0)
 SET.update(WARN_HEAT_FELT="")             # a blank setting is the default
 assert {h.id: h for h in W.hazards(get=get)}["heat"].line == 39.0
+_c = type("C", (logging.Handler,), {"lines": [], "emit": lambda self, r: self.lines.append(r.getMessage())})()
+logging.getLogger("planetai.warn").addHandler(_c)
+SET.update(WARN_HEAT_FELT="hot")          # an unreadable setting is the default, and says so once
+assert {h.id: h for h in W.hazards(get=get)}["heat"].line == 39.0
+assert sum("WARN_HEAT_FELT" in m and "'hot'" in m for m in _c.lines) == 1, _c.lines
+SET.update(WARN_HEAT_FELT="")
+_c.lines.clear()
+W.hazards(get=get)
+assert not _c.lines, _c.lines              # blank is not worth a line
+logging.getLogger("planetai.warn").removeHandler(_c)
 SET.clear()
 os.environ["PACKS_ENABLED"] = "air-quality"                      # a pack that is not on declares nothing
 assert W.hazards(get=get) == []
@@ -217,18 +227,46 @@ print("ok  heat day values")
 # ---- outcomes
 NODE_PT = (-8.8, 115.15)
 who = [("ds-near", "digital-subak", "Digital Subak Near", -8.82, 115.17, False, False, "portal"),
+       ("ds-mid", "digital-subak", "Digital Subak Mid", -8.84, 115.19, False, False, "portal"),
        ("ds-far", "digital-subak", "Digital Subak Far", -8.60, 115.40, False, False, "portal"),
        ("bmkg-synop", "bmkg-synop", "BMKG Ngurah Rai", -8.75, 115.17, False, False, "portal")]
 gauge = lambda sid, h, v, d=9: (local(2026, 12, d, h, 5), sid, "rainfall_1h", v)  # noqa: E731
-rows = [gauge("ds-near", 22, 2.0), gauge("ds-near", 23, 3.0), gauge("ds-near", 1, 0.5, 10), gauge("ds-near", 7, 9.0, 10),
-        gauge("ds-near", 5, 9.0, 9),                                       # 05:05 on the 9th: the 8th's
-        gauge("ds-far", 22, 40.0)]
+
+
+def full(sid, wet, hours=24):
+    """The first `hours` hourly buckets of the 9th (06:00 to 06:00), dry except the (hour, day) -> mm in `wet`."""
+    out = []
+    for i in range(hours):
+        h = (6 + i) % 24
+        d = 9 if 6 + i < 24 else 10
+        out.append(gauge(sid, h, wet.get((h, d), 0.0), d))
+    return out
+
+
+assert fw.GAUGE_HOURS == 20
+NEAR_WET = {(22, 9): 2.0, (23, 9): 3.0, (1, 10): 0.5}
+rows = (full("ds-near", NEAR_WET) + [gauge("ds-near", 5, 9.0, 9)]             # 05:05 on the 9th: the 8th's
+        + full("ds-far", {(22, 9): 40.0}) + [gauge("ds-near", 7, 9.0, 10)])
 n, cur = node(rows, who)
 got = fw.outcome(cur, "rain", d9, TZ)
-assert got is not None and got[0] == 5.5 and got[1].startswith("digital-subak") and "ds-near" in got[1], got
-assert fw.outcome(cur, "rain", d10, TZ)[0] == 9.0
+assert got == (5.5, "digital-subak (ds-near)"), got
+assert fw.outcome(cur, "rain", d10, TZ) is None                              # one bucket of the 10th is not a day
 assert fw.outcome(cur, "rain", date(2026, 12, 20), TZ) is None             # nothing measured that day
 assert fw.outcome(cur, "nonsense", d9, TZ) is None
+
+# a gauge that missed hours of the day is skipped: the next gauge in range, then the airport, then nothing
+partial = [gauge("ds-near", 22, 2.0), gauge("ds-near", 23, 3.0), gauge("ds-near", 1, 0.5, 10)]    # 3 of 24 hours
+n, cur = node(partial + full("ds-mid", {(23, 9): 7.0}), who)
+assert fw.outcome(cur, "rain", d9, TZ) == (7.0, "digital-subak (ds-mid)"), fw.outcome(cur, "rain", d9, TZ)
+n, cur = node(partial + full("ds-far", {(22, 9): 40.0}), who)                # the full gauge is past 10 km
+assert fw.outcome(cur, "rain", d9, TZ) is None
+synop_at = lambda h, v: (local(2026, 12, 10, h), "bmkg-synop", "rainfall_24h", v)  # noqa: E731
+n, cur = node(partial + [synop_at(5, 14.0)], who)
+assert fw.outcome(cur, "rain", d9, TZ) == (14.0, "ngurah-rai-synop (window approximate)")
+n, cur = node(full("ds-near", NEAR_WET, 19), who)                            # 19 buckets: below the floor
+assert fw.outcome(cur, "rain", d9, TZ) is None
+n, cur = node(full("ds-near", NEAR_WET, 20), who)                            # 20 buckets: it counts
+assert fw.outcome(cur, "rain", d9, TZ) == (5.5, "digital-subak (ds-near)"), fw.outcome(cur, "rain", d9, TZ)
 
 # no Digital Subak within 10 km: the airport's SYNOP total nearest 06:00 local the next morning, and it says so
 synop = lambda ts, v: (ts, "bmkg-synop", "rainfall_24h", v)  # noqa: E731
@@ -274,7 +312,7 @@ n.con.execute("INSERT INTO channel_roles (source, metric, role, comparable, decl
 got = fw.outcome(cur, "heat", d9, TZ)
 want = round(statistics.median([apparent(33.0, 80.0, 2.0), apparent(35.0, 70.0, 2.0)]), 1)
 assert got is not None and got[0] == want, (got, want)
-assert "2" in got[1] and "14" in got[1], got
+assert got[1] == "median of 2 outdoor stations at 14:00", got
 # the 10:00 hour has three sensors and a wind of 1 m/s: the median is the middle one, and it is lower than 14:00
 ten = sorted(apparent(t, 60.0, 1.0) for t in (30.0, 31.0, 32.0))[1]
 assert ten < want
