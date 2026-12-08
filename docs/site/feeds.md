@@ -5,16 +5,34 @@ On a community node, anyone can start the node's Telegram bot, pick what they wa
 
 ## What a subscriber gets
 
-A person opens the bot and sends `/start`. The bot answers with a card: the node's name (`PLACE_NAME`), buttons for six feeds and a choice of English or Bahasa Indonesia. The weekly report is ticked to begin with. Tapping a button ticks or unticks it, and the card changes in place.
+A person opens the bot and sends `/start`. In a private chat the bot says what it does and gives one button, "Pick your feeds", that opens the node's page inside Telegram. Nobody is subscribed until they pick a feed. Someone who has picked already sees "Change your feeds" on the same button. `/feeds` shows it again, and the bot's menu button, "Feeds", opens the page too.
 
-| Feed | What it sends | Where it comes from |
-|---|---|---|
-| Weekly report | Monday at 07:00 local, a head line with the dates, then one line for each thing the week's readings support | the node's own readings and the model points |
-| Air | the air around here is unhealthy, or smoke has reached the node | the outdoor stations the node reads, and the fire rules |
-| Heat | tomorrow feels hotter than usual | the forecast, compared with the last 30 days |
-| Waves | a heavy, long-period swell is arriving | the marine model point |
-| Fire | satellites saw fire near, and fire upwind | the fire pack |
-| Rain and floods | heavy rain in the next 24 hours | the forecast, against `RAIN_HEAVY_MM` |
+### The page
+
+The page has three tabs.
+
+- **Feeds** lists every feed the node offers with what it sends and when, and a switch for each. A switch saves at once. The chat is added to the node when the first feed is switched on, and deleted when the last one is switched off, the same as `/stop`. The language, English or Bahasa Indonesia, is chosen under the feeds.
+- **Today** shows the newest line each of your feeds has sent since local midnight, with its time. A feed that has said nothing yet is listed under "Nothing today". A feed from a pack can show more than its line, such as a set of good hours for each spot.
+- **Week** shows the newest weekly message: the head line, the fine dust for each of the seven days as bars, and one row for each line the week supports. When the message ends with a link, a button at the bottom, "Open the full report", opens it.
+
+The page opens on Feeds for someone who has not picked a feed, and on Today for everyone else. It takes its colours from the person's Telegram, light or dark, and starts in Bahasa Indonesia when Telegram is set to it. It loads nothing from anyone but the node. It works only when opened from the bot in a person's own chat; opened from a group, or outside Telegram, it says so and shows nothing.
+
+To have it, the node must be a community node, with `TELEGRAM_BOT_TOKEN` set and `PUBLIC_URL` an `https://` address that reaches the node's `/tg` path from outside ([Sharing](sharing.md#a-public-link-for-the-report-and-the-wall)). A node without that address keeps the card, and so does a group chat, because Telegram opens a page from a button in a private chat only. The card has a button for each feed and one for each language, with nothing ticked. The first tap on a feed adds the chat to the node, and `/feeds` shows the card again.
+
+### The feeds
+
+| Feed | What it sends | When | Where it comes from |
+|---|---|---|---|
+| Weekly report | a head line with the dates, then one line for each thing the week's readings support | Mondays at 07:00 local | the node's own readings and the model points |
+| Air | the air around here is unhealthy, or smoke has reached the node | once a day at most | the outdoor stations the node reads, and the fire rules |
+| Heat | tomorrow feels hotter than usual | the evening before | the forecast, compared with the last 30 days |
+| Big swell warning | a heavy, long-period swell is arriving, with sheltered beaches only and small boats staying in | when it happens | the marine model point |
+| Fire | satellites saw fire near, and fire upwind | any time, even at night | the fire pack |
+| Rain and floods | heavy rain in the next 24 hours | once a day at most | the forecast, against `RAIN_HEAVY_MM` |
+
+The swell warning is the feed called `waves` in the node's data, and a chat that picked it before keeps it. A pack can add a feed of its own, such as a forecast for a spot, and it is shown only while that pack runs.
+
+Any pack can add a feed to the page. The pack names it, gives it an icon and says what it sends and when in English, and in Bahasa Indonesia where it likes (English shows where it does not), in a `feeds:` block of its `pack.yaml` ([Packs](packs.md#fields-in-packyaml)). The feed appears while the pack is on and goes when the pack is turned off. It starts unticked for everyone.
 
 The heat feed needs about three weeks of the node's own forecasts before it can say "hotter than usual", so a new node sends no heat line for its first weeks.
 
@@ -32,13 +50,13 @@ A child node's station counts only when that node signs what it sends, because a
 
 | Command | What it does |
 |---|---|
-| `/start` | adds the chat and shows the card |
-| `/feeds` | shows the card again, to change feeds or language |
+| `/start` | says what the bot does and shows the button that opens the page, or the card where there is no page; adds nothing |
+| `/feeds` | shows the button again, or the card, to change feeds or language |
 | `/now` | the newest line of each feed picked, from today |
 | `/week` | the latest weekly message, or the day it first comes |
 | `/stop` | deletes the chat from the node |
 
-Someone who subscribes gets lines from then on, not the ones queued before; `/now` still shows today's.
+Someone who picks a feed gets its lines from then on, not the ones queued before; `/now` still shows today's.
 
 Anything else gets one line saying what the bot does. No model answers a subscriber. The keeper's chats (`TELEGRAM_CHAT_IDS`) keep everything they had, including asking the model, and can use these commands too.
 
@@ -55,9 +73,9 @@ A chat number, the feeds picked, the language, the date they started and when th
 | Setting | What it does |
 |---|---|
 | `PLACE_NAME` | the name on the card and at the top of the weekly message |
-| `PUBLIC_URL` | the link that ends the weekly message |
+| `PUBLIC_URL` | the link that ends the weekly message, and the address the page opens from; it must be `https://` for the page |
 | `RAIN_HEAVY_MM` | the forecast rain, in mm over 24 hours, that sends the rain feed; 50 by default |
 
 ## Adding a feed line to a rule
 
-A rule in a pack can carry a `feed:` block. The `feed:` block and the rules the feeds come from are in [Alerts](alerts.md). A rule can also carry `community: false`, and then a community node never sends it, or a `community:` message in English, Bahasa Indonesia and Spanish, which a community node says instead of the household message. Without one it says the feed line, and a rule with neither says nothing there. A rule with a feed line goes to the feed's subscribers and not also to whoever runs the node.
+A rule in a pack can carry a `feed:` block. The `feed:` block and the rules the feeds come from are in [Alerts](alerts.md). Its `name` is one of the feeds on this page, a pack's included. It can also carry a `data:` column, kept beside the line for the page and never sent in the message. A rule can also carry `community: false`, and then a community node never sends it, or a `community:` message in English, Bahasa Indonesia and Spanish, which a community node says instead of the household message. Without one it says the feed line, and a rule with neither says nothing there. A rule with a feed line goes to the feed's subscribers and not also to whoever runs the node.
