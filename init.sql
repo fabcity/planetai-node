@@ -719,3 +719,25 @@ INSERT INTO schema_version (version) VALUES ('0.69') ON CONFLICT DO NOTHING;
 -- and this column is what tells its rows before from its rows after.
 ALTER TABLE events ADD COLUMN IF NOT EXISTS child_key TEXT;
 INSERT INTO schema_version (version) VALUES ('0.70') ON CONFLICT DO NOTHING;
+
+-- 0.71: a day's rain as the node measured it, and what neighbours answered when asked whether water stood somewhere
+-- rain_days is public, a sum of readings. water_answers is not: `who` is "keeper" for the
+-- node's own chat and otherwise a salted hash, never the chat id, and the table is closed to the read-only role.
+CREATE TABLE IF NOT EXISTS rain_days (
+  day      DATE PRIMARY KEY,
+  mm       DOUBLE PRECISION NOT NULL,
+  source   TEXT NOT NULL,
+  fc_mm    DOUBLE PRECISION,
+  asked_at TIMESTAMPTZ
+);
+CREATE TABLE IF NOT EXISTS water_answers (
+  day       DATE NOT NULL,
+  who       TEXT NOT NULL,
+  answer    BOOLEAN NOT NULL,
+  low_point TEXT,
+  at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (day, who)
+);
+REVOKE ALL ON water_answers FROM planetai_ro;
+GRANT SELECT ON rain_days TO planetai_ro;
+INSERT INTO schema_version (version) VALUES ('0.71') ON CONFLICT DO NOTHING;

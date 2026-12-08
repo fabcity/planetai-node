@@ -19,6 +19,7 @@ from psycopg.types.json import Jsonb
 import packs
 import placewords
 import settings
+import water
 
 log = logging.getLogger("planetai")
 STALE = timedelta(hours=12)   # a held line older than this is dropped, never sent late
@@ -231,7 +232,9 @@ def toggle(cur, chat: str, what: str) -> dict:
 
 def stop(cur, chat: str) -> bool:
     cur.execute("DELETE FROM subscribers WHERE chat_id = %s", (chat,))
-    return cur.rowcount > 0
+    gone = cur.rowcount > 0
+    water.forget(cur, chat)       # what this chat answered stays, unlinked from the chat
+    return gone
 
 
 def counts(cur) -> dict:

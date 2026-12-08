@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **8 Dec: the node keeps each finished day's rain, and room for what neighbours say about it.** Schema 0.71 adds `rain_days`
+  (the millimetres a local rain gauge or the nearest station measured, which one, and what the forecast had said) and
+  `water_answers` (one yes or no per person per day, where a person is the node's own chat as `keeper` or a salted hash,
+  never the chat id; a person who stops has their answers kept and unlinked). A place counts as confirmed on a day when
+  two people or the keeper said yes there.
+
 - **8 Dec: the community bot opens a page inside Telegram where a person picks their feeds, reads today and reads the week.** `/start`
   and `/feeds` send a button for it in a private chat, and the bot's menu button, "Feeds", opens it (on a private node the bot now sets the menu button back to the commands list at startup). The Feeds tab
   shows what each feed sends and when, with a switch that saves at once; Today shows what each picked feed has said

@@ -1,0 +1,239 @@
+"""Rain days and what neighbours answer (app/water.py), on a real database.
+
+Inside one transaction that is rolled back: sensors and readings for a day, subscribers, then the module's own calls.
+Needs a Postgres with init.sql applied, at RHO_PG_URL (CI's lint job starts one); without it the suite skips.
+Run: RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_water_pg.py
+"""
+import json
+import os
+import sys
+import tempfile
+import time
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+url = os.getenv("RHO_PG_URL")
+if not url:
+    print("  - rain days and answers on a real database skipped (set RHO_PG_URL to a Postgres with init.sql applied)")
+    sys.exit(0)
+import psycopg  # noqa: E402
+from psycopg.rows import dict_row  # noqa: E402
+
+sys.path.insert(0, "app")
+out = tempfile.mkdtemp()
+os.environ.update({"NODE_TZ": "Asia/Makassar", "NODE_LAT": "-8.8", "NODE_LON": "115.1", "NODE_NAME": "wtest",
+                   "PACK_OUT": out, "DATABASE_URL": url})
+Path(out, "terrain", "wtest").mkdir(parents=True)
+Path(out, "terrain", "wtest", "terrain.json").write_text(json.dumps({"low_points": [{"id": "lp1"}, {"id": "lp2"}]}))
+import settings  # noqa: E402
+KEEPER = "9000001"
+settings._cache = {"at": time.time() + 1e9, "rows": {"WATER_SALT": "test-salt", "TELEGRAM_CHAT_IDS": KEEPER}}
+import water  # noqa: E402
+
+con = psycopg.connect(url, row_factory=dict_row)          # one transaction, rolled back: nothing stays
+cur = con.cursor()
+DAY = date(2026, 12, 3)
+TZ = timezone(timedelta(hours=8))
+at = lambda h, d=DAY: datetime(d.year, d.month, d.day, h, 0, tzinfo=TZ)  # noqa: E731
+
+
+def sensor(sid, local, kind="sensor", indoor=False, lat=-8.8, lon=115.1):
+    cur.execute("INSERT INTO sensors (sensor_id, source, name, lat, lon, indoor, local, kind) VALUES "
+                "(%s, 'w-test', %s, %s, %s, %s, %s, %s)", (sid, sid, lat, lon, indoor, local, kind))
+
+
+def reading(sid, metric, ts, v):
+    cur.execute("INSERT INTO readings (ts, sensor_id, metric, value) VALUES (%s, %s, %s, %s)", (ts, sid, metric, v))
+
+
+def clean():
+    for t in ("readings", "water_answers", "rain_days", "subscribers"):
+        cur.execute(f"DELETE FROM {t}" + (" WHERE sensor_id LIKE 'w-%%'" if t == "readings" else ""))
+    cur.execute("DELETE FROM sensors WHERE sensor_id LIKE 'w-%'")
+
+
+def sub(chat):
+    cur.execute("INSERT INTO subscribers (chat_id) VALUES (%s)", (chat,))
+
+
+def asked():
+    cur.execute("INSERT INTO rain_days (day, mm, source, asked_at) VALUES (%s, 30, 'w-gauge', %s) "
+                "ON CONFLICT (day) DO UPDATE SET asked_at = EXCLUDED.asked_at", (DAY, at(23)))
+
+
+def rows():
+    cur.execute("SELECT * FROM water_answers ORDER BY who")
+    return cur.fetchall()
+
+
+NOW = at(20, DAY + timedelta(days=1))                    # the next evening: open
+
+
+def test_gauge_beats_station():
+    clean()
+    sensor("w-gauge", True)
+    sensor("w-station", False, lat=-8.9)
+    for h in (1, 2):
+        reading("w-gauge", "rain", at(h), 3.0)
+        reading("w-gauge", "rain", at(h) + timedelta(minutes=30), 5.0)       # hour mean 4 each: 8 mm
+    reading("w-station", "rainfall_day", at(23), 50.0)
+    assert water.measured(cur, DAY) == (8.0, "w-gauge"), water.measured(cur, DAY)
+
+
+def test_station_when_no_gauge():
+    clean()
+    sensor("w-near", False, lat=-8.85)
+    sensor("w-far", False, lat=-9.4)
+    reading("w-near", "rainfall_day", at(23), 12.5)
+    reading("w-far", "rainfall_day", at(23), 40.0)
+    assert water.measured(cur, DAY) == (12.5, "w-near")
+    clean()
+    sensor("w-st", False)
+    reading("w-st", "rainfall_24h", at(6), 9.0)
+    reading("w-st", "rainfall_24h", at(18), 21.0)
+    reading("w-st", "rainfall_24h", at(23) + timedelta(hours=2), 70.0)       # next local day: not this one
+    assert water.measured(cur, DAY) == (21.0, "w-st")
+    assert water.measured(cur, DAY + timedelta(days=5)) is None
+
+
+def test_model_rain_is_not_measured():
+    clean()
+    sensor("w-om", True, kind="model")
+    reading("w-om", "precipitation", at(5), 15.0)
+    sensor("forecast-w", False, kind="model")
+    reading("forecast-w", "fc_rain", at(7), 15.0)
+    assert water.measured(cur, DAY) is None
+    assert water.note_day(cur, DAY) is None
+
+
+def test_note_day_keeps_the_ask():
+    clean()
+    sensor("w-gauge", True)
+    reading("w-gauge", "rain", at(3), 22.0)
+    got = water.note_day(cur, DAY)
+    assert got["mm"] == 22.0 and got["source"] == "w-gauge" and got["fc_mm"] is None, got
+    asked()
+    reading("w-gauge", "rain", at(4), 2.0)
+    water.note_day(cur, DAY)
+    cur.execute("SELECT mm, asked_at FROM rain_days WHERE day = %s", (DAY,))
+    r = cur.fetchone()
+    assert r["mm"] == 24.0 and r["asked_at"] is not None, r
+
+
+def test_fc_mm_is_one_source():
+    clean()
+    sensor("w-gauge", True)
+    reading("w-gauge", "rain", at(3), 22.0)
+    cur.execute("INSERT INTO sensors (sensor_id, source, name, kind) VALUES ('forecast-bmkg', 'w-test', 'b', 'model') "
+                "ON CONFLICT DO NOTHING")
+    cur.execute("INSERT INTO sensors (sensor_id, source, name, kind) VALUES ('forecast-om', 'w-test', 'o', 'model') "
+                "ON CONFLICT DO NOTHING")
+    reading("forecast-bmkg", "fc_rain", at(3), 4.0)
+    reading("forecast-bmkg", "fc_rain", at(6), 6.0)
+    reading("forecast-om", "fc_rain", at(3), 100.0)
+    assert water.note_day(cur, DAY)["fc_mm"] == 10.0
+    cur.execute("DELETE FROM readings WHERE sensor_id IN ('forecast-bmkg', 'forecast-om')")
+    cur.execute("DELETE FROM sensors WHERE sensor_id IN ('forecast-bmkg', 'forecast-om') AND source = 'w-test'")
+
+
+def test_answer_once_a_person():
+    clean()
+    asked()
+    sub("5001")
+    assert water.answer(cur, "5001", DAY, True, "lp1", NOW) == "stored"
+    assert water.answer(cur, "5001", DAY, False, "lp1", NOW) == "stored"
+    r = rows()
+    assert len(r) == 1 and r[0]["answer"] is False, r
+
+
+def test_stranger_is_unknown():
+    clean()
+    asked()
+    assert water.answer(cur, "5002", DAY, True, "lp1", NOW) == "unknown"
+    assert rows() == []
+
+
+def test_closed_after_48_hours():
+    clean()
+    asked()
+    sub("5001")
+    late = at(0, DAY + timedelta(days=1)) + timedelta(hours=49)              # end of DAY is 00:00 of the next day
+    assert water.answer(cur, "5001", DAY, True, "lp1", late) == "closed"
+    just = at(0, DAY + timedelta(days=1)) + timedelta(hours=47)
+    assert water.answer(cur, "5001", DAY, True, "lp1", just) == "stored"
+    cur.execute("DELETE FROM rain_days")                                     # never asked: closed
+    assert water.answer(cur, "5001", DAY, True, "lp1", NOW) == "closed"
+
+
+def test_bad_low_point_is_unknown():
+    clean()
+    asked()
+    sub("5001")
+    assert water.answer(cur, "5001", DAY, True, "lp9", NOW) == "unknown"
+    assert rows() == []
+    assert water.answer(cur, "5001", DAY, True, None, NOW) == "stored"       # somewhere else
+
+
+def test_yes_day_needs_two_or_the_keeper():
+    clean()
+    asked()
+    sub("5001")
+    sub("5002")
+    water.answer(cur, "5001", DAY, True, "lp1", NOW)
+    assert water.yes_days(cur) == {} and water.confirmed(cur) == {}
+    water.answer(cur, "5002", DAY, True, "lp1", NOW)
+    assert water.yes_days(cur) == {"lp1": [DAY]} and water.confirmed(cur) == {"lp1": 1}
+    water.answer(cur, "5002", DAY, False, "lp1", NOW)                        # one changed their mind
+    assert water.confirmed(cur) == {}
+    water.answer(cur, KEEPER, DAY, True, "lp2", NOW)                         # the keeper needs no subscribers row
+    assert water.yes_days(cur) == {"lp2": [DAY]} and water.confirmed(cur) == {"lp2": 1}
+    water.answer(cur, KEEPER, DAY, True, None, NOW)
+    assert water.yes_days(cur) == {None: [DAY]} and water.confirmed(cur) == {}
+
+
+def test_forget_keeps_the_answer_and_drops_the_link():
+    clean()
+    asked()
+    sub("5001")
+    water.answer(cur, "5001", DAY, True, "lp1", NOW)
+    before = water.who("5001")
+    water.forget(cur, "5001")
+    r = rows()
+    assert len(r) == 1 and r[0]["who"] != before and r[0]["who"].startswith("gone-"), r
+    assert all(x["who"] != water.who("5001") for x in r)
+    # the same chat, subscribed again, is a new person
+    assert water.answer(cur, "5001", DAY, False, "lp1", NOW) == "stored" and len(rows()) == 2
+    water.forget(cur, KEEPER)                                                # the keeper's row stays the keeper's
+    assert water.who(KEEPER) == "keeper"
+
+
+def test_stop_forgets():
+    import feeds
+    clean()
+    asked()
+    sub("5001")
+    water.answer(cur, "5001", DAY, True, "lp1", NOW)
+    before = water.who("5001")
+    assert feeds.stop(cur, "5001") is True
+    r = rows()
+    assert len(r) == 1 and r[0]["who"] != before and r[0]["who"].startswith("gone-"), r
+
+
+def test_hash_is_not_the_chat():
+    clean()
+    asked()
+    sub("5001")
+    water.answer(cur, "5001", DAY, True, None, NOW)
+    water.answer(cur, KEEPER, DAY, True, None, NOW)
+    for r in rows():
+        assert "5001" not in r["who"] and KEEPER not in r["who"], r
+    assert water.who(KEEPER) == "keeper" and len(water.who("5001")) == 64
+
+
+ok = 0
+for name, fn in list(globals().items()):
+    if name.startswith("test_"):
+        fn()
+        ok += 1
+con.rollback()
+print(f"  ok - {ok} rain day checks on a real database")
