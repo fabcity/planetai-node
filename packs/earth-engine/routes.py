@@ -41,7 +41,7 @@ def frames(source: str = "sentinel") -> dict[int, Path]:
 
 @router.get("/earth/frame.png")
 def earth_frame_png(year: int = Query(..., ge=1972, le=2200),
-                    source: str = Query("sentinel", pattern=r"^(sentinel|landsat)$")):
+                    source: str = Query("sentinel", pattern=r"^(sentinel|landsat|built)$")):
     """One year from the *other* satellite record: real imagery, brightness-matched across the years.
 
     This is not what /earth/year.png serves. That one is this node's own AlphaEarth layer — a model's
@@ -51,7 +51,8 @@ def earth_frame_png(year: int = Query(..., ge=1972, le=2200),
 
     Both are on the Land band and on the wall, and the page must never let a reader take one for the
     other. Neither the year nor the source reaches the filesystem as a path: the year is an integer
-    in range, the source is one of two words, and the file itself comes from a glob of out/.
+    in range, the source is one of three words (`built` is Sentinel-2 with the buildings that are new since 2016
+    outlined, `timelapse --outline`, for the Place door's strip), and the file itself comes from a glob of out/.
     """
     have = frames(source)
     p = have.get(year)

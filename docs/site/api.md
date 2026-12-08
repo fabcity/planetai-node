@@ -416,7 +416,7 @@ The Wall's land-change image, for the pair `/wall` picks (the newest year-over-y
 ### GET /earth/frame.png
 Access: open
 
-One year of real imagery, `?year=` required and `?source=` `sentinel` (default) or `landsat`. 404 names the years the node has.
+One year of real imagery, `?year=` required and `?source=` `sentinel` (default), `landsat` or `built` (Sentinel-2 with the buildings that are new since Open Buildings' first year outlined, from `planetai run earth-engine timelapse --outline`). `/earth`'s `imagery` lists the years of each. 404 names the years the node has.
 
 ### GET /place/geojson
 Access: token

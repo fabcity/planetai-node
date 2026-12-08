@@ -30,11 +30,16 @@ Until configured the pack logs one line and idles.
 ```bash
 planetai run earth-engine timelapse                              # 4 frames, 5 years apart, ending last year
 planetai run earth-engine timelapse --n 5 --gap 2 --source sentinel --km 1
+planetai run earth-engine timelapse --outline                    # the Place door's ten years, new buildings in orange
 ```
 
 Each frame is the annual median of clear pixels: what you see is the year. Landsat by default, the only archive reaching
 2010 with one instrument family; Sentinel-2 for 2016 onward at 10 m. If a year has no clear imagery (Landsat 5 over
 Indonesia is thin), the nearest year within three is used and said so. PNGs and a side-by-side page land in `out/`.
+
+`--outline` draws the Place door's pictures, Sentinel-2 for each of the last ten years, 2 km across the node's cell
+at 512 px, with the buildings Open Buildings Temporal sees that year and did not see in 2016 in orange. Open Buildings Temporal ends in 2023, so later years are the photograph alone. The page finds
+them at `/earth/frame.png?source=built`. Drawing needs the Resource Writer role, as any timelapse does.
 
 ## The node's own satellite map
 

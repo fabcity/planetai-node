@@ -345,7 +345,7 @@ MARKS = [
      "The tools that run on this node today, and the ones still to come, marked not yet. Rings and "
      "distance draws the 2, 5 and 15 km rings from the node's own point. Without a token they stay quiet."),
     ("place-orbit", "From orbit", "place.md", "What changed",
-     "what changed year on year", "the buildings it counts",
+     "what changed year on year", "are in orange",
      "Two of the node's own Sentinel-2 years side by side, from files it already holds. Nothing is "
      "fetched while you look."),
     ("place-species", "Species confirmed here", "place.md", "Images and species",

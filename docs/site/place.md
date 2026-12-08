@@ -139,7 +139,7 @@ and these pages. A house gives the picture and the reading only to a screen hold
 2. What the node holds about its place. Each row of the layer list stands under its heading as held, held in part, not
    yet, or withheld without the token, with where it comes from and, for an empty row, the command that fills it.
 3. What changed, year on year. The satellite then and now, the hectares that changed and the buildings the satellite
-   counts, a bar a year. A node with no satellite years has no such page, and the pages are counted without it.
+   counts, a picture a year (a bar a year until `timelapse --outline` has run). A node with no satellite years has no such page, and the pages are counted without it.
 4. Sources and how to cite. Every credit the sheet and the pages owe, with its licence, then a line to cite the report
    by, with the node's name, its res-8 cell, the PLANETAI version and the date. When the map comes from OpenStreetMap,
    a line says that it is a Produced Work under the ODbL, so it carries the credit and nothing more.
@@ -253,8 +253,11 @@ closes it.
 ## What changed
 
 Under the screen, across the whole page, is what changed year on year. The satellite then and now sit side by side,
-large, with the hectares that changed between them and a bar a year for the buildings it counts. On a phone the two
-pictures stack. Below that, **The place in figures** runs across the page, three to a row on a wide screen: land
+large, with the hectares that changed between them. Under them is a Sentinel-2 picture of the node's cell for each of
+the last ten years. The buildings that were not there in 2016 are in orange, and under each year is the number of
+buildings the satellite counts around the node. The orange comes from Open Buildings, whose record ends in 2023, so
+the two latest pictures have none. `planetai run earth-engine timelapse --outline` draws the pictures with the Earth
+Engine key; until a node has run it, the count is drawn as a bar a year. On a phone the two pictures stack and the years slide sideways. Below that, **The place in figures** runs across the page, three to a row on a wide screen: land
 and coast, the place's row on the Fab City Index, the Index cells, the rivers, and what is not here yet.
 
 **Rivers** is there once the hydro pack has fetched them, with the screen's token. It says how far the nearest river
