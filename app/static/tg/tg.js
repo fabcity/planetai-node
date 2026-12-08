@@ -183,13 +183,14 @@ const isSpots = (d) => Array.isArray(d) && d.length > 0 && d.every((s) => s && t
 function spotsView(spots) {
   const text = (s) => (s.line && (s.line[S.lang] || s.line.en)) || "";
   const same = spots.every((s) => text(s) === text(spots[0]));
-  const clamp = (x) => Math.min(18, Math.max(6, Number(x) || 6));
-  const hours = h("div", { class: "hrs", "aria-hidden": "true" }, h("span"), h("div", {}, ["06", "09", "12", "15", "18"].map((x) => h("span", {}, x))));
+  const LO = 6, HI = 18.5, span = HI - LO;   // the pack runs to dusk: its 18:00 hour ends at 18:30
+  const clamp = (x) => Math.min(HI, Math.max(LO, Number(x) || LO));
+  const hours = h("div", { class: "hrs", "aria-hidden": "true" }, h("span"), h("div", { class: "ticks" }, [6, 9, 12, 15, 18].map((x) => h("span", { style: `left:${((x - LO) / span * 100).toFixed(1)}%` }, String(x).padStart(2, "0")))));
   const rows = spots.map((s) => {
     const runs = s.runs.filter((r) => Array.isArray(r) && r.length === 2 && clamp(r[1]) > clamp(r[0]));
     const said = runs.map((r) => T("run", { from: hhmm(clamp(r[0])), to: hhmm(clamp(r[1])) })).join(", ");
     const label = runs.length ? T("spot_has", { spot: s.spot, runs: said }) : T("spot_none", { spot: s.spot });
-    const bars = runs.map((r) => { const a = clamp(r[0]), b = clamp(r[1]); return h("i", { style: `left:${((a - 6) / 12 * 100).toFixed(1)}%;width:${((b - a) / 12 * 100).toFixed(1)}%` }); });
+    const bars = runs.map((r) => { const a = clamp(r[0]), b = clamp(r[1]); return h("i", { style: `left:${((a - LO) / span * 100).toFixed(1)}%;width:${((b - a) / span * 100).toFixed(1)}%` }); });
     return [h("div", { class: "spot", role: "img", "aria-label": label }, h("span", {}, s.spot), h("div", { class: "strip" }, bars)),
       same ? null : h("p", { class: "d" }, text(s))];
   });

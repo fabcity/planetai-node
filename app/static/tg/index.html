@@ -85,7 +85,9 @@ button.row { cursor: pointer; align-items: center; }
 /* Surf: one strip a spot, 06:00 to 18:00 */
 .hrs, .spot { display: grid; grid-template-columns: 92px 1fr; gap: 6px; align-items: center; }
 .hrs { margin-top: 6px; font-size: 10px; color: var(--hint); }
-.hrs div { display: flex; justify-content: space-between; }
+.hrs .ticks { position: relative; height: 12px; }
+.hrs .ticks span { position: absolute; top: 0; transform: translateX(-50%); }
+.hrs .ticks span:first-child { transform: none; }
 .spot { margin: 5px 0; font-size: 12px; }
 .spot span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .strip { position: relative; height: 12px; border-radius: 6px; background: var(--soft); overflow: hidden; }

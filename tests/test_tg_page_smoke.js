@@ -196,6 +196,14 @@ const toFeeds = async (q) => { q.reply("today", TODAY(0)); await tick(); q.tab("
     data: [{ spot: "Uluwatu", day: "x", runs: [[7, 10], [15, 17]], line: { en: "1.6 m", id: "1,6 m" } }] }] }); await tick();
   assert.equal(q.d.querySelector(".spot").getAttribute("aria-label"), "Uluwatu, 07:00 to 10:00, 15:00 to 17:00");
   assert.equal(q.d.querySelectorAll(".strip i").length, 2);
+  // the pack's evening hour runs to 18:30: the page says so, and the bar reaches the end of the strip
+  q = await open(me(["surf"]));
+  q.reply("today", { date: "2026-12-08", quiet: [], lines: [{ feed: "surf", icon: "🏄", label: "Surf", time: "17:00", text: "t",
+    data: [{ spot: "Canggu", day: "x", runs: [[15, 18.5]], line: { en: "1 m", id: "1 m" } }, { spot: "Balangan", day: "x", runs: [[5, 7]], line: { en: "1 m", id: "1 m" } }] }] }); await tick();
+  const sp = [...q.d.querySelectorAll(".spot")];
+  assert.equal(sp[0].getAttribute("aria-label"), "Canggu, 15:00 to 18:30");
+  assert.equal(sp[1].getAttribute("aria-label"), "Balangan, 06:00 to 07:00");
+  assert.match(sp[0].querySelector(".strip i").getAttribute("style"), /left:72\.0%;width:28\.0%/);
   console.log("ok  surf strips");
   console.log("tg page behaviour ok");
 })().catch((e) => { console.error(e); process.exit(1); });
