@@ -70,7 +70,7 @@ def earth(public: bool = True):
     # things and a page that merges them is telling a reader a model output is a photograph.
     body = {"node": pack.node(), "enabled": True, "years": years, "bytes": size, "latest": latest,
             "changes": changes, "frames": frames, "dir": str(d),
-            "imagery": {"sentinel": _imagery("sentinel"), "landsat": _imagery("landsat"),
+            "imagery": {"sentinel": _imagery("sentinel"), "landsat": _imagery("landsat"), "built": _imagery("built"),
                         "credit": ["Contains modified Copernicus Sentinel data, processed by "
                                    "Google Earth Engine.",
                                    "Landsat courtesy of the U.S. Geological Survey."]},
