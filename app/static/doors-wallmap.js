@@ -48,6 +48,13 @@ const wedgeRing = ([lon, lat], sectorIndex, kmFrom, kmTo, steps = 12) => {
     : [[lon, lat]];
   return outer.concat(inner, [outer[0]]);
 };
+/* the side the smoke is arriving from, as /wall says it: one of eight directions and a distance band, or null. The node
+   says it only while its newest look saw smoke arriving and is under two hours old */
+const smokeWedge = W => {
+  const s = (W || {}).smoke;
+  return s && Number.isInteger(s.sector) && s.sector >= 0 && s.sector <= 7 && isFinite(s.from) && isFinite(s.to) && s.from >= 0 && s.to > s.from
+    ? { sector: s.sector, from: s.from, to: s.to } : null;
+};
 
 /* the unit vector on the screen the air or the water moves along: a "from" bearing turned half a circle, y down */
 const toward = fromDeg => {
@@ -148,6 +155,10 @@ const wallStory = (W, D, G = {}) => {
 
   if (num((stack.ring || {}).value) && (W.stations || []).length) community.push(ch('air', '--d-air', 'Air around', [+f(stack.ring.value, 1), UG], stack.ring.provenance,
     say(`Each dot is one of the ${W.stations.length} stations around the house, red in any hour it reads over the line.`), counted(stack.ring.source), ['stations']));
+  const sm = smokeWedge(W);
+  if (sm && W.centre) community.push(ch('smoke', '--d-wind', 'Smoke', [`${sm.from}–${sm.to}`, 'km'], 'model',
+    `Smoke to the ${COMPASS[sm.sector]}, ${sm.from} to ${sm.to} km. The wind is bringing it this way.`, 'public stations around', ['smoke'],
+    { fit: wedgeRing(W.centre, sm.sector, sm.from, sm.to), wedge: sm }));
   if (W.change && num(W.change.ha)) community.push(ch('change', '--d-ground', 'Land that changed', [Math.round(W.change.ha), 'ha'], 'model',
     `Ground that looked different in ${W.change.b} than in ${W.change.a}. The satellite sees that it changed. Somebody walking there can tell what happened.`, 'AlphaEarth', ['change']));
   if (W.lab) community.push(ch('lab', '--cells', 'The lab', [W.lab.km, 'km'], 'partial',
@@ -220,8 +231,8 @@ function wallMapMount(el, W, story, G = {}, onLost = null) {
   /* the credit at the top right: the bottom corners hold the chapter's words and the sizes */
   map.addControl(new maplibregl.AttributionControl({ compact: false, customAttribution: [G.vector && '© OpenStreetMap contributors · Protomaps', G.imagery && 'Copernicus Sentinel-2'].filter(Boolean).join(' · ') }), 'top-right');
 
-  const ALL = ['own-air', 'roofs', 'roofs-mask', 'roofs-sun', 'own-heat', 'own-water', 'stations', 'change', 'lab', 'rivers', 'grid', 'basin', 'island'];
-  const EXTRA = { grid: ['grid-line'], basin: ['basin-line'] };
+  const ALL = ['own-air', 'roofs', 'roofs-mask', 'roofs-sun', 'own-heat', 'own-water', 'stations', 'smoke', 'change', 'lab', 'rivers', 'grid', 'basin', 'island'];
+  const EXTRA = { grid: ['grid-line'], basin: ['basin-line'], smoke: ['smoke-line'] };
   const T = { s: 0, h: 0, ci: null, cut: true }, cv = el.lastChild, ctx = cv.getContext('2d');
   let ready = false, offi = null;
   map.on('load', () => {
@@ -261,6 +272,13 @@ function wallMapMount(el, W, story, G = {}, onLost = null) {
     add('stations', stationFeatures(W.stations || [], 0, line));
     L({ id: 'stations', type: 'circle', source: 'stations', paint: { 'circle-radius': 8, 'circle-color': lit, 'circle-opacity': ['case', ['==', ['get', 'v'], -1], .25, .95],
       'circle-stroke-color': '#000', 'circle-stroke-width': 1 } });
+    /* the smoke: one wedge for one of eight directions and a distance band off the cell's middle, never a line to a point */
+    const wedge = (story.flatMap(s => s.chapters).find(c => c.wedge) || {}).wedge;
+    if (wedge && W.centre) {
+      add('smoke', FC([F({ type: 'Polygon', coordinates: [wedgeRing(W.centre, wedge.sector, wedge.from, wedge.to)] })]));
+      L({ id: 'smoke', type: 'fill', source: 'smoke', paint: { 'fill-color': C.wind, 'fill-opacity': .28 } });
+      L({ id: 'smoke-line', type: 'line', source: 'smoke', paint: { 'line-color': C.wind, 'line-width': 1.5 } });
+    }
     if (W.island) {   /* the island's stations as they read now: they have no day on the node, so they do not replay */
       add('island', FC(W.island.items.map(i => F({ type: 'Point', coordinates: [i.lon, i.lat] }, { v: i.pm25 ?? -1, over: i.pm25 != null && Number.isFinite(line) && i.pm25 > line, off: !!i.official }))));
       L({ id: 'island', type: 'circle', source: 'island', paint: { 'circle-radius': ['case', ['get', 'off'], 9, 6], 'circle-color': lit, 'circle-opacity': .9,
@@ -356,5 +374,5 @@ function wallMapMount(el, W, story, G = {}, onLost = null) {
   };
 }
 
-if (typeof window !== 'undefined') Object.assign(window, { atHour, slotJoin, fitBox, circleRing, wedgeRing, toward, crestSegments, crestPhase, streak, stationFeatures, maskRings, wallStory, chapterAt });
-if (typeof module !== 'undefined') module.exports = { atHour, slotJoin, fitBox, circleRing, wedgeRing, toward, crestSegments, crestPhase, streak, stationFeatures, maskRings, wallStory, chapterAt, houseless, ownIndex, notHouse };
+if (typeof window !== 'undefined') Object.assign(window, { atHour, slotJoin, fitBox, circleRing, wedgeRing, smokeWedge, toward, crestSegments, crestPhase, streak, stationFeatures, maskRings, wallStory, chapterAt });
+if (typeof module !== 'undefined') module.exports = { atHour, slotJoin, fitBox, circleRing, wedgeRing, smokeWedge, toward, crestSegments, crestPhase, streak, stationFeatures, maskRings, wallStory, chapterAt, houseless, ownIndex, notHouse };

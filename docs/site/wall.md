@@ -92,6 +92,7 @@ packs has fewer chapters.
 | base | Ground heat | the cell at the last clear Landsat pass, against the land 1 to 3 km around | the heat issue |
 | base | Rain | the rain forecast for the next 24 hours, and how much ground drains through the cell | the terrain pack |
 | community | Air around | the outdoor stations the node reads, a dot each at the replayed hour, red over the line and grey when it read nothing | the station packs |
+| community | Smoke | a wedge from the middle of the cell for the side smoke is arriving from, one of eight directions and a distance band; only while the node's last look, under two hours old, says so | the fire pack |
 | community | Land that changed | the ground that looked different from one year to the next, in the community's whole cells | the earth pack, after `planetai run earth change`; a node that has moved reads its square again first, `planetai run earth fetch --force` |
 | community | The lab | the nearest fab lab, ringed, and how far it is | the make pack |
 | community | Rivers | the rivers around, and the nearest one's flow | the hydro pack |

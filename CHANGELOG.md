@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **8 Dec: the node says when smoke is arriving, also when no satellite saw a fire.** With `FIRE_ENABLED=1` the `fire` pack now looks once an
+  hour at the outdoor PM2.5 of the public stations within 25 km of the cell, the node's own outdoor kit among them, and at the
+  measured wind. When a station on the side the wind comes from rises to a smoke hour while the cell's own air has not, or
+  the cell's air climbs two hours running to one and a half times its usual, the new rule `smoke_local_arriving` speaks, once
+  that day: "Smoke to the north-west, 2 to 5 km. The wind is bringing it this way." A community node sends it as an urgent line on
+  its `air` feed. A private node gets it at level `warn`, with which side to close. The line gives one of eight directions and a
+  distance band (0 to 2, 2 to 5, 5 to 10 or 10 to 25 km) and names no station and no bearing. It says "Smoke nearby, direction not
+  clear." when the stations do not point one way. It stays quiet on a day `smoke_arriving` or `fire_upwind_near` already spoke. A smoke
+  hour is the one the smoke-day record uses. On the Wall the community size has a Smoke chapter that draws the direction and the
+  band as a wedge from the middle of the cell, and `GET /wall` carries it as `smoke`
+  ([the fire pack](packs/fire/README.md), [the Wall](docs/site/wall.md), [API](docs/site/api.md)).
 - **8 Dec: Data › Report keeps a record of the place's smoke days.** On a community node, with the `fire` pack in `PACKS_ENABLED` (`FIRE_ENABLED` is not needed), the
   Report tab now has a Smoke days section under the weekly report. It has one cell for each day, a month by month
   count, the hours of the day when smoke was in the air, and a small rose of the eight sectors the wind came from on

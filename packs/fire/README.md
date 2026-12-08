@@ -74,6 +74,7 @@ or no wind, the band says the nearest or the upwind count has not arrived: there
 | `fire_near` | info | 1440 | at least one fire in the local ring |
 | `fire_upwind_near` | warn | 720 | at least one fire in the local ring is upwind |
 | `smoke_arriving` | act | 1440 | 25 or more upwind in the regional ring, AND outdoor PM2.5 in the last 2 hours past the WHO line (15 µg/m³) and half again its level of the 6 hours before |
+| `smoke_local_arriving` | warn | 1440 | the pack's hourly look at the stations around says smoke is arriving, and neither `smoke_arriving` nor `fire_upwind_near` spoke that day |
 
 Outside, for the act rule, is the node's own and public outdoor sensors when any reported in the last 8 hours,
 else the CAMS model, never both averaged. Each message says where: a distance and a compass direction from the
@@ -92,6 +93,30 @@ not this place's measurement.
 a household feels from a fire is the air: the pack's domain is `air`, so its rules belong to the air issue. A
 `fire` issue would need a hero, four distances (there is no fire in the room) and sentences of its own, to say
 what the air issue already says when smoke arrives. The numbers go in a declared section instead.
+
+## Smoke arriving, from the stations around
+
+A fire too small for the satellite, or under cloud, still shows in the air. So once an hour, with `FIRE_ENABLED=1`, the
+pack reads the outdoor PM2.5 of the public stations within 25 km of the middle of the cell, the node's own outdoor kit
+among them, and the measured wind (the node's own kit or a portal station, else the BMKG forecast for that hour).
+It says smoke is arriving in two cases:
+
+- a station on the side the wind comes from has just risen to a smoke hour, and the cell's own air has not;
+- the cell's own air has gone up two hours running and is at least one and a half times its usual for that hour.
+
+A smoke hour is the one the smoke-day record uses, read for one station against its own 14 days. The answer is written
+as readings of one derived sensor, `smoke-local`: a flag, one of eight directions, the two ends of a distance band
+(0 to 2, 2 to 5, 5 to 10 or 10 to 25 km) and the cell's PM2.5. A direction is given when two risen stations lie the
+same way, or one lies upwind. Otherwise the line says "Smoke nearby, direction not clear." No reading and no line
+names a station or a bearing. A station marked private or indoor is not read.
+
+`smoke_local_arriving` reads the newest look, when it is under two hours old. A community node sends
+"💨 Smoke to the north-west, 2 to 5 km. The wind is bringing it this way." as an urgent line on its `air` feed.
+A private node gets the same line at level `warn`, followed by which side to close. One line a day at most.
+On the Wall, the community size's Smoke chapter draws the direction and the band as a wedge.
+
+It knows which stations rose first and cannot say where the fire is. With no wind reading and no two stations
+agreeing it gives no direction, and where there are no public stations around it has nothing to read.
 
 ## The smoke-day record
 
