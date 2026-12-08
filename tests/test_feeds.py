@@ -125,10 +125,32 @@ try:
     assert feeds.counts(cur)["feeds"]["surf"] == 1
     feeds.packs.manifests = lambda: [{"id": "x", "feeds": [dict(SURF, after="nowhere")]}]   # no such `after`: before waves
     assert feeds.names() == ["weekly", "air", "heat", "surf", "waves", "fire", "rain"]
-    feeds.packs.manifests = lambda: [{"id": "x", "feeds": [dict(SURF, en={"label": "Surf"})]}]   # words missing: left out
-    assert feeds.names() == CORE
-    feeds.packs.manifests = lambda: [{"id": "x", "feeds": [dict(SURF, name="air")]}]   # a core name is ignored
-    assert feeds.names() == CORE and [f["label"] for f in feeds.catalogue() if f["name"] == "air"] == ["Air"]
+    class _Warn(logging.Handler):
+        def __init__(self): super().__init__(); self.msgs = []
+        def emit(self, rec): self.msgs.append(rec.getMessage())
+    _w, _wlog = _Warn(), logging.getLogger("planetai")
+    _wlog.addHandler(_w)
+    try:
+        feeds._WARNED.clear()
+        feeds.packs.manifests = lambda: [{"id": "x", "feeds": [dict(SURF, en={"label": "Surf"})]}]   # words missing: left out
+        assert feeds.names() == CORE and len(_w.msgs) == 1 and "left out" in _w.msgs[0], _w.msgs
+        feeds.packs.manifests = lambda: [{"id": "x", "feeds": [dict(SURF, name="air")]}]   # a core name is ignored, with a warning
+        _w.msgs.clear()
+        assert feeds.names() == CORE and [f["label"] for f in feeds.catalogue() if f["name"] == "air"] == ["Air"]
+        assert len(_w.msgs) == 1 and "air" in _w.msgs[0] and "left out" in _w.msgs[0], _w.msgs   # said once, not per read
+        for bad in (5, "surf", {"name": "surf"}):                                   # `feeds:` is not a list
+            feeds.packs.manifests = lambda bad=bad: [{"id": "x", "feeds": bad}]
+            assert feeds.names() == CORE and len(feeds.catalogue("id")) == 6, bad
+        for key in ("en", "id"):                                                       # a string where a dict belongs
+            feeds.packs.manifests = lambda key=key: [{"id": "x", "feeds": [dict(SURF, **{key: "Surf"})]}]
+            got = feeds.names()
+            assert got == (CORE if key == "en" else ["weekly", "air", "heat", "surf", "waves", "fire", "rain"]), (key, got)
+        assert next(f for f in feeds.catalogue("id") if f["name"] == "surf")["label"] == "Surf"   # `id:` bad: reads as English
+        feeds.packs.manifests = lambda: [{"id": "x", "feeds": ["surf", 5, None, [SURF]]}]   # entries that are not mappings
+        assert feeds.names() == CORE
+        assert any("not a list" in m for m in _w.msgs), _w.msgs
+    finally:
+        _wlog.removeHandler(_w)
 finally:
     feeds.packs.manifests = _manifests
 ROWS["777"]["feeds"] = ["weekly"]

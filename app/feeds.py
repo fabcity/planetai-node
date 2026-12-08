@@ -76,14 +76,19 @@ def _pack_feeds() -> list[dict]:
     out with a warning. A missing Indonesian word reads as the English one."""
     out: list[dict] = []
     for m in packs.manifests():
-        for raw in m.get("feeds") or []:
+        pid = str(m.get("id"))
+        block = m.get("feeds")
+        if block is not None and not isinstance(block, list):
+            _warn("pack %s: `feeds:` is not a list and is left out", pid)
+            continue
+        for raw in block or []:
             ok = isinstance(raw, dict) and isinstance(raw.get("name"), str) and raw["name"] and raw.get("icon")
-            en = (raw.get("en") if ok else None) or {}
+            en = raw.get("en") if ok and isinstance(raw.get("en"), dict) else {}
             if not ok or not all(en.get(k) for k in ("label", "about", "when")):
-                _warn("pack %s: a feed is left out (needs name, icon, and en label, about, when)", m.get("id"))
+                _warn("pack %s: a feed is left out (needs name, icon, and en label, about, when)", pid)
                 continue
             if raw["name"] in _CORE_NAMES or any(raw["name"] == f["name"] for f in out):
-                _warn("pack %s: feed %s is left out (the name is taken)", m.get("id"), raw["name"])
+                _warn("pack %s: feed %s is left out (the name is taken)", pid, raw["name"])
                 continue
             idn = raw.get("id") if isinstance(raw.get("id"), dict) else {}
             out.append({"name": raw["name"], "icon": str(raw["icon"]), "after": raw.get("after"), "group": "event",
