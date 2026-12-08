@@ -74,7 +74,7 @@ function netGroups(D, F) {
     out: [g('bot', 'the bot', null, 'not counted yet', false), g('link', 'public link · report, Wall', null, 'not counted yet', false),
       ret && (ret.relaying != null ? g('reticulum', 'Reticulum hub', ret.relaying, 'nodes dialled in now', ret.relaying > 0)
         : g('reticulum', 'Reticulum', (ret.peers || []).length, 'nodes heard', (ret.peers || []).length > 0)),
-      g('index', 'Fab City Index cells', cells, 'of 20 · hourly', cells > 0),
+      g('index', 'Index cells it computes', cells, 'of 20 · hourly', cells > 0),
       g('phone', 'alerts, to a phone', D.sent24 ?? (F ? F.alerts.length : 0), D.sent24 == null ? 'recorded in 24 h' : 'sent in 24 h', (D.sent24 ?? 0) > 0),
       g('export', 'open export, CC BY 4.0', 1, 'one file a day', true),
       h.parent && h.parent.node && g('parent', `hourly means, to ${h.parent.node}`, h.parent.sensors ?? 0, h.parent.at ? `sensors · last at ${hhmm(h.parent.at)}` : 'sensors · not sent since the restart', !!h.parent.at)].filter(Boolean),
@@ -311,7 +311,7 @@ async function flow(kept, offers) {
     ...(community || S.length ? [sendersRow] : []), ['Models for this point', `${models} · ${c24(n24.models)}`, n24.models, ''], ['The mesh, by LoRa', n24.mesh == null ? (F.counted ? 'no mesh heard' : 'counted with the token') : `${n24.mesh.toLocaleString('en')} packets in 24 h`, n24.mesh, ''],
     ...(community ? [] : [['Answers, from the household', `${c24(F.answers.length)} · Done, Not now, Doesn’t fit`, F.answers.length, 'green']]), ['The satellite', D.earth ? `${D.earth.years.length} years · once a year` : 'not fetched on this node', null, 'sat']];
   const OUT = [['This page, on your network', '0 requests out · when you open it', null, ''], ['Alerts, to a phone', `${sent == null ? `${F.alerts.length.toLocaleString('en')} recorded in 24 h` : `${sent.toLocaleString('en')} sent in 24 h`}${community ? '' : ` · ${D.rho.acted} acted on`}`, sent ?? F.alerts.length, 'red'],
-    ['Its cell, by radio', ret.announce_s ? `res ${D.geometry.radio.res} · every ${Math.round(ret.announce_s / 60)} min · ${(ret.peers || []).length} heard` : 'no radio on this node', perDay, 'blue'], ['Fab City Index cells', `${new Set(D.index_cells.map(c => c.cell)).size} of 20 · hourly`, 24, 'blue'],
+    ['Its cell, by radio', ret.announce_s ? `res ${D.geometry.radio.res} · every ${Math.round(ret.announce_s / 60)} min · ${(ret.peers || []).length} heard` : 'no radio on this node', perDay, 'blue'], ['Index cells it computes', `${new Set(D.index_cells.map(c => c.cell)).size} of 20 · hourly`, 24, 'blue'],
     ['Open export, CC BY 4.0', 'one file a day', 1, ''],
     ['What this home offers', nOff == null ? 'not read' : nOff ? `${nOff} thing${nOff === 1 ? '' : 's'} · open to anyone, and in the export` : 'nothing offered', nOff ? 1 : null, ''], ...(community && !P ? [] : [parentRow])];
   /* the flow's screen header (evolution variation): the four counts a keeper asks first, from the rows drawn below */

@@ -21,7 +21,8 @@
   answer." instead, on the phone too. The bar says `view only` where it said `locked`. The quiet state is
   printed "no alert", not "fine", so Air no longer reads fine beside "5 h over the line today", and context is "for
   context". A distance with no reading all day draws no dial on Now. The two Index counts say what they count:
-  "measured on the Index" on Now, "Index cells this node computes" on Place and Node. Data names altitude, cloud,
+  "measured on the Index" on Now, "Index cells this node computes" on Place and Node, and "Index cells it computes"
+  in Node's two lists of what it serves. Data names altitude, cloud,
   dew point and visibility (Alt, Cld, Td, Vis) and the family labels no longer sit on their colour bar; the report's
   sensor list keeps each source's name with its sensors and has larger boxes. Node's Running and its refusals line up
   with the sections above them, module numbers run 01, 02 … 10 and leave out the cards inside Also read here, the red
