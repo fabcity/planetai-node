@@ -49,6 +49,11 @@ At the node's point the pack keeps the upslope area, the hollow depth, and the l
 The last one is there because a typed address is rarely right to the pixel, and a flow line one pixel away is the
 street.
 
+`fetch` also keeps up to five low points in `terrain.json` (`low_points`, with `low_cells`, the node's own cells):
+the places inside those cells where the most ground drains, largest first, each at least 150 m from the others, and
+never two on one channel within 500 m. Each has its position, the hectares draining through it and its hollow depth;
+an empty list means no ground in the cells drains half a hectare.
+
 `water_24h_m3` = next-24-hour rain × upslope area, **as if none of it soaked in**. It is an upper bound, and the
 sentence says so. The rain is `fc_rain` from the forecast pack, summed over rows timestamped in the next 24 hours,
 from one source only: BMKG if it has rows, else Open-Meteo. Adding both would double it.

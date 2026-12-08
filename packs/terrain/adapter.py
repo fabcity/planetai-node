@@ -23,6 +23,7 @@ import json
 import logging
 import math
 import os
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -38,6 +39,7 @@ ATTRIBUTION = ("produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and 
                "The organisations in charge of the Copernicus programme by law or by delegation do not incur any "
                "liability for any use of the Copernicus WorldDEM-30.")
 EPS = 1e-4            # metres a filled flat falls per cell, so that it still drains
+LOW_MAX, LOW_APART_M, LOW_MIN_HA, LOW_CHANNEL_M = 5, 150, 0.5, 500     # low points: how many, spacing, least ground, one channel
 NEAR_M = 60           # the "flow passing near" radius: about two GLO-30 pixels, past the error of a typed address
 SOURCES = ("forecast-bmkg", "forecast-om")      # one only, in this order: the official forecast first (as app/ask.py)
 _state = {"warned": False}
@@ -291,6 +293,98 @@ def compute(z, sea, dx: float, dy: float, rc: tuple[float, float]) -> dict:
         "max_fill_m": float(depth.max()), "z_min": float(z[land].min()), "z_max": float(z[land].max()),
         "stuck": stuck(f, sea, drop),
     }
+
+
+def cells_mask(shape, lat: float, lon: float, radius_m: int, cells: set[str]):
+    """True for the pixels whose centre lies in one of `cells` (res-8 ids): the window is the square of half-width
+    radius_m around the node, as `read` cuts it. Only pixels inside the cells' bounding box are looked up."""
+    import h3
+    import numpy as np
+    H, W = shape
+    mask = np.zeros(shape, dtype=bool)
+    if not cells:
+        return mask
+    pts = [p for c in cells for p in h3.cell_to_boundary(c)]
+    s_, n_ = min(p[0] for p in pts), max(p[0] for p in pts)
+    w_, e_ = min(p[1] for p in pts), max(p[1] for p in pts)
+    rr = [r for r in range(H) if s_ <= pixel_latlon(shape, lat, lon, radius_m, r, 0)[0] <= n_]
+    cc = [c for c in range(W) if w_ <= pixel_latlon(shape, lat, lon, radius_m, 0, c)[1] <= e_]
+    for r in rr:
+        for c in cc:
+            if h3.latlng_to_cell(*pixel_latlon(shape, lat, lon, radius_m, r, c), 8) in cells:
+                mask[r, c] = True
+    return mask
+
+
+def pixel_latlon(shape, lat: float, lon: float, radius_m: int, r: int, c: int) -> tuple[float, float]:
+    """The centre of pixel (r, c) in the square of half-width radius_m around the node, as cells_mask places it."""
+    H, W = shape
+    dlat, dlon = degrees(lat, radius_m)
+    return lat + dlat - (r + 0.5) * 2 * dlat / H, lon - dlon + (c + 0.5) * 2 * dlon / W
+
+
+def node_cells() -> set[str]:
+    """The node's own cells, read as the app reads them (app/cells.py: home plus claimed neighbours). Needs the app
+    image and the database, so it is called by fetch and verify, never by the poll or the tests."""
+    sys.path.insert(0, "/app")
+    import cells  # noqa: PLC0415
+    from db import db  # noqa: PLC0415
+    lat, lon, _ = aoi()
+    with db() as con, con.cursor() as cur:
+        return cells.load(cur, cells.home(lat, lon))
+
+
+def lows(z, sea, dx: float, dy: float, own: set[str]) -> list[dict]:
+    """The low points of this square inside `own`, from the same fill, routing and accumulation `compute` does."""
+    lat, lon, radius = aoi()
+    f = fill(z, sea)
+    k, _ = steepest(f, dx, dy)
+    acc = accumulate(f, sea, k)
+    return low_points(acc, f - z, k, sea, cells_mask(z.shape, lat, lon, radius, own), dx, dy)
+
+
+def _downhill(k, sea, r: int, c: int, dx: float, dy: float) -> set[tuple[int, int]]:
+    """The pixels water leaving (r, c) crosses within LOW_CHANNEL_M of it, the pixel itself included."""
+    H, W = k.shape
+    seen = {(r, c)}
+    r0, c0 = r, c
+    while not sea[r, c]:
+        a, b = N8[k[r, c]]
+        r, c = r + a, c + b
+        if not (0 <= r < H and 0 <= c < W) or sea[r, c] or math.hypot((r - r0) * dy, (c - c0) * dx) > LOW_CHANNEL_M:
+            break
+        seen.add((r, c))
+    return seen
+
+
+def _reaches(path: set[tuple[int, int]], r: int, c: int) -> bool:
+    """The path passes through (r, c) or the pixel beside it: two channels that meet one pixel apart are one."""
+    return any((r + a, c + b) in path for a in (-1, 0, 1) for b in (-1, 0, 1))
+
+
+def low_points(acc, depth, k, sea, inside, dx: float, dy: float) -> list[dict]:
+    """Up to LOW_MAX places inside the mask where the most ground drains, largest first. A candidate is land in the
+    mask with at least LOW_MIN_HA draining through it; it is skipped when a picked point is within LOW_APART_M, or
+    when the water from one reaches the other within LOW_CHANNEL_M (one channel is one point)."""
+    import numpy as np
+    px = dx * dy
+    ok = inside & ~sea & (acc * px >= LOW_MIN_HA * 1e4)
+    rows, cols = np.nonzero(ok)
+    order = np.argsort(-acc[rows, cols], kind="stable")
+    out: list[dict] = []
+    for i in order:
+        r, c = int(rows[i]), int(cols[i])
+        if any(math.hypot((r - p["row"]) * dy, (c - p["col"]) * dx) < LOW_APART_M for p in out):
+            continue
+        down = _downhill(k, sea, r, c, dx, dy)
+        if any(_reaches(down, p["row"], p["col"]) or _reaches(_downhill(k, sea, p["row"], p["col"], dx, dy), r, c)
+               for p in out):
+            continue
+        out.append({"id": f"lp{len(out) + 1}", "row": r, "col": c,
+                    "upslope_m2": float(acc[r, c] * px), "hollow_m": float(depth[r, c])})
+        if len(out) == LOW_MAX:
+            break
+    return out
 
 
 # ---------------------------------------------------------------- the rain
