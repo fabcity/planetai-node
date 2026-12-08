@@ -686,7 +686,7 @@ vm.runInContext(pick(core, 'esc') + '\n' + pick(wall, 'notHouse') + '\nconst SET
 const menu = k => { ctx.D = { health: { kind: k } }; return ctx.cats().find(([t]) => t === 'How it speaks')[1]; };
 const tips = st.slice(st.indexOf('const SETUP_TIPS'), st.indexOf('const SETUP_BOOLS'));
 const place = k => { ctx.D = { health: { kind: k } }; return (ctx.cats().find(([t]) => t === 'This place') || [0, []])[1]; };
-console.log(JSON.stringify({ home: menu('home'), community: menu('community'), placeHome: place('home'), placeCommunity: place('community'), html: ctx.html({ total: 3, feeds: { weekly: 3, waves: 1 } }), gate: ctx.gate(false), tip: /subscribers: 'How many people get each of this node/.test(tips) }));
+console.log(JSON.stringify({ home: menu('home'), community: menu('community'), placeHome: place('home'), placeCommunity: place('community'), html: ctx.html({ total: 3, feeds: { weekly: 3, waves: 1, surf: 2 }, labels: { weekly: 'Weekly report', surf: 'Surf', waves: 'Big swell warning' } }), htmlOld: ctx.html({ total: 3, feeds: { weekly: 3, waves: 1 } }), gate: ctx.gate(false), tip: /subscribers: 'How many people get each of this node/.test(tips) }));
 """
 _r = subprocess.run(["node", "-e", _prog], capture_output=True, text=True, cwd=ROOT)
 assert _r.returncode == 0, _r.stderr
@@ -694,7 +694,9 @@ _o = json.loads(_r.stdout)
 assert _o["home"] == ["alerts", "model"], _o["home"]
 assert _o["community"] == ["alerts", "model", "subscribers"], _o["community"]
 assert _o["placeHome"] == ["rooms"] and _o["placeCommunity"] == [], (_o["placeHome"], _o["placeCommunity"])
-assert "<b>3</b>" in _o["html"] and "Waves</div><div class=\"sc\"><b>1</b>" in _o["html"] and "Total</div><div class=\"sc\"><b>3</b>" in _o["html"], _o["html"]
+assert "<b>3</b>" in _o["html"] and "Big swell warning</div><div class=\"sc\"><b>1</b>" in _o["html"] and "Total</div><div class=\"sc\"><b>3</b>" in _o["html"], _o["html"]
+assert "Surf</div><div class=\"sc\"><b>2</b>" in _o["html"], "a feed a pack declares, counted by the route, is a row"
+assert "Big swell warning</div><div class=\"sc\"><b>1</b>" in _o["htmlOld"] and "Waves<" not in _o["htmlOld"], "an older node's answer still reads in the bot's words"
 import re as _re  # noqa: E402
 assert not _re.search(r"\d{7,}", _o["html"]), "no chat id can be in it"
 assert "unlock this screen" in _o["gate"] and 'data-go="screen"' in _o["gate"] and "<b>" not in _o["gate"], _o["gate"]

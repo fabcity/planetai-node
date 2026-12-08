@@ -91,4 +91,5 @@ def counts(authorization: str = Header(default="")):
     if (no := _gate(authorization)):
         return no
     with _db() as con, con.cursor() as cur:
-        return feeds.counts(cur)
+        got = feeds.counts(cur)
+    return {**got, "labels": {f["name"]: f["label"] for f in feeds.catalogue("en")}}   # the keeper's panel reads the bot's names

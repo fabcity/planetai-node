@@ -405,6 +405,15 @@ assert r.status_code == 200 and r.json()["keyboard"][0][0]["callback_data"] == "
 assert "✓" not in str(r.json()["keyboard"][:-1]) and "888" not in ROWS, "start shows the card and keeps nothing"
 assert anon.post("/subscribers/card", json={"chat": "888"}, headers=H).status_code == 404
 assert anon.get("/subscribers/counts", headers=H).json()["total"] == 1
+_cn = anon.get("/subscribers/counts", headers=H).json()
+assert list(_cn["labels"]) == list(_cn["feeds"]) == feeds.names() and _cn["labels"]["waves"] == "Big swell warning", _cn
+_manifests_r = feeds.packs.manifests
+feeds.packs.manifests = lambda: [{"id": "surf", "feeds": [SURF]}]      # a pack's feed is counted and named by the route
+try:
+    _cn = anon.get("/subscribers/counts", headers=H).json()
+    assert _cn["labels"]["surf"] == "Surf" and "surf" in _cn["feeds"] and list(_cn["labels"]) == feeds.names(), _cn
+finally:
+    feeds.packs.manifests = _manifests_r
 assert anon.post("/subscribers/toggle", json={"chat": "888", "what": "air"}, headers=H).json()["keyboard"][0][1]["text"] == "✓ Air"
 assert ROWS["888"]["feeds"] == ["air"] and anon.get("/subscribers/counts", headers=H).json()["total"] == 2
 assert anon.post("/subscribers/card", json={"chat": "888"}, headers=H).status_code == 200

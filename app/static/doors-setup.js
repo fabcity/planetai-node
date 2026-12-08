@@ -254,11 +254,13 @@ async function sRoom(ev) {
 
 /* Subscribers: how many people get each feed on this community node's Telegram bot. Counts only: no chat id is ever
    fetched or drawn. Read from /subscribers/counts (admin token) when the section opens. */
-const SUBS_FEEDS = [['weekly', 'Weekly report, Mondays'], ['air', 'Air'], ['heat', 'Heat'], ['waves', 'Waves'], ['fire', 'Fire'], ['rain', 'Rain and floods']];
+const SUBS_FEEDS = [['weekly', 'Weekly report'], ['air', 'Air'], ['heat', 'Heat'], ['waves', 'Big swell warning'], ['fire', 'Fire'], ['rain', 'Rain and floods']];
 function sSubsHtml(c) {
-  const f = (c && c.feeds) || {};
+  const f = (c && c.feeds) || {}, lab = Object.assign(Object.fromEntries(SUBS_FEEDS), (c && c.labels) || {});
+  /* the feeds the node offers, in the bot's order (a pack's feed too), then any counted one the node did not name */
+  const keys = [...new Set([...Object.keys((c && c.labels) || {}), ...SUBS_FEEDS.map(r => r[0]), ...Object.keys(f)])];
   return `<h2>Subscribers</h2><p class="blurb">People who get this node’s feeds on Telegram. The node keeps their chat number and what they picked, nothing else, and never shows who they are.</p>`
-    + `<div class="rows" id="ssubs">${c ? SUBS_FEEDS.map(([k, l]) => `<div class="srow"><div class="sl">${esc(l)}</div><div class="sc"><b>${Number(f[k]) || 0}</b></div></div>`).join('')
+    + `<div class="rows" id="ssubs">${c ? keys.map(k => `<div class="srow"><div class="sl">${esc(lab[k] || k)}</div><div class="sc"><b>${Number(f[k]) || 0}</b></div></div>`).join('')
       + `<div class="srow"><div class="sl">Total</div><div class="sc"><b>${Number(c.total) || 0}</b></div></div>` : '<p class="fine">Reading the counts…</p>'}</div>`;
 }
 function sSubs(unlocked) {
