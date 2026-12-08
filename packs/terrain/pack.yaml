@@ -5,7 +5,7 @@ description: >-
   the node's point, and how deep water would stand there before it runs on. Each poll multiplies that by the rain
   the forecast puts on the next day. Read once on command; a surface model at 30 m, so a street block, never a yard.
 author: PLANETAI core (official, prototype)
-version: 0.1.0
+version: 0.2.0
 requires: { node: ">=0.76" }
 kind: code
 domain: water
@@ -32,3 +32,6 @@ needs: >-
   own database, so without the forecast pack there is terrain and no water figure.
 # No `footprint:`. The square is earth's own (same TERRAIN_RADIUS_M default, same centre), and a second claim of
 # the same 10 km would draw one square twice on the map. Add one if the two ever differ.
+# The path this pack's routes.py serves that a household on SHARE_LEVEL=open shares with its own WiFi (app/auth.py).
+share:
+  open: [/terrain/low]

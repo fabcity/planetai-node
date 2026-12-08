@@ -45,7 +45,7 @@ The middlewares answer `{"error": "..."}`. A share-level 403 names the level and
 
 For a path no level opens it ends "No share level opens this one, so it always needs a token from anywhere but the node itself." `/mcp` without the admin token is 401 `{"error": "the agent surface needs Authorization: Bearer <ADMIN_TOKEN>"}`.
 
-Some routes are a pack's, served from `packs/<id>/routes.py`: `/forecast` (forecast), `/nearby` (nearby), `/index/place` (index), `/energy` (energy), `/predict` (predict), `/earth`, `/earth/change.png`, `/earth/year.png` and `/earth/wall.png` (earth), `/earth/frame.png` (earth-engine), `/hydro` (hydro), `/supply` (supply), `/calibrate` (calibrate), every `/captures` route and `/species` (eyes), and `/things` and `/offers` (things). While its pack is off on the node, such a route answers 404 `{"detail": "the <pack> pack is off on this node"}`.
+Some routes are a pack's, served from `packs/<id>/routes.py`: `/forecast` (forecast), `/nearby` (nearby), `/index/place` (index), `/energy` (energy), `/predict` (predict), `/earth`, `/earth/change.png`, `/earth/year.png` and `/earth/wall.png` (earth), `/earth/frame.png` (earth-engine), `/hydro` (hydro), `/terrain/low` (terrain), `/supply` (supply), `/calibrate` (calibrate), every `/captures` route and `/species` (eyes), and `/things` and `/offers` (things). While its pack is off on the node, such a route answers 404 `{"detail": "the <pack> pack is off on this node"}`.
 
 Handlers answer `{"detail": "..."}`. The token checks:
 
@@ -392,6 +392,10 @@ Who gets which points. With the admin or act token, or from this machine, each `
 Access: open
 
 What the earth packs hold for this node's square: `{node, enabled, years, bytes, latest, changes, frames, dir, imagery, png, lat, lon, radius_m, attribution, hint}`, from the AlphaEarth years, the land-change comparisons and the Sentinel-2 or Landsat frames. Empty until `planetai run earth fetch`, never an error; `hint` names the next command. Without the admin or act token (and for `X-Agent`), `lat`/`lon` are the res-8 cell's centre with `position: "cell"`, and each comparison is computed again over a smaller square centred on that cell, 1 km in from each side of the cached one, with its own `bounds`, `px` and numbers and no `lat`, `lon` or `node_rc`. With the token they are the square as it was read, `position: "point"`.
+
+### GET /terrain/low
+
+The places inside this node's own cells where the most ground drains, and the water the next 24 hours of forecast rain would put on each: `{schema, computed_at, model, rain, points, attribution}`. `schema` is `low-points-v0`. `rain` is `{mm, source, until}` from the forecast pack, or null without a forecast. A point is `{id, lat, lon, upslope_ha, hollow_m, water_24h_m3, yes_days}`: up to five, largest first. `water_24h_m3` is rain in millimetres over a thousand times the ground that drains to the point, in whole cubic metres and as if none of it soaks in, or null when there is no forecast. `yes_days` is the number of days people confirmed water at the point, 0 until that is kept. `model` says what the ground is: a 30 m surface model that sees the street, not the yard. `attribution` is the Copernicus notice, or the licence typed for an operator's own DEM. When the fetch found no point, `points` is empty and `none` is true. `{schema, state: "not fetched"}` before `planetai run terrain fetch` has run on this version, and `{schema, state: "not shown"}` for an operator's own DEM with no `TERRAIN_DEM_LICENCE`. The node's own point and its cell list are not in the body. Open to a household on `SHARE_LEVEL=open`, a token otherwise; 404 while the `terrain` pack is off.
 
 ### GET /hydro
 Access: token
