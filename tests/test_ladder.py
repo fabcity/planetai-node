@@ -188,12 +188,16 @@ async def _chat(hc, rung, messages, tools, final=False):
     return {"role": "assistant", "content": "done"}
 
 
+async def _scrub(hc):
+    return lambda text: text
+
+
 _tools = [{"type": "function", "function": {"name": n, "parameters": {}}} for n in ("status", "settings_get", "report_bundle", "export_day")]
 A.httpx.AsyncClient, A.chat = _HC, _chat
 for rungs, offered, ran in (([A.Rung("remote", "https://vllm.city.example.org/v1", "m")], ["status"], []),
                             ([A.Rung("remote", "http://100.64.0.1:8082/v1", "m")], sorted(t["function"]["name"] for t in _tools), ["settings_get"])):
     _menus.clear(); A.RUNGS = rungs; s = _Session()
-    _aio.run(A.ask(s, _tools, "hi"))
+    _aio.run(A.ask(s, _tools, "hi", scrub_fn=_scrub))     # the scrub itself is tests/test_ask.py's
     assert _menus[0] == offered, f"{rungs[0].url}: offered {_menus[0]}"
     assert s.called == ran, f"{rungs[0].url}: ran {s.called}"
 print("a rung is home or online by its address; one that leaves gets no settings, bundle or export, and the house's learnings stay")

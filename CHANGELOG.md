@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **8 Dec: the bot scrubs what it hands a model outside your network, and the weekly line and the reason line use plain words.** When the
+  model that answers on Telegram is outside your network (`AGENT_PREFER` set to `fallback` or `strongest`, with an
+  online key), every tool result now goes through the same scrub as the ask pane: no position, no sensor, room or
+  station name, no sensor id. If the node cannot read its own list of names, that model is not asked and the next one
+  on the ladder answers. A model on your own machines reads the results whole, as before. The weekly message says
+  "on one day" where it said "on 1 days". The reason line under an issue says "a warning at 14:03" and "an event open
+  since 07:18 (a dangerous level)" where it printed the codes `warn` and `danger`, in English, Indonesian and Spanish.
 - **8 Dec: the doctor fails when the clock is wrong or a source has stopped, and the bot outlives a long answer.** The app container now runs in
   `NODE_TZ`, so the date it reads is the node's own: before, between local midnight and the hour the zone is ahead of
   UTC (08:00 in Bali and Shenzhen), the Place reading and the bot's "yesterday" were a day behind. `planetai doctor`
