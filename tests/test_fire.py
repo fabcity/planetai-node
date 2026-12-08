@@ -232,8 +232,9 @@ os.environ.pop("FIRE_SATELLITES")
 
 # ---------------------------------------------------------------- the rules: levels, wording, roles
 rules = {r["id"]: r for r in yaml.safe_load((ROOT / "packs/fire/rules.yml").read_text())}
-check("three rules, one at each level", {k: r["level"] for k, r in rules.items()}
-      == {"fire_near": "info", "fire_upwind_near": "warn", "smoke_arriving": "act"}, rules.keys())
+check("four rules: info, two warns, one act", {k: r["level"] for k, r in rules.items()}
+      == {"fire_near": "info", "fire_upwind_near": "warn", "smoke_arriving": "act",
+          "smoke_local_arriving": "warn"}, rules.keys())
 check("none is kinded: the event engine's kinds are about rooms", not any(r.get("kind") for r in rules.values()))
 check("cooldowns are long, half a day or more", all(r["cooldown_minutes"] >= 720 for r in rules.values()))
 act = rules["smoke_arriving"]["sql"]
@@ -244,10 +245,22 @@ check("act names the WHO line with its unit", all("15 µg/m³" in t for t in rul
 check("info and warn never page: neither is act", rules["fire_near"]["level"] != "act" and rules["fire_upwind_near"]["level"] != "act")
 row = {"sensor_id": "firms-fires", "fires": 3, "km": 12, "ring": 25, "pm25": 30,
        "dir": {"en": "north-east", "id": "timur laut", "es": "noreste"}}       # `dir` arrives as a JSON object
+local = {"sensor_id": "smoke-local", "pm25": 30, "line": {                     # the new row has no km/dir/fires/ring
+    "en": "Smoke to the north-east, 2 to 5 km. The wind is bringing it this way.",
+    "id": "Asap di sebelah timur laut, 2 sampai 5 km. Angin membawanya ke sini.",
+    "es": "Humo al noreste, a entre 2 y 5 km. El viento lo trae hacia aquí."}, "act_line": {
+    "en": "Shut the windows and doors on that side, and run the purifier if you have one.",
+    "id": "Tutup jendela dan pintu di sisi itu, dan nyalakan pembersih udara kalau ada.",
+    "es": "Cierra puertas y ventanas de ese lado, y enciende el purificador si tienes."}}
 for rid, r in rules.items():
+    data = local if rid == "smoke_local_arriving" else row
     for loc, t in r["message"].items():
-        text = t.format(**row)
-        check(f"{rid}/{loc} renders", "{" not in text and row["dir"][loc] in text and "12 km" in text, text)
+        text = t.format(**data)
+        if data is local:
+            says = data["line"][loc] in text and data["act_line"][loc] in text
+        else:
+            says = data["dir"][loc] in text and "12 km" in text
+        check(f"{rid}/{loc} renders", "{" not in text and says, text)
         check(f"{rid}/{loc} has one sign", sum(1 for ch in text if ord(ch) > 0x2600 and not ch.isalpha()) == 1, text)
         check(f"{rid}/{loc} never says a coordinate", not re.search(r"-?\d+\.\d{2,}", text), text)
 

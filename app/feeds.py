@@ -24,7 +24,7 @@ _sleep = time.sleep
 
 FEEDS = [
     {"name": "weekly", "en": "Weekly report, Mondays", "id": "Laporan mingguan, tiap Senin", "urgent": set()},
-    {"name": "air", "en": "Air", "id": "Udara", "urgent": set()},
+    {"name": "air", "en": "Air", "id": "Udara", "urgent": {"fire/smoke_local_arriving"}},
     {"name": "heat", "en": "Heat", "id": "Panas", "urgent": set()},
     {"name": "waves", "en": "Waves", "id": "Ombak", "urgent": set()},
     {"name": "fire", "en": "Fire", "id": "Api", "urgent": {"fire/fire_upwind_near"}},
