@@ -44,6 +44,8 @@ def _confirmed() -> dict:
         return {}
 
 
+# Two seams the test replaces on the mounted module: `rain` (the forecast read) and `confirmed` (the day counts). The
+# route calls them by module name, so a patched one is the one that answers; `_confirmed` stays reachable to test.
 confirmed = _confirmed
 
 
@@ -52,19 +54,21 @@ def low():
     r = pack.result()
     if not r or "low_points" not in r:
         return {"schema": SCHEMA, "state": "not fetched"}
-    if r["dem"]["kind"] == "file" and not os.getenv("TERRAIN_DEM_LICENCE"):
+    kind = (r.get("dem") or {}).get("kind")          # a result without `dem` is an unknown source, not an own DEM
+    if kind == "file" and not os.getenv("TERRAIN_DEM_LICENCE"):
         return {"schema": SCHEMA, "state": "not shown"}
     fc = rain()
-    pts = r["low_points"]
+    pts = [p for p in r["low_points"] or [] if isinstance(p, dict)]
     yes = confirmed() if pts else {}
     until = fc and (fc["until"].isoformat() if hasattr(fc["until"], "isoformat") else fc["until"])
-    out = {"schema": SCHEMA, "computed_at": r["computed_at"], "model": MODEL,
+    out = {"schema": SCHEMA, "computed_at": r.get("computed_at"), "model": MODEL,
            "rain": {"mm": fc["mm"], "source": fc["source"], "until": until} if fc else None,
-           "points": [{"id": p["id"], "lat": p["lat"], "lon": p["lon"], "upslope_ha": p["upslope_ha"],
-                       "hollow_m": p["hollow_m"],
-                       "water_24h_m3": round(fc["mm"] / 1000 * p["upslope_ha"] * 1e4) if fc else None,
-                       "yes_days": int(yes.get(p["id"], 0))} for p in pts],
-           "attribution": os.getenv("TERRAIN_DEM_LICENCE") if r["dem"]["kind"] == "file" else pack.ATTRIBUTION}
+           "points": [{"id": p.get("id"), "lat": p.get("lat"), "lon": p.get("lon"), "upslope_ha": p.get("upslope_ha"),
+                       "hollow_m": p.get("hollow_m"),
+                       "water_24h_m3": round(fc["mm"] / 1000 * p["upslope_ha"] * 1e4)
+                       if fc and p.get("upslope_ha") is not None else None,
+                       "yes_days": int(yes.get(p.get("id"), 0))} for p in pts],
+           "attribution": os.getenv("TERRAIN_DEM_LICENCE") if kind == "file" else pack.ATTRIBUTION}
     if not pts:
         out["none"] = True
     return out

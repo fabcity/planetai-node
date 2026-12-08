@@ -78,10 +78,58 @@ RT.rain = lambda: RAIN
 RT.confirmed = lambda: {"lp1": 3}
 j = c.get("/terrain/low").json()
 check([p["yes_days"] for p in j["points"]] == [3, 0], f"yes_days from water.confirmed, got {j['points']}")
-RT.confirmed = RT._confirmed          # the real one: no water module, no database
-j = c.get("/terrain/low").json()
-check([p["yes_days"] for p in j["points"]] == [0, 0], "without water.confirmed every point says 0")
+# the real lookup, with `water` and `psycopg` both stubbed: it passes whether or not app/water.py exists and never
+# opens a connection
+import contextlib  # noqa: E402
+import sys  # noqa: E402
+import types  # noqa: E402
+
+real = {k: sys.modules.get(k) for k in ("water", "psycopg")}
+
+
+@contextlib.contextmanager
+def fake_cursor():
+    yield types.SimpleNamespace(cursor=lambda: contextlib.nullcontext("cur"))
+
+
+def stub(water_confirmed=None, connect=None):
+    w = types.ModuleType("water")
+    if water_confirmed:
+        w.confirmed = water_confirmed
+    pg = types.ModuleType("psycopg")
+    pg.connect = connect or (lambda *a, **k: fake_cursor())
+    sys.modules["water"], sys.modules["psycopg"] = w, pg
+
+
+try:
+    RT.confirmed = RT._confirmed
+    stub()                                            # a water module with no `confirmed` yet
+    check([p["yes_days"] for p in c.get("/terrain/low").json()["points"]] == [0, 0], "no water.confirmed: every point 0")
+    stub(water_confirmed=lambda cur: {"lp2": 2} if cur == "cur" else {})
+    check([p["yes_days"] for p in c.get("/terrain/low").json()["points"]] == [0, 2], "water.confirmed(cur) is read")
+
+    def down(*a, **k):
+        raise OSError("no database")
+    stub(water_confirmed=lambda cur: {"lp1": 9}, connect=down)
+    check([p["yes_days"] for p in c.get("/terrain/low").json()["points"]] == [0, 0], "no database: every point 0")
+finally:
+    for k, v in real.items():
+        if v is None:
+            sys.modules.pop(k, None)
+        else:
+            sys.modules[k] = v
 RT.confirmed = lambda: {}
+
+# ---- a terrain.json without `dem`, and points with holes in them
+keep(dem=None)
+r = c.get("/terrain/low")
+check(r.status_code == 200 and len(r.json()["points"]) == 2 and r.json()["attribution"] == A.ATTRIBUTION,
+      f"no dem is an unknown source, not a 500: {r.status_code} {r.text[:150]}")
+keep(low_points=[{"id": "lp1", "lat": -8.8, "lon": 115.1, "upslope_ha": None, "hollow_m": None}, {"id": "lp2"}], computed_at=None)
+r = c.get("/terrain/low")
+check(r.status_code == 200 and [p["water_24h_m3"] for p in r.json()["points"]] == [None, None],
+      f"a point with no upslope has null water: {r.status_code} {r.text[:150]}")
+keep()
 
 # ---- none found
 keep(low_points=[])
