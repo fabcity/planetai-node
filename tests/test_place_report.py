@@ -353,4 +353,9 @@ for empty in ("", "  \n", None):
     except RuntimeError:
         pass
 assert PR.readable("text") == "text"
+base = re.search(r'PRINT_BASE: "http://([^:/"]+)', blk).group(1)
+HSTS = {"app", "dev", "page", "foo", "new", "day", "bank", "insurance", "mov", "zip"}
+assert "." not in base and base not in HSTS and base.rsplit(".", 1)[-1] not in HSTS, "Chromium would upgrade this host to https"
+assert re.search(r"aliases: \[[^\]]*\b" + re.escape(base) + r"\b", DC) or base in re.findall(r"\n  (\w[\w-]*):\n", DC), "PRINT_BASE host must be an alias or service the compose file declares"
+assert "planetai-app" in PR.__dict__.get("__doc__", "") or 'PRINT_BASE", "http://' + base in open(ROOT / "printer/print.py").read(), "print.py default matches"
 print("  printer: guard, next_run, eligible, swap, record, and a compose block with no host network")

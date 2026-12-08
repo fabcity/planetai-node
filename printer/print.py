@@ -186,7 +186,7 @@ def attempt(base, out, meta):
 
 
 def main():
-    base = os.environ.get("PRINT_BASE", "http://app:8080")
+    base = os.environ.get("PRINT_BASE", "http://planetai-app:8080")
     out = Path(os.environ.get("PRINT_OUT", "/out"))
     at = os.environ.get("PRINT_AT", "06:00")
     (out / "reports").mkdir(parents=True, exist_ok=True)

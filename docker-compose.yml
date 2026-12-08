@@ -60,6 +60,8 @@ services:
       # is owed to them. The node refuses a capture, and doctor goes red, when the folder is missing or unwritable.
       - ${CAPTURES_DIR:-./out/captures}:/app/captures
       - ./exports:/app/exports:ro    # served at /exports (public, CC BY 4.0)      # a directory, not a file: editors that save-by-replace would break a single-file mount
+    # A second name for the printer: Chromium treats `app` as the HSTS-preloaded .app TLD and forces https.
+    networks: { default: { aliases: [planetai-app] } }
     ports: ["${APP_PORT:-8080}:8080"]     # host port; change APP_PORT in .env if 8080 is taken
     # The dashboard's ask pane asks Ollama on this machine, the same one the agent container asks.
     extra_hosts: ["host.docker.internal:host-gateway"]
@@ -132,7 +134,7 @@ services:
     environment:
       TZ: "${NODE_TZ:-UTC}"
       PRINT_AT: "${PRINT_AT:-06:00}"
-      PRINT_BASE: "http://app:8080"
+      PRINT_BASE: "http://planetai-app:8080"
       PRINT_OUT: /out
     volumes: ["./out/reports:/out/reports"]   # only the reports: out/ also holds captures from the house
     mem_limit: 1g
