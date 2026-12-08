@@ -8,11 +8,10 @@
 <style>
 /* Colours come from Telegram's theme (tg.js sets --tg-*). The values after the commas stand in when it sends none. */
 :root {
-  --d-bg: #ffffff; --d-text: #000000; --d-hint: #707579; --d-link: #2481cc;
-  --tg-ok: 1;
+  --d-bg: #ffffff; --d-text: #000000; --d-hint: #707579; --d-link: #2481cc; --d-sec: #f4f4f5;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --d-bg: #212121; --d-text: #ffffff; --d-hint: #8d8d93; --d-link: #6ab3f3; }
+  :root { --d-bg: #212121; --d-text: #ffffff; --d-hint: #8d8d93; --d-link: #6ab3f3; --d-sec: #181818; }
 }
 :root {
   --bg: var(--tg-bg, var(--d-bg));
@@ -21,11 +20,19 @@
   --link: var(--tg-link, var(--d-link));
   --btn: var(--tg-btn, #2481cc);
   --btn-text: var(--tg-btn-text, #ffffff);
-  --sec: var(--tg-sec, color-mix(in srgb, var(--bg) 94%, var(--text)));
+  --sec: var(--tg-sec, var(--d-sec));
   --sect: var(--tg-sect, var(--bg));
   --sect-hdr: var(--tg-sect-hdr, var(--hint));
-  --line: color-mix(in srgb, var(--hint) 28%, transparent);
-  --soft: color-mix(in srgb, var(--hint) 22%, transparent);
+  --line: rgba(128, 128, 128, .28);
+  --soft: rgba(128, 128, 128, .24);
+}
+/* Where the WebView has color-mix, the separators, the switch track and the page ground follow the theme more closely. */
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+  :root {
+    --sec: var(--tg-sec, color-mix(in srgb, var(--bg) 94%, var(--text)));
+    --line: color-mix(in srgb, var(--hint) 28%, transparent);
+    --soft: color-mix(in srgb, var(--hint) 22%, transparent);
+  }
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
@@ -120,6 +127,6 @@ nav button[aria-selected="true"] { color: var(--link); }
   <button id="tab-today" role="tab" data-tab="today" aria-controls="panel"><b aria-hidden="true">&#9673;</b><span>Today</span></button>
   <button id="tab-week" role="tab" data-tab="week" aria-controls="panel"><b aria-hidden="true">&#9638;</b><span>Week</span></button>
 </nav>
-<script src="tg.js"></script>
+<script src="/tg/tg.js"></script>
 </body>
 </html>

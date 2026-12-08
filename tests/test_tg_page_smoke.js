@@ -1,0 +1,178 @@
+// Runs the real app/static/tg/index.html and tg.js in jsdom, with a fake fetch and a fake Telegram bridge.
+// Needs jsdom: found with require() or in $JSDOM_DIR (a node_modules folder); without it the test says skipped.
+//     node tests/test_tg_page_smoke.js
+"use strict";
+const assert = require("assert");
+const fs = require("fs");
+const path = require("path");
+let JSDOM;
+try { ({ JSDOM } = require(process.env.JSDOM_DIR ? path.join(process.env.JSDOM_DIR, "jsdom") : "jsdom")); }
+catch (e) { console.log("  skipped: jsdom is not installed, so the page's behaviour was not run"); process.exit(0); }
+
+const DIR = path.join(__dirname, "..", "app", "static", "tg");
+const html = fs.readFileSync(path.join(DIR, "index.html"), "utf8").replace(/<script src="[^"]*"><\/script>/, "");
+const js = fs.readFileSync(path.join(DIR, "tg.js"), "utf8");
+const CAT = [
+  { name: "weekly", label: "Weekly report", about: "The week.", when: "Mondays", icon: "📋", group: "week" },
+  { name: "air", label: "Air", about: "Air.", when: "Daily", icon: "🌫️", group: "event" },
+  { name: "surf", label: "Surf", about: "Surf.", when: "17:00", icon: "🏄", group: "event" },
+];
+const HASH = "#tgWebAppData=" + encodeURIComponent("query_id=A&user=%7B%22id%22%3A1%7D&hash=ab");
+const tick = (n = 5) => new Promise((r) => setTimeout(r, n));
+const me = (picks, o = {}) => ({ place: "Ungasan", lang: "en", picks, catalogue: CAT, public_url: "https://node.test", ...o });
+const TODAY = (n) => ({ date: "2026-12-08", lines: [{ feed: "air", icon: "🌫️", label: "Air", time: "09:12", text: "answer " + n, data: null }], quiet: [] });
+const WEEK = (link) => ({ head: "Ungasan", lines: ["a line"], link, bars: [{ day: "2026-11-30", pm25: 30 }, { day: "2026-12-01", pm25: null }] });
+
+// A page whose calls wait until the test answers them: q.reply(name, body | {status, error}) answers the oldest.
+async function open(first) {
+  const dom = new JSDOM(html, { url: "https://node.test/tg/" + HASH, runScripts: "outside-only", pretendToBeVisual: true });
+  const w = dom.window, d = w.document, sent = [], posted = [], waiting = [];
+  w.fetch = (url, o) => new Promise((res) => waiting.push({ name: url.split("/").pop(), body: JSON.parse(o.body), hdr: o.headers["X-Telegram-Init-Data"], res }));
+  w.TelegramWebviewProxy = { postEvent: (e, data) => posted.push([e, JSON.parse(data)]) };
+  const q = {
+    w, d, sent, posted, waiting,
+    reply(name, out) {
+      const i = waiting.findIndex((c) => c.name === name);
+      assert(i >= 0, `no waiting call to ${name}`);
+      const [c] = waiting.splice(i, 1);
+      sent.push(c);
+      c.res({ ok: !(out && out.status), status: (out && out.status) || 200, json: async () => (out && out.status ? { error: out.error } : out) });
+      return c;
+    },
+    text: () => d.body.textContent.replace(/\s+/g, " "),
+    sw: (name) => d.querySelector(`[data-focus="f:${name}"]`),
+    tab: (name) => d.getElementById("tab-" + name),
+    button: () => posted.filter((p) => p[0] === "web_app_setup_main_button").pop()[1],
+  };
+  w.eval(js);
+  await tick();
+  q.reply("me", first);
+  await tick();
+  return q;
+}
+
+const toFeeds = async (q) => { q.reply("today", TODAY(0)); await tick(); q.tab("feeds").click(); await tick(); };
+
+(async () => {
+  // opens on Feeds with no row, on Today with one; the signed data is sent as it came
+  let q = await open(me(null));
+  assert.equal(q.tab("feeds").getAttribute("aria-selected"), "true");
+  assert.equal(q.d.querySelectorAll("[role=switch]").length, 3);
+  assert(q.text().includes("This node keeps your chat number and what you picked, nothing else."));
+  q = await open(me(["air"]));
+  assert.equal(q.tab("today").getAttribute("aria-selected"), "true");
+  q.reply("today", TODAY(1)); await tick();
+  assert(q.text().includes("answer 1"));
+  assert.equal(q.sent[0].hdr, "query_id=A&user=%7B%22id%22%3A1%7D&hash=ab");
+  console.log("ok  opens on the right tab");
+
+  // a double tap on one switch before any answer ends off, from the latest state
+  q = await open(me(["weekly"])); await toFeeds(q);
+  q.sw("air").click(); q.sw("air").click();
+  assert.equal(q.sw("air").getAttribute("aria-checked"), "false");
+  await tick();
+  assert.deepEqual(q.reply("save", me(["weekly"])).body.feeds, ["weekly"]);
+  await tick();
+  assert.deepEqual(q.reply("save", me(["weekly"])).body.feeds, ["weekly"], "the last save ends off");
+  await tick();
+  assert.equal(q.sw("air").getAttribute("aria-checked"), "false");
+  assert.equal(q.sw("weekly").getAttribute("aria-checked"), "true");
+
+  // two different switches while the first save is out: the first answer does not flick the second back
+  q = await open(me(["weekly"])); await toFeeds(q);
+  q.sw("air").click(); await tick();
+  q.sw("surf").click();
+  assert.deepEqual(q.reply("save", me(["weekly", "air"])).body.feeds, ["weekly", "air"]);
+  await tick();
+  assert.equal(q.sw("surf").getAttribute("aria-checked"), "true", "no flicker from the first answer");
+  assert.equal(q.sw("air").getAttribute("aria-checked"), "true");
+  assert.deepEqual(q.reply("save", me(["weekly", "air", "surf"])).body.feeds, ["weekly", "air", "surf"]);
+  await tick();
+  assert.equal(q.sw("surf").getAttribute("aria-checked"), "true");
+  console.log("ok  a double tap ends off, and no flicker while saves are queued");
+
+  // a tab opened while a save is pending waits for it, and shows what the save left
+  q = await open(me(["weekly"])); await toFeeds(q);
+  q.sw("surf").click();
+  q.tab("today").click(); await tick();
+  assert(q.text().includes("Loading") && q.waiting.every((c) => c.name === "save"), "Today does not fetch before the save answers");
+  q.reply("save", me(["weekly", "surf"])); await tick();
+  assert(q.waiting.some((c) => c.name === "today"), "Today is fetched after the save");
+  while (q.waiting.length) q.reply("today", TODAY(2));
+  await tick();
+  assert(q.text().includes("answer 2") && !q.text().includes("Loading"));
+  console.log("ok  Today waits for a pending save");
+
+  // a save that lands while Today is showing leaves the tab fresh, never stuck on Loading
+  q = await open(me(["air"]));
+  q.reply("today", TODAY(1)); await tick();
+  q.tab("feeds").click(); await tick();
+  assert(q.text().includes("Weekly report"));
+  q.sw("surf").click();
+  q.tab("today").click(); await tick();
+  q.reply("save", me(["air", "surf"])); await tick();
+  while (q.waiting.length) q.reply("today", TODAY(3));
+  await tick();
+  assert(q.text().includes("answer 3") && !q.text().includes("answer 1") && !q.text().includes("Loading"));
+  console.log("ok  the visible tab ends fresh after a save");
+
+  // an older answer never lands over a newer one
+  q = await open(me(["air"]));
+  q.tab("week").click(); await tick();            // asks for week (old)
+  q.tab("today").click(); await tick();
+  q.tab("week").click(); await tick();            // asks again (new)
+  const olds = q.waiting.filter((c) => c.name === "week");
+  assert.equal(olds.length, 2);
+  const [oldest, newest] = olds;
+  q.waiting.splice(q.waiting.indexOf(newest), 1); q.waiting.splice(q.waiting.indexOf(oldest), 1);
+  const ans = (c, link) => c.res({ ok: true, status: 200, json: async () => WEEK(link) });
+  ans(newest, "https://node.test/ui#new"); await tick();
+  ans(oldest, "https://node.test/ui#old"); await tick();
+  assert.equal(q.button().is_visible, true);
+  q.w.Telegram.WebView.receiveEvent("main_button_pressed");
+  assert.deepEqual(q.posted.filter((p) => p[0] === "web_app_open_link").pop()[1], { url: "https://node.test/ui#new" });
+  console.log("ok  a stale answer is ignored");
+
+  // a failed tab says so and offers Try again; it is never a silent Loading
+  q = await open(me(["air"]));
+  q.reply("today", { status: 500, error: "The node could not answer that. Try again in a moment." }); await tick();
+  assert(q.text().includes("Try again") && !q.text().includes("Loading"), q.text());
+  q.tab("feeds").click(); q.tab("today").click(); await tick();
+  q.reply("today", TODAY(4)); await tick();
+  assert(q.text().includes("answer 4"));
+  q.tab("week").click(); await tick();
+  q.reply("week", { status: 503, error: "x" }); await tick();
+  q.d.querySelector(".retry").click(); await tick();
+  q.reply("week", WEEK("https://node.test/ui#data/report")); await tick();
+  assert(q.text().includes("a line"));
+  console.log("ok  a failed tab can be retried");
+
+  // a failed save puts the switch back and says so
+  q = await open(me(["weekly"])); await toFeeds(q);
+  q.sw("air").click(); await tick();
+  q.reply("save", { status: 500, error: "no" }); await tick();
+  assert.equal(q.sw("air").getAttribute("aria-checked"), "false");
+  assert(q.d.getElementById("note").textContent.includes("did not save"));
+  console.log("ok  a failed save");
+
+  // the report button: https only, and the node's own address when it has one
+  for (const [link, pub, shown] of [["https://node.test/ui#r", "https://node.test", true], ["http://node.test/ui#r", "", false],
+    ["https://elsewhere.test/ui", "https://node.test", false], ["https://node.test.evil.test/x", "https://node.test", false], [null, "https://node.test", false]]) {
+    q = await open(me(["air"], { public_url: pub }));
+    q.tab("week").click(); await tick();
+    q.reply("week", WEEK(link)); await tick();
+    assert.equal(q.button().is_visible, shown, `${link} with ${pub}`);
+    q.w.Telegram.WebView.receiveEvent("main_button_pressed");
+    assert.equal(q.posted.filter((p) => p[0] === "web_app_open_link").length, shown ? 1 : 0, `${link} opens only when shown`);
+  }
+  console.log("ok  the report link");
+
+  // a spot with two runs lists both
+  q = await open(me(["surf"]));
+  q.reply("today", { date: "2026-12-08", quiet: [], lines: [{ feed: "surf", icon: "🏄", label: "Surf", time: "17:00", text: "t",
+    data: [{ spot: "Uluwatu", day: "x", runs: [[7, 10], [15, 17]], line: { en: "1.6 m", id: "1,6 m" } }] }] }); await tick();
+  assert.equal(q.d.querySelector(".spot").getAttribute("aria-label"), "Uluwatu, 07:00 to 10:00, 15:00 to 17:00");
+  assert.equal(q.d.querySelectorAll(".strip i").length, 2);
+  console.log("ok  surf strips");
+  console.log("tg page behaviour ok");
+})().catch((e) => { console.error(e); process.exit(1); });

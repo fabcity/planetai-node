@@ -17,7 +17,7 @@ const WORDS = {
     week_title: "This week", bars_title: "Fine dust by day", bars_unit: "µg/m³",
     no_bars: "No fine dust readings for this week yet.",
     bar_has: "{day}: {n} µg/m³", bar_none: "{day}: no reading",
-    spot_has: "{spot}, {from} to {to}", spot_none: "{spot}, no good hours",
+    run: "{from} to {to}", spot_has: "{spot}, {runs}", spot_none: "{spot}, no good hours",
     report: "Open the full report",
     not_in_tg: "Open this page from the bot in Telegram.",
     err_node: "The node could not answer that. Try again in a moment.",
@@ -38,7 +38,7 @@ const WORDS = {
     week_title: "Minggu ini", bars_title: "Debu halus per hari", bars_unit: "µg/m³",
     no_bars: "Belum ada data debu halus untuk minggu ini.",
     bar_has: "{day}: {n} µg/m³", bar_none: "{day}: tidak ada data",
-    spot_has: "{spot}, {from} sampai {to}", spot_none: "{spot}, tidak ada jam bagus",
+    run: "{from} sampai {to}", spot_has: "{spot}, {runs}", spot_none: "{spot}, tidak ada jam bagus",
     report: "Buka laporan lengkap",
     not_in_tg: "Buka halaman ini dari bot di Telegram.",
     err_node: "Node tidak bisa menjawab. Coba lagi sebentar.",
@@ -49,7 +49,9 @@ const WORDS = {
 };
 
 const $ = (id) => document.getElementById(id);
-const S = { me: null, lang: "en", tab: "feeds", today: null, week: null, note: "", theme: {}, load: 0 };
+// S.data and S.err hold what each of Today and Week last got; S.seq numbers their requests so an older answer never
+// lands over a newer one. S.want is the picks as the person has them on screen while saves are still in flight.
+const S = { me: null, lang: "en", tab: "feeds", data: {}, err: {}, seq: { today: 0, week: 0 }, want: new Set(), pending: 0, failed: "", theme: {} };
 const T = (key, vars) => (WORDS[S.lang][key] || WORDS.en[key] || key).replace(/\{(\w+)\}/g, (_, k) => (vars && vars[k] != null ? vars[k] : ""));
 
 // ---- the bridge to Telegram ----
@@ -147,24 +149,24 @@ const day = (iso) => { const [y, m, d] = String(iso).split("-").map(Number); ret
 const hhmm = (x) => { const m = Math.round(x * 60); return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
 
 const byFocus = (key) => [...document.querySelectorAll("[data-focus]")].find((e) => e.getAttribute("data-focus") === key);
-function setNote(text) { S.note = text || ""; $("note").textContent = S.note; $("note").hidden = !S.note; }
+function setNote(text) { $("note").textContent = text || ""; $("note").hidden = !text; }
 
-function feedRow(f, on) {
+function feedRow(f, on, i) {
   return h("button", {
     class: "row", role: "switch", "aria-checked": on ? "true" : "false", "aria-label": f.label,
-    "data-focus": "f:" + f.name, onclick: () => toggle(f.name, !on),
+    "aria-describedby": `fa-${i} fw-${i}`, "data-focus": "f:" + f.name, onclick: () => toggle(f.name),
   },
   ico(f.name, f.icon),
-  h("span", { class: "t" }, h("h3", {}, f.label), h("p", {}, f.about), h("p", { class: "d" }, f.when)),
+  h("span", { class: "t" }, h("h3", {}, f.label), h("p", { id: `fa-${i}` }, f.about), h("p", { class: "d", id: `fw-${i}` }, f.when)),
   h("span", { class: "trk", "aria-hidden": "true" }));
 }
 
 function feedsView() {
-  const picks = new Set(S.me.picks || []);
-  const out = [];
+  const picks = S.pending ? S.want : new Set(S.me.picks || []);
+  const out = [], all = S.me.catalogue;
   for (const [g, title] of [["week", "g_week"], ["event", "g_event"]]) {
     const items = S.me.catalogue.filter((f) => f.group === g);
-    if (items.length) out.push(group(items.map((f) => feedRow(f, picks.has(f.name))), T(title)));
+    if (items.length) out.push(group(items.map((f) => feedRow(f, picks.has(f.name), all.indexOf(f))), T(title)));
   }
   const langs = [["en", "English"], ["id", "Bahasa Indonesia"]].map(([code, name]) => h("button", {
     class: "row", role: "radio", "aria-checked": S.lang === code ? "true" : "false", "data-focus": "l:" + code,
@@ -185,7 +187,8 @@ function spotsView(spots) {
   const hours = h("div", { class: "hrs", "aria-hidden": "true" }, h("span"), h("div", {}, ["06", "09", "12", "15", "18"].map((x) => h("span", {}, x))));
   const rows = spots.map((s) => {
     const runs = s.runs.filter((r) => Array.isArray(r) && r.length === 2 && clamp(r[1]) > clamp(r[0]));
-    const label = runs.length ? T("spot_has", { spot: s.spot, from: hhmm(runs[0][0]), to: hhmm(runs[runs.length - 1][1]) }) : T("spot_none", { spot: s.spot });
+    const said = runs.map((r) => T("run", { from: hhmm(clamp(r[0])), to: hhmm(clamp(r[1])) })).join(", ");
+    const label = runs.length ? T("spot_has", { spot: s.spot, runs: said }) : T("spot_none", { spot: s.spot });
     const bars = runs.map((r) => { const a = clamp(r[0]), b = clamp(r[1]); return h("i", { style: `left:${((a - 6) / 12 * 100).toFixed(1)}%;width:${((b - a) / 12 * 100).toFixed(1)}%` }); });
     return [h("div", { class: "spot", role: "img", "aria-label": label }, h("span", {}, s.spot), h("div", { class: "strip" }, bars)),
       same ? null : h("p", { class: "d" }, text(s))];
@@ -194,7 +197,7 @@ function spotsView(spots) {
 }
 
 function todayView() {
-  const t = S.today, out = [];
+  const t = S.data.today, out = [];
   if (!(S.me.picks || []).length) return [h("p", { class: "foot" }, T("none_picked"))];
   if (!t.lines.length) out.push(h("p", { class: "foot" }, T("today_empty")));
   else out.push(group(t.lines.map((l) => h("div", { class: "row" }, ico(l.feed, l.icon),
@@ -204,7 +207,7 @@ function todayView() {
 }
 
 function weekView() {
-  const w = S.week, bars = w.bars || [], top = Math.max(1, ...bars.map((b) => b.pm25 || 0));
+  const w = S.data.week, bars = w.bars || [], top = Math.max(1, ...bars.map((b) => b.pm25 || 0));
   const dust = bars.some((b) => b.pm25 != null) ? group([h("div", { class: "row" }, ico("air", "🌫️"), h("div", { class: "t" },
     h("h3", {}, T("bars_title"), h("span", {}, T("bars_unit"))),
     h("div", { class: "wk" }, bars.map((b) => {
@@ -222,8 +225,8 @@ function render() {
   const keep = document.activeElement && document.activeElement.getAttribute("data-focus");
   $("place").textContent = S.tab === "today" ? T("today_title") : S.tab === "week" ? T("week_title") : S.me.place;
   $("sub").textContent = feeds ? T("feeds_sub")
-    : S.tab === "today" ? T("today_sub", { date: S.today ? fmt({ weekday: "short", day: "numeric", month: "long" }, day(S.today.date)) : "" })
-      : (S.week && S.week.head) || "";
+    : S.tab === "today" ? T("today_sub", { date: S.data.today ? fmt({ weekday: "short", day: "numeric", month: "long" }, day(S.data.today.date)) : "" })
+      : (S.data.week && S.data.week.head) || "";
   document.documentElement.lang = S.lang;
   for (const b of $("tabs").children) {
     const on = b.dataset.tab === S.tab;
@@ -233,88 +236,119 @@ function render() {
     if (on) $("panel").setAttribute("aria-labelledby", b.id);
   }
   $("tabs").setAttribute("aria-label", S.me.place);
-  const wait = [h("p", { class: "foot", role: "status" }, T("loading"))];
-  const body = feeds ? feedsView() : S.tab === "today" ? (S.today ? todayView() : wait) : (S.week ? weekView() : wait);
+  const body = feeds ? feedsView() : S.err[S.tab] ? errGroup(S.err[S.tab], () => retry(S.tab))
+    : !S.data[S.tab] || S.pending ? [h("p", { class: "foot", role: "status" }, T("loading"))] : S.tab === "today" ? todayView() : weekView();
   $("panel").replaceChildren(...body.flat(3).filter(Boolean));
   const back = keep && byFocus(keep);
   if (back) back.focus();
   mainButton();
 }
 
+const retryable = (e) => e.net || e.status >= 500;
+
+function errGroup(e, again) {
+  return [h("div", { class: "group" }, h("div", { class: "row" }, h("div", { class: "t" }, h("p", { class: "one", role: "alert" }, why(e))))),
+    again && retryable(e) ? h("button", { class: "retry", onclick: again }, T("retry")) : null].filter(Boolean);
+}
+
 function fatal(e, again) {
   $("tabs").hidden = true;
   $("place").textContent = "";
   $("sub").textContent = "";
-  $("panel").replaceChildren(...[h("div", { class: "group" }, h("div", { class: "row" }, h("div", { class: "t" }, h("p", { class: "one", role: "alert" }, why(e))))),
-    again && retryable(e) ? h("button", { class: "retry", onclick: again }, T("retry")) : null].filter(Boolean));
+  $("panel").replaceChildren(...errGroup(e, again));
 }
 
 // ---- what the person does ----
 let saving = Promise.resolve();
 
-function toggle(name, on) {
+function toggle(name) {
   post("web_app_trigger_haptic_feedback", { type: "selection_change" });
+  if (!S.pending) S.want = new Set(S.me.picks || []);
+  S.want.has(name) ? S.want.delete(name) : S.want.add(name);              // from the latest state, so a double tap ends off
   const row = byFocus("f:" + name);
-  if (row) row.setAttribute("aria-checked", String(on));                  // at once; the answer redraws it
-  saving = saving.then(() => {
-    const now = new Set(S.me.picks || []);
-    on ? now.add(name) : now.delete(name);
-    return save([...now], S.lang);
-  });
+  if (row) row.setAttribute("aria-checked", String(S.want.has(name)));    // at once; the last answer redraws it
+  queue();
 }
 
 function setLang(code) {
   if (code === S.lang) return;
   S.lang = code;
   setNote("");
-  if (S.me.picks === null) return render();                                  // no row yet: nothing to store
-  saving = saving.then(() => save(S.me.picks || [], code));
+  if (S.me.picks === null && !S.pending) return render();                 // no row yet: nothing to store
+  if (!S.pending) S.want = new Set(S.me.picks || []);
+  queue();
   render();
 }
 
-async function save(picks, lang) {
-  setNote("");
+// Saves run one after another, each sending what the page shows by then. Nothing is redrawn from an answer while
+// another save is still waiting, so a switch never flickers back; the last answer settles the page.
+function queue() {
+  S.pending++;
+  saving = saving.then(save).then(() => { if (--S.pending === 0) settle(); });
+}
+
+async function save() {
   try {
-    const me = await api("save", { feeds: picks, lang });
+    const me = await api("save", { feeds: [...S.want], lang: S.lang });
     S.me = me;
-    S.lang = me.lang;
-    S.today = S.week = null;                                                  // the picks changed what they show
-    if (me.stopped) setNote(T("stopped"));
+    S.failed = "";
+    for (const t of ["today", "week"]) { S.data[t] = null; S.err[t] = null; S.seq[t]++; }   // the picks changed what they show
   } catch (e) {
     post("web_app_trigger_haptic_feedback", { type: "notification", notification_type: "error" });
-    setNote(e.status === 401 || e.net ? why(e) : T("err_save"));
+    S.failed = e.status === 401 || e.net ? why(e) : T("err_save");
   }
-  render();
 }
+
+function settle() {
+  S.want = new Set(S.me.picks || []);
+  if (S.failed) S.lang = S.me.lang;
+  else if (S.me.lang !== S.lang) S.lang = S.me.lang;
+  setNote(S.failed || (S.me.stopped ? T("stopped") : ""));
+  render();
+  if (S.tab !== "feeds" && !S.data[S.tab]) load(S.tab);                       // whatever the order, the visible tab ends fresh
+}
+
+async function load(tab) {
+  const n = ++S.seq[tab];
+  S.err[tab] = null;
+  let data = null, err = null;
+  try { data = await (tab === "today" ? api("today") : api("week")); } catch (e) { err = e; }
+  if (n !== S.seq[tab]) return;                                              // an older answer never lands over a newer one
+  S.data[tab] = data;
+  S.err[tab] = err;
+  if (S.tab === tab && !S.pending) render();
+}
+
+function retry(tab) { S.err[tab] = null; render(); load(tab); }
 
 async function show(tab) {
   S.tab = tab;
   setNote("");
-  const mine = ++S.load;
   render();
-  try {
-    if (tab === "today") S.today = await api("today");
-    if (tab === "week") S.week = await api("week");
-  } catch (e) { if (mine === S.load) fatalTab(e, tab); return; }
-  if (mine === S.load) render();
+  if (tab === "feeds") return;
+  await saving;                                                              // what a pending save changes comes first
+  if (S.tab === tab) load(tab);
 }
 
-const retryable = (e) => e.net || e.status >= 500;
-function fatalTab(e, tab) { setNote(why(e)); $("panel").replaceChildren(...(retryable(e) ? [h("button", { class: "retry", onclick: () => show(tab) }, T("retry"))] : [])); }
+// The report link opens only when it is https and, if the node has a public address, one of its own.
+function reportLink() {
+  const link = S.tab === "week" && S.data.week && S.data.week.link;
+  if (typeof link !== "string") return null;
+  try { if (new URL(link).protocol !== "https:") return null; } catch (e) { return null; }
+  const base = String(S.me.public_url || "").replace(/\/+$/, "");
+  return !base || link === base || link.startsWith(base + "/") ? link : null;
+}
 
 function mainButton() {
-  const link = S.tab === "week" && S.week && S.week.link;
   const t = S.theme;
-  post("web_app_setup_main_button", link
+  post("web_app_setup_main_button", reportLink()
     ? { is_visible: true, is_active: true, is_progress_visible: false, text: T("report"), ...(t.button_color ? { color: t.button_color } : {}), ...(t.button_text_color ? { text_color: t.button_text_color } : {}) }
     : { is_visible: false });
 }
 
 function openReport() {
-  const link = S.tab === "week" && S.week && S.week.link;
-  if (!link) return;
-  try { if (!["https:", "http:"].includes(new URL(link).protocol)) return; } catch (e) { return; }
-  post("web_app_open_link", { url: link });
+  const link = reportLink();
+  if (link) post("web_app_open_link", { url: link });
 }
 
 function keys(e) {
