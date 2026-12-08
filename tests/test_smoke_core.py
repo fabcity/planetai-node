@@ -164,6 +164,15 @@ def test_fall_back_day_has_25_hours():
     assert rows[date(2026, 10, 25)]["judged_hours"] == 25
 
 
+def test_fall_back_repeated_hour_sets_one_bit():
+    b, s, c = flat(MADRID, 20, start=date(2026, 10, 10))
+    for k, t in enumerate(b):
+        if t.date() == date(2026, 10, 25) and t.hour == 2:
+            s[k] = 50.0
+    r = {r["day"]: r for r in S.days_of(s, c, b, {})}[date(2026, 10, 25)]
+    assert r["smoke_hours"] == 2 and r["hour_mask"] == 1 << 2 and r["first_hour"] == 2
+
+
 def test_usual_across_dst_uses_same_local_hour():
     b, s, c = flat(MADRID, 20, start=date(2026, 10, 10))
     for k, t in enumerate(b):

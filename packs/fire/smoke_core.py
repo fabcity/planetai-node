@@ -113,6 +113,6 @@ def days_of(series, counts, buckets, wind, rule=RULE):
             "sector": sec,
             "wind": how,
             "stations": median_low([counts[i] for i in smoke]) if smoke else None,
-            "hour_mask": sum(1 << buckets[i].hour for i in smoke),
+            "hour_mask": sum(1 << h for h in {buckets[i].hour for i in smoke}),
         })
     return rows
