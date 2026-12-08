@@ -108,7 +108,7 @@ def test_silent_day_inside_the_record_has_a_row():
 def test_write_twice_is_one_row():
     again = smoke.write(cur, DECL, now=NOW)
     cur.execute("SELECT count(*) AS n FROM smoke_days WHERE day < '2021-01-01'")
-    assert again == 0 and cur.fetchone()["n"] == 6, again
+    assert again == smoke.REREAD_DAYS and cur.fetchone()["n"] == 6, again      # the newest three days are read again, as the same rows
     # an explicit since re-reads the days and upserts them: still one row each
     assert smoke.write(cur, DECL, since=date(2020, 3, 18), now=NOW) == 3
     cur.execute("SELECT count(*) AS n FROM smoke_days WHERE day < '2021-01-01'")
@@ -126,13 +126,26 @@ def test_trailing_silent_day_is_read_again():
     assert smoke.write(cur, DECL, now=NOW) == 6
     last = smoke.rows(cur)[-1]
     assert last["day"] == "2020-03-20" and last["judged_hours"] == 0, last
-    assert smoke.write(cur, DECL, now=NOW) == 1, "nothing new: only the silent day is read again"
+    assert smoke.write(cur, DECL, now=NOW) == 3, "nothing new: the newest three days are read again, the silent one still silent"
+    assert smoke.rows(cur)[-1]["judged_hours"] == 0
     cur.executemany("INSERT INTO readings_1h_done (bucket, sensor_id, metric, mean, min, max, n) VALUES (%s, %s, %s, %s, %s, %s, %s)",
                     [(h["bucket"], h["sensor_id"], h["metric"], h["mean"], h["min"], h["max"], h["n"]) for h in held])
-    assert smoke.write(cur, DECL, now=NOW) == 1
+    assert smoke.write(cur, DECL, now=NOW) == 3
     got = smoke.rows(cur)
     assert len(got) == 6 and got[-1]["judged_hours"] == 24, got[-1]
-    assert smoke.write(cur, DECL, now=NOW) == 0, "the day is judged now, so the next run starts after it"
+    assert smoke.write(cur, DECL, now=NOW) == 3 and len(smoke.rows(cur)) == 6
+
+
+def test_old_non_air_reading_does_not_move_the_start():
+    clean()
+    seed_air(FIRST, 20)
+    old = sensor("yearly", source="smoke-test-place", kind="model")
+    wind(old, datetime(2016, 6, 1, tzinfo=timezone.utc), "place_count", 3.0)           # a yearly count dated 2016
+    assert smoke.start(cur, DECL, now=NOW) == date(2020, 3, 15)
+    assert smoke.write(cur, DECL, now=NOW) == 6
+    assert smoke.rows(cur)[0]["day"] == "2020-03-15"
+    clean()
+    assert smoke.start(cur, DECL, now=NOW) is None
 
 
 def test_rule_change_rewrites():
@@ -212,7 +225,7 @@ def test_fall_back_hour_has_its_own_wind():
 
 clean()
 try:
-    for t in (test_write_then_rows, test_silent_day_inside_the_record_has_a_row, test_write_twice_is_one_row, test_rule_change_rewrites, test_trailing_silent_day_is_read_again, test_wind_prefers_measured,
+    for t in (test_write_then_rows, test_silent_day_inside_the_record_has_a_row, test_write_twice_is_one_row, test_rule_change_rewrites, test_trailing_silent_day_is_read_again, test_old_non_air_reading_does_not_move_the_start, test_wind_prefers_measured,
               test_wind_never_open_meteo, test_window_longer_than_ninety_days, test_fall_back_hour_has_its_own_wind):
         t()
         print(f"  ok: {t.__name__}")

@@ -1781,7 +1781,7 @@ def _window(cur, n: int, now: datetime | None) -> tuple[list, dict, ZoneInfo, st
     buckets = [(top - timedelta(hours=k)).astimezone(tz) for k in range(n * 24 - 1, -1, -1)]
     hourly: dict = {b: [] for b in buckets}
     for r in _rows(cur, "SELECT h.bucket, h.sensor_id, h.metric, h.mean, s.indoor, s.local, s.kind "
-                        "FROM readings_1h h JOIN sensors s USING (sensor_id) WHERE h.bucket >= %s", buckets[0]):
+                        "FROM readings_1h h JOIN sensors s USING (sensor_id) WHERE h.bucket >= %s AND h.bucket <= %s", buckets[0], buckets[-1]):
         b = r["bucket"] if isinstance(r["bucket"], datetime) else datetime.fromisoformat(r["bucket"])
         if b in hourly:
             hourly[b].append(r)

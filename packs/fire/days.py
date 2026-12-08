@@ -9,7 +9,8 @@ import os
 import sys
 from datetime import date
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "app"))
+sys.path.insert(0, "/app")                    # in the container the app is /app, and `planetai run` replaces sys.path[0]
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "app"))      # a checkout
 import db  # noqa: E402
 import issues  # noqa: E402
 import smoke  # noqa: E402
@@ -20,10 +21,12 @@ def main(argv=None):
     ap.add_argument("--since", type=date.fromisoformat, help="first day to write, YYYY-MM-DD")
     a = ap.parse_args(argv)
     with db.db() as con, con.cursor() as cur:
-        n = smoke.write(cur, issues.load(), since=a.since)
+        decl = issues.load()
+        n = smoke.write(cur, decl, since=a.since)
         rows = smoke.rows(cur)
+        begin = smoke.start(cur, decl)
     print(f"fire: {n} days written, {sum(1 for r in rows if r['smoke_hours'])} smoke days, "
-          f"record from {rows[0]['day'] if rows else 'none'}")
+          f"record from {begin or 'none'}")
 
 
 if __name__ == "__main__":

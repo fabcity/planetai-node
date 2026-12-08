@@ -888,8 +888,6 @@ _new = engine._reason_text({"code": "open_ask_stale", "at": "2026-10-14T05:22:00
 assert _old.startswith("asked at 2 Oct 21:22;") and _new.startswith("asked at 13:22;"), (_old, _new)
 print("reasons: a time from another day carries its date, today's is the local clock")
 
-# A community or district node writes no house word (app/placewords.py, Tomas 25 Nov 2026), and a house writes exactly
-# what it wrote before: the same replay under NODE_KIND=home and with NODE_KIND unset is the same document.
 # --- the outdoor series and how many stations made each hour ------------------------------------
 class _HourCur:
     """Answers the session zone and the hourly read from rows given by hand, or from a capture's `readings_1h`."""
@@ -900,7 +898,7 @@ class _HourCur:
         if "current_setting('TimeZone')" in sql:
             self.out = [{"tz": self.tz}]
         elif "FROM readings_1h" in sql:
-            self.out = [r for r in self.rows if r["bucket"] >= args[0]]
+            self.out = [r for r in self.rows if args[0] <= r["bucket"] <= args[1]]
         else:
             self.out = []
 
@@ -966,6 +964,8 @@ check(_air["series"]["ring"] == _o["series"], "outdoor: the series is the one /i
 print("outdoor: the air issue's own ring series with a count of stations at each hour"
       if not [f for f in fails if f.startswith("outdoor")] else "\n".join(f for f in fails if f.startswith("outdoor")))
 
+# A community or district node writes no house word (app/placewords.py, Tomas 25 Nov 2026), and a house writes exactly
+# what it wrote before: the same replay under NODE_KIND=home and with NODE_KIND unset is the same document.
 _HOUSE = re.compile(r"\bhouse\b|\brumah\b|\bcasa\b", re.IGNORECASE)
 
 

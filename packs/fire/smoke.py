@@ -10,7 +10,8 @@ import sys
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "app"))
+sys.path.insert(0, "/app")                    # in the container the app is /app, and `planetai run` replaces sys.path[0]
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "app"))      # a checkout
 import smoke_core  # noqa: E402
 from issues import engine  # noqa: E402
 
@@ -100,45 +101,74 @@ UPSERT = ("INSERT INTO smoke_days (day, smoke_hours, judged_hours, high_hours, p
           " distance = EXCLUDED.distance, rule = EXCLUDED.rule, made_at = EXCLUDED.made_at")
 
 
-def write(cur, decl: dict, since: date | None = None, now: datetime | None = None) -> int:
-    """Write a row for each local day from `since` to yesterday that can be judged; returns how many were upserted.
+REREAD_DAYS = 3        # the newest days are read again on every run: their hours may have arrived late
+SEARCH_DAYS = 90       # days asked of the outdoor series at a time while looking for the first reading
 
-    `since` defaults to the day after the newest row made under the current rule with a judged hour (so trailing silent
-    days are read again next time), and never goes before the record's
-    start, 14 days after the oldest reading. Days are done in windows of at most 60, each read with the days before it
-    that "usual" needs, one window at a time. From the start on a day nothing could be judged on still gets a row, with
-    judged_hours 0. A window the outdoor series has no reading in writes nothing.
+
+def _first_day(cur, decl, tz, now):
+    """Local date of the first hour the outdoor series has a value, or None. Looks from the oldest reading of any kind
+    (nothing outdoor is older) forward in windows, and stops at the first window with one."""
+    cur.execute("SELECT min(ts) AS t FROM readings")
+    t = cur.fetchone()["t"]
+    if t is None:
+        return None
+    day, last = t.astimezone(tz).date(), now.astimezone(tz).date()
+    while day <= last:
+        end = min(day + timedelta(days=SEARCH_DAYS - 1), last)
+        top = _midnight(end + timedelta(days=1), tz) - timedelta(hours=1)
+        out = engine.outdoor(cur, decl, (end - day).days + 1, now=top)
+        for b, v in zip(out["buckets"], out["series"]):
+            if v is not None:
+                return b.date()
+        day = end + timedelta(days=1)
+    return None
+
+
+def start(cur, decl: dict | None = None, now: datetime | None = None) -> date | None:
+    """The first day the record can begin: 14 days after the outdoor air first had a value. None while it has none."""
+    import issues
+    now = now or datetime.now(UTC)
+    first = _first_day(cur, decl or issues.load(), _zone(cur), now)
+    return None if first is None else first + timedelta(days=smoke_core.RULE["usual_days"])
+
+
+def write(cur, decl: dict, since: date | None = None, now: datetime | None = None) -> int:
+    """Write a row for each local day from `since` to yesterday; returns how many rows were upserted.
+
+    The record starts at start(): nothing is written before it. From there a day nothing could be judged on still gets
+    a row, with judged_hours 0. `since` defaults to the start when no row was made under the current rule (so a change
+    of rule writes the past again), else to three days before the newest such row, so the newest days are read again
+    each run. Days are done in windows of at most 60, each read with the days before it that "usual" needs, one window
+    at a time. A window the outdoor series has no reading in writes nothing.
     """
     now = now or datetime.now(UTC)
     tz = _zone(cur)
     last = now.astimezone(tz).date() - timedelta(days=1)
     rid = smoke_core.rule_id()
-    cur.execute("SELECT min(ts) AS t FROM readings")
-    t = cur.fetchone()["t"]
-    if t is None:
-        return 0
-    # the record starts a full set of usual days after the first reading: no row is written before that day
-    begin = t.astimezone(tz).date() + timedelta(days=smoke_core.RULE["usual_days"])
-    if since is None:
-        cur.execute("SELECT max(day) AS d FROM smoke_days WHERE rule = %s AND judged_hours > 0", (rid,))
-        d = cur.fetchone()["d"]
-        since = d + timedelta(days=1) if d is not None else begin
-    since = max(since, begin)
+    cur.execute("SELECT max(day) AS d FROM smoke_days WHERE rule = %s", (rid,))
+    newest = cur.fetchone()["d"]
+    if since is None and newest is not None:
+        since = newest - timedelta(days=REREAD_DAYS - 1)
+    else:
+        begin = start(cur, decl, now)
+        if begin is None:
+            return 0
+        since = begin if since is None else max(since, begin)
     done = 0
-    start = since
-    while start <= last:
-        end = min(start + timedelta(days=WINDOW_DAYS - 1), last)
+    start_day = since
+    while start_day <= last:
+        end = min(start_day + timedelta(days=WINDOW_DAYS - 1), last)
         # the window's last bucket is the hour before the local midnight that ends `end`
         top = _midnight(end + timedelta(days=1), tz) - timedelta(hours=1)
-        out = engine.outdoor(cur, decl, (end - start).days + 1 + EXTRA_DAYS, now=top)
+        out = engine.outdoor(cur, decl, (end - start_day).days + 1 + EXTRA_DAYS, now=top)
         if out["distance"]:
             buckets = out["buckets"]
             w = wind_rows(cur, buckets[0], buckets[-1] + timedelta(hours=1))
             for r in smoke_core.days_of(out["series"], out["counts"], buckets, w):
-                if start <= r["day"] <= end:
+                if start_day <= r["day"] <= end:
                     cur.execute(UPSERT, {**r, "distance": out["distance"], "rule": rid})
                     done += 1
-        start = end + timedelta(days=1)
+        start_day = end + timedelta(days=1)
     return done
 
 
