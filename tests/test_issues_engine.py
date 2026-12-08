@@ -996,3 +996,14 @@ print("kinds: a house replays as it did; a community node's replay has no house 
       if not [f for f in fails if "NODE_KIND" in f] else "\n".join(f for f in fails if "NODE_KIND" in f))
 sys.exit(1 if [f for f in fails if f] else 0)
 
+# The reason line prints words, never the engine's codes: "a warning at 14:03", not "a warn at 14:03".
+from issues import REASON_WORDS as _RW                                           # noqa: E402
+for _loc in ("en", "id", "es"):
+    for _lv in ("act", "warn", "info"):
+        _s = engine._reason_text({"code": "alert_today", "at": "2026-10-06T14:03:00+08:00", "level": _lv}, _loc)
+        assert _lv not in _s.split() and _RW[_loc][f"level_{_lv}"] in _s, (_loc, _lv, _s)
+    for _k in ("spike", "unusual", "sustained", "danger"):
+        _s = engine._reason_text({"code": "event_open", "at": "2026-10-06T14:03:00+08:00", "kind": _k}, _loc)
+        assert f"({_k})" not in _s and _RW[_loc][f"kind_{_k}"] in _s, (_loc, _k, _s)
+assert engine._reason_text({"code": "alert_today", "at": "2026-10-06T14:03:00+08:00", "level": "warn"}, "en").startswith("a warning at ")
+print("  reason: a level and a kind are said in words, in en, id and es")
