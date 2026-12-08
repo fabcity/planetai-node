@@ -122,8 +122,19 @@ def allowed(cur, sensor_id: str, metric: str | None) -> bool:
     return bool(row) and not row["indoor"] and bool(row["pub"])
 
 
+class _Blank(str):
+    """A column that came back NULL, said as a dash whatever the placeholder's format asks: `{n:.0f}` on a plain
+    "—" raises, and the caller's fallback then sends the template itself, braces and all."""
+
+    def __format__(self, spec):
+        return str(self)
+
+
+BLANK = _Blank("—")
+
+
 def _fill(tmpl: str, row: dict) -> str:
-    return tmpl.format(**{k: ("—" if v is None else v) for k, v in row.items()})
+    return tmpl.format(**{k: (BLANK if v is None else v) for k, v in row.items()})
 
 
 def enqueue(cur, rule: dict, row: dict, sensor_id: str, now: datetime) -> bool:
