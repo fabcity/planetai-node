@@ -1252,10 +1252,9 @@ async def subscriber_tap(hc, cq: dict) -> None:
     try:
         if data.startswith(("wa:", "wp:")):
             r = await _sub(hc, "answer", chat, data=data)
-            if r.status_code != 404:                  # a chat with no row, or a stale button: nothing to edit
-                c = r.json()
-                await telegram("editMessageText", chat_id=chat, message_id=msg.get("message_id"), text=c["text"],
-                               reply_markup={"inline_keyboard": c.get("keyboard") or []})
+            c = r.json() if r.status_code != 404 else {"text": "This question has closed."}   # a stale button
+            await telegram("editMessageText", chat_id=chat, message_id=msg.get("message_id"), text=c["text"],
+                           reply_markup={"inline_keyboard": c.get("keyboard") or []})
         else:
             what = data[3:] if data.startswith("fd:") else "lang:" + data[3:]
             c = (await _sub(hc, "toggle", chat, what=what)).json()

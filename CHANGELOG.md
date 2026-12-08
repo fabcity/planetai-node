@@ -4,7 +4,7 @@
 
 - **8 Dec: after heavy rain, a community node's rain feed asks whether water stood or ran nearby.** When a finished day measured 20 mm
   or more, the next morning from 07:00 local the rain feed sends one message with Yes and No buttons, in English or Indonesian by
-  the subscriber's language. After Yes the message asks where, with a button for each low point the terrain pack found (named by
+  the subscriber's language (the Spanish wording is there too). It is off until `WATER_ASK` is set to `1`. After Yes the message asks where, with a button for each low point the terrain pack found (named by
   direction and whole hundreds of metres from the middle of the node's cell) and one for somewhere else; after the last step it
   thanks the person, with the number of neighbours who answered only once three have. A queue line with buttons is sent as its own
   message, and `POST /subscribers/answer` takes the tap. A house node never asks.

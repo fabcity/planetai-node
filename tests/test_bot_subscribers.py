@@ -195,7 +195,8 @@ def test_late_tap_says_closed():
 def test_forwarded_tap_stores_nothing():
     ROWS.pop("5550099", None); TG.clear()
     run(subscriber_tap(hc, {"id": "w4", "data": "wa:20261208:y", "message": {"chat": {"id": 5550099}, "message_id": 4}}))
-    assert [t["method"] for t in TG] == ["answerCallbackQuery"], TG        # answered, nothing edited, nothing sent
+    assert [t["method"] for t in TG] == ["editMessageText", "answerCallbackQuery"], TG   # the buttons go; nothing is sent
+    assert TG[0]["text"] == "This question has closed." and TG[0]["reply_markup"] == {"inline_keyboard": []}
     assert "5550099" not in ROWS
 
 

@@ -27,7 +27,7 @@ Path(out, "terrain", "wtest").mkdir(parents=True)
 Path(out, "terrain", "wtest", "terrain.json").write_text(json.dumps({"low_points": [{"id": "lp1"}, {"id": "lp2"}]}))
 import settings  # noqa: E402
 KEEPER = "9000001"
-settings._cache = {"at": time.time() + 1e9, "rows": {"WATER_SALT": "test-salt", "TELEGRAM_CHAT_IDS": KEEPER}}
+settings._cache = {"at": time.time() + 1e9, "rows": {"WATER_SALT": "test-salt", "TELEGRAM_CHAT_IDS": KEEPER, "WATER_ASK": "1"}}
 import water  # noqa: E402
 
 con = psycopg.connect(url, row_factory=dict_row)          # one transaction, rolled back: nothing stays
@@ -240,6 +240,21 @@ def gauge_day(mm):
     reading("w-gauge", "rain", at(3), mm)
 
 
+def test_gate_off_by_default_asks_nothing():
+    clean(); cur.execute("DELETE FROM feed_queue"); os.environ["NODE_KIND"] = "community"
+    gauge_day(40.0)
+    nxt = DAY + timedelta(days=1)
+    for v in (None, "0", ""):
+        settings._cache["rows"].pop("WATER_ASK", None)
+        if v is not None:
+            settings._cache["rows"]["WATER_ASK"] = v
+        assert water.ask_pass(cur, at(9, nxt)) is False and queue() == []
+    cur.execute("SELECT asked_at FROM rain_days WHERE day = %s", (DAY,))
+    r = cur.fetchone()
+    assert r is None or r["asked_at"] is None, r
+    settings._cache["rows"]["WATER_ASK"] = "1"
+
+
 def test_asks_once_after_seven():
     clean(); cur.execute("DELETE FROM feed_queue"); os.environ["NODE_KIND"] = "community"
     gauge_day(25.0)
@@ -317,6 +332,32 @@ def test_card_never_holds_the_chat():
     for step in ("ask", "where", "thanks"):
         assert "5001" not in json.dumps(water.card(cur, "5001", DAY, step, "en"))
     assert "5001" not in json.dumps(water.tap(cur, "5001", "wa:20261203:y", "en", NOW))
+
+
+def test_real_route_body_holds_neither_chat_nor_hash():
+    import subscribers
+    from fastapi.testclient import TestClient
+    import main
+    clean(); sub("5001")
+    yday = datetime.now(water._tz()).date() - timedelta(days=1)      # the route reads the real clock: an open day
+    cur.execute("INSERT INTO rain_days (day, mm, source, asked_at) VALUES (%s, 30, 'w-gauge', now())", (yday,))
+    ymd = yday.strftime("%Y%m%d")
+    class _Con:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def cursor(self): return cur_ctx
+    class _Cur:
+        def __enter__(self): return cur
+        def __exit__(self, *a): return False
+    cur_ctx = _Cur()
+    subscribers._db = lambda: _Con()
+    os.environ["ADMIN_TOKEN"] = "admin-tok"
+    h = water.who("5001")
+    c = TestClient(main.app)
+    for data in (f"wa:{ymd}:y", f"wp:{ymd}:lp1", f"wa:{ymd}:n"):
+        r = c.post("/subscribers/answer", json={"chat": "5001", "data": data}, headers={"Authorization": "Bearer admin-tok"})
+        assert r.status_code == 200 and "5001" not in r.text and h not in r.text, (r.status_code, r.text)
+    assert len(rows()) == 1 and rows()[0]["who"] == h and rows()[0]["answer"] is False, rows()
 
 
 ok = 0

@@ -50,7 +50,9 @@ class _Cur:
             s = SENSORS.get(p[1])
             self._out = [{"indoor": s[0], "pub": p[0] not in s[1]}] if s else []
         elif sql.startswith("SELECT 1 FROM feed_queue"):
-            self._out = [{"one": 1}] if any(q["feed"] == p[0] and q["ts"] >= p[1] for q in QUEUE) else []
+            skip = "rule_id IS DISTINCT FROM 'water/ask'" in sql
+            self._out = [{"one": 1}] if any(q["feed"] == p[0] and q["ts"] >= p[1] and not (skip and q["rule_id"] == "water/ask")
+                                            for q in QUEUE) else []
         elif sql.startswith("INSERT INTO feed_queue"):
             QUEUE.append({"id": len(QUEUE) + 1, "feed": p[0], "rule_id": p[1], "texts": p[2].obj, "urgent": p[3],
                           "ts": CLOCK[0], "done": False})
@@ -65,8 +67,9 @@ class _Cur:
         elif sql.startswith("UPDATE subscribers SET last_sent"):
             ROWS[p[1]]["last_sent"] = p[0]
         elif sql.startswith(("SELECT texts FROM feed_queue", "SELECT ts, texts FROM feed_queue")):
+            skip = "rule_id IS DISTINCT FROM 'water/ask'" in sql
             hit = [q for q in sorted(QUEUE, key=lambda q: q["ts"], reverse=True)
-                   if q["feed"] == p[0] and (len(p) < 2 or q["ts"] >= p[1])]
+                   if q["feed"] == p[0] and (len(p) < 2 or q["ts"] >= p[1]) and not (skip and q["rule_id"] == "water/ask")]
             self._out = [{"ts": hit[0]["ts"], "texts": hit[0]["texts"]}] if hit else []
         elif sql.startswith("SELECT feeds FROM subscribers"):
             self._out = [{"feeds": list(r["feeds"])} for r in ROWS.values()]
@@ -395,6 +398,16 @@ assert "di sebelah utara" in QUEUE[-1]["texts"]["id"]
 assert feeds.enqueue(cur, r, {"km": 3, "dir": {"en": "north", "id": "utara"}}, "node", NOW)   # urgent: no daily cap
 swell = {"id": "coast/heavy_swell", "feed": RULES["coast/heavy_swell"]["feed"]}
 assert feeds.enqueue(cur, swell, {}, "node", NOW) and not feeds.enqueue(cur, swell, {}, "node", NOW)   # one a day
+# a `water/ask` line is not the day's rain line: it neither blocks it, nor shows in /now or on the page
+QUEUE.append({"id": 9001, "feed": "rain", "rule_id": "water/ask", "texts": {"en": "Did water stand?", "id": "Q"},
+              "urgent": False, "ts": NOW, "done": False})
+ROWS["ask1"] = sub(["rain"])
+assert "Did water" not in feeds.now_text(cur, "ask1", NOW) and feeds.today(cur, "ask1", NOW)["lines"] == []
+assert feeds.today(cur, "ask1", NOW)["quiet"][0]["feed"] == "rain"
+rain = {"id": "forecast/rain_ahead", "feed": {"name": "rain", "en": "Heavy rain ahead", "id": "Hujan lebat", "metric": "rain"}}
+assert feeds.enqueue(cur, rain, {}, "node", NOW) and QUEUE[-1]["texts"]["en"] == "Heavy rain ahead"
+assert "Heavy rain ahead" in feeds.now_text(cur, "ask1", NOW)
+ROWS.pop("ask1")
 CLOCK[0] = NOW + timedelta(days=1)
 assert feeds.enqueue(cur, swell, {}, "node", NOW + timedelta(days=1))                       # past local midnight: again
 smoke = {"id": "fire/smoke_arriving", "feed": RULES["fire/smoke_arriving"]["feed"]}

@@ -185,7 +185,7 @@ def confirmed(cur) -> dict[str, int]:
 # ---------------------------------------------------------------- the question
 
 ASK_FROM_HOUR = 7
-# First-draft Indonesian and Spanish, written by an assistant and not yet read by a native speaker.
+# The node's own wording in each language.
 WORDS = {
     "en": {"ask": "It rained {mm} mm yesterday. Did water stand or run near you?", "yes": "Yes", "no": "No",
            "where": "Where? The nearest of these, or somewhere else.", "else": "Somewhere else",
@@ -234,7 +234,7 @@ def _ask_keyboard(day: date, lang: str) -> list[list[dict]]:
 def ask_pass(cur, now: datetime) -> bool:
     """Queue the question about yesterday's rain, at most once for that day. Never on a house node, never before 07:00
     local, never under ASK_MM. True when a line was queued. The `rain` feed carries it, as a line with buttons."""
-    if placewords.is_house() or now.hour < ASK_FROM_HOUR:
+    if settings.get("WATER_ASK", "0") != "1" or placewords.is_house() or now.hour < ASK_FROM_HOUR:
         return False
     day = now.date() - timedelta(days=1)
     got = note_day(cur, day)
