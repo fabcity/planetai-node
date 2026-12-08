@@ -46,7 +46,8 @@ runs the `read` tools except `settings_get`, `report_bundle` and `export_day`, t
 an `act` or an admin tool it reaches for is not run at all. It becomes a card the person presses. Its context and every
 tool result are scrubbed of coordinates, sensor and station names, sensor ids and `meta`, and nothing asked or answered
 is kept anywhere, a log line included. If you change `app/ask.py` or `agent_loop.pane`, `tests/test_ask.py` holds you to
-all three.
+all three. The Telegram loop scrubs the same way (`app/scrub.py`) for any model outside the network, and does not ask
+that model when it cannot read the node's names.
 `learned` is offered only to a request carrying the household's token or from this machine, and never
 to the Wall, whose narration (`prompt: wall`) reads its own short list of facts anyone may read, not the pane's context.
 

@@ -276,6 +276,7 @@ WEEK = {
     "en": {"clean": "Air was clean all week; the worst moment was {v} µg/m³ near {name}, {day}.",
            "mostly": "Air was mostly clean; {day} was the worst, {v} µg/m³ near {name}.",
            "bad": "Air was unhealthy on {k} days; {day} was the worst, {v} µg/m³ near {name}.",
+           "bad_one": "Air was unhealthy on one day, {day}: {v} µg/m³ near {name}.",
            "heat": "The hottest afternoon was {day}, {v} °C.",
            "sea": "Swell peaked {day}, {v} m.",
            "rain": "{v} mm of rain fell, most on {day}.",
@@ -399,7 +400,9 @@ def _week(cur, week_start: date, place_name: str, public_url: str):
             day = DAYS[lang][ln["day"].weekday()] if ln.get("day") else ""
             v = _fmt(*ln["num"], lang) if "num" in ln else ln["v"]
             name = NEIGHBOUR[lang] if ln.get("child") else _name(ln.get("name"))
-            out.append(WEEK[lang][ln["key"]].format(v=v, day=day, name=name, k=ln.get("k")))
+            # one day is its own sentence where the language counts differently ("on 1 days")
+            tmpl = (ln.get("k") == 1 and WEEK[lang].get(ln["key"] + "_one")) or WEEK[lang][ln["key"]]
+            out.append(tmpl.format(v=v, day=day, name=name, k=ln.get("k")))
         texts[lang] = "\n".join(out)
     return texts, n
 

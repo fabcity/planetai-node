@@ -35,6 +35,7 @@ import httpx
 import placewords
 import re
 from buttons import pick
+from scrub import scrub_for
 from contextlib import asynccontextmanager
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
@@ -410,8 +411,30 @@ async def node_session(hc: httpx.AsyncClient, url: str | None = None, keep=None)
             yield session, (keep(listed) if keep else to_openai_tools(listed))
 
 
-async def ask(session: ClientSession, tools: list[dict], user: str, history: list[dict] | None = None, pin: str | None = None) -> tuple[str, str]:
-    """Returns (answer, rung name). Walks the ladder; a rung that fails is skipped for five minutes."""
+async def leaving_scrub(hc: httpx.AsyncClient):
+    """The scrubber for a rung outside this house: the pane's own (scrub.py), built from what the node knows now.
+
+    Read with the bot's token, because the names to look for are the household's: a sensor's name, its room, the
+    platform's name for it, its id, and the stations in /issues. Raises when the node cannot be read. A model
+    outside the house is then not asked at all: with no list of names there is nothing to take them out with.
+    """
+    auth = {"Authorization": f"Bearer {TOKEN}", "X-Agent": NAME}
+    got = []
+    for path in ("/sensors", "/issues"):
+        r = await hc.get(node_url(path), headers=auth, timeout=20)
+        r.raise_for_status()
+        got.append(r.json())
+    rows, doc = got
+    names = [v for r in rows for v in (r.get("name"), r.get("room"), r.get("source_name"), r.get("sensor_id")) if v]
+    return scrub_for(doc if isinstance(doc, dict) else {}, names, os.getenv("NODE_LAT"), os.getenv("NODE_LON"))
+
+
+async def ask(session: ClientSession, tools: list[dict], user: str, history: list[dict] | None = None, pin: str | None = None,
+              scrub_fn=None) -> tuple[str, str]:
+    """Returns (answer, rung name). Walks the ladder; a rung that fails is skipped for five minutes.
+
+    A rung that leaves the house reads every tool result through the scrubber the pane uses, so what Set up
+    promises of the pane holds for the bot too. `scrub_fn(hc)` builds it; the tests pass their own."""
     now = time.time()
     order = [r for r in RUNGS if (pin is None or r.name == pin) and r.skip_until < now] or [r for r in RUNGS if pin is None or r.name == pin]
     last_err = None
@@ -419,6 +442,14 @@ async def ask(session: ClientSession, tools: list[dict], user: str, history: lis
         for rung in order:
             # A rung that leaves the house gets what the pane gets: no settings, no report bundle, no day's export.
             tools_ = [t for t in tools if t["function"]["name"] not in PANE_WITHHELD] if rung.leaves else tools
+            scrub = None
+            if rung.leaves:
+                try:
+                    scrub = await (scrub_fn or leaving_scrub)(hc)
+                except Exception as e:  # noqa: BLE001 — closed, not open: no list of names, no model outside the house
+                    last_err = e
+                    log.warning("[%s] not asked: the node's names could not be read (%s)", rung.name, type(e).__name__)
+                    continue
             messages = [{"role": "system", "content": bot_system()}, *(history or []), {"role": "user", "content": user}]
             try:
                 for _ in range(MAX_ROUNDS):
@@ -451,7 +482,8 @@ async def ask(session: ClientSession, tools: list[dict], user: str, history: lis
                         log.info("[%s] tool %s %s", rung.name, fn, json.dumps(shown)[:160])   # never the values of settings_set: a Telegram token or an AI key would land in the container log
                         try:
                             res = await session.call_tool(fn, args)
-                            text = cap("\n".join(getattr(x, "text", "") for x in res.content))
+                            text = "\n".join(getattr(x, "text", "") for x in res.content)
+                            text = cap(scrub(text) if scrub else text)
                         except Exception as e:  # noqa: BLE001
                             # Log it as well as handing it to the model. A tool error the model turns into "I cannot
                             # reach the node" is invisible otherwise: the line above logs the call, and nothing logs

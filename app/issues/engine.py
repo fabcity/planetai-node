@@ -831,10 +831,13 @@ def _reason_text(reason: dict, loc: str) -> str:
         t = t.astimezone(reason["today"][1])
         # ponytail: English month names in every locale; a locale's own when id/es get a native reader
         when_ = f"{t:%H:%M}" if t.date() == reason["today"][0] else f"{t:%-d %b %H:%M}"
-    return words.get(code, "").format(when=when_, level=reason.get("level", ""),
+    # the level and the kind are codes (warn, spike); a person reads their words. A code with no word yet prints as it is.
+    level, kind = reason.get("level") or "", reason.get("kind") or ""
+    said = words.get(code, "").format(when=when_, level=words.get(f"level_{level}", level),
                                       id=reason.get("alert_id", ""), peak=reason.get("peak", ""),
-                                      peak_at=reason.get("peak_at", ""), kind=reason.get("kind", ""),
+                                      peak_at=reason.get("peak_at", ""), kind=words.get(f"kind_{kind}", kind),
                                       who=reason.get("who") or words.get("someone", ""), word=word)
+    return said
 
 
 def _clock(data: dict):

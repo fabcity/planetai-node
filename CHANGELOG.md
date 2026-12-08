@@ -6,6 +6,13 @@
   prints, the alert went out as the message's own template, with `{buildings:.0f}` and the rest in braces. This
   happened to the monthly "What is around you" message in a place where no clinic is on the map. The missing number
   is now a dash, in alerts and in the lines the feeds send, and the rest of the message is written as usual.
+- **8 Dec: the bot scrubs what it hands a model outside your network, and the weekly line and the reason line use plain words.** When the
+  model that answers on Telegram is outside your network (`AGENT_PREFER` set to `fallback` or `strongest`, with an
+  online key), every tool result now goes through the same scrub as the ask pane: no position, no sensor, room or
+  station name, no sensor id. If the node cannot read its own list of names, that model is not asked and the next one
+  on the ladder answers. A model on your own machines reads the results whole, as before. The weekly message says
+  "on one day" where it said "on 1 days". The reason line under an issue says "a warning at 14:03" and "an event open
+  since 07:18 (a dangerous level)" where it printed the codes `warn` and `danger`, in English, Indonesian and Spanish.
 - **8 Dec: the Place door has a picture for each year where the buildings had a bar.** Under then and now there are
   ten Sentinel-2 pictures of the node's cell, one for each of the last ten years, with the buildings that were not
   there in 2016 in orange and the count under each year. The orange comes from Open Buildings, the dataset behind the
