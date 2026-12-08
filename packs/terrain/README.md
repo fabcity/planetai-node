@@ -49,7 +49,8 @@ At the node's point the pack keeps the upslope area, the hollow depth, and the l
 The last one is there because a typed address is rarely right to the pixel, and a flow line one pixel away is the
 street.
 
-`fetch` also keeps up to five low points in `terrain.json` (`low_points`, with `low_cells`, the node's own cells):
+`fetch` also keeps up to five low points in `terrain.json` (`low_points`, with `low_cells`, the node's own cells, read from the node's database without writing; the home cell alone if it
+cannot be reached):
 the places inside those cells where the most ground drains, largest first, each at least 150 m from the others, and
 never two on one channel within 500 m. Each has its position, the hectares draining through it and its hollow depth;
 an empty list means no ground in the cells drains half a hectare.

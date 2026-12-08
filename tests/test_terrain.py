@@ -215,7 +215,7 @@ check(A.cells_mask((334, 334), lat, lon, 5000, set()).sum() == 0, "no cells, no 
 rng = np.random.default_rng(7)
 zf = np.cumsum(rng.normal(0, 0.4, (40, 40)), axis=0) + np.cumsum(rng.normal(0, 0.4, (40, 40)), axis=1) + 30
 sf = np.zeros(zf.shape, dtype=bool); sf[:, :4] = True; zf[sf] = 0
-want = json.load(open("tests/data/terrain_compute_2026-12-08.json"))
+want = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "terrain_compute_2026-12-08.json")))
 got = A.compute(zf, sf, 30.0, 30.0, (20.4, 20.6))
 check(set(got) == set(want) and all(abs(got[key] - want[key]) < 1e-9 if isinstance(want[key], float) else got[key] == want[key]
                                      for key in want), "compute()'s existing keys and values equal the fixture")

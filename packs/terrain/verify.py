@@ -46,6 +46,8 @@ if r and cov["kind"] != "none":
 
     # 5. the low points: in the node's cells, apart from each other, never on the sea.
     try:
+        if "low_points" not in r:
+            raise LookupError("terrain.json is from before low points; re-run the fetch: planetai run terrain fetch")
         own = A.node_cells()
         low = A.lows(z, sea, dx, dy, own)
         lat, lon, radius = A.aoi()
@@ -59,8 +61,10 @@ if r and cov["kind"] != "none":
         step(5, ok, f"{len(low)} low points, all inside the node's cells, at least {A.LOW_APART_M} m apart, none on the sea"
              if ok else f"low points: on the sea {wet}, outside the cells {outside}, closest pair {min(gaps, default=0):.0f} m, "
                         f"kept file matches {same}: planetai run terrain fetch")
+    except LookupError as e:
+        step(5, False, str(e))
     except Exception as e:  # noqa: BLE001
-        step(5, False, f"the node's cells did not answer ({type(e).__name__})")
+        step(5, False, f"the low points could not be checked ({type(e).__name__})")
 
 try:
     import psycopg

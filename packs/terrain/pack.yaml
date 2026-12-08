@@ -27,7 +27,8 @@ attribution: >-
   programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.
 needs: >-
   Network to copernicus-dem-30m.s3.amazonaws.com (or -90m) on the fetch; nothing else, no key. About half a
-  megabyte for a 10 km square, kept as one small json. Every poll reads the forecast pack's rain from this node's
+  megabyte for a 10 km square, kept as one small json. The fetch also reads the node's claimed cells from its own
+  database (read only; the home cell alone if it cannot). Every poll reads the forecast pack's rain from this node's
   own database, so without the forecast pack there is terrain and no water figure.
 # No `footprint:`. The square is earth's own (same TERRAIN_RADIUS_M default, same centre), and a second claim of
 # the same 10 km would draw one square twice on the map. Add one if the two ever differ.

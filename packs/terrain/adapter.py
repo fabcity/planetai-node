@@ -324,14 +324,21 @@ def pixel_latlon(shape, lat: float, lon: float, radius_m: int, r: int, c: int) -
 
 
 def node_cells() -> set[str]:
-    """The node's own cells, read as the app reads them (app/cells.py: home plus claimed neighbours). Needs the app
-    image and the database, so it is called by fetch and verify, never by the poll or the tests."""
+    """The node's own cells: home plus the neighbours it has claimed, read as app/cells.py reads them
+    (cells.own(cells.home(lat, lon), claims)) and never written. If the database does not answer, the home cell
+    alone, with one warning line. Called by fetch and verify, never by the poll or the tests."""
     sys.path.insert(0, "/app")
     import cells  # noqa: PLC0415
-    from db import db  # noqa: PLC0415
     lat, lon, _ = aoi()
-    with db() as con, con.cursor() as cur:
-        return cells.load(cur, cells.home(lat, lon))
+    home = cells.home(lat, lon)
+    try:
+        from db import db  # noqa: PLC0415
+        with db() as con, con.cursor() as cur:
+            cur.execute("SELECT cell FROM node_cells")
+            return cells.own(home, {r["cell"] for r in cur.fetchall()})
+    except Exception as e:  # noqa: BLE001 — the fetch still runs, on the home cell
+        print(f"terrain: the node's claimed cells could not be read ({type(e).__name__}); using the home cell alone")
+        return {home}
 
 
 def lows(z, sea, dx: float, dy: float, own: set[str]) -> list[dict]:
