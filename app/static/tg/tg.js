@@ -8,7 +8,7 @@ const WORDS = {
     tab_feeds: "Feeds", tab_today: "Today", tab_week: "Week",
     feeds_sub: "Pick what you want to get.",
     g_week: "Every week", g_event: "When it happens", lang_hdr: "Language",
-    keeps: "This node keeps your chat number and what you picked, nothing else.",
+    keeps: "This node keeps only your chat number and what you picked.",
     stopped: "Done. This node no longer keeps your chat. Switch a feed on to come back.",
     today_title: "Today", today_sub: "{date}, for the feeds you picked",
     none_picked: "You have not picked a feed yet. Pick one on the Feeds tab.",

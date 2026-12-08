@@ -46,7 +46,7 @@ _CORE = [
             "when": "Malam sebelumnya"}},
     {"name": "waves", "icon": "🌊", "group": "event",
      "en": {"label": "Big swell warning",
-            "about": "A heavy, long-period swell is coming: sheltered beaches only, small boats stay in.",
+            "about": "A heavy, long-period swell is coming. Sheltered beaches only, small boats stay in.",
             "when": "When it happens"},
      "id": {"label": "Peringatan ombak besar",
             "about": "Ombak besar berperiode panjang akan datang: hanya pantai yang terlindung, perahu kecil tetap di darat.",
@@ -127,7 +127,7 @@ WORDS = {
     "en": {
         "title": "{place} community node",
         "pick": "Pick what you want to get. /feeds changes it any time.",
-        "keeps": "This node keeps your chat number and what you picked, nothing else. /stop deletes it.",
+        "keeps": "This node keeps only your chat number and what you picked. /stop deletes it.",
         "other": "I send what you picked here. /feeds changes it, /stop ends it.",
         "stopped": "Done. This node no longer keeps your chat. /start to come back.",
         "nothing_now": "Nothing new today for {feeds}.",

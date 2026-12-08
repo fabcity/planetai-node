@@ -26,7 +26,7 @@ To have it, the node must be a community node, with `TELEGRAM_BOT_TOKEN` set and
 | Weekly report | a head line with the dates, then one line for each thing the week's readings support | Mondays at 07:00 local | the node's own readings and the model points |
 | Air | the air around here is unhealthy, or smoke has reached the node | once a day at most | the outdoor stations the node reads, and the fire rules |
 | Heat | tomorrow feels hotter than usual | the evening before | the forecast, compared with the last 30 days |
-| Big swell warning | a heavy, long-period swell is arriving: sheltered beaches only, small boats stay in | when it happens | the marine model point |
+| Big swell warning | a heavy, long-period swell is arriving, with sheltered beaches only and small boats staying in | when it happens | the marine model point |
 | Fire | satellites saw fire near, and fire upwind | any time, even at night | the fire pack |
 | Rain and floods | heavy rain in the next 24 hours | once a day at most | the forecast, against `RAIN_HEAVY_MM` |
 

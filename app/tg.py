@@ -70,7 +70,7 @@ def _gate(request: Request):
     """(chat, user, None) for a good call, else (None, None, the refusal). In this order: a private node 409, no bot
     token 503, a bad or stale signature 401, a chat that is not the person's own 403."""
     if placewords.is_house():
-        return None, None, _no(409, "This is a private node: it has no community page.")
+        return None, None, _no(409, "This is a private node, so it has no community page.")
     token = settings.get("TELEGRAM_BOT_TOKEN", "").strip()
     if not token:
         return None, None, _no(503, "This node has no Telegram bot token set, so it cannot tell who is asking.")
@@ -80,7 +80,7 @@ def _gate(request: Request):
     if not got or isinstance(uid, bool) or not isinstance(uid, int):
         return None, None, _no(401, "Open this page from the bot in Telegram.")
     if "chat" in got or got.get("chat_type", "private") not in ("sender", "private"):
-        return None, None, _no(403, "This page is for your own chat with the bot, not a group or a channel.")
+        return None, None, _no(403, "This page works only in your own chat with the bot.")
     return str(uid), user, None
 
 

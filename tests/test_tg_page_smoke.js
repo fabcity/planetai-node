@@ -58,7 +58,7 @@ const toFeeds = async (q) => { q.reply("today", TODAY(0)); await tick(); q.tab("
   let q = await open(me(null));
   assert.equal(q.tab("feeds").getAttribute("aria-selected"), "true");
   assert.equal(q.d.querySelectorAll("[role=switch]").length, 3);
-  assert(q.text().includes("This node keeps your chat number and what you picked, nothing else."));
+  assert(q.text().includes("This node keeps only your chat number and what you picked."));
   q = await open(me(["air"]));
   assert.equal(q.tab("today").getAttribute("aria-selected"), "true");
   q.reply("today", TODAY(1)); await tick();

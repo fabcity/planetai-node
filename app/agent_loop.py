@@ -1166,7 +1166,7 @@ async def _sub(hc, route: str, chat: str, **more):
 # only, so a group keeps the card. First-draft words; the Indonesian waits for a native reader.
 PAGE_WORDS = {
     "en": {"pick": "Pick your feeds", "change": "Change your feeds", "menu": "Feeds",
-           "hello": "I send the news you pick about the air, the heat, the swell, fire and rain here."},
+           "hello": "I send you what you pick about the air, the heat, the swell, fire and rain here."},
     "id": {"pick": "Pilih kabarmu", "change": "Ubah kabarmu", "menu": "Kabar",
            "hello": "Saya mengirim kabar yang kamu pilih tentang udara, panas, ombak, api, dan hujan di sini."},
 }
