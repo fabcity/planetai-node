@@ -1262,6 +1262,8 @@ async def _share_level(request, call_next):
         return JSONResponse(status_code=403, content={"error":
             f"this node is set to SHARE_LEVEL={level}, so {request.url.path} answers only this machine or a request "
             f"carrying a token. {fix}"})
+    if request.url.path == "/tg" or request.url.path.startswith("/tg/"):
+        return await call_next(request)    # the page's calls guard themselves by Telegram's signature (app/tg.py); a catalogue word or a JSON key must reach the page as it is
     from fastapi.responses import JSONResponse, Response
     # a stranger's /ask is gated in app/ask.py: the Wall's paragraph answers, nothing else does
     resp = await call_next(request)

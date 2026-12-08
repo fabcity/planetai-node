@@ -2,6 +2,7 @@
 
     PYTHONPATH=app python3 tests/test_feeds.py
 """
+import json
 import logging
 import os
 import sys
@@ -141,7 +142,18 @@ c = feeds.toggle(cur, "c8", "air:xx")                                       # a 
 assert ROWS["c8"] == {"feeds": ["air"], "lang": "en"} and c["text"].startswith("Ungasan community node"), ROWS["c8"]
 feeds.toggle(cur, "c9", "nope:id"); feeds.toggle(cur, "c9", "air:id:id")    # not a feed of this node: nothing
 assert "c9" not in ROWS
-for k in ("c1", "c2", "c3", "c4", "c7", "c8"):
+# a blank card's button can outlive the row's absence: a chat that has a row by the time it taps `fd:<name>:<lang>`
+# still toggles that feed, and the suffix changes neither the row's language nor the feed
+ROWS["c10"] = {"feeds": ["weekly"], "lang": "en"}
+c = feeds.toggle(cur, "c10", "waves:id")
+assert ROWS["c10"] == {"feeds": ["weekly", "waves"], "lang": "en"} and c["lang"] == "en", (ROWS["c10"], c["lang"])
+feeds.toggle(cur, "c10", "waves:id")
+assert ROWS["c10"] == {"feeds": ["weekly"], "lang": "en"}, ROWS["c10"]
+feeds.toggle(cur, "c10", "nope:id"); feeds.toggle(cur, "c10", "air:id:id"); feeds.toggle(cur, "c10", "lang")
+assert ROWS["c10"] == {"feeds": ["weekly"], "lang": "en"}, "not a feed of this node: nothing"
+feeds.toggle(cur, "c10", "lang:id")
+assert ROWS["c10"] == {"feeds": ["weekly"], "lang": "id"}, "the language tap is still the language tap"
+for k in ("c1", "c2", "c3", "c4", "c7", "c8", "c10"):
     ROWS.pop(k, None)
 print("ok  pick first")
 
@@ -197,6 +209,9 @@ try:
         for bad_name in ("a:b", "s" * 41):                                          # a name that would break a 64-byte callback
             feeds.packs.manifests = lambda bad_name=bad_name: [{"id": "x", "feeds": [dict(SURF, name=bad_name)]}]
             assert feeds.names() == CORE, bad_name
+        feeds.packs.manifests = lambda: [{"id": "x", "feeds": [dict(SURF, name="lang")]}]   # `lang:<code>` is the language button
+        _n = len(_w.msgs)
+        assert feeds.names() == CORE and len(_w.msgs) == _n + 1 and "lang is left out" in _w.msgs[-1], _w.msgs
         feeds.packs.manifests = lambda: [{"id": "x", "feeds": [dict(SURF, name="s" * 40)]}]
         assert "s" * 40 in feeds.names() and len(feeds.blank_card("id")["keyboard"][0][0]["callback_data"].encode()) <= 64
         feeds.packs.manifests = lambda: [{"id": "x", "feeds": ["surf", 5, None, [SURF]]}]   # entries that are not mappings
@@ -583,6 +598,18 @@ assert feeds.enqueue(cur, rule, {"w": 3}, "node", CLOCK[0]) and "data" not in QU
 CLOCK[0] = D0 + timedelta(days=3)
 assert feeds.enqueue(cur, rule, {"w": 4, "windows": [{"spot": "B"}]}, "node", CLOCK[0])           # already decoded: kept
 assert QUEUE[-1]["texts"]["data"] == [{"spot": "B"}]
+# a pack's numeric column comes back from Postgres as Decimals: they become plain numbers (JSON, so Jsonb takes them),
+# and NaN or infinity, which JSON has no word for, become null
+from decimal import Decimal  # noqa: E402
+CLOCK[0] = D0 + timedelta(days=4)
+assert feeds.enqueue(cur, rule, {"w": 5, "windows": [Decimal("1.5"), Decimal("2"), Decimal("NaN"), float("inf")]}, "node", CLOCK[0])
+assert QUEUE[-1]["texts"]["data"] == [1.5, 2, None, None], QUEUE[-1]["texts"]["data"]
+assert json.loads(json.dumps(QUEUE[-1]["texts"], allow_nan=False))["data"] == [1.5, 2, None, None]
+CLOCK[0] = D0 + timedelta(days=5)
+assert feeds.enqueue(cur, rule, {"w": 6, "windows": [{"spot": "C", "m": Decimal("0.25"), "runs": [[Decimal(7), 10]]}]}, "node", CLOCK[0])
+assert QUEUE[-1]["texts"]["data"] == [{"spot": "C", "m": 0.25, "runs": [[7, 10]]}], QUEUE[-1]["texts"]["data"]
+assert feeds._data({"data": "w"}, {"w": "[1, NaN]"}) == [1, None], "a parsed string is cleaned the same way"
+assert feeds._data({"data": "w"}, {"w": [object()]}) is None, "a value JSON cannot hold is left out, the line still goes"
 # the send pass sends the language text and nothing of the data
 QUEUE[:] = [dict(line("air", "Air line"), texts={"en": "Air line", "id": "Air baris", "data": [{"spot": "A"}]})]
 ROWS["5550009"] = sub(["air"], lang="id"); SENT.clear()

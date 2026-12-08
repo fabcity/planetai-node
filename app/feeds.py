@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import re
 import time
@@ -61,6 +62,7 @@ _CORE = [
             "when": "Paling banyak sekali sehari"}},
 ]
 _CORE_NAMES = [f["name"] for f in _CORE]
+_RESERVED = ("lang",)   # a button's `lang:<code>` is the language, so no feed goes by that name
 _WARNED: set = set()   # a left-out pack feed is said once, not on every read of the catalogue
 URGENT = {"fire": {"fire/fire_upwind_near"}}   # rules that skip the one-line-a-day cap, by feed
 
@@ -91,7 +93,7 @@ def _pack_feeds() -> list[dict]:
             if ":" in raw["name"] or len(raw["name"].encode()) > 40:   # `fd:<name>:<lang>` must fit Telegram's 64 bytes
                 _warn("pack %s: feed %s is left out (the name has a colon or is over 40 bytes)", pid, raw["name"][:40])
                 continue
-            if raw["name"] in _CORE_NAMES or any(raw["name"] == f["name"] for f in out):
+            if raw["name"] in _CORE_NAMES or raw["name"] in _RESERVED or any(raw["name"] == f["name"] for f in out):
                 _warn("pack %s: feed %s is left out (the name is taken)", pid, raw["name"])
                 continue
             idn = raw.get("id") if isinstance(raw.get("id"), dict) else {}
@@ -206,17 +208,18 @@ def toggle(cur, chat: str, what: str) -> dict:
     """Flip a feed or set the language; anything else leaves the row as it is. With no row, a feed makes it with that
     feed alone, and a language makes nothing (it is only the blank card in that language)."""
     row = _row(cur, chat)
+    name, _, code = what.partition(":")          # a feed's button is `<name>`, or `<name>:<lang>` from a blank card
+    pick = name if name in names() and name not in _RESERVED and ":" not in code else None
     if not row:
-        name, _, code = what.partition(":")      # a blank card's feed button is `<name>` or `<name>:<lang>`
-        if name in names() and ":" not in code:
-            save(cur, chat, [name], code if code in LANGS else "en")
+        if pick:
+            save(cur, chat, [pick], code if code in LANGS else "en")
             return card(cur, chat)
         return blank_card(what[5:] if what.startswith("lang:") else "en")
     feeds, lang = list(row["feeds"]), row["lang"]
     if what.startswith("lang:") and what[5:] in LANGS:
         lang = what[5:]
-    elif what in names():
-        feeds = [n for n in names() if (n in feeds) != (n == what)]
+    elif pick:
+        feeds = [n for n in names() if (n in feeds) != (n == pick)]
     else:
         return card(cur, chat)
     if not feeds:                         # the last pick unticked: nobody is subscribed to nothing
@@ -264,17 +267,30 @@ def _fill(tmpl: str, row: dict) -> str:
     return tmpl.format(**{k: (BLANK if v is None else v) for k, v in row.items()})
 
 
+def _plain(v):
+    """JSON has no NaN or infinity, and Jsonb refuses them: they become null."""
+    if isinstance(v, float) and not math.isfinite(v):
+        return None
+    if isinstance(v, list):
+        return [_plain(x) for x in v]
+    if isinstance(v, dict):
+        return {k: _plain(x) for k, x in v.items()}
+    return v
+
+
 def _data(block: dict, row: dict):
     """What the feed block's `data: <column>` names in the row, as JSON (a string is parsed, a decoded list or dict is
-    kept), or None when there is no such column or its value is not JSON."""
+    kept as plain numbers and strings: Postgres hands a numeric back as a Decimal, which Jsonb cannot store), or None
+    when there is no such column or its value is not JSON."""
     col = block.get("data")
     got = row.get(col) if isinstance(col, str) else None
-    if isinstance(got, (str, bytes)):
-        try:
+    try:
+        if isinstance(got, (str, bytes)):
             got = json.loads(got)
-        except ValueError:
-            return None
-    return got if isinstance(got, (list, dict)) else None
+        got = json.loads(json.dumps(got, default=float))
+    except (TypeError, ValueError, OverflowError, RecursionError):
+        return None
+    return _plain(got) if isinstance(got, (list, dict)) else None
 
 
 def enqueue(cur, rule: dict, row: dict, sensor_id: str, now: datetime) -> bool:

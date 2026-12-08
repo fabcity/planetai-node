@@ -947,7 +947,7 @@ The page's one script, `app/static/tg/tg.js`, with the same header. It carries n
 ### POST /tg/api/me
 Access: telegram
 
-`{place, lang, picks, catalogue, public_url}`. `picks` is the list of feeds the chat has picked, or `null` when it has no row (looking makes none). `lang` is the chat's language, or `id` when it has no row and Telegram says the phone is in Indonesian, else `en`. `catalogue` is the feeds this node offers in that language, each `{name, label, about, when, icon, group}`.
+`{place, lang, picks, catalogue, public_url}`. `picks` is the list of feeds the chat has picked, or `null` when it has no row (looking makes none). `lang` is the chat's language. With no row it is the `lang` of the body, `{"lang": "en"}` or `{"lang": "id"}`, which the page sends when someone taps a language before picking a feed; with no such body it is `id` when Telegram says the phone is in Indonesian, else `en`. A body that is anything else is ignored, and a chat with a row keeps its saved language. `catalogue` is the feeds this node offers in that language, each `{name, label, about, when, icon, group}`.
 
 ### POST /tg/api/save
 Access: telegram

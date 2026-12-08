@@ -184,8 +184,20 @@ for level in ("off", "open"):
     assert ROWS == {}, "looking makes no row"
     assert post(stranger, "/me", hdr(lang="id")).json()["lang"] == "id", "the phone's language when there is no row"
     assert post(stranger, "/me", hdr(lang="id")).json()["catalogue"][0]["label"] == tg.feeds.catalogue("id")[0]["label"]
+    # a person with no row who taps "Bahasa Indonesia" sees the feed words in Indonesian before picking anything
+    b = post(stranger, "/me", json={"lang": "id"}).json()
+    assert b["lang"] == "id" and b["catalogue"] == tg.feeds.catalogue("id") and b["picks"] is None and ROWS == {}, b
+    assert post(stranger, "/me", hdr(lang="id"), json={"lang": "en"}).json()["lang"] == "en", "an explicit hint beats the phone's"
+    for junk in ({"lang": "fr"}, {"lang": 5}, {"lang": None}, {"lang": ["id"]}, ["id"], "id", 7, None, {}):
+        r = post(stranger, "/me", json=junk)
+        assert r.status_code == 200 and r.json()["lang"] == "en", ("a bad hint is ignored", junk, r.status_code, r.text)
+    for raw in (b"{not json", b"\xff\xfe", b""):
+        r = post(stranger, "/me", {**hdr(), "Content-Type": "application/json"}, content=raw)
+        assert r.status_code == 200 and r.json()["lang"] == "en", ("a malformed body is not a 500", raw, r.status_code)
+    assert ROWS == {}, "a hint makes no row"
     r = post(stranger, "/save", json={"feeds": ["air"], "lang": "en"})
     assert r.status_code == 200 and ROWS == {"42": {"feeds": ["air"], "lang": "en"}}, (r.status_code, r.text, ROWS)
+    assert post(stranger, "/me", json={"lang": "id"}).json()["lang"] == "en", "with a row the saved language wins; the page changes it by a save"
     b = r.json()
     assert b["picks"] == ["air"] and b["lang"] == "en" and "stopped" not in b, b
     assert post(stranger, "/me", hdr(lang="id")).json()["lang"] == "en", "the row's language wins over the phone's"
@@ -228,6 +240,22 @@ assert ROWS == {} and SQL == [], ("a refused call touches no row", ROWS, SQL)
 assert post(stranger, "/save", header={}, json={"feeds": ["air"], "lang": "en"}).status_code == 401, "no header"
 assert post(local, "/me").status_code == 200, "a good signature from this machine is still just a good signature"
 print("ok  signature only")
+
+# ---- the middleware leaves /tg/api alone: a label the scrub would swap, or a node still starting, does not touch it ----
+# (the routes guard themselves by the signature, and a catalogue word or a JSON key must reach the page as it is)
+ROWS.clear()
+main._HOUSE.update(at=time.time() + 1e9, map=[("Air", "Sensor 1"), ("picks", "Room A")])
+raw = post(stranger, "/me")
+assert raw.status_code == 200 and raw.json()["catalogue"][1]["label"] == "Air" and "picks" in raw.json(), raw.text
+ROWS["42"] = {"feeds": ["air"], "lang": "en"}
+assert post(stranger, "/today").json()["quiet"][0]["label"] == "Air", "a feed named like a sensor keeps its word"
+assert stranger.get("/health").status_code in (200, 503) and "Sensor 1" not in stranger.get("/health").text
+main._INDOOR.update(at=0.0, ids=set())                               # the node has not read its indoor sensors yet
+assert post(stranger, "/me").status_code == 200, "the 'starting' answer does not run over the page's calls"
+main._INDOOR.update(at=time.time() + 1e9, ids=set(), names=set())
+main._HOUSE.update(at=0.0, map=[])
+ROWS.clear()
+print("ok  middleware leaves the page alone")
 
 # ---- a hostile hash header is a 401 and a quiet one ----
 LOGS.clear(); SQL.clear()

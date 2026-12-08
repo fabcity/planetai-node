@@ -270,14 +270,34 @@ function toggle(name) {
   queue();
 }
 
+let langSeq = 0;
+
 function setLang(code) {
   if (code === S.lang) return;
   S.lang = code;
   setNote("");
-  if (S.me.picks === null && !S.pending) return render();                 // no row yet: nothing to store
+  if (S.me.picks === null && !S.pending) {                                // no row yet: nothing to store, but the feeds' words follow
+    render();
+    return wordsIn(code);
+  }
   if (!S.pending) S.want = new Set(S.me.picks || []);
   queue();
   render();
+}
+
+// With no row the node has the language only as a hint, so ask for the catalogue in it. An answer that comes after
+// another tap, a pick or a row is not used: the latest tap, or the save's own answer, settles the page.
+async function wordsIn(code) {
+  const n = ++langSeq;
+  try {
+    const me = await api("me", { lang: code });
+    if (n !== langSeq || S.pending || S.me.picks !== null || S.lang !== code) return;
+    S.me = me;
+    S.lang = me.lang;                                                     // a row made elsewhere since keeps its own
+    render();
+  } catch (e) {
+    if (n === langSeq && !S.pending) { setNote(why(e)); render(); }
+  }
 }
 
 // Saves run one after another, each sending what the page shows by then. Nothing is redrawn from an answer while

@@ -342,4 +342,47 @@ assert "sync_menu_button" in ast.get_source_segment(_src, next(
     n for n in ast.parse(_src).body if isinstance(n, ast.AsyncFunctionDef) and n.name == "refresh_ladder")), \
     "the 60 s refresh re-evaluates the menu button"
 
+# One pass of the refresh loop with the node's settings read failing (an app restart): the menu button is left as it
+# is, because cfg() would answer from the environment and flap it to `commands` for a minute. A good read syncs it.
+import types  # noqa: E402
+
+
+class _Stop(BaseException):
+    pass
+
+
+async def _stop_sleep(_):
+    raise _Stop
+
+
+def _refresh_pass(settings_reply):
+    calls = []
+
+    class _H:
+        async def get(self, url, **kw):
+            if url.endswith("/health"):
+                return types.SimpleNamespace(json=lambda: {"kind": "community"})
+            if isinstance(settings_reply, Exception):
+                raise settings_reply
+            return settings_reply
+
+    async def _sync():
+        calls.append(1)
+    ns = {"asyncio": types.SimpleNamespace(sleep=_stop_sleep), "httpx": types.SimpleNamespace(AsyncClient=object),
+          "node_url": lambda p: "http://app" + p, "KIND": "community", "RUNGS": [], "CFG": {}, "_SKIPS": {}, "ladder": lambda c: [],
+          "log": log, "MCP_URL": "http://app:8080/mcp", "sync_menu_button": _sync}
+    _lift("agent_loop.py", {"refresh_ladder"}, ns)
+    try:
+        run(ns["refresh_ladder"](_H()))
+    except _Stop:
+        pass
+    return calls
+
+
+good = types.SimpleNamespace(status_code=200, json=lambda: {"PUBLIC_URL": "https://n.ts.net:8443"})
+assert _refresh_pass(good) == [1], "a good read syncs the button"
+assert _refresh_pass(types.SimpleNamespace(status_code=502, json=lambda: {})) == [], "a bad status leaves the button alone"
+assert _refresh_pass(ConnectionError("restarting")) == [], "an unreachable app leaves the button alone"
+assert _refresh_pass(types.SimpleNamespace(status_code=200, json=lambda: 1 / 0)) == [], "an answer that is not JSON leaves it alone"
+
 print("anyone can subscribe to a community node's feeds; no model, no chat id in the log or a URL")

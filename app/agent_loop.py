@@ -201,12 +201,15 @@ async def refresh_ladder(hc: httpx.AsyncClient) -> None:
             KIND = (await hc.get(node_url("/health"), timeout=10)).json().get("kind") or KIND
         except Exception as e:  # noqa: BLE001
             log.warning("health unreachable at %s: %s", MCP_URL, type(e).__name__)
+        read = True
         try:
             r = await hc.get(node_url("/settings/raw"))
             cfg = r.json() if r.status_code == 200 else {}
             if r.status_code != 200:
+                read = False
                 log.warning("settings/raw -> %s (is ADMIN_TOKEN the same as the app's?)", r.status_code)
         except Exception as e:  # noqa: BLE001
+            read = False
             log.warning("settings/raw unreachable at %s: %s", MCP_URL, type(e).__name__)
             cfg = {}
         CFG.clear(); CFG.update(cfg)
@@ -216,7 +219,8 @@ async def refresh_ladder(hc: httpx.AsyncClient) -> None:
         if [(x.name, x.model, x.url) for x in new] != [(x.name, x.model, x.url) for x in RUNGS]:
             log.info("ladder: %s", [f"{x.name}:{x.model}" for x in new])
         RUNGS = new
-        await sync_menu_button()               # startup and every minute after; it sends only a change
+        if read:                               # startup and every minute after; it sends only a change. With no settings
+            await sync_menu_button()           # read, cfg() answers from the environment and the button would flap
         await asyncio.sleep(60)
 
 SYSTEM = f"""You run PLANETAI node '{NODE}', a small computer that connects everything measuring one place, from sensors on

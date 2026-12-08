@@ -193,7 +193,7 @@ A community node's Telegram bot offers a list of feeds, and a pack can add to it
 
 ```yaml
 feeds:
-  - name: tide               # the feed's own name: no colon, 40 bytes at most, not one the node already has
+  - name: tide               # the feed's own name: no colon, 40 bytes at most, not `lang`, not one the node already has
     icon: "⚓"
     after: heat              # the feed it goes behind; leave it out or name none and it goes before the swell warning
     en: { label: Tides, about: "The high and low tides at the harbour tomorrow.", when: "Every evening at 18:00" }
@@ -212,7 +212,7 @@ feed:
   data: levels               # optional: a column of the row, as JSON
 ```
 
-`data:` names a column of the row that holds JSON, a list or an object, as text or already decoded. The node keeps it beside the line, and the page reads it, for example to draw the day's tide levels under the line. It is never sent in the message, and a value that does not parse is left out while the line still goes. A pack that declares `feeds:` should ask for the node release that first reads it in `requires`, as an older node ignores the block.
+`data:` names a column of the row that holds JSON, a list or an object, as text or already decoded (numbers come through as plain numbers, and a NaN or an infinity becomes null). The node keeps it beside the line, and the page reads it, for example to draw the day's tide levels under the line. It is never sent in the message, and a value that does not parse is left out while the line still goes. A pack that declares `feeds:` should ask for the node release that first reads it in `requires`, as an older node ignores the block.
 
 ### Channel roles
 

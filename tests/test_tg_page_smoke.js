@@ -147,6 +147,29 @@ const toFeeds = async (q) => { q.reply("today", TODAY(0)); await tick(); q.tab("
   assert(q.text().includes("a line"));
   console.log("ok  a failed tab can be retried");
 
+  // no row: tapping Bahasa Indonesia asks the node for the catalogue in that language, and the words switch with it
+  const CAT_ID = CAT.map((f) => ({ ...f, label: f.label + " (id)", about: "Tentang " + f.name }));
+  q = await open(me(null));
+  assert(q.text().includes("Weekly report"));
+  q.d.querySelector('[data-focus="l:id"]').click(); await tick();
+  assert(q.text().includes("Kabar") || q.text().includes("Pilih yang ingin"), "the page's own words switch at once");
+  assert.deepEqual(q.reply("me", me(null, { lang: "id", catalogue: CAT_ID })).body, { lang: "id" });
+  await tick();
+  assert(q.text().includes("Weekly report (id)") && q.text().includes("Tentang air"), "the feed words follow");
+  assert.equal(q.waiting.length, 0, "it made no save");
+  // back to English before the first answer: the older answer does not land over the newer one
+  q = await open(me(null));
+  q.d.querySelector('[data-focus="l:id"]').click(); await tick();
+  q.d.querySelector('[data-focus="l:en"]').click(); await tick();
+  q.reply("me", me(null, { lang: "id", catalogue: CAT_ID })); await tick();
+  q.reply("me", me(null)); await tick();
+  assert(q.text().includes("Weekly report") && !q.text().includes("(id)") && q.d.querySelector('[data-focus="l:en"]').getAttribute("aria-checked") === "true");
+  // with a row the language is a save, not a me call
+  q = await open(me(["air"])); q.reply("today", TODAY(0)); await tick(); q.tab("feeds").click(); await tick();
+  q.d.querySelector('[data-focus="l:id"]').click(); await tick();
+  assert.deepEqual(q.waiting.map((c) => c.name), ["save"]);
+  console.log("ok  the language with no row");
+
   // a failed save puts the switch back and says so
   q = await open(me(["weekly"])); await toFeeds(q);
   q.sw("air").click(); await tick();

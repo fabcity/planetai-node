@@ -138,9 +138,20 @@ def script():
 
 
 @router.post("/api/me")
-def me(request: Request):
+async def me(request: Request):
+    """Who is asking and what this node offers. An optional body {"lang": "en" or "id"} is the language a chat with no
+    row has just chosen on the page: it sets the words of the catalogue. A chat with a row keeps its saved language
+    (the page changes that by a save), and a body that is not that is ignored."""
     chat, user, no = _gate(request)
-    return no or _work("me", lambda cur: _me(cur, chat, user))
+    if no:
+        return no
+    try:
+        body = await request.json()
+    except ValueError:                    # not JSON, not UTF-8, or empty
+        body = None
+    hint = body.get("lang") if isinstance(body, dict) else None
+    hint = hint if isinstance(hint, str) else ""
+    return await run_in_threadpool(_work, "me", lambda cur: _me(cur, chat, user, hint))
 
 
 @router.post("/api/save")
