@@ -475,8 +475,9 @@ warn:
 ```
 
 The hazard is reached when one source is at or above the line and the other at or above its half. `reach:` (a day is
-counted as reached at this level instead of the line), `source_lines:` (a `line:` and `half:` per source) and
-`scored:` (more sources that are recorded and not compared) are optional. Quote `"off"`, which YAML reads as false.
+counted as reached at this level instead of the line), `source_lines:` (a `line:` and `half:` per source),
+`scored:` (more sources that are recorded and not compared) and `measured: false` (nothing on the node can say what
+the day turned out to be, so the keeper's view counts how often the sources agreed and nothing else) are optional. Quote `"off"`, which YAML reads as false.
 `warn.py` has `day_values(cur, hazard, source, days, tz)`, the value and local peak hour of each day from that source,
 and `outcome(cur, hazard, day, tz)`, what the day turned out to be. A day runs from 06:00 to 06:00 local time.
 `warn.hazards()` leaves out, with one line in the log, a hazard whose feed the node does not have or whose pack has no

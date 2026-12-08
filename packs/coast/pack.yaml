@@ -41,6 +41,7 @@ warn:
     reads: { forecast-marine: [forecast-marine], forecast-gfswave: [forecast-gfswave] }
     line: { setting: WARN_SWELL_M, default: 2.5 }
     half: swell
+    measured: false                  # nothing on the node measures the sea, so there is no day to score the swell against
     unit: m
     icon: "🌊"
     words:

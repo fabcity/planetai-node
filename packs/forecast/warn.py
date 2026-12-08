@@ -7,6 +7,10 @@ Postgres and a test's DuckDB run the same code: plain SQL with `%s` placeholders
 `day_values` reads the stored forecast of one source's own sensor (the sensor whose id is the source's name, the
 node's point), never another forecast point. `outcome` reads what was measured: for rain the nearest Digital Subak
 gauge, else the airport's SYNOP total; for heat the outdoor public stations.
+
+Run as a script, `planetai run forecast warn` prints what Data › Warnings ahead and `GET /warn` show: each hazard's
+open heads-ups, its scorecard, the bar it must meet to send, and what other lines would have done. It reads the three
+warn tables and writes nothing.
 """
 from __future__ import annotations
 
@@ -15,6 +19,14 @@ import os
 import statistics
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
+
+if __name__ == "__main__":
+    # `planetai run` starts a script with its own folder first on sys.path, and this file is named like app/warn.py:
+    # left there it would import itself in place of the app's module. The node's folder (the working directory in
+    # the container) takes its place.
+    import sys
+    _here = os.path.dirname(os.path.abspath(__file__))
+    sys.path[:] = [os.getcwd() if os.path.abspath(p or ".") == _here else p for p in sys.path]
 
 import packs
 from issues.engine import apparent
@@ -181,3 +193,18 @@ def _heat_outcome(cur, day: date, tz: ZoneInfo) -> tuple[float, str] | None:
     if best is None:
         return None
     return round(best[0], 1), f"median of {best[1]} outdoor stations at {best[2]:02d}:00"
+
+
+if __name__ == "__main__":
+    import sys
+
+    import placewords
+    import warn
+    import warn_pg
+    from db import db
+
+    if placewords.is_house():
+        sys.exit("warnings ahead: a private node keeps no record of them.")
+    with db() as con, con.cursor() as cur:
+        text = warn.as_text(warn_pg.keeper_view(cur))
+    print(text or "warnings ahead: no pack on this node declares a hazard to warn about.", end="")

@@ -16,7 +16,7 @@ A person opens the bot and sends `/start`. The bot answers with a card: the node
 | Fire | satellites saw fire near, and fire upwind | the fire pack |
 | Rain and floods | heavy rain in the next 24 hours | the forecast, against `RAIN_HEAVY_MM` |
 
-No rule sends to the heat feed at the moment, so somebody who picks only Heat hears nothing until one does.
+No rule sends to the heat feed at the moment, so somebody who picks only Heat hears nothing until one does. The node does write down a heat heads-up a day or two ahead, and marks it not sent ([Warnings ahead](warnings.md)).
 
 Each line has two parts: what is happening, then what to do. Air readings are in µg/m³ of fine dust (PM2.5). A feed sends at most one line a local day. The exception is a fire upwind of the node, which can send again. The smoke line and the air-around line share the air feed's one line a day, so on a day the air was already called unhealthy the smoke line waits.
 

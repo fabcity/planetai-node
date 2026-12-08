@@ -221,6 +221,7 @@ Every reading the node holds, one tab at a time, routed `#data/<tab>`. The tab b
 | **Ledger** | every decision, newest first, a run of the same answer as one row ("decided ×10"), who answered in words, and a filter by stage. Without a token, only the time and the stage |
 | **API** | every route on this node, one line each, with a search |
 | **Workbench** | on a community node only (a private node's `/workbench` goes to `planetai.fab.city/sensors/`), the sensors workbench, routed `#data/workbench/flash`, `/test` or `/network`: flash the Bayu and every Meshtastic board, test a board over USB, and the network this node hears, all with no internet. USB needs Chrome or Edge on a laptop, on the node machine or with one Chrome flag set for this address; the steps are on [Flash and test a board](sensors.md#flash-and-test-a-board) |
+| **Warnings ahead** | on a community node only, one block for each hazard the node writes a record of: its open heads-ups and whether they were sent, how they scored, where it stands against the bar, and what other lines would have done. Needs the admin token ([Warnings ahead](warnings.md)) |
 
 With the `predict` pack on, Models and satellite has a second part: the range a general model expects today and tomorrow for each of the node's own series, and its mean error beside that of yesterday repeated. A day is drawn only with at least 7 scored days and the model's error strictly below yesterday's, otherwise the row says why. It needs a node token, and [Predict](predict.md) has the rest.
 

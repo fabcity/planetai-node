@@ -2,6 +2,7 @@
 
     PYTHONPATH=app python3 tests/test_warn_core.py
 """
+import math
 import os
 import sys
 from datetime import date, datetime, timedelta
@@ -181,4 +182,109 @@ assert W.render(rain, "possible", "es", {"mm": 52, "day": "tomorrow"}) == "Rain 
 assert W.render(rain, "off", "id", {"day": "tomorrow"}) == "The rain tomorrow now looks lighter."
 assert W.render(rain, "possible", "en", {"mm": None, "day": "tomorrow"}) == "Rain may reach — mm tomorrow."
 assert W.render(rain, "back_on", "en", {}) == ""
+
+# --- scorecard: a source with its own line (smoke's fires are counted in places, its air in µg/m³), and the scored-only flag
+smk = [{"day": date(2026, 12, 1), "lead": "tomorrow", "sources": {"cams": 30, "fires": 30, "calm": 1.0}, "outcome": 1.0, "opened": True, "final_state": "still_on"},
+       {"day": date(2026, 12, 2), "lead": "tomorrow", "sources": {"cams": 10, "fires": 30, "calm": 0.0}, "outcome": 1.0, "opened": False, "final_state": None},
+       {"day": date(2026, 12, 3), "lead": "tomorrow", "sources": {"cams": 30, "fires": 5, "calm": 1.0}, "outcome": 0.0, "opened": False, "final_state": None}]
+one = W.scorecard(smk, 1, 0.5)["tomorrow"]                          # one line for all: 30 is above 1, so everything "warned"
+assert (one["cams"]["hits"], one["cams"]["misses"], one["cams"]["false_alarms"]) == (2, 0, 1), one["cams"]
+own = W.scorecard(smk, 1, 0.5, source_lines={"cams": 25, "fires": 25, "calm": 1})["tomorrow"]
+assert (own["cams"]["hits"], own["cams"]["misses"], own["cams"]["false_alarms"]) == (1, 1, 1), own["cams"]   # 30 hit | 10 missed | 30 false
+assert (own["fires"]["hits"], own["fires"]["misses"], own["fires"]["false_alarms"]) == (2, 0, 0), own["fires"]   # 30, 30 hit | 5 right quiet
+assert (own["calm"]["hits"], own["calm"]["misses"], own["calm"]["false_alarms"]) == (1, 1, 1), own["calm"]       # 1.0 at its own line of 1
+part = W.scorecard(smk, 1, 0.5, source_lines={"cams": 25})["tomorrow"]                                       # a source with no entry takes `line`
+assert part["fires"] == one["fires"] and part["cams"] != one["cams"]
+assert W.scorecard(smk, 1, 0.5, source_lines=None) == W.scorecard(smk, 1, 0.5)
+
+# --- half rules, and the candidate lines of a proposal
+assert W.candidate_lines(50) == [30, 40, 50, 60, 70] and W.candidate_lines(2.5) == [1.5, 2, 2.5, 3, 3.5]
+assert W.candidate_lines(39) == [23.4, 31.2, 39, 46.8, 54.6] and W.candidate_lines(25) == [15, 20, 25, 30, 35]
+assert all(isinstance(x, int) for x in W.candidate_lines(50)) and W.candidate_lines(50)[2] == 50
+rain2 = W.Hazard("rain", "forecast", "rain", ("a", "b"), (), 50, 25, "mm", "x", {}, half_rule="half")
+heat2 = W.Hazard("heat", "forecast", "heat", ("a", "b"), (), 39, 37, "°C", "x", {}, half_rule="minus2")
+fires2 = W.Hazard("smoke", "fire", "air", ("a", "b"), (), 25, 13, "µg/m³", "x", {}, reach=1, half_rule="half",
+                  per_source={"b": (25, 13)}, source_rules={"b": "fires"})
+assert W.half_fn(rain2)(60) == 30 and W.half_fn(heat2)(46.8) == 44.8 and W.half_fn(fires2, "b")(15) == 8 and W.half_fn(fires2)(15) == 7.5
+bare = W.Hazard("x", "p", "rain", ("a", "b"), (), 40, 30, "mm", "x", {})            # built with no rule name: the ratio it was built with
+assert W.half_fn(bare)(80) == 60 and W.half_fn(bare, "nope")(80) == 60
+
+# --- proposals: the day counts as reached at `reach` when the hazard has one; per-source lines move together
+sm = [{"day": 1, "lead": "tomorrow", "sources": {"a": 30, "b": 30}, "outcome": 1.0, "opened": True, "final_state": None},
+      {"day": 2, "lead": "tomorrow", "sources": {"a": 12, "b": 14}, "outcome": 1.0, "opened": False, "final_state": None},
+      {"day": 3, "lead": "tomorrow", "sources": {"a": 20, "b": 12}, "outcome": 0.0, "opened": False, "final_state": None}]
+plain = {x["line"]: x for x in W.proposals(sm, [25], lambda l: l / 2)}[25]          # old behaviour: reached means outcome >= 25
+assert plain["hits"] == 0 and plain["misses"] == 0, plain                           # 1.0 is never "reached" at 25
+pr = W.proposals(sm, [15, 25], lambda l: l / 2, reach=1, source_rules={"b": (25, lambda l: math.ceil(l / 2))}, base=25)
+assert pr[1] == {"line": 25, "hits": 1, "misses": 1, "false_alarms": 0, "source_lines": {"b": 25}}, pr   # 12/14: a is under 25
+assert pr[0]["line"] == 15 and pr[0]["source_lines"] == {"b": 15}                                                      # b scaled by 15/25; a has no rule, so it takes the line
+# at 15/15: day 1 opens (hit), day 2 has a=12 (>= half 7.5) and b=14 < 15, a < 15: no (miss), day 3 a=20 >= 15 and b=12 >= 8: opens, not reached (false)
+assert (pr[0]["hits"], pr[0]["misses"], pr[0]["false_alarms"]) == (1, 1, 1), pr[0]
+
+# --- the keeper's rows, built from the three tables
+TZm = ZoneInfo("Asia/Makassar")
+mk = lambda s: datetime.fromisoformat(s).replace(tzinfo=TZm)  # noqa: E731
+assert W.lead_of(date(2026, 12, 10), mk("2026-12-10T09:00"), TZm) == "today"
+assert W.lead_of(date(2026, 12, 10), mk("2026-12-10T04:00"), TZm) == "tomorrow", "04:00 on the 10th still belongs to the 9th"
+assert W.lead_of(date(2026, 12, 10), mk("2026-12-09T20:00"), TZm) == "tomorrow"
+assert W.lead_of(date(2026, 12, 10), mk("2026-12-08T10:00"), TZm) == "after"
+assert W.lead_of(date(2026, 12, 10), mk("2026-12-05T10:00"), TZm) == "after"
+assert W.lead_of(date(2026, 12, 10), mk("2026-12-11T10:00"), TZm) == "today", "never earlier than today"
+hz = W.Hazard("rain", "forecast", "rain", ("bmkg", "om"), (), 50, 25, "mm", "x", {}, half_rule="half")
+D10 = date(2026, 12, 10)
+runs = [{"source": "bmkg", "day": D10, "value": 40.0, "at": mk("2026-12-08T10:00")},     # two days before
+        {"source": "bmkg", "day": D10, "value": 60.0, "at": mk("2026-12-08T16:00")},     # a later run replaces it in that lead
+        {"source": "om", "day": D10, "value": 30.0, "at": mk("2026-12-08T16:00")},
+        {"source": "bmkg", "day": D10, "value": 55.0, "at": mk("2026-12-09T09:00")},     # the day before
+        {"source": "om", "day": D10, "value": None, "at": mk("2026-12-09T09:00")},
+        {"source": "bmkg", "day": D10, "value": 70.0, "at": mk("2026-12-10T08:00")},     # the day itself
+        {"source": "om", "day": D10, "value": 45.0, "at": mk("2026-12-10T08:00")}]
+heads = [{"day": D10, "state": "still_on", "opened_at": mk("2026-12-09T09:30")}]          # opened the day before
+rows = W.build_rows(hz, runs, heads, {D10: 80.0}, TZm)
+by = {r["lead"]: r for r in rows}
+assert set(by) == {"after", "tomorrow", "today"} and len(rows) == 3
+assert by["after"]["sources"] == {"bmkg": 60.0, "om": 30.0}, by["after"]
+assert by["tomorrow"]["sources"] == {"bmkg": 55.0, "om": None}
+assert by["today"]["sources"] == {"bmkg": 70.0, "om": 45.0}
+assert [r["opened"] for r in (by["after"], by["tomorrow"], by["today"])] == [False, True, True], "an earlier heads-up counts as open at the later leads"
+assert all(r["outcome"] == 80.0 and r["final_state"] == "still_on" and r["day"] == D10 for r in rows)
+assert W.build_rows(hz, runs, [], {}, TZm)[0]["outcome"] is None and W.build_rows(hz, runs, [], {}, TZm)[0]["final_state"] is None
+assert not any(r["opened"] for r in W.build_rows(hz, runs, [], {}, TZm))
+assert W.build_rows(hz, [{"source": "bmkg", "day": D10, "value": None, "at": mk("2026-12-09T09:00")}], [], {}, TZm) == [], "a day with no value at all is not a row"
+assert W.build_rows(hz, [], heads, {D10: 80.0}, TZm) == [], "no run, no row"
+sc = W.scorecard(rows, 50, 25)
+assert sc["after"]["pair"]["misses"] == 1 and sc["tomorrow"]["pair"]["hits"] == 1 and sc["today"]["pair"]["hits"] == 1
+
+# --- the keeper's view of one hazard
+swell = W.Hazard("swell", "coast", "waves", ("m", "g"), (), 2.5, 1.25, "m", "x", {}, half_rule="swell", measured=False)
+sr = [{"day": date(2026, 12, d), "lead": "tomorrow", "sources": s, "outcome": None, "opened": False, "final_state": None}
+      for d, s in ((1, {"m": 3.0, "g": 3.0}), (2, {"m": 3.0, "g": 1.3}), (3, {"m": 3.0, "g": 1.0}), (4, {"m": 3.0, "g": None}), (5, {"m": 1.0, "g": 1.0}))]
+sv = W.view(swell, sr, (3, 2, 1.0), False, [], None)
+assert sv["card"] == {"agreed_days": 2, "days_seen": 4}, sv["card"]       # both at the line, one at the line and the other at half; one source missing is not seen
+assert sv["proposals"] == [] and sv["bar"] == {"met": False, "days": 3, "warned": 2, "false_per_hit": 1.0} and sv["outcome_source"] is None
+assert {k for k in sv} == {"id", "feed", "line", "unit", "live", "open", "card", "bar", "proposals", "outcome_source"}
+assert not any(k in sv["card"] for k in ("hits", "misses", "false_alarms"))
+rv = W.view(hz, rows, (1, 1, 1.0), True, [{"day": "2026-12-10", "state": "possible", "sent": False, "texts": {"en": "x", "id": "y"}}], "digital-subak")
+assert rv["live"] is True and rv["outcome_source"] == "digital-subak" and rv["open"][0]["sent"] is False
+assert rv["card"]["tomorrow"]["pair"]["hits"] == 1 and rv["bar"] == {"met": True, "days": 1, "warned": 1, "false_per_hit": 1.0}
+assert [p["line"] for p in rv["proposals"]] == [30, 40, 50, 60, 70], rv["proposals"]
+assert next(p for p in rv["proposals"] if p["line"] == 50) == {"line": 50, "hits": 0, "misses": 1, "false_alarms": 0}   # 55 and None: a source with no value does not agree
+assert W.view(hz, rows, (3, 2, 1.0), False, [], None)["bar"]["met"] is False
+# smoke: the day is reached at 1, each source has its line, a scored-only flag is read at the day's own level
+fire = W.Hazard("smoke", "fire", "air", ("cams", "fires"), ("calm",), 25, 12.5, "µg/m³", "x", {}, reach=1, half_rule="half",
+                per_source={"cams": (25, 12.5), "fires": (25, 13)}, source_rules={"cams": "half", "fires": "fires"})
+fr = [{"day": date(2026, 12, 1), "lead": "tomorrow", "sources": {"cams": 30, "fires": 30, "calm": 1.0}, "outcome": 1.0, "opened": True, "final_state": "still_on"},
+      {"day": date(2026, 12, 2), "lead": "tomorrow", "sources": {"cams": 10, "fires": 5, "calm": 0.0}, "outcome": 0.0, "opened": False, "final_state": None}]
+fv = W.view(fire, fr, (3, 2, 1.0), False, [], "smoke_days")
+assert fv["card"]["tomorrow"]["pair"]["hits"] == 1 and fv["card"]["tomorrow"]["cams"]["hits"] == 1 and fv["card"]["tomorrow"]["calm"]["hits"] == 1
+assert fv["card"]["tomorrow"]["fires"]["hits"] == 1 and fv["card"]["tomorrow"]["fires"]["false_alarms"] == 0 and fv["card"]["tomorrow"]["calm"]["false_alarms"] == 0   # 5 places and a calm of 0.0 stay quiet
+assert fv["proposals"][2]["source_lines"] == {"cams": 25, "fires": 25} and "calm" not in fv["proposals"][0]["source_lines"]
+
+# --- the same, as text for a terminal
+txt = W.as_text({"hazards": [rv, sv]})
+assert "rain" in txt and "swell" in txt and "not sent" in txt and "nothing measures this here" in txt, txt
+assert "agreed on 2 of 4 days" in txt and "line 50" in txt and "bar met:" in txt, txt
+assert all(len(line) <= 120 for line in txt.splitlines()), [l for l in txt.splitlines() if len(l) > 120]
+assert "in shadow" in W.as_text({"hazards": [W.view(hz, rows, (3, 2, 1.0), False, [], None)]}) and "named in WARN_LIVE" in txt
+
 print("warn core: days, agreement, states, scorecard")

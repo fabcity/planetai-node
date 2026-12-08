@@ -36,6 +36,8 @@ wild pack writes the spots and windows that look good, "Uluwatu 16:00–18:00 ·
 looks good". The node shows a pack's line only while the pack is on and only from a fetch made today, with each day's
 text cut at 160 characters and shown as plain text.
 
+On a screen holding a node token, a community node adds a row under the days for each hazard it has a heads-up open for (heavy rain, heat, a big swell, smoke): the first line of what it would say, and "not sent" beside it, since nothing sends yet. [Warnings ahead](warnings.md) says what they are.
+
 ## The state word
 
 Air and heat carry a word, over, near or under, worked out by the engine's comparison against the issue's own
@@ -103,7 +105,7 @@ overwrite a measurement. A source that fails is asked again after 30 minutes, an
 The forecast pack fetches and stops. It does not predict, and its one rule, `ahead`, gives the daily report a line
 about wind and rain, with no level and no message. [tests/test_forecast.py](../../tests/test_forecast.py) fails if a
 rule here is anything but a report line or carries a message. Next days only draws what the pack fetched, and asks
-nothing of the household. A forecast is never read as a measurement either. Its channels are `derived` and not
+nothing of the household. The heads-up rows under the days are the node's record and are marked not sent. A forecast is never read as a measurement either. Its channels are `derived` and not
 comparable, so a forecast never counts in a cell, and Now's live figures never read one.
 
 ## Reading it from a script

@@ -1319,6 +1319,8 @@ import ask  # noqa: E402 — GET /ask/status, POST /ask, GET /docs/search: the d
 app.include_router(ask.router)
 import subscribers  # noqa: E402 — POST /subscribers/*: the community bot's subscriber store, admin only (app/subscribers.py)
 app.include_router(subscribers.router)
+import warn_routes  # noqa: E402 — GET /warn: the record behind the warnings ahead, admin only (app/warn_routes.py)
+app.include_router(warn_routes.router)
 app.include_router(basemap.router)  # GET /ground/*: the map kept on this node's disk (app/basemap.py)
 for _r in packs.routers():           # GET /forecast, /nearby: each official pack's routes.py, 404 while that pack is off
     app.include_router(_r)

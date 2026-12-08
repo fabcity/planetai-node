@@ -253,3 +253,91 @@ def outcomes_job(now: datetime | None = None, cur=None) -> int:
     except Exception as e:  # noqa: BLE001
         log.warning("warnings ahead: outcomes failed (%s)", type(e).__name__)
         return 0
+
+
+# ---------------------------------------------------------------------------------------- what the keeper sees
+WINDOW_DAYS = 120       # the scorecard counts the last this many days of the record
+OPEN_DAYS = 14          # the heads-ups listed as open reach back this far
+BAR = (("WARN_BAR_DAYS", 3), ("WARN_BAR_WARNED", 2), ("WARN_BAR_FALSE_PER_HIT", 1.0))
+OPEN_STATES = ("possible", "still_on", "off", "back_on")     # a heads-up not yet lapsed, an off one included
+UNLAPSED = ("possible", "still_on", "back_on")                 # what a day already gone may still be showing before it lapses
+
+
+def _bar() -> tuple:
+    """(days reached, days warned, false alarms per hit) from the settings; a blank, unreadable or negative one is the
+    default."""
+    import settings
+    out = []
+    for key, default in BAR:
+        try:
+            v = float(settings.get(key, "") or default)
+            v = v if v >= 0 else default
+        except ValueError:
+            v = default
+        out.append(int(v) if isinstance(default, int) else float(v))
+    return tuple(out)
+
+
+def _live() -> set:
+    import settings
+    return {x.strip() for x in (settings.get("WARN_LIVE", "") or "").split(",") if x.strip()}
+
+
+def keeper_view(cur, now: datetime | None = None) -> dict:
+    """What `GET /warn` answers: for each hazard its open heads-ups, the scorecard of its record over the last
+    WINDOW_DAYS, the bar and the proposals (app/warn.py::view). Reads the three tables and writes nothing. A private
+    node has no record: `{"hazards": []}` and no SQL."""
+    if placewords.is_house():
+        return {"hazards": []}
+    tz = _tz()
+    now = now or datetime.now(tz)
+    today = warn.day_of(now, tz)
+    bar, live = _bar(), _live()
+    since = today - timedelta(days=WINDOW_DAYS)
+    out = []
+    for h in warn.hazards():
+        cur.execute("SELECT source, day, value, at FROM warn_runs WHERE hazard = %s AND day >= %s ORDER BY at", (h.id, since))
+        runs = cur.fetchall()
+        cur.execute("SELECT day, state, sent, texts, opened_at FROM warn_heads WHERE hazard = %s AND day >= %s ORDER BY day",
+                    (h.id, since))
+        heads = cur.fetchall()
+        cur.execute("SELECT day, value, src FROM warn_outcomes WHERE hazard = %s AND day >= %s ORDER BY day", (h.id, since))
+        outcomes = cur.fetchall()
+        rows = warn.build_rows(h, runs, heads, {o["day"]: o["value"] for o in outcomes}, tz)
+        listed = [{"day": x["day"].isoformat(), "state": x["state"], "sent": bool(x["sent"]), "texts": x["texts"] or {}}
+                  for x in heads
+                  if x["day"] >= today - timedelta(days=OPEN_DAYS)
+                  and x["state"] in (OPEN_STATES if x["day"] >= today else UNLAPSED)]
+        out.append(warn.view(h, rows, bar, h.id in live, listed, outcomes[-1]["src"] if outcomes else None))
+    return {"hazards": out}
+
+
+def heads_by_day(cur, days: list) -> dict:
+    """The heads-ups Next days draws: `{day: [{hazard, state, sent, live, texts}]}` for the given days, a lapsed one
+    left out, a day with none left out. `live` is whether the hazard is in WARN_LIVE, so the page can say a heads-up
+    was not sent while it is not."""
+    if placewords.is_house() or not days:
+        return {}
+    live = _live()
+    cur.execute("SELECT hazard, day, state, sent, texts FROM warn_heads WHERE day = ANY(%s) ORDER BY hazard, day", (list(days),))
+    out: dict = {}
+    for r in cur.fetchall():
+        if r["state"] not in OPEN_STATES:
+            continue
+        out.setdefault(r["day"].isoformat(), []).append(
+            {"hazard": r["hazard"], "state": r["state"], "sent": bool(r["sent"]), "live": r["hazard"] in live,
+             "texts": r["texts"] or {}})
+    return out
+
+
+def open_heads(days: list) -> dict:
+    """`heads_by_day` on the node's own database, for a route; never raises (Next days draws without them)."""
+    try:
+        if placewords.is_house():
+            return {}
+        from db import db
+        with db() as con, con.cursor() as cur:
+            return heads_by_day(cur, days)
+    except Exception as e:  # noqa: BLE001
+        log.warning("warnings ahead: the heads-ups for Next days could not be read (%s)", type(e).__name__)
+        return {}

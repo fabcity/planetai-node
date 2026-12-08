@@ -369,7 +369,7 @@ What the Fab City Index says about the place this node belongs to (`INDEX_PLACE`
 ### GET /forecast
 Access: open
 
-Official and model weather for this point, from `forecast-bmkg`, `forecast-om`, `forecast-cams`, `forecast-marine` and `forecast-gap`. `?hours=` 1 to 72 (default 24). Returns `{point, sources, hours, attribution, far_from_node, days, lines, openmeteo, schema}`, where `far_from_node` lists any source more than 10 km away (the sea is left out), `days` and `lines` are what [Next days](next-days.md) draws, and `schema` is `forecast-v0`. Without a token `point` is the middle of the node's res-8 cell (null before the node has a place) and each source's `km_from_node` is whole kilometres from that middle, so `far_from_node` is judged from it too; this machine and a token get the node's own point and distances from it.
+Official and model weather for this point, from `forecast-bmkg`, `forecast-om`, `forecast-cams`, `forecast-marine` and `forecast-gap`. `?hours=` 1 to 72 (default 24). Returns `{point, sources, hours, attribution, far_from_node, days, lines, openmeteo, schema}`, where `far_from_node` lists any source more than 10 km away (the sea is left out), `days` and `lines` are what [Next days](next-days.md) draws, and `schema` is `forecast-v0`. A reader with a token also gets `warnings` in each day, the open heads-ups of [Warnings ahead](warnings.md) for that date, as `{hazard, state, sent, live, texts}`. Without a token `point` is the middle of the node's res-8 cell (null before the node has a place) and each source's `km_from_node` is whole kilometres from that middle, so `far_from_node` is judged from it too; this machine and a token get the node's own point and distances from it.
 
 ### GET /predict
 Access: token
@@ -928,6 +928,13 @@ The latest weekly message in the chat's language, or a fixed line before the fir
 Access: admin
 
 `{total, feeds: {weekly, air, heat, waves, fire, rain}}`, how many subscribers there are and how many picked each feed. No chat id.
+
+## Warnings ahead
+
+### GET /warn
+Access: admin
+
+The record behind the warnings ahead of a community node: `{hazards: [{id, feed, line, unit, live, open, card, bar, proposals, outcome_source}]}`, one entry for each hazard a pack declares ([Warnings ahead](warnings.md)). `open` lists the heads-ups for today and later and any that has not lapsed yet, as `{day, state, sent, texts}` with `texts` in English and Indonesian. `live` is true when the hazard is named in `WARN_LIVE`. `card` counts, at each of `after`, `tomorrow` and `today` (two days, one day and no days before), the node's own heads-up as `pair` and each source alone, as `days_reached`, `hits`, `misses`, `false_alarms`, `right_offs` and `wrong_offs`. `bar` is `{met, days, warned, false_per_hit}`, the three `WARN_BAR_*` settings and whether the day-before record meets them. `proposals` is the day before recomputed at the line and 20 % and 40 % either side of it, `{line, hits, misses, false_alarms}`, with `source_lines` when each source has a line of its own. `outcome_source` is where the latest closed day's figure came from, or null. A hazard that nothing on the node measures, swell, has a `card` of `{agreed_days, days_seen}` only and no proposals. 409 on a private node, and 401 without the admin token. It reads and writes nothing.
 
 ## The ask pane
 
