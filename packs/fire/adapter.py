@@ -24,10 +24,12 @@ Contract: fetch(hc) -> (sensors, readings), like everything in app/sources.py.
 from __future__ import annotations
 
 import csv
+import importlib.util
 import io
 import json
 import logging
 import os
+import sys
 from datetime import datetime, timedelta, timezone
 from math import asin, atan2, cos, degrees, radians, sin, sqrt
 from pathlib import Path
@@ -206,14 +208,11 @@ def _read(hc, url: str, old: dict | None, keyed: bool):
         raise RuntimeError(f"FIRMS did not answer ({type(e).__name__}" + (f", HTTP {code}" if code else "") + ")") from None
 
 
-def fetch(hc):
-    if os.getenv("FIRE_ENABLED", "0").strip() != "1":
-        return [], []
+def _fires(hc, now: datetime):
     # the middle of the node's cell: the box asked for, the file chosen and every figure are drawn round it
     lat, lon = ground.middle(float(os.environ["NODE_LAT"]), float(os.environ["NODE_LON"]))
     local_km = float(os.getenv("FIRE_LOCAL_KM") or 25)
     region_km = max(float(os.getenv("FIRE_REGION_KM") or 150), local_km)
-    now = datetime.now(timezone.utc)
     st = _load()
     if now.timestamp() - st.get("checked", 0) < float(os.getenv("FIRE_POLL_HOURS") or 3) * 3600:
         return [], []
@@ -262,3 +261,57 @@ def fetch(hc):
                        "region_km": region_km, "file": where, "satellites": sats,
                        "modified": {k: v.get("modified") for k, v in files.items()}}}
     return [sensor], readings
+
+
+def _pack(name: str):
+    """The sibling file <name>.py next to this one, loaded under its own bare name so the siblings import each other.
+
+    It goes into sys.modules before it runs: arriving imports arriving_core by bare name, which only works when the
+    name is already there. Loaded once -- a second call hands back the module already in sys.modules.
+    """
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), name + ".py")
+    have = sys.modules.get(name)
+    if have is not None and getattr(have, "__file__", None) == path:
+        return have
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _smoke(now: datetime) -> tuple[list, list]:
+    """Smoke arriving, looked for once per clock hour. A failure logs its type and returns nothing."""
+    st = _load()
+    hour = int(now.timestamp() // 3600)
+    if st.get("smoke_checked") == hour:
+        return [], []
+    out: tuple[list, list] = ([], [])
+    try:
+        import psycopg
+        from psycopg.rows import dict_row
+        _pack("smoke_core")
+        _pack("arriving_core")
+        arriving = _pack("arriving")
+        smoke = _pack("smoke")
+        lat, lon = ground.middle(float(os.environ["NODE_LAT"]), float(os.environ["NODE_LON"]))
+        with psycopg.connect(os.environ["DATABASE_URL"], row_factory=dict_row) as con, con.cursor() as cur:
+            out = arriving.look(cur, lat, lon, smoke, km, bearing, upwind, now)
+    except Exception as e:  # noqa: BLE001
+        log.warning("fire: could not look for smoke arriving (%s)", type(e).__name__)
+        out = ([], [])
+    st = _load()
+    st["smoke_checked"] = hour
+    _save(st)
+    return out
+
+
+def fetch(hc):
+    """What the satellites saw, then smoke arriving at the cell, looked for once per clock hour."""
+    if os.getenv("FIRE_ENABLED", "0").strip() != "1":
+        return [], []
+    now = datetime.now(timezone.utc)
+    # _fires raises when every satellite failed, so smoke is looked for again on the next poll
+    sensors, readings = _fires(hc, now)
+    s2, r2 = _smoke(now)
+    return sensors + s2, readings + r2

@@ -11,8 +11,9 @@ requires: { node: ">=0.81.0" }
 kind: code
 domain: air
 metrics: [fires_local_24h, fires_region_24h, frp_local_mw, frp_region_mw, fires_nearest_km, fires_nearest_bearing,
-          fires_local_upwind, fires_region_upwind, fires_upwind_km, fires_upwind_bearing, fire_wind_from_deg]
-scales: [bioregion]
+          fires_local_upwind, fires_region_upwind, fires_upwind_km, fires_upwind_bearing, fire_wind_from_deg,
+          smoke_local, smoke_local_sector, smoke_local_pm25, smoke_local_km_from, smoke_local_km_to]
+scales: [bioregion, community]
 sources: [environmental/bioregion/nasa-firms]
 env:
   - "# fire: OFF by default. With no FIRMS account it downloads the regional file, 1 to 2 MB a satellite for South"

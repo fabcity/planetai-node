@@ -269,6 +269,8 @@ roles = {d["metric"]: d for d in yaml.safe_load((ROOT / "packs/fire/channels.yml
 check("every metric has a declared role", set(pack["metrics"]) == set(roles), set(pack["metrics"]) ^ set(roles))
 check("all derived, none comparable, none private", all(d["role"] == "derived" and not d["comparable"] for d in roles.values()))
 produced = {k for k in (m(A.summarise(s1 + s2, AT, *BALI, 100, 150, 315.0)))}
+_arr = A._pack("arriving")           # the rows of smoke arriving are built beside the adapter
+produced |= {r[2] for r in _arr.readings({"cause": "upwind", "sector": "NW", "band": (2, 5), "stations": 1, "pm25": 10}, AT)}
 check("the adapter produces every declared metric", produced == set(roles), produced ^ set(roles))
 check("the map key is a secret", pack.get("secrets") == ["FIRMS_MAP_KEY"])
 check("off until somebody says yes", "FIRE_ENABLED=0" in pack["env"])
