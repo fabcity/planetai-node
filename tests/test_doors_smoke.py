@@ -80,10 +80,10 @@ const block = (src, re) => src.match(re)[0] + '\\n';
 const src = core.match(/^const esc = .*$/m)[0] + '\\n' + wm.match(/^const notHouse = .*$/m)[0] + '\\n'
   + block(dd, /^const SMK = \\{{[\\s\\S]*?\\n\\}};/m) + block(dd, /^const SMK_LOC = .*$/m) + block(dd, /^const SMK_SECT = .*$/m)
   + block(dd, /^let SMOKE_LAST = .*$/m) + block(dd, /^const repState = .*$/m) + block(dd, /^const smokeLang = .*$/m)
-  + lift('smokeHtml') + lift('smokeBlock') + lift('smokePage');
+  + lift('smokeHtml') + lift('smokeBlock') + lift('smokePage') + lift('printSmoke');
 const cases = JSON.parse(fs.readFileSync({json.dumps(str(p))}, 'utf8')), out = {{ html: {{}}, print: {{}}, block: {{}} }};
 const mk = (kind, answer, hash) => {{
-  const sec = {{ innerHTML: 'old', hidden: false }}, c = {{ D: {{ health: {{ kind }}, locale: 'en' }}, location: {{ hash: hash || '#data/report' }}, URLSearchParams,
+  const sec = {{ innerHTML: 'old', hidden: false, dataset: {{}}, on: {{}}, addEventListener(e, f) {{ this.on[e] = f; }} }}, c = {{ D: {{ health: {{ kind }}, locale: 'en' }}, location: {{ hash: hash || '#data/report' }}, URLSearchParams,
     $: q => (q === '#d-smoke' ? sec : null), asked: 0,
     fetch: () => {{ c.asked++; return Promise.resolve({{ ok: answer != null, json: () => Promise.resolve(answer) }}); }} }};
   vm.createContext(c); vm.runInContext(src, c); return [c, sec];
@@ -97,6 +97,13 @@ for (const k of ['normal', 'gap', 'empty', 'long']) out.print[k] = c0.smokePage(
     const [c, sec] = mk(kind, cases[k], hash); await c.smokeBlock(); await new Promise(r => setTimeout(r, 0));
     out.block[label] = {{ html: sec.innerHTML, hidden: sec.hidden, asked: c.asked, last: !!vm.runInContext('SMOKE_LAST', c) }};
   }}
+  /* Print smoke days: sets the body's class, prints, and takes both away after printing */
+  {{ const [c, sec] = mk('community', cases.normal); await c.smokeBlock(); await new Promise(r => setTimeout(r, 0));
+    const cls = new Set(), box = {{ innerHTML: '' }}, L = {{}};
+    Object.assign(c, {{ document: {{ body: {{ classList: {{ add: k => cls.add(k), remove: k => cls.delete(k) }} }} }},
+      window: {{ addEventListener: (e, f) => {{ L[e] = f; }}, removeEventListener: e => {{ delete L[e]; }}, print: () => {{ out.printing = {{ cls: [...cls], page: box.innerHTML }}; }} }} }});
+    c.$ = q => (q === '#wpages' ? box : null); c.D.health.node = 'bayu-ungasan';
+    sec.on.click({{ target: {{ closest: q => q === '[data-smokepdf]' }} }}); L.afterprint(); out.after = {{ cls: [...cls], page: box.innerHTML, listening: Object.keys(L) }}; }}
   console.log(JSON.stringify(out));
 }})();
 """
@@ -133,8 +140,17 @@ check("1,5 veces" in H["normal.es"] and "3 días de humo desde el 1 de octubre d
 check("3 hari berasap sejak 1 Oktober 2026." in H["normal.id"] and "Data satu hari tidak cukup untuk dinilai." in H["normal.id"], strip(H["normal.id"])[:200])
 check(">BL 2<" in H["normal.id"] and ">NO 2<" in H["normal.es"], "the sectors' letters in each language")
 
+# ---- review fixes: the print button, the legend's gap, one label on the calendar, heights as numbers
+check('<button type="button" class="ybtn" data-smokepdf="1">Print smoke days</button>' in n and "Imprimir días de humo" in H["normal.es"]
+      and "Cetak hari berasap" in H["normal.id"], "a print button in each language")
+check('<span class="skd gap"></span> not heard' in n and 'class="skd unheard" title=' in n, "the legend's gap has its own swatch; the cells stay blank")
+check(n.count('role="img"') == 1 + 2 + 24 and '<div class="skcal" role="img" aria-label="Every day from 1 October 2026 to 9 November 2026: 3 smoke days, 36 clear, 1 not heard well enough to say.">' in n,
+      "one label on the calendar, none on its cells")
+check(not re.search(r'class="skd[^"]*"[^>]*aria-label', n), "no cell carries its own label")
+check(all(re.fullmatch(r"\d+(\.\d+)?", h) for h in re.findall(r'style="height:([^%"]*)%', n)), "heights are plain numbers")
+
 # ---- the three special states
-check(H["empty.en"] == "<h2>Smoke days</h2><p class=\"sklead\">The record starts on 15 September 2026.</p>", H["empty.en"])
+check(H["empty.en"].startswith("<h2>Smoke days</h2><p class=\"sklead\">The record starts on 15 September 2026.</p>") and "data-smokepdf" in H["empty.en"], H["empty.en"])
 check("El registro empieza el 15 de septiembre de 2026." in H["empty.es"] and "Catatan dimulai pada 15 September 2026." in H["empty.id"], "the start in es and id")
 check("The record starts once this node reads the air outside." in H["nostart.en"], H["nostart.en"])
 a = H["always.en"]
@@ -171,6 +187,12 @@ dd = (ROOT / "app/static/doors-data.js").read_text()
 check("report: ['Report', ['d-report', 'd-smoke'], () => { reportBlock(); smokeBlock(); }]" in dd, "the Report tab draws it")
 check("smokePage(SMOKE_LAST, j.lang, foot(n), j.node)" in dd, "the Report's PDF carries the page")
 check(not re.search(r"\b(25|35\.5)\b", dd[dd.index("function smokeHtml"):dd.index("function smokePage")]), "no line hard-coded in the page")
+
+Pr, Af = r["printing"], r["after"]
+check(Pr["cls"] == ["psmoke"] and Pr["page"].count('class="wpage spage"') == 1 and "data-smokepdf" not in Pr["page"] and "bayu-ungasan" in Pr["page"], Pr)
+check(Af == {"cls": [], "page": "", "listening": []}, Af)
+check("body.psmoke>:not(#wpages){display:none!important}" in html and "body.psmoke .wpage{page:weekly" in html, "print shows the smoke page alone, A4 portrait")
+check(".rlegend .skd.gap{border:1px dashed var(--hair)}" in html, "the legend's gap is a faint dashed hairline")
 
 if fails:
     print("\n".join("  x " + f for f in fails))
