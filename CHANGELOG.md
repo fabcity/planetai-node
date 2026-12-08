@@ -3,8 +3,8 @@
 ## Unreleased
 
 - **8 Dec: on the Wall, the node's own words sit right under the size's rows.** The box where the node thinks aloud
-  had been pushed to the foot of the column; it now follows the rows straight away, in a plain box with its label in the
-  column's capitals and the words in italic. It still opens only once a model has written something
+  sat at the foot of the column. Now it comes straight after the rows, in a plain box with its label in the column's
+  capitals and the words in italic. It still opens only once a model has written something
   ([the Wall](docs/site/wall.md)).
 - **8 Dec: the doctor fails when the clock is wrong or a source has stopped, and the bot outlives a long answer.** The app container now runs in
   `NODE_TZ`, so the date it reads is the node's own: before, between local midnight and the hour the zone is ahead of
