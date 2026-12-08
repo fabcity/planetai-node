@@ -169,6 +169,25 @@ The measure sentence reads "Of the {acts} alerts here that asked for something, 
 the usual wait was {median} minutes." It is not ρ: it counts the Act stage's ledger, where an alert is answered
 once it has an `acted` or `measured` row, and ρ has its own window and its own query in `app/index.py`.
 
+## Smoke days
+
+On a community node with the `fire` pack on, the Report tab also shows a section called Smoke days. It keeps one row a day for the
+place, and it is the page to print for a banjar.
+
+An hour counts as a smoke hour when the outdoor PM2.5 around the cell is at least 25 µg/m³, at least one and a half
+times what that hour usually reads over the 14 days before, and at least three stations are reporting. A day with two
+smoke hours or more is a smoke day. A day where too few hours could be judged is shown as a gap, since a station that went quiet says nothing about
+the air. The record starts 14 days after the node first read the air outside, and until then the
+page says the date it starts. Where the air is over the line most hours anyway, the page says so instead of picking
+out single days.
+
+The section draws a strip with a cell for each day, the smoke days in each month, the hours of the day when smoke was
+in the air, and the eight sectors the wind came from on smoke days, with calm and changing wind counted beside it. The
+wind is a measured one first, from a sensor or a public station, and the BMKG forecast when nothing was measured. It
+is the wind's direction and says nothing about where the smoke came from. The Print smoke days button prints the
+section on one A4 page, and the weekly PDF carries it as a page of its own (that one in English or Indonesian). `GET /smoke` serves the same record
+([API](api.md)).
+
 ## Contributing to it from a pack
 
 A rule with `contributes: report` and no message is never sent. Its first row lands in the bundle under the rule's

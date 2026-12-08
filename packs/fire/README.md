@@ -92,6 +92,16 @@ a household feels from a fire is the air: the pack's domain is `air`, so its rul
 `fire` issue would need a hero, four distances (there is no fire in the room) and sentences of its own, to say
 what the air issue already says when smoke arrives. The numbers go in a declared section instead.
 
+## The smoke-day record
+
+Apart from the fires, the pack keeps one row a day in the `smoke_days` table: how many hours
+the outdoor PM2.5 was a smoke hour, how many hours could be judged, the highest reading, the first hour and which of
+eight sectors the wind came from. The number is the air issue's own outdoor series, so indoor kits are left out. A
+smoke hour is at least 25 µg/m³ and one and a half times the hour's usual over the 14 days before, with three
+stations or more. Two smoke hours make a smoke day, and fewer than 18 judged hours make the day unheard. `GET /smoke`
+brings the record up to yesterday and serves it, and Data › Report draws it. `planetai run fire days [--since DATE]`
+writes the days by hand, and runs again over days made under older numbers.
+
 ## Where the numbers come from
 
 **Written for Kuta Selatan, Bali, from one day.** On 14 Oct 2026 (NOAA-20 and NOAA-21, about 17:15 UTC) the
