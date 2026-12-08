@@ -571,3 +571,52 @@ for _lst, _name in ((BOTH_ROLES, "BOTH_ROLES"), (PRIVATE_ONLY, "PRIVATE_ONLY"), 
     _stale = [(g, s) for g, s in _lst if not any(f == g and s in line for f, _, line in _lines)]
     assert not _stale, f"{_name}: these lines are gone or say it per role now, take them off: {_stale}"
 print(f"  page by role: {len(_lines)} lines with a household word, {len(KNOWN_FAILING)} still to write per role")
+
+
+# ---- the wedge: the side smoke is arriving from, as one of eight directions and a distance band
+W = json.loads(subprocess.run(["node", "-e", """
+const W = require('./app/static/doors-wallmap.js');
+console.log(JSON.stringify({
+  a: W.wedgeRing([115.17, -8.8], 7, 2, 5),
+  b: W.wedgeRing([115.17, -8.8], 0, 2, 5),
+  c: W.wedgeRing([115.17, -8.8], 3, 0, 2)
+}));
+"""], capture_output=True, text=True, check=True).stdout)
+
+LON, LAT = 115.17, -8.8
+M_PER_DEG_LON = 111320 * math.cos(LAT * math.pi / 180)
+
+
+def km_bearing(p):
+    dx, dy = (p[0] - LON) * M_PER_DEG_LON, (p[1] - LAT) * 110574
+    return math.hypot(dx, dy) / 1000.0, math.degrees(math.atan2(dx, dy)) % 360
+
+
+def cd(a, b):
+    return abs((a - b + 180) % 360 - 180)
+
+
+for name, ring in W.items():
+    assert ring[0] == ring[-1], "%s ring not closed: %r vs %r" % (name, ring[0], ring[-1])
+
+for p in W["a"]:
+    km, brg = km_bearing(p)
+    assert 2 * 0.99 <= km <= 5 * 1.01, (km, brg)
+    assert cd(brg, 315) <= 22.5 + 0.01, brg
+
+bs = [km_bearing(p)[1] for p in W["b"]]
+assert all(cd(b, 0) <= 22.5 + 0.01 for b in bs), bs
+assert any(180 < b for b in bs), "no vertices west of north"
+assert any(0 <= b < 180 for b in bs), "no vertices east of north"
+
+c = W["c"]
+assert len(c) == 15, len(c)
+assert [LON, LAT] in c, c
+for p in c:
+    if p == [LON, LAT]:
+        continue
+    km, brg = km_bearing(p)
+    assert abs(km - 2) <= 0.02, (km, brg)
+    assert cd(brg, 135) <= 22.5 + 0.01, brg
+
+print("  wedge: one of eight directions and a distance band, closed, never past its sector")

@@ -38,6 +38,17 @@ const fitBox = (pts, lon0) => pts.reduce((b, [x, y]) => { x -= 360 * Math.round(
 const circleRing = ([lon, lat], m, n = 64) => [...Array(n + 1)].map((_, i) => { const a = 2 * Math.PI * (i % n) / n;
   return [lon + m * Math.cos(a) / (111320 * Math.cos(lat * Math.PI / 180)), lat + m * Math.sin(a) / 110574]; });
 
+/* a wedge for one of eight directions and a distance band around a point, never a line to a point */
+const wedgeRing = ([lon, lat], sectorIndex, kmFrom, kmTo, steps = 12) => {
+  const c = 111320 * Math.cos(lat * Math.PI / 180);
+  const k = (b, d) => [lon + d * Math.sin(b * Math.PI / 180) / c, lat + d * Math.cos(b * Math.PI / 180) / 110574];
+  const b0 = sectorIndex * 45 - 22.5;
+  const outer = [...Array(steps + 1)].map((_, i) => k(b0 + 45 * i / steps, kmTo * 1000));
+  const inner = kmFrom > 0 ? [...Array(steps + 1)].map((_, i) => k(b0 + 45 - 45 * i / steps, kmFrom * 1000))
+    : [[lon, lat]];
+  return outer.concat(inner, [outer[0]]);
+};
+
 /* the unit vector on the screen the air or the water moves along: a "from" bearing turned half a circle, y down */
 const toward = fromDeg => {
   const a = (fromDeg + 180) * Math.PI / 180;
@@ -345,5 +356,5 @@ function wallMapMount(el, W, story, G = {}, onLost = null) {
   };
 }
 
-if (typeof window !== 'undefined') Object.assign(window, { atHour, slotJoin, fitBox, circleRing, toward, crestSegments, crestPhase, streak, stationFeatures, maskRings, wallStory, chapterAt });
-if (typeof module !== 'undefined') module.exports = { atHour, slotJoin, fitBox, circleRing, toward, crestSegments, crestPhase, streak, stationFeatures, maskRings, wallStory, chapterAt, houseless, ownIndex, notHouse };
+if (typeof window !== 'undefined') Object.assign(window, { atHour, slotJoin, fitBox, circleRing, wedgeRing, toward, crestSegments, crestPhase, streak, stationFeatures, maskRings, wallStory, chapterAt });
+if (typeof module !== 'undefined') module.exports = { atHour, slotJoin, fitBox, circleRing, wedgeRing, toward, crestSegments, crestPhase, streak, stationFeatures, maskRings, wallStory, chapterAt, houseless, ownIndex, notHouse };
