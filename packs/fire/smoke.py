@@ -103,7 +103,8 @@ UPSERT = ("INSERT INTO smoke_days (day, smoke_hours, judged_hours, high_hours, p
 def write(cur, decl: dict, since: date | None = None, now: datetime | None = None) -> int:
     """Write a row for each local day from `since` to yesterday that can be judged; returns how many were upserted.
 
-    `since` defaults to the day after the newest row made under the current rule, and never goes before the record's
+    `since` defaults to the day after the newest row made under the current rule with a judged hour (so trailing silent
+    days are read again next time), and never goes before the record's
     start, 14 days after the oldest reading. Days are done in windows of at most 60, each read with the days before it
     that "usual" needs, one window at a time. From the start on a day nothing could be judged on still gets a row, with
     judged_hours 0. A window the outdoor series has no reading in writes nothing.
@@ -119,7 +120,7 @@ def write(cur, decl: dict, since: date | None = None, now: datetime | None = Non
     # the record starts a full set of usual days after the first reading: no row is written before that day
     begin = t.astimezone(tz).date() + timedelta(days=smoke_core.RULE["usual_days"])
     if since is None:
-        cur.execute("SELECT max(day) AS d FROM smoke_days WHERE rule = %s", (rid,))
+        cur.execute("SELECT max(day) AS d FROM smoke_days WHERE rule = %s AND judged_hours > 0", (rid,))
         d = cur.fetchone()["d"]
         since = d + timedelta(days=1) if d is not None else begin
     since = max(since, begin)

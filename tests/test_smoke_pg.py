@@ -97,10 +97,12 @@ def test_write_then_rows():
 def test_silent_day_inside_the_record_has_a_row():
     cur.execute("DELETE FROM readings_1h_done WHERE bucket >= %s AND bucket < %s AND sensor_id LIKE 'smoke-test-ring%%'",
                 (local_midnight(date(2020, 3, 17)), local_midnight(date(2020, 3, 18))))
-    smoke.write(cur, DECL, since=date(2020, 3, 17), now=NOW)
-    r = {x["day"]: x for x in smoke.rows(cur)}["2020-03-17"]
+    cur.execute("DELETE FROM smoke_days WHERE day < '2021-01-01'")
+    smoke.write(cur, DECL, since=date(2020, 3, 1), now=NOW)          # asked from before the record starts
+    got = {x["day"]: x for x in smoke.rows(cur)}
+    r = got["2020-03-17"]
     assert r["judged_hours"] == 0 and r["smoke_hours"] == 0 and r["sector"] is None, r
-    assert "2020-03-14" not in {x["day"] for x in smoke.rows(cur)}, "no row before the record starts"
+    assert min(got) == "2020-03-15", f"no row before the record starts: {min(got)}"
 
 
 def test_write_twice_is_one_row():
@@ -111,6 +113,26 @@ def test_write_twice_is_one_row():
     assert smoke.write(cur, DECL, since=date(2020, 3, 18), now=NOW) == 3
     cur.execute("SELECT count(*) AS n FROM smoke_days WHERE day < '2021-01-01'")
     assert cur.fetchone()["n"] == 6
+
+
+def test_trailing_silent_day_is_read_again():
+    clean()
+    seed_air(FIRST, 20)
+    day = date(2020, 3, 20)
+    gone = (local_midnight(day), local_midnight(day + timedelta(days=1)))
+    cur.execute("SELECT * FROM readings_1h_done WHERE bucket >= %s AND bucket < %s AND sensor_id LIKE 'smoke-test-ring%%'", gone)
+    held = cur.fetchall()
+    cur.execute("DELETE FROM readings_1h_done WHERE bucket >= %s AND bucket < %s AND sensor_id LIKE 'smoke-test-ring%%'", gone)
+    assert smoke.write(cur, DECL, now=NOW) == 6
+    last = smoke.rows(cur)[-1]
+    assert last["day"] == "2020-03-20" and last["judged_hours"] == 0, last
+    assert smoke.write(cur, DECL, now=NOW) == 1, "nothing new: only the silent day is read again"
+    cur.executemany("INSERT INTO readings_1h_done (bucket, sensor_id, metric, mean, min, max, n) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                    [(h["bucket"], h["sensor_id"], h["metric"], h["mean"], h["min"], h["max"], h["n"]) for h in held])
+    assert smoke.write(cur, DECL, now=NOW) == 1
+    got = smoke.rows(cur)
+    assert len(got) == 6 and got[-1]["judged_hours"] == 24, got[-1]
+    assert smoke.write(cur, DECL, now=NOW) == 0, "the day is judged now, so the next run starts after it"
 
 
 def test_rule_change_rewrites():
@@ -125,7 +147,7 @@ def test_wind_prefers_measured():
     d = date(2020, 3, 18)
     h = local_midnight(d) + timedelta(hours=20)                      # 20:00 Bali, no row of ours yet
     fc = sensor("fc", source="forecast-bmkg", kind="model")
-    own = PRE + "anemometer"
+    own = sensor("anemometer", local=True)
     for hh in (20, 21):
         wind(fc, h + timedelta(hours=hh - 20), "fc_wind_direction", 90.0)
         wind(fc, h + timedelta(hours=hh - 20), "fc_wind_speed", 36.0)           # km/h
@@ -190,7 +212,7 @@ def test_fall_back_hour_has_its_own_wind():
 
 clean()
 try:
-    for t in (test_write_then_rows, test_silent_day_inside_the_record_has_a_row, test_write_twice_is_one_row, test_rule_change_rewrites, test_wind_prefers_measured,
+    for t in (test_write_then_rows, test_silent_day_inside_the_record_has_a_row, test_write_twice_is_one_row, test_rule_change_rewrites, test_trailing_silent_day_is_read_again, test_wind_prefers_measured,
               test_wind_never_open_meteo, test_window_longer_than_ninety_days, test_fall_back_hour_has_its_own_wind):
         t()
         print(f"  ok: {t.__name__}")
