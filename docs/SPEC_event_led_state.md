@@ -39,7 +39,7 @@ On `shadow` and `events`, `_asks` leaves out every alert whose rule's pack is in
 lists:
 - **`open_asks`:** what the page draws as alert cards, what the ask pane and the bot read, and what simple mode's
   digest counts.
-- **The last 24 hours of alerts:** what makes an issue `notable` with "a warn at 14:00, over now".
+- **The last 24 hours of alerts:** what makes an issue `notable` with "a warning at 14:00, over now".
 
 What is left are asks no event stands for, such as `nearby/only_here`. `uncovered_asks` becomes, in effect, every
 open ask, since none of those is covered. Keep its computation as it is, so it stays right if Plan 2 links alerts to

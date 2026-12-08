@@ -2,7 +2,7 @@
 
 How the node speaks, in three layers, and the rules every string in it obeys. This document is the authority for the sentence templates in each pack's `issue.yml`, the `PLAIN_WORDS` family in `app/issues/__init__.py` **[changed: that is where it lives]**, the agent prompts in `agent_loop.py`, and any future surface that addresses a household. When a string and this document disagree, the string is wrong.
 
-**[new]** In full, the authority covers every word table in `app/issues/__init__.py` (`PLAIN_WORDS`, `REASON_WORDS`, `CMP_WORDS`, `SPAN_WORDS`, `NOUN_WORDS`, `PROMPT_WORDS`, `SIMPLE_WORDS`) and all three prompts that speak for the node: `SYSTEM` (the Telegram bot), `PANE_SYSTEM` (the ask pane), and the Wall's "thinking aloud" prompt, which today sits in `app/static/doors-wall.js:73`.
+**[new]** In full, the authority covers every word table in `app/issues/__init__.py` (`PLAIN_WORDS`, `REASON_WORDS`, `CMP_WORDS`, `SPAN_WORDS`, `NOUN_WORDS`, `PROMPT_WORDS`, `SIMPLE_WORDS`) and all three prompts that speak for the node: `SYSTEM` (the Telegram bot), `PANE_SYSTEM` (the ask pane), and the Wall's "thinking aloud" prompt, `WALL_SYSTEM`, which sits beside them in `app/agent_loop.py`.
 
 The first reader of every sentence is a person standing in a kitchen, looking at a wall. Not a scientist, not a dashboard, not a journalist. The node reads instruments so the person does not have to; the language repays that trust by speaking like a neighbour who just checked them.
 
@@ -111,7 +111,7 @@ These apply to every string and every prompt. They exist because every string so
 - Speak the node's layers: headline in words first; the reading when it helps; the meaning when the person asks. The page context carries `sentence` and `plain` today, and `about` once `app/ask.py` adds it (migration step 3).
 - Voice rules 4 and 6, verbatim, so a small local model does not drift into lecture mode.
 
-**[new] The third prompt.** The Wall's "thinking aloud" prompt already speaks this way, and more strictly: no units at all, at most two numbers, comparisons instead of figures. It stays as strict as it is, because a wall is read from three metres. It moves from `doors-wall.js` to the node, as `WALL_SYSTEM` beside the other two, so the page holds no copy and one file holds every prompt.
+**[new] The third prompt.** The Wall's "thinking aloud" prompt already speaks this way, and more strictly: no units at all, at most two numbers, comparisons instead of figures. It stays as strict as it is, because a wall is read from three metres. It moved from `doors-wall.js` to the node, as `WALL_SYSTEM` beside the other two in `app/agent_loop.py`, so the page holds no copy and one file holds every prompt.
 
 ## Migration
 
@@ -134,7 +134,7 @@ These apply to every string and every prompt. They exist because every string so
 **Release B — the page (app/static)**
 
 6. **[new]** `dashboard.js` `sentence()`: the crossed mark moves to the `plain` figure over the line. The "How a sentence is built" panel text describes the new three layers. Until B ships, A leaves the page correct but unmarked: the sentence simply has no number to colour.
-7. **[new]** The Wall's prompt moves from `doors-wall.js` to the node as `WALL_SYSTEM`; the page asks for it by name.
+7. **[done]** The Wall's prompt moved from `doors-wall.js` to the node as `WALL_SYSTEM`; the page asks for it by name.
 8. **[new]** The doors read the node's English words only (`docs/decisions/2026-10-07-doors.md`). Locale work shows on the classic dashboard and the bot until the doors gain locales.
 
 **After both**
@@ -146,5 +146,5 @@ These apply to every string and every prompt. They exist because every string so
 
 1. On the doors, the page may drop `plain`'s first clause (the numeral drawn above); everywhere else the clause stays.
 2. Context issues (coast, land) get word headlines; their figures move to `plain`. No exemptions.
-3. The Wall's prompt moves from `doors-wall.js` to the node as `WALL_SYSTEM`, in the page release.
+3. Done: the Wall's prompt moved from `doors-wall.js` to the node as `WALL_SYSTEM`.
 4. The Wall's no-units rule stays the Wall's: the bot and the pane keep "one number when it drives the advice".
