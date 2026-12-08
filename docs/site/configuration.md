@@ -163,6 +163,11 @@ Sources that come as packs (stations, forecast, earth and place data, fab labs) 
 | `WARN_SWELL_S` | `12` | number, seconds | The period a swell must have for its height to count toward that. | runtime |
 | `WARN_SMOKE_PM25` | `25` | number, µg/m³ | The PM2.5 in the air forecast (CAMS) at which it and the fires upwind agreeing count a smoke day: one at this line and the other at half of it. | runtime |
 | `WARN_SMOKE_FIRES` | `25` | whole number | The burning places upwind in the fire pack's regional ring at which they and the air forecast agreeing count a smoke day: one at this line and the other at half of it, rounded up. | runtime |
+| `WARN_BAR_DAYS` | `3` | whole number | How many days a hazard must have reached its line, in its record, before it may start sending. | runtime |
+| `WARN_BAR_WARNED` | `2` | whole number | How many of those days the heads-up must have come the day before. | runtime |
+| `WARN_BAR_FALSE_PER_HIT` | `1` | number | The most false alarms the record may hold for each day warned right. | runtime |
+| `WARN_LIVE` | blank | comma-separated hazards | The hazards that send. Blank while they run in shadow: the node records the heads-up it would send and sends nothing. | runtime |
+| `WARN_RUN_FRESH_H` | `12` | whole number, hours | How long a forecast source's last run counts for a heads-up. A source that stops answering drops out after this, and the hazard no longer agrees on it. | runtime |
 | `HOME_HAS` | blank | `purifier`, `ac`, `fan`, `windows` | What this home has; the event engine suggests only these. | runtime |
 | `ALERT_LOCALE` | `en` | `en`, `id`, `es` | Language of the alerts, the reports, the test alert and the bot. The dashboard and terminal stay in English. | runtime · public |
 | `HA_DISCOVERY` | `0` | `1`, `0` | Publishes local sensors and alerts as Home Assistant entities over MQTT, through the `home-assistant` pack, whose switch this is. `planetai homeassistant` sets it. | runtime · public · outward |

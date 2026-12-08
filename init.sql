@@ -719,3 +719,44 @@ INSERT INTO schema_version (version) VALUES ('0.69') ON CONFLICT DO NOTHING;
 -- and this column is what tells its rows before from its rows after.
 ALTER TABLE events ADD COLUMN IF NOT EXISTS child_key TEXT;
 INSERT INTO schema_version (version) VALUES ('0.70') ON CONFLICT DO NOTHING;
+
+-- 0.72: the record behind the warnings ahead (8 Dec 2026). `warn_runs` is what each forecast source said about a day
+-- each time it was read; `warn_outcomes` is what the day turned out to be; `warn_heads` is one heads-up per hazard and
+-- day, with its state and its words in English and Indonesian. `sent` stays false until a hazard is switched to send.
+-- No person is in any of them: they are never pruned, they are in the backups, and planetai_ro can read them.
+CREATE TABLE IF NOT EXISTS warn_runs (
+  hazard    TEXT NOT NULL,
+  source    TEXT NOT NULL,
+  day       DATE NOT NULL,             -- the local day, 06:00 to 06:00
+  value     DOUBLE PRECISION,
+  peak_hour SMALLINT,                  -- local hour of the day's peak, when the source has one
+  lead_h    DOUBLE PRECISION NOT NULL, -- hours from the run to the start of the day, never negative
+  at        TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (hazard, source, day, at)
+);
+CREATE INDEX IF NOT EXISTS warn_runs_latest ON warn_runs (hazard, day, source, at DESC);
+CREATE TABLE IF NOT EXISTS warn_outcomes (
+  hazard  TEXT NOT NULL,
+  day     DATE NOT NULL,
+  value   DOUBLE PRECISION NOT NULL,
+  src     TEXT NOT NULL,               -- where the figure came from
+  made_at TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (hazard, day)
+);
+CREATE TABLE IF NOT EXISTS warn_heads (
+  id              BIGSERIAL PRIMARY KEY,
+  hazard          TEXT NOT NULL,
+  day             DATE NOT NULL,
+  state           TEXT NOT NULL,       -- possible | still_on | off | back_on | lapsed
+  sent            BOOLEAN NOT NULL DEFAULT FALSE,
+  texts           JSONB,               -- {"en": "...", "id": "..."}
+  opened_at       TIMESTAMPTZ NOT NULL,
+  updated_at      TIMESTAMPTZ NOT NULL,
+  last_eval_at    TIMESTAMPTZ,         -- when the current run of identical results began (agree or not)
+  last_eval_agree BOOLEAN,
+  messages        INT NOT NULL DEFAULT 1,
+  back_on_used    BOOLEAN NOT NULL DEFAULT FALSE,
+  UNIQUE (hazard, day)
+);
+GRANT SELECT ON warn_runs, warn_outcomes, warn_heads TO planetai_ro;
+INSERT INTO schema_version (version) VALUES ('0.72') ON CONFLICT DO NOTHING;

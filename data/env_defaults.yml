@@ -134,6 +134,21 @@ WARN_SMOKE_PM25:
 WARN_SMOKE_FIRES:
   default: "25"
   help: "The burning places upwind in the regional ring at which they and the air forecast agreeing make a smoke day: one at this line, the other at half of it, rounded up."
+WARN_BAR_DAYS:
+  default: "3"
+  help: "Days a hazard must have reached its line in its record before it may start sending."
+WARN_BAR_WARNED:
+  default: "2"
+  help: "How many of those days the heads-up must have come the day before."
+WARN_BAR_FALSE_PER_HIT:
+  default: "1"
+  help: "The most false alarms the record may hold for each day warned right."
+WARN_LIVE:
+  default: ""
+  help: "Hazards that send, comma-separated; empty while they run in shadow."
+WARN_RUN_FRESH_H:
+  default: "12"
+  help: "Hours a forecast source's last run counts for a heads-up. A source that stops answering drops out after this."
 HOME_HAS:
   default: ""
   help: "What this home has, comma-separated: purifier, ac, fan, windows."

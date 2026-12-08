@@ -101,6 +101,16 @@ RUNTIME = {
     "WARN_SMOKE_FIRES":   ("alerts", "Smoke, fires upwind", False, False,
                            "How many burning places upwind in the regional ring make smoke worth a heads-up when the air "
                            "forecast agrees. One at this line and the other at half of it, rounded up, counts. Default 25."),
+    "WARN_BAR_DAYS":      ("alerts", "Warnings: days reached to go live", False, False,
+                           "How many days a hazard must have reached its line, in its record, before it may start sending. Default 3."),
+    "WARN_BAR_WARNED":    ("alerts", "Warnings: days warned to go live", False, False,
+                           "How many of those days the heads-up must have come the day before. Default 2."),
+    "WARN_BAR_FALSE_PER_HIT": ("alerts", "Warnings: false alarms per hit", False, False,
+                           "The most false alarms the record may hold for each day warned right. Default 1."),
+    "WARN_LIVE":          ("alerts", "Warnings: hazards that send", False, False,
+                           "Hazards that send; empty while they run in shadow."),
+    "WARN_RUN_FRESH_H":   ("alerts", "Warnings: hours a run stays fresh", False, False,
+                           "A forecast source's last run counts for a heads-up only this many hours. A source that stops answering drops out, and the hazard no longer agrees. Default 12."),
     "HOME_HAS":           ("alerts", "What this home has", False, False,
                            "Comma-separated: purifier, ac, fan, windows (windows that open). The event engine "
                            "only suggests what is here to use."),
