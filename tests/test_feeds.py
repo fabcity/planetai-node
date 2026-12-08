@@ -38,7 +38,7 @@ class _Cur:
         self._out, self.rowcount = [], 0
         if sql.startswith("INSERT INTO subscribers"):
             if p[0] not in ROWS:
-                ROWS[p[0]] = {"feeds": ["weekly"], "lang": "en"}
+                ROWS[p[0]] = {"feeds": list(p[1]), "lang": p[2]}
         elif sql.startswith("SELECT feeds, lang"):
             self._out = [dict(ROWS[p[0]])] if p[0] in ROWS else []
         elif sql.startswith("UPDATE subscribers SET feeds"):
@@ -78,6 +78,9 @@ class _Cur:
 
 cur = _Cur()
 c = feeds.start(cur, "777")
+assert "777" not in ROWS, "start makes no row"
+c = feeds.toggle(cur, "777", "weekly")
+assert ROWS["777"] == {"feeds": ["weekly"], "lang": "en"}
 assert c["text"].startswith("Ungasan community node") and "/stop deletes it" in c["text"], c["text"]
 assert ["✓ Weekly report", "Air", "Heat", "Big swell warning"] == [b["text"] for b in c["keyboard"][0]]
 assert [b["text"] for b in c["keyboard"][1]] == ["Fire", "Rain and floods"]
@@ -89,7 +92,9 @@ assert ROWS["777"]["feeds"] == ["waves"]
 assert feeds.toggle(cur, "777", "lang:id")["text"].startswith("Node komunitas Ungasan")
 assert feeds.stop(cur, "777") and "777" not in ROWS and not feeds.stop(cur, "777")
 assert feeds.card(cur, "777") is None
-assert feeds.start(cur, "777") and ROWS["777"]["feeds"] == ["weekly"]   # back after /stop: a fresh row
+assert feeds.start(cur, "777") and "777" not in ROWS   # back after /stop: nothing kept until a pick
+feeds.toggle(cur, "777", "weekly")
+assert ROWS["777"]["feeds"] == ["weekly"]               # the first pick makes a fresh row
 before = dict(ROWS["777"])
 feeds.toggle(cur, "777", "nonsense"); feeds.toggle(cur, "777", "lang:xx")   # unknown: unchanged, no error
 assert ROWS["777"] == before
@@ -98,6 +103,34 @@ assert feeds.names() == ["weekly", "air", "heat", "waves", "fire", "rain"]
 for k in feeds.WORDS["en"]:
     assert k in feeds.WORDS["id"]
 print("ok  feeds store")
+
+# nobody is subscribed before a pick: a chat that has picked nothing has no row
+c = feeds.start(cur, "c1")
+assert "c1" not in ROWS, "start makes no row"
+assert not any("✓" in b["text"] for row in c["keyboard"][:-1] for b in row), c["keyboard"]   # no feed ticked (the last row is the language)
+assert c == feeds.blank_card() and c["lang"] == "en"
+assert feeds.card(cur, "c1") is None
+feeds.toggle(cur, "c1", "air")
+assert ROWS["c1"]["feeds"] == ["air"], ROWS                              # the first feed tap makes the row, with that feed only
+assert feeds.start(cur, "c1")["keyboard"][0][1]["text"] == "✓ Air"      # a subscriber gets the ticked card
+c = feeds.toggle(cur, "c2", "lang:id")
+assert "c2" not in ROWS and c["text"].startswith("Node komunitas Ungasan"), c   # a language tap alone makes nothing
+assert c == feeds.blank_card("id") and not any("✓" in b["text"] for row in c["keyboard"][:-1] for b in row)
+assert [b["text"] for b in c["keyboard"][-1]] == ["English", "✓ Bahasa Indonesia"]
+assert feeds.blank_card("xx") == feeds.blank_card("en")
+feeds.toggle(cur, "c1", "lang:id")
+c = feeds.toggle(cur, "c1", "air")                                      # unticking the last pick deletes the row
+assert "c1" not in ROWS and c == feeds.blank_card("id"), (ROWS, c)
+assert feeds.save(cur, "c3", ["rain", "air"], "id") == ["air", "rain"]   # stored in catalogue order
+assert ROWS["c3"] == {"feeds": ["air", "rain"], "lang": "id"}, ROWS["c3"]
+assert feeds.save(cur, "c3", ["fire"], "xx") == ["fire"] and ROWS["c3"]["lang"] == "id"   # an unknown language keeps the row's
+assert feeds.save(cur, "c3", [], "id") is None and "c3" not in ROWS      # no picks: the row goes
+assert feeds.save(cur, "c3", [], "id") is None                           # and again with no row: nothing, no error
+assert feeds.save(cur, "c4", ["nope"], "en") is None and "c4" not in ROWS   # an unknown name is dropped, not an error
+assert feeds.save(cur, "c4", ["nope", "heat", "heat"], "xx") == ["heat"] and ROWS["c4"]["lang"] == "en"
+for k in ("c1", "c2", "c3", "c4"):
+    ROWS.pop(k, None)
+print("ok  pick first")
 
 # the feed catalogue: core feeds in a fixed order, feeds a pack declares slotted in, every one with its words
 CORE = ["weekly", "air", "heat", "waves", "fire", "rain"]
@@ -123,6 +156,8 @@ try:
     feeds.toggle(cur, "777", "surf")
     assert ROWS["777"]["feeds"] == ["weekly", "surf"], ROWS["777"]
     assert feeds.counts(cur)["feeds"]["surf"] == 1
+    assert feeds.save(cur, "c5", ["air", "surf"], "en") == ["air", "surf"]   # a pack's feed is stored while its pack is on
+    assert ROWS.pop("c5")["feeds"] == ["air", "surf"]
     feeds.packs.manifests = lambda: [{"id": "x", "feeds": [dict(SURF, after="nowhere")]}]   # no such `after`: before waves
     assert feeds.names() == ["weekly", "air", "heat", "surf", "waves", "fire", "rain"]
     class _Warn(logging.Handler):
@@ -153,6 +188,8 @@ try:
         _wlog.removeHandler(_w)
 finally:
     feeds.packs.manifests = _manifests
+assert feeds.save(cur, "c6", ["air", "surf"], "en") == ["air"]           # the pack is off: its feed is dropped, not an error
+assert ROWS.pop("c6")["feeds"] == ["air"]
 ROWS["777"]["feeds"] = ["weekly"]
 before = dict(ROWS["777"])
 feeds.toggle(cur, "777", "surf")                                         # the pack is off: nothing to flip
@@ -226,7 +263,7 @@ assert feeds.send_pass(cur, T0 - timedelta(hours=1), quiet=False, post=fake)["se
 QUEUE[:] = [line("air", "Air")]; STATUS["5550001"] = [403]; SENT.clear()
 r = feeds.send_pass(cur, T0, quiet=False, post=fake)
 assert r["gone"] == 1 and "5550001" not in ROWS
-feeds.start(cur, "5550001"); assert ROWS["5550001"]["feeds"] == ["weekly"]
+feeds.start(cur, "5550001"); assert "5550001" not in ROWS   # /start alone keeps nothing
 # 429 waits its retry_after and tries that chat once more
 ROWS["5550001"] = sub(["air"]); QUEUE[:] = [line("air", "Air")]; STATUS["5550001"] = [429, 200]; SENT.clear(); SLEPT.clear()
 r = feeds.send_pass(cur, T0, quiet=False, post=fake)
@@ -347,8 +384,11 @@ assert anon.post("/subscribers/start", json={}, headers=H).status_code == 422, "
 assert anon.post("/subscribers/start", json={"chat": ""}, headers=H).status_code == 422
 r = anon.post("/subscribers/start", json={"chat": "888"}, headers=H)
 assert r.status_code == 200 and r.json()["keyboard"][0][0]["callback_data"] == "fd:weekly", r.text
-assert anon.get("/subscribers/counts", headers=H).json()["total"] == 2
+assert "✓" not in str(r.json()["keyboard"][:-1]) and "888" not in ROWS, "start shows the card and keeps nothing"
+assert anon.post("/subscribers/card", json={"chat": "888"}, headers=H).status_code == 404
+assert anon.get("/subscribers/counts", headers=H).json()["total"] == 1
 assert anon.post("/subscribers/toggle", json={"chat": "888", "what": "air"}, headers=H).json()["keyboard"][0][1]["text"] == "✓ Air"
+assert ROWS["888"]["feeds"] == ["air"] and anon.get("/subscribers/counts", headers=H).json()["total"] == 2
 assert anon.post("/subscribers/card", json={"chat": "888"}, headers=H).status_code == 200
 assert anon.post("/subscribers/card", json={"chat": "000"}, headers=H).status_code == 404
 _midnight = feeds._local_midnight                                                            # "today" is the test's clock, never the wall's

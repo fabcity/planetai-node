@@ -150,12 +150,7 @@ def _row(cur, chat: str):
     return cur.fetchone()
 
 
-def card(cur, chat: str) -> dict | None:
-    """The subscribe card for this chat, or None when it is not a subscriber."""
-    row = _row(cur, chat)
-    if not row:
-        return None
-    lang, picked = row["lang"], row["feeds"]
+def _build(lang: str, picked: list[str]) -> dict:
     w = WORDS[lang]
     btn = [{"text": ("✓ " if f["name"] in picked else "") + f["label"], "callback_data": "fd:" + f["name"]}
            for f in catalogue(lang)]
@@ -165,16 +160,49 @@ def card(cur, chat: str) -> dict | None:
             "keyboard": [btn[:4], btn[4:], langs], "lang": lang, "other": w["other"]}
 
 
+def card(cur, chat: str) -> dict | None:
+    """The subscribe card for this chat, or None when it is not a subscriber."""
+    row = _row(cur, chat)
+    return _build(row["lang"], row["feeds"]) if row else None
+
+
+def blank_card(lang: str = "en") -> dict:
+    """The card with nothing ticked: what a chat sees before it has picked a feed. It keeps nothing."""
+    return _build(lang if lang in LANGS else "en", [])
+
+
 def start(cur, chat: str) -> dict:
-    cur.execute("INSERT INTO subscribers (chat_id) VALUES (%s) ON CONFLICT DO NOTHING", (chat,))
-    return card(cur, chat)
+    """The card for a subscriber, else the blank one. Looking at the card never makes a row."""
+    return card(cur, chat) or blank_card()
+
+
+def save(cur, chat: str, picks: list[str], lang: str) -> list[str] | None:
+    """Store the picks this node offers (in catalogue order; a name it does not offer is dropped), making the row if
+    there is none. With no known pick the row is deleted and this returns None. A `lang` that is not one of LANGS
+    keeps the row's language, or English."""
+    known = [n for n in names() if n in set(picks)]
+    row = _row(cur, chat)
+    if not known:
+        stop(cur, chat)
+        return None
+    if lang not in LANGS:
+        lang = row["lang"] if row else "en"
+    if row:
+        cur.execute("UPDATE subscribers SET feeds = %s, lang = %s WHERE chat_id = %s", (known, lang, chat))
+    else:
+        cur.execute("INSERT INTO subscribers (chat_id, feeds, lang) VALUES (%s, %s, %s)", (chat, known, lang))
+    return known
 
 
 def toggle(cur, chat: str, what: str) -> dict:
-    """Flip a feed or set the language; anything else leaves the row as it is."""
+    """Flip a feed or set the language; anything else leaves the row as it is. With no row, a feed makes it with that
+    feed alone, and a language makes nothing (it is only the blank card in that language)."""
     row = _row(cur, chat)
     if not row:
-        return start(cur, chat)
+        if what in names():
+            save(cur, chat, [what], "en")
+            return card(cur, chat)
+        return blank_card(what[5:] if what.startswith("lang:") else "en")
     feeds, lang = list(row["feeds"]), row["lang"]
     if what.startswith("lang:") and what[5:] in LANGS:
         lang = what[5:]
@@ -182,6 +210,9 @@ def toggle(cur, chat: str, what: str) -> dict:
         feeds = [n for n in names() if (n in feeds) != (n == what)]
     else:
         return card(cur, chat)
+    if not feeds:                         # the last pick unticked: nobody is subscribed to nothing
+        stop(cur, chat)
+        return blank_card(lang)
     cur.execute("UPDATE subscribers SET feeds = %s, lang = %s WHERE chat_id = %s", (feeds, lang, chat))
     return card(cur, chat)
 

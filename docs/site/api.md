@@ -897,12 +897,12 @@ A community node's bot keeps its subscribers here: a chat id, the feeds picked a
 ### POST /subscribers/start
 Access: admin
 
-Adds the chat, with the weekly report ticked, or finds it already there. Returns the subscribe card: `{text, keyboard, lang}`, where `keyboard` is rows of `{text, callback_data}` and a ticked feed starts with a check mark.
+Returns the subscribe card: `{text, keyboard, lang}`, where `keyboard` is rows of `{text, callback_data}` and a ticked feed starts with a check mark. It keeps nothing: a chat that is not a subscriber gets the card with no feed ticked and no row is made. The row appears with the first feed the chat picks.
 
 ### POST /subscribers/toggle
 Access: admin
 
-`{"chat", "what"}` where `what` is a feed (`weekly`, `air`, `heat`, `waves`, `fire`, `rain`) or `lang:en` or `lang:id`. Flips the feed or sets the language and returns the card. Anything else leaves the row as it was.
+`{"chat", "what"}` where `what` is a feed (`weekly`, `air`, `heat`, `waves`, `fire`, `rain`) or `lang:en` or `lang:id`. Flips the feed or sets the language and returns the card. A chat with no row gets one with the first feed it picks; a language alone makes none, and the card comes back with nothing ticked in that language. Unticking the last feed deletes the row. Anything else leaves the row as it was.
 
 ### POST /subscribers/stop
 Access: admin
