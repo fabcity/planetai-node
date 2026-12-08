@@ -202,6 +202,9 @@ for level in ("off", "open"):
     assert g.status_code == 200 and g.headers["cache-control"] == "no-cache, must-revalidate", (level, g.status_code)
     assert g.text == (ROOT / "app/static/tg/index.html").read_text() and "<title>Feeds</title>" in g.text
     assert stranger.get("/tg").status_code == 200, "no slash is the same page, not a redirect off the secure address"
+    js = stranger.get("/tg/tg.js")
+    assert js.status_code == 200 and js.headers["content-type"].startswith("text/javascript"), (level, js.status_code)
+    assert js.headers["cache-control"] == "no-cache, must-revalidate" and js.text == (ROOT / "app/static/tg/tg.js").read_text()
 print("ok  routes, both share levels")
 
 # ---- the signature is the only key ----
@@ -278,7 +281,7 @@ for path, body in (("/me", None), ("/save", {"feeds": ["air"], "lang": "en"}), (
     assert r.status_code == 409 and r.json().get("error"), (path, r.status_code, r.text)
     r = post(stranger, path, {}, json=body)
     assert r.status_code == 409, "a private node refuses before it looks at the header"
-assert stranger.get("/tg/").status_code == 404
+assert stranger.get("/tg/").status_code == 404 and stranger.get("/tg/tg.js").status_code == 404
 os.environ["NODE_KIND"] = "community"
 rows(token="")
 for path, body in (("/me", None), ("/save", {"feeds": ["air"], "lang": "en"}), ("/today", None), ("/week", None)):

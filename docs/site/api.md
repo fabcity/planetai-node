@@ -939,6 +939,11 @@ Access: telegram
 
 The page, `app/static/tg/index.html`, sent with `Cache-Control: no-cache, must-revalidate`. It holds no data of its own, so it is served to anyone. 404 on a private node.
 
+### GET /tg/tg.js
+Access: telegram
+
+The page's one script, `app/static/tg/tg.js`, with the same header. It carries no data and calls only the four routes below. 404 on a private node.
+
 ### POST /tg/api/me
 Access: telegram
 

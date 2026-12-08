@@ -127,6 +127,16 @@ def page():
     return FileResponse(PAGE, media_type="text/html", headers={"Cache-Control": "no-cache, must-revalidate"})
 
 
+@router.get("/tg.js", include_in_schema=False)
+def script():
+    """The page's one script. It lives in app/static/tg/ but is served here, under /tg/, because the node's /static/
+    route takes one flat name and /tg/ is the prefix the share gate and the Funnel mount already open."""
+    js = PAGE.with_name("tg.js")
+    if placewords.is_house() or not js.exists():
+        raise HTTPException(404, "no such page")
+    return FileResponse(js, media_type="text/javascript", headers={"Cache-Control": "no-cache, must-revalidate"})
+
+
 @router.post("/api/me")
 def me(request: Request):
     chat, user, no = _gate(request)
