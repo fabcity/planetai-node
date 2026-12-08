@@ -45,6 +45,16 @@ def next_run(now, at):
     return t if t > now else t + timedelta(days=1)
 
 
+RETRY_EVERY = timedelta(minutes=5)
+RETRIES = 3
+
+
+def retry_at(outcome, retries, now):
+    """When to try again after an attempt, or None. Only a plain failure is retried (the app may still be starting), at most
+    RETRIES times, five minutes apart; a refusal by the guard or a node that may not print would come out the same again."""
+    return now + RETRY_EVERY if outcome == "failed" and retries < RETRIES else None
+
+
 def eligible(health, settings):
     """None when this node may print, otherwise why not, in a plain sentence."""
     kind = str((health or {}).get("kind", "")).lower()
@@ -175,14 +185,16 @@ def attempt(base, out, meta):
         if why:
             record(meta, now, error=why)
             _log("not printing: " + why)
-            return
+            return "skipped"
         res = asyncio.run(asyncio.wait_for(print_once(base, out), 240))  # a crashed renderer must not stop the loop
         record(meta, now, ok=res)
         _log(f"printed {res['pages']} pages, {res['bytes']} bytes")
+        return "ok"
     except Exception as e:
         msg = str(e)[:300] or e.__class__.__name__
         record(meta, now, error=msg)
         _log("print failed: " + msg)
+        return "blocked" if msg.startswith("Blocked") else "failed"
 
 
 def main():
@@ -198,17 +210,27 @@ def main():
     due = None if last == datetime.now().astimezone().date() else datetime.now().astimezone()
     nxt = next_run(datetime.now().astimezone(), at)
     _log(f"printer up, prints at {at}")
+    again, retries = None, 0  # the start-up print can beat the app's restart: a failure is tried again soon, not at the next PRINT_AT
     while True:
         now = datetime.now().astimezone()
         go = due is not None
+        fresh = go
         if now >= nxt:
-            go, nxt = True, next_run(now, at)
+            go, fresh, nxt = True, True, next_run(now, at)
         if ask.exists():
             ask.unlink(missing_ok=True)
+            go = fresh = True
+        if again is not None and now >= again:
             go = True
         if go:
             due = None
-            attempt(base, out, meta)
+            if fresh:
+                retries = 0
+            outcome = attempt(base, out, meta)
+            again = retry_at(outcome, retries, datetime.now().astimezone())
+            if again is not None:
+                retries += 1
+                _log(f"trying again at {again:%H:%M} (retry {retries} of {RETRIES})")
         time.sleep(30)
 
 

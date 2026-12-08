@@ -359,3 +359,9 @@ assert "." not in base and base not in HSTS and base.rsplit(".", 1)[-1] not in H
 assert re.search(r"aliases: \[[^\]]*\b" + re.escape(base) + r"\b", DC) or base in re.findall(r"\n  (\w[\w-]*):\n", DC), "PRINT_BASE host must be an alias or service the compose file declares"
 assert "planetai-app" in PR.__dict__.get("__doc__", "") or 'PRINT_BASE", "http://' + base in open(ROOT / "printer/print.py").read(), "print.py default matches"
 print("  printer: guard, next_run, eligible, swap, record, and a compose block with no host network")
+t0 = datetime(2026, 12, 8, 10, 0, tzinfo=timezone.utc)
+assert PR.retry_at("failed", 0, t0) == t0 + timedelta(minutes=5), "a failure is tried again in five minutes"
+assert PR.retry_at("failed", 2, t0) == t0 + timedelta(minutes=5), "the third retry is still given"
+assert PR.retry_at("failed", 3, t0) is None, "the fourth failure falls back to the schedule"
+assert PR.retry_at("blocked", 0, t0) is None and PR.retry_at("ok", 0, t0) is None and PR.retry_at("skipped", 0, t0) is None, "only a plain failure is retried"
+print("  printer: a failed print is retried 5 minutes later, three times at most, never after a block")
