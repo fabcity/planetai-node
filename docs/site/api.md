@@ -17,9 +17,10 @@ A request is trusted when it comes from loopback or carries a household token: `
 | `admin` | `ADMIN_TOKEN` only, from loopback too. |
 | `pull` | `ADMIN_TOKEN` or `BACKUP_TOKEN`, the read-only token for a NAS. |
 | `act` | Loopback with no token; from anywhere else `ACT_TOKEN` or `ADMIN_TOKEN`. |
+| `telegram` | Anyone whose request carries a valid, fresh Telegram signature, from anywhere. No token opens it and loopback does not either. |
 | `children` | `AGGREGATE_TOKEN`, which a parent gives its children. It opens `POST /aggregates`, `POST /events`, `POST /place/maps/received` and `POST /place/photos/received` and nothing else. |
 
-The `off` allowlist, the default, is `/`, `/ui`, `/workbench`, `/tester`, `/health`, `/llms.txt`, `/settings`, `/export`, `/presence`, `/nodes`, `/offers` and anything under `/static/`. The `open` allowlist adds `/stats`, `/sensors`, `/observations`, `/alerts`, `/series`, `/sparks`, `/rho`, `/cells`, `/packs`, `/packs/all`, `/trust`, `/nearby`, `/forecast`, `/index/place`, `/energy`, `/earth`, `/earth/change.png`, `/earth/year.png`, `/earth/wall.png`, `/earth/frame.png`, `/report/latest`, `/readings`, `/reach`, `/shape`, `/effect`, `/history`, `/exports`, `/sources`, `/ask`, `/ask/status`, `/docs/search`, `/geo/cell`, `/learned/place`, `/wall`, `/weekly`, and anything under `/exports/`, `/issues`, `/sources/` or `/ground/`. The pack routes among them (`/offers`, `/nearby`, `/forecast`, `/index/place`, `/energy`, `/supply` and the `/earth` paths) are put there by their pack's `pack.yaml` (`share:`). Any other value counts as `off`. The lists match the path whatever the method, so at `open` an anonymous `POST /readings` reaches the handler and gets 401. A path with no route also gets 403.
+The `off` allowlist, the default, is `/`, `/ui`, `/workbench`, `/tester`, `/health`, `/llms.txt`, `/settings`, `/export`, `/presence`, `/nodes`, `/offers`, `/tg` and anything under `/static/` or `/tg/`. The `open` allowlist adds `/stats`, `/sensors`, `/observations`, `/alerts`, `/series`, `/sparks`, `/rho`, `/cells`, `/packs`, `/packs/all`, `/trust`, `/nearby`, `/forecast`, `/index/place`, `/energy`, `/earth`, `/earth/change.png`, `/earth/year.png`, `/earth/wall.png`, `/earth/frame.png`, `/report/latest`, `/readings`, `/reach`, `/shape`, `/effect`, `/history`, `/exports`, `/sources`, `/ask`, `/ask/status`, `/docs/search`, `/geo/cell`, `/learned/place`, `/wall`, `/weekly`, and anything under `/exports/`, `/issues`, `/sources/`, `/ground/` or `/tg/`. The pack routes among them (`/offers`, `/nearby`, `/forecast`, `/index/place`, `/energy`, `/supply` and the `/earth` paths) are put there by their pack's `pack.yaml` (`share:`). Any other value counts as `off`. The lists match the path whatever the method, so at `open` an anonymous `POST /readings` reaches the handler and gets 401. A path with no route also gets 403.
 
 Tokens travel in the `Authorization` header only, never in a query string, and are compared in constant time. `ADMIN_TOKEN` is in `.env`, the other three in settings, and `planetai ui` prints them. An optional `X-Agent` header names the caller; `PUT /settings` writes it to the ledger.
 
@@ -928,6 +929,35 @@ The latest weekly message in the chat's language, or a fixed line before the fir
 Access: admin
 
 `{total, feeds: {weekly, air, heat, waves, fire, rain}}`, how many subscribers there are and how many picked each feed. No chat id.
+
+## The community page
+
+A community node's bot opens a page inside Telegram where a person picks their feeds, reads today and reads the week. The page is a file the node serves, and it calls four routes. They answer a request carrying Telegram's signature and nothing else: every call sends the `initData` Telegram gave the page in the `X-Telegram-Init-Data` header, and the node checks its signature against the bot token (`TELEGRAM_BOT_TOKEN`). A bearer token does not open them, and neither does a caller on this machine. The chat is the signed user's own number, so nothing about it is in a path or a query string. Every route answers in this order: 409 `{"error": ...}` on a private node, 503 when the node has no bot token, 401 when the signature is missing, wrong or more than a day old, and 403 when the page was opened from a group or a channel and not from the person's own chat with the bot. Nothing is stored on a refused call.
+
+### GET /tg/
+Access: telegram
+
+The page, `app/static/tg/index.html`, sent with `Cache-Control: no-cache, must-revalidate`. It holds no data of its own, so it is served to anyone. 404 on a private node.
+
+### POST /tg/api/me
+Access: telegram
+
+`{place, lang, picks, catalogue, public_url}`. `picks` is the list of feeds the chat has picked, or `null` when it has no row (looking makes none). `lang` is the chat's language, or `id` when it has no row and Telegram says the phone is in Indonesian, else `en`. `catalogue` is the feeds this node offers in that language, each `{name, label, about, when, icon, group}`.
+
+### POST /tg/api/save
+Access: telegram
+
+`{"feeds": ["air"], "lang": "en"}`. Stores the feeds the node offers, making the row if there is none, and returns what `me` returns. With no feed in the list the row is deleted and the answer carries `"stopped": true`. A body that is not that shape gets 400 and changes nothing.
+
+### POST /tg/api/today
+Access: telegram
+
+What the chat's feeds said since local midnight: `{date, lines, quiet}`, as `lines` of `{feed, icon, label, time, text, data}` and the picked feeds with nothing yet in `quiet`.
+
+### POST /tg/api/week
+Access: telegram
+
+The newest weekly message: `{head, lines, link, bars}`, or the fixed line in `head` before the first Monday.
 
 ## The ask pane
 
