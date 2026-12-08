@@ -186,10 +186,12 @@ def test_wind_across_north():
 
 
 def test_station_with_no_usual_did_not_rise():
-    b = buckets()
-    st = station_of(b)
-    st["series"] = [None] * (len(b) - 3 * 24) + [60.0] * (3 * 24)  # it only reports on the last 3 days
-    assert A.decide(cell_of(b), [st], 315.0, b, upwind) is None, "a rise without a usual is no rise"
+    bs = buckets()
+    cell = cell_of(bs)
+    st = station_of(bs)
+    st["series"] = [None] * (len(bs) - 72) + [10.0] * 72
+    st["series"][-1] = 60.0
+    assert A.decide(cell, [st], 315.0, bs, upwind) is None
 
 
 def test_never_a_bearing():
@@ -203,6 +205,73 @@ def test_never_a_bearing():
     assert isinstance(res["pm25"], int) and not isinstance(res["pm25"], bool)
     assert isinstance(res["band"], tuple) and all(isinstance(x, int) for x in res["band"])
     assert not list(floats_of(res)), "no float, and least of all a bearing, may leak out"
+
+
+_spec = importlib.util.spec_from_file_location("arriving", os.path.join(FIRE, "arriving.py"))
+R = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(R)
+
+def test_readings_none():
+    at = datetime(2024, 5, 2, 9, 17, 42, 123456, tzinfo=BALI)
+    assert R.readings(None, at) == [(datetime(2024, 5, 2, 9, 17, tzinfo=BALI),
+                                     "smoke-local", "smoke_local", 0.0)]
+
+
+def test_readings_with_sector():
+    at = datetime(2024, 5, 2, 9, 17, 42, 123456, tzinfo=BALI)
+    cut = datetime(2024, 5, 2, 9, 17, tzinfo=BALI)
+    decision = {"cause": "upwind", "sector": "NW", "band": (2, 5), "stations": 3, "pm25": 10}
+    assert R.readings(decision, at) == [
+        (cut, "smoke-local", "smoke_local", 1.0),
+        (cut, "smoke-local", "smoke_local_sector", 7.0),
+        (cut, "smoke-local", "smoke_local_pm25", 10.0),
+        (cut, "smoke-local", "smoke_local_km_from", 2.0),
+        (cut, "smoke-local", "smoke_local_km_to", 5.0),
+    ]
+    assert S.SECTORS.index("NW") == 7
+
+
+def test_readings_unclear():
+    at = datetime(2024, 5, 2, 9, 17, 42, tzinfo=BALI)
+    cut = datetime(2024, 5, 2, 9, 17, tzinfo=BALI)
+    decision = {"cause": "rising", "sector": None, "band": None, "stations": 0, "pm25": 12}
+    assert R.readings(decision, at) == [
+        (cut, "smoke-local", "smoke_local", 1.0),
+        (cut, "smoke-local", "smoke_local_sector", -1.0),
+        (cut, "smoke-local", "smoke_local_pm25", 12.0),
+    ]
+
+
+def test_stations_of_aligns_and_hides():
+    bs = buckets()
+    rows = [
+        {"sensor_id": "a", "lat": -8.7, "lon": 115.2, "bucket": bs[0], "mean": 1.0},
+        {"sensor_id": "a", "lat": -8.7, "lon": 115.2, "bucket": bs[2], "mean": 3.0},
+        {"sensor_id": "b", "lat": -8.9, "lon": 115.4, "bucket": bs[1], "mean": 2.0},
+        {"sensor_id": "b", "lat": -8.9, "lon": 115.4, "bucket": datetime(2031, 1, 1, tzinfo=BALI), "mean": 9.0},
+    ]
+    out = R.stations_of(rows, -8.8, 115.3, bs, km=lambda a, b, c, d: 3.0,
+                        bearing=lambda a, b, c, d: 315.0)
+    assert len(out) == 2
+    for st in out:
+        assert set(st) == {"km", "bearing", "series"}
+        assert len(st["series"]) == len(bs)
+        assert st["km"] == 3.0
+        assert st["bearing"] == 315.0
+    assert out[0]["series"] == [1.0, None, 3.0] + [None] * (len(bs) - 3)
+    assert out[1]["series"] == [None, 2.0] + [None] * (len(bs) - 2)
+
+
+def test_stations_of_skips_unplaced():
+    bs = buckets()[:3]
+    rows = [
+        {"sensor_id": "a", "lat": None, "lon": 115.2, "bucket": bs[0], "mean": 1.0},
+        {"sensor_id": "b", "lat": -8.7, "lon": 115.2, "bucket": bs[0], "mean": 2.0},
+    ]
+    out = R.stations_of(rows, -8.8, 115.3, bs, km=lambda a, b, c, d: 3.0,
+                        bearing=lambda a, b, c, d: 315.0)
+    assert len(out) == 1
+    assert out[0]["series"] == [2.0, None, None]
 
 
 if __name__ == "__main__":
