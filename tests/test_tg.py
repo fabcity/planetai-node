@@ -69,6 +69,20 @@ no_date = {k: v for k, v in fields().items() if k != "auth_date"}
 assert tg.verify(sign(no_date), TOKEN, NOW) is None, "a signed string with no auth_date is not fresh"
 assert tg.verify(sign({**fields(), "auth_date": "yesterday"}), TOKEN, NOW) is None
 assert tg.verify(sign({**fields(), "user": "{not json"}), TOKEN, NOW) is None
+# a hash that is not exactly 64 lowercase hex characters is refused before anything is compared, and never raises
+body_good, h_good = good.rsplit("&hash=", 1)
+assert len(h_good) == 64
+for bad, why in (("%C3%A9", "non-ASCII"), ("\u00e9".encode("latin-1").decode("latin-1"), "a raw latin-1 character"),
+                 (h_good[:63], "short"), (h_good + "0", "long"), (h_good.upper(), "uppercase hex"),
+                 ("z" * 64, "64 characters, not hex"), ("%C3%A9" * 32, "64 bytes, non-ASCII"), (" " + h_good[1:], "a space")):
+    assert tg.verify(f"{body_good}&hash={bad}", TOKEN, NOW) is None, why
+assert tg.verify(f"{body_good}&hash={h_good}&hash={h_good}", TOKEN, NOW) is None, "a duplicate hash, even the same one"
+assert tg.verify(f"hash={'0' * 64}&{body_good}&hash={h_good}", TOKEN, NOW) is None, "a duplicate hash, first one wrong"
+assert tg.verify(f"{body_good}&query_id=other&hash={h_good}", TOKEN, NOW) is None, "any duplicate key"
+assert tg.verify(good, TOKEN, NOW) is not None
+# a date more than 300 s ahead is refused (a small clock skew is not)
+assert tg.verify(sign(fields(age=-300)), TOKEN, NOW) is not None, "300 s ahead is within the skew"
+assert tg.verify(sign(fields(age=-301)), TOKEN, NOW) is None, "301 s ahead"
 extra = sign({**fields(), "signature": "abc_def"})         # `signature` stays in the check string; only `hash` goes
 assert tg.verify(extra, TOKEN, NOW)["signature"] == "abc_def"
 assert tg.verify(extra.replace("abc_def", "abc_dez"), TOKEN, NOW) is None
@@ -211,6 +225,28 @@ assert ROWS == {} and SQL == [], ("a refused call touches no row", ROWS, SQL)
 assert post(stranger, "/save", header={}, json={"feeds": ["air"], "lang": "en"}).status_code == 401, "no header"
 assert post(local, "/me").status_code == 200, "a good signature from this machine is still just a good signature"
 print("ok  signature only")
+
+# ---- a hostile hash header is a 401 and a quiet one ----
+LOGS.clear(); SQL.clear()
+head_ok = hdr()["X-Telegram-Init-Data"]
+body_ok = head_ok.rsplit("&hash=", 1)[0]
+hostile = {"utf-8 bytes": (body_ok + "&hash=").encode() + "é".encode(),            # what a browser sends for é
+           "latin-1 byte": (body_ok + "&hash=").encode() + b"\xe9",                 # a raw 0xE9 on the wire
+           "percent-encoded": (body_ok + "&hash=%C3%A9").encode(),
+           "wide": (body_ok + "&hash=").encode() + "é".encode() * 32,
+           "duplicate": f"{head_ok}&hash={head_ok.rsplit('hash=', 1)[1]}".encode(),
+           "control bytes": (body_ok + "&hash=").encode() + b"\x01\x7f\xff",
+           "only non-ASCII": "é€".encode()}
+for why, raw in hostile.items():
+    for c in (stranger, local):
+        for path in ("/me", "/save", "/today", "/week"):
+            r = c.post("/tg/api" + path, headers={"X-Telegram-Init-Data": raw}, json={"feeds": ["air"], "lang": "en"})
+            assert r.status_code == 401 and "error" in r.json(), (why, path, r.status_code, r.text[:120])
+assert SQL == [] and ROWS == {}, "a hostile header touches no row"
+ours = [m for m in LOGS if not m.startswith(("Using selector", "HTTP Request:"))]    # the test client's own chatter
+assert ours == [], ("no line from the node, and so no traceback", ours)
+assert not any("Traceback" in m or "TypeError" in m for m in LOGS), LOGS
+print("ok  hostile hash")
 
 # ---- a group's page is refused ----
 SQL.clear()

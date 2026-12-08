@@ -56,6 +56,7 @@ def PARENT_TOKEN():
 # caller without a token: asked at res 15 cell by cell, those would find the house. The phone's walk needs both
 # (Tomas, 12 Oct 2026: one phone mode, no token, for the person running the node).
 _SHARE_OFF = (frozenset({"/", "/ui", "/workbench", "/tester", "/health", "/llms.txt", "/settings", "/export", "/presence", "/nodes", "/tg"}), ("/static/", "/tg/"))
+# `_SHARE_OPEN`'s prefix tuple does not inherit `_SHARE_OFF`'s, so a prefix that must work at every level ("/tg/") is listed in both.
 _SHARE_OPEN = (_SHARE_OFF[0] | frozenset({
     "/stats", "/sensors", "/observations", "/alerts", "/series", "/sparks", "/rho", "/cells", "/packs", "/packs/all", "/trust",
     "/report/latest", "/readings", "/reach", "/shape", "/effect",

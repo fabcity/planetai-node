@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import json
 import logging
+import re
 import time
 import urllib.parse
 from pathlib import Path
@@ -27,6 +28,8 @@ import settings
 log = logging.getLogger("planetai")
 
 MAX_AGE = 86400                       # seconds: an initData older than a day is refused
+SKEW = 300                            # and one dated more than five minutes ahead of this clock
+_HEX64 = re.compile(r"[0-9a-f]{64}")  # what Telegram sends as `hash`: a lowercase hex SHA-256
 HEADER = "x-telegram-init-data"
 PAGE = Path(__file__).resolve().parent / "static" / "tg" / "index.html"
 
@@ -37,20 +40,24 @@ def verify(init_data: str, token: str, now: float) -> dict | None:
     compare the HMAC-SHA256 of that, keyed by HMAC-SHA256("WebAppData", bot token), with `hash`."""
     if not init_data or not token:
         return None
-    pairs = dict(urllib.parse.parse_qsl(init_data, keep_blank_values=True))
+    items = urllib.parse.parse_qsl(init_data, keep_blank_values=True)
+    pairs = dict(items)
+    if len(pairs) != len(items):            # a key twice (`hash` included) is a string Telegram never signs
+        return None
     got = pairs.pop("hash", "")
-    if not got:
+    if not _HEX64.fullmatch(got):           # before any compare: a non-ASCII hash would make compare_digest raise
         return None
     check = "\n".join(f"{k}={pairs[k]}" for k in sorted(pairs))
     secret = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
     if not hmac.compare_digest(hmac.new(secret, check.encode(), hashlib.sha256).hexdigest(), got):
         return None
     try:
-        if now - int(pairs["auth_date"]) > MAX_AGE:
+        age = now - int(pairs["auth_date"])
+        if age > MAX_AGE or age < -SKEW:
             return None
         if "user" in pairs:
             pairs["user"] = json.loads(pairs["user"])
-    except (KeyError, ValueError):
+    except (KeyError, ValueError, RecursionError):
         return None
     return pairs
 
@@ -105,6 +112,9 @@ def _me(cur, chat: str, user: dict, hint: str = "", picks=...) -> dict:
             "catalogue": feeds.catalogue(lang), "public_url": settings.get("PUBLIC_URL", "")}
 
 
+# What these routes return rests on feeds' own outdoor and public predicates, and on nothing the middleware does: a
+# call arriving through Tailscale Funnel reaches the app from the node itself, so it counts as a local caller and skips the
+# middleware's indoor scrub (`_drop_indoor`, `_unhoused`) in app/main.py. Do not count on it as a backstop.
 router = APIRouter(prefix="/tg")
 
 
