@@ -39,7 +39,7 @@ nobody answers its alerts. Its bot, and its answers, speak of the place outdoors
 a room or a house. [Feeds](feeds.md) has that, and the notes below are for a private node.
 
 A community node's bot also opens a page inside Telegram, where a person picks their feeds, reads what they said today
-and reads the week. `/start` and `/feeds` send a button for it in a private chat, and the bot's menu button, "Feeds",
+and reads the week. Each tab ends with an "Open the node" button. It opens the node's phone page inside Telegram on iOS and Android, and the normal page elsewhere. `/start` and `/feeds` send a button for it in a private chat, and the bot's menu button, "Feeds",
 opens it. The bot sets the menu button when it starts and keeps it right as `PUBLIC_URL` changes, so nobody sets it in
 BotFather. On a private node, and on a community node with no `https://` `PUBLIC_URL`, the menu button is Telegram's list of
 commands, and the bot puts it back to that if another one was set. The page needs `PUBLIC_URL` to be an `https://` address, and the node's `/tg` path reachable from

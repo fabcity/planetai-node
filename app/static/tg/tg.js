@@ -19,6 +19,7 @@ const WORDS = {
     bar_has: "{day}: {n} µg/m³", bar_none: "{day}: no reading",
     run: "{from} to {to}", spot_has: "{spot}, {runs}", spot_none: "{spot}, no good hours",
     report: "Open the full report",
+    node_link: "Open the node",
     not_in_tg: "Open this page from the bot in Telegram.",
     err_node: "The node could not answer that. Try again in a moment.",
     err_net: "Could not reach the node. Try again in a moment.",
@@ -40,6 +41,7 @@ const WORDS = {
     bar_has: "{day}: {n} µg/m³", bar_none: "{day}: tidak ada data",
     run: "{from} sampai {to}", spot_has: "{spot}, {runs}", spot_none: "{spot}, tidak ada jam bagus",
     report: "Buka laporan lengkap",
+    node_link: "Buka node",
     not_in_tg: "Buka halaman ini dari bot di Telegram.",
     err_node: "Node tidak bisa menjawab. Coba lagi sebentar.",
     err_net: "Tidak bisa menghubungi node. Coba lagi sebentar.",
@@ -239,6 +241,8 @@ function render() {
   $("tabs").setAttribute("aria-label", S.me.place);
   const body = feeds ? feedsView() : S.err[S.tab] ? errGroup(S.err[S.tab], () => retry(S.tab))
     : !S.data[S.tab] || S.pending ? [h("p", { class: "foot", role: "status" }, T("loading"))] : S.tab === "today" ? todayView() : weekView();
+  const to = nodeLink();
+  if (to && S.me) body.push(group([h("button", { class: "row", onclick: openNode }, h("span", { class: "t" }, T("node_link")), h("span", { class: "tick", "aria-hidden": "true" }, "↗"))]));
   $("panel").replaceChildren(...body.flat(3).filter(Boolean));
   const back = keep && byFocus(keep);
   if (back) back.focus();
@@ -365,6 +369,21 @@ function mainButton() {
   post("web_app_setup_main_button", reportLink()
     ? { is_visible: true, is_active: true, is_progress_visible: false, text: T("report"), ...(t.button_color ? { color: t.button_color } : {}), ...(t.button_text_color ? { text_color: t.button_text_color } : {}) }
     : { is_visible: false });
+}
+
+// The node itself: its phone page inside Telegram's iOS and Android apps, the normal page everywhere else. The platform
+// comes from the launch parameters Telegram puts in the hash. The address is the node's public one, else this page's own.
+const MOBILE = ["ios", "android", "android_x"];
+function nodeLink() {
+  const base = String(S.me.public_url || "").replace(/\/+$/, "") || location.origin;
+  if (!base.startsWith("https://")) return null;
+  const platform = new URLSearchParams(location.hash.slice(1)).get("tgWebAppPlatform") || "";
+  return base + (MOBILE.includes(platform) ? "/ui?layout=mobile" : "/ui");
+}
+
+function openNode() {
+  const link = nodeLink();
+  if (link) post("web_app_open_link", { url: link });
 }
 
 function openReport() {

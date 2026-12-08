@@ -5,7 +5,7 @@
 - **8 Dec: the community bot opens a page inside Telegram where a person picks their feeds, reads today and reads the week.** `/start`
   and `/feeds` send a button for it in a private chat, and the bot's menu button, "Feeds", opens it (on a private node the bot now sets the menu button back to the commands list at startup). The Feeds tab
   shows what each feed sends and when, with a switch that saves at once; Today shows what each picked feed has said
-  since midnight; Week shows the weekly message with the fine dust of each day as bars. Nobody is subscribed until
+  since midnight; Week shows the weekly message with the fine dust of each day as bars. Every tab has an "Open the node" button, to the phone page on iOS and Android and the normal page elsewhere. Nobody is subscribed until
   they pick a feed, on the page or on the card, which now starts with nothing ticked and is what a group chat or a
   node with no `PUBLIC_URL` still gets. A pack can add a feed with a `feeds:` block in its `pack.yaml`, and a rule's
   `feed:` block can carry a `data:` column that the page reads and the message never sends. The swell feed is now

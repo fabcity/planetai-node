@@ -24,8 +24,8 @@ const TODAY = (n) => ({ date: "2026-12-08", lines: [{ feed: "air", icon: "ðŸŒ«ï¸
 const WEEK = (link) => ({ head: "Ungasan", lines: ["a line"], link, bars: [{ day: "2026-11-30", pm25: 30 }, { day: "2026-12-01", pm25: null }] });
 
 // A page whose calls wait until the test answers them: q.reply(name, body | {status, error}) answers the oldest.
-async function open(first) {
-  const dom = new JSDOM(html, { url: "https://node.test/tg/" + HASH, runScripts: "outside-only", pretendToBeVisual: true });
+async function open(first, hash = HASH) {
+  const dom = new JSDOM(html, { url: "https://node.test/tg/" + hash, runScripts: "outside-only", pretendToBeVisual: true });
   const w = dom.window, d = w.document, sent = [], posted = [], waiting = [];
   w.fetch = (url, o) => new Promise((res) => waiting.push({ name: url.split("/").pop(), body: JSON.parse(o.body), hdr: o.headers["X-Telegram-Init-Data"], res }));
   w.TelegramWebviewProxy = { postEvent: (e, data) => posted.push([e, JSON.parse(data)]) };
@@ -205,5 +205,34 @@ const toFeeds = async (q) => { q.reply("today", TODAY(0)); await tick(); q.tab("
   assert.equal(sp[1].getAttribute("aria-label"), "Balangan, 06:00 to 07:00");
   assert.match(sp[0].querySelector(".strip i").getAttribute("style"), /left:72\.0%;width:28\.0%/);
   console.log("ok  surf strips");
+
+  // the node link: the phone page in Telegram's phone apps, the normal page elsewhere
+  const withPlatform = (p) => HASH + "&tgWebAppPlatform=" + p;
+  const nodeBtn = (q) => [...q.d.querySelectorAll("button.row")].find((b) => b.textContent.includes("Open the node"));
+  for (const [platform, url] of [["ios", "https://node.test/ui?layout=mobile"], ["android", "https://node.test/ui?layout=mobile"],
+    ["android_x", "https://node.test/ui?layout=mobile"], ["tdesktop", "https://node.test/ui"], ["macos", "https://node.test/ui"], ["weba", "https://node.test/ui"]]) {
+    q = await open(me(["air"]), withPlatform(platform));
+    nodeBtn(q).click();
+    assert.deepEqual(q.posted.filter((p) => p[0] === "web_app_open_link").pop()[1], { url }, platform);
+  }
+  q = await open(me(["air"]));                                              // no platform in the launch params: the normal page
+  nodeBtn(q).click();
+  assert.deepEqual(q.posted.filter((p) => p[0] === "web_app_open_link").pop()[1], { url: "https://node.test/ui" });
+  q = await open(me(["air"], { public_url: "https://x.ts.net:8443/" }), withPlatform("ios"));   // the node's public address, no double slash
+  nodeBtn(q).click();
+  assert.deepEqual(q.posted.filter((p) => p[0] === "web_app_open_link").pop()[1], { url: "https://x.ts.net:8443/ui?layout=mobile" });
+  q = await open(me(["air"], { public_url: "" }));                          // none set: this page's own address
+  nodeBtn(q).click();
+  assert.deepEqual(q.posted.filter((p) => p[0] === "web_app_open_link").pop()[1], { url: "https://node.test/ui" });
+  q = await open(me(["air"], { public_url: "http://node.test" }));          // Telegram opens https only
+  assert.equal(nodeBtn(q), undefined, "no link for an http address");
+  q.tab("today").click(); q.reply("today", TODAY(1)); await tick();
+  assert.equal(nodeBtn(q), undefined);
+  q = await open(me(["air"]));                                              // the link is on every tab
+  q.tab("today").click(); q.reply("today", TODAY(1)); await tick();
+  assert.ok(nodeBtn(q), "on Today too");
+  q = await open(me(["air"], { lang: "id" }));
+  assert.ok([...q.d.querySelectorAll("button.row")].some((b) => b.textContent.includes("Buka node")), "in Indonesian");
+  console.log("ok  the node link");
   console.log("tg page behaviour ok");
 })().catch((e) => { console.error(e); process.exit(1); });
