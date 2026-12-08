@@ -171,12 +171,13 @@ once it has an `acted` or `measured` row, and ρ has its own window and its own 
 
 ## Smoke days
 
-On a community node with the `fire` pack on, the Report tab also shows a section called Smoke days. It keeps one row a day for the
-place, and it is the page to print for a banjar.
+On a community node with the `fire` pack in `PACKS_ENABLED`, the Report tab also shows a section called Smoke days. It keeps one row a day for the
+place. It reads the node's own outdoor air, so it does not need `FIRE_ENABLED`, which only switches on the fire download. A
+private node keeps no smoke-day record.
 
-An hour counts as a smoke hour when the outdoor PM2.5 around the cell is at least 25 µg/m³, at least one and a half
-times what that hour usually reads over the 14 days before, and at least three stations are reporting. A day with two
-smoke hours or more is a smoke day. A day where too few hours could be judged is shown as a gap, since a station that went quiet says nothing about
+An hour counts as a smoke hour when the outdoor PM2.5 from the outdoor sensors in and around the cell is at least 25 µg/m³, at least one and a half
+times what that hour usually reads over the 14 days before, and at least three of those sensors are reporting. A day with two
+smoke hours or more is a smoke day. A day where too few hours could be judged is shown as a gap, since a sensor that went quiet says nothing about
 the air. The record starts 14 days after the node first read the air outside, and until then the
 page says the date it starts. Where the air is over the line most hours anyway, the page says so instead of picking
 out single days.

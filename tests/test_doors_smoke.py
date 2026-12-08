@@ -90,7 +90,7 @@ const mk = (kind, answer, hash) => {{
 }};
 const [c0] = mk('community', null);
 for (const [k, j] of Object.entries(cases)) for (const lc of ['en', 'es', 'id']) out.html[k + '.' + lc] = c0.smokeHtml(j, lc);
-for (const k of ['normal', 'gap', 'empty', 'long']) out.print[k] = c0.smokePage(cases[k], 'en', '<div class="wfoot">F</div>', 'bayu-ungasan');
+for (const k of ['normal', 'gap', 'empty', 'long']) out.print[k] = c0.smokePage(cases[k], 'en', '<div class="wfoot">F</div>', 'example-node');
 (async () => {{
   for (const [label, kind, k, hash] of [['community', 'community', 'normal'], ['private', 'home', 'normal'], ['other', 'community', 'other'],
                                         ['off', 'community', 'off'], ['idlang', 'community', 'normal', '#data/report?lang=id'], ['district', 'district', 'empty']]) {{
@@ -102,7 +102,7 @@ for (const k of ['normal', 'gap', 'empty', 'long']) out.print[k] = c0.smokePage(
     const cls = new Set(), box = {{ innerHTML: '' }}, L = {{}};
     Object.assign(c, {{ document: {{ body: {{ classList: {{ add: k => cls.add(k), remove: k => cls.delete(k) }} }} }},
       window: {{ addEventListener: (e, f) => {{ L[e] = f; }}, removeEventListener: e => {{ delete L[e]; }}, print: () => {{ out.printing = {{ cls: [...cls], page: box.innerHTML }}; }} }} }});
-    c.$ = q => (q === '#wpages' ? box : null); c.D.health.node = 'bayu-ungasan';
+    c.$ = q => (q === '#wpages' ? box : null); c.D.health.node = 'example-node';
     sec.on.click({{ target: {{ closest: q => q === '[data-smokepdf]' }} }}); L.afterprint(); out.after = {{ cls: [...cls], page: box.innerHTML, listening: Object.keys(L) }}; }}
   console.log(JSON.stringify(out));
 }})();
@@ -118,6 +118,7 @@ strip = lambda h: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", h))  # noqa: E731
 
 # ---- the normal record: the six parts, the counts in one sentence, the line from the rule
 n = H["normal.en"]
+g = H["gap.en"]
 check(n.startswith("<h2>Smoke days</h2>"), n[:80])
 check("3 smoke days since 1 October 2026. One day was not heard well enough to say." in n, strip(n)[:300])
 check(all(t in n for t in ("<h3>Every day</h3>", "<h3>Smoke days by month</h3>", "<h3>The hours smoke was in the air</h3>",
@@ -131,8 +132,10 @@ check(n.count('class="skb"') == 2 + 24, "two months, 24 hours")
 check('title="At 18:00, smoke on 3 of the smoke days"' in n and 'title="At 03:00, smoke on 0 of the smoke days"' in n, "every hour's bar says itself")
 check("2 smoke days with the wind from the north-west" in n and ">NW 2<" in n and n.count("<path") == 1, "the rose: one wedge, NW, counted")
 check("Calm on one smoke day." in n and "kept changing" not in n and "No wind was known" not in n, "calm counted in words; zero kinds left out")
-check("at least 25 µg/m³ and at least 1.5 times" in n and "at least 3 stations" in n and "2 smoke hours or more" in n, "the rule's four numbers")
-check("public ones around this cell" in n and "not where the smoke came from" in n, "where the stations are, and what direction means")
+check("at least 25 µg/m³ and at least 1.5 times" in n and "at least 3 outdoor sensors reporting" in n and "2 smoke hours or more" in n, "the rule's four numbers")
+check("the outdoor ones in and around this cell" in n and "public" not in n and "not where the smoke came from" in n, "which sensors, and what direction means")
+check(n.count('class="skd out"') == 22 and '.skd.out{visibility:hidden}' in (ROOT / "app/static/doors.html").read_text(), "days outside the record are absent, not gaps")
+check(g.count('class="skd out"') == 22 and g.count('class="skd unheard"') == 31, "out and unheard stay apart")
 for k, v in H.items():
     check(not re.search(r"\d+(\.\d+)?\s*°|\bdegrees?\b|grados|derajat", v), f"{k}: no degrees")
     check("35.5" not in v or k.startswith("always"), f"{k}: the line is only ever the node's")
@@ -140,7 +143,7 @@ check("1,5 veces" in H["normal.es"] and "3 días de humo desde el 1 de octubre d
 check("3 hari berasap sejak 1 Oktober 2026." in H["normal.id"] and "Data satu hari tidak cukup untuk dinilai." in H["normal.id"], strip(H["normal.id"])[:200])
 check(">BL 2<" in H["normal.id"] and ">NO 2<" in H["normal.es"], "the sectors' letters in each language")
 
-# ---- review fixes: the print button, the legend's gap, one label on the calendar, heights as numbers
+# ---- the print button, the legend's gap, one label on the calendar, heights as numbers
 check('<button type="button" class="ybtn" data-smokepdf="1">Print smoke days</button>' in n and "Imprimir días de humo" in H["normal.es"]
       and "Cetak hari berasap" in H["normal.id"], "a print button in each language")
 check('<span class="skd gap"></span> not heard' in n and 'class="skd unheard" title=' in n, "the legend's gap has its own swatch; the cells stay blank")
@@ -176,7 +179,7 @@ check("The record starts on 15 September 2026." in B["district"]["html"], B["dis
 
 # ---- the PDF page: one A4 sheet, the last 12 months of the strip, no screen heading
 P = r["print"]
-check(P["normal"].startswith('<section class="wpage spage"><div class="wk">bayu-ungasan</div><h1>Smoke days</h1>') and "<h2>" not in P["normal"]
+check(P["normal"].startswith('<section class="wpage spage"><div class="wk">example-node</div><h1>Smoke days</h1>') and "<h2>" not in P["normal"]
       and P["normal"].endswith('<div class="wfoot">F</div></section>'), P["normal"][:200])
 check(P["empty"].count("wpage") == 1 and "The record starts on 15 September 2026." in P["empty"], P["empty"])
 check(P["long"].count('class="skm"') == 12 and r["html"]["long.en"].count('class="skm"') == 20, "the page keeps the last 12 months; the screen all 20")
@@ -189,7 +192,7 @@ check("smokePage(SMOKE_LAST, j.lang, foot(n), j.node)" in dd, "the Report's PDF 
 check(not re.search(r"\b(25|35\.5)\b", dd[dd.index("function smokeHtml"):dd.index("function smokePage")]), "no line hard-coded in the page")
 
 Pr, Af = r["printing"], r["after"]
-check(Pr["cls"] == ["psmoke"] and Pr["page"].count('class="wpage spage"') == 1 and "data-smokepdf" not in Pr["page"] and "bayu-ungasan" in Pr["page"], Pr)
+check(Pr["cls"] == ["psmoke"] and Pr["page"].count('class="wpage spage"') == 1 and "data-smokepdf" not in Pr["page"] and "example-node" in Pr["page"], Pr)
 check(Af == {"cls": [], "page": "", "listening": []}, Af)
 check("body.psmoke>:not(#wpages){display:none!important}" in html and "body.psmoke .wpage{page:weekly" in html, "print shows the smoke page alone, A4 portrait")
 check(".rlegend .skd.gap{border:1px dashed var(--hair)}" in html, "the legend's gap is a faint dashed hairline")

@@ -433,7 +433,7 @@ const SMK = {
     dirs: ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'], short: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'],
     calm: 'Calm on {n} smoke days.', calm_1: 'Calm on one smoke day.', mixed: 'The wind kept changing on {n} smoke days.',
     mixed_1: 'The wind kept changing on one smoke day.', none: 'No wind was known on {n} smoke days.', none_1: 'No wind was known on one smoke day.',
-    how: 'A smoke hour is an hour when PM2.5 is at least {line} µg/m³ and at least {ratio} times what it usually reads at that hour, with at least {stations} stations reporting. A smoke day has {hours} smoke hours or more. A day is not heard well enough to say when too few of its hours could be judged. The stations are public ones around this cell. The direction is the wind’s, not where the smoke came from.' },
+    how: 'A smoke hour is an hour when PM2.5 is at least {line} µg/m³ and at least {ratio} times what it usually reads at that hour, with at least {stations} outdoor sensors reporting. A smoke day has {hours} smoke hours or more. A day is not heard well enough to say when too few of its hours could be judged. The sensors are the outdoor ones in and around this cell. The direction is the wind’s, not where the smoke came from.' },
   es: { title: 'Días de humo', print: 'Imprimir días de humo', cal_label: 'Cada día del {from} al {to}: {n} días de humo, {c} limpios, {m} sin datos suficientes.', lead: '{n} días de humo desde el {date}.', lead_1: 'Un día de humo desde el {date}.', lead_0: 'Ningún día de humo desde el {date}.',
     unheard: '{m} días no tuvieron datos suficientes para decirlo.', unheard_1: 'Un día no tuvo datos suficientes para decirlo.',
     starts: 'El registro empieza el {starts}.', nostart: 'El registro empieza cuando este nodo lea el aire de fuera.',
@@ -447,7 +447,7 @@ const SMK = {
     dirs: ['norte', 'noreste', 'este', 'sureste', 'sur', 'suroeste', 'oeste', 'noroeste'], short: ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'],
     calm: 'Calma en {n} días de humo.', calm_1: 'Calma en un día de humo.', mixed: 'El viento fue cambiando en {n} días de humo.',
     mixed_1: 'El viento fue cambiando en un día de humo.', none: 'No se supo el viento en {n} días de humo.', none_1: 'No se supo el viento en un día de humo.',
-    how: 'Una hora de humo es una hora en que el PM2.5 llega al menos a {line} µg/m³ y al menos a {ratio} veces lo que suele marcar a esa hora, con al menos {stations} estaciones informando. Un día de humo tiene {hours} horas de humo o más. Un día queda sin datos suficientes cuando se pudieron juzgar muy pocas de sus horas. Las estaciones son públicas, alrededor de esta celda. La dirección es la del viento, no el lugar de donde vino el humo.' },
+    how: 'Una hora de humo es una hora en que el PM2.5 llega al menos a {line} µg/m³ y al menos a {ratio} veces lo que suele marcar a esa hora, con al menos {stations} sensores de exterior informando. Un día de humo tiene {hours} horas de humo o más. Un día queda sin datos suficientes cuando se pudieron juzgar muy pocas de sus horas. Los sensores son los de exterior, dentro y alrededor de esta celda. La dirección es la del viento, no el lugar de donde vino el humo.' },
   id: { title: 'Hari berasap', print: 'Cetak hari berasap', cal_label: 'Setiap hari dari {from} sampai {to}: {n} hari berasap, {c} bersih, data {m} hari tidak cukup.', lead: '{n} hari berasap sejak {date}.', lead_1: 'Satu hari berasap sejak {date}.', lead_0: 'Tidak ada hari berasap sejak {date}.',
     unheard: 'Data {m} hari tidak cukup untuk dinilai.', unheard_1: 'Data satu hari tidak cukup untuk dinilai.',
     starts: 'Catatan dimulai pada {starts}.', nostart: 'Catatan dimulai setelah node ini membaca udara di luar.',
@@ -460,7 +460,7 @@ const SMK = {
     rose: 'Arah datangnya angin pada hari berasap', rose_title: '{n} hari berasap dengan angin dari {dir}',
     dirs: ['utara', 'timur laut', 'timur', 'tenggara', 'selatan', 'barat daya', 'barat', 'barat laut'], short: ['U', 'TL', 'T', 'TG', 'S', 'BD', 'B', 'BL'],
     calm: 'Angin tenang pada {n} hari berasap.', mixed: 'Arah angin berubah-ubah pada {n} hari berasap.', none: 'Angin tidak diketahui pada {n} hari berasap.',
-    how: 'Jam berasap adalah jam saat PM2.5 setidaknya {line} µg/m³ dan setidaknya {ratio} kali dari biasanya pada jam itu, dengan setidaknya {stations} stasiun yang melapor. Hari berasap punya {hours} jam berasap atau lebih. Data sebuah hari tidak cukup bila terlalu sedikit jamnya yang bisa dinilai. Stasiunnya adalah stasiun publik di sekitar sel ini. Arahnya adalah arah angin, bukan asal asapnya.' },
+    how: 'Jam berasap adalah jam saat PM2.5 setidaknya {line} µg/m³ dan setidaknya {ratio} kali dari biasanya pada jam itu, dengan setidaknya {stations} sensor luar ruang yang melapor. Hari berasap punya {hours} jam berasap atau lebih. Data sebuah hari tidak cukup bila terlalu sedikit jamnya yang bisa dinilai. Sensornya adalah sensor luar ruang di dalam dan di sekitar sel ini. Arahnya adalah arah angin, bukan asal asapnya.' },
 };
 const SMK_LOC = { en: 'en-GB', es: 'es-ES', id: 'id-ID' };
 const SMK_SECT = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -483,11 +483,11 @@ function smokeHtml(j, lc, o = {}) {
   for (let y = +j.from.slice(0, 4), mo = +j.from.slice(5, 7), all = []; ; ) { const k = `${y}-${String(mo).padStart(2, '0')}`; all.push(k); if (k >= j.to.slice(0, 7)) { months = all; break; } if (++mo > 12) { mo = 1; y++; } }
   if (o.print) months = months.slice(-12);
   const cell = iso => { const d = by[iso], t = d ? (d.state === 'smoke' ? say('cell_smoke', d.smoke_hours, { date: dlong(iso), h: d.smoke_hours }) : sub(W['cell_' + d.state], { date: dlong(iso) })) : '';
-    return d ? `<span class="skd ${d.state}" title="${esc(t)}"></span>` : '<span class="skd"></span>'; };
+    return d ? `<span class="skd ${d.state}" title="${esc(t)}"></span>` : iso < j.from || iso > j.to ? '<span class="skd out"></span>' : '<span class="skd"></span>'; };
   const shown = days.filter(d => months.includes(d.day.slice(0, 7))), cnt = st => shown.filter(d => d.state === st).length;
   const calLabel = sub(W.cal_label, { from: dlong((shown[0] || days[0]).day), to: dlong(j.to), n: cnt('smoke'), c: cnt('clear'), m: cnt('unheard') });
   const strip = `<div class="skcal" role="img" aria-label="${esc(calLabel)}">` + months.map(k => { const dim = new Date(Date.UTC(+k.slice(0, 4), +k.slice(5, 7), 0)).getUTCDate();
-    return `<span class="skm">${esc(mname(k, { month: 'short', year: '2-digit' }))}</span>` + Array.from({ length: 31 }, (_, i) => i < dim ? cell(`${k}-${String(i + 1).padStart(2, '0')}`) : '<span class="skd"></span>').join(''); }).join('') + `</div>`
+    return `<span class="skm">${esc(mname(k, { month: 'short', year: '2-digit' }))}</span>` + Array.from({ length: 31 }, (_, i) => i < dim ? cell(`${k}-${String(i + 1).padStart(2, '0')}`) : '<span class="skd out"></span>').join(''); }).join('') + `</div>`
     + `<p class="rlegend"><span class="skd smoke"></span> ${esc(W.k_smoke)} · <span class="skd clear"></span> ${esc(W.k_clear)} · <span class="skd gap"></span> ${esc(W.k_unheard)}</p>`;
   let out = head + `<p class="sklead">${esc(lead)}</p>${btn}<h3>${esc(W.cal)}</h3>` + strip;
   if (n) {

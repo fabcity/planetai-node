@@ -2,7 +2,8 @@
 
 Fires that satellites saw near this node in the last day, from NASA FIRMS: how many, how far, in which
 direction, and whether they are where the wind is coming from. A **code pack** (it ships `adapter.py`), so it
-runs only with `PACKS_ALLOW_CODE=1`, and it is **off until `FIRE_ENABLED=1`**.
+runs only with `PACKS_ALLOW_CODE=1`, and the fire download is **off until `FIRE_ENABLED=1`**. The smoke-day record
+below does not need that switch.
 
 **It says where fires are. It does not predict smoke.** A hot pixel is not a plume. Smoke rides winds above the
 ground and can take a day to arrive or miss you entirely. The pack counts what the satellites saw; the one rule
@@ -94,11 +95,12 @@ what the air issue already says when smoke arrives. The numbers go in a declared
 
 ## The smoke-day record
 
-Apart from the fires, the pack keeps one row a day in the `smoke_days` table: how many hours
-the outdoor PM2.5 was a smoke hour, how many hours could be judged, the highest reading, the first hour and which of
+Apart from the fires, a community node with the pack in `PACKS_ENABLED` keeps one row a day in the `smoke_days`
+table. It reads the node's own outdoor air, so it does not wait for `FIRE_ENABLED`, and a private node keeps none.
+Each row says how many hours the outdoor PM2.5 was a smoke hour, how many hours could be judged, the highest reading, the first hour and which of
 eight sectors the wind came from. The number is the air issue's own outdoor series, so indoor kits are left out. A
-smoke hour is at least 25 µg/m³ and one and a half times the hour's usual over the 14 days before, with three
-stations or more. Two smoke hours make a smoke day, and fewer than 18 judged hours make the day unheard. `GET /smoke`
+smoke hour is at least 25 µg/m³ and one and a half times the hour's usual over the 14 days before, with three or more
+of the outdoor sensors in and around the cell reporting. Two smoke hours make a smoke day, and fewer than 18 judged hours make the day unheard. `GET /smoke`
 brings the record up to yesterday and serves it, and Data › Report draws it. `planetai run fire days [--since DATE]`
 writes the days by hand, and runs again over days made under older numbers.
 
@@ -125,7 +127,7 @@ what you tuned it against.
 
 | setting | default | meaning |
 |---|---|---|
-| `FIRE_ENABLED` | `0` | the pack's own on-switch |
+| `FIRE_ENABLED` | `0` | the fire download's on-switch; the smoke-day record does not need it |
 | `FIRE_LOCAL_KM` | `25` | the local ring, in km |
 | `FIRE_REGION_KM` | `150` | the regional ring, in km. Singapore may want 500 |
 | `FIRE_POLL_HOURS` | `3` | how often to ask |

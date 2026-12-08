@@ -2,15 +2,15 @@
 
 ## Unreleased
 
-- **8 Dec: Data › Report keeps a record of the place's smoke days.** On a community node, with the `fire` pack on, the
+- **8 Dec: Data › Report keeps a record of the place's smoke days.** On a community node, with the `fire` pack in `PACKS_ENABLED` (`FIRE_ENABLED` is not needed), the
   Report tab now has a Smoke days section under the weekly report. It has one cell for each day, a month by month
   count, the hours of the day when smoke was in the air, and a small rose of the eight sectors the wind came from on
-  those days. Smoke hours come from the outdoor PM2.5 the air issue already reads around the cell, from public
-  stations. An hour is a smoke hour when it is at least 25 µg/m³, at least one and a half times what that hour usually
-  reads over the 14 days before, and three or more stations report. Two smoke hours make a smoke day. A day with too
-  few judged hours says it was not heard well enough to say, and shows as a gap, so a quiet station never looks like
+  those days. Smoke hours come from the outdoor PM2.5 the air issue already reads, from the outdoor sensors in and
+  around the cell. An hour is a smoke hour when it is at least 25 µg/m³, at least one and a half times what that hour usually
+  reads over the 14 days before, and three or more of those sensors report. Two smoke hours make a smoke day. A day with too
+  few judged hours says it was not heard well enough to say, and shows as a gap, so a quiet sensor never looks like
   a clear day. A button in the section prints the page on one A4 sheet, and the weekly PDF carries it too. The record is one row a day in the new
-  `smoke_days` table (schema 0.71), `GET /smoke` serves it, and `planetai run fire days` writes the past days
+  `smoke_days` table (schema 0.71), `GET /smoke` serves it (404 on a private node), and `planetai run fire days` writes the past days
   ([the report](docs/site/report.md), [API](docs/site/api.md), [the fire pack](packs/fire/README.md)).
 - **8 Dec: a message with a missing number says a dash.** When a rule's query gave no value for a number the message
   prints, the alert went out as the message's own template, with `{buildings:.0f}` and the rest in braces. This

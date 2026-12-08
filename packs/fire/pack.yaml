@@ -3,7 +3,8 @@ name: Fire and smoke
 description: >-
   Fires that satellites saw in the last day near this node, from NASA FIRMS: how many, how far, in which
   direction, and whether they lie where the wind is coming from. It says when a fire is near, when one is
-  upwind, and, only when the air outside is rising too, that smoke is probably arriving.
+  upwind, and, only when the air outside is rising too, that smoke is probably arriving. On a community node it also
+  keeps a daily record of the place's smoke days from its own outdoor air, served at /smoke.
 author: PLANETAI core (official, prototype); the upwind idea is from saadcaffeine's wild fire-smoke pack
 version: 0.2.0
 requires: { node: ">=0.81.0" }
