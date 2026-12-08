@@ -37,7 +37,7 @@ def day_values(cur, hazard: str, source: str, days: list[date], tz: ZoneInfo, ge
     if get is None:
         import settings
         get = settings.get
-    floor = warn._number(PERIOD_SETTING, get)
+    floor = warn.number(PERIOD_SETTING, get)
     lo, hi = _span(days, tz)
     cur.execute("SELECT extract(epoch FROM r.ts) AS t, r.metric, r.value FROM readings r "
                 "WHERE r.sensor_id = %s AND r.metric IN ('fc_swell_m', 'fc_swell_s') "

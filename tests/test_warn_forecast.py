@@ -195,8 +195,24 @@ rows += [(local(2026, 12, 9, 22), "forecast-om-2", "fc_rain", 99.0)]          # 
 n, cur = node(rows, MODELS)
 d9, d10, d11 = date(2026, 12, 9), date(2026, 12, 10), date(2026, 12, 11)
 assert fw.day_values(cur, "rain", "forecast-om", [d9], TZ) == {d9: (30.0, 22)}
-assert fw.day_values(cur, "rain", "forecast-bmkg", [d9, d10, d11], TZ) == {d9: (30.0, 22), d10: (12.0, 15)}   # no row, no day
+assert fw.day_values(cur, "rain", "forecast-bmkg", [d9, d10, d11], TZ) == {d9: (30.0, 22)}   # no row, no day; the 10th stops at 15:00: cut short
 assert fw.day_values(cur, "rain", "forecast-gone", [d9], TZ) == {}
+# a day the forecast cuts short has no rain value: the last step must reach 03:00 the next morning (3 h before the end)
+cut = []
+for sid, step_h in (("forecast-bmkg", 3), ("forecast-om", 1)):
+    for k, last_h in (("a", 21), ("b", 24 + 3)):          # steps on the 12th end at 21:00, on the 13th at 03:00 the 14th
+        day0 = datetime(2026, 12, 12 if k == "a" else 13, 6, tzinfo=TZ)
+        t0 = day0
+        while t0 <= day0 + timedelta(hours=last_h - 6):
+            cut.append((t0.astimezone(UTC), sid, "fc_rain", 4.0))
+            t0 += timedelta(hours=step_h)
+n2, cur2 = node(cut, MODELS)
+d12, d13 = date(2026, 12, 12), date(2026, 12, 13)
+for sid in ("forecast-bmkg", "forecast-om"):
+    got = fw.day_values(cur2, "rain", sid, [d12, d13], TZ)
+    assert d12 not in got, (sid, got)                       # last step 21:00 is earlier than 03:00 the next morning
+    assert d13 in got, (sid, got)                           # last step 03:00 the next morning is enough
+assert fw.day_values(cur2, "rain", "forecast-bmkg", [d12, d13], TZ)[d13][0] == 4.0 * 8
 assert fw.day_values(cur, "nonsense", "forecast-om", [d9], TZ) == {}
 print("ok  rain day values")
 

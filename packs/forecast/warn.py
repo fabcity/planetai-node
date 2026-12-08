@@ -38,6 +38,8 @@ SYNOP_SOURCE = "bmkg-synop"
 SYNOP_WITHIN = timedelta(hours=3)   # a SYNOP total reported farther than this from 06:00 is another day's
 SYNOP_WHERE = "ngurah-rai-synop (window approximate)"
 DEFAULT_WIND = 1.0                  # m/s, when nothing measured or forecast the wind
+LAST_STEP = timedelta(hours=3)      # the widest step of a forecast source (BMKG's): a rain day whose last stored step is
+#                                     earlier than the day's end less this is cut short, and its sum would be understated
 MIN_STATIONS = 2                    # a felt hour needs this many outdoor stations
 
 
@@ -56,7 +58,11 @@ def _query(cur, sql: str, params: tuple) -> list[dict]:
 def day_values(cur, hazard: str, source: str, days: list[date], tz: ZoneInfo) -> dict[date, tuple[float, int | None]]:
     """{day: (value, local peak hour)} for the days the source's own sensor has readings for.
 
-    rain: the sum of `fc_rain`, peak hour the local hour of the largest single step (the earliest on a tie).
+    rain: the sum of `fc_rain`, peak hour the local hour of the largest single step (the earliest on a tie). A day
+    gets no value when the source's last stored step of it is earlier than the day's end (06:00 the next morning)
+    less LAST_STEP, 3 hours, BMKG's step: the forecast stops partway through the night, so the sum would be short and a
+    heavy day could look light. The two sources are fetched on their own clocks and trimmed at 72 hours, so this
+    happens to the last day. Heat is a highest value, so a day cut short still says what it says.
     heat: the highest hourly felt temperature, `apparent` of temperature, humidity and wind (km/h over 3.6) at each
     stored step as it is, no interpolation; a step with no wind counts DEFAULT_WIND, a step with no temperature or
     no humidity is left out. Peak hour is the hour of that step."""
@@ -75,6 +81,7 @@ def day_values(cur, hazard: str, source: str, days: list[date], tz: ZoneInfo) ->
     out: dict[date, tuple[float, int | None]] = {}
     sums: dict[date, list[float]] = {}
     best: dict[date, tuple[float, int]] = {}
+    last: dict[date, float] = {}
     for t in sorted(steps):
         at = datetime.fromtimestamp(t, tz)
         d = day_of(at, tz)
@@ -86,6 +93,7 @@ def day_values(cur, hazard: str, source: str, days: list[date], tz: ZoneInfo) ->
             if v is None:
                 continue
             sums.setdefault(d, []).append(v)
+            last[d] = t
         else:
             if s.get("fc_temp") is None or s.get("fc_humidity") is None:
                 continue
@@ -94,6 +102,10 @@ def day_values(cur, hazard: str, source: str, days: list[date], tz: ZoneInfo) ->
         if d not in best or v > best[d][0]:
             best[d] = (v, at.hour)
     for d, (v, hour) in best.items():
+        if hazard == "rain":
+            end = datetime.combine(d + timedelta(days=1), time(DAY_STARTS), tzinfo=tz).timestamp()
+            if last[d] < end - LAST_STEP.total_seconds():
+                continue
         out[d] = (round(math.fsum(sums[d]) if hazard == "rain" else v, 1), hour)
     return out
 

@@ -1,7 +1,7 @@
 # Warnings ahead
 <!-- checked: v0.93.0 -->
 
-A community node reads its forecasts for heavy rain, heat, a big swell and smoke a day or two before, and writes down what they said, what the day turned out to be, and the heads-up it would have sent. Nothing is sent yet, so every heads-up is marked not sent. A private node writes none of this.
+A community node keeps what its forecasts said about heavy rain, heat, a big swell and smoke a day or two before, and what each day turned out to be. Where two forecasts agree it also keeps the heads-up it would have sent. Nothing is sent yet, so every heads-up is marked not sent. A private node writes none of this.
 
 ## What the node writes down
 
@@ -14,9 +14,9 @@ Each time a forecast source is read, the node keeps what that source says about 
 | swell | Waves | the two wave models, `forecast-marine` and `forecast-gfswave` | one is at `WARN_SWELL_M` (2.5 m, at a period of `WARN_SWELL_S` seconds or longer) and the other at half of it | nothing, because nothing on the node measures the sea |
 | smoke | Air | the CAMS air forecast and the fires upwind | one is at its line and the other at half of it: `WARN_SMOKE_PM25` (25 µg/m³) and `WARN_SMOKE_FIRES` (25 burning places), the half of the fires rounded up | the smoke-day record, where the node holds it: two or more smoke hours make a smoke day |
 
-Rain, heat and swell read the forecast pack, and swell and smoke need `FORECAST_OPENMETEO=1`. The coast pack declares swell and the fire pack declares smoke.
+The forecast pack declares rain and heat, the coast pack swell and the fire pack smoke. Each hazard needs Open-Meteo for at least one of its two forecasts, and swell for both. `FORECAST_OPENMETEO` is `0` until you set it to `1` ([the configuration reference](configuration.md)), so with the default no heads-up can open, because there is never a second forecast to agree with.
 
-A heads-up is `possible` when the two sources first agree. It becomes `still on` once, in the last 12 hours before its day and at least six hours after it last changed. It becomes `off` when they have not agreed for six hours, and `back on` once, if they agree again. A hazard sends at most three messages a day. A source's last run counts for 12 hours (`WARN_RUN_FRESH_H`), so a source that stops answering drops out and the hazard stops agreeing. When a day has closed, its heads-up is marked `lapsed`.
+A heads-up is `possible` when the two sources first agree. It becomes `still on` once, in the last 12 hours before its day and at least six hours after it last changed. It becomes `off` when they have not agreed for six hours, and `back on` once, if they agree again. A hazard sends at most three messages a day. A source's last run counts for 12 hours (`WARN_RUN_FRESH_H`), so a source that stops answering drops out and no new heads-up opens. It also pauses the heads-ups already open instead of cancelling them: nothing changes while one of the two is missing, and the six hours without agreement start only when it is back and the two still disagree. When a day has closed, its heads-up is marked `lapsed`.
 
 ## Where you read it
 
@@ -24,7 +24,7 @@ On Now, Next days has a row under the days for each hazard with a heads-up open,
 
 Data has a Warnings ahead tab on a community node. It has one block for each hazard, with its heads-ups, a table of how they scored, where the hazard stands against the bar, and a table of what other lines would have done. For swell it says that nothing measures this here, and how often the two models agreed.
 
-`GET /warn` gives the same figures to a script, with the admin token ([the API](api.md)). `planetai run forecast warn` prints them in a terminal.
+`GET /warn` gives the same figures to a script, with the admin token ([the API](api.md)). With no token, or a token the node does not know, it answers 403, and with a node token that is not the admin one, 401. `planetai run forecast warn` prints them in a terminal.
 
 ## The scorecard
 

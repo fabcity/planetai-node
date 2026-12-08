@@ -36,7 +36,10 @@ wild pack writes the spots and windows that look good, "Uluwatu 16:00–18:00 ·
 looks good". The node shows a pack's line only while the pack is on and only from a fetch made today, with each day's
 text cut at 160 characters and shown as plain text.
 
-On a screen holding a node token, a community node adds a row under the days for each hazard it has a heads-up open for (heavy rain, heat, a big swell, smoke): the first line of what it would say, and "not sent" beside it, since nothing sends yet. [Warnings ahead](warnings.md) says what they are.
+On a screen holding a node token, a community node adds a row under the days for each hazard it has a heads-up open
+for (heavy rain, heat, a big swell, smoke): the first line of what it would say, and "not sent" beside it, since
+nothing sends yet. [Warnings ahead](warnings.md) says what they are.
+
 
 ## The state word
 
@@ -105,8 +108,10 @@ overwrite a measurement. A source that fails is asked again after 30 minutes, an
 The forecast pack fetches and stops. It does not predict, and its one rule, `ahead`, gives the daily report a line
 about wind and rain, with no level and no message. [tests/test_forecast.py](../../tests/test_forecast.py) fails if a
 rule here is anything but a report line or carries a message. Next days only draws what the pack fetched, and asks
-nothing of the household. The heads-up rows under the days are the node's record and are marked not sent. A forecast is never read as a measurement either. Its channels are `derived` and not
-comparable, so a forecast never counts in a cell, and Now's live figures never read one.
+nothing of the household. The heads-up rows under the days are the node's record and are marked not sent.
+
+A forecast is never read as a measurement either. Its channels are `derived` and not comparable, so a forecast
+never counts in a cell, and Now's live figures never read one.
 
 ## Reading it from a script
 
@@ -116,7 +121,12 @@ each pack's line in English, Spanish and Indonesian; and `openmeteo`, whether th
 contract `forecast-v0` ([tests/data/wire/forecast-v0.json](../../tests/data/wire/forecast-v0.json)), and
 [the API](api.md) has the route.
 
-A reader without a token gets the node's point as the centre of its cell, and each source's distance in whole km from that centre. The Place report draws the same days as What is coming, each against its line.
+A reader with a node token also gets `warnings` in each day: the heads-ups open for that date, as `{hazard, state, sent,
+live, texts}`. `forecast-v0` holds the top-level keys only, so it does not list it, and a reader without a token gets
+no such key.
+
+A reader without a token gets the node's point as the centre of its cell, and each source's distance in whole km from
+that centre. The Place report draws the same days as What is coming, each against its line.
 
 The forecast pack's settings are in [the packs reference](packs-reference.md), and the rest of Now is on
 [the dashboard](dashboard.md) page.

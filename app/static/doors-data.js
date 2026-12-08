@@ -776,7 +776,7 @@ function warnHazard(h, docs) {
   const lines = (h.proposals || []).some(x => x.source_lines);
   o += `<div class="tscroll"><table class="tbl wtab"><thead><tr><th>a line, the day before</th><th class="n">warned right</th><th class="n">missed</th><th class="n">false alarms</th>${lines ? '<th>the lines it moves</th>' : ''}</tr></thead><tbody>`
     + (h.proposals || []).map(x => `<tr${x.line === h.line ? ' class="now"' : ''}><td>${esc(fmt(x.line, x.line % 1 ? 1 : 0))}${x.line === h.line ? ' <small class="fine">now</small>' : ''}</td>`
-      + `<td>${x.hits}</td><td>${x.misses}</td><td>${x.false_alarms}</td>${lines ? `<td class="fine">${Object.entries(x.source_lines || {}).map(([s, l]) => `${esc(s)} ${esc(l)}`).join(' · ')}</td>` : ''}</tr>`).join('') + `</tbody></table></div>`;
+      + `<td class="n">${x.hits}</td><td class="n">${x.misses}</td><td class="n">${x.false_alarms}</td>${lines ? `<td class="fine">${Object.entries(x.source_lines || {}).map(([s, l]) => `${esc(s)} ${esc(l)}`).join(' · ')}</td>` : ''}</tr>`).join('') + `</tbody></table></div>`;
   return o;
 }
 function warnRows(j, docs) {

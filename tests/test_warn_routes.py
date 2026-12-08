@@ -177,7 +177,6 @@ assert "a line of 30 on the day before" in txt and "what happened is read from d
 print("  as_text prints the same view")
 
 # the script itself: in its own folder first on sys.path, as `planetai run` starts it, it must still find app/warn.py
-spec = importlib.util.spec_from_file_location("warn_script_probe", ROOT / "packs/forecast/warn.py")
 src = (ROOT / "packs/forecast/warn.py").read_text()
 assert 'if __name__ == "__main__":' in src and "keeper_view" in src and "as_text" in src
 
@@ -195,8 +194,8 @@ import warn_routes  # noqa: E402
 warn_routes._db = lambda: cur
 c = TestClient(main.app)
 adm = {"Authorization": "Bearer admin-tok"}
-assert c.get("/warn").status_code == 403, "a reader with no token is refused by the share level, as on /subscribers"
-assert c.get("/warn", headers={"Authorization": "Bearer act-tok"}).status_code == 401, "the reply token is not the admin token"
+assert c.get("/warn").status_code == 403, "no token, or a token the node does not know, gets 403 from the share level, as on /subscribers"
+assert c.get("/warn", headers={"Authorization": "Bearer act-tok"}).status_code == 401, "a node token that is not the admin one is refused with 401"
 assert c.get("/warn", headers={"Authorization": "Bearer nope"}).status_code == 403
 os.environ["NODE_KIND"] = "home"
 r = c.get("/warn", headers=adm)

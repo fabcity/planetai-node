@@ -66,15 +66,17 @@ attribution: >-
 # point) and the fires upwind (counted from this pack's own file of detections, against the forecast wind) are the two
 # sources. `firms-upwind` is a label for that count, not a sensor; `reads` lists the sensors whose new readings make a
 # re-check worth doing. A day is reached when a smoke day is recorded (outcome 1.0), so `reach` is 1. The calm morning
-# is recorded beside them and never compared. Both lines are settings; the fires source takes half of its line rounded
-# up (`fires`), the air forecast half of its own (`half`). `off` is quoted because YAML reads a bare off as false. The
-# Indonesian lines are assistant-written and need a native reader.
+# is recorded beside them and never compared; it reads the wind forecast, so it lists those points in `reads` too, and
+# without that line it would never be recorded. Both lines are settings; the fires source takes half of its line
+# rounded up (`fires`), the air forecast half of its own (`half`). `off` is quoted because YAML reads a bare off as
+# false. The Indonesian lines are assistant-written and need a native reader.
 warn:
   - id: smoke
     feed: air
     sources: [forecast-cams, firms-upwind]
     scored: [calm-morning]
-    reads: { forecast-cams: [forecast-cams], firms-upwind: [firms-fires, forecast-bmkg, forecast-om] }
+    reads: { forecast-cams: [forecast-cams], firms-upwind: [firms-fires, forecast-bmkg, forecast-om],
+             calm-morning: [forecast-bmkg, forecast-om] }
     line: { setting: WARN_SMOKE_PM25, default: 25 }
     half: half
     reach: 1

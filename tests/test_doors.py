@@ -1088,7 +1088,7 @@ assert "Nothing measures this here" in _wt(_wm) and "agreed on 2 of 4 days" in _
 assert _wm.count('class="tbl wtab"') == 6, "rain and smoke: the pair by lead, each source alone, the proposals; swell none"
 assert "5 days reached" in _wt(_wm) and "2 of them warned the day before" in _wt(_wm) and "at most 1 false alarm for each hit" in _wt(_wm), _wt(_wm)[:900]
 assert "reached 3, warned 2, false alarms 1" in _wt(_wm) and "The bar is not met yet." in _wt(_wm) and "The bar is met." in _wt(_wm), "where each hazard stands"
-assert re.search(r'<td>50 <small class="fine">now</small></td><td>2</td><td>1</td><td>1</td>', _wm) and _wm.count('class="now"') >= 1, "the proposals table marks the line in use"
+assert re.search(r'<td>50 <small class="fine">now</small></td><td class="n">2</td><td class="n">1</td><td class="n">1</td>', _wm) and _wm.count('class="now"') >= 1, "the proposals table marks the line in use"
 assert "forecast-cams 25" in _wt(_wm) and 'href="https://x.test/docs/warnings/"' in _wm and "WARN_LIVE" in _wm, "a hazard with lines of its own says them; how it starts sending is linked"
 assert "digital-subak" in _wm and "The two wave models" not in _wm
 assert "No pack on this node declares" in _wt(_w["empty"]) and "could not be read" in _wt(_w["bad"]) and "could not be read" in _wt(_w["junk"])

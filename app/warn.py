@@ -368,7 +368,7 @@ HALF_RULES = {
 STATES = ("possible", "still_on", "off", "back_on")
 
 
-def _number(spec, get) -> float:
+def number(spec, get) -> float:
     """A threshold as a pack declares it: a plain number, or `{setting: KEY, default: N}`, where the setting wins
     when it holds a number and a blank or unreadable one is the default."""
     if isinstance(spec, dict):
@@ -391,7 +391,7 @@ def _half(spec, line: float) -> float:
 
 
 def _hazard(pack: str, b: dict, get) -> Hazard:
-    line = _number(b["line"], get)
+    line = number(b["line"], get)
     raw = b["words"]
     if False in raw and "off" not in raw:        # YAML reads a bare `off:` as false
         raw = {**raw, "off": raw[False]}
@@ -399,7 +399,7 @@ def _hazard(pack: str, b: dict, get) -> Hazard:
     for st, w in words.items():
         if "en" not in w:
             raise KeyError(f"words.{st}.en")
-    per_source = {src: (_number(v["line"], get), _half(v["half"], _number(v["line"], get)))
+    per_source = {src: (number(v["line"], get), _half(v["half"], number(v["line"], get)))
                   for src, v in (b.get("source_lines") or {}).items()}
     reach = b.get("reach")
     names = lambda spec: spec if isinstance(spec, str) else None  # noqa: E731 — a numeric `half:` has no rule to scale
@@ -407,7 +407,7 @@ def _hazard(pack: str, b: dict, get) -> Hazard:
         id=str(b["id"]), pack=pack, feed=str(b["feed"]), sources=tuple(b["sources"]),
         scored=tuple(b.get("scored") or ()), line=line, half=_half(b["half"], line),
         unit=str(b["unit"]), icon=str(b["icon"]), words=words,
-        reach=None if reach is None else _number(reach, get),
+        reach=None if reach is None else number(reach, get),
         per_source=per_source,
         reads={src: tuple(ids) for src, ids in (b.get("reads") or {}).items()},
         half_rule=names(b["half"]),

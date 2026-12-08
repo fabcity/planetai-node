@@ -287,4 +287,8 @@ assert "agreed on 2 of 4 days" in txt and "line 50" in txt and "bar met:" in txt
 assert all(len(line) <= 120 for line in txt.splitlines()), [l for l in txt.splitlines() if len(l) > 120]
 assert "in shadow" in W.as_text({"hazards": [W.view(hz, rows, (3, 2, 1.0), False, [], None)]}) and "named in WARN_LIVE" in txt
 
+# the threshold reader packs call is public: a number, or a setting that wins when it holds one
+assert W.number(5, lambda k, d="": "") == 5.0 and W.number({"setting": "K", "default": 12}, lambda k, d="": "") == 12.0
+assert W.number({"setting": "K", "default": 12}, lambda k, d="": "9.5") == 9.5 and W.number({"setting": "K", "default": 12}, lambda k, d="": "x") == 12.0
+
 print("warn core: days, agreement, states, scorecard")

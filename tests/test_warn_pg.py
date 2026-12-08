@@ -129,6 +129,7 @@ class Mod:
 REAL_MODULE = packs.module
 MODS = {}
 HZ = [RAIN, HEAT, SWELL]
+REAL_HAZARDS = W.hazards
 W.hazards = lambda get=None: list(HZ)
 packs.module = lambda pack, name="adapter", on_only=True: MODS.get(pack)
 
@@ -262,6 +263,72 @@ c.runs.append(dict(hazard="rain", source="forecast-bmkg", day=D9, value=60.0, pe
 assert P.after_poll(c, rd("forecast-om"), NOW) == 0, "the window is a setting"
 os.environ.pop("WARN_RUN_FRESH_H")
 print("  a run older than WARN_RUN_FRESH_H is ignored; the window is a setting")
+
+# --- a source that stops answering pauses an open heads-up; it does not cancel it
+MODS["fpack"] = Mod({("rain", "forecast-bmkg"): {D9: (60.0, 14)}, ("rain", "forecast-om"): {D9: (30.0, 20)}})
+c = Cur()
+assert P.after_poll(c, rd("forecast-bmkg", "forecast-om"), NOW) == 1
+head = c.heads[0]
+assert (head["state"], head["messages"], head["last_eval_agree"]) == ("possible", 1, True)
+opened_eval = head["last_eval_at"]
+silent = NOW + timedelta(hours=17, minutes=30)            # the model's last run is 17.5 h old, past the 12 h window
+assert P.after_poll(c, rd("forecast-bmkg"), silent) == 0
+assert (head["state"], head["messages"], head["last_eval_at"], head["last_eval_agree"]) == ("possible", 1, opened_eval, True), head
+assert P.after_poll(c, rd("forecast-bmkg"), silent + 3 * timedelta(hours=1)) == 0 and head["last_eval_at"] == opened_eval
+# a source stale for days of a head in "still_on" or "off" is held as well
+for state in ("still_on", "off"):
+    c2 = Cur()
+    c2.heads.append(dict(id=1, hazard="rain", day=D9, state=state, sent=False, texts={}, opened_at=NOW, updated_at=NOW,
+                         last_eval_at=NOW, last_eval_agree=state == "still_on", messages=2, back_on_used=False))
+    c2.runs.append(dict(hazard="rain", source="forecast-om", day=D9, value=5.0, peak_hour=1, lead_h=1.0, at=NOW - timedelta(hours=20)))
+    assert P.after_poll(c2, rd("forecast-bmkg"), NOW) == 0
+    assert (c2.heads[0]["state"], c2.heads[0]["messages"], c2.heads[0]["last_eval_at"]) == (state, 2, NOW), (state, c2.heads[0])
+# the model comes back and the forecasts no longer agree: the six hours of disagreement start there, not before
+MODS["fpack"] = Mod({("rain", "forecast-bmkg"): {D9: (60.0, 14)}, ("rain", "forecast-om"): {D9: (10.0, 20)}})
+back = NOW + 18 * timedelta(hours=1)
+assert P.after_poll(c, rd("forecast-om"), back) == 0
+assert (head["state"], head["last_eval_at"], head["last_eval_agree"]) == ("possible", back, False), head
+assert P.after_poll(c, rd("forecast-om"), back + timedelta(hours=5, minutes=59)) == 0 and head["state"] == "possible"
+assert P.after_poll(c, rd("forecast-om"), back + timedelta(hours=6, minutes=1)) == 1 and head["state"] == "off", head
+# with no heads-up open, a stale source opens nothing
+c3 = Cur()
+assert P.after_poll(c3, rd("forecast-bmkg"), NOW) == 0 and c3.heads == []
+print("  a source that stops answering holds an open heads-up as it is; the off rule starts when the model returns")
+
+# --- an infinite or absurd setting never stops the record
+for bad in ("inf", "1e999", "nan", "1e30", "-5", "0"):
+    os.environ["WARN_RUN_FRESH_H"] = bad
+    assert P._fresh() == timedelta(hours=12), (bad, P._fresh())
+os.environ["WARN_RUN_FRESH_H"] = "6"
+assert P._fresh() == timedelta(hours=6)
+os.environ.pop("WARN_RUN_FRESH_H")
+for key in ("WARN_BAR_DAYS", "WARN_BAR_WARNED", "WARN_BAR_FALSE_PER_HIT"):
+    for bad in ("inf", "1e999", "nan", "-1"):
+        os.environ[key] = bad
+        assert P._bar() == (3, 2, 1.0), (key, bad, P._bar())
+    os.environ.pop(key)
+print("  an infinite, huge or negative freshness window or bar setting is the default")
+
+# --- the real manifests: every source of every hazard is reached by a sensor id some pack writes
+import yaml  # noqa: E402
+
+packs.module = REAL_MODULE
+real = REAL_HAZARDS()
+assert {h.id for h in real} == {"rain", "heat", "swell", "smoke"}, [h.id for h in real]
+root = Path(__file__).resolve().parent.parent / "packs"
+written = set()
+for ch in root.glob("*/channels.yml"):
+    written |= {r["source"] for r in yaml.safe_load(ch.read_text()) or []}
+for pk in root.glob("*/pack.yaml"):
+    for m in (yaml.safe_load(pk.read_text()) or {}).get("metrics") or []:
+        if isinstance(m, dict) and m.get("sensor_id"):
+            written.add(m["sensor_id"])
+for h in real:
+    for src in dict.fromkeys(h.sources + h.scored):
+        ids = set(h.reads.get(src, (src,)))
+        assert ids & written, f"{h.id}: {src} is read from {sorted(ids)}, and no pack writes any of them, so no run is ever recorded"
+print("  the real manifests: every source of every hazard, calm-morning included, is triggered by a sensor a pack writes")
+packs.module = lambda pack, name="adapter", on_only=True: MODS.get(pack)
 
 # --- scored-only sources are recorded, never part of the agreement
 MODS["spack"] = Mod({("smoke", "forecast-cams"): {D9: (30.0, 15)}, ("smoke", "firms-upwind"): {D9: (0.0, None)},

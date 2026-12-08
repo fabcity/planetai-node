@@ -122,10 +122,9 @@ assert "MFWAM" in ms[0]["meta"]["attribution"]
 pack = yaml.safe_load((ROOT / "packs" / "forecast" / "pack.yaml").read_text())
 assert "NOAA GFS Wave" in pack["attribution"] and "MFWAM" in pack["attribution"], pack["attribution"]
 ch = {(c["source"], c["metric"]): c for c in yaml.safe_load((ROOT / "packs" / "forecast" / "channels.yml").read_text())}
-for m, unit in (("fc_swell_m", "m"), ("fc_swell_s", "s"), ("fc_swell_dir", "°"), ("fc_lead_hours", "h")):
+for m, unit in (("fc_wave_m", "m"), ("fc_swell_m", "m"), ("fc_swell_s", "s"), ("fc_swell_dir", "°"), ("fc_lead_hours", "h")):
     c = ch[("forecast-gfswave", m)]
     assert c["role"] == "derived" and c["comparable"] is False and c["unit"] == unit, (m, c)
-assert ("forecast-gfswave", "fc_wave_m") not in ch, "only what warnings ahead reads is declared"
 print("ok  the sea asked of a second wave model")
 
 # fetch: the same switch, the same stamps, one request failing never stops the other

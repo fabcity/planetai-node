@@ -47,7 +47,8 @@ assert (smoke.pack, smoke.feed, smoke.sources, smoke.line, smoke.half, smoke.uni
 assert smoke.reach == 1.0 and smoke.scored == ("calm-morning",) and smoke.icon == "😷" and smoke.feed in feeds.NAMES
 assert smoke.per_source == {"forecast-cams": (25.0, 12.5), "firms-upwind": (25.0, 13.0)}, smoke.per_source
 assert smoke.reads == {"forecast-cams": ("forecast-cams",),
-                       "firms-upwind": ("firms-fires", "forecast-bmkg", "forecast-om")}, smoke.reads
+                       "firms-upwind": ("firms-fires", "forecast-bmkg", "forecast-om"),
+                       "calm-morning": ("forecast-bmkg", "forecast-om")}, smoke.reads
 for state in ("possible", "still_on", "off", "back_on"):
     assert set(smoke.words[state]) == {"en", "id"}, state
     for lang in ("en", "id"):

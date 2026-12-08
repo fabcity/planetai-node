@@ -829,6 +829,9 @@ table.tbl td { padding: 7px 10px 7px 0; border-bottom: 1px solid var(--hair); ve
 table.tbl td.mono { white-space: nowrap; font-family: var(--mono) }
 table.tbl tr.picked td { font-weight: 700 }
 table.tbl tr.flat td { color: var(--mute) }
+table.tbl tr.now td { font-weight: 700 }
+table.wtab th.n, table.wtab td.n { text-align: right; font-variant-numeric: tabular-nums }
+ul.wopen { margin: 6px 0 14px; padding-left: 18px; font-size: 12.5px }
 
 body.wall header, body.wall .railwrap, body.wall .band { display: none }
 /* The way out of the wall. Quiet until it is wanted: a wall is looked at from three metres and

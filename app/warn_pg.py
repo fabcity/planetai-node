@@ -13,6 +13,7 @@ from __future__ import annotations
 import inspect
 import json
 import logging
+import math
 import os
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -41,7 +42,12 @@ def _fresh() -> timedelta:
         hours = float(settings.get("WARN_RUN_FRESH_H", str(FRESH_H)) or FRESH_H)
     except ValueError:
         hours = FRESH_H
-    return timedelta(hours=hours if hours > 0 else FRESH_H)
+    if not math.isfinite(hours) or hours <= 0:
+        hours = FRESH_H
+    try:
+        return timedelta(hours=hours)
+    except OverflowError:       # a number too big for a timedelta is no more usable than an infinite one
+        return timedelta(hours=FRESH_H)
 
 
 def _tod(hour: int) -> tuple[str, str]:
@@ -128,6 +134,10 @@ def _evaluate(cur, h: warn.Hazard, day: date, now: datetime, tz: ZoneInfo, today
     head = cur.fetchone()
     if head is None and not agree:
         return 0
+    if head is not None and len(runs) < len(h.sources):
+        # a source that has stopped answering (switched off, or older than the fresh window) is no forecast that the
+        # hazard has gone: the heads-up stays as it is, and its clock of disagreement does not start
+        return 0
     # where the current run of identical results began: kept while the result repeats, replaced when it flips
     prev = (head["last_eval_at"], head["last_eval_agree"]) if head and head["last_eval_at"] is not None else None
     flipped = prev is None or prev[1] != agree
@@ -154,11 +164,11 @@ def _evaluate(cur, h: warn.Hazard, day: date, now: datetime, tz: ZoneInfo, today
 
 
 def _hazard_after_poll(cur, h: warn.Hazard, ids: set, now: datetime, tz: ZoneInfo, days: list, since: datetime) -> int:
-    mod = packs.module(h.pack, "warn")
-    if mod is None:
-        return 0
     triggered = [s for s in dict.fromkeys(h.sources + h.scored) if ids & set(h.reads.get(s, (s,)))]
     if not triggered:
+        return 0
+    mod = packs.module(h.pack, "warn")
+    if mod is None:
         return 0
     got = {}
     for src in triggered:
@@ -271,10 +281,10 @@ def _bar() -> tuple:
     for key, default in BAR:
         try:
             v = float(settings.get(key, "") or default)
-            v = v if v >= 0 else default
-        except ValueError:
-            v = default
-        out.append(int(v) if isinstance(default, int) else float(v))
+            v = v if math.isfinite(v) and v >= 0 else default
+            out.append(int(v) if isinstance(default, int) else float(v))
+        except (ValueError, OverflowError):
+            out.append(default)
     return tuple(out)
 
 
