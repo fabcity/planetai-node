@@ -277,6 +277,16 @@ with no token, and the report, see only **not stated**. The row counts the works
 ↑** turns the layer on and takes the map out to the first source's origin when the answer carries its point, else to
 the nearest work with a point, else to the cell. The sources are set under [`supply`](packs-reference.md#supply).
 
+**Where water gathers** follows Water supply, once the terrain pack has fetched. It says how many low points the node's
+cells hold, from the shape of the ground at 30 m, and how much ground drains to the largest, for example "3 places in this
+cell; the largest drains 3.2 ha". The ground model sees the street, not the yard, and the row says so. **on the map ↑**
+turns on the **Where water gathers** layer, which is off until then, and takes the map out to Cell scale. Each low point is
+a ring sized by the ground that drains to it. Its label gives the hectares, the cubic metres that would arrive if all the
+forecast's rain ran off, and either "Nobody has confirmed water here yet" or "Water stood here on N days". A tap gives the
+same and how deep the hollow is. With no low point the row says nowhere in the cell gathers much water, and before the
+fetch it says `planetai run terrain fetch`. The row and the layer's words are in English, Bahasa Indonesia and Spanish,
+by the node's language, and the layer carries the Copernicus notice.
+
 **Fab City Index** is a row in that band, under land and coast. It names the place this node belongs to, which
 `planetai place` chooses, with the label the Index gives its score (**Partial** or **Simulated**), and then the Index's own
 number for it: the FCI, or, while no cell of the place is measured, a range. Under it come up to three of the place's
