@@ -11,6 +11,7 @@
 
 Run: PACKS_DIR=packs PYTHONPATH=app python3 tests/test_issues_engine.py
 """
+import hashlib
 import json
 import logging
 import os
@@ -889,6 +890,82 @@ print("reasons: a time from another day carries its date, today's is the local c
 
 # A community or district node writes no house word (app/placewords.py, Tomas 25 Nov 2026), and a house writes exactly
 # what it wrote before: the same replay under NODE_KIND=home and with NODE_KIND unset is the same document.
+# --- the outdoor series and how many stations made each hour ------------------------------------
+class _HourCur:
+    """Answers the session zone and the hourly read from rows given by hand, or from a capture's `readings_1h`."""
+    def __init__(self, rows, tz="UTC"):
+        self.tz, self.rows, self.out = tz, rows, []
+
+    def execute(self, sql, args=()):
+        if "current_setting('TimeZone')" in sql:
+            self.out = [{"tz": self.tz}]
+        elif "FROM readings_1h" in sql:
+            self.out = [r for r in self.rows if r["bucket"] >= args[0]]
+        else:
+            self.out = []
+
+    def fetchall(self):
+        return self.out
+
+    def fetchone(self):
+        return self.out[0] if self.out else None
+
+
+class _S:
+    def get(self, key, default=""):
+        return default
+
+    def num(self, key, default):
+        return default
+
+
+_ring = dict(indoor=False, local=False, kind="sensor")
+_ringin = dict(indoor=True, local=False, kind="sensor")
+_yard = dict(indoor=False, local=True, kind="sensor")
+_N = datetime(2026, 12, 8, 6, 30, tzinfo=timezone.utc)
+_TOP = _N.replace(minute=0)
+
+
+def _hand(rows):
+    """(hours back, sensor, mean, place kwargs) as pm25 rows in readings_1h."""
+    return _HourCur([dict(bucket=_TOP - timedelta(hours=k), sensor_id=sid, metric="pm25", mean=v, **kw)
+                     for k, sid, v, kw in rows])
+
+
+_RING_ROWS = [(0, "r1", 10.0, _ring), (0, "r2", 12.0, _ring), (0, "k1", 900.0, _ringin),
+              (1, "r1", 14.0, _ring), (1, "r2", None, _ring), (3, "k1", 900.0, _ringin)]
+
+# days() is what it was: one stored capture, three days, a digest taken before `_window` was lifted out of it
+_cap = json.loads((ROOT / "app/issues/fixtures/node1-2026-10-06-events.json").read_text())
+_capnow = datetime.fromisoformat(_cap["as_of"])
+_capcur = _HourCur([dict(r, bucket=datetime.fromisoformat(r["bucket"])) for r in _cap["readings_1h"]],
+                   tz="Asia/Makassar")
+_wire = engine.days(_capcur, _S(), DECL, 3, now=_capnow)
+check(hashlib.sha256(json.dumps(_wire, sort_keys=True, default=str).encode()).hexdigest()
+      == "439557aee96ecca034d0a8bbb80e236b485dc91369cb2d0738683adbe7bd0dce",
+      "outdoor: days() is not the document it was")
+
+_o = engine.outdoor(_hand(_RING_ROWS), DECL, 1, _N)
+check(_o["distance"] == "ring" and len(_o["series"]) == len(_o["counts"]) == len(_o["buckets"]) == 24,
+      f"outdoor: {_o['distance']} {len(_o['series'])}")
+check(_o["tz"] == "UTC", f"outdoor: tz {_o['tz']}")
+check(all((v is None) == (c == 0) for v, c in zip(_o["series"], _o["counts"])),
+      "outdoor: the series is null exactly where no station made the hour")
+check(_o["counts"][-4:] == [0, 0, 1, 2],
+      f"outdoor: an indoor ring kit adds nothing to the counts, nor does a null mean: {_o['counts'][-4:]}")
+_o2 = engine.outdoor(_hand([r for r in _RING_ROWS if r[1] != "k1"]), DECL, 1, _N)
+check(_o2["series"] == _o["series"] and _o2["counts"] == _o["counts"],
+      "outdoor: leaving the indoor kit out of the rows changes nothing")
+_y = engine.outdoor(_hand([(0, "y1", 8.0, _yard), (1, "y1", 9.0, _yard)]), DECL, 1, _N)
+check(_y["distance"] == "yard" and _y["counts"][-2:] == [1, 1] and _y["series"][-1] == 8.0,
+      f"outdoor: with no ring rows the yard answers: {_y['distance']}")
+_none = engine.outdoor(_hand([]), DECL, 1, _N)
+check(_none["distance"] is None and _none["series"] == [] and _none["counts"] == [], "outdoor: no rows, no distance")
+_air = engine.days(_hand(_RING_ROWS), _S(), DECL, 1, _N)["issues"]["air"]
+check(_air["series"]["ring"] == _o["series"], "outdoor: the series is the one /issues/days gives the air issue")
+print("outdoor: the air issue's own ring series with a count of stations at each hour"
+      if not [f for f in fails if f.startswith("outdoor")] else "\n".join(f for f in fails if f.startswith("outdoor")))
+
 _HOUSE = re.compile(r"\bhouse\b|\brumah\b|\bcasa\b", re.IGNORECASE)
 
 
