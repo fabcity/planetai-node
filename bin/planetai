@@ -826,7 +826,7 @@ print("%s|%s|%s" % (r.get("latest", ""), r.get("current", ""), "1" if r.get("new
     chk "forecast model $(envget PREDICT_MODEL | sed 's/^$/not set/') running"  "[ -n \"\$(docker compose ps --status running -q models)\" ]"   "planetai models pull <name>, or planetai logs models";; esac
   case ",$(envget COMPOSE_PROFILES)," in *,printer,*)
     local perr; perr="$(printer_json error)"   # a shell default: sed's s/^$/ never fires on empty input
-    chk "Place report PDF printed in the last two days" "[ -n \"\$(find out/reports -name place-report.pdf -mmin -2880 2>/dev/null)\" ]" \
+    chk "Place report PDF printed in the last two days" "[ -n \"\$(find out/reports -name place-report.pdf -mmin -2880 2>/dev/null)\" ] && [ -z \"\$(printer_json error)\" ]" \
       "${perr:-planetai printer now, or planetai logs printer}" "warn";; esac
   if [[ $JSON -eq 1 ]]; then
     printf '{"ok":%s,"checks":[%s],"sources":%s}\n' "$([[ $ok -eq 1 ]] && echo true || echo false)" "${rows%,}" "$(doctor_sources json || echo null)"
@@ -2259,6 +2259,7 @@ cmd_printer() {
   on)
     # Made here, as the person running this: if Docker makes the folder for the bind mount it belongs to root,
     # and `printer now` (a touch from this side) could not write into it on Linux.
+    case "$(envget NODE_KIND)" in community|district) ;; *) fail "a private node does not print the Place report; only a community node does";; esac
     mkdir -p out/reports
     profiles_add printer
     docker compose build printer >>"$LOG" 2>&1 || fail "could not build the printer; see $LOG"
@@ -2277,12 +2278,12 @@ cmd_printer() {
     local before i; before="$(cksum < out/reports/place-report.json 2>/dev/null || echo none)"
     touch out/reports/print-now
     echo "  Asked. The printer looks every 30 seconds and a print takes a minute or two."
-    for i in $(seq 1 30); do
+    for i in $(seq 1 60); do
       sleep 5
       [[ "$(cksum < out/reports/place-report.json 2>/dev/null || echo none)" != "$before" ]] && break
     done
     if [[ "$(cksum < out/reports/place-report.json 2>/dev/null || echo none)" == "$before" ]]; then
-      warn "no answer after 150 seconds; planetai logs printer says what it is doing"; return 1; fi
+      warn "no answer after 300 seconds; planetai logs printer says what it is doing"; return 1; fi
     if [[ -n "$(printer_json error)" ]]; then warn "did not print: $(printer_json error)"; return 1; fi
     say "printed: $(printer_json pages) pages, $(printer_json printed_at)";;
   "")

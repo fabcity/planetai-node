@@ -446,6 +446,10 @@ QUANTITY = re.compile(r"\b(?:half|halves|thirds?|quarters?|fifths?|tenths?|twice
 GRADE = re.compile(r"\b(?:dense(?:ly)?|sparse(?:ly)?|heavily|vast(?:ly)?|unplanned|unmet)\b", re.I)
 # A report page is one A4 sheet and does not grow in print, so each part of a model's text has a ceiling, in characters
 # (measured in print: five sections of 800 keep the first page whole, five of 900 overrun it)
+# A copy of printer/print.py PHRASES (tests/test_reading.py holds the two equal): words a community node's printer refuses.
+# The stored text is handed to strangers and then printed, so a model may not write them either.
+GUARDED = ("this house", "the house", "your house", "household", "indoor", "rumah ini", "rumah tangga", "dalam ruangan")
+_GUARDED = [(p, re.compile(r"\b" + re.escape(p) + r"s?\b", re.I)) for p in GUARDED]
 LONGEST = {"section": 780, "title": 100, "why": 300, "first_step": 220}
 
 
@@ -471,6 +475,7 @@ def prompt(doc: dict, ruled: dict) -> str:
         "A finding that ends 'as far as the public map goes' says what is drawn, not what exists: keep that limit when you use it, "
         "and never say a need is unmet or a thing is missing because the map does not draw it. "
         "Do not grade the place beyond its figures: never 'dense', 'sparse', 'heavily', 'vast', 'unplanned' or 'unmet'. What the map does not draw is 'not drawn', never 'unplanned'.\n"
+        "Never write any of these words: " + ", ".join(GUARDED) + ".\n"
         "Claim nothing the findings do not support, and give no cause they do not give. Where the manner asks about something "
         "the node holds no figure for, say that it is not known here.\n\n"
         "Then give four to six ways to improve the place. You may keep, sharpen or replace the node's own. Each has:\n"
@@ -556,6 +561,11 @@ def accept(answer: str, doc: dict, ruled: dict | None = None) -> tuple[dict | No
                 return None, f"avenue {n}: its {key} is not one of the frame's ({str(a.get(key))[:40]!r})"
         out.append({**{k: a[k].strip() for k in ("title", "why", "first_step")}, **framed, "with": None})
     text = "\n".join([sec[i] for i in ids] + [f"{a['title']} {a['why']} {a['first_step']}" for a in out])
+    import placewords  # noqa: PLC0415
+    if not placewords.is_house():       # a community node's reading goes to strangers and then to the printer
+        hit = next((p for p, pat in _GUARDED if pat.search(text)), None)
+        if hit:
+            return None, f"it uses the words '{hit}', which a community node's page may not say"
     if PERSON.search(text):
         return None, "it names a person"
     words = QUANTITY.search(text)

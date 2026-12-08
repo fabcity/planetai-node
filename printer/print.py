@@ -82,7 +82,7 @@ def swap(tmp, pdf, prev):
 
 def record(meta, now, ok=None, error=None):
     try:
-        cur = json.loads(meta.read_text())
+        cur = json.loads(meta.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         cur = {}
     if ok is not None:
@@ -92,7 +92,7 @@ def record(meta, now, ok=None, error=None):
     elif error is not None:
         cur.update(failed_at=now.isoformat(), error=error)
     tmp = meta.with_name(meta.name + ".tmp")
-    tmp.write_text(json.dumps(cur, indent=1))
+    tmp.write_text(json.dumps(cur, indent=1, ensure_ascii=False), encoding="utf-8")
     os.replace(tmp, meta)
     return cur
 
@@ -204,7 +204,7 @@ def main():
     (out / "reports").mkdir(parents=True, exist_ok=True)
     meta, ask = out / "reports" / "place-report.json", out / "reports" / "print-now"
     try:
-        last = datetime.fromisoformat(json.loads(meta.read_text())["printed_at"]).astimezone().date()
+        last = datetime.fromisoformat(json.loads(meta.read_text(encoding="utf-8"))["printed_at"]).astimezone().date()
     except (OSError, ValueError, KeyError):
         last = None
     due = None if last == datetime.now().astimezone().date() else datetime.now().astimezone()

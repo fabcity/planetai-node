@@ -280,7 +280,7 @@ const run = async kind => {
   const a = { hidden: true, textContent: '' }, calls = [];
   const c = { notHouse: k => k === 'community', D: { health: { kind } }, DOORS_AUTH: () => ({}), longDay: i => i.slice(0, 10), esc: s => String(s), $: () => a, setTimeout: f => f(),
     document: { getElementById: () => null },
-    fetch: (u, o) => (calls.push(o.method), Promise.resolve({ ok: true, headers: { get: () => 'Tue, 08 Dec 2026 06:00:12 GMT' } })) };
+    fetch: (u, o) => (calls.push(o.method), Promise.resolve({ ok: true, headers: { get: h => h === 'content-disposition' ? 'inline; filename="ungasan-place-report-2026-12-08.pdf"' : 'Mon, 07 Dec 2026 22:00:12 GMT' } })) };
   vm.createContext(c);
   vm.runInContext('const notAHouse = () => notHouse((D.health || {}).kind); let PPDF = null;\n' + cut(place, 'function printedPdf', 'function footWho') + '\nfootPdf(); footPdf();', c);
   await new Promise(r => setTimeout(r, 10));
@@ -297,7 +297,9 @@ assert L["c"]["calls"] == ["HEAD"] and L["c"]["a"]["hidden"] is False and L["c"]
 assert L["h"]["calls"] == [] and L["h"]["a"]["hidden"] is True and L["h"]["html"] == "", "a house asks for nothing and shows nothing"
 assert "07:30, node time" in L["c"]["html"] and "https://x.example/place/report.pdf" in L["c"]["html"] and "Not printed yet." in L["c"]["html"] and ">On.<" in L["c"]["html"], L["c"]["html"]
 assert "Off. <code>planetai printer on</code>" in L["c"]["off"] and "06:00, node time" in L["c"]["off"] and "Public address" not in L["c"]["off"]
-print("  report: the page flags ready or failed for the printer, and shows the PDF the node printed")
+assert "PRINT_AT" not in SETSRC[SETSRC.index("const B = (d.bootstrap"):SETSRC.index("const changed")].replace("PRINT_AT$", ""), "the Read at start table hides PRINT_AT: the printer block shows it"
+assert "PRINT_AT$" in SETSRC, "the Read at start table filters PRINT_AT"
+print("  report: the page flags ready or failed for the printer, and shows the PDF the node printed (06:00 in Bali, 22:00 GMT the day before, reads as the 8th)")
 
 # ---- the printer (printer/print.py), imported by path; websockets is only imported inside the Chromium driver
 import importlib.util

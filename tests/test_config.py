@@ -201,5 +201,19 @@ with _tf.TemporaryDirectory() as _d:
     _r = _sp.run(["bash", "-c", f'set -euo pipefail; {_fn}; cd "{_d}"; v="$(printer_json error)"; echo "ok:$v"'], capture_output=True, text=True)
     assert _r.returncode == 0 and _r.stdout.strip() == 'ok:Blocked: the page says "household".', f"printer_json must return the error: {_r}"
 
+# the doctor turns amber when the last try failed, even with a fresh file; a later success clears the error (printer/print.py record)
+assert '[ -z \\"\\$(printer_json error)\\" ]' in _dr[:1100], "the doctor's printer line must also check the JSON holds no error"
+with _tf.TemporaryDirectory() as _d:
+    _os.makedirs(_d + "/out/reports")
+    for _body, _want in (('{\n "printed_at": "2026-12-08T06:00:00+08:00",\n "failed_at": "2026-12-08T07:00:00+08:00",\n "error": "Blocked: the page says \\"household\\"."\n}', 1),
+                         ('{\n "printed_at": "2026-12-08T06:00:00+08:00",\n "pages": 6\n}', 0)):
+        open(_d + "/out/reports/place-report.json", "w").write(_body)
+        _r = _sp.run(["bash", "-c", f'set -euo pipefail; {_fn}; cd "{_d}"; eval \'[ -z "$(printer_json error)" ]\''], capture_output=True, text=True)
+        assert _r.returncode == _want, f"doctor condition after {'a failure' if _want else 'a success'}: {_r}"
+# `printer on` refuses a house before it builds an image; `printer now` waits as long as a print can take (30 s + 240 s)
+_on = _pr[_pr.index("  on)"):_pr.index("  off)")]
+assert _on.index("NODE_KIND") < _on.index("docker compose build") and "community|district" in _on and "a private node does not print" in _on, "printer on must refuse a house before building"
+assert "seq 1 60" in _pr and "no answer after 300 seconds" in _pr, "printer now waits 300 seconds"
+
 print("config: separator safe, subcommands wired, writes routed, banner says Fab City and a version")
 print(f"config: {len(_declared)} pack-declared keys reach /settings with their defaults and help")

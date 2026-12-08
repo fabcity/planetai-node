@@ -195,8 +195,7 @@ shows without the token: the layer list with its sources and the yearly figures.
 ## The PDF a community node prints
 
 A community node can print its Place report to a PDF every morning, so a link in the weekly message opens the same
-file for everyone. The file holds the sheets of the report: the picture of the place, its reading and the forecast.
-It is what a stranger's screen shows, because the printer opens the report with no token, the way any
+file for everyone. It holds the report's sheet and pages as a stranger's screen draws them, because the printer opens the report with no token, the way any
 reader of the node does.
 
 Turn it on with `planetai printer on`. It starts a container, `printer`, that prints at 06:00 node time and at start

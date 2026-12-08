@@ -287,7 +287,11 @@ let PWHO = false, PPDF = null;
 function printedPdf() {
   if (!notAHouse()) return Promise.resolve(null);
   return (PPDF ||= fetch('/place/report.pdf', { method: 'HEAD', headers: DOORS_AUTH() })
-    .then(r => { const t = r.ok && Date.parse(r.headers.get('last-modified') || ''); return t ? { href: '/place/report.pdf', day: longDay(new Date(t).toISOString()) } : null; })
+    .then(r => {
+      const t = r.ok && Date.parse(r.headers.get('last-modified') || '');
+      /* the date in the filename is printed_at's, in node time; Last-Modified is GMT and reads a day early at 06:00 in Bali */
+      const m = /-(\d{4}-\d{2}-\d{2})\.pdf/.exec(r.headers.get('content-disposition') || '');
+      return t ? { href: '/place/report.pdf', day: longDay(m ? m[1] : new Date(t).toISOString()) } : null; })
     .catch(() => null));
 }
 function footPdf() {

@@ -331,7 +331,7 @@ function sGroup(g, unlocked) {
         : W.read ? '<p class="fine">Every pack on the wild list is installed here.</p>' : '');
   }
   /* what is read once at start: one table, and the way to change it said once. Grafana's three keys are its own block. */
-  const B = (d.bootstrap || []).filter(b => (b.group || 'system') === g && !/^GRAFANA_/.test(b.key));
+  const B = (d.bootstrap || []).filter(b => (b.group || 'system') === g && !/^(GRAFANA_|PRINT_AT$)/.test(b.key));
   const boot = B.length ? `<h3 class="sub2">Read at start</h3><p class="blurb">Change these in <code>.env</code> on the node, then run <code>planetai restart</code>.</p>`
     + `<table class="tbl ro"><tr><th>setting</th><th class="hide">key</th><th>value</th></tr>${B.map(b => `<tr><td>${esc(b.label)}${b.help ? `<p class="help">${esc(b.help)}</p>` : ''}</td><td class="hide mono">${esc(b.key)}</td>`
       + `<td class="mono">${b.key === 'NODE_KIND' ? (notHouse(D.health.kind) ? 'community' : 'private') : b.value ? esc(b.value) : '<span class="fine">not set</span>'}</td></tr>`).join('')}</table>` : '';
