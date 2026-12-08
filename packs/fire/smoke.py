@@ -1,0 +1,146 @@
+"""The smoke-day record's store: wind by the hour, one row a local day in smoke_days, and the rows back out.
+
+wind_rows reads the raw readings (a mean of degrees is wrong across north, so the direction is the circular mean of
+each hour's readings): the node's own wind kit when the hour has one, else the BMKG forecast for that hour, whose
+speed comes in km/h. write walks the days a window at a time through engine.outdoor and smoke_core.days_of and
+upserts what they return. Direction is kept as one of eight sectors, calm, mixed or none, never as a bearing.
+"""
+import os
+import sys
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "app"))
+import smoke_core  # noqa: E402
+from issues import engine  # noqa: E402
+
+WINDOW_DAYS = 60                       # days written per window; the usual_days before them are read with it
+EXTRA_DAYS = smoke_core.RULE["usual_days"] + 1       # one more than the usual needs, so a clock change cannot shorten it
+UTC = timezone.utc
+
+_DIR = ("degrees(atan2(avg(sin(radians(r.value))), avg(cos(radians(r.value))))) AS deg")
+MEASURED_SQL = ("SELECT date_trunc('hour', r.ts) AS h, r.metric, " + _DIR + ", avg(r.value) AS mean "
+                "FROM readings r JOIN sensors s USING (sensor_id) "
+                "WHERE s.kind = 'sensor' AND s.local AND r.metric IN ('wind_direction', 'wind_speed') "
+                "AND r.ts >= %s AND r.ts < %s GROUP BY 1, 2")
+FORECAST_SQL = ("SELECT date_trunc('hour', r.ts) AS h, r.metric, " + _DIR + ", avg(r.value) AS mean "
+                "FROM readings r JOIN sensors s USING (sensor_id) "
+                "WHERE s.source = 'forecast-bmkg' AND r.metric IN ('fc_wind_direction', 'fc_wind_speed') "
+                "AND r.ts >= %s AND r.ts < %s AND r.ts <= now() GROUP BY 1, 2")
+
+
+class ByInstant(dict):
+    """{bucket: value} where a bucket is found by the instant it names, not by its wall-clock reading.
+
+    Two tz-aware datetimes of one zone that read the same compare equal whatever their fold, so on the day clocks go
+    back the repeated hour would be one key. Keys are held in UTC; a local bucket asks and is converted.
+    """
+    @staticmethod
+    def _k(b):
+        return b.astimezone(UTC)
+
+    def __setitem__(self, b, v):
+        super().__setitem__(self._k(b), v)
+
+    def __getitem__(self, b):
+        return super().__getitem__(self._k(b))
+
+    def __contains__(self, b):
+        return super().__contains__(self._k(b))
+
+    def get(self, b, default=None):
+        return super().get(self._k(b), default)
+
+
+def _read(cur, sql, t0, t1):
+    cur.execute(sql, (t0, t1))
+    out = {}
+    for r in cur.fetchall():
+        d = out.setdefault(r["h"].astimezone(UTC), {})
+        d["deg" if r["metric"].endswith("direction") else "speed"] = r["deg"] if r["metric"].endswith("direction") else r["mean"]
+    return out
+
+
+def wind_rows(cur, t0: datetime, t1: datetime) -> dict:
+    """{hour: (degrees from, speed in m/s, "measured" | "forecast")} for the hours from t0 up to t1.
+
+    Open-Meteo is never read. An hour with neither a direction and speed of ours nor of the BMKG forecast is absent.
+    """
+    own = _read(cur, MEASURED_SQL, t0, t1)
+    fc = _read(cur, FORECAST_SQL, t0, t1)
+    out = ByInstant()
+    for h in sorted(set(own) | set(fc)):
+        if "deg" in own.get(h, {}) and "speed" in own[h]:
+            out[h] = (own[h]["deg"] % 360, own[h]["speed"], "measured")
+        elif "deg" in fc.get(h, {}) and "speed" in fc[h]:
+            out[h] = (fc[h]["deg"] % 360, fc[h]["speed"] / 3.6, "forecast")
+    return out
+
+
+def _zone(cur):
+    cur.execute("SELECT current_setting('TimeZone') AS tz")
+    try:
+        return ZoneInfo(cur.fetchone()["tz"])
+    except (ZoneInfoNotFoundError, ValueError):
+        return UTC
+
+
+def _midnight(d: date, tz) -> datetime:
+    return datetime(d.year, d.month, d.day, tzinfo=tz).astimezone(UTC)
+
+
+UPSERT = ("INSERT INTO smoke_days (day, smoke_hours, judged_hours, high_hours, peak, first_hour, hour_mask, sector, wind,"
+          " stations, distance, rule, made_at) VALUES (%(day)s, %(smoke_hours)s, %(judged_hours)s, %(high_hours)s, %(peak)s,"
+          " %(first_hour)s, %(hour_mask)s, %(sector)s, %(wind)s, %(stations)s, %(distance)s, %(rule)s, now())"
+          " ON CONFLICT (day) DO UPDATE SET smoke_hours = EXCLUDED.smoke_hours, judged_hours = EXCLUDED.judged_hours,"
+          " high_hours = EXCLUDED.high_hours, peak = EXCLUDED.peak, first_hour = EXCLUDED.first_hour,"
+          " hour_mask = EXCLUDED.hour_mask, sector = EXCLUDED.sector, wind = EXCLUDED.wind, stations = EXCLUDED.stations,"
+          " distance = EXCLUDED.distance, rule = EXCLUDED.rule, made_at = EXCLUDED.made_at")
+
+
+def write(cur, decl: dict, since: date | None = None, now: datetime | None = None) -> int:
+    """Write a row for each local day from `since` to yesterday that can be judged; returns how many were upserted.
+
+    `since` defaults to the day after the newest row made under the current rule, or the day of the oldest reading.
+    Days are done in windows of at most 60, each read with the days before it that "usual" needs, one window at a
+    time. A day with no judged hour (no station, or no usual yet) gets no row. A window the outdoor series has no
+    reading in writes nothing.
+    """
+    now = now or datetime.now(UTC)
+    tz = _zone(cur)
+    last = now.astimezone(tz).date() - timedelta(days=1)
+    rid = smoke_core.rule_id()
+    if since is None:
+        cur.execute("SELECT max(day) AS d FROM smoke_days WHERE rule = %s", (rid,))
+        d = cur.fetchone()["d"]
+        if d is not None:
+            since = d + timedelta(days=1)
+        else:
+            cur.execute("SELECT min(ts) AS t FROM readings")
+            t = cur.fetchone()["t"]
+            if t is None:
+                return 0
+            since = t.astimezone(tz).date()
+    done = 0
+    start = since
+    while start <= last:
+        end = min(start + timedelta(days=WINDOW_DAYS - 1), last)
+        # the window's last bucket is the hour before the local midnight that ends `end`
+        top = _midnight(end + timedelta(days=1), tz) - timedelta(hours=1)
+        out = engine.outdoor(cur, decl, (end - start).days + 1 + EXTRA_DAYS, now=top)
+        if out["distance"]:
+            buckets = out["buckets"]
+            w = wind_rows(cur, buckets[0], buckets[-1] + timedelta(hours=1))
+            for r in smoke_core.days_of(out["series"], out["counts"], buckets, w):
+                if start <= r["day"] <= end and r["judged_hours"]:
+                    cur.execute(UPSERT, {**r, "distance": out["distance"], "rule": rid})
+                    done += 1
+        start = end + timedelta(days=1)
+    return done
+
+
+def rows(cur) -> list[dict]:
+    """Every row, oldest first; `day` as YYYY-MM-DD. Nothing in it is a bearing or a place."""
+    cur.execute("SELECT day, smoke_hours, judged_hours, high_hours, peak, first_hour, hour_mask, sector, wind, stations,"
+                " distance, rule FROM smoke_days ORDER BY day")
+    return [{**r, "day": r["day"].isoformat()} for r in cur.fetchall()]
