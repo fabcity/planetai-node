@@ -147,6 +147,16 @@ h = get().json()["hours"]
 assert h[18] == 2 and h[17] == 1 and sum(h) == 6, h
 print("  hours[h] counts the smoke days whose mask has bit h")
 
+# ---- high: the judged days on which most judged hours were over the line
+assert j["high"] == 0, j["high"]
+hi = lambda d, high, judged=24: {**day(d, 0, judged=judged), "high_hours": high}   # noqa: E731
+KEEP = list(STORE)
+STORE[:] = [hi("2026-10-01", 13), hi("2026-10-02", 12), hi("2026-10-03", 20, judged=10), hi("2026-10-04", 18, judged=20), hi("2026-10-05", None)]
+j2 = get().json()
+STORE[:] = KEEP
+assert j2["high"] == 2 and isinstance(j2["high"], int), j2["high"]     # 13 of 24 and 18 of 20; 12 of 24 is not most; an unheard day is not counted
+print("  high counts the judged days with more than half their judged hours over the line, unheard days left out")
+
 # ---- the route answers from what is stored when the write fails or another request holds the lock
 del CALLS[:]
 WRITE_ERR.append(1)

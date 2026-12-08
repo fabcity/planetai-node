@@ -80,7 +80,7 @@ def smoke_days():
     if not rows:
         return {"schema": "smoke-days-v0", "days": [], "starts": None if starts is None else starts.isoformat()}
     days, months = [], {}
-    hours = [0] * 24
+    hours, high = [0] * 24, 0
     sectors = {k: 0 for k in (*smoke_core.SECTORS, *KINDS)}
     for r in rows:
         state = _state(r)
@@ -88,6 +88,8 @@ def smoke_days():
                      "peak": None if r["peak"] is None else int(round(float(r["peak"]))),
                      "first_hour": r["first_hour"], "sector": r["sector"], "wind": r["wind"]})
         months.setdefault(r["day"][:7], {"smoke": 0, "clear": 0, "unheard": 0})[state] += 1
+        if state != "unheard" and (r["high_hours"] or 0) * 2 > r["judged_hours"]:
+            high += 1
         if state == "smoke":
             sectors[r["sector"] or (r["wind"] if r["wind"] in KINDS else "none")] += 1
             for h in range(24):
@@ -96,4 +98,4 @@ def smoke_days():
     return {"schema": "smoke-days-v0",
             "rule": {k: rule[k] for k in ("line", "ratio", "hours", "stations")},
             "from": days[0]["day"], "to": days[-1]["day"], "distance": rows[-1]["distance"], "days": days,
-            "months": [{"month": k, **v} for k, v in sorted(months.items())], "hours": hours, "sectors": sectors}
+            "months": [{"month": k, **v} for k, v in sorted(months.items())], "hours": hours, "sectors": sectors, "high": high}

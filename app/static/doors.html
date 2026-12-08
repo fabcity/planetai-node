@@ -748,6 +748,17 @@ body:not(.classic) .hero .ladder.folded{display:none}
 .wpage .lnp{fill:none;stroke:var(--ink);stroke-width:1.4}.wpage .bar{fill:var(--ink);opacity:.75}.wpage .grid{stroke:var(--hair)}.wpage svg text{fill:var(--mute);font:400 9px var(--mono)}.wpage td.wr{color:var(--signal-worse)}.wpage .how p{margin:0 0 2mm;color:var(--mute);font-size:9pt}
 .wpage .wfoot{position:absolute;left:15mm;right:15mm;bottom:12mm;display:flex;justify-content:space-between;gap:6mm;border-top:1px solid var(--hair);padding-top:2mm;font:400 7.5pt var(--mono);color:var(--mute)}
 .wpage .tbl{font-size:8.5pt}
+/* smoke days (doors-data.js smokeBlock): a cell a day, filled for smoke, outlined for clear, nothing for a day not heard */
+.sklead{max-width:72ch;margin:0 0 10px}.skcal{display:grid;grid-template-columns:3.6em repeat(31,minmax(0,1fr));gap:2px;max-width:640px;align-items:center}
+.skm{font:400 var(--t-cap) var(--mono);color:var(--mute);white-space:nowrap}
+.skd{display:inline-block;aspect-ratio:1;min-width:6px;box-sizing:border-box}.skd.smoke{background:var(--ink)}.skd.clear{border:1px solid var(--mute)}
+.rlegend .skd{width:12px;vertical-align:-.1em;margin-left:6px}
+.skbars{display:flex;align-items:flex-end;gap:3px;height:110px;max-width:640px}.skb{flex:1 1 0;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+.skb i{display:block;width:100%;background:var(--ink);opacity:.75}.skb b{font:600 var(--t-cap) var(--mono)}.skb small{font:400 var(--t-cap) var(--mono);color:var(--mute);height:1.4em;white-space:nowrap}
+.skmo .skb{max-width:48px}.skhr{height:80px;gap:1px}.skwind{display:flex;gap:18px;align-items:center;flex-wrap:wrap}.skwind p{margin:0 0 4px}
+.skrose .grid{fill:none;stroke:var(--hair)}.skrose .bar{fill:var(--ink);opacity:.75}.skrose text{fill:var(--mute);font:400 9px var(--mono)}.skhow{max-width:72ch;margin-top:14px}
+.wpage.spage .sklead{font-size:10pt}.wpage.spage h3{margin:4mm 0 1.5mm}.wpage.spage .skcal{max-width:150mm}.wpage.spage .skbars{max-width:150mm;height:28mm}.wpage.spage .skhr{height:20mm}
+.wpage.spage .skrose{width:42mm}.wpage.spage .skhow{font-size:8.5pt;color:var(--mute)}
 .sm{margin:0}.sm figcaption{font-size:var(--t-small);margin-bottom:2px}.sm svg{width:100%;height:auto;display:block}
 .sm .grid{stroke:var(--hair)}
 .cols2{display:grid;grid-template-columns:1fr 1fr;gap:48px}
@@ -1482,6 +1493,7 @@ body:not(.classic) .hero .ladder.folded{display:none}
       <section id="d-images" class="dsec" data-learn="data-images" data-reads="/captures" data-stage="observe" data-pack="core" data-kind="row"></section>
       <section id="d-things" class="dsec" data-learn="data-things" data-reads="/things" data-stage="observe" data-pack="core" data-kind="row"></section>
       <section id="d-report" class="dsec" data-reads="/weekly" data-pack="core"></section>
+      <section id="d-smoke" class="dsec" data-reads="/smoke" data-pack="fire" hidden></section>
       <section id="ledger" class="dsec" data-learn="data-ledger" data-reads="/actions /alerts" data-stage="act" data-pack="core" data-kind="row"></section>
       <p class="fine dsec" id="dnote">The diary, what is usual and what worked are on <a href="#node/remember">Node › What it remembers</a>; the Index cells on <a href="#node/cells">Node</a>, under the flow.</p>
       <section id="api" class="dsec" data-learn="data-api" data-reads="/static/docs_site.json" data-pack="core"></section>
