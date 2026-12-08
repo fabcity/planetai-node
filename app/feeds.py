@@ -5,6 +5,7 @@ only: it is not logged, not put in a URL, and `backup.sh` leaves the table's dat
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -252,6 +253,19 @@ def _fill(tmpl: str, row: dict) -> str:
     return tmpl.format(**{k: ("—" if v is None else v) for k, v in row.items()})
 
 
+def _data(block: dict, row: dict):
+    """What the feed block's `data: <column>` names in the row, as JSON (a string is parsed, a decoded list or dict is
+    kept), or None when there is no such column or its value is not JSON."""
+    col = block.get("data")
+    got = row.get(col) if isinstance(col, str) else None
+    if isinstance(got, (str, bytes)):
+        try:
+            got = json.loads(got)
+        except ValueError:
+            return None
+    return got if isinstance(got, (list, dict)) else None
+
+
 def enqueue(cur, rule: dict, row: dict, sensor_id: str, now: datetime) -> bool:
     """Queue the rule's feed line (its `feed:` block) for the next send pass. True when a row was queued. One line a
     feed per local day, except for the feed's urgent rules; indoor and private readings never get here."""
@@ -273,6 +287,9 @@ def enqueue(cur, rule: dict, row: dict, sensor_id: str, now: datetime) -> bool:
         texts = {"en": en, "id": _fill(block["id"], row) if block.get("id") else en}
     except (KeyError, IndexError, ValueError, TypeError):
         return False                      # a line with a hole in it is never sent
+    data = _data(block, row)
+    if data is not None:
+        texts["data"] = data              # beside the words, for the page; `_text` reads the words only
     cur.execute("INSERT INTO feed_queue (feed, rule_id, texts, urgent) VALUES (%s, %s, %s, %s)",
                 (feed["name"], rule["id"], Jsonb(texts), urgent))
     return True
@@ -381,6 +398,50 @@ def week_text(cur, chat: str) -> str:
     cur.execute("SELECT texts FROM feed_queue WHERE feed = %s ORDER BY ts DESC LIMIT 1", ("weekly",))
     got = cur.fetchone()
     return _text(got["texts"], lang) if got else WORDS[lang]["no_week"]
+
+
+def today(cur, chat: str, now: datetime | None = None) -> dict:
+    """What this subscriber's feeds said since local midnight, for the page: `lines` is the newest line of each picked
+    feed (never the weekly) with its local time and any data it carries, `quiet` the picked feeds with none. A chat
+    with no row has nothing picked, so both are empty."""
+    row = _row(cur, chat)
+    midnight = _local_midnight(now)
+    out = {"date": midnight.date().isoformat(), "lines": [], "quiet": []}
+    if not row:
+        return out
+    for f in catalogue(row["lang"]):
+        if f["name"] == "weekly" or f["name"] not in row["feeds"]:
+            continue
+        cur.execute("SELECT ts, texts FROM feed_queue WHERE feed = %s AND ts >= %s ORDER BY ts DESC LIMIT 1",
+                    (f["name"], midnight))
+        got = cur.fetchone()
+        if not got:
+            out["quiet"].append({"feed": f["name"], "icon": f["icon"], "label": f["label"]})
+            continue
+        ts = got["ts"].astimezone(midnight.tzinfo) if got["ts"].tzinfo else got["ts"]
+        out["lines"].append({"feed": f["name"], "icon": f["icon"], "label": f["label"], "time": ts.strftime("%H:%M"),
+                             "text": _text(got["texts"], row["lang"]), "data": got["texts"].get("data")})
+    return out
+
+
+def week(cur, chat: str) -> dict:
+    """The newest weekly message for the page: the first line is the head, a last line with a link moves to `link`
+    (the URL alone), the rest are `lines`, and `bars` are the seven days stored beside the text. Before the first
+    Monday it is the fixed line."""
+    row = _row(cur, chat)
+    lang = row["lang"] if row else "en"
+    cur.execute("SELECT texts FROM feed_queue WHERE feed = %s ORDER BY ts DESC LIMIT 1", ("weekly",))
+    got = cur.fetchone()
+    if not got:
+        return {"head": WORDS[lang]["no_week"], "lines": [], "link": None, "bars": []}
+    parts = _text(got["texts"], lang).split("\n")
+    link = None
+    if len(parts) > 1 and (m := re.search(r"https?://\S+", parts[-1])):
+        link = m.group(0)
+        parts.pop()
+    data = got["texts"].get("data")
+    bars = data.get("bars") if isinstance(data, dict) else None
+    return {"head": parts[0], "lines": parts[1:], "link": link, "bars": bars if isinstance(bars, list) else []}
 
 
 DAYS = {"en": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
@@ -522,6 +583,18 @@ def _week(cur, week_start: date, place_name: str, public_url: str):
     return texts, n
 
 
+def _week_bars(cur, w0: date, w1: date) -> list[dict]:
+    """Seven {"day", "pm25"} for the Monday-to-Sunday span from `w0` to `w1`: the day's median of the outdoor, public
+    hourly means (the filters `_week` reads), or None for a day with no rows."""
+    cur.execute(
+        "SELECT r.bucket::date AS day, percentile_cont(0.5) WITHIN GROUP (ORDER BY r.mean) AS pm25 "
+        f"FROM readings_1h r JOIN sensors s USING (sensor_id) WHERE r.metric = 'pm25' AND {_OUT} "
+        f"AND {packs.public_sql('r')} GROUP BY 1", (w0, w1))
+    got = {r["day"]: r["pm25"] for r in cur.fetchall()}
+    days = [w0 + timedelta(days=i) for i in range(7)]
+    return [{"day": d.isoformat(), "pm25": float(got[d]) if got.get(d) is not None else None} for d in days]
+
+
 def weekly_texts(cur, week_start: date, place: str, public_url: str) -> dict:  # noqa: A002
     """{"en","id"}: the head line, then the lines this week's rows support, then the link when `public_url` is set."""
     return _week(cur, week_start, place, public_url)[0]
@@ -539,6 +612,7 @@ def weekly_job(cur, now: datetime) -> bool:
     texts, n = _week(cur, now.date(), place(), settings.get("PUBLIC_URL", ""))
     if not n:
         return False
+    texts["data"] = {"bars": _week_bars(cur, now.date() - timedelta(days=7), now.date())}
     cur.execute("INSERT INTO feed_queue (feed, rule_id, texts, urgent) VALUES (%s, %s, %s, %s)",
                 ("weekly", None, Jsonb(texts), False))
     return True

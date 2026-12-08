@@ -63,10 +63,10 @@ class _Cur:
                     q["done"] = True
         elif sql.startswith("UPDATE subscribers SET last_sent"):
             ROWS[p[1]]["last_sent"] = p[0]
-        elif sql.startswith("SELECT texts FROM feed_queue"):
+        elif sql.startswith(("SELECT texts FROM feed_queue", "SELECT ts, texts FROM feed_queue")):
             hit = [q for q in sorted(QUEUE, key=lambda q: q["ts"], reverse=True)
                    if q["feed"] == p[0] and (len(p) < 2 or q["ts"] >= p[1])]
-            self._out = [{"texts": hit[0]["texts"]}] if hit else []
+            self._out = [{"ts": hit[0]["ts"], "texts": hit[0]["texts"]}] if hit else []
         elif sql.startswith("SELECT feeds FROM subscribers"):
             self._out = [{"feeds": list(r["feeds"])} for r in ROWS.values()]
         else:
@@ -430,12 +430,21 @@ SEEN = []
 class _Wk(_Cur):
     def execute(self, sql, p=()):
         s = " ".join(sql.split())
-        key = ("air" if "metric = 'pm25' AND" in s and "WITH h" in s else "heat" if "metric = 'temp'" in s else
+        key = ("bars" if "AS pm25" in s else
+               "air" if "metric = 'pm25' AND" in s and "WITH h" in s else "heat" if "metric = 'temp'" in s else
                "sea" if "swell_height_m" in s else "rain" if "metric = ANY" in s else
                "rhythm" if "FROM learnings" in s else None)
         if key is None:
             return super().execute(sql, p)
         SEEN.append((key, s, p))
+        if key == "bars":   # the day's median of the hourly rows, kept only if the statement filters outdoors as the SQL would
+            import statistics
+            days = {}
+            for h in STUB.get("bars", []):
+                if "NOT s.indoor" not in s or not h["indoor"]:
+                    days.setdefault(h["day"], []).append(h["mean"])
+            self._out = [{"day": d, "pm25": statistics.median(v)} for d, v in sorted(days.items())]
+            return
         got = STUB.get(key)
         got = got.get(tuple(p[0])[0], None) if key == "rain" and isinstance(got, dict) else got
         self._out = [got] if got else []
@@ -544,3 +553,87 @@ for bad in ("http://x.ts.net", "https://x.ts.net/", "x.ts.net"):
     except ValueError:
         pass
 print("ok  feeds weekly")
+
+# ---- Task 3: a feed line carries data; Today and Week read as rows
+from datetime import timezone as _tz  # noqa: E402
+
+logging.disable(logging.NOTSET); LOGS.clear()
+os.environ["NODE_TZ"] = "Asia/Makassar"; os.environ["NODE_KIND"] = "community"
+D0 = datetime(2026, 12, 8, 9, 0, tzinfo=TZ)
+QUEUE.clear(); ROWS.clear(); CLOCK[0] = D0
+rule = {"id": "x/win", "feed": {"name": "air", "en": "Air {w}", "data": "windows"}}
+assert feeds.enqueue(cur, rule, {"w": 1, "windows": '[{"spot": "A"}]'}, "node", D0)
+assert QUEUE[-1]["texts"] == {"en": "Air 1", "id": "Air 1", "data": [{"spot": "A"}]}, QUEUE[-1]["texts"]
+CLOCK[0] = D0 + timedelta(days=1)
+assert feeds.enqueue(cur, rule, {"w": 2, "windows": "not json"}, "node", CLOCK[0])
+assert QUEUE[-1]["texts"] == {"en": "Air 2", "id": "Air 2"}, "a value that does not parse is left out, the line still goes"
+CLOCK[0] = D0 + timedelta(days=2)
+assert feeds.enqueue(cur, rule, {"w": 3}, "node", CLOCK[0]) and "data" not in QUEUE[-1]["texts"]   # no such column in the row
+CLOCK[0] = D0 + timedelta(days=3)
+assert feeds.enqueue(cur, rule, {"w": 4, "windows": [{"spot": "B"}]}, "node", CLOCK[0])           # already decoded: kept
+assert QUEUE[-1]["texts"]["data"] == [{"spot": "B"}]
+# the send pass sends the language text and nothing of the data
+QUEUE[:] = [dict(line("air", "Air line"), texts={"en": "Air line", "id": "Air baris", "data": [{"spot": "A"}]})]
+ROWS["5550009"] = sub(["air"], lang="id"); SENT.clear()
+assert feeds.send_pass(cur, T0, quiet=False, post=fake)["sent"] == 1 and SENT == [("5550009", "Air baris")], SENT
+
+# today: the newest line of each picked feed since local midnight, local HH:MM, the quiet ones from the catalogue
+LOCAL = datetime(2026, 12, 8, 15, 0, tzinfo=TZ)
+DATA = [{"spot": "A"}]
+QUEUE[:] = [dict(line("air", "Air old", ts=datetime(2026, 12, 7, 20, 0, tzinfo=_tz.utc))),
+            dict(line("air", "Air today", ts=datetime(2026, 12, 8, 1, 30, tzinfo=_tz.utc)),
+                 texts={"en": "Air today", "id": "Udara hari ini", "data": DATA}),
+            dict(line("weekly", "Week", ts=datetime(2026, 12, 8, 1, 30, tzinfo=_tz.utc)))]
+ROWS["t1"] = sub(["weekly", "air", "rain"]); ROWS["t2"] = sub(["air", "rain"], lang="id")
+tod = feeds.today(cur, "t1", LOCAL)
+assert tod == {"date": "2026-12-08",
+               "lines": [{"feed": "air", "icon": "🌫️", "label": "Air", "time": "09:30", "text": "Air today", "data": DATA}],
+               "quiet": [{"feed": "rain", "icon": "🌧️", "label": "Rain and floods"}]}, tod
+tod = feeds.today(cur, "t2", LOCAL)
+assert tod["lines"][0]["text"] == "Udara hari ini" and tod["lines"][0]["label"] == "Udara", tod
+assert tod["quiet"] == [{"feed": "rain", "icon": "🌧️", "label": "Hujan dan banjir"}], tod
+assert feeds.today(cur, "nobody", LOCAL) == {"date": "2026-12-08", "lines": [], "quiet": []}
+assert len(feeds.today(cur, "nobody")["date"]) == 10                                          # now defaults to NODE_TZ
+QUEUE[:] = [dict(line("air", "Plain", ts=datetime(2026, 12, 8, 1, 30, tzinfo=_tz.utc)))]
+assert feeds.today(cur, "t1", LOCAL)["lines"][0]["data"] is None                              # a line with no data says so
+
+# week: the newest weekly, split into head, lines, link and bars
+BARS = [{"day": f"2026-11-{d}", "pm25": 20.0 + d} for d in range(23, 30)]
+URLW = "https://x/ui#data/report"
+QUEUE[:] = [dict(line("weekly", "x", ts=D0), texts={"en": "📊 Ungasan, 1–7 Dec.\nline one\n" + URLW, "data": {"bars": BARS}})]
+wkr = feeds.week(cur, "t1")
+assert wkr == {"head": "📊 Ungasan, 1–7 Dec.", "lines": ["line one"], "link": URLW, "bars": BARS}, wkr
+assert feeds.week(cur, "t2")["head"] == "📊 Ungasan, 1–7 Dec."                                   # no id text: reads as English
+QUEUE[:] = [dict(line("weekly", "x", ts=D0), texts={"en": "📊 H\nL1\nL2\nThe full report: https://x.ts.net:8443/ui#place/report"})]
+assert feeds.week(cur, "t1") == {"head": "📊 H", "lines": ["L1", "L2"], "link": "https://x.ts.net:8443/ui#place/report", "bars": []}
+QUEUE[:] = [dict(line("weekly", "x", ts=D0), texts={"en": "📊 H\nL1"})]
+assert feeds.week(cur, "t1") == {"head": "📊 H", "lines": ["L1"], "link": None, "bars": []}
+QUEUE.clear()
+assert feeds.week(cur, "t1") == {"head": feeds.WORDS["en"]["no_week"], "lines": [], "link": None, "bars": []}
+assert feeds.week(cur, "t2")["head"] == feeds.WORDS["id"]["no_week"]
+
+# _week_bars: seven days Monday to Sunday, the day's median of outdoor public hourly means; an indoor 300 never counts
+W0, W1 = date(2026, 11, 23), date(2026, 11, 30)
+STUB.clear(); SEEN.clear()
+STUB["bars"] = [{"day": date(2026, 11, 23), "mean": m, "indoor": False} for m in (10.0, 20.0, 60.0)] + \
+               [{"day": date(2026, 11, 25), "mean": 300.0, "indoor": True}, {"day": date(2026, 11, 25), "mean": 12.0, "indoor": False},
+                {"day": date(2026, 11, 27), "mean": 300.0, "indoor": True}]
+bars = feeds._week_bars(wk, W0, W1)
+assert [b["day"] for b in bars] == [f"2026-11-{d}" for d in range(23, 30)], bars
+assert [b["pm25"] for b in bars] == [20.0, None, 12.0, None, None, None, None], bars
+assert max(b["pm25"] or 0 for b in bars) < 300
+(_, bsql, bp), = SEEN
+assert feeds._OUT.split(" AND r.mean")[0] in bsql and "NOT s.indoor" in bsql and "c.node_id IS NOT NULL" in bsql, bsql
+assert " ".join(feeds.packs.public_sql("r").split()) in bsql and bp == (W0, W1), (bsql, bp)
+# weekly_job stores the bars beside the two texts, and `_text` still reads text only
+STUB.clear(); STUB.update(FIX); STUB["bars"] = [{"day": date(2026, 11, 16), "mean": 40.0, "indoor": False}]   # mon() is 23 Nov: the week is 16-22
+QUEUE.clear(); CLOCK[0] = mon(7, 0)
+assert feeds.weekly_job(wk, mon(7, 0)) is True
+tx = QUEUE[0]["texts"]
+assert set(tx) == {"en", "id", "data"} and len(tx["data"]["bars"]) == 7 and tx["data"]["bars"][0] == {"day": "2026-11-16", "pm25": 40.0}, tx
+assert feeds._text(tx, "id") == tx["id"] and feeds._text(tx, "en") == tx["en"]
+assert not any(c in m for m in LOGS for c in ("5550009", "t1", "t2", "nobody")), LOGS
+os.environ.pop("NODE_TZ", None)
+ROWS.clear(); QUEUE.clear()
+logging.disable(logging.CRITICAL)
+print("ok  today and week")

@@ -45,7 +45,10 @@ falls back to `en`. A feed gets at most one line a local day, except the feed's 
 names an indoor sensor, or a metric on a private channel, is dropped before its line is queued. A row whose
 `sensor_id` is `node` or a whole source (`firms-fires`) passes that check, so its SQL must read outdoor, public rows
 only. The
-block may also carry `metric:` to name the metric the line is about, when the rule has no `watch:`. A rule with
+block may also carry `metric:` to name the metric the line is about, when the rule has no `watch:`, and `data:` to
+name a column of the row that holds JSON (a list or an object, as text or already decoded). It is stored with the line
+for the page in Telegram and is never sent in the message; a value that does not parse is left out and the line still
+goes. A rule with
 `feed_only: true` records its alert at level `info` for the cooldown and only queues the line, never sending it or
 passing it to Home Assistant; on a
 private node it does not run. A private node ignores `feed:` blocks.
