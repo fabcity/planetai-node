@@ -661,6 +661,18 @@ assert wkr == {"head": "📊 Ungasan, 1–7 Dec.", "lines": ["line one"], "link"
 assert feeds.week(cur, "t2")["head"] == "📊 Ungasan, 1–7 Dec."                                   # no id text: reads as English
 QUEUE[:] = [dict(line("weekly", "x", ts=D0), texts={"en": "📊 H\nL1\nL2\nThe full report: https://x.ts.net:8443/ui#place/report"})]
 assert feeds.week(wk, "t1") == {"head": "📊 H", "lines": ["L1", "L2"], "link": "https://x.ts.net:8443/ui#place/report", "bars": []}
+# a page link queued on Monday becomes the PDF once a fresh one exists; any other link stays
+QUEUE[:] = [dict(line("weekly", "x", ts=D0), texts={"en": "📊 H\nL1\nThe full report: https://x.ts.net:8443/ui#place/report"})]
+placepdf.fresh = lambda *a, **k: True
+try:
+    assert feeds.week(wk, "t1")["link"] == "https://x.ts.net:8443/place/report.pdf"
+    QUEUE[:] = [dict(line("weekly", "x", ts=D0), texts={"en": "📊 H\nL1\nhttps://x.ts.net:8443/ui#wall"})]
+    assert feeds.week(wk, "t1")["link"] == "https://x.ts.net:8443/ui#wall"
+    placepdf.fresh = lambda *a, **k: False
+    QUEUE[:] = [dict(line("weekly", "x", ts=D0), texts={"en": "📊 H\nL1\nThe full report: https://x.ts.net:8443/ui#place/report"})]
+    assert feeds.week(wk, "t1")["link"] == "https://x.ts.net:8443/ui#place/report"
+finally:
+    placepdf.fresh = _fresh
 QUEUE[:] = [dict(line("weekly", "x", ts=D0), texts={"en": "📊 H\nL1"})]
 assert feeds.week(wk, "t1") == {"head": "📊 H", "lines": ["L1"], "link": None, "bars": []}
 # a weekly queued before the bars were stored: the days come from the readings, for the week it is about

@@ -467,6 +467,8 @@ def week(cur, chat: str) -> dict:
     if len(parts) > 1 and (m := re.search(r"https?://\S+", parts[-1])):
         link = m.group(0)
         parts.pop()
+        if link.endswith(_REPORT_PAGE) and placepdf.fresh():   # queued on Monday, printed since: open the PDF
+            link = link[:-len(_REPORT_PAGE)] + _REPORT_PDF
     data = got["texts"].get("data")
     bars = data.get("bars") if isinstance(data, dict) else None
     if not isinstance(bars, list):   # queued before the bars were stored: read them from the readings, as the job would
@@ -554,9 +556,12 @@ def _rain(cur, w0: date, w1: date):
     return None
 
 
+_REPORT_PDF, _REPORT_PAGE = "/place/report.pdf", "/ui#place/report"
+
+
 def report_link(public_url: str) -> str:
     """The printed PDF when this node has a fresh one, the Place report page when it has not."""
-    return public_url.rstrip("/") + ("/place/report.pdf" if placepdf.fresh() else "/ui#place/report")
+    return public_url.rstrip("/") + (_REPORT_PDF if placepdf.fresh() else _REPORT_PAGE)
 
 
 def _week(cur, week_start: date, place_name: str, public_url: str):
