@@ -173,5 +173,20 @@ for _k, _r in _rt.items():
         assert _r["default"] == _src[_k], \
             f"{_k}: /settings says {_r['default']!r}, .env.example says {_src[_k]!r}"
 
+# ---- planetai printer: the CLI around the printer container
+assert re.search(r"^cmd_printer\(\) \{", cli, re.M), "bin/planetai: cmd_printer is not defined"
+assert re.search(r"printer\) shift; cmd_printer \"\$@\";;", cli), "bin/planetai: `printer` is not dispatched to cmd_printer"
+_pr = cli[cli.index("cmd_printer() {"):]
+_pr = _pr[:_pr.index("\n}\n")]
+assert "planetai printer" in cli.split("cmd_printer() {")[0], "bin/planetai: the help list does not mention planetai printer"
+assert "touch out/reports/print-now" in _pr, "printer now must touch out/reports/print-now, the file the printer watches"
+assert not re.search(r"rm\b[^\n]*out/reports", _pr), "printer off must keep out/reports: the PDFs are the node's record"
+# Docker would create a missing bind-mount folder owned by root, and the host-side touch of print-now would then fail on Linux
+assert _pr.index("mkdir -p out/reports") < _pr.index("docker compose up -d printer"), \
+    "printer on must create out/reports as the CLI's user before docker compose up makes it as root"
+_dr = cli[cli.index("*,printer,*)"):]
+assert "Place report PDF printed in the last two days" in _dr[:900], "the doctor's printer line must sit inside the *,printer,* case"
+assert _dr.index("*,printer,*)") < _dr.index("Place report PDF printed"), "doctor printer line outside its case"
+
 print("config: separator safe, subcommands wired, writes routed, banner says Fab City and a version")
 print(f"config: {len(_declared)} pack-declared keys reach /settings with their defaults and help")

@@ -40,6 +40,7 @@
 #   planetai restore <f>    replace the live database with a dump (takes a safety backup first)
 #   planetai ipfs           publish each day's export to IPFS
 #   planetai grafana        your own panels over this node's readings, beside the dashboard; `grafana off` stops it
+#   planetai printer        print a community node's Place report to a PDF each morning; `on`, `off`, `now`
 #   planetai agent          connect an AI agent: the MCP endpoint, the token, config snippets
 #   planetai agent local    a model on this machine (Ollama) that runs the node and answers on Telegram; `agent stop` stops it
 #   planetai run <pack> <script> [args]   run a script a pack ships; output lands in out/
@@ -823,6 +824,9 @@ print("%s|%s|%s" % (r.get("latest", ""), r.get("current", ""), "1" if r.get("new
       chk "dialling the Fab City hub" "false" "presence is on but this node dials no hub, so nobody hears it: planetai reticulum, and answer yes"; fi;; esac
   case ",$(envget COMPOSE_PROFILES)," in *,models,*)
     chk "forecast model $(envget PREDICT_MODEL | sed 's/^$/not set/') running"  "[ -n \"\$(docker compose ps --status running -q models)\" ]"   "planetai models pull <name>, or planetai logs models";; esac
+  case ",$(envget COMPOSE_PROFILES)," in *,printer,*)
+    chk "Place report PDF printed in the last two days" "[ -n \"\$(find out/reports -name place-report.pdf -mmin -2880 2>/dev/null)\" ]" \
+      "$(printer_json error | sed 's/^$/planetai printer now, or planetai logs printer/')" "warn";; esac
   if [[ $JSON -eq 1 ]]; then
     printf '{"ok":%s,"checks":[%s],"sources":%s}\n' "$([[ $ok -eq 1 ]] && echo true || echo false)" "${rows%,}" "$(doctor_sources json || echo null)"
     return $(( 1 - ok )); fi
@@ -2244,6 +2248,51 @@ cmd_grafana() {
   fi
 }
 
+# One value from out/reports/place-report.json, which the printer writes with one key per line (printer/print.py).
+# Plain sed: the host may have neither jq nor python.
+printer_json() { sed -n "s/^ *\"$1\": *\"\{0,1\}\(.*[^\",]\)\"\{0,1\},\{0,1\}$/\1/p" out/reports/place-report.json 2>/dev/null | head -1 | sed 's/\\"/"/g'; }
+
+cmd_printer() {
+  step "Place report PDF"
+  case "${1:-}" in
+  on)
+    # Made here, as the person running this: if Docker makes the folder for the bind mount it belongs to root,
+    # and `printer now` (a touch from this side) could not write into it on Linux.
+    mkdir -p out/reports
+    profiles_add printer
+    docker compose build printer >>"$LOG" 2>&1 || fail "could not build the printer; see $LOG"
+    docker compose up -d printer >>"$LOG" 2>&1 || fail "could not start the printer; see $LOG"
+    say "on. It prints at $(envget PRINT_AT | sed 's/^$/06:00/'), node time, and now if nothing was printed today."
+    echo "  Only a community node at SHARE_LEVEL=open prints. planetai printer now asks for a print at once.";;
+  off)
+    envset COMPOSE_PROFILES "$(envget COMPOSE_PROFILES | tr ',' '\n' | { grep -vx printer || true; } | paste -sd, -)"
+    docker compose --profile printer stop printer >>"$LOG" 2>&1 || true
+    docker compose --profile printer rm -f printer >>"$LOG" 2>&1 || true
+    say "off. The PDFs in out/reports stay, and the node keeps serving the newest one.";;
+  now)
+    case ",$(envget COMPOSE_PROFILES)," in *,printer,*) ;; *) fail "the printer is off: planetai printer on";; esac
+    mkdir -p out/reports
+    local before i; before="$(cksum < out/reports/place-report.json 2>/dev/null || echo none)"
+    touch out/reports/print-now
+    echo "  Asked. The printer looks every 30 seconds and a print takes a minute or two."
+    for i in $(seq 1 30); do
+      sleep 5
+      [[ "$(cksum < out/reports/place-report.json 2>/dev/null || echo none)" != "$before" ]] && break
+    done
+    if [[ "$(cksum < out/reports/place-report.json 2>/dev/null || echo none)" == "$before" ]]; then
+      warn "no answer after 150 seconds; planetai logs printer says what it is doing"; return 1; fi
+    if [[ -n "$(printer_json error)" ]]; then warn "did not print: $(printer_json error)"; return 1; fi
+    say "printed: $(printer_json pages) pages, $(printer_json printed_at)";;
+  "")
+    case ",$(envget COMPOSE_PROFILES)," in *,printer,*) say "on, prints at $(envget PRINT_AT | sed 's/^$/06:00/'), node time";; *) warn "off: planetai printer on";; esac
+    if [[ -n "$(printer_json printed_at)" ]]; then echo "  newest: $(printer_json printed_at), $(printer_json pages) pages"
+    else echo "  nothing printed yet"; fi
+    [[ -n "$(printer_json error)" ]] && warn "last try failed at $(printer_json failed_at): $(printer_json error)"
+    return 0;;
+  *) fail "usage: planetai printer [on|off|now]";;
+  esac
+}
+
 
 # ---------------------------------------------------------------- agents: the node as tools over MCP
 cmd_agent() {
@@ -3368,6 +3417,7 @@ case "${1:-help}" in
   remove|uninstall) shift; cmd_remove "$@";;
   restore) shift; cmd_restore "$@";;
   ipfs) cmd_ipfs;;  grafana) shift; cmd_grafana "$@";;
+  printer) shift; cmd_printer "$@";;
   agent|agents|mcp)
     case "${2:-}" in
       local) if [[ "${3:-}" == pull ]]; then shift 3; cmd_agent_local_pull "$@"; else cmd_agent_local; fi;;
