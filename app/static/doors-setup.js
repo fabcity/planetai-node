@@ -122,11 +122,11 @@ function setupDraw() {
   const unlocked = !!d.unlocked, rows = d.runtime || [], g = SETUP.group;
   const setHere = k => rows.filter(r => r.group === k && r.source === 'gui' && r.key !== 'AUTO_UPDATE').length;   /* the Updates switch is not a Sharing row */
   el.innerHTML = `<header class="sh" data-learn="settings" data-reads="/settings" data-pack="core"><div class="k">Set up · ${esc(D.node.name)}</div><h1>How this node was told to behave.</h1>`
-    + `<p class="lede">Everything here is live within about twenty seconds; nothing needs a restart. A blank field hands the setting back to <code>.env</code>, and a value set here overrides it.</p></header>`
+    + `<p class="lede">Everything here is live within about twenty seconds; nothing needs a restart. Leave a field blank to use the value the node was installed with; a value set here takes its place.</p></header>`
     + `<div class="sgrid" data-learn="setup-sections" data-reads="/settings /health/sources"><nav class="snav" aria-label="Set up sections">${sCats().map(([cat, secs]) => `<div class="scat" aria-hidden="true">${esc(cat)}</div>`
       + secs.map(s => { const holds = sHolds(s);
         return `<a href="#setup/${s}" class="${s === g ? 'on' : ''}" data-s="${s}" aria-describedby="tip-${s}">`
-        + `<span>${esc(sName(s))}</span>${s === 'screen' ? `<i>${unlocked ? 'unlocked' : 'locked'}</i>` : s === 'updates' ? (D.health.release || {}).newer ? '<i>new</i>' : '' : s === 'machine' ? (SETUP.storage && SETUP.storage.days_left != null ? `<i>${sDays(SETUP.storage.days_left)}</i>` : '') : s === 'packs' && SETUP.listed.some(p => p.new) ? '<i>new</i>' : setHere(s) ? `<i>${setHere(s)} set</i>` : ''}`
+        + `<span>${esc(sName(s))}</span>${s === 'screen' ? `<i>${unlocked ? 'unlocked' : 'view only'}</i>` : s === 'updates' ? (D.health.release || {}).newer ? '<i>new</i>' : '' : s === 'machine' ? (SETUP.storage && SETUP.storage.days_left != null ? `<i>${sDays(SETUP.storage.days_left)}</i>` : '') : s === 'packs' && SETUP.listed.some(p => p.new) ? '<i>new</i>' : setHere(s) ? `<i>${setHere(s)} set</i>` : ''}`
         + `<span class="tip" role="tooltip" id="tip-${s}"><b>${esc(sName(s))}</b>${esc(SETUP_TIPS[s] || (SETUP_GROUPS[s] || [])[1] || '')}${holds ? `<em>Holds: ${esc(holds)}</em>` : ''}</span></a>`; }).join('')).join('')}</nav>`
     + `<section class="spane" aria-live="polite" data-learn="setup-save" data-reads="/settings /actions">${sTodo()}${g === 'screen' ? sScreen(unlocked) : g === 'updates' ? sUpdates() : g === 'machine' ? sMachine() : g === 'rooms' ? sRooms(unlocked) : g === 'subscribers' ? sSubs(unlocked) : sGroup(g, unlocked)}</section></div>`
     + `<div class="sbar" id="sbar" hidden><span id="scount"></span><span class="sp"></span><button type="button" class="sbtn" id="sdiscard">Discard</button><button type="button" class="sbtn primary" id="ssave">Save changes</button></div>`;
@@ -340,15 +340,15 @@ function sGroup(g, unlocked) {
 }
 
 function sScreen(unlocked) {
-  return `<h2>This screen</h2><p class="blurb">A token is kept in this browser only and sent only to this node. <code>planetai ui</code> on the node prints both.</p>`
+  return `<h2>This screen</h2><p class="blurb">A token is kept in this browser only and sent only to this node. <code>planetai ui</code> on the node prints both tokens.</p>`
     + `<div class="rows"><div class="srow"><div class="sl"><label>State</label><p class="help">${unlocked ? 'Unlocked with the admin token: it draws everything the node holds and can change any setting.'
-      : DOORS_TOKEN() ? 'Holding the token for closing a loop: it can answer the node, and read what it reads, but cannot change a setting.' : `Locked: it reads what SHARE_LEVEL=${esc(D.share || 'off')} gives a screen on this network.`}</p></div>`
-    + `<div class="sc"><span class="state">${unlocked ? 'unlocked' : DOORS_TOKEN() ? 'act token' : 'locked'}</span>${DOORS_TOKEN() ? ' <button type="button" class="sbtn" id="slock">Lock</button>' : ''}</div></div></div>`
+      : DOORS_TOKEN() ? 'Holding the reply token: it can answer the node and read what it reads, but cannot change a setting.' : `View only: it sees what the node shares with screens on this network (Set up › Sharing, now ${esc(D.share || 'off')}).`}</p></div>`
+    + `<div class="sc"><span class="state">${unlocked ? 'unlocked' : DOORS_TOKEN() ? 'reply token' : 'view only'}</span>${DOORS_TOKEN() ? ' <button type="button" class="sbtn" id="slock">Lock</button>' : ''}</div></div></div>`
     + `<form class="unlock2" id="sunlock"><label>Admin token<input type="password" id="stok" autocomplete="off" placeholder="changes settings, reads everything"></label>`
-    + `<label>Token for closing a loop<input type="password" id="sact" autocomplete="off" placeholder="answers alerts, changes nothing"></label>`
+    + `<label>Reply token<input type="password" id="sact" autocomplete="off" placeholder="answers alerts, changes nothing"></label>`
     + `<div><button type="submit" class="sbtn primary">Unlock this screen</button></div></form>`
     + (unlocked ? `<div class="srow"><div class="sl"><label>A phone</label><p class="help">Scan this with the phone's camera. It opens the phone page `
-      + `holding the token for closing a loop, so it can answer the node; it cannot change a setting. Anyone who scans it can answer, so show it to the household only.</p></div>`
+      + `holding the reply token, so it can answer the node; it cannot change a setting. Anyone who scans it can answer, so show it to the household only.</p></div>`
       + `<div class="sc" id="sqr"><button type="button" class="sbtn" id="sqrb">Show the code</button></div></div>` : '');
 }
 /* the phone's unlock, drawn here only: GET /settings/phone answers the admin token, and the code is made in this page */

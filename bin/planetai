@@ -1946,7 +1946,7 @@ cmd_ui() {
   [[ -n "$(envget ADMIN_TOKEN)" ]] || fail "ADMIN_TOKEN is empty in .env even after trying to set it — check that .env is writable"
   if [[ -z "$(envget ACT_TOKEN)" ]]; then
     local atok; atok="$(openssl rand -hex 16 2>/dev/null || head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-    [[ -n "$atok" ]] && { envset ACT_TOKEN "$atok"; docker compose up -d --force-recreate app >>"$LOG" 2>&1; say "created a token for closing a loop"; }
+    [[ -n "$atok" ]] && { envset ACT_TOKEN "$atok"; docker compose up -d --force-recreate app >>"$LOG" 2>&1; say "created a reply token, for closing a loop"; }
   fi
   local ip; ip="$(lan_ip)"; local p; p="$(port)"
   echo "  On this machine:      http://localhost:${p}/"
@@ -1973,7 +1973,7 @@ cmd_ui() {
   echo
   printf '     %s%s%s\n' "$B" "$(envget BACKUP_TOKEN)" "$N"
   echo
-  echo "  For closing a loop from a phone — recording that someone acted — the weaker token, which cannot read a"
+  echo "  The reply token, for closing a loop from a phone — recording that someone acted — the weaker one, which cannot read a"
   echo "  secret or change a setting:"
   echo
   printf '     %s%s%s\n' "$B" "$(envget ACT_TOKEN)" "$N"

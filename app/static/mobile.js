@@ -22,7 +22,7 @@ const MOBILE_ROUTES = {
   stats: 'stats', sensors: 'sensors',
 };
 
-let D = null, leadKey = null, refusedSentence = null, refusedHealth = null;
+let D = null, leadKey = null, refusedSentence = null, refusedHealth = null, refusedShut = false;
 
 /* the QR code Set up draws (§6.3) opens this page at #act=<token>: keep it, then take it out of the address bar */
 if (location.hash.startsWith('#act=')) {
@@ -45,12 +45,12 @@ async function boot() {
     leadKey = D.lead;
     drawAll();
   } catch (e) {
-    /* /issues refused this screen (the default SHARE_LEVEL=off): the node's own sentence, then the unlock field */
+    /* a 403 is SHARE_LEVEL=off; anything else is a node that did not answer */
     const [h, r] = await Promise.all([
       fetch('/health').then(x => x.ok ? x.json() : ({})).catch(() => ({})),
-      doorsFetch('/issues').then(async x => x.ok ? null : (await x.json().catch(() => ({}))).error || null).catch(() => null),
+      doorsFetch('/issues').then(async x => x.ok ? null : [x.status, (await x.json().catch(() => ({}))).error]).catch(() => null),
     ]);
-    refusedHealth = h; refusedSentence = r || e.message;
+    refusedHealth = h; refusedShut = !!r && r[0] === 403; refusedSentence = (r && r[1]) || e.message;
     drawRefused();
   }
   bootOff();
@@ -122,7 +122,7 @@ function drawNow() {
 const CAPTURE_KINDS = ['phone', 'camera', 'microscope', 'drone', 'balloon'];
 function captureHTML() {
   if (!hasToken()) return '';
-  let actor = ''; try { actor = localStorage.getItem('planetai_actor') || ''; } catch (e) { /* no storage here */ }
+  let actor = actorName();
   /* one button: it opens the library straight away, and the details ask only once an image is chosen (Tomas, 12 Oct) */
   return `<div class="capture" id="capture"><button class="sbtn" id="capopen">Add an image</button>`
     + `<input type="file" id="capfile" accept="image/jpeg,image/png,image/heic,image/heif,image/webp" hidden>`
@@ -147,7 +147,7 @@ async function captureSubmit(ev) {
   const out = $('#capout'), file = $('#capfile').files[0];
   if (!file) { out.textContent = 'Choose an image first.'; return; }
   const actorEl = $('#capactor');
-  let actor = ''; try { actor = localStorage.getItem('planetai_actor') || ''; } catch (e) { /* no storage here */ }
+  let actor = actorName();
   if (actorEl) {
     const n = actorEl.value.trim();
     if (!n) { out.textContent = 'The node records who took it — your name first.'; actorEl.focus(); return; }
@@ -224,6 +224,9 @@ function decideHTML(it) {
 }
 
 /* the name the answer carries (§6.1): one field in the card the first time, kept under planetai_actor */
+function actorName() {
+  try { return localStorage.getItem('planetai_actor') || ''; } catch (e) { return ''; }
+}
 function nameForm(evId, stage) {
   const d = $('#decide'); if (!d) return;
   d.insertAdjacentHTML('beforeend', `<form class="unlock" id="namef"><label for="nme">Your name</label>`
@@ -239,7 +242,7 @@ function nameForm(evId, stage) {
 
 async function answer(evId, stage) {
   const out = $('#answered');
-  let actor = ''; try { actor = localStorage.getItem('planetai_actor') || ''; } catch (e) { /* no storage here */ }
+  let actor = actorName();
   if (!actor) { nameForm(evId, stage); return; }
   try {
     const r = await fetch('/actions', { method: 'POST', headers: { 'content-type': 'application/json', ...DOORS_AUTH() },
@@ -265,7 +268,7 @@ function drawNode(h) {
   const share = D ? D.share : null;
   s += `<div class="fact"><div class="l">This phone</div>`
     + (hasToken() ? `unlocked · <a href="#lock" data-lock>Lock this phone</a>`
-                  : `locked · ${share === 'open' ? 'it reads what the node shares, and cannot answer it' : 'this phone is not shown the readings'} · <a href="#unlock" data-unlock>Unlock this phone</a>`)
+                  : `view only · ${share === 'open' ? 'it reads what the node shares, and cannot answer it' : 'this phone is not shown the readings'} · <a href="#unlock" data-unlock>Unlock this phone</a>`)
     + `</div></div>`;
   $('#node-v').innerHTML = s;
 }
@@ -275,17 +278,18 @@ function drawRefused() {
   const h = refusedHealth || {};
   document.documentElement.lang = h.locale || 'en';
   $('#who').innerHTML = who(h.node, h.city, h.kind);
-  $('#asof').textContent = 'locked';
-  for (const el of [$('#walk'), $('.down')]) if (el) el.remove();   /* nothing to walk through on a refused phone */
-  const block = `<div class="refused"><p class="lede">${esc(refusedSentence || 'This node is not sharing its readings with this screen.')}</p>`
-    + `<p class="mut">Unlock this phone with the token for closing a loop, or ask whoever set this node up to turn sharing on. <code>planetai ui</code> on the node prints the tokens.</p>`
+  $('#asof').textContent = 'private';
+  for (const el of [$('#walk'), $('.down')]) if (el) el.remove();
+  const block = `<div class="refused"><p class="lede">${refusedShut ? 'This node keeps its readings private.' : 'This node did not answer.'}</p>`
+    + (refusedShut ? `<p class="mut">Whoever runs it can share them in Set up › Sharing. The reply token unlocks this phone: <code>planetai ui</code> on the node prints it.</p>` : '')
+    + (refusedSentence ? `<details class="fine"><summary>What the node said</summary><p class="said">${esc(refusedSentence)}</p></details>` : '')
     + unlockHTML() + `</div>`;
   $('#now-v').innerHTML = block;
   drawNode(h);
 }
 
 function unlockHTML() {
-  return `<form class="unlock" id="sunlock"><label for="sact">Token for closing a loop</label>`
+  return `<form class="unlock" id="sunlock"><label for="sact">Reply token</label>`
     + `<input type="password" id="sact" autocomplete="off" placeholder="answers alerts, changes nothing">`
     + `<button type="submit" class="sbtn primary">Unlock this phone</button></form>`;
 }
@@ -360,8 +364,9 @@ boot().then(() => {
     wio.observe($('#walk'));
   }
   if ('IntersectionObserver' in window) {
-    const links = [...document.querySelectorAll('.bar nav a')];
-    const sections = links.map(a => document.querySelector(a.getAttribute('href')));
+    /* a refused phone has no walk: keep the links that still have a section */
+    const pairs = [...document.querySelectorAll('.bar nav a')].map(a => [a, document.querySelector(a.getAttribute('href'))]).filter(([, el]) => el);
+    const links = pairs.map(([a]) => a), sections = pairs.map(([, el]) => el);
     const mark = () => {
       const bar = document.querySelector('.bar');
       const barBottom = bar.getBoundingClientRect().bottom + 24;

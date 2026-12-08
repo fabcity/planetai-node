@@ -298,7 +298,7 @@ function indexRow(P, brief) {
   const val = !sc ? null : fin(sc.fci) ? num('place.fci', g(sc.fci), 'the Fab City Index for this place, 0 to 1')
     : rg ? num('place.fci.range', '', 'the Fab City Index for this place: a range until a cell is measured', `${g(rg[0])} – ${g(rg[1])}`) : null;
   const ind = (Array.isArray(P.indicators) ? P.indicators : []).filter(i => i && i.latest && fin(i.latest.value)).slice(0, 3)
-    .map((i, k) => `<div class="fr"><span>${esc(i.label)}<small>${esc(i.latest.year)} · ${esc(i.unit)}${i.source ? ` · ${esc(String(i.source).split(': http')[0])}` : ''}</small></span><b>${num('place.index.' + k, g(i.latest.value), `${i.label}, ${i.latest.year}`)}</b></div>`).join('');
+    .map((i, k) => `<div class="fr"><span>${esc(i.label)}<small>${esc(i.latest.year)} · ${esc(i.unit)}${i.source ? ` · ${esc(String(i.source).split(': http')[0].replace(/,?\s*committed extract \S+$/, ''))}` : ''}</small></span><b>${num('place.index.' + k, g(i.latest.value), `${i.label}, ${i.latest.year}`)}</b></div>`).join('');
   const lk = P.links && /^https:\/\//.test(P.links.page || '') ? ` · ${a(P.links.page, `${nm} on the Index`)}` : '';
   const small = brief ? `Fab City Index · ${when} · <a href="#place/figures">on Place ›</a>`
     : `Fab City Index · ${when} · ${n} source${n === 1 ? '' : 's'} filed for ${nm} in the registry${lk}`;
@@ -326,7 +326,7 @@ function indexScreen(P) {
   const pw = r.ok ? 'partial' : 'cached', lab = sc && sc.status_label && sc.status_label.toLowerCase() !== pw ? esc(sc.status_label) + ' · ' : '';
   return `<div class="ix">${vu}<div>${head(nm)}`
     + `<p class="ixv">${v ? a(page, `${v}<small>of 1</small>`) : '–'}</p>`
-    + `<p class="ixs">${v ? prov(pw) + ' ' : ''}${lab}${sc ? `${m} of ${tot} cells measured · ` : ''}${when}</p>`
+    + `<p class="ixs">${v ? prov(pw) + ' ' : ''}${lab}${sc ? `${m} of ${tot} cells measured on the Index · ` : ''}${when}</p>`
     + `<p class="ixs ixl">${a(page, `${esc(nm)} on the Index ↗`)}<a href="#place/figures">its figures on Place</a></p></div></div>`;
 }
 /* THE PLACE IN FIGURES, the lower band's right: the issues that change yearly and have no hours (Land, Coast; Now is for
@@ -335,7 +335,7 @@ function indexScreen(P) {
 function figures(hydro, supplyHtml) {
   const ch = ((D.earth || {}).changes || []).slice(-1)[0], nI = new Set(D.index_cells.map(c => c.cell)).size;
   const h = `<h3 class="pmh">the place in figures</h3>` + yearly() + indexRow(D.index_place)
-    + `<div class="fr"><span>Index cells<small>of the Fab City Index for this place · <a href="#node/cells">Node › Index cells</a></small></span>`
+    + `<div class="fr"><span>Index cells this node computes<small>from its own readings and alerts · <a href="#node/cells">Node › Index cells</a></small></span>`
     + `<b>${num('place.index', `${nI} of 20`, 'cells of the Fab City Index holding a value')} ${prov('partial')}</b></div>`
     + (hydro ?? `<div id="phydro"></div>`) + (supplyHtml ?? `<div id="psupply"></div>`)
     + `<div class="fr"><span>Production and trade · Soil · Forecast<small>coming to this place: no adapter, no source, or no village code yet</small></span><b><span class="soon">not yet</span></b></div>`
@@ -382,8 +382,10 @@ const BASIN = { same: 'in the same basin', other: 'in another basin', beyond: 'o
 /* one source in words: its name and kind, and for the first how it holds, how far its works are and which basin.
    A report, and Now's row, are handed on: their distances are whole kilometres, as the Rivers row's are. */
 function supplyLine(s, full, here) {
+  /* the kind is left out when the name already says it as a word ("Water trucks", "Well"), never inside one ("Springfield") */
+  const kindWord = new RegExp(`\\b${String(s.kind || '').toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?\\b`);
   const o = s.origin || {}, km = o.km == null ? null : here ? +o.km : Math.round(+o.km);
-  return [[s.name, s.kind].filter(Boolean).join(', '), full && s.holds ? s.holds : null,
+  return [[s.name, s.kind && !kindWord.test(String(s.name || '').toLowerCase()) ? s.kind : null].filter(Boolean).join(', '), full && s.holds ? s.holds : null,
     full && km != null ? (km < 1 ? 'within a kilometre' : `from ${here ? +km.toFixed(1) : km} km away`) : null, full && BASIN[o.basin] || null].filter(Boolean).join(', ');
 }
 function supplyRow(S, here) {

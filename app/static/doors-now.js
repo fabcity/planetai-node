@@ -245,7 +245,8 @@ function readout() {
      distance, its sweep the figure against a scale shared by all four, a red tick where the line is, the sweep red
      only past it. The stroke is the figure's own: the house solid, the street dashed, the ring dotted, the region
      sparse. Same numbers, same words, same provenance as the line it replaces. */
-  const comm = notHouse((D.health || {}).kind), DK = ['room', 'yard', 'ring', 'region'].filter(dk => !NOW_WITHOUT[comm ? 'community' : 'private'].includes(dk)), xs = DK.map(dk => isNow ? (it.stack[dk] || {}).value : val(k, dk, i));
+  /* a distance with no reading now and none in the last 24 hours draws no dial: an empty dial said "street NONE" in a third of the row (review, 7 Dec) */
+  const comm = notHouse((D.health || {}).kind), DK = ['room', 'yard', 'ring', 'region'].filter(dk => !NOW_WITHOUT[comm ? 'community' : 'private'].includes(dk)).filter(dk => (it.stack[dk] || {}).value != null || ((it.series || {})[dk] || []).some(v => v != null)), xs = DK.map(dk => isNow ? (it.stack[dk] || {}).value : val(k, dk, i));
   const KS = Math.max(it.line != null ? it.line * 1.5 : 0, ...xs.filter(v => v != null).map(v => v * 1.15), 1);   /* the dials' shared scale */
   const R = 38, A0 = 135, SW = 270, pt = f => { const a = (A0 + SW * f) * Math.PI / 180; return [50 + R * Math.cos(a), 50 + R * Math.sin(a)]; };
   const arc = f => { const [x0, y0] = pt(0), [x1, y1] = pt(Math.max(.001, Math.min(1, f))); return `M${x0.toFixed(1)},${y0.toFixed(1)} A${R},${R} 0 ${SW * f > 180 ? 1 : 0} 1 ${x1.toFixed(1)},${y1.toFixed(1)}`; };
@@ -272,7 +273,7 @@ function readout() {
     ramp.style.setProperty('--n', 4); ramp.innerHTML = rampHTML([
       ['peak · today', pk == null ? '—' : fmt(pk, dp), pk == null ? '' : said(U), said(D.labels[hd]), ph == null ? '' : `at ${String(ph).padStart(2, '0')}:00`, it.line != null && pk != null && pk > it.line ? 'warm' : ''],
       [`${isNow ? 'now' : hhmm(b)} · ${said(D.labels[hd])}`, xh == null ? '—' : fmt(xh, dp), xh == null ? '' : said(U), esc((it.provenance || {})[hd] || sth.provenance || ''), isNow && sth.source ? said(sth.source) : '', it.line != null && xh != null && xh > it.line ? 'warm' : 'sig'],
-      ['the line', it.line == null ? 'none' : fmt(it.line, dp), it.line == null ? '' : said(U), comm ? 'the feeds warn above it' : 'it asks above it', it.line == null ? 'it only reports' : ''],
+      ['the line', it.line == null ? 'none' : fmt(it.line, dp), it.line == null ? '' : said(U), comm ? 'feeds warn above' : 'it asks above it', it.line == null ? 'it only reports' : ''],
       ['over · today', pd ? String(pd.over) : '—', pd ? 'h' : '', 'hours read', pd ? `${pd.read} of ${pd.of}` : '', pd && pd.over ? 'warm' : '']]);
   }
   const info = $('#ninfo'), hw = (it.provenance || {})[hd] || ((it.stack[hd] || {}).provenance) || '';

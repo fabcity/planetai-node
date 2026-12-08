@@ -128,7 +128,7 @@ function dayWeek(o) {
   if (cv != null) g.append('circle').attr('cx', x(ch)).attr('cy', y(Math.min(cv, y.domain()[1]))).attr('r', 5).attr('fill', 'var(--ground)').attr('stroke', 'var(--cells)').attr('stroke-width', 2);
   g.append('circle').attr('cx', x(ch)).attr('cy', m.t + H1 + 4).attr('r', 7).attr('fill', 'var(--cells)');
   /* said in sentence case under the drawing: the day, what is drawn, how to move through it */
-  o.head && (o.head.innerHTML = `${esc(dLabel(date))}: the house heavy, the street and the ring dashed${nD ? ', the week below' : ''}. Drag across the day, or focus it and use the arrow keys.`);
+  o.head && (o.head.innerHTML = `${esc(dLabel(date))}: the house solid, the street and the ring dashed${nD ? ', the week below' : ''}. Drag across the day to read an hour, or tab to it and use the arrow keys.`);
   o.scale && (o.scale.innerHTML = it.line != null ? `Scale to <span class="mono">${fmt(y.domain()[1], 0)}</span> ${said(it.unit)}.` : '');
   svg.selectAll('text').style('font-size', o.big ? '17px' : null);
   if (!o.pick) return;

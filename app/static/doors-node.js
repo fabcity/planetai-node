@@ -162,7 +162,7 @@ function ledgerBlock(G, el) {
 /* THE INDEX CELLS this node holds (GET /cells), under the flow that counts them; moved from Data (phase 4b, 15 Oct).
    #node/cells lands here, and so does Data's old #data/cells. */
 function cellsBlock() {
-  $('#cells').innerHTML = `<h2>Fab City Index cells, ${new Set(D.index_cells.map(c => c.cell)).size} of 20</h2><p class="fine">Computed by this node from its hourly buckets, ${esc(wdhm(D.as_of))}; each row says its word.</p><table class="tbl"><tr><th>cell</th><th class="n">value</th><th class="hide">unit</th><th>word</th></tr>`
+  $('#cells').innerHTML = `<h2>Index cells this node computes, ${new Set(D.index_cells.map(c => c.cell)).size} of 20</h2><p class="fine">Computed by this node from its hourly buckets, ${esc(wdhm(D.as_of))}; each row says its word.</p><table class="tbl"><tr><th>cell</th><th class="n">value</th><th class="hide">unit</th><th>word</th></tr>`
     + D.index_cells.map(c => `<tr><td>${esc(c.cell.replace('|', ' · '))}</td><td class="n">${fmt(c.value, 2)}</td><td class="hide">${esc(c.unit)}</td><td>${prov(c.state)}</td></tr>`).join('') + `</table>`;
 }
 
@@ -488,7 +488,7 @@ async function running(kept) {
     ['Mesh in the house', mesh ? `${mesh.root_topic}${mesh.gateway ? ` · gateway ${mesh.gateway}` : ''}` : 'no mesh broker set', mesh ? `${mesh.packets} packets` : 'off'],
     ['Radio', (ret && ret.announce_s ? `announces its cell every ${ret.announce_s / 60} min` : 'no radio bridge set') + (ret && ret.hub != null ? (ret.hub ? ' · dialling the Fab City hub' : ' · the Fab City hub is not answering') : '') + (ret && ret.relaying != null ? ` · a hub, ${ret.relaying} node${ret.relaying === 1 ? '' : 's'} connected` : ''), ret && ret.ok ? 'on' : 'off'],
     ['This screen', DOORS_TOKEN() ? 'holds a token: it draws the map, the cells and the counts' : `${D.share === 'open' ? 'shared openly on this network' : 'not shared with this network'}, without a key: the map, the cells and the counts stay on the node`,
-      DOORS_TOKEN() ? 'unlocked' : 'locked']]
+      DOORS_TOKEN() ? 'unlocked' : 'view only']]
     .map(([t, s2, c]) => `<div class="lrow"><span class="t">${t}</span><span class="s">${t === 'The machine' || /class="nm"/.test(s2) ? s2.replace(/^([^<]*)/, m => esc(m)) : esc(s2)}</span><span class="c">${/^<a /.test(c) ? c : esc(c)}</span></div>`).join('')
     + `<p class="fine">${M ? 'The machine as the node’s containers see it. ' : ''}<a href="#setup/machine">Set up → Machine</a> has all of it, and how long the disk lasts.</p>`;
 }
