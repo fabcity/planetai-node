@@ -120,6 +120,24 @@ services:
       IPFS_PROFILE: lowpower
     logging: { driver: json-file, options: { max-size: "5m", max-file: "2" } }
 
+  # Prints a community node's Place report to a PDF each morning (profile: printer, `planetai printer on`).
+  # It opens the app over the compose network and carries no token, so it reads what any stranger reads. That is why it
+  # has no network_mode (host or service:app would hand it the machine's own address, which the app trusts) and no env_file.
+  printer:
+    build: ./printer
+    image: planetai-printer
+    profiles: [printer]
+    restart: unless-stopped
+    environment:
+      TZ: "${NODE_TZ:-UTC}"
+      PRINT_AT: "${PRINT_AT:-06:00}"
+      PRINT_BASE: "http://app:8080"
+      PRINT_OUT: /out
+    volumes: ["./out:/out"]
+    mem_limit: 1g
+    depends_on: [app]
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
+
   reticulum:
     # The bridge lives in fabcity/planetai-reticulum, Apache-2.0, because rns and lxmf are under the Reticulum
     # License and this repository is moving to the AGPL (docs/decisions/2026-10-23-reticulum-licence.md).

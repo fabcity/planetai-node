@@ -298,3 +298,51 @@ assert L["h"]["calls"] == [] and L["h"]["a"]["hidden"] is True and L["h"]["html"
 assert "07:30, node time" in L["c"]["html"] and "https://x.example/place/report.pdf" in L["c"]["html"] and "Not printed yet." in L["c"]["html"] and ">On.<" in L["c"]["html"], L["c"]["html"]
 assert "Off. <code>planetai printer on</code>" in L["c"]["off"] and "06:00, node time" in L["c"]["off"] and "Public address" not in L["c"]["off"]
 print("  report: the page flags ready or failed for the printer, and shows the PDF the node printed")
+
+# ---- the printer (printer/print.py), imported by path; websockets is only imported inside the Chromium driver
+import importlib.util
+from datetime import datetime, timedelta, timezone
+import tempfile
+spec = importlib.util.spec_from_file_location("printer_print", ROOT / "printer/print.py")
+PR = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(PR)
+assert PR.guard("Rumah Makan Padang, 300 m. Guest House Bingin. A warehouse.") is None, "place names are not houses"
+assert PR.guard("The households here share one well.")[0] == "household"
+assert PR.guard("Udara dalam ruangan")[0] == "dalam ruangan"
+assert "households" in PR.guard("A. The households here share one well.")[1] and "A." not in PR.guard("A. The households here share one well.")[1]
+assert PR.guard("This House is ours")[0] == "this house" and PR.guard("x" * 10) is None
+WITA = timezone(timedelta(hours=8))
+t = datetime(2026, 12, 8, 5, 59, tzinfo=WITA)
+assert PR.next_run(t, "06:00") == datetime(2026, 12, 8, 6, 0, tzinfo=WITA)
+assert PR.next_run(datetime(2026, 12, 8, 6, 0, tzinfo=WITA), "06:00") == datetime(2026, 12, 9, 6, 0, tzinfo=WITA)
+for bad in ("25:00", "6", "", "ab:cd", None):
+    assert PR.next_run(t, bad) == datetime(2026, 12, 8, 6, 0, tzinfo=WITA), bad
+assert PR.next_run(t, "07:30") == datetime(2026, 12, 8, 7, 30, tzinfo=WITA)
+S_OPEN = {"runtime": [{"key": "SHARE_LEVEL", "value": "open"}]}
+S_OFF = {"runtime": [{"key": "SHARE_LEVEL", "value": "off"}]}
+assert PR.eligible({"kind": "community"}, S_OPEN) is None and PR.eligible({"kind": "District"}, S_OPEN) is None
+assert PR.eligible({"kind": "private"}, S_OPEN) and PR.eligible({"kind": "community"}, S_OFF) and PR.eligible({}, S_OPEN)
+with tempfile.TemporaryDirectory() as td:
+    td = Path(td)
+    pdf, tmp, prev = td / "p.pdf", td / "p.pdf.tmp", td / "p.prev.pdf"
+    tmp.write_bytes(b"new")
+    PR.swap(tmp, pdf, prev)
+    assert pdf.read_bytes() == b"new" and not prev.exists() and not tmp.exists()
+    tmp.write_bytes(b"newer")
+    PR.swap(tmp, pdf, prev)
+    assert pdf.read_bytes() == b"newer" and prev.read_bytes() == b"new", "yesterday's file is kept as .prev"
+    meta = td / "m.json"
+    PR.record(meta, t, ok={"pages": 3, "bytes": 9, "version": "0.9"})
+    r = PR.record(meta, t + timedelta(days=1), error="blocked: the house")
+    j = json.loads(meta.read_text())
+    assert j == r and j["printed_at"] == t.isoformat() and j["pages"] == 3 and j["error"] == "blocked: the house" and "failed_at" in j
+    r = PR.record(meta, t + timedelta(days=2), ok={"pages": 4, "bytes": 10, "version": "0.9"})
+    assert "error" not in r and "failed_at" not in r and r["pages"] == 4
+    assert not list(td.glob("*.tmp")), "the JSON is written through a temp file"
+DC = open(ROOT / "docker-compose.yml").read()
+blk = DC[DC.index("\n  printer:"):]
+nxt = re.search(r"\n  (?!printer)\w[\w-]*:\n|\n\S", blk[2:])
+blk = blk[: nxt.start() + 2] if nxt else blk
+assert "network_mode" not in re.sub(r"#.*", "", blk) and "mem_limit" in blk and "profiles: [printer]" in blk
+assert re.findall(r'"(\./[^:"]*):', blk) == ["./out"], "the printer mounts only ./out"
+print("  printer: guard, next_run, eligible, swap, record, and a compose block with no host network")

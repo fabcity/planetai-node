@@ -1,0 +1,202 @@
+"""The printer: opens this node's own Place report the way a stranger would, and prints it to a PDF the app serves.
+
+It carries no token and shares no network with the app beyond the compose one, so the page it prints is the page any
+reader of a community node gets. Before it saves anything it reads the page's text for words about a house; a hit
+refuses the print and leaves yesterday's PDF where it was. Every outcome, good or bad, goes into place-report.json,
+which is what the app reads to say when the node last printed."""
+import asyncio
+import base64
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from datetime import datetime, timedelta
+from pathlib import Path
+
+# Words that mean the page is speaking about a home. Whole words, any case, an optional plural s: an OSM name such as
+# "Rumah Makan Padang" or "Guest House Bingin" does not match, "the households here" does.
+PHRASES = ("this house", "the house", "your house", "household", "indoor", "rumah ini", "rumah tangga", "dalam ruangan")
+_PATTERNS = [(p, re.compile(r"\b" + re.escape(p) + r"s?\b", re.I)) for p in PHRASES]
+
+
+def guard(text):
+    for phrase, pat in _PATTERNS:
+        m = pat.search(text)
+        if m:
+            start = max(text.rfind(c, 0, m.start()) for c in ".!?\n") + 1
+            ends = [i for i in (text.find(c, m.end()) for c in ".!?\n") if i >= 0]
+            sentence = text[start:(min(ends) + 1 if ends else len(text))].strip()
+            return phrase, sentence[:200]
+    return None
+
+
+def next_run(now, at):
+    """The next local HH:MM strictly after now. A blank or malformed value prints at 06:00 instead of stopping the loop."""
+    m = re.fullmatch(r"(\d{1,2}):(\d{2})", (at or "").strip())
+    h, mi = (int(m.group(1)), int(m.group(2))) if m else (6, 0)
+    if h > 23 or mi > 59:
+        h, mi = 6, 0
+    t = now.replace(hour=h, minute=mi, second=0, microsecond=0)
+    return t if t > now else t + timedelta(days=1)
+
+
+def eligible(health, settings):
+    """None when this node may print, otherwise why not, in a plain sentence."""
+    kind = str((health or {}).get("kind", "")).lower()
+    if kind not in ("community", "district"):
+        return f"This node is kind '{kind or 'unknown'}'; only community and district nodes print the report."
+    level = next((r.get("value") for r in (settings or {}).get("runtime", []) if r.get("key") == "SHARE_LEVEL"), None)
+    if level != "open":
+        return f"Sharing is '{level or 'unknown'}'; the report prints only when SHARE_LEVEL is open."
+    return None
+
+
+def swap(tmp, pdf, prev):
+    """Today's file replaces yesterday's in one step, and yesterday's stays as .prev."""
+    if pdf.exists():
+        shutil.copyfile(pdf, prev)
+    os.replace(tmp, pdf)
+
+
+def record(meta, now, ok=None, error=None):
+    try:
+        cur = json.loads(meta.read_text())
+    except (OSError, ValueError):
+        cur = {}
+    if ok is not None:
+        cur.update(printed_at=now.isoformat(), pages=ok["pages"], bytes=ok["bytes"], version=ok["version"])
+        cur.pop("failed_at", None)
+        cur.pop("error", None)
+    elif error is not None:
+        cur.update(failed_at=now.isoformat(), error=error)
+    tmp = meta.with_name(meta.name + ".tmp")
+    tmp.write_text(json.dumps(cur, indent=1))
+    os.replace(tmp, meta)
+    return cur
+
+
+def _get(url):
+    with urllib.request.urlopen(url, timeout=20) as r:
+        return json.load(r)
+
+
+async def print_once(base, out):
+    import websockets  # only the driver needs it; the pure parts above import without it
+    port = 9222
+    prof = tempfile.mkdtemp(prefix="print-")
+    # Software WebGL because the container has no GPU; --no-sandbox because it runs as root inside a container of its own.
+    proc = subprocess.Popen(["chromium", "--headless=new", "--no-sandbox", "--disable-gpu-sandbox", "--use-angle=swiftshader",
+                             "--enable-unsafe-swiftshader", "--disable-dev-shm-usage", "--hide-scrollbars", "--window-size=1440,900",
+                             f"--remote-debugging-port={port}", f"--user-data-dir={prof}", "about:blank"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        ws_url = None
+        for _ in range(60):
+            try:
+                ws_url = next(t["webSocketDebuggerUrl"] for t in _get(f"http://127.0.0.1:{port}/json/list") if t.get("type") == "page")
+                break
+            except Exception:
+                await asyncio.sleep(0.5)
+        if not ws_url:
+            raise RuntimeError("Chromium did not start.")
+        async with websockets.connect(ws_url, max_size=None) as ws:
+            n = 0
+
+            async def cdp(method, **params):
+                nonlocal n
+                n += 1
+                await ws.send(json.dumps({"id": n, "method": method, "params": params}))
+                while True:
+                    m = json.loads(await ws.recv())
+                    if m.get("id") == n:
+                        if "error" in m:
+                            raise RuntimeError(f"{method}: {m['error'].get('message')}")
+                        return m.get("result", {})
+
+            async def js(expr):
+                r = await cdp("Runtime.evaluate", expression=expr, returnByValue=True)
+                return r.get("result", {}).get("value")
+
+            await cdp("Page.enable")
+            await cdp("Emulation.setDeviceMetricsOverride", width=1440, height=900, deviceScaleFactor=2, mobile=False)
+            await cdp("Page.navigate", url=base + "/ui#place/report")
+            state = None
+            deadline = time.monotonic() + 120
+            while time.monotonic() < deadline:
+                state = await js("document.documentElement.dataset.preport || ''")
+                if state in ("ready", "failed"):
+                    break
+                await asyncio.sleep(0.5)
+            if state != "ready":
+                raise RuntimeError("The page said it failed to draw." if state == "failed" else "The page was not drawn within 120 seconds.")
+            hit = guard(await js("document.getElementById('psheets').innerText") or "")
+            if hit:
+                raise RuntimeError(f"Blocked: the page says '{hit[0]}': {hit[1]}")
+            res = await cdp("Page.printToPDF", preferCSSPageSize=True, printBackground=True)
+        data = base64.b64decode(res["data"])
+        pdf = out / "reports" / "place-report.pdf"
+        tmp = pdf.with_name(pdf.name + ".tmp")
+        tmp.write_bytes(data)
+        swap(tmp, pdf, out / "reports" / "place-report.prev.pdf")
+        return {"pages": len(re.findall(rb"/Type\s*/Page\b", data)), "bytes": len(data), "version": str(_get(base + "/health").get("version", ""))}
+    finally:
+        proc.kill()
+        proc.wait()
+        shutil.rmtree(prof, ignore_errors=True)
+
+
+def _log(msg):
+    print(time.strftime("%Y-%m-%d %H:%M:%S"), msg, flush=True)
+
+
+def attempt(base, out, meta):
+    now = datetime.now().astimezone()
+    try:
+        why = eligible(_get(base + "/health"), _get(base + "/settings"))
+        if why:
+            record(meta, now, error=why)
+            _log("not printing: " + why)
+            return
+        res = asyncio.run(print_once(base, out))
+        record(meta, now, ok=res)
+        _log(f"printed {res['pages']} pages, {res['bytes']} bytes")
+    except Exception as e:
+        msg = str(e)[:300] or e.__class__.__name__
+        record(meta, now, error=msg)
+        _log("print failed: " + msg)
+
+
+def main():
+    base = os.environ.get("PRINT_BASE", "http://app:8080")
+    out = Path(os.environ.get("PRINT_OUT", "/out"))
+    at = os.environ.get("PRINT_AT", "06:00")
+    (out / "reports").mkdir(parents=True, exist_ok=True)
+    meta, ask = out / "reports" / "place-report.json", out / "reports" / "print-now"
+    try:
+        last = datetime.fromisoformat(json.loads(meta.read_text())["printed_at"]).astimezone().date()
+    except (OSError, ValueError, KeyError):
+        last = None
+    due = None if last == datetime.now().astimezone().date() else datetime.now().astimezone()
+    nxt = next_run(datetime.now().astimezone(), at)
+    _log(f"printer up, prints at {at}")
+    while True:
+        now = datetime.now().astimezone()
+        go = due is not None
+        if now >= nxt:
+            go, nxt = True, next_run(now, at)
+        if ask.exists():
+            ask.unlink(missing_ok=True)
+            go = True
+        if go:
+            due = None
+            attempt(base, out, meta)
+        time.sleep(30)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

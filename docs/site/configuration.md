@@ -243,6 +243,7 @@ backups and the pictures folder. See [Storage](storage.md).
 | `COMPOSE_PROFILES` | blank | `mqtt`, `agent`, `ipfs`, `reticulum`, `grafana`, `models` | Which optional containers run. Set by `planetai meshtastic`, `agent local`, `ipfs`, `reticulum`, `grafana` and `models pull`; leave it alone. | bootstrap |
 | `GRAFANA_BIND` | `127.0.0.1` | address | Where Grafana listens. `0.0.0.0` opens it to the network; set `GRAFANA_ADMIN_PASSWORD` first. Set up › System shows it. See [Grafana](grafana.md). | bootstrap |
 | `GRAFANA_PORT` | `3000` | port | Grafana's port. | bootstrap |
+| `PRINT_AT` | `06:00` | HH:MM | The time of day the printer prints a community node's Place report to a PDF, in node time. Blank or malformed means 06:00. Set up shows it. | bootstrap |
 | `GRAFANA_ADMIN_PASSWORD` | blank = `admin` | text | The password of Grafana's `admin` login. Set up says only whether it is set. | bootstrap, secret |
 
 ## Packs
