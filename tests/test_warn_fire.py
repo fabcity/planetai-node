@@ -138,11 +138,12 @@ cams = [(local(2026, 12, 10, 9), "forecast-cams", "fc_pm25", 31.0), (local(2026,
         (local(2026, 12, 11, 3), "forecast-cams", "fc_pm25", 52.0),            # 03:00 on the 11th is the 10th's night
         (local(2026, 12, 11, 8), "forecast-cams", "fc_pm25", 18.0),
         (local(2026, 12, 11, 14), "forecast-cams", "fc_pm25", 9.0),
+        (local(2026, 12, 12, 10), "forecast-cams", "fc_pm25", 24.96),             # kept as it is: 24.96 is not 25.0
         (local(2026, 12, 10, 12), "forecast-cams-8a1", "fc_pm25", 99.0),         # a neighbouring cell: never read
         (local(2026, 12, 10, 12), "forecast-cams", "fc_uv", 12.0)]                # another metric
 n, cur = node(cams)
 got = fw.day_values(cur, "smoke", "forecast-cams", [d9, d10, d11, d12], TZ)
-assert got == {d10: (52.0, 3), d11: (18.0, 8)}, got                              # no row, no day; the earliest hour on a tie
+assert got == {d10: (52.0, 3), d11: (18.0, 8), d12: (24.96, 10)}, got                              # no row, no day; the earliest hour on a tie
 assert fw.day_values(cur, "smoke", "forecast-cams", [], TZ) == {}
 assert fw.day_values(cur, "rain", "forecast-cams", [d10], TZ) == {}
 assert fw.day_values(cur, "smoke", "forecast-gone", [d10], TZ) == {}
@@ -169,10 +170,14 @@ def spot(bearing, km, ago_h=3.0, checked=CHECKED, frp=10.0):
     return [checked - ago_h * 3600, la, lo, frp]
 
 
-def state(spots_by_sat, checked=CHECKED):
+def state(spots_by_sat, checked=CHECKED, ok=...):
+    """The pack's file: `checked` is the last attempt and `ok` the last poll a satellite answered (the same, by default)."""
     f = Path(os.environ["PACK_OUT"]) / "fire" / "state.json"
     f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps({"checked": checked, "files": {s: {"spots": sp} for s, sp in spots_by_sat.items()}}))
+    body = {"checked": checked, "files": {s: {"spots": sp} for s, sp in spots_by_sat.items()}}
+    if ok is not None:
+        body["ok"] = checked if ok is ... else ok
+    f.write_text(json.dumps(body))
     return f
 
 
@@ -222,6 +227,39 @@ Path(os.environ["PACK_OUT"], "fire", "state.json").unlink()
 assert fw.day_values(cur, "smoke", "firms-upwind", [d10], TZ, now=NOW) == {}, "no file, no look"
 state({"noaa-20": []})
 assert fw.day_values(cur, "smoke", "firms-upwind", [d10], TZ, now=NOW) == {d10: (0.0, None)}, "a look that saw no fire is 0"
+# the look is the last poll a satellite answered (`ok`), not the last attempt (`checked`, which moves after a failure too)
+state({"noaa-20": [spot(130, 30)]}, checked=CHECKED, ok=CHECKED - 13 * 3600)
+assert fw.day_values(cur, "smoke", "firms-upwind", [d10], TZ, now=NOW) == {}, "attempted a minute ago, answered 15 h ago: no value, not 0"
+state({"noaa-20": [spot(130, 30)]}, checked=CHECKED, ok=None)
+assert fw.day_values(cur, "smoke", "firms-upwind", [d10], TZ, now=NOW) == {}, "a file from before `ok` existed: no value until the next good poll"
+state({"noaa-20": [spot(130, 30, checked=CHECKED - 5 * 3600)]}, checked=CHECKED, ok=CHECKED - 5 * 3600)
+assert fw.day_values(cur, "smoke", "firms-upwind", [d10], TZ, now=NOW) == {d10: (1.0, None)}, "the window is anchored on the good look"
+state({"noaa-20": [spot(130, 30, ago_h=3.0)]}, checked=CHECKED, ok=CHECKED - 5 * 3600)
+assert fw.day_values(cur, "smoke", "firms-upwind", [d10], TZ, now=NOW) == {d10: (0.0, None)}, "a spot after the good look is not part of its 24 hours"
+# a file that parses and has the wrong shape, or a bad ring in the environment: no value and one line, never an exception
+import logging  # noqa: E402
+lines = []
+h = type("H", (logging.Handler,), {"emit": lambda self, r: lines.append(r.getMessage())})()
+logging.getLogger("planetai.warn").addHandler(h)
+f = Path(os.environ["PACK_OUT"]) / "fire" / "state.json"
+for body in ({"checked": CHECKED, "ok": CHECKED, "files": []},
+             {"checked": CHECKED, "ok": CHECKED, "files": {"noaa-20": {"spots": [[1, 2, 3]]}}},
+             {"checked": CHECKED, "ok": CHECKED, "files": {"noaa-20": {"spots": "x"}}},
+             {"checked": CHECKED, "ok": CHECKED, "files": {"noaa-20": {}}},
+             {"checked": CHECKED, "ok": "soon", "files": {}},
+             [1, 2]):
+    f.write_text(json.dumps(body))
+    before = len(lines)
+    assert fw.day_values(cur, "smoke", "firms-upwind", [d10], TZ, now=NOW) == {}, body
+    assert len(lines) == before + 1, (body, lines)
+state({"noaa-20": [spot(130, 30)]})
+for k, v in (("FIRE_REGION_KM", "wide"), ("FIRE_LOCAL_KM", "near")):
+    os.environ[k] = v
+    before = len(lines)
+    assert fw.day_values(cur, "smoke", "firms-upwind", [d10], TZ, now=NOW) == {}, (k, v)
+    assert len(lines) == before + 1, (k, lines)
+    os.environ.pop(k)
+logging.getLogger("planetai.warn").removeHandler(h)
 state({"noaa-20": [spot(130, 30)]})
 os.environ["PACKS_ENABLED"] = "forecast"                                   # the fire pack off: its file is not read
 assert fw.day_values(cur, "smoke", "firms-upwind", [d10], TZ, now=NOW) == {}
@@ -229,7 +267,7 @@ os.environ["PACKS_ENABLED"] = "fire,forecast"
 # the clock is the real one when none is passed: a look made now is read
 n, cur = node(wind("forecast-bmkg", 10, (8,), (135,)))
 real = datetime.now(UTC).timestamp()
-state({"noaa-20": [spot(130, 30, checked=real)]}, checked=real)
+state({"noaa-20": [spot(130, 30, checked=real)]}, checked=real, ok=real)
 assert fw.day_values(cur, "smoke", "firms-upwind", [d10], TZ) == {d10: (1.0, None)}
 print("ok  fires upwind day values")
 

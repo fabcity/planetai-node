@@ -6,14 +6,16 @@ Postgres and a test's DuckDB run the same code: plain SQL with `%s` placeholders
 `day_values` gives, per source:
   forecast-cams   the highest hourly CAMS PM2.5 forecast at the node's own point (sensor `forecast-cams`).
   firms-upwind    the burning places this pack's own file (`PACK_OUT/fire/state.json`) holds for the 24 hours before its
-                  latest look, inside the regional ring, that lie within the pack's upwind angle of the day's forecast
-                  wind direction. A look older than 12 hours gives nothing, not 0.
+                  last good look (`ok`: the last poll a satellite answered, not the last attempt), inside the regional
+                  ring, that lie within the pack's upwind angle of the day's forecast wind direction. A good look older
+                  than 12 hours, or none, gives nothing, not 0.
   calm-morning    recorded beside them, never compared: 1.0 when the forecast wind stays under 3.6 km/h at every hour of
                   the morning and the three days before had under 1 mm of measured rain, else 0.0.
 `outcome` reads the smoke-day record: a day with at least two smoke hours is 1.0.
 """
 from __future__ import annotations
 
+import logging
 import math
 import os
 from datetime import date, datetime, time, timedelta, timezone
@@ -22,6 +24,8 @@ from zoneinfo import ZoneInfo
 import ground
 import packs
 from warn import DAY_STARTS, day_of
+
+log = logging.getLogger("planetai.warn")
 
 LOOK_MAX = timedelta(hours=12)      # a look at the fires older than this says nothing
 WIND_SOURCES = ("forecast-bmkg", "forecast-om")     # the node's own points, BMKG first
@@ -73,10 +77,10 @@ def day_values(cur, hazard: str, source: str, days: list[date], tz: ZoneInfo,
                now: datetime | None = None) -> dict[date, tuple[float, int | None]]:
     """{day: (value, local peak hour)} for the days the source has a value for.
 
-    forecast-cams: the highest `fc_pm25`; peak hour is the local hour of it (the earliest on a tie). A day with no
-    reading has no value.
+    forecast-cams: the highest `fc_pm25`, at full precision; peak hour is the local hour of it (the earliest on a tie).
+    A day with no reading has no value.
     firms-upwind: see the module's top. 0 when there is a look and no wind forecast for the day; no value when there
-    is no look within 12 hours of `now` (the real clock when None), or the fire pack is off. Peak hour is None.
+    is no good look within 12 hours of `now` (the real clock when None), or the fire pack is off. Peak hour is None.
     calm-morning: 1.0 or 0.0, peak hour None; no value for a day with no wind forecast for the morning. A dry day with
     no measured rain behind it counts as not dry."""
     if not days or hazard != "smoke":
@@ -99,29 +103,48 @@ def _cams(cur, days: list[date], tz: ZoneInfo) -> dict[date, tuple[float, int | 
         d = day_of(at, tz)
         if d in wanted and (d not in best or v > best[d][0]):
             best[d] = (v, at.hour)
-    return {d: (round(v, 1), hour) for d, (v, hour) in best.items()}
+    return {d: (v, hour) for d, (v, hour) in best.items()}
 
 
-def _fires(cur, days: list[date], tz: ZoneInfo, now: datetime) -> dict[date, tuple[float, int | None]]:
+def _seen(now: datetime) -> list[float] | None:
+    """The bearings, from the middle of the node's cell, of the burning places in the 24 hours before the pack's last good
+    look (`ok` in its file: the last poll a satellite answered, not the last attempt) and inside the regional ring.
+    None when the pack is off, has no good look in the last 12 hours, or its file or settings do not read."""
     fire = packs.module("fire")
     point = _node_point()
     if fire is None or point is None:
-        return {}
-    st = fire._load()
+        return None
     try:
-        look = float(st["checked"])
-    except (KeyError, TypeError, ValueError):
+        st = fire._load()
+        look = float(st["ok"])
+        if now.timestamp() - look > LOOK_MAX.total_seconds():
+            return None
+        lat, lon = ground.middle(*point)
+        local_km = float(os.getenv("FIRE_LOCAL_KM") or 25)
+        region_km = max(float(os.getenv("FIRE_REGION_KM") or 150), local_km)
+        files = st.get("files", {})
+        if not isinstance(files, dict):
+            raise ValueError("files is not a table of satellites")
+        spots = [[float(x) for x in s] for f in files.values() for s in f["spots"]]
+        if any(len(s) != 4 for s in spots):
+            raise ValueError("a detection is not [time, lat, lon, frp]")
+        return [fire.bearing(lat, lon, la, lo)
+                for _t, la, lo, _frp in fire.places([s for s in spots if look - 86400 < s[0] <= look])
+                if fire.km(lat, lon, la, lo) <= region_km]
+    except KeyError as e:
+        if e.args == ("ok",):
+            return None                    # written before `ok` existed: no good look until the next poll
+        log.warning("fire warn: the pack's file does not read (KeyError: %s)", e)
+    except (TypeError, ValueError, AttributeError) as e:
+        log.warning("fire warn: the pack's file or ring does not read (%s: %s)", type(e).__name__, e)
+    return None
+
+
+def _fires(cur, days: list[date], tz: ZoneInfo, now: datetime) -> dict[date, tuple[float, int | None]]:
+    seen = _seen(now)
+    if seen is None:
         return {}
-    if now.timestamp() - look > LOOK_MAX.total_seconds():
-        return {}
-    lat, lon = ground.middle(*point)
-    local_km = float(os.getenv("FIRE_LOCAL_KM") or 25)
-    region_km = max(float(os.getenv("FIRE_REGION_KM") or 150), local_km)
-    spots = [s for f in (st.get("files") or {}).values() for s in f.get("spots", [])]
-    seen = []
-    for _t, la, lo, _frp in fire.places([s for s in spots if look - 86400 < s[0] <= look]):
-        if fire.km(lat, lon, la, lo) <= region_km:
-            seen.append(fire.bearing(lat, lon, la, lo))
+    fire = packs.module("fire")
     winds = _series(cur, WIND_SOURCES, "fc_wind_direction", _at(min(days), DAY_STARTS, tz),
                     _at(max(days) + timedelta(days=1), DAY_STARTS, tz))
     out: dict[date, tuple[float, int | None]] = {}

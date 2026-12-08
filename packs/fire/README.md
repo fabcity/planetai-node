@@ -97,8 +97,8 @@ what the air issue already says when smoke arrives. The numbers go in a declared
 The pack declares `smoke` under `warn:` in `pack.yaml`, with `warn.py` beside it. Two sources are compared: the CAMS
 air forecast at the node's own point (the forecast pack, `FORECAST_OPENMETEO=1`) and the count of fires upwind of the
 day's forecast wind, taken from this pack's own file of detections. They agree when one is at its line and the other at
-half of it: `WARN_SMOKE_PM25` (25 µg/m³), and `WARN_SMOKE_FIRES` (25 burning places, half rounded up). With no look at
-the fires in the last 12 hours the fires source has no value for the day, which is not the same as 0. The calm morning
+half of it: `WARN_SMOKE_PM25` (25 µg/m³), and `WARN_SMOKE_FIRES` (25 burning places, half rounded up). With no poll in
+the last 12 hours in which a satellite answered (a failed poll does not count) the fires source has no value for the day, which is not the same as 0. The calm morning
 is stored beside them and never compared. The outcome of a day is read from `smoke_days` where the node has it. A day
 runs from 06:00 to 06:00 local time. `python3 tests/test_warn_fire.py` holds this.
 
