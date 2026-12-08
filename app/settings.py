@@ -89,6 +89,12 @@ RUNTIME = {
     "WARN_HEAT_FELT":     ("alerts", "Hot day, felt °C", False, False,
                            "The felt temperature, in °C, that two forecasts both near or above make a hot day worth "
                            "a heads-up. One forecast at this and the other within 2 °C of it counts. Default 39."),
+    "WARN_SWELL_M":       ("alerts", "Big swell, metres", False, False,
+                           "The swell height, in metres, that two wave models both near or above make a big swell worth "
+                           "a heads-up. One model at this and the other at half of it counts. Default 2.5."),
+    "WARN_SWELL_S":       ("alerts", "Big swell, seconds", False, False,
+                           "How long the swell's period must be, in seconds, for its height to count toward a big swell. "
+                           "A tall swell of short period is not the one that reaches the shore as a danger. Default 12."),
     "HOME_HAS":           ("alerts", "What this home has", False, False,
                            "Comma-separated: purifier, ac, fan, windows (windows that open). The event engine "
                            "only suggests what is here to use."),

@@ -29,3 +29,30 @@ footprint:
   note: >-
     the pack refuses if the nearest ocean cell is further than this; the model cell it reads is not declared anywhere,
     so the refusal radius is the only footprint there is
+# Warnings ahead: the swell, read by app/warn.py. The two sources are the sea's two wave models, stored by the forecast
+# pack at the node's own sea point, so this needs the forecast pack and FORECAST_OPENMETEO=1 to have anything to read.
+# The line is a setting, and so is the period a swell must have for its height to count (WARN_SWELL_S, read by warn.py).
+# `off` is quoted because YAML reads a bare off as false. The Indonesian lines are assistant-written and need a native
+# reader.
+warn:
+  - id: swell
+    feed: waves
+    sources: [forecast-marine, forecast-gfswave]
+    reads: { forecast-marine: [forecast-marine], forecast-gfswave: [forecast-gfswave] }
+    line: { setting: WARN_SWELL_M, default: 2.5 }
+    half: swell
+    unit: m
+    icon: "🌊"
+    words:
+      possible:
+        en: "{icon} A big swell is possible {when[en]}, {lo}–{hi} m, long period.\nThe wave models both see it. I'll say again before it."
+        id: "{icon} Ombak besar mungkin datang {when[id]}, {lo}–{hi} m, periode panjang.\nKedua model ombak sama-sama melihatnya. Saya akan kabari lagi sebelumnya."
+      still_on:
+        en: "{icon} Still on for {when[en]}, swell up to {hi} m."
+        id: "{icon} Masih berlaku untuk {when[id]}, ombak sampai {hi} m."
+      "off":
+        en: "{icon} The big swell for {when[en]} is off: the wave models dropped it."
+        id: "{icon} Ombak besar untuk {when[id]} batal: model ombak sudah menurunkannya."
+      back_on:
+        en: "{icon} The big swell for {when[en]} is back in the wave models, up to {hi} m."
+        id: "{icon} Ombak besar untuk {when[id]} muncul lagi di model ombak, sampai {hi} m."

@@ -34,6 +34,7 @@ mkdir -p /tmp/stub && printf 'class Client: pass\n' > /tmp/stub/httpx.py
 #   test_private          the predicate's replay needs duckdb
 #   test_feed_rules       the two feed-only rules' replay needs duckdb
 #   test_warn_forecast    the forecast pack's day values and outcomes are replayed in duckdb
+#   test_warn_coast       the coast pack's swell day values are replayed in duckdb
 #   test_cut              the whole suite is a replay of the one-time cut, and needs duckdb
 # test_earth deliberately fails rather than skips when numpy is missing (see its own header): a pack that
 # ships because a suite printed "skipped" is the failure it is guarding against. Do not add it here.
@@ -41,7 +42,7 @@ mkdir -p /tmp/stub && printf 'class Client: pass\n' > /tmp/stub/httpx.py
 # provisions radios, not on every machine that runs the suite. Without them the whole suite skips.
 # test_rho_pg, test_views_pg, test_maps_pg, test_grafana (the weekly report's counting), test_predict_pg, test_calibrate_pg, test_cut_pg: on a real Postgres, at RHO_PG_URL; CI's lint job runs them in its schema step, so here
 # they skip.
-EXPECTED_SKIPS=" test_cut test_cut_pg test_rho_pg test_views_pg test_maps_pg test_grafana test_predict_pg test_calibrate_pg test_ground test_nearby test_season test_measures test_shipped test_custody test_issues_geometry test_kinded_rules test_replay test_captures test_private test_feed_rules test_warn_forecast test_radio test_radio_gateway "
+EXPECTED_SKIPS=" test_cut test_cut_pg test_rho_pg test_views_pg test_maps_pg test_grafana test_predict_pg test_calibrate_pg test_ground test_nearby test_season test_measures test_shipped test_custody test_issues_geometry test_kinded_rules test_replay test_captures test_private test_feed_rules test_warn_forecast test_warn_coast test_radio test_radio_gateway "
 
 pass=0; fail=0; skips=0; undeclared=0
 failed_names=""; skip_lines=""
@@ -247,6 +248,7 @@ test_cut|PYTHONPATH=app python3 tests/test_cut.py
 test_cut_pg|PYTHONPATH=app PACKS_DIR=packs python3 tests/test_cut_pg.py
 test_warn_core|PYTHONPATH=app python3 tests/test_warn_core.py
 test_warn_forecast|PYTHONPATH=app python3 tests/test_warn_forecast.py
+test_warn_coast|PYTHONPATH=app python3 tests/test_warn_coast.py
 SUITES
 
 total=$((pass + fail))
@@ -259,8 +261,8 @@ printf '  %d suites: %d passed, %d failed, %d check(s) skipped\n' "$total" "$pas
 # test_terrain joined, 23 Oct 2026; test_views_pg and test_grafana joined 24 Oct). If the list and this number disagree, one of them
 # is a typo, and a runner that quietly runs twenty-five of twenty-six is the bug it was written to end.
 # (The word and the number had drifted apart by two bumps when packs/make added the forty-fourth.)
-if [ "$total" -ne 158 ]; then
-  printf '  \033[31mx\033[0m ran %d suites, expected 158 — the list in this file lost or gained a line\n' "$total"
+if [ "$total" -ne 159 ]; then
+  printf '  \033[31mx\033[0m ran %d suites, expected 159 — the list in this file lost or gained a line\n' "$total"
   exit 1
 fi
 [ "$fail" -gt 0 ] && exit 1

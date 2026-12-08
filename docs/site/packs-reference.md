@@ -610,7 +610,7 @@ It also reads `NODE_LAT`, `NODE_LON` and `NODE_SCALE`, which decides how many po
 
 A forecast is often wrong, and the pack keeps it apart from what the node measures. Every channel in
 `channels.yml` is `role: derived`, `comparable: false` (sources `forecast-bmkg`, `forecast-om`, `forecast-cams`,
-`forecast-marine` and `forecast-gap`), and the `fc_` prefix is a second guard. Each value is stored at its valid time with
+`forecast-marine`, `forecast-gfswave` and `forecast-gap`), and the `fc_` prefix is a second guard. Each value is stored at its valid time with
 `fc_lead_hours` beside it. Open-Meteo publishes no model run time, so its rows say `fetched`, not `issued`. With
 both sources on, `forecast-gap` records how far apart they are on temperature and wind for the same hour.
 
@@ -651,6 +651,8 @@ its `distance_km` is whole km from the middle of the node's res-8 cell.
 |---|---|---|---|
 | `heavy_swell` | info | 720 | `swell_height_m` is at least 2.5 and `swell_period_s` at least 12, the combination that means strong currents on exposed beaches. It also feeds a community node's waves subscribers |
 | `sea_warm_anomaly` | info | 1440 | the current sea-surface temperature is at least 1.0 °C above its own mean over days 7 to 60 back |
+
+The pack also declares `swell` under `warn:`, a day or two ahead: the forecast pack's two wave models (`forecast-marine` and `forecast-gfswave`) agree when one has a swell of at least `WARN_SWELL_M` (2.5 m) at `WARN_SWELL_S` (12 s) or longer and the other at half of that. It needs the `forecast` pack with `FORECAST_OPENMETEO=1`.
 
 ### Cells
 

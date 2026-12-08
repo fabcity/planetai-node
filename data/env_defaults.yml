@@ -122,6 +122,12 @@ RAIN_HEAVY_MM:
 WARN_HEAT_FELT:
   default: "39"
   help: "The felt temperature (°C) at which two forecasts agreeing make a hot day: one at this line, the other within 2 °C of it."
+WARN_SWELL_M:
+  default: "2.5"
+  help: "The swell height (m) at which two wave models agreeing make a big swell: one at this line, the other at half of it."
+WARN_SWELL_S:
+  default: "12"
+  help: "A swell counts toward that only at this period (seconds) or longer."
 HOME_HAS:
   default: ""
   help: "What this home has, comma-separated: purifier, ac, fan, windows."

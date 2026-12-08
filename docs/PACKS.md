@@ -459,7 +459,7 @@ the pack loads as before. `tests/test_forecast_days.py` holds this, on both side
 ### A hazard to warn about ahead
 
 A pack can name a hazard whose forecast two sources can agree on, with `warn:` in its `pack.yaml` and a `warn.py`
-beside it. `forecast` declares rain and heat.
+beside it. `forecast` declares rain and heat, and `coast` declares swell.
 
 ```yaml
 warn:
