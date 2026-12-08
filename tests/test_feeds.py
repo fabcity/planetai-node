@@ -507,6 +507,23 @@ assert idt.split("\n")[2] == "Siang terpanas hari Sabtu, 32 °C."
 assert idt.split("\n")[-1] == "Laporan lengkap: https://x.ts.net:8443/ui#place/report"
 assert "📊 Ungasan, 17–23 Nov." == idt.split("\n")[0]
 assert "full report" not in feeds.weekly_texts(wk, date(2026, 11, 24), "Ungasan", "")["en"]
+# a printed PDF is linked in its place; no PUBLIC_URL means no link either way; no double slash
+import placepdf  # noqa: E402
+_fresh = placepdf.fresh
+placepdf.fresh = lambda *a, **k: True
+try:
+    assert feeds.weekly_texts(wk, date(2026, 11, 24), "Ungasan", URL)["en"].split("\n")[-1] == \
+        "The full report: https://x.ts.net:8443/place/report.pdf"
+    assert feeds.weekly_texts(wk, date(2026, 11, 24), "Ungasan", URL)["id"].split("\n")[-1] == \
+        "Laporan lengkap: https://x.ts.net:8443/place/report.pdf"
+    assert "full report" not in feeds.weekly_texts(wk, date(2026, 11, 24), "Ungasan", "")["en"]
+    assert feeds.report_link("https://x.ts.net:8443/") == "https://x.ts.net:8443/place/report.pdf"
+    placepdf.fresh = lambda *a, **k: False
+    assert feeds.weekly_texts(wk, date(2026, 11, 24), "Ungasan", URL)["en"].split("\n")[-1] == \
+        "The full report: https://x.ts.net:8443/ui#place/report"
+    assert feeds.report_link("https://x.ts.net:8443/") == "https://x.ts.net:8443/ui#place/report"
+finally:
+    placepdf.fresh = _fresh
 # an unhealthy week names its days; a morning peak leaves the rhythm line out; rain falls back to the next series
 # no unhealthy day but one hour at 91: mostly clean, the bracket on the station name dropped
 STUB["air"] = _air(date(2026, 11, 23), 20.0, "TPA Kutuh (Smart Citizen)", 91.2, 0)
