@@ -244,6 +244,7 @@ test_predict_pg|PYTHONPATH=app PACKS_DIR=packs python3 tests/test_predict_pg.py
 test_weekly|python3 tests/test_weekly.py
 test_cut|PYTHONPATH=app python3 tests/test_cut.py
 test_cut_pg|PYTHONPATH=app PACKS_DIR=packs python3 tests/test_cut_pg.py
+test_warn_core|PYTHONPATH=app python3 tests/test_warn_core.py
 SUITES
 
 total=$((pass + fail))
@@ -256,8 +257,8 @@ printf '  %d suites: %d passed, %d failed, %d check(s) skipped\n' "$total" "$pas
 # test_terrain joined, 23 Oct 2026; test_views_pg and test_grafana joined 24 Oct). If the list and this number disagree, one of them
 # is a typo, and a runner that quietly runs twenty-five of twenty-six is the bug it was written to end.
 # (The word and the number had drifted apart by two bumps when packs/make added the forty-fourth.)
-if [ "$total" -ne 156 ]; then
-  printf '  \033[31mx\033[0m ran %d suites, expected 156 — the list in this file lost or gained a line\n' "$total"
+if [ "$total" -ne 157 ]; then
+  printf '  \033[31mx\033[0m ran %d suites, expected 157 — the list in this file lost or gained a line\n' "$total"
   exit 1
 fi
 [ "$fail" -gt 0 ] && exit 1
