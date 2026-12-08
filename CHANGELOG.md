@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **8 Dec: a message with a missing number says a dash.** When a rule's query gave no value for a number the message
+  prints, the alert went out as the message's own template, with `{buildings:.0f}` and the rest in braces. This
+  happened to the monthly "What is around you" message in a place where no clinic is on the map. The missing number
+  is now a dash, in alerts and in the lines the feeds send, and the rest of the message is written as usual.
 - **8 Dec: the doctor fails when the clock is wrong or a source has stopped, and the bot outlives a long answer.** The app container now runs in
   `NODE_TZ`, so the date it reads is the node's own: before, between local midnight and the hour the zone is ahead of
   UTC (08:00 in Bali and Shenzhen), the Place reading and the bot's "yesterday" were a day behind. `planetai doctor`
