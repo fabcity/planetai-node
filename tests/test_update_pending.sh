@@ -10,6 +10,10 @@ fails=0
 ok()  { echo "  ok   $*"; }
 bad() { echo "  FAIL $*"; fails=$((fails + 1)); }
 d="$(mktemp -d)"; trap 'rm -rf "$d"' EXIT
+# Its own temp folder: the run copies the CLI to $TMPDIR/planetai-pending.* and two checks below look for a copy left
+# behind. In the machine's shared folder they also saw the copy of any other run of this suite going at the same time
+# (a commit gate in another worktree), and failed on it.
+export TMPDIR="$d/tmp"; mkdir -p "$TMPDIR"
 
 N="$d/node"; CH="$d/channel"; BIN="$d/bin"
 mkdir -p "$N/out/requests" "$CH" "$BIN"
