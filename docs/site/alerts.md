@@ -39,8 +39,8 @@ row has none. A rule that declares a `kind:` belongs to the event engine and is 
 ### Feeds
 
 On a community node a rule can also carry a `feed:` block, which queues one short line for the people subscribed to
-that feed: `feed: {name: fire, en: "...", id: "..."}`. `name` is one of `weekly`, `air`, `heat`, `waves`, `fire` or
-`rain`; `en` and `id` are templates filled with the row exactly as `message` is (`{km}`, `{dir[en]}`). An `id` left out
+that feed: `feed: {name: fire, en: "...", id: "..."}`. `name` is one of `weekly`, `air`, `heat`, `waves` (the Big swell warning), `fire` or
+`rain`, or a feed an enabled pack declares ([Feeds](feeds.md)); `en` and `id` are templates filled with the row exactly as `message` is (`{km}`, `{dir[en]}`). An `id` left out
 falls back to `en`. A feed gets at most one line a local day, except the feed's urgent rules (fire upwind). A row that
 names an indoor sensor, or a metric on a private channel, is dropped before its line is queued. A row whose
 `sensor_id` is `node` or a whole source (`firms-fires`) passes that check, so its SQL must read outdoor, public rows

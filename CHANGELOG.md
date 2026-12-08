@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **8 Dec: the community bot opens a page inside Telegram where a person picks their feeds, reads today and reads the week.** `/start`
+  and `/feeds` send a button for it in a private chat, and the bot's menu button, "Feeds", opens it. The Feeds tab
+  shows what each feed sends and when, with a switch that saves at once; Today shows what each picked feed has said
+  since midnight; Week shows the weekly message with the fine dust of each day as bars. Nobody is subscribed until
+  they pick a feed, on the page or on the card, which now starts with nothing ticked and is what a group chat or a
+  node with no `PUBLIC_URL` still gets. A pack can add a feed with a `feeds:` block in its `pack.yaml`, and a rule's
+  `feed:` block can carry a `data:` column that the page reads and the message never sends. The swell feed is now
+  called Big swell warning, and Set up › Subscribers counts the same feeds as the bot. The page's calls answer
+  only a request Telegram has signed, at every `SHARE_LEVEL`. It needs `TELEGRAM_BOT_TOKEN`, a `PUBLIC_URL` that is
+  `https://`, and `/tg` on the public address ([Feeds](docs/site/feeds.md), [Sharing](docs/site/sharing.md),
+  [the bot](docs/site/bot.md), [Packs](docs/PACKS.md#feeds-on-a-community-node), [API](docs/site/api.md)).
 - **8 Dec: the bot scrubs what it hands a model outside your network, and the weekly line and the reason line use plain words.** When the
   model that answers on Telegram is outside your network (`AGENT_PREFER` set to `fallback` or `strongest`, with an
   online key), every tool result now goes through the same scrub as the ask pane: no position, no sensor, room or

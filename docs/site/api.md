@@ -928,7 +928,7 @@ The latest weekly message in the chat's language, or a fixed line before the fir
 ### GET /subscribers/counts
 Access: admin
 
-`{total, feeds: {weekly, air, heat, waves, fire, rain}}`, how many subscribers there are and how many picked each feed. No chat id.
+`{total, feeds, labels}`: how many subscribers there are, how many picked each feed the node offers (the six every node has and the feeds of enabled packs), and each feed's English label, in the bot's order. No chat id.
 
 ## The community page
 

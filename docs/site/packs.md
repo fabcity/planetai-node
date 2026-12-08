@@ -19,7 +19,7 @@ reads it, how to add a wild pack, and one small data pack built step by step.
 
 ```
 packs/<id>/
-  pack.yaml     id, name, description, version, requires, domain, sources:, pip:, env:, secrets:, switch:, share:, footprint:, readouts:, sections:, ahead:
+  pack.yaml     id, name, description, version, requires, domain, sources:, pip:, env:, secrets:, switch:, share:, footprint:, readouts:, sections:, ahead:, feeds:
   rules.yml     alerts: SQL that returns rows, one message per row; or a contribution to the report
   cells.yml     Index cells: SQL that returns one `value`
   issue.yml     the dashboard issue this pack ships, read while the pack is on (see Issues)
@@ -200,6 +200,7 @@ raw template, braces and all.
 | `readouts: {air: [ … ]}` | numbers the pack adds to an issue, in the shape an issue file uses; shown in Figures, and in the sentence of a context issue. It adds and never replaces. See [PACKS.md](https://github.com/fabcity/planetai-node/blob/main/docs/PACKS.md#readouts-on-an-issue) |
 | `sections: [ … ]` | a band the pack declares on the dashboard as data, drawn with the page's own readout cards. See [A dashboard section](#a-dashboard-section) |
 | `ahead: {id, title, sensor, days}` | one line the pack adds to [Next days](next-days.md), the three-day view on Now: the `sensor` whose meta holds a text for tomorrow and for the day after, and the two meta keys. Served in `GET /forecast` as `lines`. See [A line in Next days](https://github.com/fabcity/planetai-node/blob/main/docs/PACKS.md#a-line-in-next-days) |
+| `feeds: [ … ]` | feeds the pack adds to a community node's Telegram bot and its page: `name`, `icon`, `after` (the feed it goes behind) and `en` and `id` blocks of `label`, `about` and `when`. A feed shows while the pack is on. A node older than the one that reads `feeds:` ignores it, so set `requires` to a release that does. See [Feeds](feeds.md) and [PACKS.md](https://github.com/fabcity/planetai-node/blob/main/docs/PACKS.md#feeds-on-a-community-node) |
 | `needs: [api.bmkg.go.id]` | hosts the pack reaches, for people to read |
 | `author`, `attribution` | who wrote it and answers for it; the licence line a source asks to be credited with |
 | `metrics: [pm25, pm10]`, `scales: [community, city]` | what it measures and at which scales, for a reader choosing a pack. No code reads either: the channels a pack really produces are in `channels.yml`, and the cells it fills in `cells.yml` |

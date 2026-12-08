@@ -44,8 +44,8 @@ There are two levels. `cell` and `means` are named in the setting's help and ref
 
 | level | a request with no token, from another machine, may read |
 |---|---|
-| `off` (default) | 11 paths and the static files: `/` and `/ui` (the dashboard shell), `/workbench` (the sensors workbench, a shell like `/ui`) and `/tester` (which sends you to it), `/health` with the centre of the node's resolution-8 cell, `/llms.txt`, `/settings` reduced to the layout and the sharing level, the daily CC BY 4.0 `/export`, `/presence`, `/nodes` (the programme's public list of nodes), `/offers` (what the household chose to lend or give), and anything under `/static/`. Everything else is refused with a sentence naming the setting. |
-| `open` | 47 paths and 5 prefixes: the `off` list, and `/sensors` and `/stats` (the household's own sensors at the point `/health` publishes, a model's or the map's row at the centre of its own cell, the rest to three decimals, metadata cut to the provenance keys), `/observations`, `/alerts`, `/series`, `/sparks`, `/rho`, `/cells`, `/packs`, `/packs/all`, `/trust`, `/nearby`, `/forecast`, `/earth`, `/earth/change.png`, `/earth/year.png`, `/earth/frame.png`, `/earth/wall.png`, `/energy`, `/supply`, `/index/place`, `/report/latest`, `/weekly`, `/readings`, `/reach`, `/shape`, `/effect`, `/history`, `/exports`, `/sources`, the ask pane's `/ask`, `/ask/status` and `/docs/search`, `/geo/cell` without the fields that place a cell relative to the node (`is_node`, `cells_from_node`, `ring_polar`, `children_polar`), `/learned/place` (what the node learned is usual for the outdoor sensors, never the house), `/wall` (the Wall's map, cut round the centre of the house's cell), and anything under `/exports/`, `/issues`, `/sources/` and `/ground/`. What a wall screen or a phone with no token needs. |
+| `off` (default) | 12 paths and the static files: `/` and `/ui` (the dashboard shell), `/workbench` (the sensors workbench, a shell like `/ui`) and `/tester` (which sends you to it), `/health` with the centre of the node's resolution-8 cell, `/llms.txt`, `/settings` reduced to the layout and the sharing level, the daily CC BY 4.0 `/export`, `/presence`, `/nodes` (the programme's public list of nodes), `/offers` (what the household chose to lend or give), `/tg` (a community node's page inside Telegram, whose calls need Telegram's signature at every level), and anything under `/static/` or `/tg/`. Everything else is refused with a sentence naming the setting. |
+| `open` | 48 paths and 6 prefixes: the `off` list, and `/sensors` and `/stats` (the household's own sensors at the point `/health` publishes, a model's or the map's row at the centre of its own cell, the rest to three decimals, metadata cut to the provenance keys), `/observations`, `/alerts`, `/series`, `/sparks`, `/rho`, `/cells`, `/packs`, `/packs/all`, `/trust`, `/nearby`, `/forecast`, `/earth`, `/earth/change.png`, `/earth/year.png`, `/earth/frame.png`, `/earth/wall.png`, `/energy`, `/supply`, `/index/place`, `/report/latest`, `/weekly`, `/readings`, `/reach`, `/shape`, `/effect`, `/history`, `/exports`, `/sources`, the ask pane's `/ask`, `/ask/status` and `/docs/search`, `/geo/cell` without the fields that place a cell relative to the node (`is_node`, `cells_from_node`, `ring_polar`, `children_polar`), `/learned/place` (what the node learned is usual for the outdoor sensors, never the house), `/wall` (the Wall's map, cut round the centre of the house's cell), and anything under `/exports/`, `/issues`, `/sources/`, `/ground/` and `/tg/`. What a wall screen or a phone with no token needs. |
 
 A refused request gets 403 and a sentence. For a path that `open` would answer it ends "Set SHARE_LEVEL to open in
 the dashboard's Set up view to let anything on your network read it." For a path no level opens it ends "No share
@@ -233,9 +233,9 @@ tokens only to your own devices; the NAS pull, the phones, Home Assistant and MC
 
 ### A public link for the report and the Wall
 
-A community node can let anyone open its Place report, its weekly report and its Wall through Tailscale Funnel, which gives the node an
+A community node can let anyone open its Place report, its weekly report, its Wall and the bot's page through Tailscale Funnel, which gives the node an
 `https://` address on the internet and passes on only the paths you name. Any other path gets `404 page not found`
-from Tailscale and never reaches the node. The three pages need `SHARE_LEVEL=open`, and at `open` that list of paths is
+from Tailscale and never reaches the node. The three pages need `SHARE_LEVEL=open` (the bot's page works at any level), and at `open` that list of paths is
 all that keeps `/readings`, `/history`, `/exports`, `/ask` and `/settings` at home, so name these paths and no others.
 
 Do this on a community node only. On a home node `/issues` and `/issues/days` carry the household's rhythm ([the
@@ -248,7 +248,7 @@ notes above](#share-level)), and a public link hands it to anyone.
    Put your `APP_PORT` in place of `8080`:
 
    ```bash
-   for p in /ui /static /health /nodes /weekly /wall /issues /sensors /stats /observations /cells /reach /rho /index/place /geo/cell /earth /ground/meta /ground/imagery /ground/vector /ground/glyphs /ground/wind /place/reading /forecast /nearby /energy /supply /aggregates; do sudo tailscale funnel --bg --yes --https=8443 --set-path=$p http://127.0.0.1:8080$p; done
+   for p in /ui /static /health /nodes /weekly /wall /issues /sensors /stats /observations /cells /reach /rho /index/place /geo/cell /earth /ground/meta /ground/imagery /ground/vector /ground/glyphs /ground/wind /place/reading /forecast /nearby /energy /supply /aggregates /tg; do sudo tailscale funnel --bg --yes --https=8443 --set-path=$p http://127.0.0.1:8080$p; done
    ```
 
    Funnel passes a path and everything under it, so `/issues` also opens `/issues/fixtures`, which no page
@@ -258,19 +258,25 @@ notes above](#share-level)), and a public link hands it to anyone.
    sudo tailscale funnel --bg --yes --https=8443 --set-path=/issues/fixtures /var/empty
    ```
 
-   `tailscale funnel status` now lists 28 paths under `https://<name>.<your-tailnet>.ts.net:8443`. Tailscale treats a
+   `tailscale funnel status` now lists 29 paths under `https://<name>.<your-tailnet>.ts.net:8443`. Tailscale treats a
    path with and without a trailing slash as one mount, so `/issues/` would replace `/issues` and break the Wall.
    A public link set up before the supply pack needs that one more path, `/supply`: run the loop again, or just its
    last entry, and the report's water supply row reads on the public page. One set up before 5 Dec 2026 also needs
    `/aggregates`, the last 24 hours behind the line in each box on the boards; without it a box shows its number
-   and no line.
+   and no line. One set up before the bot's page needs `/tg` too, and the same loop adds it.
 3. **Share the three pages.** The Place report is `https://<name>.<your-tailnet>.ts.net:8443/ui#place/report`, with
    the picture of the place, its reading, the forecast and a button to save it as a PDF. The weekly report ends in
    `/ui#data/report` and the Wall in `/ui#wall`. Put the address up to the port in `PUBLIC_URL` and the community
    bot's weekly message ends with the Place report. `/ui` is the page `/` serves. `/` stays shut, because opening it would
    open everything under it, which is the whole node.
+
+   `/tg` is the community bot's page inside Telegram. Mount `/tg` only, once: Funnel passes everything under it, the
+   page's own calls (`/tg/api/…`) answer only a request Telegram has signed with the bot's token, whatever
+   `SHARE_LEVEL` says, and a token does not stand in for that. With `PUBLIC_URL` set to this address, the bot's
+   `/start` button and its menu button open `<PUBLIC_URL>/tg/` ([Feeds](feeds.md)).
 4. **Check it from outside.** On a phone off your Wi-Fi, the Wall draws, and `/readings`, `/history`, `/ask`,
-   `/settings` and `/issues/fixtures` each answer `404 page not found`.
+   `/settings` and `/issues/fixtures` each answer `404 page not found`. `POST /tg/api/me` with no Telegram signature
+   answers 401, and the bot's button opens the page.
 
 A stranger sees the node's whole page, with all its doors, and reads only what those paths answer, so the other doors
 have gaps where they would read a shut path. Under `/earth` the other earth pictures are open too, cut around the
@@ -279,7 +285,7 @@ household's own sensors at the cell's centre, and every row of a model or of the
 so `/sensors` gives no position finer than the node's cell. A station keeps three decimals.
 
 When an update adds a read to the report or the Wall, the page shows a gap there until you add its path. To close the
-link, run `sudo tailscale funnel --https=8443 --set-path=<path> off` for each of the 27 paths. Never run `tailscale
+link, run `sudo tailscale funnel --https=8443 --set-path=<path> off` for each of the 28 paths. Never run `tailscale
 funnel reset` on a hub, because it takes the hub's Funnel down too.
 
 > **Careful.** On a Mac where Tailscale's app runs beside the node's own `tailscaled`, the plain `tailscale` command

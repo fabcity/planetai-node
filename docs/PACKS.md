@@ -187,6 +187,33 @@ token), and without it the node answers 401, or 403 when no token is set.
 Buttons and `{act}` are separate ways to answer. `/act 812 closed the windows` still records an answer in words, with
 no choice.
 
+### Feeds on a community node
+
+A community node's Telegram bot offers a list of feeds, and a pack can add to it. Declare them in the pack's `pack.yaml`:
+
+```yaml
+feeds:
+  - name: surf               # the feed's own name: no colon, 40 bytes at most, not one the node already has
+    icon: "🏄"
+    after: heat              # the feed it goes behind; leave it out or name none and it goes before the swell warning
+    en: { label: Surf, about: "The good hours at each spot tomorrow.", when: "Every day at 17:00" }
+    id: { label: Selancar, about: "Jam bagus di setiap tempat besok.", when: "Setiap hari pukul 17.00" }
+```
+
+`label` is the button's text and the row's title on the page, `about` says what the feed sends, `when` says when. English is required. A missing Indonesian word reads as the English one. A feed with no name, no icon or an incomplete `en` block, or with a name that is taken, is left out with a line in the log, and the rest still load. The feed is on the page and the card while the pack is on, and goes when the pack is turned off. Nobody has it ticked to begin with.
+
+A feed has lines only if a rule sends them. Give that rule a `feed:` block named for it ([Alerts](https://github.com/fabcity/planetai-node/blob/main/docs/site/alerts.md)):
+
+```yaml
+feed:
+  name: surf
+  en: "Tomorrow at {spot}: good from {from} to {to}."
+  id: "Besok di {spot}: bagus dari {from} sampai {to}."
+  data: windows              # optional: a column of the row, as JSON
+```
+
+`data:` names a column of the row that holds JSON, a list or an object, as text or already decoded. The node keeps it beside the line, and the page reads it, for example to draw a spot's good hours under the line. It is never sent in the message, and a value that does not parse is left out while the line still goes. A pack that declares `feeds:` should ask for the node release that first reads it in `requires`, as an older node ignores the block.
+
 ### Channel roles
 
 A pack that adds a metric says what it IS in `channels.yml`, keyed on `(source, metric)`:
