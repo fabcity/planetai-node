@@ -128,12 +128,13 @@ services:
     image: planetai-printer
     profiles: [printer]
     restart: unless-stopped
+    init: true   # Chromium leaves child processes behind; python as PID 1 would never reap them
     environment:
       TZ: "${NODE_TZ:-UTC}"
       PRINT_AT: "${PRINT_AT:-06:00}"
       PRINT_BASE: "http://app:8080"
       PRINT_OUT: /out
-    volumes: ["./out:/out"]
+    volumes: ["./out/reports:/out/reports"]   # only the reports: out/ also holds captures from the house
     mem_limit: 1g
     depends_on: [app]
     logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }

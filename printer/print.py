@@ -56,6 +56,13 @@ def eligible(health, settings):
     return None
 
 
+def readable(text):
+    """The page's text, or an error when there is none: a guard that read nothing has checked nothing."""
+    if not (text or "").strip():
+        raise RuntimeError("Blocked: the page text could not be read, so it was not checked.")
+    return text
+
+
 def swap(tmp, pdf, prev):
     """Today's file replaces yesterday's in one step, and yesterday's stays as .prev."""
     if pdf.exists():
@@ -112,7 +119,7 @@ async def print_once(base, out):
                 n += 1
                 await ws.send(json.dumps({"id": n, "method": method, "params": params}))
                 while True:
-                    m = json.loads(await ws.recv())
+                    m = json.loads(await asyncio.wait_for(ws.recv(), 60))
                     if m.get("id") == n:
                         if "error" in m:
                             raise RuntimeError(f"{method}: {m['error'].get('message')}")
@@ -120,6 +127,8 @@ async def print_once(base, out):
 
             async def js(expr):
                 r = await cdp("Runtime.evaluate", expression=expr, returnByValue=True)
+                if r.get("exceptionDetails"):
+                    raise RuntimeError("The page could not be read: " + str(r["exceptionDetails"].get("text", ""))[:100])
                 return r.get("result", {}).get("value")
 
             await cdp("Page.enable")
@@ -134,19 +143,24 @@ async def print_once(base, out):
                 await asyncio.sleep(0.5)
             if state != "ready":
                 raise RuntimeError("The page said it failed to draw." if state == "failed" else "The page was not drawn within 120 seconds.")
-            hit = guard(await js("document.getElementById('psheets').innerText") or "")
+            hit = guard(readable(await js("document.getElementById('psheets').innerText")))
             if hit:
                 raise RuntimeError(f"Blocked: the page says '{hit[0]}': {hit[1]}")
             res = await cdp("Page.printToPDF", preferCSSPageSize=True, printBackground=True)
         data = base64.b64decode(res["data"])
+        version = str(_get(base + "/health").get("version", ""))  # before the swap: a failure here must not leave a new file the JSON does not know
         pdf = out / "reports" / "place-report.pdf"
         tmp = pdf.with_name(pdf.name + ".tmp")
         tmp.write_bytes(data)
         swap(tmp, pdf, out / "reports" / "place-report.prev.pdf")
-        return {"pages": len(re.findall(rb"/Type\s*/Page\b", data)), "bytes": len(data), "version": str(_get(base + "/health").get("version", ""))}
+        return {"pages": len(re.findall(rb"/Type\s*/Page\b", data)), "bytes": len(data), "version": version}
     finally:
-        proc.kill()
-        proc.wait()
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
         shutil.rmtree(prof, ignore_errors=True)
 
 
@@ -162,7 +176,7 @@ def attempt(base, out, meta):
             record(meta, now, error=why)
             _log("not printing: " + why)
             return
-        res = asyncio.run(print_once(base, out))
+        res = asyncio.run(asyncio.wait_for(print_once(base, out), 240))  # a crashed renderer must not stop the loop
         record(meta, now, ok=res)
         _log(f"printed {res['pages']} pages, {res['bytes']} bytes")
     except Exception as e:

@@ -344,5 +344,13 @@ blk = DC[DC.index("\n  printer:"):]
 nxt = re.search(r"\n  (?!printer)\w[\w-]*:\n|\n\S", blk[2:])
 blk = blk[: nxt.start() + 2] if nxt else blk
 assert "network_mode" not in re.sub(r"#.*", "", blk) and "mem_limit" in blk and "profiles: [printer]" in blk
-assert re.findall(r'"(\./[^:"]*):', blk) == ["./out"], "the printer mounts only ./out"
+assert re.findall(r'"(\./[^:"]*):', blk) == ["./out/reports"], "the printer mounts only ./out/reports"
+assert "init: true" in blk, "Chromium's children get reaped"
+for empty in ("", "  \n", None):
+    try:
+        PR.readable(empty)
+        raise SystemExit("an empty page must be refused")
+    except RuntimeError:
+        pass
+assert PR.readable("text") == "text"
 print("  printer: guard, next_run, eligible, swap, record, and a compose block with no host network")
