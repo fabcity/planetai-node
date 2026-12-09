@@ -42,7 +42,8 @@ function sheetSVG(c) {
     + `${t(0, h + 4.6 * u, '0')}${t(bar, h + 4.6 * u, gridM(c.bar), 'middle')}</g></svg>`;
 }
 
-/* The sheet, from the picture (window.placeSheet) and the node's res-8 cell as GET /geo/cell rings it (`c8`). The
+/* The sheet is A4 portrait like the pages after it: the map across the top at its own aspect, the legend panel under it.
+   The sheet, from the picture (window.placeSheet) and the node's res-8 cell as GET /geo/cell rings it (`c8`). The
    coordinates are that cell's centre, the mean of its six corners, never the house's point: no text here is closer
    than the cell /health names. Without a picture the node's sentence stands where the map would be. */
 function sheetHTML(D, c, c8) {

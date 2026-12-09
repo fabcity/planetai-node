@@ -142,6 +142,14 @@ for v in (lat, lon):
     assert f"{v}" not in X["html"]
 print("  report: without the token the sheet has no map, only the node's sentence")
 
+# the sheet is A4 portrait like the pages: one named page, the map above the legend
+_doors = open("app/static/doors.html").read()
+assert "@page sheet{size:A4 portrait;margin:0}" in _doors and "landscape" not in _doors.split("THE PLACE REPORT", 1)[1].split("EVOLUTION VARIATION", 1)[0], "the sheet is portrait"
+assert "body.preport .sheet{page:sheet;width:210mm;height:296mm;" in _doors and "aspect-ratio:210/297;container-type" in _doors, "the sheet is 210 x 296 mm in print, 210/297 on screen"
+assert ".sin{display:flex;flex-direction:column;" in _doors and "grid-template-columns:minmax(0,1fr) 22em" not in _doors, "the map sits above the legend, not beside it"
+assert html.index('class="smap"') < html.index('class="sleg"'), "the map comes first, the legend under it"
+print("  report: the sheet is A4 portrait, the map across the top and the legend under it")
+
 
 # the pages after the sheet (§5): four with satellite years, each with its head line, and three without them, where What
 # changed is left out and N counts the pages that are there
