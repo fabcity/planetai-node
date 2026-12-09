@@ -13,7 +13,7 @@ stub("fastapi", APIRouter=lambda *a, **k: types.SimpleNamespace(get=lambda *a, *
 stub("channels", RETICULUM_TO=lambda: ["aa11"])
 stub("settings", get=lambda k, d=None: {"RETICULUM_PRESENCE": "1"}.get(k, d)); stub("sources", km=lambda *a: 0)
 stub("identity", node_id=lambda: "lfzfhebv76r45tfr")
-stub("main", _cell=lambda: None)
+stub("main", _cell=lambda: None, state={})
 answers = {}
 stub("httpx", get=lambda url, timeout: types.SimpleNamespace(json=lambda: answers[url.rsplit("/", 1)[1]]))
 import presence  # noqa: E402
@@ -45,6 +45,13 @@ s = poll({"ok": True, "address": "1b4f"})
 chk("a bridge older than the hub breaks nothing", s["ok"] is True and s["hub"] is None and s["relaying"] is None)
 s = poll({"ok": True}, [{"node": "mahon1", "cell": None, "res": 3, "first": 1, "last": 2, "hash": "ab", "id": "k4xq2"}])
 chk("a heard node keeps its id", s["peers"][0]["id"] == "k4xq2")
+
+# the bridge's mailbox shows on /health too (None from an older bridge), so the Network tab and the doctor can say it
+s = poll({"ok": True, "transport": True, "interfaces": [server(1)],
+          "mailbox": {"on": True, "address": "ee" * 16, "hub": None, "messages": 2, "bytes": 100, "peers": 0}})
+chk("a hub's mailbox is passed on", s["mailbox"]["on"] is True and s["mailbox"]["messages"] == 2)
+s = poll({"ok": True, "address": "1b4f"})
+chk("and a bridge too old to have one gives None", s["mailbox"] is None)
 
 # /presence carries the node id, so a node that hears this one can match it to the programme's list (SPEC_hub §7)
 p = presence.presence()
