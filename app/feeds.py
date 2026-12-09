@@ -447,28 +447,49 @@ def week_text(cur, chat: str) -> str:
     return _text(got["texts"], lang) if got else WORDS[lang]["no_week"]
 
 
+# A feed whose line is about the next day reaches back to the evening before: surf's 17:00 line is tomorrow's windows,
+# so after midnight last night's line is today's. Every other feed counts from local midnight.
+LOOKBACK = {"surf": timedelta(hours=8)}
+
+
 def today(cur, chat: str, now: datetime | None = None) -> dict:
-    """What this subscriber's feeds said since local midnight, for the page: `lines` is the newest line of each picked
-    feed (never the weekly) with its local time and any data it carries, `quiet` the picked feeds with none. A chat
-    with no row has nothing picked, so both are empty."""
+    """What this subscriber's feeds said today, and the day's figures, for the page. `lines` is the newest line of each
+    picked feed (never the weekly) since local midnight (surf: since the evening before, with the day it is about),
+    with its local time and any data it carries; `figures` is tgday's figure of each picked feed that has one; `quiet`
+    the picked feeds with neither. `hours` frames the figures' 48 hours and `sources` credits the forecasts they used.
+    A chat with no row has nothing picked, so lines, quiet and figures are empty."""
+    import tgday  # noqa: PLC0415 — tgday reads feeds' filters
     row = _row(cur, chat)
     midnight = _local_midnight(now)
-    out = {"date": midnight.date().isoformat(), "lines": [], "quiet": []}
+    picks = [f for f in row["feeds"] if f != "weekly"] if row else []
+    try:
+        fig = tgday.figures(cur, list(row["feeds"]) if row else [], row["lang"] if row else "en", now)
+    except Exception as e:  # noqa: BLE001 — the lines still go; the error's text can carry anything, its type cannot
+        log.warning("tg today figures failed: %s", type(e).__name__)
+        fig = {"hours": None, "figures": {}, "sources": []}
+    figures = {k: v for k, v in (fig.get("figures") or {}).items() if k in picks}
+    out = {"date": midnight.date().isoformat(), "lines": [], "quiet": [], "hours": fig.get("hours"),
+           "figures": figures, "sources": fig.get("sources") or []}
     if not row:
         return out
     for f in catalogue(row["lang"]):
-        if f["name"] == "weekly" or f["name"] not in row["feeds"]:
+        if f["name"] not in picks:
             continue
+        since = midnight - LOOKBACK.get(f["name"], timedelta(0))
         cur.execute("SELECT ts, texts FROM feed_queue WHERE feed = %s AND ts >= %s AND rule_id IS DISTINCT FROM 'water/ask' "
                     "ORDER BY ts DESC LIMIT 1",
-                    (f["name"], midnight))
+                    (f["name"], since))
         got = cur.fetchone()
         if not got:
-            out["quiet"].append({"feed": f["name"], "icon": f["icon"], "label": f["label"]})
+            if f["name"] not in figures:
+                out["quiet"].append({"feed": f["name"], "icon": f["icon"], "label": f["label"]})
             continue
         ts = got["ts"].astimezone(midnight.tzinfo) if got["ts"].tzinfo else got["ts"]
-        out["lines"].append({"feed": f["name"], "icon": f["icon"], "label": f["label"], "time": ts.strftime("%H:%M"),
-                             "text": _text(got["texts"], row["lang"]), "data": got["texts"].get("data")})
+        said = {"feed": f["name"], "icon": f["icon"], "label": f["label"], "time": ts.strftime("%H:%M"),
+                "text": _text(got["texts"], row["lang"]), "data": got["texts"].get("data")}
+        if f["name"] in LOOKBACK:   # the day such a line is about: last night's is today's, tonight's is tomorrow's
+            said["day"] = "tomorrow" if ts >= midnight else "today"
+        out["lines"].append(said)
     return out
 
 
