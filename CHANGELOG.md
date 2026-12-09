@@ -3,6 +3,16 @@
 ## Unreleased
 
 - **9 Dec: Today on the bot's page shows the day for each feed you picked, and what is ahead to tomorrow night.** The tab used to list only the lines a feed had sent since midnight, so on a quiet day it said "Nothing today" and showed no forecast. Now each picked feed has a row with its number now and a strip of 48 hours, measured up to now and forecast after, with a line on what is ahead: the most fine dust, the hottest hours and the UV, the rain and the gusts, the swell, and the fires near the node. The rain row uses the node's own outdoor rain gauge up to now when it has one. Everything on the tab is outdoor and public, read the same way the feeds read it, and the forecast's sources are named at the foot. The lines a feed sent today still show under its row, and the surf windows for today come from the evening before ([Feeds](docs/site/feeds.md#the-page)).
+- **8 Dec: Data › Report keeps a record of the place's smoke days.** On a community node, with the `fire` pack in `PACKS_ENABLED` (`FIRE_ENABLED` is not needed), the
+  Report tab now has a Smoke days section under the weekly report. It has one cell for each day, a month by month
+  count, the hours of the day when smoke was in the air, and a small rose of the eight sectors the wind came from on
+  those days. Smoke hours come from the outdoor PM2.5 the air issue already reads, from the outdoor sensors in and
+  around the cell. An hour is a smoke hour when it is at least 25 µg/m³, at least one and a half times what that hour usually
+  reads over the 14 days before, and three or more of those sensors report. Two smoke hours make a smoke day. A day with too
+  few judged hours says it was not heard well enough to say, and shows as a gap, so a quiet sensor never looks like
+  a clear day. A button in the section prints the page on one A4 sheet, and the weekly PDF carries it too. The record is one row a day in the new
+  `smoke_days` table (schema 0.71), `GET /smoke` serves it (404 on a private node), and `planetai run fire days` writes the past days
+  ([the report](docs/site/report.md), [API](docs/site/api.md), [the fire pack](packs/fire/README.md)).
 - **8 Dec: a community node can print its Place report to a PDF each morning.** `planetai printer on` starts a
   container that opens the report the way a stranger would and keeps it at `/place/report.pdf`, at the time in
   `PRINT_AT` (06:00 by default). The weekly message links it when it was printed in the last 8 days, and Place and Set
