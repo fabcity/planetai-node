@@ -83,7 +83,7 @@ WORDS = {
     "en": {
         "ug": "{v}\u00a0µg/m³", "feels": "feels {v}\u00a0°C", "metres": "{v}\u00a0m", "dry_so_far": "dry so far",
         "rain_so_far": "{v}\u00a0mm so far", "hour": "{h:02d}:00", "today": "today", "tomorrow": "tomorrow",
-        "air_today": "The most fine dust left today is {v} at {t}.", "air_tomorrow": "Tomorrow {v} at {t}.",
+        "air_today": "The highest for the rest of today is {v}, at {t}.", "air_tomorrow": "Tomorrow, {v} at {t}.",
         "heat_air": "{v}\u00a0°C in the air.", "heat_top": "Hottest from {a} to {b}, feeling like {v}\u00a0°C.",
         "heat_tomorrow": "Tomorrow it feels up to {v}\u00a0°C.",
         "uv": "UV\u00a0{v} around {t}.", "uv_tomorrow": "UV\u00a0{v} tomorrow around {t}.",

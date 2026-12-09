@@ -216,7 +216,7 @@ const toFeeds = async (q) => { q.reply("today", TODAY(0)); await tick(); q.tab("
     lines: [{ feed: "surf", icon: "🏄", label: "Surf", time: "17:00", text: "Uluwatu looks good", day: "today",
       data: [{ spot: "Uluwatu", runs: [[7, 10]], line: { en: "0.8 m", id: "0,8 m" } }] }],
     quiet: [{ feed: "heat", icon: "🌡️", label: "Heat" }],
-    figures: { air: { head: "14 µg/m³", bars: pm, past: 10, scale: [0, 40], line: 35, text: "The most fine dust left today is 22 at 23:00." },
+    figures: { air: { head: "14 µg/m³", bars: pm, past: 10, scale: [0, 40], line: 35, text: "The highest for the rest of today is 22, at 23:00." },
       rain: { head: "dry so far", bars: Array(48).fill(0), strength: Array(48).fill(0.1), past: 0, scale: [0, 2], line: null, text: "Tomorrow looks dry." } },
     sources: ["Open-Meteo (CC-BY 4.0)", "CAMS"] }); await tick();
   const rows = [...q.d.querySelectorAll(".row[data-feed]")];
@@ -228,8 +228,8 @@ const toFeeds = async (q) => { q.reply("today", TODAY(0)); await tick(); q.tab("
   assert.match(airSt.querySelector("b.now").getAttribute("style"), /left:19\.8%/);
   assert.match(airSt.querySelector("b.mid").getAttribute("style"), /left:50(\.0)?%/);
   assert.equal(airSt.getAttribute("role"), "img");
-  assert.equal(airSt.getAttribute("aria-label"), "14 µg/m³. The most fine dust left today is 22 at 23:00.");
-  assert(rows[0].textContent.includes("14 µg/m³") && rows[0].textContent.includes("22 at 23:00"));
+  assert.equal(airSt.getAttribute("aria-label"), "14 µg/m³. The highest for the rest of today is 22, at 23:00.");
+  assert(rows[0].textContent.includes("14 µg/m³") && rows[0].textContent.includes("22, at 23:00"));
   assert.equal(rows[3].querySelectorAll(".st i[style]").length, 0, "a zero draws no bar");
   assert(rows[1].textContent.includes("Heat") && rows[1].textContent.includes("Nothing yet today"));
   assert(rows[2].querySelector("h3").textContent.includes("Surf, today") && rows[2].querySelector("h3").textContent.includes("sent 17:00"));
