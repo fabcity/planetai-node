@@ -13,6 +13,18 @@
   hour is the one the smoke-day record uses. On the Wall the community size has a Smoke chapter that draws the direction and the
   band as a wedge from the middle of the cell, and `GET /wall` carries it as `smoke`
   ([the fire pack](packs/fire/README.md), [the Wall](docs/site/wall.md), [API](docs/site/api.md)). On a community node Now shows a Smoke row while it lasts, and pressing it opens Smoke days on Data › Report, where the same line leads the section and each day the node said smoke was arriving has a ring around its cell. `GET /smoke` gained `arriving` and a flag on each day.
+- **9 Dec: a hub keeps mail for nodes and phones that are offline.** On a hub, `planetai reticulum` asks whether to keep
+  messages for nodes and phones that are switched off, and holds them, encrypted, up to 512 MB, until they connect again.
+  The setting is `RETICULUM_PROPAGATION`, off by default, and the node passes it to the bridge in `GET /presence`, together
+  with the hub's mailbox address from `registry.json` (`propagation`). A reply the bridge sends goes direct first and, if
+  the reader cannot be reached, is left at the hub; every node asks the hub for its waiting mail every 15 minutes. Alerts,
+  the hello and its answers never wait there. `planetai doctor` checks the mailbox on a hub that was asked to keep mail, and
+  the bridge's `/health` says what it holds. The Node door shows it: a row in the Reticulum block (on or off for anyone;
+  with the token the counts and the address to set in a phone, with a copy button), and "· N messages waiting" on the hub
+  in the network drawing. `/health` hands the counts and the address to a trusted reader only. The Reticulum fine print no
+  longer says nodes send each other nothing: the mailbox holds messages, and letters between keepers are not built yet.
+  The bridge moves to a220b55
+  ([Reticulum](docs/site/reticulum.md), [Configuration](docs/site/configuration.md), [SPEC_hub](docs/SPEC_hub.md)).
 - **9 Dec: Today's Heat row no longer calls the evening the hottest part of the day.** After the afternoon peak it said "hottest from 19:00 to 00:00, feeling like 31 °C" under "feels 37 °C" now. The hottest hours now show only while the forecast is still getting warmer, and when the stations around the node already feel hotter than the forecast's top, the row gives those hours without the lower number ([Feeds](docs/site/feeds.md#the-page)).
 - **9 Dec: Today on the bot's page shows the day for each feed you picked, and what is ahead to tomorrow night.** The tab used to list only the lines a feed had sent since midnight, so on a quiet day it said "Nothing today" and showed no forecast. Now each picked feed has a row with its number now and a strip of 48 hours, measured up to now and forecast after, with a line on what is ahead: the most fine dust, the hottest hours and the UV, the rain and the gusts, the swell, and the fires near the node. The rain row uses the node's own outdoor rain gauge up to now when it has one. Everything on the tab is outdoor and public, read the same way the feeds read it, and the forecast's sources are named at the foot. The lines a feed sent today still show under its row, and the surf windows for today come from the evening before ([Feeds](docs/site/feeds.md#the-page)).
 - **8 Dec: the terrain pack finds where water gathers.** `planetai run terrain fetch` now also keeps up to five low points inside the

@@ -179,6 +179,7 @@ Sources that come as packs (stations, forecast, earth and place data, fab labs) 
 | `RETICULUM_ALERT_DESTINATIONS` | blank | LXMF hashes | Where the bridge delivers act alerts, addresses from Sideband with no spaces. The node sends them with each alert, so a change needs no restart. | runtime · outward |
 | `RETICULUM_PRESENCE` | `0` | `1`, `0` | Announces the node's name and a coarse cell every half hour, so other nodes see it exists and how far away. Nothing else, and nothing at all while `0`. | runtime · public · outward |
 | `RETICULUM_PRESENCE_RES` | `3` | H3 resolution `0` to `6` | How exactly the announce places the node. `3` is cells about 60 km a side, the island; `4` about 22 km; `5` about 8 km. A value finer than `6` is treated as `6`. | runtime · public · outward |
+| `RETICULUM_PROPAGATION` | `0` | `1`, `0` | Only on a hub. `1` keeps encrypted messages for nodes and phones that are offline until they connect again, up to 512 MB. The hub cannot read them. Turning it off takes effect when the bridge restarts. | runtime · public · outward |
 | `RETICULUM_ANNOUNCE_S` | `1800` | seconds | The bridge's announce interval. | env only |
 
 ## Reports

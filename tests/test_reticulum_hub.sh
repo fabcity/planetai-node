@@ -6,8 +6,8 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
 { grep -E '^RETICULUM_HUB=' bin/planetai
-  sed -n '/^reticulum_hub_on() {/p;/^reticulum_hub() {/,/^}$/p;/^hub_up() {/p;/^json() {/,/^\$1"; }$/p;/^reticulum_is_hub() {/p;/^presence_on() {/p;/^reticulum_see() {/,/^}$/p' bin/planetai; } > "$d/fn.sh"
-grep -q 'awk -v on=' "$d/fn.sh" && grep -q '^hub_up()' "$d/fn.sh" && grep -q '^reticulum_see()' "$d/fn.sh" || { echo "  FAIL could not lift reticulum_hub() and reticulum_see() out of bin/planetai"; exit 1; }
+  sed -n '/^reticulum_hub_on() {/p;/^reticulum_hub() {/,/^}$/p;/^hub_up() {/p;/^json() {/,/^\$1"; }$/p;/^reticulum_is_hub() {/p;/^presence_on() {/p;/^reticulum_see() {/,/^}$/p;/^mailbox_set() {/p;/^mailbox_on() {/p;/^mailbox_was() {/,/^}$/p;/^reticulum_mailbox() {/,/^}$/p' bin/planetai; } > "$d/fn.sh"
+grep -q 'awk -v on=' "$d/fn.sh" && grep -q '^hub_up()' "$d/fn.sh" && grep -q '^reticulum_see()' "$d/fn.sh" && grep -q '^reticulum_mailbox()' "$d/fn.sh" || { echo "  FAIL could not lift reticulum_hub() and reticulum_see() out of bin/planetai"; exit 1; }
 source "$d/fn.sh"
 
 # the shape of the bridge's config.tpl: the hub block commented, a household's own interface added at the end
@@ -99,6 +99,37 @@ check '[ ! -s "$d/sets" ] && cmp -s "$d/s" "$d/tpl"'                            
 sed 's/enable_transport = No/enable_transport = Yes/' "$d/tpl" > "$d/hubcfg"; echo 0 > "$d/presence"; : > "$d/sets"
 reticulum_see "$d/hubcfg" y
 check '! reticulum_hub_on "$d/hubcfg" && [ "$(cat "$d/sets")" = "RETICULUM_PRESENCE=1" ]'  "a hub says yes by announcing, and never dials itself"
+
+# "Keep mail for nodes and phones that are offline?" (spec §6.1): asked only on a hub, since only a hub can keep it. Yes
+# sets RETICULUM_PROPAGATION=1, no sets 0, saying the same twice records one change, and a node that is not a hub is not
+# asked and nothing is set. The default is the last answer given in Set up or `planetai config set`, else yes.
+api() {
+  case "$1" in
+    /presence) printf '{"enabled": false, "propagation": %s}' "$([[ "$(cat "$d/prop")" == 1 ]] && echo true || echo false)";;
+    /settings) printf '%s' "$SETTINGS";;
+  esac
+}
+config_set() { echo "$1=$2" >> "$d/sets"; [[ "$1" == RETICULUM_PROPAGATION ]] && echo "$2" > "$d/prop"; return 0; }
+mail() { echo "$1" > "$d/prop"; : > "$d/sets"; reticulum_mailbox "$2" "$3"; }
+check 'mail 0 "$d/hubcfg" y; [ "$(cat "$d/sets")" = "RETICULUM_PROPAGATION=1" ]'          "on a hub, yes turns the mailbox on"
+reticulum_mailbox "$d/hubcfg" y
+check '[ "$(cat "$d/sets")" = "RETICULUM_PROPAGATION=1" ]'                                 "yes twice records one change"
+check 'mail 1 "$d/hubcfg" n; [ "$(cat "$d/sets")" = "RETICULUM_PROPAGATION=0" ]'          "no turns it off"
+check 'mail 0 "$d/hubcfg" n; [ ! -s "$d/sets" ]'                                           "no when it was off changes nothing"
+check 'mail 0 "$d/tpl" y; [ ! -s "$d/sets" ]'                                              "a node that is not a hub sets nothing, and that is not an error"
+rm_ret=0; reticulum_mailbox "$d/tpl" y || rm_ret=$?
+check '[ "$rm_ret" = 0 ]'                                                                  "and returns 0, so setup goes on"
+row() { printf '{"runtime":[{"key":"RETICULUM_PROPAGATION","source":"%s","value":"%s"}]}' "$1" "$2"; }
+SETTINGS="$(row default 0)"; check '[ "$(mailbox_was)" = y ]'                              "never asked: the default is yes"
+SETTINGS="$(row gui 0)";     check '[ "$(mailbox_was)" = n ]'                              "last answer no: the default is no"
+SETTINGS="$(row gui 1)";     check '[ "$(mailbox_was)" = y ]'                              "last answer yes: the default is yes"
+SETTINGS='';                 check '[ "$(mailbox_was)" = y ]'                              "a node that does not answer: yes"
+# the doctor reads the bridge's own /health, like hub_up
+mon() { curl() { printf '%s' "$HEALTH"; [ -n "$HEALTH" ]; }; mailbox_on; }
+HEALTH='{"mailbox":{"on":true,"address":"ee"}}';  check '[ "$(mon)" = 1 ]'                 "the mailbox is on: 1"
+HEALTH='{"mailbox":{"on":false}}';                check '[ "$(mon)" = 0 ]'                 "off: 0"
+HEALTH='{"ok":true,"address":"1b4f"}';            check '[ "$(mon)" = 0 ]'                 "a bridge too old to say: 0"
+HEALTH='';                                        check '[ "$(mon)" = 0 ]'                 "no bridge: 0"
 
 [[ $fail -eq 0 ]] && echo "reticulum hub: ok"
 exit $fail
