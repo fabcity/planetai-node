@@ -420,3 +420,6 @@ assert PR.retry_at("failed", 2, t0) == t0 + timedelta(minutes=5), "the third ret
 assert PR.retry_at("failed", 3, t0) is None, "the fourth failure falls back to the schedule"
 assert PR.retry_at("blocked", 0, t0) is None and PR.retry_at("ok", 0, t0) is None and PR.retry_at("skipped", 0, t0) is None, "only a plain failure is retried"
 print("  printer: a failed print is retried 5 minutes later, three times at most, never after a block")
+
+assert "(document.documentElement && document.documentElement.dataset.preport) || ''" in (ROOT / "printer/print.py").read_text(), "the printer's first look waits for the new document instead of failing on it"
+print("  printer: the first look survives a page that is not there yet")

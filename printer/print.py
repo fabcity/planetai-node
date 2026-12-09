@@ -147,7 +147,8 @@ async def print_once(base, out):
             state = None
             deadline = time.monotonic() + 120
             while time.monotonic() < deadline:
-                state = await js("document.documentElement.dataset.preport || ''")
+                # Right after Page.navigate the new document may not exist yet: read nothing then, and look again.
+                state = await js("(document.documentElement && document.documentElement.dataset.preport) || ''")
                 if state in ("ready", "failed"):
                     break
                 await asyncio.sleep(0.5)
