@@ -10,6 +10,12 @@
   the hello and its answers never wait there. `planetai doctor` checks the mailbox on a hub that was asked to keep mail, and
   the bridge's `/health` says what it holds. The bridge moves to a220b55
   ([Reticulum](docs/site/reticulum.md), [Configuration](docs/site/configuration.md), [SPEC_hub](docs/SPEC_hub.md)).
+- **8 Dec: a community node can print its Place report to a PDF each morning.** `planetai printer on` starts a
+  container that opens the report the way a stranger would and keeps it at `/place/report.pdf`, at the time in
+  `PRINT_AT` (06:00 by default). The weekly message links it when it was printed in the last 8 days, and Place and Set
+  up show the newest one. It will not print a page that speaks of a house, and a failed print leaves the last good
+  file. A public Funnel link needs the exact path `/place/report.pdf` added
+  ([Place](docs/site/place.md#the-pdf-a-community-node-prints), [sharing](docs/site/sharing.md)).
 - **8 Dec: the community bot opens a page inside Telegram where a person picks their feeds, reads today and reads the week.** `/start`
   and `/feeds` send a button for it in a private chat, and the bot's menu button, "Feeds", opens it (on a private node the bot now sets the menu button back to the commands list at startup). The Feeds tab
   shows what each feed sends and when, with a switch that saves at once; Today shows what each picked feed has said

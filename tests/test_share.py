@@ -819,4 +819,58 @@ os.environ.pop("NODE_KIND", None) if _wbkind is None else os.environ.update(NODE
 level("off")
 print("workbench: the Data door's tab, offline flasher and firmware, answers at every level, /tester redirects")
 
+# /place/report.pdf: the printed Place report. A community node serves the printer's file; a house, or SHARE_LEVEL=off,
+# gives a stranger nothing even when a file is left in out/reports/ from an earlier role.
+import tempfile as _pdtf
+from datetime import datetime as _pddt, timezone as _pdtz
+from pathlib import Path as _PdP
+import placepdf
+assert "/place/report.pdf" in main._COMMUNITY_READS, "/place/report.pdf must be a community read"
+_cr = open("app/main.py").read().split("community_read = ")[1].split("\n    if not community_read")[0]
+assert "HEAD" in _cr and "/place/report.pdf" in _cr, "HEAD is allowed for the printed report only"
+assert placepdf.filename("D\u00e9sa Ungasan / Bali", "2026-12-08T06:01:00+08:00") == "desa-ungasan-bali-place-report-2026-12-08.pdf"
+assert placepdf.filename("", "2026-12-08T06:01:00+08:00").startswith("place-place-report-"), "an empty place name falls back to `place`"
+_pdout, _pdkind, _pdplace = os.environ.get("PACK_OUT"), os.environ.get("NODE_KIND"), settings._cache["rows"].get("PLACE_NAME")
+_pdtmp = _PdP(_pdtf.mkdtemp()); os.environ["PACK_OUT"] = str(_pdtmp); os.environ["NODE_KIND"] = "community"
+settings._cache["rows"]["PLACE_NAME"] = "Ungasan"
+_pdin = dict(main._INDOOR); main._INDOOR.update(at=1e12, ids=set(), names=set())
+level("open")
+_g = lan.get("/place/report.pdf")
+assert _g.status_code == 404 and "This node has not printed its Place report yet." in _g.text, "no file yet: 404 with the node's words"
+(_pdtmp / "reports").mkdir()
+(_pdtmp / "reports" / "place-report.pdf").write_bytes(b"%PDF-1.4 test")
+(_pdtmp / "reports" / "place-report.json").write_text('{"printed_at": "2026-12-08T06:01:00+08:00", "pages": 1, "bytes": 13}')
+_g, _h = lan.get("/place/report.pdf"), lan.head("/place/report.pdf")
+for _r in (_g, _h):
+    assert _r.status_code == 200, f"a printed report must answer a stranger at open: {_r.status_code}"
+    assert _r.headers["content-type"] == "application/pdf"
+    assert _r.headers["content-disposition"] == 'inline; filename="ungasan-place-report-2026-12-08.pdf"'
+    assert _r.headers["cache-control"] == "no-cache", "a copy is asked about each time (a 304 when it is the same), never trusted for an hour"
+    assert "last-modified" in _r.headers
+assert placepdf.version() == "20261208060100", placepdf.version()
+_v = lan.get("/place/report.pdf?v=20261208060100")
+assert _v.status_code == 200 and _v.headers["cache-control"] == "public, max-age=31536000, immutable" and _v.content == b"%PDF-1.4 test", "this print's address is kept for good, and auth lets ?v= through"
+assert lan.get("/place/report.pdf?v=20261201000000").headers["cache-control"] == "no-cache", "an old print's address is asked about every time"
+assert lan.head("/place/report.pdf?v=20261208060100").status_code == 200
+assert _g.content == b"%PDF-1.4 test" and _h.content == b"", "GET carries the file, HEAD only its headers"
+assert placepdf.fresh(_pddt(2026, 12, 12, tzinfo=_pdtz.utc)) and not placepdf.fresh(_pddt(2026, 12, 17, tzinfo=_pdtz.utc)), "fresh means within 8 days of printed_at"
+(_pdtmp / "reports" / "place-report.pdf").write_bytes(b"%PDF-1.4 " + b"0123456789" * 600)
+_z = lan.get("/place/report.pdf", headers={"Accept-Encoding": "gzip"})
+assert _z.status_code == 200 and _z.headers["content-length"] == "6009" and "content-encoding" not in _z.headers, \
+    ("a PDF is not gzipped: the report page counts its bytes against content-length", dict(_z.headers))
+level("off")
+assert lan.get("/place/report.pdf").status_code == 403 and lan.head("/place/report.pdf").status_code == 403, "off: a stranger gets no PDF"
+assert lan.get("/place/report.pdf", headers=ADMIN).status_code == 200, "off: the admin token still reads it"
+os.environ["NODE_KIND"] = "private"
+level("open")
+assert lan.get("/place/report.pdf").status_code in (403, 404) and lan.head("/place/report.pdf").status_code in (403, 404), "a house gives a stranger no PDF"
+assert lan.get("/place/report.pdf", headers=ADMIN).status_code == 404, "a house has no printed report, token or not"
+assert lan.get("/place/report.pdf?v=20261208060100", headers=ADMIN).status_code == 404, "a house answers 404 with ?v= too"
+main._INDOOR.update(_pdin)
+os.environ.pop("PACK_OUT", None) if _pdout is None else os.environ.update(PACK_OUT=_pdout)
+os.environ.pop("NODE_KIND", None) if _pdkind is None else os.environ.update(NODE_KIND=_pdkind)
+settings._cache["rows"].pop("PLACE_NAME", None) if _pdplace is None else settings._cache["rows"].update(PLACE_NAME=_pdplace)
+level("off")
+print("place report pdf: served at open on a community node, 404 on a house, 403 at off, HEAD for this path only")
+
 print("all share-level checks passed")
