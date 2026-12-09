@@ -40,7 +40,14 @@ class App:
     def get(self, *a, **k): return lambda f: f
 
 
-ns = {"settings": Settings(), "state": {}, "hc": Client(), "time": time, "datetime": datetime, "timezone": timezone,
+import sys, types  # noqa: E401
+sys.path.insert(0, str(ROOT / "app"))
+for _m, _kw in (("fastapi", {"APIRouter": lambda *a, **k: types.SimpleNamespace(get=lambda *a, **k: (lambda f: f))}),
+                ("channels", {}), ("settings", {}), ("sources", {}), ("identity", {}), ("httpx", {})):
+    sys.modules.setdefault(_m, types.SimpleNamespace(**_kw))
+import presence  # noqa: E402 — the real mailbox_address, which check_registry uses
+
+ns = {"settings": Settings(), "state": {}, "presence": presence, "hc": Client(), "time": time, "datetime": datetime, "timezone": timezone,
       "app": App(), "identity": type("Identity", (), {"LISTED": []})(),   # app/identity.py: who pins to a listed id
       "_packs": type("P", (), {"shared": staticmethod(lambda level="open": set())})()}   # auth.py adds the packs' paths
 tree = ast.parse((ROOT / "app" / "main.py").read_text() + (ROOT / "app" / "auth.py").read_text())   # _SHARE_OFF is in auth.py
@@ -71,9 +78,11 @@ assert ns["listed_nodes"]("[]") == [] and ns["listed_nodes"]({}) == [], "a file 
 hc, state, settings = ns["hc"], ns["state"], ns["settings"]
 assert ns["nodes"]() == {"read": None, "from": ns["REGISTRY_URL"], "nodes": []}, "nothing read yet says so"
 
+raw["propagation"] = " 1B4F76404C56EBA4864090AA33A28F35 "
 hc.answer = Answer(json.dumps(raw))
 ns["check_registry"]()
 first = ns["nodes"]()
+assert state["registry"]["propagation"] == "1b4f76404c56eba4864090aa33a28f35", "the hub's mailbox address is kept, validated"
 assert hc.asked == 1 and first["read"] and len(first["nodes"]) == 2 and "error" not in first, "the first check reads"
 assert ns["identity"].LISTED == first["nodes"], "the list a parent pins listed names against is the one just read"
 ns["check_registry"]()

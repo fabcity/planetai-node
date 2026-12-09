@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from datetime import datetime, timezone
 
 import httpx
@@ -97,6 +98,23 @@ def _presence_res() -> int:
     return max(0, min(r, PRESENCE_RES_FLOOR))
 
 
+def mailbox_address(raw) -> str | None:
+    """The hub's mailbox address as a bridge may use it: 32 lowercase hex characters, or None. One rule for the registry
+    read and for what /presence says, the same one the bridge applies again on its side."""
+    if not isinstance(raw, str):
+        return None
+    h = "".join(raw.split()).lower()
+    return h if re.fullmatch(r"[0-9a-f]{32}", h) else None
+
+
+def _mailbox() -> dict:
+    """What the bridge needs for the mailbox, which it cannot read from .env or the registry itself: whether this node
+    keeps mail for others (a hub only), and where the hub's mailbox is. Said whether presence is on or not."""
+    from main import state           # noqa: PLC0415 — main imports this module
+    return {"propagation": settings.get("RETICULUM_PROPAGATION", "0") == "1",
+            "hub_propagation": mailbox_address((state.get("registry") or {}).get("propagation"))}
+
+
 @router.get("/presence")
 def presence():
     """What this node is willing to announce about itself, and whether it is announcing at all.
@@ -112,7 +130,7 @@ def presence():
     """
     on = settings.get("RETICULUM_PRESENCE", "0") == "1"
     if not on:
-        return {"enabled": False}
+        return {"enabled": False, **_mailbox()}
     here = _node_cell()
     res = _presence_res()
     cell = None
@@ -126,7 +144,7 @@ def presence():
     # list by id rather than by a name anyone may pick (docs/SPEC_hub.md §7)
     return {"enabled": True, "node": NODE, "cell": cell, "res": res,
             "version": os.getenv("NODE_VERSION", "?"), "kind": os.getenv("NODE_KIND", "") or None,
-            "id": identity.node_id()}
+            "id": identity.node_id(), **_mailbox()}
 
 
 def _node_cell() -> dict | None:

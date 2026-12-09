@@ -772,12 +772,15 @@ def check_registry() -> None:
     try:
         r = hc.get(REGISTRY_URL, timeout=15)
         r.raise_for_status()
-        nodes = listed_nodes(r.json())
+        raw = r.json()
+        nodes = listed_nodes(raw)
     except Exception as e:  # noqa: BLE001 — no route out is a normal node
         state["registry"] = {**known, "error": type(e).__name__, "asked": time.time() - REGISTRY_EVERY + 3600}
         return
     state["registry"] = {"nodes": nodes, "read": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                         "asked": time.time()}
+                         "asked": time.time(),
+                         # the hub's mailbox address: /presence passes it to the bridge, which has no registry of its own
+                         "propagation": presence.mailbox_address(raw.get("propagation") if isinstance(raw, dict) else None)}
     identity.LISTED = nodes          # a listed name pins only to its listed id (docs/SPEC_identity.md §6)
 
 

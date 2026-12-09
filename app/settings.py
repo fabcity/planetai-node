@@ -183,6 +183,11 @@ RUNTIME = {
                                "22 km; 5 about 8 km; 8 is this street. Default 3. Anything finer than 6 is "
                                "refused, because a node announcing its street to an open radio network is "
                                "not a thing to do by typing a number."),
+    # The hub's mailbox. Only a hub (a node whose Reticulum config has enable_transport = Yes) can keep mail for others.
+    "RETICULUM_PROPAGATION": ("sharing", "Keep mail for nodes that are offline", False, False,
+                              "Only on a hub. 1 keeps LXMF messages for nodes and phones that are offline until they "
+                              "connect again, encrypted so this node cannot read them, up to 512 MB. Turning it off "
+                              "takes effect when the bridge restarts."),
     "RETICULUM_ALERT_DESTINATIONS": ("sharing", "Reticulum alert addresses", False, False, "LXMF hashes, comma-separated."),
     "HA_DISCOVERY":       ("sharing", "Home Assistant", False, False, "1 publishes sensors and alerts as HA entities over MQTT (needs the broker)."),
     "SC_FORWARD":         ("sharing", "Forward to Smart Citizen", True, False,
@@ -213,7 +218,7 @@ RUNTIME = {
 PUBLIC = {"REPORT_EVERY", "REPORT_ANCHOR", "REPORT_DEPTH", "LEARN_PUSH", "ALERT_LEVEL", "QUIET_HOURS", "QUIET_FROM", "QUIET_TO", "ALERT_LOCALE",
           "MESH_ALERTS", "HA_DISCOVERY", "PACKS_ENABLED", "PACKS_ALLOW_CODE", "OPENMETEO_ENABLED",
           "SENSOR_INDOOR", "COAST_MAX_KM", "AGENT_PREFER", "AGENT_REMOTE_MODEL", "AGENT_ONLINE_MODEL", "EYES_MODEL", "UI_LAYOUT", "UI_MODE", "UI_ASK", "UI_GROUND", "MAP_TILES", "UPDATE_CHECK", "AUTO_UPDATE", "SPECIES_MATCH", "STATIONS_SHOWN", "SHARE_LEVEL", "NODE_ISSUES",
-          "RETICULUM_PRESENCE", "RETICULUM_PRESENCE_RES"}
+          "RETICULUM_PRESENCE", "RETICULUM_PRESENCE_RES", "RETICULUM_PROPAGATION"}
 # Which Set up tab shows each bootstrap key, read-only. The place itself is Basics; the machinery is System.
 BOOTSTRAP_GROUP = {k: "basics" for k in ("NODE_NAME", "NODE_CITY", "NODE_LAT", "NODE_LON", "NODE_TZ", "NODE_SCALE", "NODE_KIND")}
 BOOTSTRAP_GROUP["PREDICT_MODEL"] = "model"
@@ -284,6 +289,7 @@ OUTWARD = {
     "CKAN_PORTALS",         # open-data portals this node reads from and publishes cells for
     "RETICULUM_PRESENCE",   # the node announcing its existence and a coarse cell over radio
     "RETICULUM_PRESENCE_RES",  # how precisely it does so
+    "RETICULUM_PROPAGATION",   # a hub keeping other people's encrypted messages until they come back
     "RETICULUM_ALERT_DESTINATIONS",  # where act-level alerts are sent
     "MESH_ALERTS",          # alerts over the LoRa mesh, which is not this household's network
     "HA_DISCOVERY",         # sensors and alerts published to the MQTT broker

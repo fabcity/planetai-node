@@ -13,7 +13,7 @@ stub("fastapi", APIRouter=lambda *a, **k: types.SimpleNamespace(get=lambda *a, *
 stub("channels", RETICULUM_TO=lambda: ["aa11"])
 stub("settings", get=lambda k, d=None: {"RETICULUM_PRESENCE": "1"}.get(k, d)); stub("sources", km=lambda *a: 0)
 stub("identity", node_id=lambda: "lfzfhebv76r45tfr")
-stub("main", _cell=lambda: None)
+stub("main", _cell=lambda: None, state={})
 answers = {}
 stub("httpx", get=lambda url, timeout: types.SimpleNamespace(json=lambda: answers[url.rsplit("/", 1)[1]]))
 import presence  # noqa: E402
