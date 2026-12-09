@@ -720,7 +720,21 @@ INSERT INTO schema_version (version) VALUES ('0.69') ON CONFLICT DO NOTHING;
 ALTER TABLE events ADD COLUMN IF NOT EXISTS child_key TEXT;
 INSERT INTO schema_version (version) VALUES ('0.70') ON CONFLICT DO NOTHING;
 
--- 0.71: a day's rain as the node measured it, and what neighbours answered when asked whether water stood somewhere
+-- 0.71: one row a local day for the fire pack's smoke record (packs/fire/smoke.py). `smoke_hours` counts the hours of
+-- that day when the outdoor particle reading was at or above the rule's line and well above what that place usually
+-- reads at the same hour; `judged_hours` is how many hours could be judged at all, `high_hours` how many of those were
+-- at or above the line, `hour_mask` has bit h set when local hour h was a smoke hour, `first_hour` is the first of them.
+-- `sector` is the compass sector the wind came from during the smoke hours (N, NE, E, SE, S, SW, W, NW), NULL when
+-- there was none to name; `wind` says why: measured, forecast, calm, mixed or none. No bearing and no place is stored.
+-- `distance` is the ring or the yard the reading stood at, `stations` the median number of stations behind a smoke
+-- hour, and `rule` the numbers the day was judged by, so a row written under older numbers is told apart and rewritten.
+CREATE TABLE IF NOT EXISTS smoke_days (
+  day DATE PRIMARY KEY, smoke_hours INT NOT NULL, judged_hours INT NOT NULL, high_hours INT NOT NULL,
+  peak DOUBLE PRECISION, first_hour INT, hour_mask INT NOT NULL DEFAULT 0, sector TEXT, wind TEXT NOT NULL, stations INT,
+  distance TEXT NOT NULL, rule TEXT NOT NULL, made_at TIMESTAMPTZ NOT NULL DEFAULT now());
+GRANT SELECT ON smoke_days TO planetai_ro;
+INSERT INTO schema_version (version) VALUES ('0.71') ON CONFLICT DO NOTHING;
+-- 0.73: a day's rain as the node measured it, and what neighbours answered when asked whether water stood somewhere
 -- rain_days is public, a sum of readings. water_answers is not: `who` is "keeper" for the
 -- node's own chat and otherwise a salted hash, never the chat id, and the table is closed to the read-only role.
 CREATE TABLE IF NOT EXISTS rain_days (
@@ -743,4 +757,4 @@ REVOKE ALL ON water_answers FROM planetai_ro;
 -- a queue line may carry buttons: {"en": rows, "id": rows}, each row a list of {text, callback_data}
 ALTER TABLE feed_queue ADD COLUMN IF NOT EXISTS keyboard JSONB;
 GRANT SELECT ON rain_days TO planetai_ro;
-INSERT INTO schema_version (version) VALUES ('0.71') ON CONFLICT DO NOTHING;
+INSERT INTO schema_version (version) VALUES ('0.73') ON CONFLICT DO NOTHING;
