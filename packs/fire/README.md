@@ -114,6 +114,8 @@ names a station or a bearing. A station marked private or indoor is not read.
 "💨 Smoke to the north-west, 2 to 5 km. The wind is bringing it this way." as an urgent line on its `air` feed.
 A private node gets the same line at level `warn`, followed by which side to close. One line a day at most.
 On the Wall, the community size's Smoke chapter draws the direction and the band as a wedge.
+On a community node Now shows a Smoke row while the look says so, and Data › Report's Smoke days opens with the same
+line and rings each past day the node said it.
 
 It knows which stations rose first and cannot say where the fire is. With no wind reading and no two stations
 agreeing it gives no direction, and where there are no public stations around it has nothing to read.

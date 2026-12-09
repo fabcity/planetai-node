@@ -5,7 +5,7 @@
    routes it reads and its stage; every figure carries its comparison; the node's words are never shouted; provenance
    is a pill in ink. The scales are Place's: the kicker links there and draws no rail. */
 VIEWS.now = function () {
-  rows(); waterRow(); drawDeclared(); drawAsks(); drawNow();
+  rows(); waterRow(); smokeRow(); drawDeclared(); drawAsks(); drawNow();
   aroundMap($('#rose')); thingsLine($('#nthings')); rememberLoad().then(() => decision()); drawBoard('now');   /* the usual hour joins "Nothing is asked now" */
   $('#ncityrow').innerHTML = indexScreen(D.index_place);   /* the city screen's readout, over the map (doors-place.js) */
   /* Next days (SPEC_next_days §5) is a part of Now; #now/next, the address the switch kept until 4 Nov, scrolls to it */
@@ -495,6 +495,28 @@ function waterAround(W) {
   if (!first) return '';
   return `<button class="row" data-k="water" data-kind="readout" aria-pressed="false"><span><span class="n">Water</span>${first.holds ? `<span class="state">${esc(first.holds)}</span>` : ''}</span>`
     + `<span class="v">${esc(first.kind)}</span><span class="sub">${src.map((s, i) => esc(supplyLine(s, !i, false))).join('. ')}</span></button>`;
+}
+/* Smoke, the first of the rows while the fire pack's hourly look says smoke is arriving (GET /smoke, a community node's,
+   open): the side it comes from as one of eight directions and a distance band, never a station or a bearing. Pressed,
+   it opens the smoke-day record on Data › Report. Asked for on every visit, so the row goes when the look says no. */
+let NOW_SMOKE = 0;
+function smokeRow() {
+  const el = $('#rows'), seq = ++NOW_SMOKE, old = () => el && el.querySelector('[data-k="smoke"]');
+  if (!el || !notHouse((D.health || {}).kind)) { if (old()) old().remove(); return; }
+  fetch('/smoke').then(r => (r.ok ? r.json() : null)).catch(() => null).then(j => {
+    if (seq !== NOW_SMOKE) return;
+    if (old()) old().remove();
+    const h = smokeAround(j && j.arriving);
+    if (!h) return;
+    el.insertAdjacentHTML('afterbegin', h);
+    old().onclick = () => { SMOKE_GOTO = true; };   /* a link, so the rows' own handlers (button.row) leave it alone */
+  });
+}
+function smokeAround(A) {
+  const dir = A && SMK.en.dirs[A.sector];
+  if (!dir || !(A.to > A.from)) return '';
+  return `<a class="row" href="#data/report" data-k="smoke" data-kind="readout"><span><span class="n">Smoke</span><span class="state">arriving</span></span>`
+    + `<span class="v">${esc(`${A.from}–${A.to} km`)}</span><span class="sub">${esc(`From the ${dir}. The wind is bringing it this way. Press for the record of smoke days.`)}</span></a>`;
 }
 /* Water on Now: the stated sources in order of use, each in words, and a way on to Place, where the supply row is */
 function drawWater(el, W) {
