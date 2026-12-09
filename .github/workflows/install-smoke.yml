@@ -23,9 +23,10 @@ on:
     tags: ["v*"]
   pull_request:
 # A new push to a pull request stops the run for the commit it replaces; nobody merges that commit any more.
-# main and tags are never cancelled: tools/ship.sh reads their runs before it ships.
+# A push to main or a tag gets a group of its own (its run id), so it never waits behind another run and is never
+# cancelled: a shared group would cancel a pending run when a third arrives, and tools/ship.sh counts cancelled as red.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
