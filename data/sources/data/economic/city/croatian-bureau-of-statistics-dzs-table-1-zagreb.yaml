@@ -1,0 +1,17 @@
+name: Croatian Bureau of Statistics (DZS), Table 1, Zagreb
+url: https://podaci.dzs.hr/2023/hr/58279
+description: |
+  Croatian Bureau of Statistics (DZS), Table 1, Zagreb, the source Zagreb named for its figure on businesses by activity, at the finest activity code published, reading R6 of the Fab City Index.
+pillar: economic
+scale: city
+status: candidate
+license: "DZS permits copying, publication, distribution, communication and adaptation, including commercial and non-commercial reuse, with source attribution. Obveze korisnika: navođenje izvora podataka. https://dzs.gov.hr/pravo-na-pristup-informacijama/149"
+places: [zagreb]
+tags: [city-sent, reading-r6, cited-figure]
+added: 2026-12-05
+feeds_cells: [Economic|City]
+auth: none
+notes: |
+  Filed from a figure sent through index.fab.city: Zagreb, reading R6, 2023. Not yet verified by the Fab City team. Nobody has opened the source, read its terms on the publisher's own page or checked the figure against it.
+
+  Filed by Fab City Zagreb lead, FabLab Zagreb, Zagreb, from #126

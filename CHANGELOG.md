@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **10 Dec: the registry of open data sources is synced** to awesome-fabcity-data 2581344, 305 entries (304 before).
 - **9 Dec: a hub keeps mail for nodes and phones that are offline.** On a hub, `planetai reticulum` asks whether to keep
   messages for nodes and phones that are switched off, and holds them, encrypted, up to 512 MB, until they connect again.
   The setting is `RETICULUM_PROPAGATION`, off by default, and the node passes it to the bridge in `GET /presence`, together
