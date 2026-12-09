@@ -176,6 +176,9 @@ DECISION_REQUIRED:
 COMPOSE_PROFILES:
   default: ""
   help: "---- optional layers (set by `planetai meshtastic` / `planetai reticulum`; leave alone by hand) ---- Which extra containers to run: mqtt, reticulum, or both, comma-separated. Empty = the two base containers only."
+PRINT_AT:
+  default: "06:00"
+  help: "The time the printer profile prints the Place report, node time (HH:MM). Blank or malformed means 06:00."
 GRAFANA_PORT:
   default: "3000"
   help: "Grafana (profile grafana, `planetai grafana`): the port, the address it listens on (127.0.0.1 = this machine only; 0.0.0.0 = the house network, after a password) and its admin password (blank = admin). docs/site/grafana.md"

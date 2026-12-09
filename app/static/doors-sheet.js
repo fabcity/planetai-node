@@ -42,7 +42,8 @@ function sheetSVG(c) {
     + `${t(0, h + 4.6 * u, '0')}${t(bar, h + 4.6 * u, gridM(c.bar), 'middle')}</g></svg>`;
 }
 
-/* The sheet, from the picture (window.placeSheet) and the node's res-8 cell as GET /geo/cell rings it (`c8`). The
+/* The sheet is A4 portrait like the pages after it: the map across the top at its own aspect, the legend panel under it.
+   The sheet, from the picture (window.placeSheet) and the node's res-8 cell as GET /geo/cell rings it (`c8`). The
    coordinates are that cell's centre, the mean of its six corners, never the house's point: no text here is closer
    than the cell /health names. Without a picture the node's sentence stands where the map would be. */
 function sheetHTML(D, c, c8) {
@@ -56,7 +57,7 @@ function sheetHTML(D, c, c8) {
   const made = `Made on PLANETAI ${h.version || ''}, ${c.date || ''} · ${name}`;
   return `<article class="sheet" aria-label="The sheet"><div class="sin"><div class="smap">${c.img ? sheetSVG(c) : `<p class="snone">${esc(c.none)}</p>`}</div>`
     + `<div class="sleg"><h2>${esc(name)}</h2><p class="k">Place${c.rung ? ` · ${esc(c.rung)}, res ${esc(c.res)}` : ''}</p>`
-    + (c.img && c.home !== false ? `<p class="shouse"><span><i></i>${esc(say('This house, drawn as its res-10 cell'))}</span></p>` : '') + leg + (maps ? `<h3>${typeof notHouse === 'function' && notHouse(h.kind) ? 'maps of this place' : 'your maps'}</h3>${maps}` : '')
+    + (c.img && c.home !== false ? `<p class="shouse"><span><i></i>${esc(say('This house, drawn as its res-10 cell'))}</span></p>` : '') + `<div class="srows">` + leg + (maps ? `<h3>${typeof notHouse === 'function' && notHouse(h.kind) ? 'maps of this place' : 'your maps'}</h3>${maps}` : '') + `</div>`
     + `<div class="sfoot"><p class="mono">${where}</p><p>${[...(c.credits || []), made].map(esc).join(' · ')}</p></div></div></div></article>`;
 }
 
@@ -122,8 +123,8 @@ function forecastPage(F) {
 
 /* THE REPORT'S PAGES (SPEC_place_report §5), A4 portrait after the sheet: the reading and its avenues (§11), then the place in figures, what the node holds about
    its place, what changed (none without satellite years) and the sources with how to cite. Each has the head line, and
-   N counts the pages there. The rows come as the band, the years and the cake make them (doors-place.js reportParts). */
-function reportPages(D, r) {
+   N counts the pages there, the cover included when `before` says one comes first. The rows come as the band, the years and the cake make them (doors-place.js reportParts). */
+function reportPages(D, r, before = 0) {
   const h = D.health || {}, row = (...c) => `<tr>${c.map(x => `<td>${x}</td>`).join('')}</tr>`, credits = [...new Set(r.credits)], read = readingPages(D, r.reading);
   const cake = r.cake.map(s => `<tr><th colspan="4">${esc(s.name)}</th></tr>` + (s.rows.length
     ? s.rows.map(x => row(esc(x.name), esc(x.src), x.held, x.fill ? `<code>${esc(x.fill)}</code>` : esc(x.none || ''))).join('') : row('<span class="fine">none yet</span>', '', '', ''))).join('');
@@ -140,9 +141,33 @@ function reportPages(D, r) {
       + (read.length ? '<p>The avenues follow the Fab City Full Stack: fab.city.</p>' : '')
       + `<h3 class="pmh">to cite this report</h3><p class="mono">${esc(`${name}, Place report, cell ${(h.cell || {}).id}, PLANETAI ${h.version}, made ${r.date}.`)}</p>`,
   ].filter(Boolean);
-  return pages.map((b, i) => `<article class="rpage" aria-label="Page ${i + 1} of ${pages.length}"><p class="rhead">${esc(`${name} · Place report · page ${i + 1} of ${pages.length}`)}</p>${b}</article>`).join('');
+  /* `before` is the pages that print ahead of these (the cover sheet), so the numbers count it */
+  const total = before + pages.length;
+  return pages.map((b, i) => `<article class="rpage" aria-label="Page ${before + i + 1} of ${total}"><p class="rhead">${esc(`${name} · Place report · page ${before + i + 1} of ${total}`)}</p>${b}</article>`).join('');
 }
 
-const SHEETS = { gridStep, gridLines, sheetLegend, sheetSVG, sheetHTML, reportPages, readingPages, forecastPage, readingBy, readingFoot };
+/* THE YEARS AS A CHART (the report's "what changed" page): one bar for each year of the buildings the satellite counts
+   within the place radius, `Y` = [{year, value}] from the place pack's sat_buildings_yearly. The part of a bar that is new
+   since the year before is orange (#FF931E, the colour the Place door outlines new buildings in), the rest is the sheet's
+   ink. The count stands over the first and the last bar. With fewer than two years it says so and draws nothing. */
+function yearChart(Y) {
+  Y = (Y || []).filter(r => r && Number.isFinite(+r.value)).map(r => ({ year: r.year, value: Math.max(0, +r.value) }));
+  if (Y.length < 2) return '<p class="fine">The satellite has fewer than two years of counts for this place, so there is nothing to compare yet.</p>';
+  const W = 600, H = 460, top = 24, base = 425, left = 10, right = 590, top_v = Math.max(...Y.map(r => r.value)) || 1;
+  const slot = (right - left) / Y.length, bw = Math.min(slot * .62, 46), f = v => v.toFixed(1), n = v => Math.round(v).toLocaleString('en');
+  const bars = Y.map((r, i) => {
+    const after = i > 0 && Y[i - 1].year === r.year - 1, prev = after ? Y[i - 1].value : r.value, x = left + slot * i + (slot - bw) / 2, hh = (base - top) * r.value / top_v, keep = (base - top) * Math.min(r.value, prev) / top_v;
+    const grown = after && r.value - prev > 0, label = (i === 0 || i === Y.length - 1) ? `<text x="${f(x + bw / 2)}" y="${f(base - hh - 5)}" text-anchor="middle" font-weight="500">${n(r.value)}</text>` : '';
+    return `<g><title>${r.year}: ${n(r.value)}${grown ? `, ${n(r.value - prev)} more than the year before` : ''}</title>`
+      + `<rect x="${f(x)}" y="${f(base - keep)}" width="${f(bw)}" height="${f(keep)}" fill="currentColor"/>`
+      + (grown ? `<rect class="new" x="${f(x)}" y="${f(base - hh)}" width="${f(bw)}" height="${f(hh - keep)}" fill="#FF931E"/>` : '')
+      + label + `<text x="${f(x + bw / 2)}" y="${base + 16}" text-anchor="middle" fill="currentColor" opacity=".7">${r.year}</text></g>`;
+  }).join('');
+  return `<svg class="ychart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Buildings the satellite counts, ${Y[0].year} to ${Y[Y.length - 1].year}: ${n(Y[0].value)} to ${n(Y[Y.length - 1].value)}" `
+    + `font-family="JetBrains Mono, monospace" font-size="11" fill="currentColor" style="display:block;margin:6px 0 4px"><line x1="${left}" x2="${right}" y1="${base}" y2="${base}" stroke="currentColor" stroke-width=".6" opacity=".4"/>${bars}</svg>`
+    + '<p class="fine">Buildings the satellite counts within a kilometre of this place, a bar for each year, with what is new since the year before in orange.</p>';
+}
+
+const SHEETS = { gridStep, gridLines, sheetLegend, sheetSVG, sheetHTML, reportPages, readingPages, forecastPage, readingBy, readingFoot, yearChart };
 if (typeof window !== 'undefined') Object.assign(window, SHEETS);
 if (typeof module !== 'undefined') module.exports = SHEETS;
