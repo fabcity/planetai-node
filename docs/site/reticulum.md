@@ -97,6 +97,26 @@ many nodes are connected.
 
 A phone reaches a node over its LAN or tailnet address on port 4242, and only nodes dial the hub.
 
+## The mailbox
+
+A hub can keep messages for nodes and phones that are offline, and hand them over when they connect again. On a hub,
+`planetai reticulum` asks whether to keep mail, and the answer is the setting `RETICULUM_PROPAGATION`. Messages are
+encrypted to the person who will read them, so the hub holds what it cannot open. It keeps up to 512 MB, and a
+message waits until its reader connects or LXMF lets it expire. Turning it off takes effect when the bridge restarts,
+so changing the setting never drops what people are waiting for.
+
+Every node whose bridge hears the hub's address from the registry uses it. A reply the bridge sends goes direct
+first, and if the reader cannot be reached, a copy is left at the hub. Every 15 minutes the bridge asks the hub for
+whatever waited for this node. Alerts never wait there: an alert that arrives hours late is wrong, so alerts, the
+hello and its answers go direct or not at all.
+
+What goes over Reticulum is what a person reads: messages, and the node's presence. The data of a node, readings,
+aggregates and packs, goes over HTTPS. Nothing that arrives over Reticulum is turned into readings, a table, an
+export or training data by this node.
+
+`GET /health` on the bridge says what the mailbox holds (`mailbox`: on, its address, how many messages and bytes), and
+`planetai doctor` checks that a hub told to keep mail is doing it.
+
 ## Presence
 
 Presence is separate and off by default: with `RETICULUM_PRESENCE=1` the bridge announces the node's name and a

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **9 Dec: a hub keeps mail for nodes and phones that are offline.** On a hub, `planetai reticulum` asks whether to keep
+  messages for nodes and phones that are switched off, and holds them, encrypted, up to 512 MB, until they connect again.
+  The setting is `RETICULUM_PROPAGATION`, off by default, and the node passes it to the bridge in `GET /presence`, together
+  with the hub's mailbox address from `registry.json` (`propagation`). A reply the bridge sends goes direct first and, if
+  the reader cannot be reached, is left at the hub; every node asks the hub for its waiting mail every 15 minutes. Alerts,
+  the hello and its answers never wait there. `planetai doctor` checks the mailbox on a hub that was asked to keep mail, and
+  the bridge's `/health` says what it holds. The bridge moves to 9cd32d3
+  ([Reticulum](docs/site/reticulum.md), [Configuration](docs/site/configuration.md), [SPEC_hub](docs/SPEC_hub.md)).
 - **8 Dec: the community bot opens a page inside Telegram where a person picks their feeds, reads today and reads the week.** `/start`
   and `/feeds` send a button for it in a private chat, and the bot's menu button, "Feeds", opens it (on a private node the bot now sets the menu button back to the commands list at startup). The Feeds tab
   shows what each feed sends and when, with a switch that saves at once; Today shows what each picked feed has said

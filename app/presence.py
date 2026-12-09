@@ -28,7 +28,7 @@ RETICULUM_URL = os.getenv("RETICULUM_URL", "").strip()       # the reticulum bri
 # twenty seconds by every screen in the house, so it must never make an outbound request of its own:
 # a bridge that is down would turn the node's own health check into a timeout.
 reticulum_state = {"ok": False, "address": None, "destinations": 0, "announce_s": None,
-                   "announcing": False, "peers": [], "last": None}
+                   "announcing": False, "mailbox": None, "peers": [], "last": None}
 
 router = APIRouter()
 
@@ -56,6 +56,8 @@ def poll_reticulum() -> None:
                             "hub": next((bool(i.get("online")) for i in ifs if i.get("name") == "Fab City hub"), None),
                             "relaying": next((i.get("clients") for i in ifs if i.get("type") == "TCPServerInterface"), None)
                                         if r.get("transport") else None,
+                            # the hub's mailbox (docs/SPEC_hub.md): None from a bridge that has none
+                            "mailbox": r.get("mailbox"),
                             "peers": _with_distance(peers),
                             "last": datetime.now(timezone.utc).isoformat()})
 

@@ -247,3 +247,23 @@ narrowed to `tag:planetai-host` once the mini carries that tag (Tomas's), then t
 | 3 | planetai-node | `bin/planetai` (`cmd_setup`), `tests/test_hello.sh`, `docs/site/cli.md` |
 | 4 | planetai-reticulum | `reticulum_bridge.py` (`hello` messages, `GET /inbox`), `tests/test_peers.py` |
 | 4b | planetai-node | `bin/planetai` (`cmd_hello`), `registry.json` (`inbox`), `tests/test_hello.sh`, `docs/site/cli.md`, `docs/SPEC_hello.md` |
+
+## 13 · The mailbox, 9 December 2026
+
+A hub keeps LXMF messages for nodes and phones that are offline (bridge fabcity/planetai-reticulum#6, this repo's pin).
+It is the bridge's LXMF propagation, on only where transport is on and only when the node's `RETICULUM_PROPAGATION`
+says so. `planetai reticulum` asks on a hub, defaulting to the last answer, else yes.
+
+- **What travels where.** The bridge reads exactly eight variables, so the mailbox travels in `GET /presence`:
+  `propagation` (this node keeps mail for others) and `hub_propagation` (the hub's mailbox address, the registry's
+  `propagation`, validated as 32 hex characters). Both are in the answer when presence is off too.
+- **Limits.** 512 MB, stamp cost 13 (LXMF's lowest), collected every 15 minutes. Turning it off takes effect at the
+  bridge's next restart.
+- **Fallback by kind of message.** The bridge's replies go direct, then to the hub. Alerts, the hello and its answers go
+  direct only: an alert that arrives hours late is wrong, and a hello is answered while its sender waits.
+- **What it keeps and does not.** The hub stores what it cannot decrypt, and the bridge never logs the text of a message
+  it holds for someone else. `/health` says counts only.
+- **Doctor.** On a hub with the setting on, `planetai doctor` checks the bridge's `mailbox.on`.
+- **Registry.** `registry.json` names the hub's mailbox as `propagation`, beside `inbox`; `tools/check_registry.py`
+  checks it is 32 hex characters.
+
