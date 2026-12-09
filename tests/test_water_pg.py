@@ -487,6 +487,14 @@ def test_line_after_three_yes_days():
     assert got["lp2"] == {"yes_days": 0, "needed": 3, "line_mm": None, "no_above": 0}, got
 
 
+def test_the_line_is_kept_to_a_tenth_of_a_millimetre():
+    clean()
+    for i, mm in enumerate((37.833333333333336, 50, 61)):
+        rain_day(day_n(i), mm)
+        say(day_n(i), KEEPER, True, "lp1")
+    assert water.lines(cur)["lp1"]["line_mm"] == 37.8, water.lines(cur)["lp1"]
+
+
 def test_two_no_days_above_hold_the_line():
     clean(); three_yes_days()
     for i, mm in ((3, 45), (4, 70)):

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import logging
+import math
 import os
 from pathlib import Path
 
@@ -71,9 +72,10 @@ def _alert(fc, held: dict):
     """The forecast read now against the line of the point that speaks: the same comparison the rain feed's rule makes."""
     pid = _speaker(held) if fc and held else None
     h = held.get(pid) if pid is not None else None
-    if not h or h.get("line_mm") is None or fc["mm"] < h["line_mm"]:
+    mm = round(fc["mm"], 1) if fc else None           # the forecast as the adapter stores it
+    if not h or h.get("line_mm") is None or mm < h["line_mm"]:
         return None
-    return {"point": pid, "mm": round(fc["mm"]), "line_mm": h["line_mm"], "days": int(h.get("yes_days") or 0)}
+    return {"point": pid, "mm": math.floor(mm + 0.5), "line_mm": h["line_mm"], "days": int(h.get("yes_days") or 0)}
 
 
 @router.get("/terrain/low")

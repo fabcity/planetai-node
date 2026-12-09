@@ -300,8 +300,7 @@ cell; the largest drains 3.2 ha". The ground model sees the street, not the yard
 turns on the **Water gathers** layer, which is off until then, and takes the map out to Cell scale. Each low point is
 a ring sized by the ground that drains to it; the six largest are labelled on the map. Its label gives the hectares, the cubic metres that would arrive if all the
 forecast's rain ran off, and, for the days: "Water stood here on N of the 3 days an alert needs", or "Water stood here on N days · alert from M mm of
-forecast rain" once the point has a line, or that days with more rain stayed dry, so there is no line yet. A point whose line the
-forecast reaches is marked, and its label says so. A tap gives the same and how deep the hollow is. The row ends with the same in one sentence: how many of the points have a line, or that none has its 3 days yet, or the rain forecast and the line it reaches. With no low point the row says nowhere in the cell gathers much water, and before the
+forecast rain" once the point has a line, or that days with more rain stayed dry, so there is no line yet. When the forecast reaches a line, the label of that point says so and the row carries a mark. A tap gives the same and how deep the hollow is. The row ends with the same in one sentence: how many of the points have a line, or that none has its 3 days yet, or the rain forecast and the line it reaches. With no low point the row says nowhere in the cell gathers much water, and before the
 fetch it says `planetai run terrain fetch`. The row and the layer's words are in English, Bahasa Indonesia and Spanish,
 by the node's language, and the layer carries the Copernicus notice.
 

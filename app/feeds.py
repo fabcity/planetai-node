@@ -62,7 +62,7 @@ _CORE = [
      "en": {"label": "Rain and floods", "about": "Heavy rain in the next 24 hours.",
             "when": "Once a day at most, and once before a storm"},
      "id": {"label": "Hujan dan banjir", "about": "Hujan lebat dalam 24 jam ke depan.",
-            "when": "Paling banyak sekali sehari, dan sekali sebelum badai"}},
+            "when": "Paling banyak sekali sehari, dan sekali sebelum hujan lebat"}},
 ]
 _CORE_NAMES = [f["name"] for f in _CORE]
 _RESERVED = ("lang",)   # a button's `lang:<code>` is the language, so no feed goes by that name

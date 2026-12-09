@@ -28,7 +28,7 @@ To have it, the node must be a community node, with `TELEGRAM_BOT_TOKEN` set and
 | Heat | nothing of its own at the moment; the week's hottest afternoon is in the weekly report | not yet | the node's own readings |
 | Big swell warning | a heavy, long-period swell is arriving, with sheltered beaches only and small boats staying in | when it happens | the marine model point |
 | Fire | satellites saw fire near, and fire upwind | any time, even at night | the fire pack |
-| Rain and floods | heavy rain in the next 24 hours | once a day at most, and once before a storm | the forecast, against `RAIN_HEAVY_MM` |
+| Rain and floods | heavy rain in the next 24 hours | once a day at most, and once before a storm | the forecast, against `RAIN_HEAVY_MM` and against the line of a low point |
 
 The swell warning is the feed called `waves` in the node's data, and a chat that picked it before keeps it. A pack can add a feed of its own, such as a forecast for a spot, and it is shown only while that pack runs.
 
@@ -48,9 +48,9 @@ A person's answer is kept against a salted hash, never the chat id, and a person
 
 ## The line before a storm
 
-When water stood at a low point on three days, the node keeps the smallest rain those days measured as that point's line ([the `terrain` pack](packs-reference.md#terrain)). When the forecast for the next 24 hours is at or above it, a community node's rain feed sends one line, once per storm: "🌧️ 41 mm of rain forecast in the next 24 hours." and under it "Water stood at the low point 300 m to the south-west on 3 days like this. Worth clearing the drain before it rains." The point is named by whole hundreds of metres from the middle of the node's cell and one of eight directions. Its last sentence is the only one a feed sends that suggests doing something, and the line has no buttons.
+When water stood at a low point on three days, the node keeps the smallest rain those days measured as that point's line ([the `terrain` pack](packs-reference.md#terrain)). When the forecast for the next 24 hours is at or above it, a community node's rain feed sends one line, once per storm: "🌧️ 41 mm of rain forecast in the next 24 hours." and under it "Water stood at the low point 300 m to the south-west on 3 days like this. Worth clearing the drain before it rains." The point is named by whole hundreds of metres from the middle of the node's cell and one of eight directions. The line has no buttons.
 
-A storm is an unbroken run of hours at or above the line. The line goes out in the first 6 hours of the run and not again for 24 hours. The day's other rain line does not stop it, and quiet hours hold it back like any other line. Once it is queued, the heavy-rain line of that day does not follow it. A house node never sends it. Until neighbours have answered the question after heavy rain on three days at a place, no line exists and nothing is sent.
+A storm is an unbroken run of hours at or above the line. The line goes out in the first 6 hours of the run and not again for 24 hours. The day's other rain line does not stop it, and quiet hours hold it back like any other line. Once it is queued, the heavy-rain line of that day does not follow it. A house node never sends it. Until water has been confirmed at a place on three days, by two neighbours or by the node's keeper, no line exists and nothing is sent.
 
 ## What a feed never carries
 

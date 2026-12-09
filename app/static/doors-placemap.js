@@ -322,7 +322,7 @@ const WGW = {
     need: 'Water stood here on {n} of the {k} days an alert needs', need0: ' · an alert needs {k} such days',
     held: 'Water stood here on {n} days, but {x} days with more rain stayed dry, so there is no alert line yet',
     line: 'Water stood here on {n} days · alert from {mm} mm of forecast rain', open: '{mm} mm forecast in the next 24 hours: at or above this place’s line',
-    rowopen: '{mm} mm of rain forecast in the next 24 hours, at or above the line of one of these places ({line} mm)', rowlines: '{a} of {n} have an alert line', rowneed: 'none has the {k} confirmed days an alert needs yet', rowheld: 'none has an alert line yet' },
+    rowopen: '{mm} mm of rain forecast in the next 24 hours, at or above the line of one of these places ({line} mm)', rowlines: 'An alert line is set for {a} of {n}', rowneed: 'none has the {k} confirmed days an alert needs yet', rowheld: 'none has an alert line yet' },
   id: { name: 'Air berkumpul', sub: 'dari bentuk permukaan tanah, 30 m', model: 'Dari model permukaan 30 m: ia melihat jalan, bukan pekarangan.',
     drains: '{ha} ha mengalir ke sini', runoff: ' · {m3} m³ jika semua hujan prakiraan mengalir habis', no: 'Belum ada yang memastikan ada air di sini', yes: 'Air pernah menggenang di sini selama {n} hari', yes1: 'Air pernah menggenang di sini selama 1 hari',
     k: 'Tempat air berkumpul', onmap: 'di peta ↑', many: '{n} tempat di sel ini; yang terbesar menampung aliran dari {ha} ha', one: '1 tempat di sel ini, menampung aliran dari {ha} ha',
@@ -331,7 +331,7 @@ const WGW = {
     need: 'Air pernah menggenang di sini pada {n} dari {k} hari yang dibutuhkan peringatan', need0: ' · peringatan membutuhkan {k} hari seperti itu',
     held: 'Air pernah menggenang di sini selama {n} hari, tetapi {x} hari dengan hujan lebih banyak tetap kering, jadi belum ada ambang peringatan',
     line: 'Air pernah menggenang di sini selama {n} hari · peringatan mulai dari {mm} mm hujan prakiraan', open: 'Prakiraan {mm} mm dalam 24 jam ke depan: sama dengan atau di atas ambang tempat ini',
-    rowopen: 'Prakiraan hujan {mm} mm dalam 24 jam ke depan, sama dengan atau di atas ambang salah satu tempat ini ({line} mm)', rowlines: '{a} dari {n} sudah punya ambang peringatan', rowneed: 'belum ada yang punya {k} hari terkonfirmasi yang dibutuhkan peringatan', rowheld: 'belum ada yang punya ambang peringatan' },
+    rowopen: 'Prakiraan hujan {mm} mm dalam 24 jam ke depan, sama dengan atau di atas ambang salah satu tempat ini ({line} mm)', rowlines: 'Ambang peringatan sudah ada untuk {a} dari {n}', rowneed: 'belum ada yang punya {k} hari terkonfirmasi yang dibutuhkan peringatan', rowheld: 'belum ada yang punya ambang peringatan' },
   es: { name: 'Agua acumulada', sub: 'por la forma del terreno, 30 m', model: 'De un modelo de superficie de 30 m: ve la calle, no el patio.',
     drains: '{ha} ha drenan aquí', runoff: ' · {m3} m³ si toda la lluvia del pronóstico escurriera', no: 'Nadie ha confirmado agua aquí todavía', yes: 'El agua se acumuló aquí durante {n} días', yes1: 'El agua se acumuló aquí durante 1 día',
     k: 'Dónde se junta el agua', onmap: 'en el mapa ↑', many: '{n} lugares en esta celda; el mayor drena {ha} ha', one: '1 lugar en esta celda, y drena {ha} ha',
@@ -340,7 +340,7 @@ const WGW = {
     need: 'El agua se acumuló aquí en {n} de los {k} días que necesita una alerta', need0: ' · una alerta necesita {k} días así',
     held: 'El agua se acumuló aquí durante {n} días, pero {x} días con más lluvia siguieron secos, así que todavía no hay umbral de alerta',
     line: 'El agua se acumuló aquí durante {n} días · alerta desde {mm} mm de lluvia pronosticada', open: 'Pronóstico de {mm} mm en las próximas 24 horas: igual o por encima del umbral de este lugar',
-    rowopen: 'Pronóstico de {mm} mm de lluvia en las próximas 24 horas, igual o por encima del umbral de uno de estos lugares ({line} mm)', rowlines: '{a} de {n} tienen un umbral de alerta', rowneed: 'ninguno tiene aún los {k} días confirmados que necesita una alerta', rowheld: 'ninguno tiene aún un umbral de alerta' },
+    rowopen: 'Pronóstico de {mm} mm de lluvia en las próximas 24 horas, igual o por encima del umbral de uno de estos lugares ({line} mm)', rowlines: 'Hay umbral de alerta para {a} de {n}', rowneed: 'ninguno tiene aún los {k} días confirmados que necesita una alerta', rowheld: 'ninguno tiene aún un umbral de alerta' },
 };
 const wgw = (k, v = {}) => { const W = WGW[(D.health || {}).locale] || WGW.en; return String(W[k] ?? WGW.en[k]).replace(/\{(\w+)\}/g, (_, n) => v[n] ?? ''); };
 const WGLOC = { en: 'en', id: 'id-ID', es: 'es' };

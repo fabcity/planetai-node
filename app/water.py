@@ -215,9 +215,14 @@ def line_mm(yes_mm: list[float], no_mm: list[float]) -> float | None:
     return None if sum(1 for m in no_mm if m > line) > NO_ABOVE_MAX else line
 
 
+def _tenth(x: float | None) -> float | None:
+    """A line in mm kept to one decimal, the way the rain feed's readings store it."""
+    return None if x is None else round(x, 1)
+
+
 def lines(cur) -> dict[str, dict]:
     """For every low point on the node: its Yes days that have a measured day (`yes_days`), `needed`, the line in mm
-    (None until there is one) and `no_above`, the No days with more rain than the smallest Yes day (0 when the point
+    to one decimal XX, the No days with more rain than the smallest Yes day (0 when the point
     has no Yes day yet)."""
     cur.execute("SELECT day, mm FROM rain_days")
     mm = {r["day"]: float(r["mm"]) for r in cur.fetchall()}
@@ -227,7 +232,7 @@ def lines(cur) -> dict[str, dict]:
         pid = str(p["id"])
         ym = [mm[d] for d in yes.get(pid, []) if d in mm]
         nm = [mm[d] for d, at_points in no.items() if pid not in at_points and d in mm]
-        out[pid] = {"yes_days": len(ym), "needed": LINE_DAYS, "line_mm": line_mm(ym, nm),
+        out[pid] = {"yes_days": len(ym), "needed": LINE_DAYS, "line_mm": _tenth(line_mm(ym, nm)),
                     "no_above": sum(1 for m in nm if ym and m > min(ym))}
     return out
 

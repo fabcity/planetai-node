@@ -183,9 +183,9 @@ for loc in ("id", "es"):
     check(r["label"][loc]["old"] == r["label"][loc]["points"], f"{loc}: an older body reads as it did")
 check("alert" not in strip(r["row"]["en"]["old"][0]) and "over" not in r["row"]["en"]["old"][0], "an older body's row gains nothing")
 # the row: the count stays, the small text gains one sentence, a crossed line carries the existing marker
-for loc, op, ln, nd in (("en", "41 mm of rain forecast in the next 24 hours, at or above the line of one of these places (40 mm)", "1 of 5 have an alert line", "none has the 3 confirmed days an alert needs yet"),
-                        ("id", "Prakiraan hujan 41 mm dalam 24 jam ke depan, sama dengan atau di atas ambang salah satu tempat ini (40 mm)", "1 dari 5 sudah punya ambang peringatan", "belum ada yang punya 3 hari terkonfirmasi yang dibutuhkan peringatan"),
-                        ("es", "Pronóstico de 41 mm de lluvia en las próximas 24 horas, igual o por encima del umbral de uno de estos lugares (40 mm)", "1 de 5 tienen un umbral de alerta", "ninguno tiene aún los 3 días confirmados que necesita una alerta")):
+for loc, op, ln, nd in (("en", "41 mm of rain forecast in the next 24 hours, at or above the line of one of these places (40 mm)", "An alert line is set for 1 of 5", "none has the 3 confirmed days an alert needs yet"),
+                        ("id", "Prakiraan hujan 41 mm dalam 24 jam ke depan, sama dengan atau di atas ambang salah satu tempat ini (40 mm)", "Ambang peringatan sudah ada untuk 1 dari 5", "belum ada yang punya 3 hari terkonfirmasi yang dibutuhkan peringatan"),
+                        ("es", "Pronóstico de 41 mm de lluvia en las próximas 24 horas, igual o por encima del umbral de uno de estos lugares (40 mm)", "Hay umbral de alerta para 1 de 5", "ninguno tiene aún los 3 días confirmados que necesita una alerta")):
     o, q, n_ = r["row"][loc]["lined"][0], r["row"][loc]["lined_quiet"][0], r["row"][loc]["lined_none"][0]
     check(op in o and 'class="over"' in o and '<span data-num="place.lowpoints">5</span>' in o, f"{loc}: open alert row: {o}")
     check(ln in q and 'class="over"' not in q and '<span data-num="place.lowpoints">5</span>' in q and op not in q, f"{loc}: lines row: {q}")

@@ -88,6 +88,22 @@ RT.rain = lambda: {**RAIN, "mm": 40.0}
 check(c.get("/terrain/low").json()["alert"]["mm"] == 40, "forecast at the line opens it")
 RT.rain = lambda: {**RAIN, "mm": 39.0}
 check(c.get("/terrain/low").json()["alert"] is None, "forecast under the line: alert is null")
+LINE_T = {"lp1": {"yes_days": 3, "needed": 3, "line_mm": 37.8, "no_above": 0}}
+RT.lines = lambda: LINE_T
+RT.rain = lambda: {**RAIN, "mm": 37.84}
+a = c.get("/terrain/low").json()["alert"]
+check(a is not None and a["mm"] == 38, f"37.84 against a line of 37.8 opens it and reads 38, got {a}")
+LINE_F = {"lp1": {"yes_days": 3, "needed": 3, "line_mm": 40.0, "no_above": 0}}
+RT.lines = lambda: LINE_F
+RT.rain = lambda: {**RAIN, "mm": 39.96}
+a = c.get("/terrain/low").json()["alert"]
+check(a is not None and a["mm"] == 40, f"39.96 against a line of 40.0 opens it and reads 40, got {a}")
+RT.rain = lambda: {**RAIN, "mm": 39.94}
+check(c.get("/terrain/low").json()["alert"] is None, "39.94 against a line of 40.0 stays shut")
+RT.rain = lambda: {**RAIN, "mm": 40.5}
+a = c.get("/terrain/low").json()["alert"]
+check(a is not None and a["mm"] == 41, f"40.5 reads 41, got {a}")
+RT.lines = lambda: LINE
 RT.rain = lambda: None
 j = c.get("/terrain/low").json()
 check("alert" in j and j["alert"] is None, "no forecast: alert is null, and the key is there")
