@@ -1,5 +1,5 @@
 # What a node knows before it has a sensor
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 On its first start, with an empty database, the node reads these for its own coordinates:
 

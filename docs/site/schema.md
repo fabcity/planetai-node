@@ -1,11 +1,11 @@
 # Data schema
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 Everything the node knows sits in one Postgres database, `planetai`, on the machine itself. A pack's rules and cells are SQL written against the tables and views on this page, and a person debugging a node at 9 pm reads the same ones with `psql`. The raw readings live in `readings` and stay here: "No raw readings leave the instance that recorded them" (ARCHITECTURE.md). What goes up to a parent is `readings_1h`, the hourly means, and the timestamps in `alerts` and `actions`.
 
 `init.sql` is the whole schema, and it is written to be run twice: `CREATE TABLE IF NOT EXISTS`, `ALTER TABLE … ADD COLUMN IF NOT EXISTS`, and `DROP VIEW` then `CREATE VIEW`. Postgres runs it on its own only when the data volume is first created, so `update.sh` applies the same file to the existing database on every update, and `planetai restore` applies it after a restore. There are no other migration files. Schema changes are additive by rule (SPEC §5): no dropped columns, no renames, no destructive migrations, which is what makes a rollback a `git checkout <tag>` and a restart instead of a restore. The one column ever dropped is `events.cleared_at`, which nothing had written. `schema_version` records where a node is, and `/health` reports it.
 
-`init.sql` holds 31 tables, 4 views, 1 materialized view, 1 trigger and 1 role. The `place` pack adds four tables of its own and the `index` pack one.
+`init.sql` holds 37 tables, 4 views, 1 materialized view, 1 trigger and 1 role. The `place` pack adds four tables of its own and the `index` pack one.
 
 ## Tables
 
@@ -115,6 +115,7 @@ On a community node `POST /actions` answers 409 to anything but a `decided` row,
 | `rule`, `level`, `kind`, `scale` | text | `kind` is the pack prefix |
 | `raised_at`, `responded_at`, `acted_at`, `measured_at` | timestamptz | timestamps only: no text, no actor, no sensor |
 | `received_at` | timestamptz | |
+| `child_key` | text | the public key that signed the push that last wrote the row; null for an unsigned child and for rows from before schema 0.70 |
 
 `measured_at` is null in practice: a child fills it from posted `measured` rows, and `POST /actions` does not take one. The parent's funnel in `/rho` is computed from its own alerts only, and says so with `self_only: true`.
 
@@ -155,11 +156,19 @@ The node's own forecast ([Predict](predict.md)). A `predictions` row is one hour
 
 ### `subscribers` and `feed_queue`
 
-A community node's feeds ([Feeds](feeds.md)). `subscribers` is one row per chat: `chat_id`, `feeds`, `lang` (`en` or `id`), `since` and `last_sent`; no name, no username. `feed_queue` holds the lines waiting for them: `id`, `ts`, `feed`, `rule_id`, `texts` (`{"en", "id"}`, and `data` when the line carries any, such as the weekly report's seven daily bars), `urgent` and `done`. `subscribers` is revoked from `planetai_ro`, and `backup.sh` leaves the rows of both out of a dump, so a `/stop` does not come back from a restore.
+A community node's feeds ([Feeds](feeds.md)). `subscribers` is one row per chat: `chat_id`, `feeds`, `lang` (`en` or `id`), `since` and `last_sent`; no name, no username. `feed_queue` holds the lines waiting for them: `id`, `ts`, `feed`, `rule_id`, `texts` (`{"en", "id"}`, and `data` when the line carries any, such as the weekly report's seven daily bars), `keyboard` (the buttons a line carries, in each language), `urgent` and `done`. `subscribers` is revoked from `planetai_ro`, and `backup.sh` leaves the rows of both out of a dump, so a `/stop` does not come back from a restore.
 
 ### `warn_runs`, `warn_outcomes` and `warn_heads`
 
 The record behind the warnings ahead, on a community node. A `warn_runs` row is what one forecast source said about one hazard on one local day (06:00 to 06:00) when it was read: `hazard`, `source`, `day`, `value`, `peak_hour`, `lead_h` (hours from the run to the start of that day, 0 for today) and `at`. A source that failed or is switched off writes none, and an unchanged value is written again only after an hour. A `warn_outcomes` row is what a closed day measured, one per `hazard` and `day`, with `src` saying where the figure came from; swell has none, because nothing on the node measures the sea. A `warn_heads` row is one heads-up per `hazard` and `day`: its `state` (`possible`, `still_on`, `off`, `back_on`, `lapsed`), `texts` in English and Indonesian, `messages` so far (three at most a day), and `sent`, which is false: nothing sends a heads-up yet. `last_eval_at` and `last_eval_agree` hold when the current run of identical evaluations began. No person is in any of them: they are never pruned, they are in the backups, and `planetai_ro` can read them.
+
+### `smoke_days`
+
+The fire pack's smoke record ([the report](report.md)): one row a local `day`, with `smoke_hours`, `judged_hours`, `high_hours`, the `hour_mask` of which hours were smoke hours, `first_hour`, `peak`, the compass `sector` the wind came from, `wind` (how that was known), `stations`, `distance` and the `rule` the day was judged by. No bearing and no place is stored. `planetai_ro` can read it.
+
+### `rain_days` and `water_answers`
+
+A community node's record of rain and of what neighbours said about it. `rain_days` has one row a local `day`: `mm` that fell, the `source` that measured it, `fc_mm` the forecast had said, and when the node asked (`asked_at`, `noted_at`). `water_answers` has one yes or no a day for each person (`day`, `who`, `answer`, `low_point`, `at`), where `who` is `keeper` for the node's own chat and otherwise a salted hash, never the chat id. `water_answers` is revoked from `planetai_ro`; `rain_days` is readable.
 
 ### `data_cuts`
 
@@ -175,7 +184,7 @@ What each `(source, metric)` is, written at every start from `config/channels.ym
 
 ### `schema_version`
 
-`version`, `applied_at`; one row per schema step: 0.4, 0.14, 0.20 to 0.23, 0.50 to 0.52, and 0.54 to 0.74. There is no 0.53 row; the alert-event tables are created without one. An up-to-date node reports `0.74` at `/health`.
+`version`, `applied_at`; one row per schema step: 0.4, 0.14, 0.20 to 0.23, 0.50 to 0.52, 0.54 to 0.71, 0.73 and 0.74. There is no 0.53 or 0.72 row; the alert-event tables are created without one. An up-to-date node reports `0.74` at `/health`.
 
 ### `release_notices`
 
@@ -255,7 +264,7 @@ Sensors land in `stats`. Slow sources (portals, models, maps) land in `observati
 
 ## The read-only role
 
-`planetai_ro` is `NOLOGIN`, has `SELECT` on every table except `settings`, `captures`, `things`, `learnings`, `digests`, `household`, `place_photo_asks`, `place_photo_asks_in`, `predictions`, `models` and `subscribers`, and writes nothing. Every rule and every cell runs as it, one statement at a time with `SET LOCAL ROLE`, so a rule cannot read a token into an alert text or change a row. Grafana's login, `planetai_grafana`, is a member of it, made by the `grafana-role` container and not by `init.sql` ([Grafana](grafana.md)).
+`planetai_ro` is `NOLOGIN`, has `SELECT` on every table except `settings`, `captures`, `things`, `learnings`, `digests`, `household`, `place_photo_asks`, `place_photo_asks_in`, `predictions`, `models`, `subscribers` and `water_answers`, and writes nothing. Every rule and every cell runs as it, one statement at a time with `SET LOCAL ROLE`, so a rule cannot read a token into an alert text or change a row. Grafana's login, `planetai_grafana`, is a member of it, made by the `grafana-role` container and not by `init.sql` ([Grafana](grafana.md)).
 
 ## Time and place inside the database
 

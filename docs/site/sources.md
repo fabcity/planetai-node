@@ -1,5 +1,5 @@
 # The source registry
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 A node measures what its adapters read. The registry is the network's shared list of what could be measured at
 each pillar and scale, and of the places a person could go to act on it, carried inside every node as a
@@ -15,8 +15,8 @@ comes to write it.
    node; `--all` shows every entry. It ends with the totals:
 
    ```
-     119 of 304 entries. The last column is the code that reads it. A cell with sources and a blank column is one nobody has written an adapter for yet.
-     across 19 cells: capable 12 / reviewed 17 / candidate 66
+     119 of 305 entries. The last column is the code that reads it. A cell with sources and a blank column is one nobody has written an adapter for yet.
+     across 19 cells: capable 12 / reviewed 17 / candidate 67
      capable = live with an adapter. reviewed = live, backed by an adapter or a usable review. candidate = verified, unread.
    ```
 
@@ -43,9 +43,9 @@ comes to write it.
    `data/sources/data/environmental/community/bali-air-dispatch.yaml`. A slug that is not in the pin answers 404
    and names the pin.
 4. **See it on the Network view.** On the dashboard, Network has a section headed **What this place could read,
-   and where it could go**, with three rows. *Registered, and read* shows `pin aae7fd7 · synced 2026-11-29` (the
-   pin links to the registry on GitHub at that commit), says `304 sources registered; 20 have code on this node
-   that reads them` with the fifteen adapter strings, and draws `20/304`. *What a cell could use* reads `across 19
+   and where it could go**, with three rows. *Registered, and read* shows `pin 2581344 · synced 2026-12-09` (the
+   pin links to the registry on GitHub at that commit), says `305 sources registered; 20 have code on this node
+   that reads them` with the fifteen adapter strings, and draws `20/305`. *What a cell could use* reads `across 19
    cells` with `12 capable`, `17 reviewed` and `66 candidate`. *Places to act* counts the 16 act sources by kind
    and says how many state that no licence is published (4); a fold under it lists all sixteen with each licence
    as filed. The page fetches `/sources` the first time somebody opens Network, and never before.
@@ -67,9 +67,9 @@ An entry counts against every cell in its `feeds_cells`, and against its own `ce
 `feeds_cells` key. An entry with `feeds_cells: []` counts in no cell. No `deprecated`, `stale`, `paywalled` or
 `planned` entry counts anywhere. `capable` is always part of `reviewed`.
 
-At `aae7fd7` that is 12 capable, 17 reviewed and 66 candidate across 19 cells. Of the twenty entries with an
+At `2581344` that is 12 capable, 17 reviewed and 67 candidate across 19 cells. Of the twenty entries with an
 `adapter`, ten say `feeds_cells: []` (`fablabs-io` is one) and two (`airgradient`, `smart-citizen`) feed two
-cells each, which makes 12. Reviews add five to `reviewed`. The 76 `candidate` entries make 66, because ten
+cells each, which makes 12. Reviews add five to `reviewed`. The 77 `candidate` entries make 67, because ten
 of them feed two cells each and twenty feed none. `Governance|City` has 32 entries filed under it and counts capable 4,
 reviewed 4, candidate 0: the four CKAN portals that `core:ckan` reads.
 
@@ -106,14 +106,14 @@ a copy at `data/sources/`, mounted read-only into the app container:
 
 | path | what it is |
 |---|---|
-| `data/sources/REGISTRY_VERSION` | the pin: `sha=aae7fd760e708cead3bff1b9a877c616b926e17c`, `short=aae7fd7`, `synced=2026-11-29`, `entries=304`, and the upstream URL |
-| `data/sources/data/<pillar>/<scale>/<slug>.yaml` | the 304 entries as filed |
+| `data/sources/REGISTRY_VERSION` | the pin: `sha=25813445e951af5fe2e9392914caa5136d48d379`, `short=2581344`, `synced=2026-12-09`, `entries=305`, and the upstream URL |
+| `data/sources/data/<pillar>/<scale>/<slug>.yaml` | the 305 entries as filed |
 | `data/sources/schema/dataset.schema.json` | the schema they are checked against |
 | `data/sources/reviews/`, `data/sources/cells/` | the reviews filed for entries, and one file for each of the twenty cells |
 | `data/sources/index.json` | the YAML folded into one JSON list, with `slug` and `cell` taken from each file's path, and a `reviews` list on every entry (`[]` when there are none) |
 
-At `aae7fd7` the 304 entries are 124 economic, 70 governance, 80 environmental and 30 social. By status, 212 are
-`live`, 76 `candidate`, 8 `deprecated`, 4 `stale`, 3 `planned` and 1 `paywalled`. Twenty carry an `adapter`,
+At `2581344` the 305 entries are 125 economic, 70 governance, 80 environmental and 30 social. By status, 212 are
+`live`, 77 `candidate`, 8 `deprecated`, 4 `stale`, 3 `planned` and 1 `paywalled`. Twenty carry an `adapter`,
 five carry a review, and sixteen are act sources.
 
 `app/registry.py` and `bin/planetai` read `index.json`, so the CLI needs no YAML library on the host. The app
@@ -131,7 +131,7 @@ refuses a branch or a tag for the same reason.
 A node with the `index` pack on reads one more copy, once a day: it asks GitHub which commit awesome-fabcity-data's
 `main` is at, and keeps that commit's `index.json`. The Fab City Index row on Place counts the sources filed for the
 node's place from it. Every list on the node, `planetai sources`, `GET /sources`, the `/cells` counts and the Network
-view, still reads the pin and says its date as `pin aae7fd7 · synced 2026-11-29`. The row gives the count and not
+view, still reads the pin and says its date as `pin 2581344 · synced 2026-12-09`. The row gives the count and not
 the copy it came from; `GET /index/place` says: `registry.from` is `live` or `pinned`, `sha` is the commit, and `at` is
 when the node last asked. If GitHub does not answer, the node keeps the last copy it read, and with none it counts from
 the pin.
@@ -170,8 +170,8 @@ and not open, because that is a judgement about somebody else's terms.
   `feeds_cells` as above. `registered` carries the `reviewed` count, and `adapter` is true when `capable` is above
   0. A cell with registered sources and no adapter has no `/cells` row at all, because a node only emits rows it
   can compute; `planetai sources --cell` answers that half.
-- **`planetai doctor`.** One row: `source registry: 304 entries · awesome-fabcity-data @ aae7fd7 · synced
-  2026-11-29`. It goes amber when the pin is over 180 days old and red when `data/sources/` is missing.
+- **`planetai doctor`.** One row: `source registry: 305 entries · awesome-fabcity-data @ 2581344 · synced
+  2026-12-09`. It goes amber when the pin is over 180 days old and red when `data/sources/` is missing.
 - **Packs.** Every id in a pack's `sources:` must resolve to an entry at the pin, or `make lint` fails and names
   the id; 20 resolve. The `fire` pack's is `environmental/bioregion/nasa-firms`, a `candidate` filed with
   `adapter: pack:fire`, `auth: none` (only its area API needs a key) and `feeds_cells: []`: read, and feeding no

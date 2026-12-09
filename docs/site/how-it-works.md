@@ -1,8 +1,8 @@
 # How it works
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 A node is two containers on one machine. `db` is Postgres with PostGIS, reachable only from the machine itself.
-`app` is one Python process that answers the HTTP API on port 8080 and runs fifteen loops in the background, two more on a
+`app` is one Python process that answers the HTTP API on port 8080 and runs fifteen loops in the background, three more on a
 community node and one more when the Reticulum bridge is on. Six more containers are optional: the Mosquitto broker for radios and
 DIY sensors, the `agent` container for the Telegram bot, the Reticulum bridge, an IPFS node for the export, the
 `models` container that the `predict` pack forecasts in, and Grafana, with a one-shot `grafana-role` that makes its login. Everything a node
@@ -116,12 +116,13 @@ A pack's `cells.yml` computes the other Index cells the node has the data to fil
 | release check | hourly | unless `UPDATE_CHECK=off`, asks planetai.fab.city which version is current and says so in `/health`, the page's top bar and once per version on Telegram. It installs only when `AUTO_UPDATE` is on |
 | node list | hourly | unless `UPDATE_CHECK=off`, reads the programme's `registry.json` from GitHub and serves it at `/nodes`, each other node's point to one decimal and no contact |
 | wild packs | hourly | unless `UPDATE_CHECK=off`, reads the list of wild packs from GitHub and tells the household once about a pack that is new on it |
-| workbench firmware | 6 hours | unless `UPDATE_CHECK=off`, keeps a copy of the Bayu and Meshtastic firmware in `out/firmware/`, so the workbench flashes with no internet |
+| workbench firmware | 6 hours | on a community node, unless `UPDATE_CHECK=off`, keeps a copy of the Bayu and Meshtastic firmware in `out/firmware/`, so the workbench flashes with no internet |
 | introduced species | hourly | only with the `eyes` pack on and `SPECIES_MATCH=on`: once a week reads the country's GRIIS checklist from GBIF |
 | others' records | hourly | only with the `eyes` pack on and `SPECIES_MATCH=on`: once a week counts GBIF's open records in each of the node's seven res-8 cells |
 | what the house learned | hourly | once a local day, in its first hour: what worked, what is usual, the alerts that may not fit, and the diary's entries |
 | subscribers' feeds | 2 min | only on a community node: turns the queued feed lines into one Telegram message per subscriber, holding all but a fire upwind in quiet hours and dropping a line held 12 hours |
 | weekly message | 10 min | only on a community node: on Mondays from 07:00 local, queues the weekly message once, for the subscribers who picked it |
+| forecast outcomes | hourly | only on a community node: from 07:00 local, writes what the day that closed measured for each hazard the node forecasts, and lets the heads-ups of that day lapse. It sends nothing; see [Warnings](warnings.md) |
 | Reticulum | 300 s | only with `RETICULUM_URL` set: asks the bridge for its health and the peers it has heard, for `/health.reticulum`. The bridge itself turns an answer, `done <id>` or `not now e<id>`, into `POST /actions` |
 
 With `MQTT_HOST` set, one more thread subscribes to the broker for Meshtastic radios, DIY sensors and the
@@ -172,7 +173,7 @@ shape of the building behind `/place/geojson` needs a token at every sharing lev
 
 Alerts go out on the channels you connect, so an alert sent by Telegram passes through Telegram's servers.
 Every hour the node asks planetai.fab.city which version is current and reads the programme's list of nodes and
-the list of wild packs from GitHub, and every six hours it fetches the workbench's firmware from planetai.fab.city
+the list of wild packs from GitHub, and every six hours a community node fetches the workbench's firmware from planetai.fab.city
 and Making Sense Bali. None of these requests carries anything about the house, but each shows the house's
 internet address to the host it asks; `UPDATE_CHECK=off` in Set up → Sharing stops them all.
 
@@ -219,7 +220,7 @@ by aggregation. No agent dispatches without a human row in `actions`. No layer r
 function. No scale is skipped: a city aggregator is built from nodes, not declared from above. The longer
 form, with the staging from one node to a bioregion, is [Architecture](architecture.md).
 
-> **Gap in v0.93.0.** Some of that staging is not built. The Act layer in `ARCHITECTURE.md` ends in a
+> **Gap in v0.94.0.** Some of that staging is not built. The Act layer in `ARCHITECTURE.md` ends in a
 > fabrication ticket when a decision is physical; there is no such ticket and no `fabricate` stage, and no job
 > has been handed to a workshop. The `make` pack, off until `MAKE_ENABLED=1`, only names the nearest fab lab.
 > Nodes finding each other on a tailnet (`docs/SPEC_discovery.md`) is not built; they hear each other through the Fab City hub on Reticulum instead (`docs/SPEC_hub.md`), and what a node hears is a name and a rough area. The second ρ, which would ask whether the

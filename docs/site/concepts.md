@@ -1,5 +1,5 @@
 # Concepts
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 The words the other pages use, each with what it means in the code. Several come in pairs that sound alike
 and are not (`local` and `custody`, domain and issue, `kind` and `scale`, decided and acted). Most of them
@@ -88,7 +88,7 @@ they are casa · calle · alrededores · región. The keys stay as they are on t
 place that is not a column. A distance says whose instrument it is and has no scale: nothing maps a distance
 to an H3 resolution.
 
-**Registry.** A pinned snapshot of `awesome-fabcity-data`, 304 entries at `aae7fd7`, served at `/sources` and
+**Registry.** A pinned snapshot of `awesome-fabcity-data`, 305 entries at `2581344`, served at `/sources` and
 listed by `planetai sources`. Most entries are things this place could measure; some are places to go and
 designs to build. See [The source registry](sources.md).
 

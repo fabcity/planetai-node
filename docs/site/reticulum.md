@@ -1,5 +1,5 @@
 # Reticulum
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 This page adds Reticulum to your node. Reticulum is a network that runs over whatever links you have, your WiFi, the
 internet or a LoRa radio, with no company in the middle. With it on, your node has an address you can write to from a

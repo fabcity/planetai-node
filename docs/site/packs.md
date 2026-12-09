@@ -1,5 +1,5 @@
 # Packs
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 A pack is how a place teaches its node what to watch and what to say about it. The core names no metric: what
 `pm25` means, which line matters in this house, and the sentence a person should read at 9 pm are all written in a
@@ -19,11 +19,12 @@ reads it, how to add a wild pack, and one small data pack built step by step.
 
 ```
 packs/<id>/
-  pack.yaml     id, name, description, version, requires, domain, sources:, pip:, env:, secrets:, switch:, share:, footprint:, readouts:, sections:, ahead:, feeds:
+  pack.yaml     id, name, description, version, requires, domain, sources:, pip:, env:, secrets:, switch:, share:, footprint:, readouts:, sections:, ahead:, warn:, feeds:
   rules.yml     alerts: SQL that returns rows, one message per row; or a contribution to the report
   cells.yml     Index cells: SQL that returns one `value`
   issue.yml     the dashboard issue this pack ships, read while the pack is on (see Issues)
   channels.yml  what the pack's own metrics ARE: ambient, enclosure, device_health, derived, index, private
+  warn.py       what each day's forecast says and what the day turned out to be, for the hazards `warn:` names; also code
   adapter.py    a new source; its presence makes this a code pack
   hooks.py      on_readings and on_alert, what the pack does with what the node stores and sends; MQTT_TOPICS and on_mqtt, what it reads off the broker; also code
   routes.py     the pack's own HTTP routes, mounted at start for a core pack and 404 while it is off; also code
@@ -173,7 +174,7 @@ lead's last line counts the alert (`1 alert open · in Decide` when it is the on
 against it counts in [ρ](rho.md).
 
 On a checkout of the repository, `python3 tools/check_rules.py` (it needs `sqlglot`) parses every pack against
-`init.sql` and prints `58 rules and cells check out against init.sql`, two more with your folder added. A
+`init.sql` and prints `57 rules and cells check out against init.sql`, two more with your folder added. A
 `{placeholder}` the SQL does not return is refused here and named; on a running node the same mistake sends the
 raw template, braces and all.
 
@@ -190,8 +191,8 @@ raw template, braces and all.
 | `domain` | which dashboard issue the pack feeds (`air`, `heat`, `land`, `coast`, …). A cross-domain pack's rules are claimed one by one in an `issue.yml`. A pack that reaches no issue, is not one of the domains outside them (`weather`, `place`, `governance`, `repair`) and ships an alert no issue claims fails `tests/test_issues.py`. See [Issues](issues.md) |
 | `sources: [environmental/community/bali-air-dispatch]` | the registry ids of the data sources it reads. `make lint` runs `tools/check_registry.py`, which fails and names any id that is not an entry in the registry the node carries. See [The source registry](sources.md) |
 | `pip: [earthengine-api]` | libraries `planetai packs install` builds into the image, once, as the union of the lists of the packs this node loads (every folder, when the node is down) |
-| `footprint:` | where the pack's word reaches, drawn on the page as the cells that cover it: `key`, `name`, `what`, the `setting` that holds the radius with its `default` and `unit` (`km` or `m`), `shape` (`circle` or `square`), `base_res`, and `native_m` when the source has a grain of its own (earth's 10 m). Read while the pack is on; coast, earth, hydro, place and terrain declare one |
-| `share: {open: [/path]}` | the paths this pack's `routes.py` serves that join the `open` share list, or with `"off"` (quoted, since YAML reads a bare `off` as false) every share level. A wild pack's are ignored. `forecast`, `nearby`, `earth`, `earth-engine`, `energy`, `index` and `supply` declare `open`, `things` declares `"off"` |
+| `footprint:` | where the pack's word reaches, drawn on the page as the cells that cover it: `key`, `name`, `what`, the `setting` that holds the radius with its `default` and `unit` (`km` or `m`), `shape` (`circle` or `square`), `base_res`, and `native_m` when the source has a grain of its own (earth's 10 m). Read while the pack is on; coast, earth and place declare one |
+| `share: {open: [/path]}` | the paths this pack's `routes.py` serves that join the `open` share list, or with `"off"` (quoted, since YAML reads a bare `off` as false) every share level. A wild pack's are ignored. `forecast`, `nearby`, `earth`, `earth-engine`, `energy`, `fire`, `index`, `supply` and `terrain` declare `open`, `things` declares `"off"` |
 | `env: ["# comment", "KEY=default"]` | settings `planetai packs install` appends to `.env` under a dated marker when the key is absent; a comment line travels with the key under it. No space after `=` |
 | `secrets: [CAMERA_WYZE_BRIDGE_TOKEN]` | which of its `env` keys are secrets. Set up and the agent's `settings_get` mask them once saved, like the node's own tokens; a key not listed here is shown to anyone holding the admin token |
 | `switch: BAD_ENABLED` | the pack's own on-switch, usually one of its `env` keys. A core pack that names one runs its `adapter.py` and `hooks.py` when the switch is `1`, without `PACKS_ALLOW_CODE`; a wild pack still needs the flag. It may be a list of keys, on when any is set and not 0 (`smartcitizen`: `[SC_USER, SC_DEVICES, MQTT_HOST]`). Set up draws any pack's `…_ENABLED` key as a switch |
@@ -200,6 +201,7 @@ raw template, braces and all.
 | `readouts: {air: [ … ]}` | numbers the pack adds to an issue, in the shape an issue file uses; shown in Figures, and in the sentence of a context issue. It adds and never replaces. See [PACKS.md](https://github.com/fabcity/planetai-node/blob/main/docs/PACKS.md#readouts-on-an-issue) |
 | `sections: [ … ]` | a band the pack declares on the dashboard as data, drawn with the page's own readout cards. See [A dashboard section](#a-dashboard-section) |
 | `ahead: {id, title, sensor, days}` | one line the pack adds to [Next days](next-days.md), the three-day view on Now: the `sensor` whose meta holds a text for tomorrow and for the day after, and the two meta keys. Served in `GET /forecast` as `lines`. See [A line in Next days](https://github.com/fabcity/planetai-node/blob/main/docs/PACKS.md#a-line-in-next-days) |
+| `warn: [ … ]` | hazards whose forecast two sources can agree on: `id`, the `feed` it goes to, the two `sources`, the `line` (a number, or a `setting` with a `default`), `half`, `unit`, `icon` and the `words` for each state, in English and Bahasa Indonesia. Needs a `warn.py` beside it, so it is a code pack. `forecast` declares rain and heat, `coast` swell and `fire` smoke. What the node does with them is on [Warnings ahead](warnings.md) |
 | `feeds: [ … ]` | feeds the pack adds to a community node's Telegram bot and its page: `name`, `icon`, `after` (the feed it goes behind) and `en` and `id` blocks of `label`, `about` and `when`. A feed shows while the pack is on. A node older than the one that reads `feeds:` ignores it, so set `requires` to a release that does. See [Feeds](feeds.md) and [PACKS.md](https://github.com/fabcity/planetai-node/blob/main/docs/PACKS.md#feeds-on-a-community-node) |
 | `needs: [api.bmkg.go.id]` | hosts the pack reaches, for people to read |
 | `author`, `attribution` | who wrote it and answers for it; the licence line a source asks to be credited with |
@@ -208,7 +210,7 @@ raw template, braces and all.
 
 ## Rules
 
-YAML only. A rule's SQL runs every 60 seconds as the read-only role `planetai_ro`: every table but `settings`, `captures`, `things`, `learnings`, `digests`, `household`, `predictions`, `models`, `subscribers` and the two `place_photo_asks` tables, and
+YAML only. A rule's SQL runs every 60 seconds as the read-only role `planetai_ro`: every table but `settings`, `captures`, `things`, `learnings`, `digests`, `household`, `predictions`, `models`, `subscribers`, `water_answers` and the two `place_photo_asks` tables, and
 no writes, so a rule cannot read a token into an alert or change a row. Postgres does the maths, `corr()`
 included. The first rule in `packs/air-quality/rules.yml`, with its message shortened:
 

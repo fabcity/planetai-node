@@ -1,5 +1,5 @@
 # Warnings ahead
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 A community node keeps what its forecasts said about heavy rain, heat, a big swell and smoke a day or two before, and what each day turned out to be. Where two forecasts agree it also keeps the heads-up it would have sent. Nothing is sent, so every heads-up is marked not sent. A private node writes none of this.
 
@@ -28,7 +28,7 @@ On Now, Next days has a row under the days for each hazard with a heads-up open,
 
 Data has a Warnings ahead tab on a community node. Each hazard has its own block, with its heads-ups and a table of how they scored. Under that it says where the hazard stands against the bar, and a second table shows what other lines would have done. For swell it says that nothing measures this here, and how often the two models agreed.
 
-`GET /warn` gives the same figures to a script, with the admin token ([the API](api.md)). With no token, or a token the node does not know, it answers 403, and with a node token that is not the admin one, 401. `planetai run forecast warn` prints them in a terminal.
+`GET /warn` gives the same figures to a script, with the admin token ([the API](api.md)). With no admin token set on the node it answers 403, and with a missing or wrong token, 401. `planetai run forecast warn` prints them in a terminal.
 
 ## The scorecard
 

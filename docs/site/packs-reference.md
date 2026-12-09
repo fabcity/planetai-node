@@ -1,5 +1,5 @@
 # Packs that ship
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 The thirty-one core packs in `packs/`, five data and twenty-six code, hold everything the node knows about a place, and no
 rule in `app/` says what PM2.5 means for a household or where the nearest fab lab is. For each pack this page
@@ -59,8 +59,8 @@ for those subscribers; [Feeds](feeds.md) says how they pick one.
 On a community node eight rules that read rooms (the three indoor and the spike rule in `air-quality`, the three in
 `heat`, and `insight/agreement`) carry `community: false` and are never sent there. A rule says something on a
 community node only in words written for a place: a `community:` message, which goes to whoever runs the node, or a
-`feed:` line, which goes to the feed's subscribers. `outdoor_pm25_high` has neither, so a community node says
-nothing for it: the air feed already tells subscribers about the same event.
+`feed:` line, which goes to the feed's subscribers. `outdoor_pm25_high`, `outdoor_spike` and `hotter_than_normal` have neither, so a community node says
+nothing for them; for `outdoor_pm25_high` the air feed already tells subscribers about the same event.
 Cooldowns below are in minutes, per `(rule, sensor_id)`. A report contributor (`contributes: report`) has no
 message and is never sent: its row goes into the report bundle under the rule's id.
 
@@ -580,6 +580,8 @@ to rain. It never sends to a household.
 |---|---|---|---|
 | `rain_ahead` | info | 1440 | the forecast rain of the next 24 hours, at the forecast point with the most, is at least `RAIN_HEAVY_MM` |
 
+The pack also declares `rain` and `heat` under `warn:`, heads-ups a day or two ahead when BMKG and Open-Meteo agree: one at the line (`RAIN_HEAVY_MM`, `WARN_HEAT_FELT`) and the other at half of it, or within 2 °C for heat. [Warnings](warnings.md) says how they are kept and scored.
+
 ### Scripts
 
 - `planetai run forecast verify`: the `adm4` code resolves to somewhere near the node (province, regency, district, village and distance printed; past 10 km the card says so), units are as documented, BMKG's `analysis_date` is under 18 hours old. Exit 1 on failure.
@@ -587,9 +589,8 @@ to rain. It never sends to a household.
 - `planetai run forecast status`: the next day's wind, rain and temperature, and when it was issued.
 - `planetai run forecast windfield`: refresh the wind field now. Refuses unless `FORECAST_OPENMETEO=1`.
 
-`planetai run forecast days` and `planetai run forecast territory` also show in the script list, because `days.py`
-and `territory.py` are non-adapter `.py` files in the folder. They are modules `routes.py` and the adapter import, not
-commands.
+`planetai run forecast days`, `territory`, `warn` and `routes` also show in the script list, because they are
+non-adapter `.py` files in the folder. They are modules the adapter and `routes.py` import, not commands.
 
 ### Settings
 
@@ -597,7 +598,7 @@ commands.
 |---|---|---|
 | `FORECAST_BMKG` | `1` | poll BMKG: 3-hourly, three days, no key. `ws` is km/h, `wd_deg` is where the wind comes from, `tp` is rain in mm for the step |
 | `FORECAST_BMKG_ADM4` | empty | the Permendagri village code for this point, such as `51.03.05.2002` for Ungasan, Kuta Selatan. Without a code the pack logs one line and idles |
-| `FORECAST_OPENMETEO` | `0` | poll Open-Meteo, hourly, anywhere: its weather, the CAMS air and, while `coast` is on, the sea. Off because its free tier is non-commercial only, which is the operator's decision |
+| `FORECAST_OPENMETEO` | `0` | poll Open-Meteo, hourly, anywhere: its weather, the CAMS air and, while `coast` is on, the sea from two wave models. Off because its free tier is non-commercial only, which is the operator's decision |
 | `FORECAST_POLL_HOURS` | `6` | how often the pack asks, whatever `POLL_SECONDS` is; each source keeps its own stamp in `out/forecast.<source>.last` across restarts, and one that fails is asked again after 30 minutes, and the wind field keeps a stamp of its own. Both publishers update a few times a day, and Open-Meteo's free tier is 10,000 calls a day per IP with each wind-field point counting as one |
 | `FORECAST_WIND_N` | `8` | points a side of the wind field: 8 × 8 |
 | `FORECAST_WIND_KM` | `30` | half-width of the wind field's square, in km |
@@ -665,6 +666,7 @@ The pack also declares `swell` under `warn:`, a day or two ahead: the forecast p
 | setting | default | meaning |
 |---|---|---|
 | `COAST_MAX_KM` | `30` | refuse to report if the nearest ocean cell is further away than this, in km |
+| `WARN_SWELL_M`, `WARN_SWELL_S` | `2.5`, `12` | declared by the core: the swell height in metres and the period in seconds of the swell warning ahead, above |
 
 ### What it does not know
 
@@ -824,6 +826,8 @@ leads. Add `water` to `NODE_ISSUES` to draw it.
 - `planetai run terrain coverage`: which elevation this point would use, before anything is downloaded: your own file, GLO-30, GLO-90 where the 30 m tile is not public (25 tiles in the Caucasus on AWS), or none.
 - `planetai run terrain fetch`: read the square, fill, route, keep `out/terrain/<node>/terrain.json`. Run it again only when the node moves, the radius changes, the DEM changes or the cells the node claims change. It also keeps up to five low points in the cells, each with a stable id: when the fetch runs again, a point near an old one keeps that id.
 - `planetai run terrain verify`: six checks, including that every land cell drains to the window's edge or the sea after the fill, that the low points sit inside the node's cells, and that rows from this fetch reached the database.
+
+`GET /terrain/low` serves those low points, each with its position, the ground that drains through it, its hollow and what the next 24 hours of forecast rain would put on it. It is open at `SHARE_LEVEL=open`, carries no point of the node's own, and says `not shown` for an own DEM with no `TERRAIN_DEM_LICENCE`.
 
 ### Settings
 
@@ -1053,7 +1057,7 @@ configured the pack logs one line and idles. To set it up:
 ### Scripts
 
 - `planetai run earth-engine verify`: library, settings, key file, credentials, a real query, the datasets. Names the step that failed.
-- `planetai run earth-engine timelapse [--years a,b,c | --n 4 --gap 5] [--km 2] [--px 1024] [--source landsat|sentinel] [--lat --lon] [--dry-run]`: annual-median frames of clear pixels; Landsat by default (the only archive reaching 2010 with one instrument family), Sentinel-2 from 2016 at 10 m. PNGs and a side-by-side page land in `out/`. The square is centred on the middle of the res-8 cell of the node (or of `--lat --lon`), and each frame is named `<node>-<cell>-<year>-<source>-<km>km.png`; `/earth/frame.png` serves only the frames named by the node's own cell, so a frame made before this naming stays in `out/` and is never served.
+- `planetai run earth-engine timelapse [--years a,b,c | --n 4 --gap 5] [--km 2] [--px 1024] [--source landsat|sentinel] [--lat --lon] [--outline] [--dry-run]`: annual-median frames of clear pixels; Landsat by default (the only archive reaching 2010 with one instrument family), Sentinel-2 from 2016 at 10 m. `--outline` draws the Place door's strip: Sentinel-2 for each of the last ten years at 512 px, with the buildings Open Buildings Temporal sees that year and did not see in 2016 outlined in orange, named `built` and served at `/earth/frame.png?source=built`; that dataset ends in 2023, so later years are the photograph alone. PNGs and a side-by-side page land in `out/`. The square is centred on the middle of the res-8 cell of the node (or of `--lat --lon`), and each frame is named `<node>-<cell>-<year>-<source>-<km>km.png`; `/earth/frame.png` serves only the frames named by the node's own cell, so a frame made before this naming stays in `out/` and is never served.
 - `planetai run earth-engine basemap [--months 12] [--dry-run]`: the median of every clear Sentinel-2 pass over the last twelve months, built in the node's own Earth Engine project and kept as tiles at zoom 8 to 15 in `out/ground/imagery.mbtiles`, served at `GET /ground/imagery`. The squares are centred on the middle of the house's res-8 cell, and a set fetched before 18 November 2026, which was cut round the house, is centred again by fetching it again. Earth Engine learns the two squares once, and the script says so before it runs.
 
 ### Settings
@@ -1285,11 +1289,11 @@ and, only when the air outside is rising too, that smoke is probably arriving.
 | Scales | bioregion |
 | Sources | `environmental/bioregion/nasa-firms` |
 | Needs | `PACKS_ALLOW_CODE=1` and `FIRE_ENABLED=1`; network to `firms.modaps.eosdis.nasa.gov`; `NODE_LAT` and `NODE_LON` |
-| Scripts | none |
+| Scripts | `days` |
 | Cells | none |
 | Attribution | NASA FIRMS, VIIRS 375 m active fire detections from NOAA-20, NOAA-21 and Suomi NPP, distributed by LANCE; NASA data are CC0 |
 
-It is off unless `FIRE_ENABLED=1` because of the bandwidth. Without a key it reads FIRMS's public regional
+The fire download is off unless `FIRE_ENABLED=1` because of the bandwidth. Without a key it reads FIRMS's public regional
 file per satellite whenever that file changed, 1 to 2 MB a satellite for South East Asia, and the 7-day file
 once at first start; it asks with HEAD first, at most every `FIRE_POLL_HOURS`, and an unchanged file writes
 no rows. The region file is `SouthEast_Asia` or `Europe` when the whole regional ring fits it, else `Global`.
@@ -1332,11 +1336,16 @@ no value. The calm morning (forecast wind under 3.6 km/h from 04:00 to 10:00 aft
 them and never compared. A day counts as smoke when `smoke_days`, where a node holds it, has two or more smoke hours.
 It needs the `forecast` pack with `FORECAST_OPENMETEO=1`.
 
+### The smoke-day record
+
+A community node with the pack in `PACKS_ENABLED` also keeps one row a day in the `smoke_days` table, from its own outdoor air. It does not wait for `FIRE_ENABLED`, and a private node keeps none. A row says how many hours the outdoor PM2.5 was a smoke hour, how many hours could be judged, the highest reading, the first smoke hour and which of eight sectors the wind came from. A smoke hour is at least 25 µg/m³ and one and a half times the hour's usual over the 14 days before, with three or more outdoor sensors in and around the cell reporting. Two smoke hours make a smoke day, and a day with fewer than 18 judged hours is unheard. `GET /smoke` brings the record up to yesterday and serves it, open at `SHARE_LEVEL=open`, and Data › Report draws it. `planetai run fire days [--since DATE]` writes the days by hand and writes again the days made under older numbers.
+
 ### Settings
 
 | setting | default | meaning |
 |---|---|---|
-| `FIRE_ENABLED` | `0` | the pack's own on-switch |
+| `FIRE_ENABLED` | `0` | the fire download's on-switch; the smoke-day record does not need it |
+| `WARN_SMOKE_PM25`, `WARN_SMOKE_FIRES` | `25`, `25` | declared by the core: the lines of the smoke day ahead, above |
 | `FIRE_LOCAL_KM` | `25` | the local ring, in km: burning near enough to smell |
 | `FIRE_REGION_KM` | `150` | the regional ring, in km: smoke that travels. Singapore may want 500 |
 | `FIRE_POLL_HOURS` | `3` | how often to ask, in hours |

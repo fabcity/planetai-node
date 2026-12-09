@@ -1,5 +1,5 @@
 # Sensors and sources
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 This page connects the things that measure your place to the node. Once a sensor of yours is polled, the rules
 have a room to fire on, and its hourly means can count toward this place's cell in the Fab City Index. Whether
@@ -37,10 +37,11 @@ If step 3 says `outdoor` for a kit that is inside, fix it on the Smart Citizen p
 
 ## Flash and test a board
 
-A sensor you build yourself, the Bayu or a Meshtastic radio, gets its firmware from the node. Data › Workbench on
-the dashboard (`/#data/workbench`) flashes every one of these boards, tests a board over USB and draws the network
+A sensor you build yourself, the Bayu or a Meshtastic radio, gets its firmware from a community node. Data › Workbench on
+its dashboard (`/#data/workbench`) flashes every one of these boards, tests a board over USB and draws the network
 the node hears, with no internet. Use Chrome or Edge on a laptop. Phones, Safari and Firefox open the page but have
-no Web Serial, so they cannot reach a board.
+no Web Serial, so they cannot reach a board. A private node has no Workbench in Data and keeps no firmware: use its community
+node's, or [planetai.fab.city/sensors](https://planetai.fab.city/sensors/).
 
 1. **Open the workbench where the browser allows USB.** On the node machine, `http://localhost:8080/#data/workbench`
    works as it is. From another laptop on the LAN, Chrome opens a USB port only for an address it was told to
@@ -70,7 +71,7 @@ readings to this node you type what `planetai broker` prints on the node machine
 [What ships](#what-ships)). A Meshtastic radio takes its region and channel from the node, not from this page:
 [Meshtastic, the LoRa mesh](channels.md#meshtastic-the-lora-mesh).
 
-The flasher, ESP Web Tools 10.4.0, ships in the node, and the firmware is the node's own copy, refreshed every six hours while the node is online, with each Meshtastic binary checked against
+The flasher, ESP Web Tools 10.4.0, ships in the node, and on a community node the firmware is its own copy, refreshed every six hours while the node is online, with each Meshtastic binary checked against
 its release's `SHA256SUMS`. Until that first copy is made the firmware comes from where planetai.fab.city reads it,
 so a new node needs the internet once. The full workbench, with a demo, a log replay and the long explanations, is
 at [planetai.fab.city/sensors](https://planetai.fab.city/sensors/), and the tab links to it when the node can
@@ -109,7 +110,7 @@ switch: it runs when that switch is on.
 | Xiaomi purifiers (`xiaomi-air` wild pack, listed at [fabcity/planetai-wild-packs](https://github.com/fabcity/planetai-wild-packs)) | `planetai packs add xiaomi-air`, then `XIAOMI_PURIFIERS=Living Room@192.168.4.98=<token>,…` and `planetai packs install` (installs python-miio) | `sensor` | yes (no coordinates, so it stays local) | Mi Home purifiers read on the LAN over miio/MIoT, always `indoor`: `pm25`, `temp`, `humidity`, `filter_life`, and `pm10` where the model reports it. Ids are `xm-<mac6>`. You extract each unit's 32-hex token once with xiaomi-cloud-tokens-extractor; after that nothing talks to the Xiaomi cloud. The pack lists that line under `secrets:`, so Set up shows it masked once saved. No EPA correction, because the sensor is not a Plantower. |
 | ThingData (`thingdata` pack) | `THINGDATA_INSTANCES=slug=url,…` | `portal` | never | A repair-knowledge server's catalogue: things described, guides, stories, and whether anyone is still writing. Scale from `THINGDATA_SCALE` (`city`). |
 | Fab labs (`make` pack) | `MAKE_ENABLED=1` and `PACKS_ALLOW_CODE=1`; `MAKE_ENABLED` ships as `0` | `facility` | never | One row per active fab lab within `MAKE_RADIUS_KM` (50), from the Fab Lab Network directory, with no readings. `meta` holds the slug, capabilities, city, distance and the lab's URL, never an email or a phone number. The directory is not openly licensed; read [the report page](report.md#the-nearest-place-to-make-or-fix) before you turn it on. |
-| Other code packs | the pack's own settings | as declared | as declared | `coast` (Open-Meteo Marine), `forecast` (BMKG, and Open-Meteo, CAMS air and the sea once `FORECAST_OPENMETEO=1`, which ships as `0`), `earth` (AlphaEarth embeddings), `earth-engine` (Dynamic World, Sentinel-2, VIIRS), `energy` (OpenStreetMap's plants and substations and, where the operator publishes it, the grid's mix; with your own Home Assistant set, the house's roof and grid), `hydro` (HydroSHEDS rivers and basins, fetched once with `planetai run hydro fetch`), `place` (OpenStreetMap into PostGIS), `supply` (the water works round the place, from OpenStreetMap once a month, set beside the sources the keeper states in `SUPPLY_SOURCES`), `terrain` (Copernicus DEM GLO-30), `fire` (NASA FIRMS, also `FIRE_ENABLED=1`), `surface-heat` (Landsat and MODIS through Planetary Computer). See [Packs that ship](packs-reference.md). |
+| Other code packs | the pack's own settings | as declared | as declared | `coast` (Open-Meteo Marine), `forecast` (BMKG, and Open-Meteo, CAMS air and the sea from two wave models once `FORECAST_OPENMETEO=1`, which ships as `0`), `earth` (AlphaEarth embeddings), `earth-engine` (Dynamic World, Sentinel-2, VIIRS), `energy` (OpenStreetMap's plants and substations and, where the operator publishes it, the grid's mix; with your own Home Assistant set, the house's roof and grid), `hydro` (HydroSHEDS rivers and basins, fetched once with `planetai run hydro fetch`), `place` (OpenStreetMap into PostGIS), `supply` (the water works round the place, from OpenStreetMap once a month, set beside the sources the keeper states in `SUPPLY_SOURCES`), `terrain` (Copernicus DEM GLO-30, and from it the low points where water gathers), `fire` (NASA FIRMS, also `FIRE_ENABLED=1`), `surface-heat` (Landsat and MODIS through Planetary Computer). See [Packs that ship](packs-reference.md). |
 
 **AirGradient and PurpleAir, on the LAN.** The `airgradient` pack reads each host in `AIRGRADIENT_HOSTS` at
 `/measures/current`, and the `purpleair` pack each host in `PURPLEAIR_HOSTS` at `/json?live=true`, never through the

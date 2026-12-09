@@ -1,11 +1,11 @@
 # Configuration
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 A setting is a decision the household makes about its node: which sensors count as its own, what it
 watches first, when it may interrupt somebody, what a stranger on the WiFi may read, whether a question
 may leave the house for an online model. This page lists every setting a node has, where its value comes
-from and what it defaults to, grouped by what the node does with it. At v0.93.0 that is 64 runtime keys,
-22 bootstrap keys, 61 keys declared by packs, and the keys read only from the environment.
+from and what it defaults to, grouped by what the node does with it. At v0.94.0 that is 77 runtime keys,
+23 bootstrap keys, 61 keys declared by packs, and the keys read only from the environment.
 
 ## How a setting is read
 
@@ -51,9 +51,9 @@ token is the one unmasked read, and it covers runtime keys only.
 An **outward** key changes what leaves the machine. Set up asks before saving a change to one, and before saving
 `PACKS_ALLOW_CODE=1` (`runs_code` in `GET /settings`), in a panel that quotes the setting's own help.
 
-Most settings are free text, so a typo does not stop the node. Fourteen keys accept only the values in their
+Most settings are free text, so a typo does not stop the node. Fifteen keys accept only the values in their
 Values column below, and `PUT /settings` answers 400 for anything else: `REPORT_EVERY`, `REPORT_ANCHOR`,
-`REPORT_DEPTH`, `LEARN_PUSH`, `ALERT_ENGINE`, `UI_MODE`, `AGENT_PREFER`, `SHARE_LEVEL`, `UI_ASK`, `UI_GROUND`,
+`REPORT_DEPTH`, `LEARN_PUSH`, `ALERT_ENGINE`, `AUTO_UPDATE`, `UI_MODE`, `AGENT_PREFER`, `SHARE_LEVEL`, `UI_ASK`, `UI_GROUND`,
 `PARENT_INDOOR`, `MAP_TILES`, `UPDATE_CHECK` and `SPECIES_MATCH`. `GET /settings` lists them under `choices`, so the dashboard and
 `planetai config` offer the values instead of a text box.
 
@@ -368,9 +368,9 @@ decide.
 
 ## Known gaps
 
-> **Gap in v0.93.0.** `REPORT_DEPTH` is declared, validated and offered in Set up, and nothing reads it.
+> **Gap in v0.94.0.** `REPORT_DEPTH` is declared, validated and offered in Set up, and nothing reads it.
 
-> **Gap in v0.93.0.** `ACT_TOKEN` is stored and shown as in force when set from the dashboard, and the Reticulum
+> **Gap in v0.94.0.** `ACT_TOKEN` is stored and shown as in force when set from the dashboard, and the Reticulum
 > bridge ignores the database value: it reads the token from its own environment when its container is created. Set
 > it in `.env` and run `planetai reticulum`.
 

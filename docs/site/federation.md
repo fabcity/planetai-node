@@ -1,5 +1,5 @@
 # Federation and the Index
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 This is the part that joins the network. With a parent set, a house becomes one cell in a district's picture
 without its readings leaving the house: every hour it sends up hourly means and the timestamps of its alerts,
@@ -43,8 +43,9 @@ To make one node the child of another:
 Through those two routes a parent never sees a child's raw rows, its room names, its people, its sentences or its
 coordinates.
 
-A community node asks nobody to act, so it has no act of its own: it records no answer and draws no button. What it
-sends and reads of its children is unchanged, and the ρ it computes counts only its children's households.
+A community node asks nobody to act, so it has no act of its own: it records no answer and draws no button. It
+still pushes its hourly means to a parent, but none of its own alerts, since nobody could answer them, and the ρ it computes
+counts only its children's households.
 
 ## Each node is a key
 
@@ -111,7 +112,8 @@ and it is null in practice, because the node derives `measured` from a rule's si
 `POST /actions` takes only `acknowledged`, `acted` and `decided` for an alert. The push is read from `alerts`,
 so a `decided` row is not sent, and neither is an answer to an alert event. The window is 36 hours because an
 alert raised yesterday can be answered today; the parent upserts on `(child, alert_id)`, so the row is updated
-when its timestamps change. A row without `alert_id` or `raised_at` is skipped.
+when its timestamps change. A row without `alert_id` or `raised_at` is skipped. The parent also keeps the public key
+that signed the push beside the row (`events.child_key`, empty for an unsigned child).
 
 There is no text, actor, sensor, note or ratio in it. The parent computes [ρ](rho.md) itself, over its own
 act-level alerts and its children's pooled together, because a mean of ten ratios is not the ratio of the

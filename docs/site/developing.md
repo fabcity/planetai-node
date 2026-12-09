@@ -1,5 +1,5 @@
 # Developing and contributing
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 This page is for the person who changes the node itself: a new adapter, a rule, a pack, a fix. A household updates
 by running `planetai update` and cannot review what arrives, so every change here passes the gates, a review and CI
@@ -70,7 +70,7 @@ extra packages on the dev machine (`pyyaml`; `sqlglot` for the rules; `markdown`
 `requirements.txt` for the import check), and a gate whose package is missing says it skipped. CI installs them all,
 so nothing skips there.
 
-`make test` runs `tests/all`: 150 offline suites, one line each with a count at the end. It exits non-zero when a
+`make test` runs `tests/all`: 174 offline suites, one line each with a count at the end. It exits non-zero when a
 suite fails, when a check skipped that nobody declared, or when the list and the count disagree. A new suite needs
 its own line in `tests/all` and the count raised, or it never runs.
 
@@ -103,8 +103,8 @@ says who merges what. How a merged change is tested on a node and gathered into 
 
 | workflow | when | what it runs |
 |---|---|---|
-| `lint` | every push and pull request | `make lint` and `make test` on Ubuntu with Python 3.12, and the visual gate on macOS (a pull request from a fork gets no secrets, so the visual gate does not run there) |
-| `install smoke` | every push and pull request | the install a stranger runs, from a tarball built from this commit: no terminal, no prompt, no `sudo` and no `brew`, and `make health` answers. Then a second run, a removal and a fresh install, on Ubuntu 22.04, Linux Mint, Arch and Debian on arm64 |
+| `lint` | every pull request, and main and release tags once they land | `make lint` and `make test` on Ubuntu with Python 3.12, and the visual gate on macOS, in five parts side by side (a pull request from a fork gets no secrets, so the visual gate does not run there) |
+| `install smoke` | every pull request, and main and release tags once they land | the install a stranger runs, from a tarball built from this commit: no terminal, no prompt, no `sudo` and no `brew`, and `make health` answers. Then a second run, a removal and a fresh install, on Ubuntu 22.04, Linux Mint, Arch and Debian on arm64 |
 | `changelog` | every pull request | a change to what a node runs carries a line under `## Unreleased`, or the `no changelog` label |
 | `sweep` | once a day | `tools/sweep.py`, which files what it finds (a release with no CHANGELOG heading, a site behind main) into one pinned issue |
 
@@ -171,7 +171,9 @@ app/          main.py (api, loops) · db.py (the pool, q()) · auth.py (tokens, 
               maps.py (the household's named maps on Place) · cells.py (the node's seven cells) · area.py (the area pull)
               reading.py (the Place report's reading) · wall.py (GET /wall) · identity.py (the node's key and its signatures)
               placewords.py (the words of a private or a community node) · feeds.py · subscribers.py (a community node's bot feeds)
-              weekly.py (the weekly report)
+              weekly.py (the weekly report) · placepdf.py (the printed Place report) · scrub.py (what a model outside the house is never told)
+              tg.py (the bot's page in Telegram) · tgday.py (its Today tab) · water.py (a day's rain, and where water stood)
+              warn.py · warn_pg.py · warn_routes.py (what the forecasts say ahead, and how it turned out) · autoupdate.py (the update a tarball node asks its host for)
 bin/planetai  the operator CLI
 packs/        the thirty-one core packs, some with their own routes.py; see Packs
 config/       rules.yml (two domain-blind rules, trust's three) · channels.yml · mosquitto · grafana

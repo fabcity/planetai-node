@@ -1,5 +1,5 @@
 # Next days
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 Next days is on Now, under What to do: the rest of today, tomorrow and the day after, read against the same lines Now
 uses for what is happening. It shows whether the air will go over the line tonight, and whether tomorrow's surf is worth
@@ -55,7 +55,7 @@ is left out.
 | BMKG, Indonesia's meteorological agency | temperature, humidity, wind, cloud and rain, every three hours | Indonesia, at the village code in `FORECAST_BMKG_ADM4` | `FORECAST_BMKG`, on by default |
 | Open-Meteo | the weather hour by hour, with gusts, the chance of rain, sun, evaporation and soil moisture | anywhere | `FORECAST_OPENMETEO`, off by default |
 | CAMS, the Copernicus air model, through Open-Meteo | PM2.5 and the UV index, hour by hour | anywhere | the same switch |
-| Open-Meteo Marine | wave height, and the swell's height, period and direction | the sea cell nearest the node, refused past 30 km | the same switch, with the `coast` pack on |
+| Open-Meteo Marine, and its GFS Wave model | wave height, and the swell's height, period and direction | the sea cell nearest the node, refused past 30 km | the same switch, with the `coast` pack on |
 
 Sun, evaporation and soil moisture are kept and not drawn on this page. Where BMKG and Open-Meteo both give the
 temperature or the rain, the row takes Open-Meteo's hours and says so beside its title, and `GET /forecast` lists BMKG under `also`.
@@ -68,7 +68,7 @@ and with Open-Meteo off, the line about turning it on follows it.
 ## Turning Open-Meteo on
 
 Open-Meteo's free tier is for non-commercial use only. Whether your node fits that is your decision as its operator,
-so the three Open-Meteo sources stay off until you turn them on. One switch turns on all three, in Set up → Packs →
+so the Open-Meteo sources stay off until you turn them on. One switch turns on all of them, in Set up → Packs →
 forecast or with `planetai config set FORECAST_OPENMETEO 1`.
 
 With it off, Next days shows BMKG's heat, wind and rain where BMKG covers the node, with no gusts, and after the

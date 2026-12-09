@@ -1,5 +1,5 @@
 # Channels
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 A channel is how an alert leaves the node and reaches the people it is for. This page connects four of them. Two
 (Telegram and Reticulum) also carry the answer back, which is how an alert becomes a row in `actions` and, from
@@ -59,7 +59,7 @@ still arrives.
 `/stack` answers from the node's own arithmetic, with no model.
 
 A community node asks nobody to act. Its bot answers anyone who messages it, with no model and no history, and
-`/act` and the alert buttons say that nothing is answered there. `/feeds` shows a card to switch feeds on or off
+`/act` and the alert buttons say that nothing is answered there. The one question it asks is whether water stood nearby after heavy rain ([Feeds](feeds.md)). `/feeds` shows a card to switch feeds on or off
 (the weekly report, air, heat, waves, fire, rain and floods) and to pick English or Bahasa Indonesia, `/now` and
 `/week` send what the place reads now and the weekly report, and `/stop` removes the person. The keeper's own chats in
 `TELEGRAM_CHAT_IDS` get the same commands.

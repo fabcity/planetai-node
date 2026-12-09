@@ -1,5 +1,5 @@
 # Where the data lives
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 `planetai storage` shows all of this on one screen. `GET /storage`, for a token or this machine at every
 `SHARE_LEVEL`, gives the sizes as numbers: the database, `out/`, the backups (and what `BACKUP_KEEP` days of dumps
@@ -11,7 +11,7 @@ seven days' rate of readings.
 | live database | a local disk on the node | no | nobody |
 | backups | `BACKUP_DIR`, or pulled by a NAS | yes | an rclone remote |
 | daily exports (open data) | `exports/<node>/` | yes | IPFS, a parent node, the Index, anyone |
-| artifacts (images, briefs, the kept map in `out/ground/`, the workbench's firmware in `out/firmware/`) | `out/` | yes | whoever you send them to |
+| artifacts (images, briefs, the kept map in `out/ground/`, the workbench's firmware in `out/firmware/`, a community node's printed Place report in `out/reports/`) | `out/` | yes | whoever you send them to |
 | the household's pictures | `CAPTURES_DIR` (`./out/captures`); `planetai storage set captures <dir>` | yes, as files | nobody: no export, parent or dump carries them |
 
 ## The database stays on a local disk
@@ -41,7 +41,7 @@ planetai restore backups/bayu-ungasan-2026-09-05.sql.gz  # replaces the database
 `planetai restore` asks you to type the node's name before it replaces anything.
 
 A dump holds readings, sensors, alerts, alert events and actions, and the rows of what the house learned, the
-things it keeps and its pictures, the maps and drawings made on Place and the cells the node claimed, and the public keys of the nodes pushing to it. The picture files themselves stay in `CAPTURES_DIR`. A dump does not hold the
+things it keeps and its pictures, the maps and drawings made on Place and the cells the node claimed, the rain of each finished day, what neighbours answered about water, the record behind the warnings ahead, and the public keys of the nodes pushing to it. The picture files themselves stay in `CAPTURES_DIR`. A dump does not hold the
 rows of the `settings` table (the dashboard's values, a Telegram token saved from Set up): `backup.sh` leaves them
 out so no token travels to a NAS or a remote. After a restore the node runs on `.env`; `planetai telegram`
 reconnects the bot if it was set from the dashboard. A community node's subscribers and their queued lines are left out too, so a `/stop` never comes back from a restore. Nor does a dump hold `.env`, which has the database password

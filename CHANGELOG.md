@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## v0.94.0 — 2026-12-10 — A community node day to day
+
+Most of this release is about using a community node every day. Its bot opens a page inside Telegram where people
+pick their feeds and read today and the week, and the Place report prints to a PDF every morning. The terrain pack
+finds where water gathers, and after heavy rain the bot asks whether water stood nearby. The node now writes down what
+its forecasts say about heavy rain, heat, swell and smoke and checks them against the day that followed, but it sends
+none of those warnings yet. A hub can keep mail for nodes and phones that are switched off. A node holds up on a slow
+or filtered line now, and the doctor fails when the clock is wrong. A node installed from the download can update
+itself, once you switch that on. The page and the packs change together again, so if something looks off after you
+update, tell me what you saw and on which screen.
 
 - **10 Dec: the registry of open data sources is synced** to awesome-fabcity-data 2581344, 305 entries (304 before).
 - **9 Dec: a hub keeps mail for nodes and phones that are offline.** On a hub, `planetai reticulum` asks whether to keep

@@ -1,5 +1,5 @@
 # Networking
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 Three layers connect a node, each with one job.
 
@@ -43,7 +43,7 @@ no as the default there. On yes it writes a `[[Fab City hub]]` block into `confi
 `PipeInterface` running `openssl s_client` to `fabalabbali.tail71245c.ts.net:443`, because Tailscale Funnel carries
 the hub's port 4242 and takes only TLS. Nothing opens on the dialling node's router. The hub's own bridge has
 `enable_transport = Yes`, and `curl localhost:4243/health` on any node lists its interfaces and whether each is up.
-`planetai doctor` fails its hub line when presence is on and the node dials no hub. With the bridge running,
+`planetai doctor` fails its hub line when presence is on and the node dials no hub. On a hub, `planetai reticulum` also asks whether to keep messages for nodes and phones that are switched off, and holds them, encrypted, up to 512 MB, until they connect again (`RETICULUM_PROPAGATION`, off by default). Every node asks the hub for its waiting mail every 15 minutes; alerts, the hello and its answers never wait there. With the bridge running,
 `planetai hello` sends this node's entry to the programme's inbox over Reticulum, with no GitHub account, and sends
 nothing until you type yes.
 

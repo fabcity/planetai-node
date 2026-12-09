@@ -1,5 +1,5 @@
 # Introduction
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 PLANETAI is hyperlocal compute and intelligence for distributed production, and a node is its
 unit: one computer per place, on hardware the place already owns. It reads your own sensors and the public
@@ -35,7 +35,7 @@ you name one, into the daily open export, and from one city node per pilot to th
 
 Today a node reads air and heat from the sensors in and around the house, and land and coast from public and
 satellite sources. Two packs you turn on yourself read nearby fires and the ground's surface heat from
-satellites, and a third, `terrain`, says where the next day's rain goes on the ground around the node. The `hydro`
+satellites, and a third, `terrain`, says where the next day's rain goes on the ground around the node and where water gathers. The `hydro`
 pack keeps the rivers and basins around it, the `supply` pack says where the water of the place comes from, and the `energy` pack says how much of the power on its grid is made from
 fossil fuels. Soil has no pack yet. The `make` pack names the nearest fab lab in a sentence, and no
 node has handed a job to a workshop yet. What runs is the loop from a reading to a person acting and a
@@ -91,7 +91,7 @@ sensor alive and the alerts correct".
 
 ## What these pages are
 
-This is the reference for the node at v0.93, read from its code. Where a page and the code disagree, the code
+This is the reference for the node at v0.94, read from its code. Where a page and the code disagree, the code
 wins and the page has a bug; the link at the foot of every page opens its source on GitHub. The sidebar follows
 the order a node is built in:
 

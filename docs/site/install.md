@@ -1,5 +1,5 @@
 # Install
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 This page puts the node itself on a machine: two containers, a database on this disk, and the loops that read
 your place every five minutes. Once it is done the node has pulled the air model and the climate normals for
@@ -36,7 +36,7 @@ code are the verdict:
 | `1` | `<N> checks failed. Each line above carries the fix. Nothing was installed.` | fix the named rows and run it again |
 | `2` | `No container runtime can be installed on <OS>.` | the OS is below every runtime's floor; the preflight prints two routes, Linux in a virtual machine or Linux on the metal ([Platforms](platforms.md), [Revive a laptop](revive-a-laptop.md)) |
 
-Never continue past `2`. The node needs 4 GB of memory (8 GB under WSL2) and 3 GB of free disk. The installer
+Never continue past `2`. The node needs 4 GB of memory (8 GB under WSL2), counted to the nearest GB so a board sold as 4 GB passes, and 3 GB of free disk. The installer
 runs the same preflight first and stops on `1`; on `2` it prints the verdict and exits without an error, because
 that is an answer.
 
@@ -48,7 +48,8 @@ curl -fsSL https://planetai.fab.city/install | bash
 
 `/install` is a small stub. It looks up the released version and fetches the `install` script, and the preflight,
 from exactly that commit, so everything you receive belongs to one release. Each of those downloads is tried up to
-three times when the server answers with a timeout or a 5xx, because GitHub does that now and then. The script prints the logo with the
+three more times when the server answers with a timeout or a 5xx, because GitHub does that now and then, and gives up after 15 seconds
+to connect or 15 minutes in all, so a slow or filtered line ends in a message instead of a hang. The script prints the logo with the
 published version under it, runs the preflight, downloads the node's tarball from `planetai.fab.city/node0/get`,
 checks its checksum and its signature, unpacks it into `~/planetai` keeping any `.env` already there, links the
 command to `~/.local/bin/planetai`, and hands over to `planetai setup`. Before the questions the screen shows:
@@ -112,7 +113,7 @@ JSON
 planetai setup --answers node.json
 ```
 
-`place` is geocoded with Open-Meteo, first hit, which gives the time zone and the city key (`NODE_CITY`, the place's name in lowercase with dashes). It can be replaced by `"lat"` and `"lon"`: then the time zone is looked up for those coordinates (setup stops if that fails), and the city key is made from `name`. `"tz"` (an IANA zone) and `"city"` in the file are used as they are. `"tz"` and `"city"` beside `place` replace what the geocoder found. `kind` is `home` (the default),
+`place` is geocoded with Open-Meteo, first hit, which gives the time zone and the city key (`NODE_CITY`, the place's name in lowercase with dashes). It can be replaced by `"lat"` and `"lon"`: then the time zone is looked up for those coordinates (setup stops if that fails), and the city key is made from `name`. `"tz"` (an IANA zone) and `"city"` in the file are used as they are, and a name with no Latin letters needs a `"city"`. `"tz"` and `"city"` beside `place` replace what the geocoder found. `kind` is `home` (the default),
 `business`, `community` or `district`. `sensor` is `{}` or one of `{"sc": "19880"}`, `{"sc_user": "name"}`,
 `{"airgradient": "host"}`, `{"purpleair": "ip"}`; the last two set `AIRGRADIENT_HOSTS` and `PURPLEAIR_HOSTS`. The answers
 become `install.sh` flags and the installer runs with `--yes`. It needs `python3`, standard library only, and ends
@@ -129,7 +130,7 @@ full log is in `.planetai-install.log`.
    Ubuntu included. It tells a daemon that is down apart from a socket you may not use yet, and carries on under
    the new `docker` group without asking you to log out. With Podman and no Docker it installs nothing and stops,
    printing the three lines that let Podman answer to `docker` (`podman-docker`, the user `podman.socket`, and
-   `DOCKER_HOST`). No node has run on Podman yet.
+   `DOCKER_HOST`). No node has run on Podman yet. When Docker is there but has no compose plugin, it says how to add one.
 2. **`.env`.** Copies `.env.example` (mode 600), applies the pilot preset if any, writes the answers, stamps
    `NODE_VERSION`, and generates `POSTGRES_PASSWORD`, `ADMIN_TOKEN` and `NODE_KEY`, the node's own key (see
    [Federation](federation.md#each-node-is-a-key)). It refuses to start without coordinates,
@@ -144,8 +145,8 @@ full log is in `.planetai-install.log`.
 7. **Checks.** Modules in the image, database healthy, app answering, `backup.sh` executable.
 
 Then it adds the nightly backup to your crontab (`17 3 * * *`), and a second line, checked every minute, that lets
-Install on Set up › Packs reach this machine (`planetai packs cron`, [Packs](packs.md)). Unless `--no-bootstrap` was given, the first
-start pulls about 4,500 rows of history for your coordinates: 92 days of hourly PM2.5 and PM10 from the Copernicus
+Install on Set up › Packs reach this machine (`planetai packs cron`, [Packs](packs.md)), with a third beside it that carries out an update when the node asks for one ([Updating](updating.md)). Unless `--no-bootstrap` was given, the first
+start, beside the web server so the dashboard answers while it finishes, pulls about 4,500 rows of history for your coordinates: 92 days of hourly PM2.5 and PM10 from the Copernicus
 air model, and NASA POWER's monthly normals, so `planetai status` has something to say within minutes. The
 installer ends with one line you can paste into an issue, starting `install OK`, with the node's name, how long
 the seven steps took and the port.
@@ -204,7 +205,7 @@ planetai remove --keep-data  # the same, but the readings stay in their volume
 The Docker volume outlives the folder, and every node's compose project is `planetai`, so a fresh install finds
 the old database; the installer then refuses to give it a new password and names the two ways out
 ([Troubleshooting](troubleshooting.md)). `planetai remove` deletes the volumes by name and then checks. If the node will not start at all, `curl -fsSL https://planetai.fab.city/remove | bash -s -- --purge` finds the
-containers, the four volumes, the folder, the symlink and the crontab line without running any of the node's
+containers, the node's volumes, the folder, the symlink and the crontab line without running any of the node's
 own code.
 
 ## Where things are
