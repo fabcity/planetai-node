@@ -852,7 +852,7 @@ function screenImage() {
    without its strip. Then the screen goes back to black. The house's cell and each point's are the node's answers
    (GET /geo/cell); the rings and the wind are left out of the legend, since the sheet does not draw them. */
 const NOMAP = 'The map of the house stays on this house’s own screens, because where it stands is the household’s. Unlock this screen in Set up › This screen to print it.';
-const SHEET_ASPECT = 1.05;   // the sheet's picture is portrait, this tall for its width (height over width), so the cover fills its page
+const SHEET_ASPECT = 0.92;   // the sheet's picture is portrait, this tall for its width (height over width); the sheet adds room under it for the scale, so the cover fills its page
 const SHEET_WAIT_MS = 60000;   // the most the picture waits for the map, satellite tiles included (a test sets window.SHEET_WAIT_MS lower)
 async function placeSheet(paper) {
   const date = doorsLocal(new Date().toISOString(), D.tz).slice(0, 10);

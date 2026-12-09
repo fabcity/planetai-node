@@ -135,8 +135,8 @@ function reportPages(D, r, before = 0) {
     r.figures + (r.index ? `<p class="fine">${esc(r.index.name)} has its own report on the Fab City Index, which says the rest about the city: `
       + `<a href="${esc(r.index.url)}" target="_blank" rel="noopener">${esc(r.index.url)}</a></p>` : ''),
     `<h3 class="pmh">what the node holds about its place</h3><table class="tbl rcake"><tr><th>layer</th><th>source</th><th>held</th><th>to fill it</th></tr>${cake}</table>`,
-    /* the year chart and the sources share a page when there is a chart */
-    (r.change || '') + `<h3 class="pmh">sources and how to cite</h3>${credits.map(c => `<p>${esc(c)}</p>`).join('')}`
+    r.change,
+    `<h3 class="pmh">sources and how to cite</h3>${credits.map(c => `<p>${esc(c)}</p>`).join('')}`
       + (credits.some(c => /OpenStreetMap/.test(c)) ? '<p>A map made from OpenStreetMap is a Produced Work under the ODbL, so it carries the credit and nothing more.</p>' : '')
       + (read.length ? '<p>The avenues follow the Fab City Full Stack: fab.city.</p>' : '')
       + `<h3 class="pmh">to cite this report</h3><p class="mono">${esc(`${name}, Place report, cell ${(h.cell || {}).id}, PLANETAI ${h.version}, made ${r.date}.`)}</p>`,
@@ -153,7 +153,7 @@ function reportPages(D, r, before = 0) {
 function yearChart(Y) {
   Y = (Y || []).filter(r => r && Number.isFinite(+r.value)).map(r => ({ year: r.year, value: Math.max(0, +r.value) }));
   if (Y.length < 2) return '<p class="fine">The satellite has fewer than two years of counts for this place, so there is nothing to compare yet.</p>';
-  const W = 600, H = 230, top = 24, base = 200, left = 10, right = 590, top_v = Math.max(...Y.map(r => r.value)) || 1;
+  const W = 600, H = 460, top = 24, base = 425, left = 10, right = 590, top_v = Math.max(...Y.map(r => r.value)) || 1;
   const slot = (right - left) / Y.length, bw = Math.min(slot * .62, 46), f = v => v.toFixed(1), n = v => Math.round(v).toLocaleString('en');
   const bars = Y.map((r, i) => {
     const after = i > 0 && Y[i - 1].year === r.year - 1, prev = after ? Y[i - 1].value : r.value, x = left + slot * i + (slot - bw) / 2, hh = (base - top) * r.value / top_v, keep = (base - top) * Math.min(r.value, prev) / top_v;
