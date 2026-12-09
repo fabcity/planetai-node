@@ -407,6 +407,12 @@ assert feeds.today(cur, "ask1", NOW)["quiet"][0]["feed"] == "rain"
 rain = {"id": "forecast/rain_ahead", "feed": {"name": "rain", "en": "Heavy rain ahead", "id": "Hujan lebat", "metric": "rain"}}
 assert feeds.enqueue(cur, rain, {}, "node", NOW) and QUEUE[-1]["texts"]["en"] == "Heavy rain ahead"
 assert "Heavy rain ahead" in feeds.now_text(cur, "ask1", NOW)
+# the storm line follows a rain line queued the same day, and is not urgent; the rain line does not follow it
+storm = {"id": "terrain/water_before_storm", "feed": {"name": "rain", "en": "Storm", "id": "Badai", "metric": "rain"}}
+assert feeds.enqueue(cur, storm, {}, "node", NOW) and QUEUE[-1]["rule_id"] == "terrain/water_before_storm"
+assert QUEUE[-1]["urgent"] is False, "the storm line is held in quiet hours"
+assert not feeds.enqueue(cur, rain, {}, "node", NOW), "a second rain line the same day is stopped"
+assert not feeds.enqueue(cur, {"id": "x/other", "feed": rain["feed"]}, {}, "node", NOW), "only the named rule skips the cap"
 ROWS.pop("ask1")
 CLOCK[0] = NOW + timedelta(days=1)
 assert feeds.enqueue(cur, swell, {}, "node", NOW + timedelta(days=1))                       # past local midnight: again
@@ -432,7 +438,8 @@ for rid, rule in RULES.items():
         assert rule["feed"]["name"] in feeds.names() and {"en", "id"} <= set(rule["feed"]), rid
         assert all(t.count("\n") <= 1 for t in (rule["feed"]["en"], rule["feed"]["id"])), rid
 assert [k for k, v in RULES.items() if "feed" in v] == ["air-quality/air_unhealthy_around", "coast/heavy_swell", "fire/fire_near",
-                                                       "fire/fire_upwind_near", "fire/smoke_arriving", "forecast/rain_ahead"]
+                                                       "fire/fire_upwind_near", "fire/smoke_arriving", "forecast/rain_ahead",
+                                                       "terrain/water_before_storm"]
 print("ok  feed lines")
 
 logging.disable(logging.WARNING)

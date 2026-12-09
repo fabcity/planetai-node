@@ -1,0 +1,48 @@
+# One line for the rain feed, from the line a low point has earned: the forecast rain reaches the millimetres at
+# which water stood here on three days. The adapter writes that line beside the forecast, on the same hour, as the
+# readings water_line_mm, water_line_days, water_line_sector (0 to 7 from north) and water_line_m (whole hundreds of
+# metres), so this rule reads `readings` only. It says where as a compass word and a distance, never a coordinate.
+#
+# A storm is an unbroken run of hours where the forecast rain is at or above the line; an hour with no row does not
+# break it. The rule returns a row while the newest hour (at most 2 hours old) is at or above the line and is less
+# than 6 hours into the run, and the cooldown keeps that to one line a day. It is held in quiet hours like any other
+# feed line, and it is the one rule that may follow another rain line the same day (feeds.OVER_CAP).
+#
+# {dir[en]}, {dir[id]}: the SQL returns `dir` as one JSON object holding the compass word in each language, as
+# packs/fire/rules.yml does. The id strings are ASSISTANT-WRITTEN and have not been read by a native speaker.
+
+- id: water_before_storm
+  level: info
+  cooldown_minutes: 1440
+  feed_only: true
+  sql: |
+    WITH h AS (
+      SELECT r.ts,
+             max(r.value) FILTER (WHERE r.metric = 'rain_24h_mm')      AS mm,
+             max(r.value) FILTER (WHERE r.metric = 'water_line_mm')    AS line,
+             max(r.value) FILTER (WHERE r.metric = 'water_line_days')  AS days,
+             max(r.value) FILTER (WHERE r.metric = 'water_line_sector') AS sector,
+             max(r.value) FILTER (WHERE r.metric = 'water_line_m')     AS metres
+      FROM readings r
+      WHERE r.sensor_id = 'terrain-point'
+        AND r.metric IN ('rain_24h_mm', 'water_line_mm', 'water_line_days', 'water_line_sector', 'water_line_m')
+        AND r.ts > now() - interval '7 days' AND r.ts <= now()
+      GROUP BY r.ts),
+    full_hours AS (SELECT * FROM h WHERE mm IS NOT NULL AND line IS NOT NULL),
+    cur AS (SELECT * FROM full_hours WHERE ts > now() - interval '2 hours' ORDER BY ts DESC LIMIT 1),
+    under AS (SELECT max(ts) AS ts FROM full_hours WHERE mm < line),
+    began AS (SELECT min(f.ts) AS ts FROM full_hours f, under u WHERE f.ts > coalesce(u.ts, now() - interval '8 days'))
+    SELECT 'terrain-point' AS sensor_id,
+           round(CAST(cur.mm AS NUMERIC)) AS mm,
+           CAST(round(cur.days) AS INTEGER) AS days,
+           CAST(round(cur.metres) AS INTEGER) AS m,
+           json_build_object(
+             'en', (ARRAY['north','north-east','east','south-east','south','south-west','west','north-west'])[(CAST(round(cur.sector) AS INTEGER) % 8) + 1],
+             'id', (ARRAY['utara','timur laut','timur','tenggara','selatan','barat daya','barat','barat laut'])[(CAST(round(cur.sector) AS INTEGER) % 8) + 1]) AS dir
+    FROM cur, began
+    WHERE cur.mm >= cur.line AND cur.sector IS NOT NULL AND cur.metres IS NOT NULL AND cur.days IS NOT NULL
+      AND cur.ts < began.ts + interval '6 hours'
+  feed:
+    name: rain
+    en: "🌧️ {mm} mm of rain forecast in the next 24 hours.\nWater stood at the low point {m} m to the {dir[en]} on {days} days like this. Worth clearing the drain before it rains."
+    id: "🌧️ Prakiraan hujan {mm} mm dalam 24 jam ke depan.\nAir pernah menggenang di titik rendah {m} m di sebelah {dir[id]} pada {days} hari seperti ini. Sebaiknya bersihkan saluran air sebelum hujan."

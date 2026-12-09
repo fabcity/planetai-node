@@ -1,8 +1,8 @@
 # Water. Where the next day's rain goes around this node, from the shape of the ground.
 #
-# A context issue, like land: readouts, no line, no alert and no hero, so it never leads. An alert waits until a
-# household has told us that water stood or ran here on a day the forecast said so many millimetres; until then
-# there is no line to set (docs/SPEC_terrain.md §8).
+# A context issue, like land: readouts, no line and no hero, so it never leads. Its one rule, water_before_storm,
+# feeds the rain feed of a community node: once a low point has a line from three Yes days, it says when the forecast
+# rain reaches it.
 #
 # The id and es strings below are ASSISTANT-WRITTEN and have not been read by a native speaker.
 key: water
@@ -21,7 +21,7 @@ line: ~                   # nothing to cross yet: no household has said how much
 
 packs:
   domains: [water]        # terrain
-  rules: []
+  rules: [terrain/water_before_storm]
 
 # Nothing in the house measures where rain runs. The figure is the ground's, from a model of its surface.
 distances:

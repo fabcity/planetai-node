@@ -9,6 +9,7 @@ import json
 import os
 import sys
 import tempfile
+import types
 from datetime import datetime, timezone
 
 import numpy as np
@@ -127,6 +128,64 @@ check(sensors and sensors[0]["kind"] == "model" and not sensors[0]["local"], "a 
 check("Copernicus" in sensors[0]["meta"]["attribution"] and "liability" in sensors[0]["meta"]["attribution"],
       "the derived-data notice and the liability sentence travel with the row")
 check(sensors[0]["meta"]["rain"]["source"] == "forecast-bmkg", "the rain's source is named")
+# the water line: four more readings on the rain's own hour stamp, only when there is a forecast and a line
+LINE = {"id": "lp2", "line_mm": 40.0, "days": 3, "sector": 5, "m": 300}
+A.storm_line = lambda: LINE
+_, readings = A.fetch(None)
+at = {m: (t, v) for t, _, m, v in readings}
+check(at.get("water_line_mm", (0, 0))[1] == 40.0 and at["water_line_days"][1] == 3
+      and at["water_line_sector"][1] == 5 and at["water_line_m"][1] == 300, f"the four line readings, got {at}")
+check({at[m][0] for m in ("water_line_mm", "water_line_days", "water_line_sector", "water_line_m")} == {at["rain_24h_mm"][0]},
+      "the line is stamped on the rain's hour")
+A.storm_line = lambda: None
+_, readings = A.fetch(None)
+check(not any(m.startswith("water_line") for _, _, m, _ in readings) and "rain_24h_mm" in {m for _, _, m, _ in readings},
+      "no line: the rain, and none of the line")
+
+
+class _Con:
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def cursor(self): return self
+
+
+psycopg_stub = types.ModuleType("psycopg")
+psycopg_stub.connect = lambda *a, **k: _Con()
+rows_stub = types.ModuleType("psycopg.rows")
+rows_stub.dict_row = object()
+water_stub = types.ModuleType("water")
+water_stub.lines = lambda cur: {"lp2": {"yes_days": 3, "needed": 3, "line_mm": 40.0, "no_above": 1},
+                                "lp3": {"yes_days": 1, "needed": 3, "line_mm": None, "no_above": 0}}
+water_stub.speaks = lambda lines: "lp2"
+water_stub._low_points = lambda: [{"id": "lp2", "lat": -8.8, "lon": 115.1}, {"id": "lp3", "lat": -8.8, "lon": 115.1}]
+water_stub.where = lambda p: (5, 300)
+real_storm_line = importlib.util.module_from_spec(spec); spec.loader.exec_module(real_storm_line)
+saved = {k: sys.modules.get(k) for k in ("psycopg", "psycopg.rows", "water")}
+sys.modules.update({"psycopg": psycopg_stub, "psycopg.rows": rows_stub, "water": water_stub})
+os.environ["DATABASE_URL"] = "postgresql://stub"
+try:
+    check(real_storm_line.storm_line() == LINE, f"storm_line names the point that speaks, got {real_storm_line.storm_line()}")
+    water_stub.speaks = lambda lines: "gone"              # a line for an id the node no longer has
+    check(real_storm_line.storm_line() is None, "a line for a point the node does not have says nothing")
+    water_stub.speaks = lambda lines: None
+    check(real_storm_line.storm_line() is None, "no point speaks, no line")
+    water_stub.speaks = lambda lines: "lp2"
+
+    def boom(cur):
+        raise RuntimeError("database down")
+    water_stub.lines = boom
+    check(real_storm_line.storm_line() is None, "a database that cannot be read says nothing")
+    A.rain = lambda: {"source": "forecast-bmkg", "mm": 40.0, "steps": 8, "until": now}
+    A.storm_line = real_storm_line.storm_line
+    _, readings = A.fetch(None)
+    check({"rain_24h_mm", "water_24h_m3", "terrain_hollow_m"} <= {m for _, _, m, _ in readings},
+          "a line that cannot be read never costs the other readings")
+finally:
+    for k, v in saved.items():
+        if v is None:
+            sys.modules.pop(k, None)
+        else:
+            sys.modules[k] = v
 A.rain = lambda: None
 _, readings = A.fetch(None)
 check({m for _, _, m, _ in readings} == {"terrain_upslope_ha", "terrain_upslope_near_ha", "terrain_hollow_m"},

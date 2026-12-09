@@ -59,14 +59,16 @@ _CORE = [
      "id": {"label": "Api", "about": "Api terlihat satelit di dekat sini, atau di arah datangnya angin.",
             "when": "Kapan saja, juga malam hari"}},
     {"name": "rain", "icon": "🌧️", "group": "event",
-     "en": {"label": "Rain and floods", "about": "Heavy rain in the next 24 hours.", "when": "Once a day at most"},
+     "en": {"label": "Rain and floods", "about": "Heavy rain in the next 24 hours.",
+            "when": "Once a day at most, and once before a storm"},
      "id": {"label": "Hujan dan banjir", "about": "Hujan lebat dalam 24 jam ke depan.",
-            "when": "Paling banyak sekali sehari"}},
+            "when": "Paling banyak sekali sehari, dan sekali sebelum badai"}},
 ]
 _CORE_NAMES = [f["name"] for f in _CORE]
 _RESERVED = ("lang",)   # a button's `lang:<code>` is the language, so no feed goes by that name
 _WARNED: set = set()   # a left-out pack feed is said once, not on every read of the catalogue
 URGENT = {"fire": {"fire/fire_upwind_near"}}   # rules that skip the one-line-a-day cap, by feed
+OVER_CAP = {"rain": {"terrain/water_before_storm"}}   # rules that skip the cap check but are held in quiet hours
 
 
 def _warn(*key) -> None:
@@ -308,7 +310,7 @@ def enqueue(cur, rule: dict, row: dict, sensor_id: str, now: datetime) -> bool:
     if not allowed(cur, sensor_id, metric):
         return False
     urgent = rule["id"] in URGENT.get(feed["name"], ())
-    if not urgent:
+    if not urgent and rule["id"] not in OVER_CAP.get(feed["name"], ()):
         midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
         cur.execute("SELECT 1 FROM feed_queue WHERE feed = %s AND ts >= %s AND rule_id IS DISTINCT FROM 'water/ask' LIMIT 1",
                     (feed["name"], midnight))
