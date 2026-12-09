@@ -98,6 +98,7 @@ WORDS = {
         "rain_so_far": "{v}\u00a0mm so far", "hour": "{h:02d}:00", "today": "today", "tomorrow": "tomorrow",
         "air_today": "The highest for the rest of today is {v}, at {t}.", "air_tomorrow": "Tomorrow, {v} at {t}.",
         "heat_air": "{v}\u00a0°C in the air.", "heat_top": "Hottest from {a} to {b}, feeling like {v}\u00a0°C.",
+        "heat_top_when": "Hottest from {a} to {b}.",
         "heat_tomorrow": "Tomorrow it feels up to {v}\u00a0°C.",
         "uv": "UV\u00a0{v} around {t}.", "uv_tomorrow": "UV\u00a0{v} tomorrow around {t}.",
         "rain_today": "Rain likely from {a} to {b}, {mm}.", "rain_none_today": "No rain likely for the rest of today.",
@@ -114,6 +115,7 @@ WORDS = {
         "rain_so_far": "{v}\u00a0mm sejauh ini", "hour": "{h:02d}.00", "today": "hari ini", "tomorrow": "besok",
         "air_today": "Debu halus paling tinggi sisa hari ini {v}, pukul {t}.", "air_tomorrow": "Besok {v}, pukul {t}.",
         "heat_air": "Suhu udara {v}\u00a0°C.", "heat_top": "Paling panas pukul {a} sampai {b}, terasa {v}\u00a0°C.",
+        "heat_top_when": "Paling panas pukul {a} sampai {b}.",
         "heat_tomorrow": "Besok terasa sampai {v}\u00a0°C.",
         "uv": "UV\u00a0{v} sekitar pukul {t}.", "uv_tomorrow": "UV\u00a0{v} besok sekitar pukul {t}.",
         "rain_today": "Kemungkinan hujan pukul {a} sampai {b}, {mm}.", "rain_none_today": "Sisa hari ini kemungkinan tidak hujan.",
@@ -201,7 +203,12 @@ def air(pm: list, fc: list, line: float | None, now: float, lang: str) -> dict |
 
 def heat(t: list, rh: list, fc_t: list, fc_rh: list, uv: list, now: float, lang: str) -> dict | None:
     """Felt temperature (`apparent`, as the heat issue reads it): the stations now, then the forecast; the hottest
-    stretch left today (the hours within 1 °C of its top), tomorrow's top, and the UV peak."""
+    stretch left today (the hours within 1 °C of its top), tomorrow's top, and the UV peak.
+
+    The stretch is the forecast's, so it is weighed against the forecast's own hour now, never the stations': it is
+    named only while the forecast still warms by half a degree or more, so after the day's peak the evening is not
+    called the hottest. Street stations read warmer than a forecast point, so its figure is left out when it is under
+    the one now and the line gives the hours alone."""
     W = _w(lang)
 
     def felt(a, b):
@@ -213,13 +220,18 @@ def heat(t: list, rh: list, fc_t: list, fc_rh: list, uv: list, now: float, lang:
     j = _now_slot(meas, past, now)
     head = W["feels"].format(v=_round(meas[j])) if j is not None else None
     said = [W["heat_air"].format(v=_round(t[j]))] if j is not None else []
-    if p := _peak(fc, math.ceil(now), 24):
+    here = next((fc[i] for i in range(math.floor(now), N) if _ok(fc[i])), None)
+    if (p := _peak(fc, math.ceil(now), 24)) and here is not None and p[1] >= here + 0.5:
         a = b = p[0]
         while a - 1 >= math.ceil(now) and _ok(fc[a - 1]) and fc[a - 1] >= p[1] - 1:
             a -= 1
         while b + 1 < 24 and _ok(fc[b + 1]) and fc[b + 1] >= p[1] - 1:
             b += 1
-        said.append(W["heat_top"].format(a=_hh(a, lang), b=_hh(b + 1, lang), v=_round(p[1])))
+        hours = dict(a=_hh(a, lang), b=_hh(b + 1, lang))
+        if j is not None and _round(p[1]) < _round(meas[j]):
+            said.append(W["heat_top_when"].format(**hours))
+        else:
+            said.append(W["heat_top"].format(v=_round(p[1]), **hours))
     if p := _peak(fc, 24, N):
         said.append(W["heat_tomorrow"].format(v=_round(p[1])))
     p = _peak(uv, math.ceil(now), 24)
