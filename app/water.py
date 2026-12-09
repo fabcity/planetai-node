@@ -222,8 +222,8 @@ def _tenth(x: float | None) -> float | None:
 
 def lines(cur) -> dict[str, dict]:
     """For every low point on the node: its Yes days that have a measured day (`yes_days`), `needed`, the line in mm
-    to one decimal XX, the No days with more rain than the smallest Yes day (0 when the point
-    has no Yes day yet)."""
+    to one decimal (None until there is one), and `no_above`, the No days with more rain than the smallest Yes day
+    (0 when the point has no Yes day yet)."""
     cur.execute("SELECT day, mm FROM rain_days")
     mm = {r["day"]: float(r["mm"]) for r in cur.fetchall()}
     yes, no = yes_days(cur), no_days(cur)
