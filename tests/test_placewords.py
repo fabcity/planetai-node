@@ -202,7 +202,6 @@ KNOWN_FAILING = [
     "cold-start/sensor_vs_model",
     "daily_pulse",
     "example-cooking-hours/post_cooking_summary",
-    "forecast/heat_ahead",
     "forecast/rain_ahead",
     "heat/heat_danger",
     "heat/heat_extreme",

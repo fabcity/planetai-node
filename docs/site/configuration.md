@@ -159,6 +159,16 @@ Sources that come as packs (stations, forecast, earth and place data, fab labs) 
 | `ALERT_MAX_PER_DAY` | `4` | whole number | With the event engine, pushes a day outside danger. Danger is never held. | runtime |
 | `WATER_ASK` | `0` | `1`, `0` | A community node's rain feed asks, the morning after a day of 20 mm or more of rain, whether water stood or ran nearby ([Feeds](feeds.md#the-question-after-heavy-rain)). Off until switched on. | runtime |
 | `RAIN_HEAVY_MM` | `50` | whole number, mm | A community node's rain feed says heavy rain when the forecast for the next 24 hours reaches this. 50 mm is BMKG's heavy rain (hujan lebat); check it for your place. | runtime |
+| `WARN_HEAT_FELT` | `39` | whole number, °C felt | The felt temperature at which a forecast counts a hot day: one forecast at this line and the other within 2 °C of it. Felt is the apparent temperature, with the forecast wind. | runtime |
+| `WARN_SWELL_M` | `2.5` | number, metres | The swell height at which the two wave models agreeing count a big swell: one at this line and the other at half of it. | runtime |
+| `WARN_SWELL_S` | `12` | number, seconds | The period a swell must have for its height to count toward that. | runtime |
+| `WARN_SMOKE_PM25` | `25` | number, µg/m³ | The PM2.5 in the air forecast (CAMS) at which it and the fires upwind agreeing count a smoke day: one at this line and the other at half of it. | runtime |
+| `WARN_SMOKE_FIRES` | `25` | whole number | The burning places upwind in the fire pack's regional ring at which they and the air forecast agreeing count a smoke day: one at this line and the other at half of it, rounded up. | runtime |
+| `WARN_BAR_DAYS` | `3` | whole number | How many days a hazard must have reached its line, in its record, before it may start sending. | runtime |
+| `WARN_BAR_WARNED` | `2` | whole number | How many of those days the heads-up must have come the day before. | runtime |
+| `WARN_BAR_FALSE_PER_HIT` | `1` | number | The most false alarms the record may hold for each day warned right. | runtime |
+| `WARN_LIVE` | blank | comma-separated hazards | The hazards that send. Blank while they run in shadow: the node records the heads-up it would send and sends nothing. | runtime |
+| `WARN_RUN_FRESH_H` | `12` | number, hours (fractions allowed) | How long a forecast source's last run counts for a heads-up. A source silent for longer than this drops out: no new heads-up opens on it, and the open ones pause until it answers again. A blank, unreadable or zero value is 12. | runtime |
 | `HOME_HAS` | blank | `purifier`, `ac`, `fan`, `windows` | What this home has; the event engine suggests only these. | runtime |
 | `ALERT_LOCALE` | `en` | `en`, `id`, `es` | Language of the alerts, the reports, the test alert and the bot. The dashboard and terminal stay in English. | runtime · public |
 | `HA_DISCOVERY` | `0` | `1`, `0` | Publishes local sensors and alerts as Home Assistant entities over MQTT, through the `home-assistant` pack, whose switch this is. `planetai homeassistant` sets it. | runtime · public · outward |

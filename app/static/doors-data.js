@@ -64,6 +64,7 @@ const DTABS = {
   home: ['Home', ['d-images', 'd-things'], () => { imagesBlock(); thingsBlock(); }],
   ledger: ['Ledger', ['ledger', 'dnote'], () => ledgerBlock()],
   api: ['API', ['api'], () => apiBlock()],
+  warn: ['Warnings ahead', ['d-warn'], () => warnBlock()],
   workbench: ['Workbench', ['d-workbench'], () => workbenchBlock()] };
 function readingsNote() {
   const p = $('#snote'); if (!p) return;
@@ -71,7 +72,7 @@ function readingsNote() {
 }
 /* the tabs each role is without, and the one named for each (Tomas, 5 Dec 2026): the Workbench is a community node's (a
    private node points to it, in the Readings note); the images and things are on both */
-const DATA_WITHOUT = { private: ['workbench'], community: [] }, DATA_HOME = { private: 'Home', community: 'Images and things' };
+const DATA_WITHOUT = { private: ['workbench', 'warn'], community: [] }, DATA_HOME = { private: 'Home', community: 'Images and things' };
 function dataTabs(kind) {
   const role = notHouse(kind) ? 'community' : 'private', t = { ...DTABS, home: [DATA_HOME[role], ...DTABS.home.slice(1)] };
   for (const k of DATA_WITHOUT[role]) delete t[k];
@@ -868,6 +869,53 @@ async function predictBlock() {
   if (r && r.status === 403) { el.innerHTML = head + `<p class="lede">What this node expects of its own sensors is the household’s, so only a screen holding a node token reads it: unlock this one in ${UNLOCK_AT}.</p>`; return; }
   const j = r && r.ok ? await r.json().catch(() => null) : null;
   el.innerHTML = head + predictRows(j || { state: r && r.status === 404 ? 'off' : 'failed' }, (D.health || {}).docs, mWord);
+}
+/* WARNINGS AHEAD (GET /warn, admin token, community nodes). What the node has written down about each hazard it could warn
+   of a day or two before: the heads-ups it has open and has not sent, how those would have scored against what happened,
+   the bar a hazard has to meet before it sends, and what other lines would have done. The node counts; the page draws.
+   warnRows is pure: it takes the parsed answer (or null) and gives the HTML. */
+const WN_NAME = { rain: 'Heavy rain', heat: 'Heat', swell: 'Big swell', smoke: 'Smoke' };
+const WN_LEAD = [['after', 'two days before'], ['tomorrow', 'the day before'], ['today', 'on the day']];
+const WN_COLS = [['days_reached', 'days reached'], ['hits', 'warned right'], ['misses', 'missed'], ['false_alarms', 'false alarms'], ['right_offs', 'taken back, right'], ['wrong_offs', 'taken back, wrong']];
+const wnPlural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+function warnHazard(h, docs) {
+  const name = WN_NAME[h.id] || h.id, unit = h.unit ? ` ${said(h.unit)}` : '', c = h.card || {}, b = h.bar || {};
+  let o = `<h3>${esc(name)} <small class="fine">· ${esc(h.feed)} feed · line ${esc(fmt(h.line, h.line % 1 ? 1 : 0))}${unit}</small></h3>`
+    + `<p class="fine">${h.live ? 'Named in WARN_LIVE as one that sends. This version sends nothing yet, so its heads-ups stay marked not sent.' : 'In shadow: it records the heads-up it would send, and sends nothing.'}</p>`;
+  o += (h.open || []).length ? `<ul class="wopen">${h.open.map(x => `<li><span class="mono">${esc(x.day)}</span> · ${esc(({ possible: 'possible', still_on: 'still on', off: 'off', back_on: 'back on' })[x.state] || x.state)} · ${x.sent ? 'sent' : 'not sent'}`
+    + ` · ${esc(((x.texts || {}).en || '').split('\n')[0])}</li>`).join('')}</ul>` : `<p class="fine">No heads-up is open.</p>`;
+  if (c.agreed_days != null) return o + `<p>Nothing measures this here, so no day can be called right or wrong. The two models agreed on ${c.agreed_days} of ${c.days_seen} days they could both be read, the day before.</p>`;
+  const p = (c.tomorrow || {}).pair || {};
+  o += `<div class="tscroll"><table class="tbl wtab"><thead><tr><th>the node’s heads-up</th>${WN_COLS.map(x => `<th class="n">${x[1]}</th>`).join('')}</tr></thead><tbody>`
+    + WN_LEAD.map(([k, w]) => `<tr><td>${w}</td>${WN_COLS.map(x => `<td class="n">${((c[k] || {}).pair || {})[x[0]] ?? 0}</td>`).join('')}</tr>`).join('') + `</tbody></table></div>`;
+  const srcs = [...new Set(Object.values(c).flatMap(l => Object.keys(l)))].filter(k => k !== 'pair').sort();
+  if (srcs.length) o += `<div class="tscroll"><table class="tbl wtab"><thead><tr><th>each source alone, the day before</th>${WN_COLS.slice(0, 4).map(x => `<th class="n">${x[1]}</th>`).join('')}</tr></thead><tbody>`
+    + srcs.map(s => `<tr><td>${esc(s)}</td>${WN_COLS.slice(0, 4).map(x => `<td class="n">${((c.tomorrow || {})[s] || {})[x[0]] ?? 0}</td>`).join('')}</tr>`).join('') + `</tbody></table></div>`;
+  o += `<p>To send, it needs ${wnPlural(b.days, 'day', 'days')} reached, ${b.warned} of them warned the day before, and at most ${b.false_per_hit} ${b.false_per_hit === 1 ? 'false alarm' : 'false alarms'} for each hit. `
+    + `So far: reached ${p.days_reached || 0}, warned ${p.hits || 0}, false alarms ${p.false_alarms || 0}. ${b.met ? 'The bar is met.' : 'The bar is not met yet.'}`
+    + `${h.outcome_source ? ` What happened is read from ${esc(h.outcome_source)}.` : ' No day has closed with a measurement yet.'}</p>`;
+  const lines = (h.proposals || []).some(x => x.source_lines);
+  o += `<div class="tscroll"><table class="tbl wtab"><thead><tr><th>a line, the day before</th><th class="n">warned right</th><th class="n">missed</th><th class="n">false alarms</th>${lines ? '<th>the lines it moves</th>' : ''}</tr></thead><tbody>`
+    + (h.proposals || []).map(x => `<tr${x.line === h.line ? ' class="now"' : ''}><td>${esc(fmt(x.line, x.line % 1 ? 1 : 0))}${x.line === h.line ? ' <small class="fine">now</small>' : ''}</td>`
+      + `<td class="n">${x.hits}</td><td class="n">${x.misses}</td><td class="n">${x.false_alarms}</td>${lines ? `<td class="fine">${Object.entries(x.source_lines || {}).map(([s, l]) => `${esc(s)} ${esc(l)}`).join(' · ')}</td>` : ''}</tr>`).join('') + `</tbody></table></div>`;
+  return o;
+}
+function warnRows(j, docs) {
+  const say = t => `<p class="fine">${t}</p>`;
+  if (!j || !Array.isArray(j.hazards)) return say('The record of warnings ahead could not be read.');
+  if (!j.hazards.length) return say('No pack on this node declares a hazard to warn about.');
+  return j.hazards.map(h => warnHazard(h, docs)).join('')
+    + say(`A hazard starts sending when its name is in WARN_LIVE, in <a href="#setup/alerts">Set up › Alerts</a>, and that is the keeper’s call. <a href="${esc((docs || 'https://planetai.fab.city/docs/') + 'warnings/')}" target="_blank" rel="noopener">How it works</a>.`);
+}
+async function warnBlock() {
+  const el = $('#d-warn'), head = `<div class="dsh"><h2>Warnings ahead</h2><p class="blurb">What the node has written down about the days it could have warned of, and how those would have scored.</p></div>`;
+  const r = await doorsFetch('/warn').catch(() => null);
+  if (r && r.status === 403) { el.innerHTML = head + `<p class="lede">The record of warnings ahead is the keeper’s, so only a screen holding a node token reads it: unlock this one in ${UNLOCK_AT}.</p>`; return; }
+  if (r && r.status === 401) { el.innerHTML = head + `<p class="lede">It needs the admin token. The reply token does not open it: unlock this screen with the admin one in ${UNLOCK_AT}.</p>`; return; }
+  if (r && r.status === 409) { el.innerHTML = head + `<p class="fine">A private node keeps no record of warnings ahead.</p>`; return; }
+  if (r && r.status === 404) { el.innerHTML = head + `<p class="fine">This node is older than warnings ahead. <code>planetai update</code> brings it.</p>`; return; }
+  const j = r && r.ok ? await r.json().catch(() => null) : null;
+  el.innerHTML = head + warnRows(j, (D.health || {}).docs);
 }
 /* IMAGES — every image the household added (SPEC_eyes step 1), with its facts of arrival, and its words to edit: the
    kind, the note, and key: value lines (meta). The act token edits; the admin token deletes, file and row. */

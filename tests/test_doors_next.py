@@ -46,7 +46,14 @@ far = json.loads(json.dumps(FX["om_off"]))
 far["far_from_node"] = [{"sensor_id": "forecast-bmkg", "km": 14.2}]
 farsea = json.loads(json.dumps(FX["full"]))
 next(x for x in farsea["sources"] if x["sensor_id"] == "forecast-marine")["km_from_node"] = 22.0   # far_from_node stays null: the sea is not in it
-CASES = [["farsea", farsea, "en"], ["full", FX["full"], "en"], ["om_off", FX["om_off"], "en"], ["none", FX["none"], "en"], ["community", FX["community"], "en"],
+# warnings ahead: the keeper's screen gets each day's open heads-ups, which the node says it has not sent
+warn = json.loads(json.dumps(FX["full"]))
+warn["days"][1]["warnings"] = [{"hazard": "rain", "state": "possible", "sent": False, "live": False,
+                                "texts": {"en": "R Heavy rain possible tomorrow afternoon, 30-60 mm.\nBMKG and the model both see it.", "id": "R Hujan lebat mungkin besok siang, 30-60 mm.\nBMKG dan modelnya."}},
+                               {"hazard": "rain", "state": "still_on", "sent": True, "live": True, "texts": {"en": "<b>x</b> still on", "id": ""}}]
+warn["days"][2]["warnings"] = [{"hazard": "swell", "state": "off", "sent": False, "live": False, "texts": {"en": "", "id": ""}},
+                               {"hazard": "wild-thing", "state": "possible", "sent": False, "live": False, "texts": {"en": "odd", "id": "aneh"}}]
+CASES = [["warn", warn, "en"], ["warn_id", warn, "id"], ["warn_es", warn, "es"], ["farsea", farsea, "en"], ["full", FX["full"], "en"], ["om_off", FX["om_off"], "en"], ["none", FX["none"], "en"], ["community", FX["community"], "en"],
          ["evil", evil, "en"], ["far", far, "en"], ["es", FX["full"], "es"], ["id", FX["full"], "id"],
          ["off", {"off": True}, "en"], ["fail", None, "en"], ["old", {"point": {}, "sources": [], "hours": []}, "en"],
          ["locked", {"locked": True}, "en"]]
@@ -130,6 +137,17 @@ assert out["om_off"]["rows"][1]["series"]["metric"] == "fc_rain" and out["om_off
 assert all(p[0] < q[0] for p, q in zip(ser["air"]["pts"], ser["air"]["pts"][1:])), "the hours in order"
 print("  each row carries its 72 hours from its own source, with its line where it has one")
 
+
+w = out["warn"]["warns"]
+assert [x["id"] for x in w] == ["rain", "swell", "wild-thing"] and [x["title"] for x in w] == ["Heavy rain heads-up", "Big swell heads-up", "Heads-up · wild-thing"], [x["title"] for x in w]
+assert all(len(x["cells"]) == 3 for x in w) and w[0]["cells"][0] == "" and w[0]["cells"][2] == ""
+assert text(w[0]["cells"][1]).startswith("R Heavy rain possible tomorrow afternoon, 30-60 mm. not sent") and "BMKG" not in w[0]["cells"][1], w[0]["cells"][1]
+assert "&lt;b&gt;x&lt;/b&gt; still on" in w[0]["cells"][1] and "<b>" not in w[0]["cells"][1] and text(w[0]["cells"][1]).endswith("sent"), "escaped, and a sent one says sent"
+assert text(w[1]["cells"][2]) == "off not sent", "no words: the state stands in for them"
+assert text(out["warn_id"]["warns"][0]["cells"][1]).startswith("R Hujan lebat mungkin besok siang, 30-60 mm. belum dikirim") and out["warn_id"]["warns"][0]["title"] == "Kabar hujan lebat"
+assert " no enviado" in text(out["warn_es"]["warns"][0]["cells"][1]) and "Heavy rain possible" in text(out["warn_es"]["warns"][0]["cells"][1]), "Spanish has no words from the node: the English line"
+assert out["full"]["warns"] == [] and out["om_off"]["warns"] == [] and all(out[o]["warns"] == [] for o in ("none", "off", "fail", "old", "locked"))
+print("  Next days: a row for each hazard with a heads-up, under the pack lines, and a heads-up not sent says so (en, es, id)")
 
 html = (ROOT / "app/static/doors.html").read_text()
 nowh = html[html.index('<main class="face view" data-view="now">'):html.index("<!-- PLACE -->")]

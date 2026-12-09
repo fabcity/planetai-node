@@ -25,7 +25,7 @@ To have it, the node must be a community node, with `TELEGRAM_BOT_TOKEN` set and
 |---|---|---|---|
 | Weekly report | a head line with the dates, then one line for each thing the week's readings support | Mondays at 07:00 local | the node's own readings and the model points |
 | Air | the air around here is unhealthy, or smoke has reached the node | once a day at most | the outdoor stations the node reads, and the fire rules |
-| Heat | tomorrow feels hotter than usual | the evening before | the forecast, compared with the last 30 days |
+| Heat | nothing of its own at the moment; the week's hottest afternoon is in the weekly report | not yet | the node's own readings |
 | Big swell warning | a heavy, long-period swell is arriving, with sheltered beaches only and small boats staying in | when it happens | the marine model point |
 | Fire | satellites saw fire near, and fire upwind | any time, even at night | the fire pack |
 | Rain and floods | heavy rain in the next 24 hours | once a day at most | the forecast, against `RAIN_HEAVY_MM` |
@@ -34,7 +34,7 @@ The swell warning is the feed called `waves` in the node's data, and a chat that
 
 Any pack can add a feed to the page. The pack names it, gives it an icon and says what it sends and when in English, and in Bahasa Indonesia where it likes (English shows where it does not), in a `feeds:` block of its `pack.yaml` ([Packs](packs.md#fields-in-packyaml)). The feed appears while the pack is on and goes when the pack is turned off. It starts unticked for everyone.
 
-The heat feed needs about three weeks of the node's own forecasts before it can say "hotter than usual", so a new node sends no heat line for its first weeks.
+No rule sends to the heat feed at the moment, so somebody who picks only Heat hears nothing until one does. The node does write down a heat heads-up a day or two ahead, and marks it not sent ([Warnings ahead](warnings.md)).
 
 Each line has two parts: what is happening, then what to do. Air readings are in µg/m³ of fine dust (PM2.5). A feed sends at most one line a local day. The exception is a fire upwind of the node, which can send again. The smoke line and the air-around line share the air feed's one line a day, so on a day the air was already called unhealthy the smoke line waits.
 
