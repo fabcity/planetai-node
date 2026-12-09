@@ -40,7 +40,7 @@ const SUPPLY = { state: 'both', sources: [{ id: 'a', name: 'PDAM Tirta Mangutama
   works: [{ kind: 'reservoir', name: 'Waduk Muara', operator: null, km: 12, lat: -8.7, lon: 115.3 }], counts: { reservoir: 1 }, radius_km: 25,
   attribution: ['Water supply as stated by the keeper of this node'] };
 async function boot(tok, D) {
-  const els = {}, map = el(), shots = [], styles = [];
+  const els = {}, map = el(), shots = [], styles = [], asked = [];
   let last = [];
   const ask = p => {
     if (!tok && (L.DOORS_LOCKED.test(p) || p === '/hydro')) return Promise.resolve(new Response('{}', { status: 403 }));
@@ -57,7 +57,7 @@ async function boot(tok, D) {
       fullscreenEnabled: true, fullscreenElement: null, addEventListener: noop },
     maplibregl: { ScaleControl: function () {}, Map: function (opts) { return Object.assign(map, { opts, on: noop, once: (t, f) => f(), addControl: noop, getContainer: () => map,
       triggerRepaint: noop, getLayer: () => null, loaded: () => true, resize: noop, setStyle: s => styles.push(s.layers[0].paint['background-color']),
-      getCanvas: () => ({ width: 1800, height: 1120, clientWidth: 900, clientHeight: 560, toDataURL: () => { shots.push(last.map(l => ({ id: l.id, data: l.props.data }))); return 'data:image/png;base64,AAAA'; } }),
+      getCanvas: () => ({ width: 1800, height: 1120, clientWidth: 900, clientHeight: 560, toDataURL: type => { asked.push(type); shots.push(last.map(l => ({ id: l.id, data: l.props.data }))); return 'data:' + type + ';base64,AAAA'; } }),
       touchZoomRotate: { disableRotation: noop }, doubleClickZoom: { enable: noop, disable: noop }, getZoom: () => 14.5, getCenter: () => ({ lng: 115.164, lat: -8.816 }),
       project: ([x, y]) => ({ x: x * 1e4, y: -y * 1e4 }), unproject: ([x, y]) => ({ lng: x / 1e4, lat: -y / 1e4 }), easeTo: noop }); } },
     deck: new Proxy({}, { get: (t, k) => k === 'MapboxOverlay' ? function () { return { _deck: {}, setProps: x => { if (x.layers) last = x.layers; } }; } : layer }) };
@@ -68,7 +68,7 @@ async function boot(tok, D) {
   const s = await c.placeSheet(true);
   /* then #place/report as the page draws it: the sheet and the pages after it */
   c.location.hash = '#place/report'; await c.report();
-  return { s, shot: shots[0] || null, styles, after: { sheet: c.__PM.sheet, ids: last.map(l => l.id) },
+  return { s, asked, shot: shots[0] || null, styles, after: { sheet: c.__PM.sheet, ids: last.map(l => l.id) },
     html: c.sheetHTML(D, { ...s, img: s.img ? 'data:image/png;base64,AAAA' : undefined }, C8), report: els['#psheets'].innerHTML };
 }
 (async () => {
@@ -109,6 +109,8 @@ assert [s["name"] for s in R["legendFar"]] == ["microclimate", "water", "ground"
 print("  report: the legend lists the layers on, under their section of the cake, in its order, with their sources")
 
 T = R["tok"]
+assert T["asked"] and set(T["asked"]) == {"image/jpeg"} and T["s"]["img"].startswith("data:image/jpeg"), ("the sheet's picture is taken as JPEG, the PDF stays small", T["asked"])
+print("  report: the sheet's map is taken as JPEG")
 shot = {l["id"]: l.get("data") for l in T["shot"]}   # a layer the stub gives no data (the seven cells: no /place/cells here) has none
 house = R["home"]
 assert "node" not in shot and shot.get("house") == [{"ring": [[115.164795, -8.815065], [115.164709, -8.815705], [115.165205, -8.816155], [115.165787, -8.815966], [115.165873, -8.815326], [115.165377, -8.814876], [115.164795, -8.815065]]}], \

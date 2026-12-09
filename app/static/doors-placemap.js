@@ -870,7 +870,7 @@ async function placeSheet(paper) {
     redraw();
     await new Promise(r => { PM.map.once('idle', r); PM.map.triggerRepaint(); setTimeout(r, 8000); });
     const cv = PM.map.getCanvas(), z = PM.map.getZoom(), mpp = mPerPx(z);
-    return { home: !!ring, img: cv.toDataURL('image/png'), w: cv.clientWidth, h: cv.clientHeight, mpp, bar: barLen(mpp), dark: !paper, res: PM.res, date,
+    return { home: !!ring, img: cv.toDataURL('image/jpeg', 0.85), w: cv.clientWidth, h: cv.clientHeight, mpp, bar: barLen(mpp), dark: !paper, res: PM.res, date,
       rung: (SCALES.find(([r]) => r === PM.res) || [])[1] || null, credits: creditList(), legend: sheetLegend(LAYERS, { ...PM.on, rings: false, wind: false }, z),
       maps: onScreen().map(m => ({ name: m.name, colours: [...new Set((MARKS[m.id] || []).map(k => k.colour))].map(n => (PM.palette || {})[n]).filter(Boolean) })) };
   } finally {
