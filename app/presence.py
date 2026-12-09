@@ -3,7 +3,8 @@ bridge who it is and whom it has heard (poll_reticulum).
 
 A module of its own since 24 Oct 2026, moved unchanged out of app/main.py (review item 15). The announced cell is a
 coarse parent of the node's own, never finer than PRESENCE_RES_FLOOR, whatever a settings box says. /presence is on
-the `off` list because the bridge is another container with no token, and it says nothing until presence is on.
+the `off` list because the bridge is another container with no token. Until presence is on it says only that, and the
+two mailbox facts the bridge needs: whether this node keeps mail for others, and the hub's public mailbox address.
 """
 from __future__ import annotations
 
@@ -124,7 +125,9 @@ def presence():
     The Reticulum bridge asks this — it has no h3 and no settings of its own — and announces exactly
     what comes back, or nothing when `enabled` is false. Open on purpose at every share level: when
     presence is on, this is the same handful of facts the node is already broadcasting to any radio
-    within reach, and when it is off it answers with nothing but that.
+    within reach, and when it is off it answers `enabled: false` and the two mailbox facts (`propagation`, a bool, and
+    `hub_propagation`, the hub's mailbox address, which the public registry already names). The bridge announces
+    neither.
 
     The cell is the node's own res-8 cell rounded UP to a coarse parent: at the default res 3 that is
     an area about sixty kilometres across, which names an island and not an address. Distance between

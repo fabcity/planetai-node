@@ -63,6 +63,15 @@ assert not missing, f"main.py no longer defines {missing}"
 mine = ns["listed_nodes"](json.loads((ROOT / "registry.json").read_text()))
 assert mine and all(n["name"] for n in mine), "registry.json lists at least one node"
 
+# the hub's mailbox address in registry.json, when it names one, is the canonical form the node passes to bridges:
+# 32 lowercase hex characters. A bad edit fails here, before it merges; at read time presence.mailbox_address drops it.
+def _canonical(p): return p is None or presence.mailbox_address(p) == p
+assert _canonical(None) and _canonical("ab" * 16), "no propagation, or a good one, passes"
+assert not any(_canonical(v) for v in ("nope", "AB" * 16, " " + "ab" * 16, "ab" * 15, "zz" * 16, 42)), \
+    "a malformed propagation address must fail this check"
+assert _canonical(json.loads((ROOT / "registry.json").read_text()).get("propagation")), \
+    "registry.json `propagation` must be 32 lowercase hex characters"
+
 raw = {"nodes": [
     {"name": "bayu-ungasan", "place": "Ungasan", "cell": "8895a4c843fffff", "lat": -8.816, "lon": 115.164,
      "contact": "someone@example.org", "sources": ["smartcitizen:1"], "scale": "community", "since": "2026-09"},

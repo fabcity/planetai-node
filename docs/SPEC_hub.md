@@ -264,6 +264,6 @@ says so. `planetai reticulum` asks on a hub, defaulting to the last answer, else
 - **What it keeps and does not.** The hub stores what it cannot decrypt, and the bridge never logs the text of a message
   it holds for someone else. `/health` says counts only.
 - **Doctor.** On a hub with the setting on, `planetai doctor` checks the bridge's `mailbox.on`.
-- **Registry.** `registry.json` names the hub's mailbox as `propagation`, beside `inbox`; `tools/check_registry.py`
-  checks it is 32 hex characters.
+- **Registry.** `registry.json` names the hub's mailbox as `propagation`, beside `inbox`. `tests/test_nodes_registry.py`
+  holds the field to 32 lowercase hex characters, and a node drops anything else when it reads the registry.
 

@@ -102,8 +102,9 @@ A phone reaches a node over its LAN or tailnet address on port 4242, and only no
 A hub can keep messages for nodes and phones that are offline, and hand them over when they connect again. On a hub,
 `planetai reticulum` asks whether to keep mail, and the answer is the setting `RETICULUM_PROPAGATION`. Messages are
 encrypted to the person who will read them, so the hub holds what it cannot open. It keeps up to 512 MB, and a
-message waits until its reader connects or LXMF lets it expire. Turning it off takes effect when the bridge restarts,
-so changing the setting never drops what people are waiting for.
+message waits until its reader connects or LXMF lets it expire. Turning it off takes effect when the bridge restarts
+(`planetai reticulum` restarts it for you). Messages already held stay on the disk, and are handed over again if you
+turn the mailbox back on.
 
 Every node whose bridge hears the hub's address from the registry uses it. A reply the bridge sends goes direct
 first, and if the reader cannot be reached, a copy is left at the hub. Every 15 minutes the bridge asks the hub for

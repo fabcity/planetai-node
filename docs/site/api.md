@@ -90,7 +90,7 @@ Plain text for an agent handed the node's address: the purpose, the version, the
 ### GET /presence
 Access: public
 
-What the node announces about itself on Reticulum, read by the bridge container, which has no token. `{"enabled": false}` unless `RETICULUM_PRESENCE=1`, then `{enabled: true, node, cell, res, version, kind, id}`, with `cell` coarsened to `RETICULUM_PRESENCE_RES` (default 3, never finer than 6).
+What the node announces about itself on Reticulum, read by the bridge container, which has no token. `{enabled: false}` unless `RETICULUM_PRESENCE=1`, then `{enabled: true, node, cell, res, version, kind, id}`, with `cell` coarsened to `RETICULUM_PRESENCE_RES` (default 3, never finer than 6). Either answer also carries `propagation` (whether this node keeps mail for others, `RETICULUM_PROPAGATION`) and `hub_propagation` (the hub's mailbox address from `registry.json`, or null), which the bridge uses and never announces.
 
 ### GET /nodes
 Access: public
