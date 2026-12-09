@@ -26,6 +26,20 @@
       "sources": ["earth-engine", "landsat-lst", "modis-lst", "nasa-power", "open-meteo", "open-meteo-cams", "open-meteo-marine", "openaerialmap", "openstreetmap", "sentinel-2", "terrain"],
       "parent": null,
       "since": "2026-10"
+    },
+    {
+      "name": "singapore-node",
+      "scale": "community",
+      "operator": "saadcaffeine",
+      "place": "singapore",
+      "cell": "886526ac91fffff",
+      "lat": 1.317,
+      "lon": 103.889,
+      "sources": ["baliairdispatch", "earth", "earth-engine", "forecast-cams", "forecast-cams-876520d94ffffff", "forecast-cams-876520d96ffffff", "forecast-cams-876520db2ffffff", "forecast-cams-876526ac8ffffff", "forecast-cams-876526acbffffff", "forecast-cams-876526acdffffff", "forecast-marine", "forecast-om", "forecast-om-876520d94ffffff", "forecast-om-876520d96ffffff", "forecast-om-876520db2ffffff", "forecast-om-876526ac8ffffff", "forecast-om-876526acbffffff", "forecast-om-876526acdffffff", "meshtastic", "modis-lst", "nasa-firms", "nasa-power", "open-meteo", "open-meteo-cams", "open-meteo-marine", "openstreetmap", "singapore-beach", "singapore-nea", "smartcitizen", "tuya-indoor"],
+      "parent": null,
+      "since": "2026-12",
+      "id": "gjpz2lv6oqoqvmvy",
+      "key": "I73kSPqvZEpFCDBsW36BfGqRc3YRLVm4si516WIZjZU="
     }
   ]
 }
