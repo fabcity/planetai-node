@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **9 Dec: Today on the bot's page shows the day for each feed you picked, and what is ahead to tomorrow night.** The tab used to list only the lines a feed had sent since midnight, so on a quiet day it said "Nothing today" and showed no forecast. Now each picked feed has a row with its number now and a strip of 48 hours, measured up to now and forecast after, with a line on what is ahead: the most fine dust, the hottest hours and the UV, the rain and the gusts, the swell, and the fires near the node. The rain row uses the node's own outdoor rain gauge up to now when it has one. Everything on the tab is outdoor and public, read the same way the feeds read it, and the forecast's sources are named at the foot. The lines a feed sent today still show under its row, and the surf windows for today come from the evening before ([Feeds](docs/site/feeds.md#the-page)).
 - **8 Dec: the terrain pack finds where water gathers.** `planetai run terrain fetch` now also keeps up to five low points inside the
   node's own cells: the places where the most ground drains, each with its position, the hectares draining through it and how deep
   water would stand. A point keeps its id when the fetch runs again, so what people said about it stays with that place.

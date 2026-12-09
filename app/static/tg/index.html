@@ -25,6 +25,7 @@
   --sect-hdr: var(--tg-sect-hdr, var(--hint));
   --line: rgba(128, 128, 128, .28);
   --soft: rgba(128, 128, 128, .24);
+  --faint: rgba(128, 128, 128, .12);
 }
 /* Where the WebView has color-mix, the separators, the switch track and the page ground follow the theme more closely. */
 @supports (color: color-mix(in srgb, red 50%, blue)) {
@@ -92,6 +93,17 @@ button.row { cursor: pointer; align-items: center; }
 .spot span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .strip { position: relative; height: 12px; border-radius: 6px; background: var(--soft); overflow: hidden; }
 .strip i { position: absolute; top: 0; bottom: 0; background: var(--link); border-radius: 6px; }
+
+/* Today: 48 hours from local midnight a figure, measured solid, the forecast pale, a line at now, a dashed one at midnight */
+.tk { position: relative; height: 13px; margin: 12px 12px 3px 53px; font-size: 10px; color: var(--hint); }
+.tk span { position: absolute; top: 0; transform: translateX(-50%); }
+.tk span:first-child { transform: none; }
+.st { position: relative; display: flex; align-items: flex-end; gap: 1px; height: 26px; margin: 6px 0 3px; border-radius: 4px; background: var(--faint); }
+.st i { flex: 1; min-width: 0; align-self: flex-end; border-radius: 1px 1px 0 0; background: hsl(var(--h, 210) 60% 52%); }
+.st i.over { background: hsl(8 78% 55%); }
+.st b { position: absolute; top: 0; bottom: 0; width: 0; }
+.st b.now { border-left: 1.5px solid var(--text); }
+.st b.mid { border-left: 1px dashed var(--hint); }
 
 /* Week: seven bars of fine dust, Monday to Sunday */
 .wk { display: flex; gap: 5px; align-items: flex-end; height: 60px; margin: 8px 0 2px; }
