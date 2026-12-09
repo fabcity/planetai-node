@@ -49,11 +49,12 @@ def measured(cur, metric: str, start: datetime, now: datetime) -> list[float | N
 
 
 def recorded(cur, metric: str, start: datetime, now: datetime) -> list[float | None]:
-    """As `measured`, for a figure no station holds (the sea's model point): any public sensor that is not indoor and
-    not a peer."""
+    """As `measured`, for a figure no station holds (the sea's model point): any of the node's own public sensors that
+    is not indoor, never a peer's or a child's."""
     cur.execute(
         "SELECT r.bucket, percentile_cont(0.5) WITHIN GROUP (ORDER BY r.mean) AS v FROM readings_1h r "
         "JOIN sensors s USING (sensor_id) WHERE r.metric = %s AND NOT s.indoor AND s.kind <> 'peer' "
+        "AND position('/' in s.sensor_id) = 0 "
         f"AND r.mean IS NOT NULL AND r.bucket >= %s AND r.bucket < %s AND {packs.public_sql('r')} GROUP BY 1",
         (metric, start, now))
     return _slots(cur.fetchall(), start)
@@ -66,6 +67,18 @@ def ahead(cur, sensor_id: str, metric: str, start: datetime) -> list[float | Non
         f"WHERE r.sensor_id = %s AND r.metric = %s AND r.ts >= %s AND r.ts < %s AND {packs.public_sql('r')} GROUP BY 1",
         (sensor_id, metric, start, start + timedelta(hours=N)))
     return _slots(cur.fetchall(), start)
+
+
+def fresh(cur, sensor_id: str, now: datetime) -> bool:
+    """False when the point's newest issue (a row's time less its `fc_lead_hours`) is more than 26 hours before `now`:
+    a forecast pack that stopped leaves its last hours stored, and they are not today's. A point that stores no lead
+    hours is taken as it is."""
+    cur.execute(
+        "SELECT max(r.ts - make_interval(secs => r.value * 3600)) AS issued FROM readings r "
+        "WHERE r.sensor_id = %s AND r.metric = 'fc_lead_hours' AND r.ts > %s",
+        (sensor_id, now - timedelta(days=5)))
+    got = cur.fetchone()
+    return got is None or got["issued"] is None or got["issued"] >= now - timedelta(hours=26)
 
 
 def latest(cur, sensor_id: str, metrics: list[str], now: datetime) -> dict[str, float]:
@@ -142,6 +155,13 @@ def _last(vals: list, upto: int):
     return next((i for i in range(min(upto, len(vals)) - 1, -1, -1) if _ok(vals[i])), None)
 
 
+def _now_slot(vals: list, past: int, now: float):
+    """The newest measured slot when it is within the last three hours, else None: a station quiet since the night
+    has no figure now."""
+    j = _last(vals, past) if past else None
+    return j if j is not None and j >= math.ceil(now) - 3 else None
+
+
 def _peak(vals: list, lo: int, hi: int):
     """(slot, value) of the highest value in [lo, hi), the earliest on a tie, or None."""
     got = [(i, vals[i]) for i in range(max(lo, 0), min(hi, len(vals))) if _ok(vals[i])]
@@ -168,7 +188,7 @@ def air(pm: list, fc: list, line: float | None, now: float, lang: str) -> dict |
     W, bars, past = _w(lang), *_merge(pm, fc, now)
     if not any(_ok(v) for v in bars):
         return None
-    j = _last(pm, past) if past else None
+    j = _now_slot(pm, past, now)
     head = W["ug"].format(v=_round(pm[j])) if j is not None else None
     said = []
     if p := _peak(fc, math.ceil(now), 24):
@@ -190,7 +210,7 @@ def heat(t: list, rh: list, fc_t: list, fc_rh: list, uv: list, now: float, lang:
     bars, past = _merge(meas, fc, now)
     if not any(_ok(v) for v in bars):
         return None
-    j = _last(meas, past) if past else None
+    j = _now_slot(meas, past, now)
     head = W["feels"].format(v=_round(meas[j])) if j is not None else None
     said = [W["heat_air"].format(v=_round(t[j]))] if j is not None else []
     if p := _peak(fc, math.ceil(now), 24):
@@ -208,7 +228,8 @@ def heat(t: list, rh: list, fc_t: list, fc_rh: list, uv: list, now: float, lang:
     elif (p := _peak(uv, 24, N)) and p[1] >= 3:
         said.append(W["uv_tomorrow"].format(v=_round(p[1]), t=_hh(p[0], lang)))
     top = max(v for v in bars if _ok(v))
-    return _figure(head, bars, past, [24, max(42, math.ceil(top))], None, " ".join(said))
+    low = min(v for v in bars if _ok(v))
+    return _figure(head, bars, past, [min(24, math.floor(low) - 2), max(42, math.ceil(top))], None, " ".join(said))
 
 
 def rain(mm: list, prob: list, gust: list, now: float, lang: str, meas: list | None = None) -> dict | None:
@@ -241,6 +262,10 @@ def rain(mm: list, prob: list, gust: list, now: float, lang: str, meas: list | N
     so_far = sum(v for v in (meas[:past] if past else mm[:math.floor(now)]) if _ok(v))
     head = W["dry_so_far"] if so_far < 0.5 else W["rain_so_far"].format(v=_round(so_far))
     said = []
+    if not any(_ok(v) for v in mm[math.ceil(now):]):   # no forecast ahead: nothing to say about it
+        out = _figure(head, bars, past, [0, max(2, math.ceil(max([v for v in bars if _ok(v)] + [0])))], None, "")
+        out["strength"] = strength
+        return out
     s = stretch(math.ceil(now), 24)
     said.append(W["rain_today"].format(a=_hh(s[0], lang), b=_hh(s[1] + 1, lang), mm=amount(s[2])) if s else W["rain_none_today"])
     s = stretch(24, N)
@@ -260,7 +285,7 @@ def sea(swell: list, period: float | None, fc: list, now: float, lang: str) -> d
     W, bars, past = _w(lang), *_merge(swell, fc, now)
     if not any(_ok(v) for v in bars):
         return None
-    j = _last(swell, past) if past else None
+    j = _now_slot(swell, past, now)
     head = W["metres"].format(v=_dec(swell[j], lang)) if j is not None else None
     said = [W["sea_period"].format(v=_round(period))] if _ok(period) else []
     here = swell[j] if j is not None else next((v for v in bars[math.floor(now):] if _ok(v)), None)
@@ -289,7 +314,7 @@ def fire(n24: float | None, km: float | None, wind_from: float | None, lang: str
 
 
 OM, BMKG, CAMS, MARINE, FIRMS = "forecast-om", "forecast-bmkg", "forecast-cams", "forecast-marine", "firms-fires"
-CREDIT = {BMKG: "BMKG", OM: "Open-Meteo (CC-BY 4.0)", MARINE: "Open-Meteo (CC-BY 4.0)", CAMS: "CAMS"}
+CREDIT = {BMKG: "BMKG", OM: "Open-Meteo (CC-BY 4.0)", MARINE: "Open-Meteo (CC-BY 4.0)", CAMS: "Copernicus Atmosphere Monitoring Service via Open-Meteo (CC-BY 4.0)"}
 FEEDS = ("air", "heat", "rain", "waves", "fire")
 
 
@@ -315,8 +340,15 @@ def figures(cur, picks: list[str], lang: str, now: datetime | None = None) -> di
     start, h = frame(now, tz)
     used, out = set(), {}
 
+    fresh_ = {}
+
+    def ok_point(sid):
+        if sid not in fresh_:
+            fresh_[sid] = fresh(cur, sid, now)
+        return fresh_[sid]
+
     def fc(sid, metric):
-        got = ahead(cur, sid, metric, start)
+        got = ahead(cur, sid, metric, start) if ok_point(sid) else [None] * N
         if any(_ok(v) for v in got):
             used.add(sid)
         return got
@@ -324,32 +356,46 @@ def figures(cur, picks: list[str], lang: str, now: datetime | None = None) -> di
     def first(metrics):
         """The same metrics from Open-Meteo, or from BMKG when Open-Meteo has none of the first."""
         for sid in (OM, BMKG):
+            if not ok_point(sid):
+                continue
             got = [ahead(cur, sid, m, start) for m in metrics]
             if any(_ok(v) for v in got[0]):
                 used.add(sid)
                 return got
         return [[None] * N for _ in metrics]
-    want = [f for f in FEEDS if f in picks]
-    if "air" in want:
-        out["air"] = air(measured(cur, "pm25", start, now), fc(CAMS, "fc_pm25"), _air_line(), h, lang)
-    if "heat" in want:
+    def build_air():
+        return air(measured(cur, "pm25", start, now), fc(CAMS, "fc_pm25"), _air_line(), h, lang)
+
+    def build_heat():
         ft, frh = first(["fc_temp", "fc_humidity"])
-        uv = ahead(cur, CAMS, "fc_uv", start)
-        out["heat"] = heat(measured(cur, "temp", start, now), measured(cur, "humidity", start, now), ft, frh, uv, h, lang)
-    if "rain" in want:
+        uv = fc(CAMS, "fc_uv")
+        return heat(measured(cur, "temp", start, now), measured(cur, "humidity", start, now), ft, frh, uv, h, lang)
+
+    def build_rain():
         mm, prob, gust = first(["fc_rain", "fc_rain_prob", "fc_wind_gusts"])
         gauge = measured(cur, "rain", start, now)
         if not any(_ok(v) for v in gauge):
             gauge = measured(cur, "precipitation", start, now)
-        out["rain"] = rain(mm, prob, gust, h, lang, meas=gauge)
-    if "waves" in want:
+        return rain(mm, prob, gust, h, lang, meas=gauge)
+
+    def build_waves():
         per = recorded(cur, "swell_period_s", start, now)
         j = _last(per, N)
-        out["waves"] = sea(recorded(cur, "swell_height_m", start, now), per[j] if j is not None else None,
-                           fc(MARINE, "fc_swell_m"), h, lang)
-    if "fire" in want:
+        return sea(recorded(cur, "swell_height_m", start, now), per[j] if j is not None else None,
+                   fc(MARINE, "fc_swell_m"), h, lang)
+
+    def build_fire():
         got = latest(cur, FIRMS, ["fires_local_24h", "fires_nearest_km", "fire_wind_from_deg"], now)
-        out["fire"] = fire(got.get("fires_local_24h"), got.get("fires_nearest_km"), got.get("fire_wind_from_deg"), lang)
+        return fire(got.get("fires_local_24h"), got.get("fires_nearest_km"), got.get("fire_wind_from_deg"), lang)
+    build = {"air": build_air, "heat": build_heat, "rain": build_rain, "waves": build_waves, "fire": build_fire}
+    for f in FEEDS:   # one row failing leaves the others, and credits nothing
+        if f in picks:
+            before = set(used)
+            try:
+                out[f] = build[f]()
+            except Exception as e:  # noqa: BLE001
+                log.warning("tg today: the %s row failed (%s)", f, type(e).__name__)
+                used.intersection_update(before)
     names = []
     for sid in (BMKG, OM, MARINE, CAMS):
         if sid in used and CREDIT[sid] not in names:

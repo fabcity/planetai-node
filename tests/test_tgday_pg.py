@@ -67,9 +67,17 @@ assert len(fc) == 48 and fc[10] == 30.5 and fc[30] == 27.0, fc
 assert 99.0 not in fc and 55.0 not in fc, "a neighbouring cell and the third day stay out"
 print("ok  ahead: the node's own point, hourly, 48 slots")
 
+cur.execute("INSERT INTO readings (ts, sensor_id, metric, value) VALUES (%s, 'child-x/a', 'swell_height_m', 9.0)", (at(3),))
 sw = tgday.recorded(cur, "swell_height_m", START, NOW)
 assert sw[3] == 0.8 and len(sw) == 48, sw
-print("ok  recorded: a public model point's past hours")
+print("ok  recorded: a public model point's past hours, a child's never")
+
+assert tgday.fresh(cur, "forecast-om", NOW), "a point with no issue time is taken as it is"
+cur.execute("INSERT INTO readings (ts, sensor_id, metric, value) VALUES (%s, 'forecast-om', 'fc_lead_hours', 50)", (at(10),))
+assert not tgday.fresh(cur, "forecast-om", NOW), "issued 40 hours before now: stale"
+cur.execute("INSERT INTO readings (ts, sensor_id, metric, value) VALUES (%s, 'forecast-om', 'fc_lead_hours', 3)", (at(12),))
+assert tgday.fresh(cur, "forecast-om", NOW), "a newer issue makes it current"
+print("ok  fresh: a forecast issued more than 26 hours ago is not shown")
 
 got = tgday.latest(cur, "firms-fires", ["fires_local_24h", "fires_nearest_km"], NOW)
 assert got == {"fires_local_24h": 3.0}, got
@@ -77,12 +85,23 @@ print("ok  latest: the newest value of each, a day and a bit back")
 
 cur.execute("INSERT INTO readings (ts, sensor_id, metric, value) VALUES (%s, 'forecast-cams', 'fc_pm25', 21.7)", (at(23),))
 os.environ["NODE_TZ"] = "Asia/Makassar"
+for sid, v in (("t-out", 15.0), ("t-out2", 17.0)):   # the stations this hour: Air's figure now
+    cur.execute("INSERT INTO readings (ts, sensor_id, metric, value) VALUES (%s, %s, 'pm25', %s)", (at(9, 10), sid, v))
 fig = tgday.figures(cur, ["air", "fire", "weekly", "surf"], "en", NOW)
 assert set(fig["figures"]) == {"air", "fire"}, fig["figures"].keys()
 assert fig["figures"]["air"]["head"] == "16\u00a0µg/m³" and fig["figures"]["air"]["bars"][23] == 21.7, fig["figures"]["air"]
 assert fig["figures"]["fire"]["head"] == "3 fires", fig["figures"]["fire"]
-assert fig["sources"] == ["CAMS"], fig["sources"]
+assert fig["sources"] == [tgday.CREDIT["forecast-cams"]] and "Open-Meteo" in fig["sources"][0], fig["sources"]
 assert fig["hours"] == {"start": START.isoformat(), "now": 9.5}, fig["hours"]
+cur.execute("INSERT INTO readings (ts, sensor_id, metric, value) VALUES (%s, 'forecast-cams', 'fc_uv', 9)", (at(12),))
+assert tgday.CREDIT["forecast-cams"] in tgday.figures(cur, ["heat"], "en", NOW)["sources"], "the UV is credited"
+real = tgday.air
+tgday.air = lambda *a: 1 / 0  # noqa: E731 — one builder failing
+try:
+    fig = tgday.figures(cur, ["air", "fire"], "en", NOW)
+finally:
+    tgday.air = real
+assert set(fig["figures"]) == {"fire"}, "one row failing leaves the others"
 assert tgday.figures(cur, ["rain", "heat"], "en", NOW)["figures"].get("rain") is None, "no forecast rain, no rain row"
 print("ok  figures: only the picked feeds that have one, credits only for what was used")
 

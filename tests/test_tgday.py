@@ -140,3 +140,16 @@ for fig in (a, h, r, s, f2):
     for v in fig["bars"] or []:
         assert v is None or math.isfinite(v)
 print("ok  every bar is a number or null")
+
+# review, 9 Dec: a row says nothing ahead with no forecast behind it, a cool place still draws, and an old reading is not now
+r = tgday.rain(NONE, NONE, NONE, NOW, "en", meas=[0.0] * 10 + [_] * 38)
+assert r and r["head"] == "dry so far" and r["text"] == "", r
+c = tgday.heat([12.0] * 10 + [_] * 38, [70.0] * 10 + [_] * 38, [_] * 10 + [13.0] * 38, [_] * 10 + [70.0] * 38, NONE, NOW, "en")
+assert c["scale"][0] < min(v for v in c["bars"] if v is not None), c["scale"]
+old = lambda xs: xs[:3] + [_] * 45  # noqa: E731 — the stations went quiet after 02:00
+assert tgday.air(old(PM), FC_PM, 35, 18.0, "en")["head"] is None
+h2 = tgday.heat(old(T), old(RH), FC_T, FC_RH, UV, 18.0, "en")
+assert h2["head"] is None and "in the air" not in h2["text"], h2
+assert tgday.sea(old(SWELL), 9, FC_SWELL, 18.0, "en")["head"] is None
+assert tgday.air(PM[:8] + [_] * 40, FC_PM, 35, NOW, "en")["head"] is not None, "the hour before last still counts"
+print("ok  no forecast says nothing ahead, a cool day draws, a reading hours old is not now")
