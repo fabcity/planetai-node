@@ -423,3 +423,6 @@ print("  printer: a failed print is retried 5 minutes later, three times at most
 
 assert "(document.documentElement && document.documentElement.dataset.preport) || ''" in (ROOT / "printer/print.py").read_text(), "the printer's first look waits for the new document instead of failing on it"
 print("  printer: the first look survives a page that is not there yet")
+U = (ROOT / "update.sh").read_text()
+assert '*,printer,*)\n  spin "building the printer" docker compose build printer ||' in U and U.index("building the printer") < U.index('"restarting the containers"'), "an update rebuilds the printer where it is on, before the restart"
+print("  printer: an update rebuilds it where it is on")
