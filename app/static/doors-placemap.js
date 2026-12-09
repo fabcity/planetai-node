@@ -852,6 +852,7 @@ function screenImage() {
    without its strip. Then the screen goes back to black. The house's cell and each point's are the node's answers
    (GET /geo/cell); the rings and the wind are left out of the legend, since the sheet does not draw them. */
 const NOMAP = 'The map of the house stays on this house’s own screens, because where it stands is the household’s. Unlock this screen in Set up › This screen to print it.';
+const SHEET_ASPECT = 1.05;   // the sheet's picture is portrait, this tall for its width (height over width), so the cover fills its page
 const SHEET_WAIT_MS = 60000;   // the most the picture waits for the map, satellite tiles included (a test sets window.SHEET_WAIT_MS lower)
 async function placeSheet(paper) {
   const date = doorsLocal(new Date().toISOString(), D.tz).slice(0, 10);
@@ -866,8 +867,13 @@ async function placeSheet(paper) {
   const [ring, ...ids] = await Promise.all([home ? cellFacts(home).then(c => loop(c.ring), () => null) : null,
     ...pts.map(s => cellAt(s.lon, s.lat, 10).then(c => c.id, () => null))]);
   PM.sheet = { paper, home, ring, cells: new Map(pts.map((s, i) => [s.sensor_id, ids[i]])) };
+  /* the capture is portrait: the container takes its width and 1.05 of it for height, the same centre and zoom (so metres
+     per pixel and the scale bar stay true), and goes back as it was in finally */
+  const box = PM.map.getContainer(), was = { w: box.style.width, h: box.style.height }, at = { c: PM.map.getCenter(), z: PM.map.getZoom() };
   try {
-    PM.map.resize(); if (paper) { PM.map.setStyle(style(PAL.light)); applyBase(); }
+    const bw = box.clientWidth; box.style.width = bw + 'px'; box.style.height = Math.round(bw * SHEET_ASPECT) + 'px';
+    PM.map.resize(); PM.map.jumpTo({ center: at.c, zoom: at.z });
+    if (paper) { PM.map.setStyle(style(PAL.light)); applyBase(); }
     redraw();
     const wait = window.SHEET_WAIT_MS || SHEET_WAIT_MS, t0 = Date.now(), left = () => wait - (Date.now() - t0);
     await new Promise(r => { const t = setTimeout(r, wait), go = () => { clearTimeout(t); r(); }; PM.map.once('idle', go); PM.map.triggerRepaint(); });
@@ -880,6 +886,7 @@ async function placeSheet(paper) {
       rung: (SCALES.find(([r]) => r === PM.res) || [])[1] || null, credits: creditList(), legend: sheetLegend(LAYERS, { ...PM.on, rings: false, wind: false }, z),
       maps: onScreen().map(m => ({ name: m.name, colours: [...new Set((MARKS[m.id] || []).map(k => k.colour))].map(n => (PM.palette || {})[n]).filter(Boolean) })) };
   } finally {
+    box.style.width = was.w; box.style.height = was.h; PM.map.resize(); PM.map.jumpTo({ center: at.c, zoom: at.z });
     PM.sheet = null; if (paper) { PM.map.setStyle(style()); applyBase(); }
     redraw();
   }

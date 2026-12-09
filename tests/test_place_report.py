@@ -40,7 +40,7 @@ const SUPPLY = { state: 'both', sources: [{ id: 'a', name: 'PDAM Tirta Mangutama
   works: [{ kind: 'reservoir', name: 'Waduk Muara', operator: null, km: 12, lat: -8.7, lon: 115.3 }], counts: { reservoir: 1 }, radius_km: 25,
   attribution: ['Water supply as stated by the keeper of this node'] };
 async function boot(tok, D, D0m) {
-  const els = {}, map = el(), shots = [], styles = [], asked = [], SAT = { src: false, loaded: true };
+  const els = {}, map = el(), rec = [], THROW = { on: false }, shots = [], styles = [], asked = [], SAT = { src: false, loaded: true };
   let last = [];
   const ask = p => {
     if (!tok && (L.DOORS_LOCKED.test(p) || p === '/hydro')) return Promise.resolve(new Response('{}', { status: 403 }));
@@ -56,8 +56,8 @@ async function boot(tok, D, D0m) {
     document: { documentElement: { dataset: {} }, body: { classList: { toggle: noop } }, querySelector: () => null, querySelectorAll: () => [], createElement: () => el(), getElementById: () => null, activeElement: null,
       fullscreenEnabled: true, fullscreenElement: null, addEventListener: noop },
     maplibregl: { ScaleControl: function () {}, Map: function (opts) { return Object.assign(map, { opts, on: noop, once: (t, f) => (SAT.loaded ? f() : setTimeout(f, 5)), addControl: noop, getContainer: () => map,
-      triggerRepaint: noop, getLayer: () => null, getSource: id => (id === 'imagery' && SAT.src ? {} : undefined), isSourceLoaded: () => SAT.loaded, areTilesLoaded: () => SAT.loaded, loaded: () => true, resize: noop, setStyle: s => styles.push(s.layers[0].paint['background-color']),
-      getCanvas: () => ({ width: 1800, height: 1120, clientWidth: 900, clientHeight: 560, toDataURL: type => { asked.push(type); shots.push(last.map(l => ({ id: l.id, data: l.props.data }))); return 'data:' + type + ';base64,AAAA'; } }),
+      triggerRepaint: noop, getLayer: () => null, getSource: id => (id === 'imagery' && SAT.src ? {} : undefined), isSourceLoaded: () => SAT.loaded, areTilesLoaded: () => SAT.loaded, loaded: () => true, resize: () => rec.push(['resize', map.style.width, map.style.height]), jumpTo: a => rec.push(['jump', a.center.lng, a.center.lat, a.zoom]), setStyle: s => styles.push(s.layers[0].paint['background-color']),
+      getCanvas: () => ({ width: 1800, height: 1120, clientWidth: 900, clientHeight: parseInt(map.style.height) || 560, toDataURL: type => { if (THROW.on) throw new Error('canvas lost'); rec.push(['shot', map.style.width, map.style.height]); asked.push(type); shots.push(last.map(l => ({ id: l.id, data: l.props.data }))); return 'data:' + type + ';base64,AAAA'; } }),
       touchZoomRotate: { disableRotation: noop }, doubleClickZoom: { enable: noop, disable: noop }, getZoom: () => 14.5, getCenter: () => ({ lng: 115.164, lat: -8.816 }),
       project: ([x, y]) => ({ x: x * 1e4, y: -y * 1e4 }), unproject: ([x, y]) => ({ lng: x / 1e4, lat: -y / 1e4 }), easeTo: noop }); } },
     deck: new Proxy({}, { get: (t, k) => k === 'MapboxOverlay' ? function () { return { _deck: {}, setProps: x => { if (x.layers) last = x.layers; } }; } : layer }) };
@@ -65,10 +65,12 @@ async function boot(tok, D, D0m) {
   vm.runInContext(['esc', 'fmt', 'num', 'said', 'loc', 'wdhm', 'SAT', 'PROV', 'prov', 'ISSUES_DRAWN', 'VIEWS'].map(pick).join('\n') + '\n' + src + '\nwindow.placeMap()', c);
   await new Promise(r => setTimeout(r, 80));
   c.__PM.on.models = true; c.__PM.on.rings = true;   /* the model stack sits on the house's point; the rings are centred on it */
+  map.style.width = '100%'; map.style.height = '';
   const s = await c.placeSheet(true);
+  const capture = { log: rec.splice(0), style: { ...map.style } };
   /* then #place/report as the page draws it: the sheet and the pages after it */
   c.location.hash = '#place/report'; await c.report();
-  const res = { s, asked: [...asked], shot: shots[0] || null, styles: [...styles], after: { sheet: c.__PM.sheet, ids: last.map(l => l.id) },
+  const res = { capture, s, asked: [...asked], shot: shots[0] || null, styles: [...styles], after: { sheet: c.__PM.sheet, ids: last.map(l => l.id) },
     html: c.sheetHTML(D, { ...s, img: s.img ? 'data:image/png;base64,AAAA' : undefined }, C8), report: els['#psheets'].innerHTML };
   if (tok && D === D0m) {
     /* the satellite: on and in, on and never in (the wait is cut to 60 ms here), and what report() then sets for the printer */
@@ -80,6 +82,8 @@ async function boot(tok, D, D0m) {
     SAT.loaded = true; await c.report(true); const backF = flags();
     res.sat = { inWhole: inS.whole, inFlags: inF, outWhole: outS.whole, outImg: !!outS.img, took, outFlags: outF, backFlags: backF };
   }
+  if (tok && D === D0m) { rec.length = 0; THROW.on = true; let threw = null; try { await c.placeSheet(true); } catch (e) { threw = e.message; } THROW.on = false;
+    res.capture.thrown = { threw, style: { ...map.style }, log: rec.splice(0) }; }
   return res;
 }
 (async () => {
@@ -191,7 +195,7 @@ for k in ("one", "none"):
     assert "<svg" not in _Y[k] and "fewer than two years of counts" in _Y[k], (k, _Y[k])
 assert "/earth/frame.png" not in R["tok"]["report"], "the report carries no satellite pictures"
 # the foot never clips: the clipped box is the legend rows (two columns), and the foot sits outside it
-assert re.search(r"\.srows\{[^}]*overflow:hidden[^}]*columns:2", _doors) and re.search(r"\.sfoot\{flex:none;", _doors) and "max-height:55%}" in _doors, "the rows clip, in two columns; the foot does not; the map caps at 55%"
+assert re.search(r"\.srows\{[^}]*overflow:hidden[^}]*columns:2", _doors) and re.search(r"\.sfoot\{flex:none;", _doors) and "max-height:66%}" in _doors, "the rows clip, in two columns; the foot does not; the map caps at 66%"
 assert not re.search(r"\.sleg\{[^}]*overflow", _doors), "the legend itself clips nothing"
 _h = T["html"]
 assert _h.index('class="srows"') < _h.index("</div><div class=\"sfoot\"") and _h.index('class="srows"') < _h.index('class="sfoot"') and _h.count("<div") == _h.count("</div>"), "the foot is outside the rows"
@@ -209,15 +213,15 @@ print("  report: the year section is an SVG chart of the yearly counts, orange w
 def pages(html):
     return re.findall(r'<article class="rpage"[^>]*>(.*?)</article>', html, re.S)
 name, cite = R["name"], f"{R['name']}, Place report, cell 8895a4c843fffff, PLANETAI {R['version']}, made "
-for k, n in (("tok", 4), ("locked", 4), ("bare", 3)):
+for k, n in (("tok", 3), ("locked", 3), ("bare", 3)):
     rep = R[k]["report"]
     P = pages(rep)
     assert rep.index('class="sheet"') < rep.index('class="rpage"') and len(P) == n, (k, len(P), rep[:300])
     assert re.findall(r'<p class="rhead">(.*?)</p>', rep) == [f"{name} · Place report · page {i + 1} of {n + 1}" for i in range(1, n + 1)], (k, re.findall(r'<p class="rhead">(.*?)</p>', rep))
     assert "the place in figures" in P[0] and "what the node holds about its place" in P[1] and "sources and how to cite" in P[-1], k
-    assert ("what changed, year on year" in rep) == (n == 4), (k, "What changed is a page only with satellite years")
+    assert ("what changed, year on year" in rep) == (k != "bare"), (k, "What changed is a page only with satellite years")
     assert re.search(re.escape(cite) + r"\d{4}-\d\d-\d\d\.</p>", P[-1]), (k, "the citation line", P[-1][-400:])
-print("  report: the pages follow the sheet, each with its head line; without satellite years What changed is left out and N is 3")
+print("  report: the pages follow the sheet, each with its head line; the year chart shares the sources page, and without satellite years it is left out")
 
 T = pages(R["tok"]["report"])
 cake = re.findall(r"<tr><td>(.*?)</td><td>(.*?)</td><td>(.*?)</td><td>(.*?)</td></tr>", T[1])
@@ -233,17 +237,17 @@ assert "pill pv-model" in T[0] and "Tukad Mati" in T[0] and "pill pv-model" in T
 # two distances from the house at 0.1 km, to two rivers, place it closer than its res-8 cell: a report says whole km
 assert "Tukad Mati, 4 km away" in T[0] and "22 km to Tukad Badung" in T[0] and not re.search(r"\d\.\d km", T[0]), ("river distances on the report are whole km", T[0])
 assert 'data-k="supply"' in T[0] and "PDAM Tirta Mangutama, piped, fails often, from 12 km away, in another basin" in T[0] and "psupplygo" not in T[0], ("the report's figures carry the supply row, with no map link", T[0])
-assert "Water supply as stated by the keeper of this node" in T[3], T[3]
+assert "Water supply as stated by the keeper of this node" in T[2], T[2]
 assert rows["Water supply"][1:] == ("held", ""), ("the cake lists the new layer in the built section", rows.get("Water supply"))
-assert "HydroSHEDS, as published in HydroATLAS" in T[3] and "Natural Earth" in T[3], T[3]
-assert "Copernicus" not in T[3] and "AlphaEarth" not in T[3], "the report draws no pictures, so it owes no credit for them"
+assert "HydroSHEDS, as published in HydroATLAS" in T[2] and "Natural Earth" in T[2], T[2]
+assert "Copernicus" not in T[2] and "AlphaEarth" not in T[2], "the report draws no pictures, so it owes no credit for them"
 O = pages(R["odbl"])
 assert len(O) == 3 and O[2].count("<p>Natural Earth</p>") == 1 and "<p>A map made from OpenStreetMap is a Produced Work under the ODbL, so it carries the credit and nothing more.</p>" in O[2], O[-1]
 print("  report: page 2 is the cake, section by section, each row held, in part or not yet, with its source and the command that fills it; page 4 owes every credit once, and the ODbL line where OpenStreetMap is one")
 
 X = pages(R["locked"]["report"])
 xr = {r[0]: r[1:] for r in re.findall(r"<tr><td>(.*?)</td><td>(.*?)</td><td>(.*?)</td><td>(.*?)</td></tr>", X[1])}
-assert xr["Images"][:2] == ("token-only", "withheld") and xr["Species"][:2] == ("token-only", "withheld") and "Rivers<small>" not in X[0] and "HydroSHEDS, as published" not in X[3], \
+assert xr["Images"][:2] == ("token-only", "withheld") and xr["Species"][:2] == ("token-only", "withheld") and "Rivers<small>" not in X[0] and "HydroSHEDS, as published" not in X[2], \
     ("without the token the pages carry what a tokenless screen sees", xr)
 print("  report: without the token the pages carry the cake's rows with their sources and the yearly figures, and no river")
 
@@ -463,3 +467,29 @@ assert _off.returncode == 0, _off.stderr[-1500:]
 _a, _b = json.loads(_off.stdout)
 assert _a[0] == "1/%d" % len(_a) and _b == ["%d/%d" % (i + 2, len(_a) + 1) for i in range(len(_a))], (_a, _b)
 print("  report: with the cover before them, the pages read page 2 of N+1 to N+1 of N+1")
+
+# the cover's map is portrait while it is taken, and the screen is as it was after (also when the capture throws)
+_cp = R["tok"]["capture"]
+_shot = [x for x in _cp["log"] if x[0] == "shot"][0]
+assert re.search(r"const SHEET_ASPECT = 1\.05;", _pm), "the portrait shape is a named constant"
+assert _shot[1] == "900px" and _shot[2] == str(round(900 * 1.05)) + "px", ("the container is portrait while the picture is taken", _shot)
+assert abs(_cp and R["tok"]["s"]["h"] / R["tok"]["s"]["w"] - 1.05) < 0.01 and R["tok"]["s"]["h"] > R["tok"]["s"]["w"], "the returned h and w are portrait"
+_jumps = [x for x in _cp["log"] if x[0] == "jump"]
+assert _jumps and all(j[1:] == [115.164, -8.816, 14.5] for j in _jumps), ("the same centre and zoom, so metres per pixel stay", _jumps)
+assert _cp["style"] == {"width": "100%", "height": ""}, ("the container's inline size is restored", _cp["style"])
+assert _cp["log"][-2][0] == "resize" and _cp["log"][-1][0] == "jump", "restored, resized, jumped back"
+_th = _cp["thrown"]
+assert _th["threw"] == "canvas lost" and _th["style"] == {"width": "100%", "height": ""} and _th["log"][-1][0] == "jump", ("a failed capture restores the screen too", _th)
+print("  report: the cover's picture is portrait (height 1.05 x width) at the same scale, and the map goes back as it was, also when the capture throws")
+
+# the year chart and the sources share one page; with no chart the sources stand alone
+_sh = subprocess.run(["node", "-e", """const S=require('./app/static/doors-sheet.js'); global.cakeSections=require('./app/static/doors-cake.js').cakeSections;
+global.esc=s=>String(s); const D={health:{place:'P',cell:{id:'c'},version:'v'},node:{name:'n'}}, r={credits:['Natural Earth'],cake:[],figures:'',date:'2026-11-28'};
+const pg=h=>[...h.matchAll(/<article class="rpage"[^>]*>([\\s\\S]*?)<\\/article>/g)].map(m=>m[1]);
+console.log(JSON.stringify({ yes: pg(S.reportPages(D,{...r,change:'<svg id="yc"></svg>'},1)), no: pg(S.reportPages(D,r,1)) }))"""], capture_output=True, text=True, cwd=ROOT)
+assert _sh.returncode == 0, _sh.stderr[-1500:]
+_s = json.loads(_sh.stdout)
+_last = _s["yes"][-1]
+assert len(_s["yes"]) == len(_s["no"]) and _last.index("<svg") < _last.index("sources and how to cite"), "with a chart, the chart then the sources on one page"
+assert "<svg" not in _s["no"][-1] and "sources and how to cite" in _s["no"][-1], "without counts the sources page stands alone"
+print("  report: the year chart and the sources share one page; without counts the sources page stands alone")
