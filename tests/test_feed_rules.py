@@ -1,4 +1,4 @@
-"""The three rules that exist only to feed a community node's subscribers: air around, heat ahead, rain ahead.
+"""The two rules that exist only to feed a community node's subscribers: air around and rain ahead.
 
 The shape of each rule is checked without a database. Their SQL is then replayed in DuckDB over readings built for
 the case (tests/trustdb.py, as test_season does), with now() pinned to the instant being replayed. Two constructs
@@ -11,7 +11,6 @@ import ast
 import contextlib
 import datetime as dt
 import json
-import math
 import os
 import re
 import sys
@@ -26,17 +25,18 @@ os.environ.setdefault("PACKS_ENABLED", "")
 import feeds  # noqa: E402
 import packs  # noqa: E402
 
-NEW = {"air-quality/air_unhealthy_around": "air", "forecast/heat_ahead": "heat", "forecast/rain_ahead": "rain"}
+NEW = {"air-quality/air_unhealthy_around": "air", "forecast/rain_ahead": "rain"}
 LOADED = {r["id"]: r for r in packs.load_rules()}
 for rid, feed in NEW.items():
     r = LOADED.get(rid)
     assert r, f"{rid} is not loaded"
     assert r.get("feed_only") is True and r.get("level") == "info" and r.get("cooldown_minutes") == 1440, rid
-    assert r["feed"]["name"] == feed and feed in feeds.NAMES, rid
+    assert r["feed"]["name"] == feed and feed in feeds.names(), rid
     assert "indoor" not in re.sub(r"NOT (\w+\.)?indoor", "", r["sql"]), f"{rid}: indoor appears other than as NOT indoor"
 assert LOADED["forecast/rain_ahead"].get("params") == {"rain_heavy_mm": "RAIN_HEAVY_MM"}
-assert not LOADED["forecast/heat_ahead"].get("params") and not LOADED["air-quality/air_unhealthy_around"].get("params")
-print("ok  three feed-only rules load")
+assert not LOADED["air-quality/air_unhealthy_around"].get("params")
+assert "forecast/heat_ahead" not in LOADED, "heat_ahead no longer ships"
+print("ok  two feed-only rules load")
 
 # ---- run_rules binds `params:` for the rule that declares them, and leaves every other rule's SQL unbound.
 src = ROOT / "app" / "main.py"
@@ -195,45 +195,8 @@ assert air(kid(1, 300), kid(2, 300), station("a", 10), signed=()) == [], "an uns
 print("ok  air around")
 
 
-# ---- heat ahead: tomorrow's highest feels-like against the last 30 days of the node's own forecasts.
-def feel(ta, rh, ws_kmh):
-    e = rh / 100 * 6.105 * math.exp(17.27 * ta / (237.7 + ta))
-    return ta + 0.33 * e - 0.70 * ws_kmh / 3.6 - 4.00
-
-
-def ta_for(target, rh=70, ws=7.2):
-    lo, hi = 0.0, 60.0
-    for _ in range(60):
-        mid = (lo + hi) / 2
-        lo, hi = (mid, hi) if feel(mid, rh, ws) < target else (lo, mid)
-    return lo
-
-
-FC = [("forecast-om", "forecast-om", "Open-Meteo", -8.8, 115.1, False, False, "model"),
-      ("forecast-bmkg", "forecast-bmkg", "BMKG", -8.8, 115.1, False, False, "model")]
 TODAY = dt.datetime(2026, 11, 27, tzinfo=WITA)
 
-
-def hour_rows(day, hour, top):
-    ts = TODAY + dt.timedelta(days=day, hours=hour)
-    ta = ta_for(top)
-    return [(ts, sid, m, v) for sid in ("forecast-om", "forecast-bmkg")
-            for m, v in (("fc_temp", ta), ("fc_humidity", 70.0), ("fc_wind_speed", 7.2))]
-
-
-def heat_rows(past_days):
-    rows = []
-    for d in range(-past_days, 0):
-        rows += hour_rows(d, 14, 33 + (d % 3)) + hour_rows(d, 6, 27)
-    return rows + hour_rows(1, 14, 38) + hour_rows(1, 6, 28) + hour_rows(1, 17, 36)
-
-
-hit = replay("heat_ahead", heat_rows(30), FC, TODAY + dt.timedelta(hours=7))
-assert len(hit) == 1 and hit[0]["at"] == 38 and hit[0]["hour"] == "14:00", hit
-assert hit[0]["month"] == {"en": "November", "id": "November"}, hit
-assert replay("heat_ahead", heat_rows(30), FC, TODAY + dt.timedelta(hours=11)) == [], "only between 06:00 and 09:00"
-assert replay("heat_ahead", heat_rows(10), FC, TODAY + dt.timedelta(hours=7)) == [], "under 20 past days, nothing"
-print("ok  heat ahead")
 
 # ---- rain ahead: the wettest forecast point's next 24 hours against RAIN_HEAVY_MM.
 NOW = TODAY + dt.timedelta(hours=9)
@@ -259,7 +222,7 @@ row = {"worst": 70, "worst_at": both("Station b"), "over": 2, "n": 3, "at": 38, 
 for rid in NEW:
     for lang in ("en", "id"):
         assert "{" not in LOADED[rid]["feed"][lang].format(**row), (rid, lang)
-print("feed rules: air around, heat ahead and rain ahead fire on their cases and stay quiet on the rest")
+print("feed rules: air around and rain ahead fire on their cases and stay quiet on the rest")
 
 # A NULL column under a format spec is a dash in a feed line too, the same rule as an alert's message.
 assert feeds._fill("{n:.0f} here, {m:.1f} there", {"n": 3.0, "m": None}) == "3 here, — there"

@@ -155,7 +155,11 @@ The node's own forecast ([Predict](predict.md)). A `predictions` row is one hour
 
 ### `subscribers` and `feed_queue`
 
-A community node's feeds ([Feeds](feeds.md)). `subscribers` is one row per chat: `chat_id`, `feeds`, `lang` (`en` or `id`), `since` and `last_sent`; no name, no username. `feed_queue` holds the lines waiting for them: `id`, `ts`, `feed`, `rule_id`, `texts` (`{"en", "id"}`), `urgent` and `done`. `subscribers` is revoked from `planetai_ro`, and `backup.sh` leaves the rows of both out of a dump, so a `/stop` does not come back from a restore.
+A community node's feeds ([Feeds](feeds.md)). `subscribers` is one row per chat: `chat_id`, `feeds`, `lang` (`en` or `id`), `since` and `last_sent`; no name, no username. `feed_queue` holds the lines waiting for them: `id`, `ts`, `feed`, `rule_id`, `texts` (`{"en", "id"}`, and `data` when the line carries any, such as the weekly report's seven daily bars), `urgent` and `done`. `subscribers` is revoked from `planetai_ro`, and `backup.sh` leaves the rows of both out of a dump, so a `/stop` does not come back from a restore.
+
+### `warn_runs`, `warn_outcomes` and `warn_heads`
+
+The record behind the warnings ahead, on a community node. A `warn_runs` row is what one forecast source said about one hazard on one local day (06:00 to 06:00) when it was read: `hazard`, `source`, `day`, `value`, `peak_hour`, `lead_h` (hours from the run to the start of that day, 0 for today) and `at`. A source that failed or is switched off writes none, and an unchanged value is written again only after an hour. A `warn_outcomes` row is what a closed day measured, one per `hazard` and `day`, with `src` saying where the figure came from; swell has none, because nothing on the node measures the sea. A `warn_heads` row is one heads-up per `hazard` and `day`: its `state` (`possible`, `still_on`, `off`, `back_on`, `lapsed`), `texts` in English and Indonesian, `messages` so far (three at most a day), and `sent`, which is false: nothing sends a heads-up yet. `last_eval_at` and `last_eval_agree` hold when the current run of identical evaluations began. No person is in any of them: they are never pruned, they are in the backups, and `planetai_ro` can read them.
 
 ### `data_cuts`
 
@@ -171,7 +175,7 @@ What each `(source, metric)` is, written at every start from `config/channels.ym
 
 ### `schema_version`
 
-`version`, `applied_at`; one row per schema step: 0.4, 0.14, 0.20 to 0.23, 0.50 to 0.52, and 0.54 to 0.69. There is no 0.53 row; the alert-event tables are created without one. An up-to-date node reports `0.69` at `/health`.
+`version`, `applied_at`; one row per schema step: 0.4, 0.14, 0.20 to 0.23, 0.50 to 0.52, and 0.54 to 0.74. There is no 0.53 row; the alert-event tables are created without one. An up-to-date node reports `0.74` at `/health`.
 
 ### `release_notices`
 

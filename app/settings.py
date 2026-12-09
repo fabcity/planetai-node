@@ -86,6 +86,34 @@ RUNTIME = {
     "RAIN_HEAVY_MM":      ("alerts", "Heavy rain, mm in 24 h", False, False,
                            "A community node's rain feed says heavy rain when the forecast for the next 24 hours "
                            "reaches this. 50 mm is BMKG's heavy rain (hujan lebat); check it for your place."),
+    "WARN_HEAT_FELT":     ("alerts", "Hot day, felt °C", False, False,
+                           "The felt temperature, in °C, that two forecasts both near or above make a hot day worth "
+                           "a heads-up. One forecast at this and the other within 2 °C of it counts. Default 39."),
+    "WARN_SWELL_M":       ("alerts", "Big swell, metres", False, False,
+                           "The swell height, in metres, that two wave models both near or above make a big swell worth "
+                           "a heads-up. One model at this and the other at half of it counts. Default 2.5."),
+    "WARN_SWELL_S":       ("alerts", "Big swell, seconds", False, False,
+                           "How long the swell's period must be, in seconds, for its height to count toward a big swell. "
+                           "A tall swell of short period is not the one that reaches the shore as a danger. Default 12."),
+    "WARN_SMOKE_PM25":    ("alerts", "Smoke, air forecast µg/m³", False, False,
+                           "The PM2.5 the air forecast (CAMS) must reach, in µg/m³, for smoke to be worth a heads-up "
+                           "when the fires upwind agree. One at this line and the other at half of it counts. Default 25."),
+    "WARN_SMOKE_FIRES":   ("alerts", "Smoke, fires upwind", False, False,
+                           "How many burning places upwind in the regional ring make smoke worth a heads-up when the air "
+                           "forecast agrees. One at this line and the other at half of it, rounded up, counts. Default 25."),
+    "WARN_BAR_DAYS":      ("alerts", "Warnings: days reached to go live", False, False,
+                           "How many days a hazard must have reached its line, in its record, before it may start sending. Default 3."),
+    "WARN_BAR_WARNED":    ("alerts", "Warnings: days warned to go live", False, False,
+                           "How many of those days the heads-up must have come the day before. Default 2."),
+    "WARN_BAR_FALSE_PER_HIT": ("alerts", "Warnings: false alarms per hit", False, False,
+                           "The most false alarms the record may hold for each day warned right. Default 1."),
+    "WARN_LIVE":          ("alerts", "Warnings: hazards that send", False, False,
+                           "Hazards that send; empty while they run in shadow."),
+    "WARN_RUN_FRESH_H":   ("alerts", "Warnings: hours a run stays fresh", False, False,
+                           "A forecast source's last run counts for a heads-up only this many hours. A source that stops answering drops out, and the hazard no longer agrees. Default 12."),
+    "WATER_ASK":          ("alerts", "Ask about standing water", False, False,
+                           "1 = a community node's rain feed asks, the morning after 20 mm or more of rain, whether "
+                           "water stood or ran nearby. Off until switched on."),
     "HOME_HAS":           ("alerts", "What this home has", False, False,
                            "Comma-separated: purifier, ac, fan, windows (windows that open). The event engine "
                            "only suggests what is here to use."),
@@ -239,6 +267,7 @@ BOOTSTRAP = {
     # Grafana (docs/site/grafana.md): on when COMPOSE_PROFILES names it, which `planetai grafana` does. Set up draws
     # these as one block, with whether it is on and how to open it (Tomas, 24 Oct 2026: it was nowhere on the page).
     "GRAFANA_BIND": "Grafana address", "GRAFANA_PORT": "Grafana port", "GRAFANA_ADMIN_PASSWORD": "Grafana password",
+    "PRINT_AT": "Place report prints at",
     "PREDICT_MODEL": "Forecast model",
 }
 # Read at start and never shown: Set up says only whether it is set. Every other bootstrap value is printed as it is.

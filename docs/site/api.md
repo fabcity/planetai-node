@@ -17,9 +17,10 @@ A request is trusted when it comes from loopback or carries a household token: `
 | `admin` | `ADMIN_TOKEN` only, from loopback too. |
 | `pull` | `ADMIN_TOKEN` or `BACKUP_TOKEN`, the read-only token for a NAS. |
 | `act` | Loopback with no token; from anywhere else `ACT_TOKEN` or `ADMIN_TOKEN`. |
+| `telegram` | Anyone whose request carries a valid, fresh Telegram signature, from anywhere. No token opens it and loopback does not either. |
 | `children` | `AGGREGATE_TOKEN`, which a parent gives its children. It opens `POST /aggregates`, `POST /events`, `POST /place/maps/received` and `POST /place/photos/received` and nothing else. |
 
-The `off` allowlist, the default, is `/`, `/ui`, `/workbench`, `/tester`, `/health`, `/llms.txt`, `/settings`, `/export`, `/presence`, `/nodes`, `/offers` and anything under `/static/`. The `open` allowlist adds `/stats`, `/sensors`, `/observations`, `/alerts`, `/series`, `/sparks`, `/rho`, `/cells`, `/packs`, `/packs/all`, `/trust`, `/nearby`, `/forecast`, `/index/place`, `/energy`, `/earth`, `/earth/change.png`, `/earth/year.png`, `/earth/wall.png`, `/earth/frame.png`, `/report/latest`, `/readings`, `/reach`, `/shape`, `/effect`, `/history`, `/exports`, `/sources`, `/ask`, `/ask/status`, `/docs/search`, `/geo/cell`, `/learned/place`, `/wall`, `/weekly`, and anything under `/exports/`, `/issues`, `/sources/` or `/ground/`. The pack routes among them (`/offers`, `/nearby`, `/forecast`, `/index/place`, `/energy`, `/supply` and the `/earth` paths) are put there by their pack's `pack.yaml` (`share:`). Any other value counts as `off`. The lists match the path whatever the method, so at `open` an anonymous `POST /readings` reaches the handler and gets 401. A path with no route also gets 403.
+The `off` allowlist, the default, is `/`, `/ui`, `/workbench`, `/tester`, `/health`, `/llms.txt`, `/settings`, `/export`, `/presence`, `/nodes`, `/offers`, `/tg` and anything under `/static/` or `/tg/`. The `open` allowlist adds `/stats`, `/sensors`, `/observations`, `/alerts`, `/series`, `/sparks`, `/rho`, `/cells`, `/packs`, `/packs/all`, `/trust`, `/nearby`, `/forecast`, `/index/place`, `/energy`, `/earth`, `/earth/change.png`, `/earth/year.png`, `/earth/wall.png`, `/earth/frame.png`, `/report/latest`, `/readings`, `/reach`, `/shape`, `/effect`, `/history`, `/exports`, `/sources`, `/ask`, `/ask/status`, `/docs/search`, `/geo/cell`, `/learned/place`, `/wall`, `/weekly`, and anything under `/exports/`, `/issues`, `/sources/`, `/ground/` or `/tg/`. The pack routes among them (`/offers`, `/nearby`, `/forecast`, `/index/place`, `/energy`, `/supply` and the `/earth` paths) are put there by their pack's `pack.yaml` (`share:`). Any other value counts as `off`. The lists match the path whatever the method, so at `open` an anonymous `POST /readings` reaches the handler and gets 401. A path with no route also gets 403.
 
 Tokens travel in the `Authorization` header only, never in a query string, and are compared in constant time. `ADMIN_TOKEN` is in `.env`, the other three in settings, and `planetai ui` prints them. An optional `X-Agent` header names the caller; `PUT /settings` writes it to the ledger.
 
@@ -45,7 +46,7 @@ The middlewares answer `{"error": "..."}`. A share-level 403 names the level and
 
 For a path no level opens it ends "No share level opens this one, so it always needs a token from anywhere but the node itself." `/mcp` without the admin token is 401 `{"error": "the agent surface needs Authorization: Bearer <ADMIN_TOKEN>"}`.
 
-Some routes are a pack's, served from `packs/<id>/routes.py`: `/forecast` (forecast), `/nearby` (nearby), `/index/place` (index), `/energy` (energy), `/predict` (predict), `/earth`, `/earth/change.png`, `/earth/year.png` and `/earth/wall.png` (earth), `/earth/frame.png` (earth-engine), `/hydro` (hydro), `/supply` (supply), `/calibrate` (calibrate), `/smoke` (fire), every `/captures` route and `/species` (eyes), and `/things` and `/offers` (things). While its pack is off on the node, such a route answers 404 `{"detail": "the <pack> pack is off on this node"}`.
+Some routes are a pack's, served from `packs/<id>/routes.py`: `/forecast` (forecast), `/nearby` (nearby), `/index/place` (index), `/energy` (energy), `/predict` (predict), `/earth`, `/earth/change.png`, `/earth/year.png` and `/earth/wall.png` (earth), `/earth/frame.png` (earth-engine), `/hydro` (hydro), `/terrain/low` (terrain), `/supply` (supply), `/calibrate` (calibrate), `/smoke` (fire), every `/captures` route and `/species` (eyes), and `/things` and `/offers` (things). While its pack is off on the node, such a route answers 404 `{"detail": "the <pack> pack is off on this node"}`.
 
 Handlers answer `{"detail": "..."}`. The token checks:
 
@@ -369,7 +370,7 @@ What the Fab City Index says about the place this node belongs to (`INDEX_PLACE`
 ### GET /forecast
 Access: open
 
-Official and model weather for this point, from `forecast-bmkg`, `forecast-om`, `forecast-cams`, `forecast-marine` and `forecast-gap`. `?hours=` 1 to 72 (default 24). Returns `{point, sources, hours, attribution, far_from_node, days, lines, openmeteo, schema}`, where `far_from_node` lists any source more than 10 km away (the sea is left out), `days` and `lines` are what [Next days](next-days.md) draws, and `schema` is `forecast-v0`. Without a token `point` is the middle of the node's res-8 cell (null before the node has a place) and each source's `km_from_node` is whole kilometres from that middle, so `far_from_node` is judged from it too; this machine and a token get the node's own point and distances from it.
+Official and model weather for this point, from `forecast-bmkg`, `forecast-om`, `forecast-cams`, `forecast-marine` and `forecast-gap`. `?hours=` 1 to 72 (default 24). Returns `{point, sources, hours, attribution, far_from_node, days, lines, openmeteo, schema}`, where `far_from_node` lists any source more than 10 km away (the sea is left out), `days` and `lines` are what [Next days](next-days.md) draws, and `schema` is `forecast-v0`. A reader with a token also gets `warnings` in each day, the open heads-ups of [Warnings ahead](warnings.md) for that date, as `{hazard, state, sent, live, texts}`. Without a token `point` is the middle of the node's res-8 cell (null before the node has a place) and each source's `km_from_node` is whole kilometres from that middle, so `far_from_node` is judged from it too; this machine and a token get the node's own point and distances from it.
 
 ### GET /predict
 Access: token
@@ -397,6 +398,10 @@ Who gets which points. With the admin or act token, or from this machine, each `
 Access: open
 
 What the earth packs hold for this node's square: `{node, enabled, years, bytes, latest, changes, frames, dir, imagery, png, lat, lon, radius_m, attribution, hint}`, from the AlphaEarth years, the land-change comparisons and the Sentinel-2 or Landsat frames. Empty until `planetai run earth fetch`, never an error; `hint` names the next command. Without the admin or act token (and for `X-Agent`), `lat`/`lon` are the res-8 cell's centre with `position: "cell"`, and each comparison is computed again over a smaller square centred on that cell, 1 km in from each side of the cached one, with its own `bounds`, `px` and numbers and no `lat`, `lon` or `node_rc`. With the token they are the square as it was read, `position: "point"`.
+
+### GET /terrain/low
+
+The places inside this node's own cells where the most ground drains, and the water the next 24 hours of forecast rain would put on each: `{schema, computed_at, model, rain, points, attribution}`. `schema` is `low-points-v0`. `rain` is `{mm, source, until}` from the forecast pack, or null without a forecast. A point is `{id, lat, lon, upslope_ha, hollow_m, water_24h_m3, yes_days}`: up to five, largest first. `water_24h_m3` is rain in millimetres over a thousand times the ground that drains to the point, in whole cubic metres and as if none of it soaks in, or null when there is no forecast. `yes_days` is the number of days people confirmed water at the point, 0 until that is kept. `model` says what the ground is: a 30 m surface model that sees the street, not the yard. `attribution` is the Copernicus notice, or the licence typed for an operator's own DEM. When the fetch found no point, `points` is empty and `none` is true. `{schema, state: "not fetched"}` before `planetai run terrain fetch` has run on this version, and `{schema, state: "not shown"}` for an operator's own DEM with no `TERRAIN_DEM_LICENCE`. The node's own point and its cell list are not in the body. Open to a household on `SHARE_LEVEL=open`, a token otherwise; 404 while the `terrain` pack is off.
 
 ### GET /hydro
 Access: token
@@ -903,12 +908,12 @@ A community node's bot keeps its subscribers here: a chat id, the feeds picked a
 ### POST /subscribers/start
 Access: admin
 
-Adds the chat, with the weekly report ticked, or finds it already there. Returns the subscribe card: `{text, keyboard, lang}`, where `keyboard` is rows of `{text, callback_data}` and a ticked feed starts with a check mark.
+Returns the subscribe card: `{text, keyboard, lang}`, where `keyboard` is rows of `{text, callback_data}` and a ticked feed starts with a check mark. It keeps nothing: a chat that is not a subscriber gets the card with no feed ticked and no row is made. The row appears with the first feed the chat picks.
 
 ### POST /subscribers/toggle
 Access: admin
 
-`{"chat", "what"}` where `what` is a feed (`weekly`, `air`, `heat`, `waves`, `fire`, `rain`) or `lang:en` or `lang:id`. Flips the feed or sets the language and returns the card. Anything else leaves the row as it was.
+`{"chat", "what"}` where `what` is the name of any feed the node offers (the six every node has, `weekly`, `air`, `heat`, `waves`, `fire` and `rain`, and the feeds of enabled packs) or `lang:en` or `lang:id`. Flips the feed or sets the language and returns the card. A chat with no row gets one with the first feed it picks (the blank card's buttons for a language other than English send `<feed>:<lang>`, such as `air:id`, so the pick keeps the language); a language alone makes none, and the card comes back with nothing ticked in that language. Unticking the last feed deletes the row. Anything else leaves the row as it was.
 
 ### POST /subscribers/stop
 Access: admin
@@ -930,10 +935,56 @@ Access: admin
 
 The latest weekly message in the chat's language, or a fixed line before the first Monday. Returns `{text}`.
 
+### POST /subscribers/answer
+Access: admin
+
+`{"chat", "data"}` where `data` is the callback string of a button on the rain question: `wa:<YYYYMMDD>:y` or `wa:<YYYYMMDD>:n` for the first question, `wp:<YYYYMMDD>:<low point id>` or `wp:<YYYYMMDD>:x` (somewhere else) for the second. Stores the answer, one for each person and day, a later one replacing an earlier one, and returns the message for the next step as `{text, keyboard}`, where `keyboard` is rows of `{text, callback_data}` or null on the last step. After the answer window has closed it returns `{"text": "This question has closed."}` and stores nothing. A day nobody was asked about also answers the closed line. A chat that is not a subscriber (and not the node's own chat), a low point the node does not have, or a string that is not a button answers 404 and stores nothing. The chat id is not in any reply.
+
 ### GET /subscribers/counts
 Access: admin
 
-`{total, feeds: {weekly, air, heat, waves, fire, rain}}`, how many subscribers there are and how many picked each feed. No chat id.
+`{total, feeds, labels}`: how many subscribers there are, how many picked each feed the node offers (the six every node has and the feeds of enabled packs), and each feed's English label, in the bot's order. No chat id.
+
+## The community page
+
+A community node's bot opens a page inside Telegram where a person picks their feeds, reads today and reads the week. The page is a file the node serves, and it calls four routes. They answer a request carrying Telegram's signature and nothing else: every call sends the `initData` Telegram gave the page in the `X-Telegram-Init-Data` header, and the node checks its signature against the bot token (`TELEGRAM_BOT_TOKEN`). A bearer token does not open them, and neither does a caller on this machine. The chat is the signed user's own number, so nothing about it is in a path or a query string. Every route answers in this order: 409 `{"error": ...}` on a private node, 503 when the node has no bot token, 401 when the signature is missing, wrong or more than a day old, and 403 when the page was opened from a group or a channel and not from the person's own chat with the bot. Nothing is stored on a refused call.
+
+### GET /tg/
+Access: telegram
+
+The page, `app/static/tg/index.html`, sent with `Cache-Control: no-cache, must-revalidate`. It holds no data of its own, so it is served to anyone. 404 on a private node.
+
+### GET /tg/tg.js
+Access: telegram
+
+The page's one script, `app/static/tg/tg.js`, with the same header. It carries no data and calls only the four routes below. 404 on a private node.
+
+### POST /tg/api/me
+Access: telegram
+
+`{place, lang, picks, catalogue, public_url}`. `picks` is the list of feeds the chat has picked, or `null` when it has no row (looking makes none). `lang` is the chat's language. With no row it is the `lang` of the body, `{"lang": "en"}` or `{"lang": "id"}`, which the page sends when someone taps a language before picking a feed; with no such body it is `id` when Telegram says the phone is in Indonesian, else `en`. A body that is anything else is ignored, and a chat with a row keeps its saved language. `catalogue` is the feeds this node offers in that language, each `{name, label, about, when, icon, group}`.
+
+### POST /tg/api/save
+Access: telegram
+
+`{"feeds": ["air"], "lang": "en"}`. Stores the feeds the node offers, making the row if there is none, and returns what `me` returns. With no feed in the list the row is deleted and the answer carries `"stopped": true`. A body that is not that shape gets 400 and changes nothing.
+
+### POST /tg/api/today
+Access: telegram
+
+What the chat's feeds said since local midnight: `{date, lines, quiet}`, as `lines` of `{feed, icon, label, time, text, data}` and the picked feeds with nothing yet in `quiet`.
+
+### POST /tg/api/week
+Access: telegram
+
+The newest weekly message: `{head, lines, link, bars}`, or the fixed line in `head` before the first Monday.
+
+## Warnings ahead
+
+### GET /warn
+Access: admin
+
+The record behind the warnings ahead of a community node: `{hazards: [{id, feed, line, unit, live, open, card, bar, proposals, outcome_source}]}`, one entry for each hazard a pack declares ([Warnings ahead](warnings.md)). `open` lists the heads-ups for today and later and any that has not lapsed yet, as `{day, state, sent, texts}` with `texts` in English and Indonesian. `live` is true when the hazard is named in `WARN_LIVE`. `card` counts, at each of `after`, `tomorrow` and `today` (two days, one day and no days before), the node's own heads-up as `pair` and each source alone, as `days_reached`, `hits`, `misses`, `false_alarms`, `right_offs` and `wrong_offs`. `bar` is `{met, days, warned, false_per_hit}`, the three `WARN_BAR_*` settings and whether the day-before record meets them. `proposals` is the day before recomputed at the line and 20 % and 40 % either side of it, `{line, hits, misses, false_alarms}`, with `source_lines` when each source has a line of its own. `outcome_source` is where the latest closed day's figure came from, or null. A hazard that nothing on the node measures, swell, has a `card` of `{agreed_days, days_seen}` only and no proposals. 409 on a private node. With no token, or one the node does not know, you get 403, and a node token that is not the admin one gets 401. It reads and writes nothing.
 
 ## The ask pane
 

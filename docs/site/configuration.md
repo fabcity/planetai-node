@@ -100,7 +100,7 @@ from the code's default, both are given.
 | Setting | Default | Values | Meaning | Kind |
 |---|---|---|---|---|
 | `SHARE_LEVEL` | `off` | `off`, `open` | What a request with no token may read. `off`: the dashboard shell, `/health` with the position rounded, the daily export, the layout, `/nodes`, and `/offers` while the `things` pack is on. `open`: the whole read API to anything on your network, so a wall screen or a phone works without a token, with rooms and sensors named Room A and Sensor 1; writes still need a token. A request with a token reads everything at either level. See [Sharing and security](sharing.md). | runtime · public · outward |
-| `PUBLIC_URL` | blank = no link | `https://…`, no `/` at the end | The address people outside your network use to open this node's report and Wall, for example its Tailscale Funnel link. The community bot's weekly message ends with it. | runtime |
+| `PUBLIC_URL` | blank = no link | `https://…`, no `/` at the end | The address people outside your network use to open this node's report and Wall, for example its Tailscale Funnel link. The community bot's weekly message ends with it, and the bot's page in Telegram opens from `<PUBLIC_URL>/tg/`, which needs `https://`. | runtime |
 | `ADMIN_TOKEN` | blank; `install.sh` makes one | hex string | Opens `PUT /settings`, `/settings/raw`, `/settings/phone`, `POST /readings`, `/report/now`, `/test-alert` and all of `/mcp`, and works wherever `BACKUP_TOKEN` or `ACT_TOKEN` would. `planetai ui` creates and prints it. | env only · secret |
 | `BACKUP_TOKEN` | blank; `update.sh` makes one | string | Read-only: lets a NAS fetch `/backups`, `/backups/<name>` and `/report/bundle`, and nothing secret. | runtime · secret |
 | `POSTGRES_PASSWORD` | `change-me`; `install.sh` replaces it | string | The database password. | env only · secret |
@@ -157,7 +157,18 @@ Sources that come as packs (stations, forecast, earth and place data, fab labs) 
 | `QUIET_FROM`, `QUIET_TO` | `22`, `6` | local hour | When quiet hours start and end. | runtime · public |
 | `ALERT_ENGINE` | `rules` | `rules`, `shadow`, `events` | `rules`: every rule sends on its own. `shadow`: the event engine records what it would send in `event_messages` and sends nothing. `events`: the engine sends the heat and air messages, one per event, with the buttons when the bot runs; the old heat and air rules still record alerts but do not send. On `shadow` and `events` an issue's state on the dashboard follows its event. | runtime |
 | `ALERT_MAX_PER_DAY` | `4` | whole number | With the event engine, pushes a day outside danger. Danger is never held. | runtime |
+| `WATER_ASK` | `0` | `1`, `0` | A community node's rain feed asks, the morning after a day of 20 mm or more of rain, whether water stood or ran nearby ([Feeds](feeds.md#the-question-after-heavy-rain)). Off until switched on. | runtime |
 | `RAIN_HEAVY_MM` | `50` | whole number, mm | A community node's rain feed says heavy rain when the forecast for the next 24 hours reaches this. 50 mm is BMKG's heavy rain (hujan lebat); check it for your place. | runtime |
+| `WARN_HEAT_FELT` | `39` | whole number, °C felt | The felt temperature at which a forecast counts a hot day: one forecast at this line and the other within 2 °C of it. Felt is the apparent temperature, with the forecast wind. | runtime |
+| `WARN_SWELL_M` | `2.5` | number, metres | The swell height at which the two wave models agreeing count a big swell: one at this line and the other at half of it. | runtime |
+| `WARN_SWELL_S` | `12` | number, seconds | The period a swell must have for its height to count toward that. | runtime |
+| `WARN_SMOKE_PM25` | `25` | number, µg/m³ | The PM2.5 in the air forecast (CAMS) at which it and the fires upwind agreeing count a smoke day: one at this line and the other at half of it. | runtime |
+| `WARN_SMOKE_FIRES` | `25` | whole number | The burning places upwind in the fire pack's regional ring at which they and the air forecast agreeing count a smoke day: one at this line and the other at half of it, rounded up. | runtime |
+| `WARN_BAR_DAYS` | `3` | whole number | How many days a hazard must have reached its line, in its record, before it may start sending. | runtime |
+| `WARN_BAR_WARNED` | `2` | whole number | How many of those days the heads-up must have come the day before. | runtime |
+| `WARN_BAR_FALSE_PER_HIT` | `1` | number | The most false alarms the record may hold for each day warned right. | runtime |
+| `WARN_LIVE` | blank | comma-separated hazards | The hazards that send. Blank while they run in shadow: the node records the heads-up it would send and sends nothing. | runtime |
+| `WARN_RUN_FRESH_H` | `12` | number, hours (fractions allowed) | How long a forecast source's last run counts for a heads-up. A source silent for longer than this drops out: no new heads-up opens on it, and the open ones pause until it answers again. A blank, unreadable or zero value is 12. | runtime |
 | `HOME_HAS` | blank | `purifier`, `ac`, `fan`, `windows` | What this home has; the event engine suggests only these. | runtime |
 | `ALERT_LOCALE` | `en` | `en`, `id`, `es` | Language of the alerts, the reports, the test alert and the bot. The dashboard and terminal stay in English. | runtime · public |
 | `HA_DISCOVERY` | `0` | `1`, `0` | Publishes local sensors and alerts as Home Assistant entities over MQTT, through the `home-assistant` pack, whose switch this is. `planetai homeassistant` sets it. | runtime · public · outward |
@@ -244,6 +255,7 @@ backups and the pictures folder. See [Storage](storage.md).
 | `GRAFANA_BIND` | `127.0.0.1` | address | Where Grafana listens. `0.0.0.0` opens it to the network; set `GRAFANA_ADMIN_PASSWORD` first. Set up › System shows it. See [Grafana](grafana.md). | bootstrap |
 | `GRAFANA_PORT` | `3000` | port | Grafana's port. | bootstrap |
 | `GRAFANA_ADMIN_PASSWORD` | blank = `admin` | text | The password of Grafana's `admin` login. Set up says only whether it is set. | bootstrap, secret |
+| `PRINT_AT` | `06:00` | HH:MM | The time of day the printer prints a community node's Place report to a PDF, in node time. Blank or malformed means 06:00. Set up shows it. | bootstrap |
 
 ## Packs
 

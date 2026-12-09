@@ -36,6 +36,7 @@ import cells
 import actions as _act
 import events_pg
 import feeds
+import water
 import fundamentals
 import basemap
 import ground
@@ -51,6 +52,7 @@ import report
 import settings
 import sources
 import store
+import warn_pg
 import weekly
 
 log = logging.getLogger("planetai")
@@ -112,6 +114,7 @@ def poll_once(hc: httpx.Client) -> None:
                     )
                 if readings:
                     state["ingested"] += store.insert_readings(cur, readings)
+                    warn_pg.after_poll(cur, readings, datetime.now(timezone.utc))   # never raises; nothing on a private node
             log.info("%s: %d sensors, %d readings", name, len(sensors), len(readings))
             packs.emit("on_readings", sensors, readings)
     state["polls"] += 1
@@ -1027,6 +1030,11 @@ _STARTED = False
 
 def feeds_send() -> None:
     """One send pass over the feed queue (app/feeds.py), on its own cursor."""
+    try:
+        with db() as con, con.cursor() as cur:
+            water.ask_pass(cur, _local_now())
+    except Exception as e:  # noqa: BLE001 — the rain question never stops the send pass
+        log.warning("water: the rain question was not queued (%s)", type(e).__name__)
     with db() as con, con.cursor() as cur:
         feeds.send_pass(cur, _local_now(), _quiet("info"))
 
@@ -1035,6 +1043,11 @@ def feeds_weekly() -> None:
     """The weekly message, queued Mondays from 07:00 local (app/feeds.py), on its own cursor."""
     with db() as con, con.cursor() as cur:
         feeds.weekly_job(cur, _local_now())
+
+
+def warn_outcomes() -> None:
+    """Yesterday's outcome for each hazard that has one, and yesterday's open heads-ups lapsed (app/warn_pg.py)."""
+    warn_pg.outcomes_job()
 
 
 def start() -> None:
@@ -1082,6 +1095,7 @@ def start() -> None:
     if not placewords.is_house():   # checked once, at start: a community node sends its subscribers' feeds
         loop(feeds_send, 120, delay=90)
         loop(feeds_weekly, 600, delay=200)
+        loop(warn_outcomes, 3600, delay=240)
     if RETICULUM_URL:
         loop(presence.poll_reticulum, 300, delay=20)
 
@@ -1248,8 +1262,8 @@ async def _share_level(request, call_next):
         return await call_next(request)
     level = SHARE_LEVEL()
     exact, prefixes = _SHARE.get(level, _SHARE_OFF)
-    community_read = (level == "open" and request.method == "GET" and request.url.path in _COMMUNITY_READS
-                      and not placewords.is_house())
+    community_read = (level == "open" and (request.method == "GET" or (request.method == "HEAD" and request.url.path == "/place/report.pdf"))
+                      and request.url.path in _COMMUNITY_READS and not placewords.is_house())
     if not community_read and request.url.path not in exact and not request.url.path.startswith(prefixes):
         from fastapi.responses import JSONResponse
         openable, open_prefixes = _SHARE_OPEN
@@ -1262,6 +1276,8 @@ async def _share_level(request, call_next):
         return JSONResponse(status_code=403, content={"error":
             f"this node is set to SHARE_LEVEL={level}, so {request.url.path} answers only this machine or a request "
             f"carrying a token. {fix}"})
+    if request.url.path == "/tg" or request.url.path.startswith("/tg/"):
+        return await call_next(request)    # the page's calls guard themselves by Telegram's signature (app/tg.py); a catalogue word or a JSON key must reach the page as it is
     from fastapi.responses import JSONResponse, Response
     # a stranger's /ask is gated in app/ask.py: the Wall's paragraph answers, nothing else does
     resp = await call_next(request)
@@ -1303,7 +1319,7 @@ class _GZipButMCP(GZipMiddleware):
 
 app.add_middleware(_GZipButMCP, minimum_size=1000, compresslevel=5,
                    exclude_content_types=("text/event-stream", "application/gzip", "image/jpeg", "image/png",
-                                          "image/webp", "image/heic"))
+                                          "image/webp", "image/heic", "application/pdf"))
 
 
 app.include_router(issues.api.router)  # GET /issues and /issues/fixtures/<name>; see app/issues/
@@ -1311,6 +1327,10 @@ import ask  # noqa: E402 — GET /ask/status, POST /ask, GET /docs/search: the d
 app.include_router(ask.router)
 import subscribers  # noqa: E402 — POST /subscribers/*: the community bot's subscriber store, admin only (app/subscribers.py)
 app.include_router(subscribers.router)
+import tg  # noqa: E402 — GET /tg/ and POST /tg/api/*: the bot's page in Telegram, open to the web, signed by Telegram only (app/tg.py)
+app.include_router(tg.router)
+import warn_routes  # noqa: E402 — GET /warn: the record behind the warnings ahead, admin only (app/warn_routes.py)
+app.include_router(warn_routes.router)
 app.include_router(basemap.router)  # GET /ground/*: the map kept on this node's disk (app/basemap.py)
 for _r in packs.routers():           # GET /forecast, /nearby: each official pack's routes.py, 404 while that pack is off
     app.include_router(_r)
@@ -2061,6 +2081,8 @@ app.include_router(geo.router)
 app.include_router(cells.router)  # GET /place/cells, claim and release: the node's seven (app/cells.py)
 import reading  # noqa: E402
 app.include_router(reading.router)  # GET and POST /place/reading: the Place report's reading (app/reading.py)
+import placepdf  # noqa: E402
+app.include_router(placepdf.router)  # GET and HEAD /place/report.pdf: the printed report (app/placepdf.py)
 import area  # noqa: E402
 app.include_router(area.router)  # POST /area: the area pull, own, peers and open sources (app/area.py)
 import maps  # noqa: E402 — /place/maps, /place/marks: the household's drawings (app/maps.py)

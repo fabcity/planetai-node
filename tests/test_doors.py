@@ -966,6 +966,7 @@ const page = tok => ({ D, d3, $: mk(), console, Response, DOORS_TOKEN: () => (to
 """ % replayed(FIX)
 pp = json.loads(subprocess.run(["node"], input=pprog, capture_output=True, text=True, check=True).stdout)
 assert sorted(pp["on"]) == ["images", "mine", "own", "public", "species", "street"], pp["on"]
+assert "lowpoints" not in pp["on"], "Where water gathers is off until somebody turns it on"
 print("doors: Place opens with five layers on: the street, the node's cell, its sensors, the public stations, the images (and their species)")
 assert pp["house"] and pp["tools"], "the house is named on the map; From the house is a tool in the right column, Inspect is gone"
 assert '<table class="tbl species">' in pp["sp"] and "gbif.org/species/3152559" in pp["sp"] and "in the seven cells" in pp["sp"] \
@@ -1007,13 +1008,30 @@ print("doors: under 700 px the flow is vertical, in above the hexagon and out be
 # Data as tabs (phase 4b, 15 Oct 2026): #data/<tab> draws one tab's sections and hides the rest; every anchor Data had
 # still lands (its tab and element, or Node for what moved); the ledger collapses repeats, says who in words and keeps a
 # stage filter, and without a token draws the time and the stage only. Rendered here in node on node #1's capture.
+
+# Data › Warnings ahead (GET /warn): one block for each hazard, drawn from the keeper's view. Rendered here with a view written by hand.
+_c = lambda **k: {**dict(hits=0, misses=0, false_alarms=0, right_offs=0, wrong_offs=0, days_reached=0), **k}  # noqa: E731
+_card = {"after": {"pair": _c(days_reached=2, hits=1, misses=1, right_offs=1), "forecast-bmkg": _c(days_reached=2, hits=1, misses=1)},
+         "tomorrow": {"pair": _c(days_reached=3, hits=2, misses=1, false_alarms=1, wrong_offs=0), "forecast-bmkg": _c(days_reached=3, hits=2, misses=1, false_alarms=2),
+                      "forecast-om": _c(days_reached=3, hits=1, misses=2)},
+         "today": {"pair": _c(days_reached=3, hits=3), "forecast-bmkg": _c(days_reached=3, hits=3), "forecast-om": _c(days_reached=3, hits=2, misses=1)}}
+_rain = {"id": "rain", "feed": "rain", "line": 50.0, "unit": "mm", "live": False, "outcome_source": "digital-subak", "card": _card,
+         "open": [{"day": "2026-12-10", "state": "possible", "sent": False, "texts": {"en": "R Heavy rain <b>possible</b> tomorrow.\nsecond", "id": "x"}}],
+         "bar": {"met": False, "days": 5, "warned": 2, "false_per_hit": 1.0},
+         "proposals": [{"line": 30, "hits": 3, "misses": 0, "false_alarms": 4}, {"line": 40, "hits": 3, "misses": 0, "false_alarms": 2}, {"line": 50, "hits": 2, "misses": 1, "false_alarms": 1},
+                       {"line": 60, "hits": 1, "misses": 2, "false_alarms": 0}, {"line": 70, "hits": 0, "misses": 3, "false_alarms": 0}]}
+_swell = {"id": "swell", "feed": "waves", "line": 2.5, "unit": "m", "live": False, "outcome_source": None, "open": [],
+          "card": {"agreed_days": 2, "days_seen": 4}, "bar": {"met": False, "days": 5, "warned": 2, "false_per_hit": 1.0}, "proposals": []}
+_smoke = {**_rain, "id": "smoke", "feed": "air", "line": 25.0, "unit": "µg/m³", "live": True, "open": [], "bar": {"met": True, "days": 3, "warned": 2, "false_per_hit": 1.0},
+          "proposals": [{"line": 25, "hits": 2, "misses": 1, "false_alarms": 1, "source_lines": {"forecast-cams": 25, "firms-upwind": 25}}]}
+WARN_CASES = {"mixed": {"hazards": [_rain, _swell, _smoke]}, "empty": {"hazards": []}, "bad": None, "junk": {"hazards": "x"}}
 dprog = r"""
 const fs = require('fs'), vm = require('vm');
 const L = require('./app/static/doors-load.js'), d3 = require('./app/static/d3.min.js');
 const F = JSON.parse(fs.readFileSync(process.argv[1], 'utf8'));
 const core = fs.readFileSync('./app/static/doors-core.js', 'utf8'), pick = n => core.match(new RegExp('^(?:const|function) ' + n + '\\b.*$', 'm'))[0];
 const els = {}, mk = id => ({ id, innerHTML: '', hidden: false, classList: { add() {}, remove() {}, toggle() {} }, querySelectorAll: () => [], querySelector: () => null, scrollIntoView() {} });
-const ctx = { D: L.buildD({ ...F, days: F.issues_days }, 'en'), buildD: L.buildD, F, d3, doorsLocal: L.doorsLocal, VIEWS: {}, setTimeout: f => f(), CSS: { escape: x => x },
+const ctx = { D: L.buildD({ ...F, days: F.issues_days }, 'en'), buildD: L.buildD, F, d3, WARN_CASES: JSON.parse(process.argv[2] || '{}'), doorsLocal: L.doorsLocal, VIEWS: {}, setTimeout: f => f(), CSS: { escape: x => x },
   $: q => (els[q.slice(1)] ||= mk(q.slice(1))), document: { getElementById: id => (els[id] ||= mk(id)), querySelector: () => null, querySelectorAll: () => [] },
   location: { hash: '', replace(h) { this.replaced = h; } }, tok: '', out: {},
   houseless: require('./app/static/doors-wallmap.js').houseless, notHouse: require('./app/static/doors-wallmap.js').notHouse };
@@ -1024,7 +1042,7 @@ vm.runInContext(['esc', 'asHouse', 'WD', 'loc', 'dayOf', 'dLabel', 'wdhm', 'fmt'
   + `\nD.dates = [...new Set(D.buckets.map(dayOf))]; D.now = D.buckets.length - 1; D.sens = Object.fromEntries(D.sensors.map(s => [s.sensor_id, s]));
    const calls = [], spy = n => { globalThis[n] = () => calls.push(n); };
    const real = { ledgerBlock, modelsBlock };
-   ['metricTiles', 'sensorsBlock', 'issuesBlock', 'perdayBlock', 'reportBlock', 'smokeBlock', 'modelsBlock', 'predictBlock', 'calibrateBlock', 'imagesBlock', 'thingsBlock', 'ledgerBlock', 'apiBlock', 'workbenchBlock'].forEach(spy);
+   ['metricTiles', 'sensorsBlock', 'issuesBlock', 'perdayBlock', 'reportBlock', 'smokeBlock', 'modelsBlock', 'predictBlock', 'calibrateBlock', 'imagesBlock', 'thingsBlock', 'ledgerBlock', 'apiBlock', 'workbenchBlock', 'warnBlock'].forEach(spy);
    const draw = h => { calls.length = 0; location.hash = h; location.replaced = null; VIEWS.data();
      return { calls: calls.slice(), shown: Object.values(DTABS).flatMap(t => t[1]).filter(id => !document.getElementById(id).hidden),
        on: (document.getElementById('dnav').innerHTML.match(/href="(#data\\/\\w+)"[^>]*class="on"/) || [])[1] || null, node: location.replaced }; };
@@ -1034,6 +1052,8 @@ vm.runInContext(['esc', 'asHouse', 'WD', 'loc', 'dayOf', 'dLabel', 'wdhm', 'fmt'
    out.old = Object.fromEntries(['#data', '#data/d-images', '#data/d-things', '#data/perday', '#data/issues7', '#data/cells', '#data/d-learned', '#data/' + sid, '#data/' + mid]
      .map(h => [h, draw(h)]));
    out.route = { sid: dataRoute('#data/' + sid), old: dataRoute('#data/d-things') };
+   out.warn = Object.fromEntries(Object.entries(WARN_CASES).map(([k, v]) => [k, warnRows(v, 'https://x.test/docs/')]));
+   D.health.kind = 'private'; out.privTabs = Object.keys(dataTabs('private')); D.health.kind = 'community'; out.commTabs = Object.keys(dataTabs('community'));
    real.modelsBlock(); out.models = $('#models').innerHTML;
    tok = 'x'; real.ledgerBlock(); out.ledger = $('#ledger').innerHTML;
    LSTAGE = 'decided'; real.ledgerBlock(); out.decided = $('#ledger').innerHTML; LSTAGE = '';
@@ -1048,16 +1068,36 @@ vm.runInContext(['esc', 'asHouse', 'WD', 'loc', 'dayOf', 'dLabel', 'wdhm', 'fmt'
    LSTAGE = 'place'; real.ledgerBlock(); out.placeOnly = $('#ledger').innerHTML; LSTAGE = '';`, ctx);
 console.log(JSON.stringify(ctx.out));
 """
-_d = json.loads(subprocess.run(["node", "-e", dprog, FIX], capture_output=True, text=True, check=True).stdout)
+_d = json.loads(subprocess.run(["node", "-e", dprog, FIX, json.dumps(WARN_CASES)], capture_output=True, text=True, check=True).stdout)
 _want = {"readings": (["metricTiles", "sensorsBlock", "issuesBlock", "perdayBlock"], ["d-readings", "issues7", "perday"]),
          "report": (["reportBlock", "smokeBlock"], ["d-report", "d-smoke"]),
          "models": (["modelsBlock", "predictBlock"], ["models", "predict"]), "corrections": (["calibrateBlock"], ["calibrate"]), "home": (["imagesBlock", "thingsBlock"], ["d-images", "d-things"]),
          "ledger": (["ledgerBlock"], ["ledger", "dnote"]), "api": (["apiBlock"], ["api"]),
-         "workbench": (["workbenchBlock"], ["d-workbench"])}
+         "workbench": (["workbenchBlock"], ["d-workbench"]), "warn": (["warnBlock"], ["d-warn"])}
 for _t, (_calls, _shown) in _want.items():
     _g = _d["tabs"][_t]
     assert _g["calls"] == _calls and _g["shown"] == _shown and _g["on"] == f"#data/{_t}", (_t, _g)
 print("doors: each Data tab draws only its own sections, and the tab bar marks it")
+
+_w = _d["warn"]
+_wt = lambda h: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", h)).replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")  # noqa: E731
+_wm = _w["mixed"]
+assert _wm.count("<h3") == 3 and [m for m in re.findall(r"<h3[^>]*>(.*?)</h3>", _wm)][0].startswith("Heavy rain") and "Big swell" in _wm and "Smoke" in _wm, _wm[:300]
+assert "In shadow" in _wt(_wm) and "Named in WARN_LIVE as one that sends" in _wt(_wm), "a hazard says whether it is named as sending"
+assert "2026-12-10" in _wm and "not sent" in _wt(_wm) and "<b>possible</b>" not in _wm and "&lt;b&gt;possible&lt;/b&gt;" in _wm and "second" not in _wm, "its heads-up, escaped, the first line, not sent"
+assert "Nothing measures this here" in _wt(_wm) and "agreed on 2 of 4 days" in _wt(_wm), "swell has no hits and misses to show"
+assert _wm.count('class="tbl wtab"') == 6, "rain and smoke: the pair by lead, each source alone, the proposals; swell none"
+assert "5 days reached" in _wt(_wm) and "2 of them warned the day before" in _wt(_wm) and "at most 1 false alarm for each hit" in _wt(_wm), _wt(_wm)[:900]
+assert "reached 3, warned 2, false alarms 1" in _wt(_wm) and "The bar is not met yet." in _wt(_wm) and "The bar is met." in _wt(_wm), "where each hazard stands"
+assert re.search(r'<td>50 <small class="fine">now</small></td><td class="n">2</td><td class="n">1</td><td class="n">1</td>', _wm) and _wm.count('class="now"') >= 1, "the proposals table marks the line in use"
+assert "forecast-cams 25" in _wt(_wm) and 'href="https://x.test/docs/warnings/"' in _wm and "WARN_LIVE" in _wm, "a hazard with lines of its own says them; how it starts sending is linked"
+assert "digital-subak" in _wm and "The two wave models" not in _wm
+assert "No pack on this node declares" in _wt(_w["empty"]) and "could not be read" in _wt(_w["bad"]) and "could not be read" in _wt(_w["junk"])
+assert "warn" in _d["commTabs"] and "warn" not in _d["privTabs"], "a community node's tab; a private node keeps no record"
+_dl = (STATIC / "doors-load.js").read_text()
+assert re.search(r"DOORS_LOCKED = [^\n]*\|warn\b", _dl), "no token, no ask: /warn is on the locked list"
+assert 'id="d-warn"' in html and 'data-reads="/warn"' in html[html.index('id="d-warn"'):html.index('id="d-warn"') + 200], "doors.html holds the section"
+print("doors: Data › Warnings ahead draws a block for each hazard from /warn, on a community node only")
 _o = _d["old"]
 for _h, _t in (("#data", "readings"), ("#data/d-images", "home"), ("#data/d-things", "home"), ("#data/perday", "readings"), ("#data/issues7", "readings")):
     assert _o[_h]["on"] == f"#data/{_t}" and not _o[_h]["node"], (_h, _o[_h])
@@ -1140,7 +1180,7 @@ assert 'role="tooltip"' in _setup and 'aria-describedby="tip-${s}"' in _setup, "
 print("doors: Set up's menu in categories, every section explained, each pack folded with its switch outside")
 _gf = _setup[_setup.index("function sGrafana"):_setup.index("function sUpdates")]
 assert "sGrafana(d.bootstrap" in _setup and "g === 'system' ? sGrafana" in _setup, "Set up › System draws the Grafana block"
-assert "!/^GRAFANA_/.test(b.key)" in _setup, "Grafana's keys are its block, not three more rows in the start-time table"
+assert "!/^(GRAFANA_|PRINT_AT$)/.test(b.key)" in _setup, "Grafana's keys are its block, not three more rows in the start-time table"
 assert "planetai grafana" in _gf and "ssh -L" in _gf and "grafana/" in _gf, "the block says how to turn it on, how to reach it, and links its page"
 assert "/d/planetai-report-en" in _gf and "/d/planetai-report-id" in _gf and "#the-weekly-report" in _gf, "the block offers the weekly report in both languages"
 assert "GRAFANA_ADMIN_PASSWORD') ?" in _gf and "esc(v('GRAFANA_ADMIN_PASSWORD'))" not in _gf, "the password is only ever set or not"
@@ -1358,7 +1398,9 @@ assert "if (D.askOff) return;" in pl.split("$('#pask').onsubmit")[1].split("};")
 assert ".pask[hidden]{display:none}" in html, "hidden wins over the flex row"
 assert "$('#askbtn').addEventListener('click', closeSheet)" in pl, "Ask opens over a phone's sheet: the sheet closes first"
 _names = re.findall(r"id: '[a-z0-9]+'.*? name: '([^']+)'", pm.split("const LAYERS = [")[1].split("];")[0])
-assert len(_names) == 29 and max(map(len, _names)) <= 14, ("a cake row's name must fit the 224 px column", sorted(_names, key=len)[-3:])
+_pl = (STATIC / "doors-place.js").read_text()
+assert "figures: figures(riversRow(H), supplyRow(S), '')" in _pl, "the printed pages pass figures an empty low row, so no unfilled #plow is left"
+assert len(_names) == 30 and max(map(len, _names)) <= 14, ("a cake row's name must fit the 224 px column", sorted(_names, key=len)[-3:])
 assert "<h2><span>${esc(s.name)}</span>" in pm and "#cake .ck>h2{" in html and "#cake h2" not in html and "<h3><span>" not in pm, "cake headings are h2 under the page's h1"
 print("  place: one map, black screen, the cake on the left, tools on the right")
 
@@ -1380,7 +1422,7 @@ for (const [k, ip] of Object.entries(JSON.parse(process.argv[1]))) {
   const D = L.buildD({ ...F, days: F.issues_days, index_place: ip }, 'en'), els = {};
   const c = { D, $: q => (els[q] ||= {}), sign: id => `<svg data-s="${id}"></svg>`, doorsLocal: L.doorsLocal };
   vm.createContext(c);
-  try { vm.runInContext(['esc', 'loc', 'num', 'PROV', 'prov'].map(pick).join('\n') + '\nfunction yearly() { return ""; }\nfunction rivers() {}\nfunction supply() {}\nfunction who() {}\n' + fn('indexRow') + fn('figures') + 'figures()', c); out[k] = els['#pfigures'].innerHTML; } catch (e) { out[k] = 'THROWS ' + e.message; }
+  try { vm.runInContext(['esc', 'loc', 'num', 'PROV', 'prov'].map(pick).join('\n') + '\nfunction yearly() { return ""; }\nfunction rivers() {}\nfunction supply() {}\nfunction lowPlaces() {}\nfunction who() {}\n' + fn('indexRow') + fn('figures') + 'figures()', c); out[k] = els['#pfigures'].innerHTML; } catch (e) { out[k] = 'THROWS ' + e.message; }
 }
 console.log(JSON.stringify(out));
 """ % FIX

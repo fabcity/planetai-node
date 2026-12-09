@@ -2644,6 +2644,7 @@ async function asking() {
  *
  *   node tests/visual/measure.mjs overflow            every combination
  *   node tests/visual/measure.mjs overflow now wall   named views only
+ *   PAI_OVER_PART=1/2 node tests/visual/measure.mjs overflow   half the views (gate.sh overflow-1)
  */
 /* PAI_OVER_W=1180 measures another width, e.g. the 340 px pane between 860 and 1279. */
 const OVER_W = (process.env.PAI_OVER_W || '390,768,1440').split(',').map(Number);
@@ -2653,8 +2654,14 @@ const OVER_R = ['paper', 'dark'];
 /* The ask pane takes 400 px, 340 px or the bottom of the screen; every view it opens on is measured with it open too. */
 const OVER_ASK = [false, true];
 
+/* PAI_OVER_PART=1/2 measures the first view and every second one after it, 2/2 the others. CI runs the two halves
+   side by side, and a view added to OVER_V lands in one of them without anybody having to list it there. */
+const OVER_PART = (process.env.PAI_OVER_PART || '').match(/^([1-9])\/([1-9])$/);
+if (process.env.PAI_OVER_PART && !OVER_PART) throw new Error(`PAI_OVER_PART=${process.env.PAI_OVER_PART} is not i/n`);
+
 async function overflow(views) {
-  const want = views && views.length && views[0] !== 'all' ? views : OVER_V;
+  const want = (views && views.length && views[0] !== 'all' ? views : OVER_V)
+    .filter((_, k) => !OVER_PART || k % +OVER_PART[2] === +OVER_PART[1] - 1);
   const bad = [];
   let n = 0;
   for (const view of want) {
@@ -4118,9 +4125,10 @@ async function placescreen() {
 }
 
 /* The Place report in print (SPEC_place_report §3, §5, §8): #place/report with software WebGL and the token, so
- * the picture is taken from a live map, then print media at A4 landscape. The sheet's frame sits inside the page, the
- * legend is not clipped, each report page holds its rows inside its A4 portrait box, and the PDF the browser makes is one
- * landscape page and then one portrait page for each report page, nothing spilled onto a blank one. Without the token
+ * the picture is taken from a live map, then print media at A4 portrait. The sheet's frame sits inside the page, the
+ * legend and its rows are not clipped, the foot with the credits stays on the sheet, each report page holds its rows inside
+ * its A4 portrait box and is numbered with the cover counted, and the PDF the browser makes is one portrait page for the
+ * cover and one for each report page, nothing spilled onto a blank one. Without the token
  * the same, with the node's sentence where the map would be. PAI_REPORT_PDF=1 keeps the PDFs. */
 /* THE WEEKLY REPORT (Data › Report, 23 Nov 2026; planetai-design-predict node-docs/superpowers/specs/2026-11-23-weekly-report-graphical-design.md).
    GET /weekly answers from tests/visual/weekly-fixture.json (serveNodeAPI): three places, one with every ISPU band, a
@@ -4208,25 +4216,27 @@ async function report() {
       ok(sc && sc[0] > 0 && sc[1] > 0 && sc[2] && pa && pa[0] > 0 && !pa[2], `${tag}: a redraw during the take left the picture at ${sc} on Screen, ${pa} on Paper`);
     }
     await r.page.emulateMedia({ media: 'print' });
-    await r.page.setViewportSize({ width: 1123, height: 794 });   // A4 landscape at 96 px to the inch
+    await r.page.setViewportSize({ width: 794, height: 1123 });   // A4 portrait at 96 px to the inch: the cover is portrait like its pages
     await r.page.waitForTimeout(300);
     const g = await r.page.evaluate(() => {
       const box = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); };
-      const sh = document.querySelector('.sheet'), leg = document.querySelector('.sleg'), map = document.querySelector('.smap');
+      const sh = document.querySelector('.sheet'), leg = document.querySelector('.sleg'), map = document.querySelector('.smap'), rows = document.querySelector('.srows'), foot = document.querySelector('.sfoot');
       const pg = [...document.querySelectorAll('.rpage')].map(e => ({ w: e.offsetWidth, h: e.offsetHeight, over: [e.scrollHeight - e.clientHeight, e.scrollWidth - e.clientWidth],
         head: (e.querySelector('.rhead') || {}).textContent }));
-      return { sheet: box(sh), leg: box(leg), map: box(map), legCut: [leg.scrollHeight - leg.clientHeight, leg.scrollWidth - leg.clientWidth], pg,
+      return { sheet: box(sh), leg: box(leg), map: box(map), foot: foot ? box(foot) : null, legCut: [leg.scrollHeight - leg.clientHeight, leg.scrollWidth - leg.clientWidth],
+        rowsCut: rows ? [rows.scrollHeight - rows.clientHeight, rows.scrollWidth - rows.clientWidth] : null, pg,
         shown: [...document.body.children].filter(e => e.getClientRects().length && getComputedStyle(e).display !== 'none').map(e => e.tagName + (e.id ? '#' + e.id : '')),
         bar: !!document.querySelector('.prbar').getClientRects().length };
     });
     const inside = (b, o) => b[0] >= o[0] - 1 && b[1] >= o[1] - 1 && b[2] <= o[2] + 1 && b[3] <= o[3] + 1;
-    ok(inside(g.sheet, [0, 0, 1123, 794]), `${tag}: the sheet ${g.sheet} leaves the A4 page`);
+    ok(inside(g.sheet, [0, 0, 794, 1123]), `${tag}: the sheet ${g.sheet} leaves the A4 page`);
     ok(inside(g.map, g.sheet) && inside(g.leg, g.sheet), `${tag}: the frame ${g.map} or the legend ${g.leg} leaves the sheet ${g.sheet}`);
-    ok(g.legCut[0] <= 1 && g.legCut[1] <= 1, `${tag}: the legend is clipped by ${g.legCut} px`);
+    ok(g.legCut[0] <= 1 && g.legCut[1] <= 1 && g.rowsCut && g.rowsCut[0] <= 1 && g.rowsCut[1] <= 1, `${tag}: the legend is clipped by ${g.legCut} px, its rows by ${g.rowsCut} px`);
+    ok(g.foot && inside(g.foot, g.sheet), `${tag}: the foot with the credits ${g.foot} leaves the sheet ${g.sheet}`);
     ok(!g.bar && g.shown.length === 1, `${tag}: in print more than the sheet shows: ${g.shown}${g.bar ? ', the bar' : ''}`);
     /* A4 portrait at 96 px to the inch is 794 × 1123; a page is 296 mm tall, so 1119 */
     const N = g.pg.length;
-    ok(N >= (tok ? 5 : 3) && N <= (tok ? 6 : 4) && g.pg.every((p, i) => p.head.endsWith(`page ${i + 1} of ${N}`)), `${tag}: the report has ${N} pages, heads ${JSON.stringify(g.pg.map(p => p.head))}`);
+    ok(N >= (tok ? 5 : 3) && N <= (tok ? 6 : 4) && g.pg.every((p, i) => p.head.endsWith(`page ${i + 2} of ${N + 1}`)), `${tag}: the report has ${N} pages after the cover, heads ${JSON.stringify(g.pg.map(p => p.head))}`);
     g.pg.forEach((p, i) => ok(Math.abs(p.w - 794) <= 2 && Math.abs(p.h - 1119) <= 2 && p.over[0] <= 1 && p.over[1] <= 1,
       `${tag}: report page ${i + 1} is ${p.w}×${p.h} px with ${p.over} px spilling out of it`));
     const pdf = await r.page.pdf({ preferCSSPageSize: true, printBackground: false });
@@ -4234,7 +4244,7 @@ async function report() {
     const t = pdf.toString('latin1'), pages = (t.match(/\/Type\s*\/Page\b(?!s)/g) || []).length, boxes = [...t.matchAll(/\/MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)\s*\]/g)].map(m => [+m[1], +m[2]]);
     ok(pages === 1 + N, `${tag}: the PDF has ${pages} pages, not ${1 + N}: something spilled onto a blank one`);
     const land = boxes.filter(([w, h]) => Math.abs(w - 842) < 2 && Math.abs(h - 595) < 2).length, port = boxes.filter(([w, h]) => Math.abs(w - 595) < 2 && Math.abs(h - 842) < 2).length;
-    ok(land === 1 && port === N && boxes.length === pages, `${tag}: not one A4 landscape page and ${N} portrait ones: ${JSON.stringify(boxes)}`);
+    ok(land === 0 && port === 1 + N && boxes.length === pages, `${tag}: not ${1 + N} A4 portrait pages, the cover with them: ${JSON.stringify(boxes)}`);
     said.push(`${tag} ${g.sheet[2] - g.sheet[0]}×${g.sheet[3] - g.sheet[1]} px and ${N} pages`);
     if (tok) {
       await r.page.emulateMedia({ media: 'screen' });
@@ -4291,7 +4301,7 @@ async function report() {
     if (got === true) said.push('opened from Ask on Screen');
     await r.browser.close();
     if (was === undefined) delete process.env.PAI_ASK_MODEL; }
-  if (!bad.length) { console.log(`  report: #place/report prints the sheet on one A4 landscape page, its legend whole, then each report page on one A4 portrait page (${said.join(', ')})`); return; }
+  if (!bad.length) { console.log(`  report: #place/report prints the sheet on one A4 portrait page, its legend whole and its credits inside, then each report page on one A4 portrait page, numbered with the cover counted (${said.join(', ')})`); return; }
   for (const b of bad) console.log('FAIL report:', b);
   process.exit(1);
 }

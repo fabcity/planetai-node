@@ -137,10 +137,11 @@ async function speciesBlock() {
    Sentinel-2 over the node's cell, the buildings that are new since Open Buildings' first year outlined in orange
    (`timelapse --outline`, imagery.built), the place pack's count under each year (GET /history). A node with no such
    frames yet keeps a bar a year. The photographs are not registered to the node's point, so they
-   sit beside the map, never on it. Given `into`, the report's page 3 (SPEC_place_report §5): then and now as the screen
-   has them, without the switches. */
+   sit beside the map, never on it. Given `into`, the report's page (SPEC_place_report §5): the place pack's yearly counts as
+   a chart (yearChart in doors-sheet.js), no pictures. */
 function layer(into) {
   const el = into || $('#pchange'), ys = (D.earth || {}).sentinel || [], B = (D.earth || {}).built || [], Y = D.place_yearly || [];
+  if (into) { into.innerHTML = `<h3 class="pmh">what changed, year on year <b>Open Buildings Temporal</b> ${prov('model')}</h3>` + yearChart(Y); return; }   /* the report draws the counts, not the pictures */
   let h = `<h3 class="pmh">what changed, year on year <b>Sentinel-2 · AlphaEarth</b></h3>`;
   if (!ys.length && !Y.length && !B.length) { el.innerHTML = h + '<p class="fine">This node holds no satellite years yet.</p>'; return; }
   if (ys.length) {
@@ -233,6 +234,8 @@ function report(again) {
   if (PTAKING) return PTAKING;
   if (PSHEET && !again) { show(true); return null; }
   show(false);
+  /* the printer (a browser with no token) waits on this flag: gone while a picture is taken, set only once the sheet and pages are on screen */
+  delete document.documentElement.dataset.preport; delete document.documentElement.dataset.preportwhy;
   const get = p => doorsFetch(p).then(r => (r.ok ? r.json() : null)).catch(() => null), reg = PREG;
   return (PTAKING = Promise.all([window.placeSheet(reg === 'paper'), get('/geo/cell?id=' + D.health.cell.id), get('/hydro'), get('/supply?reader=1'), readingFetch().then(r => (r.ok ? r.json() : null)).catch(() => null), get('/forecast')]).then(([s, c8, H, S, RD, FC]) => {
     PTAKING = null;
@@ -241,7 +244,10 @@ function report(again) {
     PSHEET = s; PPARTS = { c8, H, FC, S }; pages(RD);
     box.querySelectorAll('[data-reg]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.reg === PREG)));
     show(true); window.scrollTo(0, 0);
-  }).catch(e => { PTAKING = null; $('#psheets').innerHTML = `<p class="fine">The picture was not taken: ${esc(e.message)}</p>`; show(true); }));
+    document.documentElement.dataset.preport = 'ready';
+    /* a satellite that was meant to be on and was not in when the picture was taken is a print that must not be kept (same tick, so the printer never sees 'ready') */
+    if (s.whole === false) { document.documentElement.dataset.preportwhy = 'the satellite picture did not load in time'; document.documentElement.dataset.preport = 'failed'; }
+  }).catch(e => { PTAKING = null; $('#psheets').innerHTML = `<p class="fine">The picture was not taken: ${esc(e.message)}</p>`; show(true); document.documentElement.dataset.preport = 'failed'; }));
 }
 /* THE READING ON THE REPORT (SPEC_place_report §11). pages() draws the sheet already taken and the pages after it with
    the reading it is given, so a new reading redraws them without a new picture. With the admin token and a model on the
@@ -249,7 +255,7 @@ function report(again) {
    its own time, and the page asks again every ten seconds until the text is written or refused. */
 function pages(RD) {
   footWho(RD);
-  $('#psheets').innerHTML = sheetHTML(D, PSHEET, PPARTS.c8 && PPARTS.c8.ring) + reportPages(D, reportParts(PSHEET, PPARTS.H, RD, PPARTS.FC, PPARTS.S));
+  $('#psheets').innerHTML = sheetHTML(D, PSHEET, PPARTS.c8 && PPARTS.c8.ring) + reportPages(D, reportParts(PSHEET, PPARTS.H, RD, PPARTS.FC, PPARTS.S), 1);
   const b = $('#prwrite'), n = $('#prnote'), busy = !!RD && RD.state === 'writing';
   b.hidden = !(RD && RD.can_write); b.disabled = busy;
   b.textContent = busy ? 'Writing, a few minutes' : RD && RD.written ? 'Write it again' : 'Write a fuller reading';
@@ -260,15 +266,15 @@ function pages(RD) {
 }
 $('#prwrite').onclick = () => doorsFetch('/place/reading', { method: 'POST' }).then(r => r.ok ? readingFetch().then(g => g.json()) : r.json().then(e => { throw new Error(e.detail || `the node answered ${r.status}`); }))
   .then(RD => { if (PSHEET) pages(RD); }).catch(e => { const n = $('#prnote'); n.hidden = false; n.textContent = e.message; });
-/* What the pages carry (SPEC_place_report §5; the reading's own credits ride in RD.credits, §11): the band's rows with Rivers in them, the cake, what changed, and every
+/* The printed pages carry no low-points row: the figures are given an empty one, so no unfilled #plow is left. What the pages carry (SPEC_place_report §5; the reading's own credits ride in RD.credits, §11): the band's rows with Rivers in them, the cake, what changed, and every
    credit they owe in the node's words. /earth and /hydro bring their own; the place and index packs' attributions do not
    reach the page, so those two lines are their pack.yaml's, as written there. */
 function reportParts(s, H, RD, FC, S) {
   const P = D.index_place, E = D.earth || {}, ch = {}, Y = D.place_yearly || [], read = P && P.place && P.read && P.read.at;
-  if ((E.sentinel || []).length || (E.built || []).length || Y.length) layer(ch);
-  return { date: s.date, reading: RD, forecast: FC, figures: figures(riversRow(H), supplyRow(S)), cake: window.placeCake(), change: ch.innerHTML || null,
+  if (Y.length) layer(ch);   /* the page is the yearly counts; pictures alone no longer make it */
+  return { date: s.date, reading: RD, forecast: FC, figures: figures(riversRow(H), supplyRow(S), ''), cake: window.placeCake(), change: ch.innerHTML || null,
     index: read && P.links && /^https:\/\//.test(P.links.report || '') ? { name: P.place.name || P.chosen, url: P.links.report } : null,
-    credits: [...(s.credits || []), ...((RD && RD.credits) || []), ...((FC && (FC.days || []).length && FC.attribution) || []), ...((E.sentinel || []).length || (E.built || []).length ? E.credit : []), ...((E.changes || []).length && E.attribution ? [E.attribution] : []),
+    credits: [...(s.credits || []), ...((RD && RD.credits) || []), ...((FC && (FC.days || []).length && FC.attribution) || []), 
       ...(Y.length ? ['Google Open Buildings V3 and Temporal v1 (CC BY 4.0) via Earth Engine'] : []), ...(H && H.nearest && H.attribution ? [H.attribution] : []), ...((S && S.attribution) || []),
       ...(read ? ['Fab City Index, CC BY 4.0, Fab City Foundation'] : [])] };
 }
@@ -279,12 +285,27 @@ $('#prprint').onclick = () => window.print();
 document.querySelectorAll('#preportfoot [data-prf]').forEach(b => b.onclick = () => window.placeReport(b.dataset.prf));
 /* beside them, who wrote the reading and when (§11): asked once when the figures are drawn, on a screen holding the
    token, and written again by the report when a new reading lands */
-let PWHO = false;
+let PWHO = false, PPDF = null;
+/* The PDF a community node printed (GET /place/report.pdf): asked once, by HEAD, and only on a community node. null when there is none. */
+function printedPdf() {
+  if (!notAHouse()) return Promise.resolve(null);
+  return (PPDF ||= fetch('/place/report.pdf', { method: 'HEAD', headers: DOORS_AUTH() })
+    .then(r => {
+      const t = r.ok && Date.parse(r.headers.get('last-modified') || '');
+      /* the date in the filename is printed_at's, in node time; Last-Modified is GMT and reads a day early at 06:00 in Bali */
+      const m = /-(\d{4}-\d{2}-\d{2})\.pdf/.exec(r.headers.get('content-disposition') || '');
+      return t ? { href: '/place/report.pdf', day: longDay(m ? m[1] : new Date(t).toISOString()) } : null; })
+    .catch(() => null));
+}
+function footPdf() {
+  printedPdf().then(f => { const a = $('#prfpdf'); if (!f || !a) return; a.href = f.href; a.target = '_blank'; a.textContent = `The PDF this node printed on ${f.day}`; a.hidden = false; });
+}
 function footWho(RD) { if (RD && RD.rules) $('#prfwho').textContent = readingFoot(RD); }
 function who() {
   if (PWHO) return; PWHO = true;
   /* a house keeps its map and its reading to its own screens; a community node hands both out */
   if (!DOORS_TOKEN() && !notAHouse()) { $('#prfhow').textContent = 'Your browser prints it or saves it as a PDF, and nothing is sent anywhere. ' + window.placeNoMap; return; }
+  footPdf();
   readingFetch().then(r => (r.ok ? r.json() : null)).then(footWho).catch(() => {});
 }
 /* the Ask pane's button (doors-core.js): the report in the register asked for */
@@ -341,17 +362,17 @@ function indexScreen(P) {
 /* THE PLACE IN FIGURES, the lower band's right: the issues that change yearly and have no hours (Land, Coast; Now is for
    the hour), the Index cells, and what is not here yet. Given its Rivers row, it returns the rows for the report's
    page 1 (SPEC_place_report §5) and draws nothing. */
-function figures(hydro, supplyHtml) {
+function figures(hydro, supplyHtml, lowHtml) {
   const ch = ((D.earth || {}).changes || []).slice(-1)[0], nI = new Set(D.index_cells.map(c => c.cell)).size;
   const h = `<h3 class="pmh">the place in figures</h3>` + yearly() + indexRow(D.index_place)
     + `<div class="fr"><span>Index cells this node computes<small>from its own readings and alerts · <a href="#node/cells">Node › Index cells</a></small></span>`
     + `<b>${num('place.index', `${nI} of 20`, 'cells of the Fab City Index holding a value')} ${prov('partial')}</b></div>`
-    + (hydro ?? `<div id="phydro"></div>`) + (supplyHtml ?? `<div id="psupply"></div>`)
+    + (hydro ?? `<div id="phydro"></div>`) + (lowHtml ?? `<div id="plow"></div>`) + (supplyHtml ?? `<div id="psupply"></div>`)
     + `<div class="fr"><span>Production and trade · Soil · Forecast<small>coming to this place: no adapter, no source, or no village code yet</small></span><b><span class="soon">not yet</span></b></div>`
     + (ch ? `<p class="fine">Land: AlphaEarth, ${ch.year_a} → ${ch.year_b}.</p>` : '');
   if (hydro != null) return h;
   $('#pfigures').innerHTML = h;
-  rivers(); supply(); who();
+  rivers(); supply(); lowPlaces(); who();
 }
 /* RIVERS, a row of the figures once the hydro pack has fetched (GET /hydro, token-only like its map rows): the nearest
    river in the pack's own sentence, the largest in the square, and a way up to both on the map. Nothing without the
@@ -386,6 +407,28 @@ async function supply() {
   el.innerHTML = supplyRow(S, true);
   const go = $('#psupplygo');
   if (go) go.onclick = e => { e.preventDefault(); if (window.placeSupply) window.placeSupply(); const m = $('#map'); if (m) m.scrollIntoView({ block: 'center' }); };
+}
+/* WHERE WATER GATHERS, the row after Rivers (GET /terrain/low, open to a screen with no token): how many low points
+   the node's cells hold and how much the largest drains, in the node's language, and a way up to them on the map. The
+   model's own sentence is on the row: it sees the street, not the yard. Nothing without the pack; the command before the fetch. */
+function lowRow(T, here) {
+  if (!T || !T.state && !Array.isArray(T.points)) return '';
+  const W = window.waterWords || (k => k), pts = (window.waterPts || (t => t.points || []))(T), WH = window.waterHa || (h => h);
+  const row = (said, b) => `<div class="fr" data-k="lowpoints"><span>${esc(W('k'))}<small>${said}</small></span><b>${b}</b></div>`;
+  if (T.state === 'not fetched') return row(esc(W('fetch', { cmd: '\u0001' })).replace('\u0001', '<code>planetai run terrain fetch</code>'), '<span class="soon">not yet</span>');
+  if (T.state === 'not shown') return row(esc(W('hidden')), '<span class="soon">not shown</span>');
+  if (T.state) return '';
+  if (!pts.length) return row(esc(W('none')), '<span class="soon">none</span>');
+  const big = pts.reduce((m, p) => (+p.upslope_ha > +m.upslope_ha ? p : m)), ha = WH(big.upslope_ha);
+  const said = pts.length === 1 ? W('one', { ha }) : W('many', { n: pts.length, ha });
+  return row(`${esc(said)}. ${esc(W('model'))}${here ? ` · <a href="#place" id="plowgo">${esc(W('onmap'))}</a>` : ''}`, `${num('place.lowpoints', pts.length, 'low points the node found in its cells, from a 30 m surface model')} ${prov('model')}`);
+}
+async function lowPlaces() {
+  const el = $('#plow'), T = await doorsFetch('/terrain/low').then(r => (r.ok ? r.json() : null)).catch(() => null);
+  if (!el || !T) return;
+  el.innerHTML = lowRow(T, true);
+  const go = $('#plowgo');
+  if (go) go.onclick = e => { e.preventDefault(); if (window.placeWater) window.placeWater(); const m = $('#map'); if (m) m.scrollIntoView({ block: 'center' }); };
 }
 const BASIN = { same: 'in the same basin', other: 'in another basin', beyond: 'outside the basins this node holds' };
 /* one source in words: its name and kind, and for the first how it holds, how far its works are and which basin.

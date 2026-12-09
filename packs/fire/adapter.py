@@ -15,7 +15,8 @@ At most every FIRE_POLL_HOURS (3). The first start takes the 7-day file once, so
 
 STATE ON DISK. app/packs.py imports this file afresh on every poll, so a module-level "last asked at" resets every
 five minutes. What the pack remembers (when it last asked, each file's validators and the detections it kept) is
-a small JSON file under PACK_OUT, the node's one writable path.
+a small JSON file under PACK_OUT, the node's one writable path: `checked` (the last attempt, which also moves after a
+failure), `ok` (the last poll in which a satellite answered) and each file's validators and detections.
 
 THE KEY rides in the URL path of the keyed API. No message this file raises or logs contains a URL.
 
@@ -221,7 +222,7 @@ def _fires(hc, now: datetime):
     where = "area" if key else region(lat, lon, region_km)
     first = not st.get("files")
     files = {k: v for k, v in (st.get("files") or {}).items() if k in sats}
-    changed, failed = False, []
+    changed, failed, answered = False, [], False
     for sat in sats:
         folder, prefix, api_src = SATELLITES[sat]
         if key:
@@ -234,6 +235,7 @@ def _fires(hc, now: datetime):
             old = None                     # a different file or ring: what was kept is not this one's
         try:
             got = _read(hc, url, old, bool(key))
+            answered = True                # a file or a "not modified" is the server answering
             if got is None:
                 continue
             text, etag, modified = got
@@ -244,6 +246,8 @@ def _fires(hc, now: datetime):
             failed.append(f"{sat}: {e}")
             log.warning("fire: %s: %s", sat, e)
     st.update(checked=now.timestamp(), files=files)
+    if answered:
+        st["ok"] = now.timestamp()         # the last time a satellite answered: `checked` also moves after a failure
     _save(st)                              # also after a failure: a server that is down is asked again in hours
     if failed and len(failed) == len(sats):
         raise RuntimeError(failed[0])

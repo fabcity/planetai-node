@@ -6,8 +6,9 @@ about air, water or heat; the packs do. Thirty-one ship in `packs/`.
 ```
 packs/<id>/
   pack.yaml     id, name, description, kind (data | code), version, requires:, domain:, sources:, needs:, pip:, env:,
-                secrets:, switch:, stations:, footprint:, share:, agent_scripts:, readouts:, sections:, ahead:, (read by people only) author:, attribution:,
+                secrets:, switch:, stations:, footprint:, share:, agent_scripts:, readouts:, sections:, ahead:, warn:, (read by people only) author:, attribution:,
                 metrics:, scales:, thresholds:
+  warn.py       day_values and outcome for the hazards `warn:` names; code packs only
   rules.yml     alerts: SQL that returns rows, one message per row
   cells.yml     Index cells: SQL that returns one `value`
   issue.yml     the issue this pack watches, its `key:`, name, metric, line, `alert:`, sentences (air-quality, heat, coast, earth)
@@ -186,6 +187,33 @@ token), and without it the node answers 401, or 403 when no token is set.
 
 Buttons and `{act}` are separate ways to answer. `/act 812 closed the windows` still records an answer in words, with
 no choice.
+
+### Feeds on a community node
+
+A community node's Telegram bot offers a list of feeds, and a pack can add to it. Declare them in the pack's `pack.yaml`:
+
+```yaml
+feeds:
+  - name: tide               # the feed's own name: no colon, 40 bytes at most, not `lang`, not one the node already has
+    icon: "⚓"
+    after: heat              # the feed it goes behind; leave it out or name none and it goes before the swell warning
+    en: { label: Tides, about: "The high and low tides at the harbour tomorrow.", when: "Every evening at 18:00" }
+    id: { label: Pasang surut, about: "Pasang dan surut di pelabuhan besok.", when: "Setiap sore pukul 18.00" }
+```
+
+`label` is the button's text and the row's title on the page, `about` says what the feed sends, `when` says when. English is required. A missing Indonesian word reads as the English one. A feed with no name, no icon or an incomplete `en` block, or with a name that is taken, is left out with a line in the log, and the rest still load. The feed is on the page and the card while the pack is on, and goes when the pack is turned off. Nobody has it ticked to begin with.
+
+A feed has lines only if a rule sends them. Give that rule a `feed:` block named for it ([Alerts](https://github.com/fabcity/planetai-node/blob/main/docs/site/alerts.md)):
+
+```yaml
+feed:
+  name: tide
+  en: "Tomorrow at the harbour: high at {high}, low at {low}."
+  id: "Besok di pelabuhan: pasang pukul {high}, surut pukul {low}."
+  data: levels               # optional: a column of the row, as JSON
+```
+
+`data:` names a column of the row that holds JSON, a list or an object, as text or already decoded (numbers come through as plain numbers, and a NaN or an infinity becomes null). The node keeps it beside the line, and the page reads it, for example to draw the day's tide levels under the line. It is never sent in the message, and a value that does not parse is left out while the line still goes. A pack that declares `feeds:` should ask for the node release that first reads it in `requires`, as an older node ignores the block.
 
 ### Channel roles
 
@@ -454,6 +482,33 @@ is taken as the date where the node is, and a time with no zone is read as UTC. 
 meaning today, so the line goes quiet until the pack fetches again. One that is not well formed (an id with capitals,
 a title missing a locale, `days` with anything but two keys) is left out with one line in the log, and the rest of
 the pack loads as before. `tests/test_forecast_days.py` holds this, on both sides.
+
+### A hazard to warn about ahead
+
+A pack can name a hazard whose forecast two sources can agree on, with `warn:` in its `pack.yaml` and a `warn.py`
+beside it. `forecast` declares rain and heat, `coast` declares swell and `fire` declares smoke.
+
+```yaml
+warn:
+  - id: rain
+    feed: rain                       # one of the node's feeds (app/feeds.py)
+    sources: [forecast-bmkg, forecast-om]
+    reads: { forecast-bmkg: [forecast-bmkg], forecast-om: [forecast-om] }   # sensors whose new readings matter
+    line: { setting: RAIN_HEAVY_MM, default: 50 }   # a number, or a setting with a default
+    half: half                       # half | minus2 | swell | fires: the second source's line, from the first's
+    unit: mm
+    icon: "🌧️"
+    words: { possible: { en: "...", id: "..." }, still_on: ..., "off": ..., back_on: ... }
+```
+
+The hazard is reached when one source is at or above the line and the other at or above its half. `reach:` (a day is
+counted as reached at this level instead of the line), `source_lines:` (a `line:` and `half:` per source),
+`scored:` (more sources that are recorded and not compared) and `measured: false` (nothing on the node can say what
+the day turned out to be, so the keeper's view counts how often the sources agreed and nothing else) are optional. Quote `"off"`, which YAML reads as false.
+`warn.py` has `day_values(cur, hazard, source, days, tz)`, the value and local peak hour of each day from that source,
+and `outcome(cur, hazard, day, tz)`, what the day turned out to be. A day runs from 06:00 to 06:00 local time.
+`warn.hazards()` leaves out, with one line in the log, a hazard whose feed the node does not have or whose pack has no
+`warn.py`. `tests/test_warn_forecast.py` holds this.
 
 ## The hero
 

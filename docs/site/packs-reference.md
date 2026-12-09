@@ -30,7 +30,7 @@ the pack is off.
 | `insight` | data | cross-domain | 2 info | `digest` | | | |
 | `cold-start` | data | cross-domain | 3 info | | | | |
 | `calibrate` | code | cross-domain | none | | | | `CALIBRATE_PAIRS` |
-| `forecast` | code | weather | 2 info for subscribers | `ahead` | | `fetch` `status` `verify` `windfield` | `FORECAST_*`, `RAIN_HEAVY_MM` (declared by the core) |
+| `forecast` | code | weather | 1 info for subscribers | `ahead` | | `fetch` `status` `verify` `windfield` | `FORECAST_*`, `RAIN_HEAVY_MM`, `WARN_HEAT_FELT` (declared by the core) |
 | `coast` | code | coast | 2 info | | 1 | | `COAST_MAX_KM` |
 | `surface-heat` | code | heat | none | `ground` | | | `SURFACE_HEAT_*` |
 | `earth` | code | land | none | | 1 | `fetch` `change` `frames` `status` `verify` `similar` | `EARTH_*` |
@@ -50,10 +50,10 @@ the pack is off.
 | `predict` | code | cross-domain | none | | | | `PREDICT_MODEL` (declared by the core) |
 | `example-cooking-hours` | data | (none) | 1 info | | | | |
 
-That is 37 rules with a message (30, and the 7 only the event engine reads), 5 report contributors and 12
+That is 36 rules with a message (29, and the 7 only the event engine reads), 5 report contributors and 12
 cells. Every message is in `en`, `id` and `es`; the node picks `message[ALERT_LOCALE]` and falls back to `en`.
-Three of the 30 are `feed_only`: `air_unhealthy_around`, `heat_ahead` and `rain_ahead` run on a community node only
-and feed the people subscribed to it, and never send to a household. A rule with a `feed:` block (those three, and
+Two of the 28 are `feed_only`: `air_unhealthy_around` and `rain_ahead` run on a community node only
+and feed the people subscribed to it, and never send to a household. A rule with a `feed:` block (those two, and
 `heavy_swell`, `fire_near`, `fire_upwind_near`, `smoke_arriving` and `smoke_local_arriving`) also has a line in English and Bahasa Indonesia
 for those subscribers; [Feeds](feeds.md) says how they pick one.
 On a community node eight rules that read rooms (the three indoor and the spike rule in `air-quality`, the three in
@@ -572,13 +572,12 @@ that is on by default; Open-Meteo works anywhere and is off until the operator t
 | `ahead` | (report) | | the next 24 hours from `readings` of `kind='model'` with `source IN ('forecast-bmkg','forecast-om')`: `wind_kmh`, `wind_from_deg`, `rain_mm`, `rain_from`, `lead_hours` |
 
 `ahead` has no level and no message. A forecast is wrong often, and wrong about tomorrow; there is nothing a
-household does at 9 pm because of rain predicted for tomorrow that it would not do by looking out of the window. Two
-rules are `feed_only` and run on a community node only, from the forecast it already reads, for the people subscribed
-to heat and rain. They never send to a household.
+household does at 9 pm because of rain predicted for tomorrow that it would not do by looking out of the window. One
+rule is `feed_only` and runs on a community node only, from the forecast it already reads, for the people subscribed
+to rain. It never sends to a household.
 
 | rule | level | cooldown | fires when |
 |---|---|---|---|
-| `heat_ahead` | info | 1440 | between 06:00 and 09:00, tomorrow's highest feels-like temperature is above the 90th percentile of the daily highest of the last 30 days of the node's own forecasts, with at least 20 such days. The node holds no climate normals, so a hot spell's second week reads as usual |
 | `rain_ahead` | info | 1440 | the forecast rain of the next 24 hours, at the forecast point with the most, is at least `RAIN_HEAVY_MM` |
 
 ### Scripts
@@ -603,6 +602,7 @@ commands.
 | `FORECAST_WIND_N` | `8` | points a side of the wind field: 8 × 8 |
 | `FORECAST_WIND_KM` | `30` | half-width of the wind field's square, in km |
 | `RAIN_HEAVY_MM` | `50` | declared by the core: the rain in the next 24 hours that `rain_ahead` calls heavy, in mm. 50 is BMKG's heavy rain; check it for your place |
+| `WARN_HEAT_FELT` | `39` | declared by the core: the felt temperature, in °C, at which one forecast counts a hot day when the other is within 2 °C of it. The pack's `warn:` block in `pack.yaml` names it |
 
 It also reads `NODE_LAT`, `NODE_LON` and `NODE_SCALE`, which decides how many points Open-Meteo and CAMS are asked for: 7 at `community`, 19 at `city` and `region`.
 
@@ -610,7 +610,7 @@ It also reads `NODE_LAT`, `NODE_LON` and `NODE_SCALE`, which decides how many po
 
 A forecast is often wrong, and the pack keeps it apart from what the node measures. Every channel in
 `channels.yml` is `role: derived`, `comparable: false` (sources `forecast-bmkg`, `forecast-om`, `forecast-cams`,
-`forecast-marine` and `forecast-gap`), and the `fc_` prefix is a second guard. Each value is stored at its valid time with
+`forecast-marine`, `forecast-gfswave` and `forecast-gap`), and the `fc_` prefix is a second guard. Each value is stored at its valid time with
 `fc_lead_hours` beside it. Open-Meteo publishes no model run time, so its rows say `fetched`, not `issued`. With
 both sources on, `forecast-gap` records how far apart they are on temperature and wind for the same hour.
 
@@ -651,6 +651,8 @@ its `distance_km` is whole km from the middle of the node's res-8 cell.
 |---|---|---|---|
 | `heavy_swell` | info | 720 | `swell_height_m` is at least 2.5 and `swell_period_s` at least 12, the combination that means strong currents on exposed beaches. It also feeds a community node's waves subscribers |
 | `sea_warm_anomaly` | info | 1440 | the current sea-surface temperature is at least 1.0 °C above its own mean over days 7 to 60 back |
+
+The pack also declares `swell` under `warn:`, a day or two ahead: the forecast pack's two wave models (`forecast-marine` and `forecast-gfswave`) agree when one has a swell of at least `WARN_SWELL_M` (2.5 m) at `WARN_SWELL_S` (12 s) or longer and the other at half of that. It needs the `forecast` pack with `FORECAST_OPENMETEO=1`.
 
 ### Cells
 
@@ -820,8 +822,8 @@ leads. Add `water` to `NODE_ISSUES` to draw it.
 ### Scripts
 
 - `planetai run terrain coverage`: which elevation this point would use, before anything is downloaded: your own file, GLO-30, GLO-90 where the 30 m tile is not public (25 tiles in the Caucasus on AWS), or none.
-- `planetai run terrain fetch`: read the square, fill, route, keep `out/terrain/<node>/terrain.json`. Run it again only when the node moves, the radius changes or the DEM changes.
-- `planetai run terrain verify`: five checks, including that every land cell drains to the window's edge or the sea after the fill, and that rows from this fetch reached the database.
+- `planetai run terrain fetch`: read the square, fill, route, keep `out/terrain/<node>/terrain.json`. Run it again only when the node moves, the radius changes, the DEM changes or the cells the node claims change. It also keeps up to five low points in the cells, each with a stable id: when the fetch runs again, a point near an old one keeps that id.
+- `planetai run terrain verify`: six checks, including that every land cell drains to the window's edge or the sea after the fill, that the low points sit inside the node's cells, and that rows from this fetch reached the database.
 
 ### Settings
 
@@ -1321,6 +1323,15 @@ Selatan (`thresholds:` in `pack.yaml`).
 
 25 is about half of everything the 150 km ring held on the day the pack was written. It is a first guess
 and has not been calibrated.
+
+The pack also declares `smoke` under `warn:`, a day or two ahead, on the `air` feed. The air forecast (the forecast pack's
+`forecast-cams` at the node's own point) and the fires upwind agree when one is at its line and the other at half of
+it: `WARN_SMOKE_PM25` (25 µg/m³) for the forecast, `WARN_SMOKE_FIRES` (25 burning places) for the fires, whose half is
+rounded up. A day's fires are the burning places in the pack's own file, within the regional ring and the upwind angle of
+the day's forecast wind (BMKG, else Open-Meteo), from the last poll in which a satellite answered, if that was at most 12 hours ago (a poll that failed does not count); with no such poll the source has
+no value. The calm morning (forecast wind under 3.6 km/h from 04:00 to 10:00 after three dry days) is recorded beside
+them and never compared. A day counts as smoke when `smoke_days`, where a node holds it, has two or more smoke hours.
+It needs the `forecast` pack with `FORECAST_OPENMETEO=1`.
 
 ### Settings
 

@@ -67,9 +67,8 @@ def test_rule_shape():
     assert not rule.get("feed_only"), "the rule must post, not only feed"
     assert rule["feed"]["name"] == "air"
     assert "metric" not in rule["feed"], "the row's sensor is derived, so no metric key"
-    air = [f for f in feeds.FEEDS if f["name"] == "air"]
-    assert len(air) == 1, "no air feed in feeds.FEEDS"
-    assert "fire/smoke_local_arriving" in air[0]["urgent"], "the air feed does not carry the rule"
+    assert "air" in feeds.names(), "no air feed"
+    assert "fire/smoke_local_arriving" in feeds.URGENT.get("air", ()), "the air feed does not carry the rule as urgent"
 
 
 def test_line_with_sector():

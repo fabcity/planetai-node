@@ -593,6 +593,39 @@ held_in = src[src.index("MANNER = ("):src.index("UNITS = re.compile")]
 check(len(NAMES.findall(held_in)) >= 5 and not NAMES.search(src.replace(held_in, "")), "in app/reading.py the names are in the refusal's pattern, and nowhere else")
 print("  reading: the docs, the API page, the spec and the changelog describe it without naming anybody")
 
+# Nothing the reading can say may hold a word the printer refuses (printer/print.py's guard): a hit there is a wording
+# bug in the node. Every double-quoted literal in app/reading.py is read, except docstrings and the 409 text a household
+# alone sees, which never reaches the report.
+import ast
+import importlib.util
+spec_pr = importlib.util.spec_from_file_location("printer_print", "printer/print.py")
+PRN = importlib.util.module_from_spec(spec_pr)
+spec_pr.loader.exec_module(PRN)
+tree = ast.parse(open("app/reading.py").read())
+skip = set()
+for node in ast.walk(tree):
+    if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.body and isinstance(node.body[0], ast.Expr) \
+            and isinstance(node.body[0].value, ast.Constant) and isinstance(node.body[0].value.value, str):
+        skip.add(id(node.body[0].value))
+    if isinstance(node, ast.Assign) and any(getattr(t, "id", "") in ("NO_MODEL", "GUARDED") for t in node.targets):
+        skip.update(id(n) for n in ast.walk(node.value))
+lits = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in skip and not re.search(r"\b(SELECT|WHERE)\b", n.value)]  # SQL names a column, `indoor`
+bad = [(PRN.guard(t)[0], t[:60]) for t in lits if PRN.guard(t)]
+check(len(lits) > 50 and not bad, f"app/reading.py holds words the printer refuses: {bad}")
+print("  reading: no string the reading can emit holds a phrase the printer refuses")
+
+# the model is kept from the same words: the list is the printer's, and accept() refuses a text holding one on a community node
+check(tuple(reading.GUARDED) == tuple(PRN.PHRASES), "reading.GUARDED must equal printer/print.py PHRASES")
+check("Never write any of these words: " + ", ".join(PRN.PHRASES) in reading.prompt(doc, R), "the prompt tells the model the guarded words")
+_hh = json.loads(json.dumps(GOOD)); _hh["sections"]["land"] += " Each household here keeps a garden."
+_k = os.environ.get("NODE_KIND")
+os.environ["NODE_KIND"] = "community"
+_got, _why = reading.accept(json.dumps(_hh), doc)
+check(_got is None and "household" in _why, f"a community node's reading refuses 'household': {_why!r}")
+os.environ["NODE_KIND"] = "home"
+check(reading.accept(json.dumps(_hh), doc)[0] is not None, "a house's reading may say household")
+os.environ.pop("NODE_KIND") if _k is None else os.environ.__setitem__("NODE_KIND", _k)
+
 if fails:
     print("\n".join("  x " + f for f in fails))
     sys.exit(1)

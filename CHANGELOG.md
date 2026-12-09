@@ -13,6 +13,31 @@
   hour is the one the smoke-day record uses. On the Wall the community size has a Smoke chapter that draws the direction and the
   band as a wedge from the middle of the cell, and `GET /wall` carries it as `smoke`
   ([the fire pack](packs/fire/README.md), [the Wall](docs/site/wall.md), [API](docs/site/api.md)).
+- **9 Dec: Today's Heat row no longer calls the evening the hottest part of the day.** After the afternoon peak it said "hottest from 19:00 to 00:00, feeling like 31 °C" under "feels 37 °C" now. The hottest hours now show only while the forecast is still getting warmer, and when the stations around the node already feel hotter than the forecast's top, the row gives those hours without the lower number ([Feeds](docs/site/feeds.md#the-page)).
+- **9 Dec: Today on the bot's page shows the day for each feed you picked, and what is ahead to tomorrow night.** The tab used to list only the lines a feed had sent since midnight, so on a quiet day it said "Nothing today" and showed no forecast. Now each picked feed has a row with its number now and a strip of 48 hours, measured up to now and forecast after, with a line on what is ahead: the most fine dust, the hottest hours and the UV, the rain and the gusts, the swell, and the fires near the node. The rain row uses the node's own outdoor rain gauge up to now when it has one. Everything on the tab is outdoor and public, read the same way the feeds read it, and the forecast's sources are named at the foot. The lines a feed sent today still show under its row, and the surf windows for today come from the evening before ([Feeds](docs/site/feeds.md#the-page)).
+- **8 Dec: the terrain pack finds where water gathers.** `planetai run terrain fetch` now also keeps up to five low points inside the
+  node's own cells: the places where the most ground drains, each with its position, the hectares draining through it and how deep
+  water would stand. A point keeps its id when the fetch runs again, so what people said about it stays with that place.
+
+- **8 Dec: `GET /terrain/low` lists those low points** with the water the next 24 hours of forecast rain would put on each (as if none
+  soaked in) and the number of days people confirmed water there. It is open to a household on `SHARE_LEVEL=open`.
+
+- **8 Dec: Place shows where water gathers.** The map has a "Water gathers" layer drawing the low points, and the place in figures has
+  a "Where water gathers" row that counts them and says how much the largest drains, in the node's language.
+
+- **8 Dec: after heavy rain, a community node's rain feed asks whether water stood or ran nearby.** When a finished day measured 20 mm
+  or more, the next morning from 07:00 local the rain feed sends one message with Yes and No buttons, in English or Indonesian by
+  the subscriber's language (the Spanish wording is there too). It is off until `WATER_ASK` is set to `1`. After Yes the message asks where, with a button for each low point the terrain pack found (named by
+  direction and whole hundreds of metres from the middle of the node's cell) and one for somewhere else; after the last step it
+  thanks the person, with the number of neighbours who answered only once three have. A queue line with buttons is sent as its own
+  message, and `POST /subscribers/answer` takes the tap. A house node never asks.
+
+- **8 Dec: the node keeps each finished day's rain, and room for what neighbours say about it.** Schema 0.73 adds `rain_days`
+  (the millimetres a local rain gauge or the nearest station measured, which one, and what the forecast had said) and
+  `water_answers` (one yes or no per person per day, where a person is the node's own chat as `keeper` or a salted hash,
+  never the chat id; a person who stops has their answers kept and unlinked). A place counts as confirmed on a day when
+  two people or the keeper said yes there.
+
 - **8 Dec: Data › Report keeps a record of the place's smoke days.** On a community node, with the `fire` pack in `PACKS_ENABLED` (`FIRE_ENABLED` is not needed), the
   Report tab now has a Smoke days section under the weekly report. It has one cell for each day, a month by month
   count, the hours of the day when smoke was in the air, and a small rose of the eight sectors the wind came from on
@@ -23,6 +48,40 @@
   a clear day. A button in the section prints the page on one A4 sheet, and the weekly PDF carries it too. The record is one row a day in the new
   `smoke_days` table (schema 0.71), `GET /smoke` serves it (404 on a private node), and `planetai run fire days` writes the past days
   ([the report](docs/site/report.md), [API](docs/site/api.md), [the fire pack](packs/fire/README.md)).
+- **8 Dec: a community node can print its Place report to a PDF each morning.** `planetai printer on` starts a
+  container that opens the report the way a stranger would and keeps it at `/place/report.pdf`, at the time in
+  `PRINT_AT` (06:00 by default). The weekly message links it when it was printed in the last 8 days, and Place and Set
+  up show the newest one. It will not print a page that speaks of a house, and a failed print leaves the last good
+  file. A public Funnel link needs the exact path `/place/report.pdf` added
+  ([Place](docs/site/place.md#the-pdf-a-community-node-prints), [sharing](docs/site/sharing.md)).
+- **8 Dec: the community bot opens a page inside Telegram where a person picks their feeds, reads today and reads the week.** `/start`
+  and `/feeds` send a button for it in a private chat, and the bot's menu button, "Feeds", opens it (on a private node the bot now sets the menu button back to the commands list at startup). The Feeds tab
+  shows what each feed sends and when, with a switch that saves at once; Today shows what each picked feed has said
+  since midnight; Week shows the weekly message with the fine dust of each day as bars. Every tab has an "Open the node" button, to the phone page on iOS and Android and the normal page elsewhere. Nobody is subscribed until
+  they pick a feed, on the page or on the card, which now starts with nothing ticked and is what a group chat or a
+  node with no `PUBLIC_URL` still gets. A pack can add a feed with a `feeds:` block in its `pack.yaml`, and a rule's
+  `feed:` block can carry a `data:` column that the page reads and the message never sends. The swell feed is now
+  called Big swell warning, and Set up › Subscribers counts the same feeds as the bot. The page's calls answer
+  only a request Telegram has signed, at every `SHARE_LEVEL`. It needs `TELEGRAM_BOT_TOKEN`, a `PUBLIC_URL` that is
+  `https://`, and `/tg` on the public address ([Feeds](docs/site/feeds.md), [Sharing](docs/site/sharing.md),
+  [the bot](docs/site/bot.md), [Packs](docs/PACKS.md#feeds-on-a-community-node), [API](docs/site/api.md)).
+- **8 Dec: a community node writes down what its forecasts say about heavy rain, heat, a big swell and smoke, and what
+  the day then turned out to be.** Each time a forecast source is read, the node keeps what it says about the next
+  two days. When two sources agree it keeps the heads-up it would send, in English and Bahasa Indonesia, marked not
+  sent, and once the day has closed it keeps what was measured, except for the sea, which nothing on the node
+  measures. Nothing is sent. The sea is now also asked of a second wave model, `forecast-gfswave`, so swell has two
+  forecasts to compare.
+- **8 Dec: the warnings ahead need `FORECAST_OPENMETEO=1`.** Every hazard takes at least one of its two forecasts from
+  Open-Meteo, so with the default nothing opens. A forecast source that has been silent for 12 hours (`WARN_RUN_FRESH_H`)
+  pauses the heads-ups that are open, and they go off only after both sources have answered and still disagree.
+- **8 Dec: where to read the warnings ahead.** Data › Warnings ahead shows for each hazard how its heads-ups would have
+  scored and what other lines would have done. Now › Next days has the heads-up rows under the days, on a screen with a
+  token. The same figures are at `GET /warn` with the admin token and in `planetai run forecast warn`. `WARN_LIVE` names
+  the hazards you want to send later, and `WARN_BAR_DAYS`, `WARN_BAR_WARNED` and `WARN_BAR_FALSE_PER_HIT` set the record
+  a hazard has to show first ([Warnings ahead](docs/site/warnings.md), [API](docs/site/api.md)).
+- **8 Dec: the Heat feed sends nothing for now.** The rule `heat_ahead`, which said tomorrow felt hotter than the last
+  30 days of forecasts, is gone, and the heat heads-up above is recorded and not sent. Someone who picks only Heat
+  hears nothing until a rule sends to it ([Feeds](docs/site/feeds.md)).
 - **8 Dec: a message with a missing number says a dash.** When a rule's query gave no value for a number the message
   prints, the alert went out as the message's own template, with `{buildings:.0f}` and the rest in braces. This
   happened to the monthly "What is around you" message in a place where no clinic is on the map. The missing number

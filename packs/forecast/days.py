@@ -17,6 +17,7 @@ from issues.engine import _line_key, apparent
 
 OM, CAMS, MARINE, BMKG, GAP = "forecast-om", "forecast-cams", "forecast-marine", "forecast-bmkg", "forecast-gap"
 BASES = (BMKG, OM, CAMS, MARINE, GAP)
+GFSWAVE = "forecast-gfswave"    # the sea's second wave model: read by the coast pack's swell warning, never drawn here
 ATTRIBUTION = ["BMKG (Badan Meteorologi, Klimatologi, dan Geofisika), api.bmkg.go.id",
                "Open-Meteo, open-meteo.com, CC-BY 4.0 (free tier: non-commercial use only)"]
 
@@ -204,8 +205,8 @@ def answer(*, who: list[dict], rows: list[dict], issue_lines: dict, ahead: list[
     # Open-Meteo's three sources and the gap against BMKG (derived from it) go with FORECAST_OPENMETEO; the sea also
     # needs the coast pack.
     off = {OM, CAMS, MARINE, GAP} if not openmeteo else ({MARINE} if not coast else set())
-    who = [w for w in who if base(w["sensor_id"]) not in off]
-    rows = [r for r in rows if base(r["sensor_id"]) not in off]
+    who = [w for w in who if base(w["sensor_id"]) not in off and w["sensor_id"] != GFSWAVE]
+    rows = [r for r in rows if base(r["sensor_id"]) not in off and r["sensor_id"] != GFSWAVE]
     steps: dict = {}
     for r in rows:
         steps.setdefault((_utc(r["ts"]), r["sensor_id"]), {})[r["metric"]] = r["value"]

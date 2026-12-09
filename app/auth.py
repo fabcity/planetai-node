@@ -47,12 +47,16 @@ def PARENT_TOKEN():
 # the node is already broadcasting to every radio in reach.
 # /nodes is here because it is the programme's public registry.json, the same on every node: it says which nodes
 # exist and nothing about this house.
+# /tg and /tg/* are the community bot's page in Telegram (app/tg.py). They are here, and not behind a token, because
+# the phone that opens the page has none: every POST under /tg/api/ checks Telegram's signature on `initData` itself
+# and answers nothing without it, from anywhere, this machine included. A private node answers none of it.
 # /ground/* is on `open` because every layer under it is a public dataset (OpenStreetMap, OpenAerialMap, Sentinel-2,
 # Open-Meteo) cut around the centre of the res-8 cell /health names, never the house (R25). /geo/cell is
 # there too, but the route drops what it says relative to the node (is_node, cells_from_node, *_polar) for a
 # caller without a token: asked at res 15 cell by cell, those would find the house. The phone's walk needs both
 # (Tomas, 12 Oct 2026: one phone mode, no token, for the person running the node).
-_SHARE_OFF = (frozenset({"/", "/ui", "/workbench", "/tester", "/health", "/llms.txt", "/settings", "/export", "/presence", "/nodes"}), ("/static/",))
+_SHARE_OFF = (frozenset({"/", "/ui", "/workbench", "/tester", "/health", "/llms.txt", "/settings", "/export", "/presence", "/nodes", "/tg"}), ("/static/", "/tg/"))
+# `_SHARE_OPEN`'s prefix tuple does not inherit `_SHARE_OFF`'s, so a prefix that must work at every level ("/tg/") is listed in both.
 _SHARE_OPEN = (_SHARE_OFF[0] | frozenset({
     "/stats", "/sensors", "/observations", "/alerts", "/series", "/sparks", "/rho", "/cells", "/packs", "/packs/all", "/trust",
     "/report/latest", "/readings", "/reach", "/shape", "/effect",
@@ -73,7 +77,7 @@ _SHARE_OPEN = (_SHARE_OFF[0] | frozenset({
     # The weekly sensor report on the Data door's Report tab (app/weekly.py). Without the admin token it answers the
     # outdoor sensors only, by their names, and the all-sensors median reads no private channel.
     "/weekly",
-}), ("/static/", "/exports/", "/issues", "/sources/", "/ground/"))
+}), ("/static/", "/exports/", "/issues", "/sources/", "/ground/", "/tg/"))
 # A pack's own routes add themselves (pack.yaml `share:`, packs.shared_open()), the forecast and nearby packs first.
 import packs as _packs  # noqa: E402
 _SHARE_OFF = (_SHARE_OFF[0] | frozenset(_packs.shared("off")), _SHARE_OFF[1])     # /offers: the things pack
@@ -87,7 +91,9 @@ _SHARE = {"off": _SHARE_OFF, "open": _SHARE_OPEN}
 # /supply is where the node's water comes from: whole-km distances, the points of mapped works, never a typed point.
 # /aggregates is the last hours' means of every feed on a public channel (packs.public_sql), the line each box on the
 # boards draws; a stranger's copy loses the indoor sensors in _share_level, as /stats and /sensors do. A house keeps it.
-_COMMUNITY_READS = frozenset({"/place/reading", "/supply", "/aggregates"})
+# /place/report.pdf is that report printed by the node's own printer container (app/placepdf.py): a community node's
+# file, 404 on a house and until the first print.
+_COMMUNITY_READS = frozenset({"/place/reading", "/supply", "/aggregates", "/place/report.pdf"})
 
 
 def _node_tokens() -> list[str]:

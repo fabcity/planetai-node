@@ -254,11 +254,13 @@ async function sRoom(ev) {
 
 /* Subscribers: how many people get each feed on this community node's Telegram bot. Counts only: no chat id is ever
    fetched or drawn. Read from /subscribers/counts (admin token) when the section opens. */
-const SUBS_FEEDS = [['weekly', 'Weekly report, Mondays'], ['air', 'Air'], ['heat', 'Heat'], ['waves', 'Waves'], ['fire', 'Fire'], ['rain', 'Rain and floods']];
+const SUBS_FEEDS = [['weekly', 'Weekly report'], ['air', 'Air'], ['heat', 'Heat'], ['waves', 'Big swell warning'], ['fire', 'Fire'], ['rain', 'Rain and floods']];
 function sSubsHtml(c) {
-  const f = (c && c.feeds) || {};
+  const f = (c && c.feeds) || {}, lab = Object.assign(Object.fromEntries(SUBS_FEEDS), (c && c.labels) || {});
+  /* the feeds the node offers, in the bot's order (a pack's feed too), then any counted one the node did not name */
+  const keys = [...new Set([...Object.keys((c && c.labels) || {}), ...SUBS_FEEDS.map(r => r[0]), ...Object.keys(f)])];
   return `<h2>Subscribers</h2><p class="blurb">People who get this node’s feeds on Telegram. The node keeps their chat number and what they picked, nothing else, and never shows who they are.</p>`
-    + `<div class="rows" id="ssubs">${c ? SUBS_FEEDS.map(([k, l]) => `<div class="srow"><div class="sl">${esc(l)}</div><div class="sc"><b>${Number(f[k]) || 0}</b></div></div>`).join('')
+    + `<div class="rows" id="ssubs">${c ? keys.map(k => `<div class="srow"><div class="sl">${esc(lab[k] || k)}</div><div class="sc"><b>${Number(f[k]) || 0}</b></div></div>`).join('')
       + `<div class="srow"><div class="sl">Total</div><div class="sc"><b>${Number(c.total) || 0}</b></div></div>` : '<p class="fine">Reading the counts…</p>'}</div>`;
 }
 function sSubs(unlocked) {
@@ -329,13 +331,13 @@ function sGroup(g, unlocked) {
         : W.read ? '<p class="fine">Every pack on the wild list is installed here.</p>' : '');
   }
   /* what is read once at start: one table, and the way to change it said once. Grafana's three keys are its own block. */
-  const B = (d.bootstrap || []).filter(b => (b.group || 'system') === g && !/^GRAFANA_/.test(b.key));
+  const B = (d.bootstrap || []).filter(b => (b.group || 'system') === g && !/^(GRAFANA_|PRINT_AT$)/.test(b.key));
   const boot = B.length ? `<h3 class="sub2">Read at start</h3><p class="blurb">Change these in <code>.env</code> on the node, then run <code>planetai restart</code>.</p>`
     + `<table class="tbl ro"><tr><th>setting</th><th class="hide">key</th><th>value</th></tr>${B.map(b => `<tr><td>${esc(b.label)}${b.help ? `<p class="help">${esc(b.help)}</p>` : ''}</td><td class="hide mono">${esc(b.key)}</td>`
       + `<td class="mono">${b.key === 'NODE_KIND' ? (notHouse(D.health.kind) ? 'community' : 'private') : b.value ? esc(b.value) : '<span class="fine">not set</span>'}</td></tr>`).join('')}</table>` : '';
   const changed = (SETUP.history || []).filter(a => rows.some(r => String(a.note || '').split(', ').includes(r.key))).slice(0, 5);
   return `<div class="dh"><h2>${esc(sTitle(g))}</h2>${g === 'packs' && SETUP.packs.length ? `<button type="button" class="sbtn sdet" id="sopenall" aria-pressed="${sOpenAll()}">${sOpenAll() ? 'Close all packs' : 'Open all packs'}</button>` : ''}</div><p class="blurb">${esc((SETUP_GROUPS[g] || [])[1] || 'This node declares this group. planetai config shows the same keys.')}</p>${g === 'sources' ? '<p class="blurb">A sensor of your own: flash it, plug it in and watch each of its sensors read on <a href="/workbench#test">the workbench</a>.</p>' : ''}${gate}`
-    + `<div class="rows">${body}</div>${g === 'sources' && unlocked && SECTIONS().includes('rooms') ? '<h3 class="sub2">Room for each of your sensors</h3><p class="blurb">The room becomes the sensor’s name in every alert, report and message. Leave it empty for the platform’s own name.</p>' + sRoomRows() : ''}${g === 'system' ? sGrafana(d.bootstrap || []) : ''}${boot}`
+    + `<div class="rows">${body}</div>${g === 'sources' && unlocked && SECTIONS().includes('rooms') ? '<h3 class="sub2">Room for each of your sensors</h3><p class="blurb">The room becomes the sensor’s name in every alert, report and message. Leave it empty for the platform’s own name.</p>' + sRoomRows() : ''}${g === 'system' ? sGrafana(d.bootstrap || []) + sPrinter(d.bootstrap || [], d.runtime || []) : ''}${boot}`
     + (changed.length ? `<div class="hist"><div class="k">changed lately</div>${changed.map(a => `<p><span class="mono">${esc(wdhm(a.ts))}</span> · ${esc(a.actor || 'someone')} · ${esc(a.note || '')}</p>`).join('')}</div>` : '');
 }
 
@@ -435,6 +437,21 @@ function sStorageBody(S) {
 /* Grafana (docs/site/grafana.md, Tomas 24 Oct 2026: "I don't see it in the set up menu"): whether it runs, where, and how
    to open it. It listens on the node's own machine unless GRAFANA_BIND opens it, so the way in from a laptop is a tunnel.
    Its keys are read at start; the password is only ever "set" or not (settings.BOOTSTRAP_SECRET). */
+function sPrinter(B, R) {
+  if (!notHouse(D.health.kind)) return '';
+  /* PRINT_AT and COMPOSE_PROFILES are read at start (bootstrap); PUBLIC_URL is a runtime setting. Look in both lists. */
+  const v = k => ((B.find(b => b.key === k) || R.find(b => b.key === k) || {}).value) || '';
+  const on = v('COMPOSE_PROFILES').split(',').map(x => x.trim()).includes('printer'), url = v('PUBLIC_URL'), docs = (D.health.docs || 'https://planetai.fab.city/docs/') + 'place/#the-pdf-a-community-node-prints';
+  const state = on ? 'On.' : 'Off. <code>planetai printer on</code> turns it on; <code>planetai printer off</code> stops it.';
+  setTimeout(() => printedPdf().then(f => { const e = document.getElementById('sprnew'); if (e && f) e.innerHTML = `<a href="${esc(f.href)}" target="_blank" rel="noopener">${esc(f.day)} ↗</a>`; }), 0);
+  return `<h3 class="sub2" id="printer">The Place report as a PDF</h3><p class="blurb">Once a day this node draws its Place report and keeps it as a PDF, so a link in a message opens the same file for everyone.</p><div class="rows">`
+    + [['State', state],
+       ['Prints at', `${esc(v('PRINT_AT') || '06:00')}, node time`],
+       ['Newest', '<span id="sprnew">Not printed yet.</span>'],
+       ...(url ? [['Public address', `<code>${esc(url)}/place/report.pdf</code>`]] : []),
+       ['Read more', `<a href="${esc(docs)}" target="_blank" rel="noopener">The PDF a community node prints ↗</a>`]]
+      .map(([t, x]) => `<div class="srow"><div class="sl"><label>${t}</label></div><div class="sc txt">${x}</div></div>`).join('') + `</div>`;
+}
 function sGrafana(B) {
   const v = k => (B.find(b => b.key === k) || {}).value || '';
   const on = v('COMPOSE_PROFILES').split(',').map(x => x.trim()).includes('grafana');

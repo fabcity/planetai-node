@@ -39,13 +39,16 @@ row has none. A rule that declares a `kind:` belongs to the event engine and is 
 ### Feeds
 
 On a community node a rule can also carry a `feed:` block, which queues one short line for the people subscribed to
-that feed: `feed: {name: fire, en: "...", id: "..."}`. `name` is one of `weekly`, `air`, `heat`, `waves`, `fire` or
-`rain`; `en` and `id` are templates filled with the row exactly as `message` is (`{km}`, `{dir[en]}`). An `id` left out
+that feed: `feed: {name: fire, en: "...", id: "..."}`. `name` is one of `weekly`, `air`, `heat`, `waves` (the Big swell warning), `fire` or
+`rain`, or a feed an enabled pack declares ([Feeds](feeds.md)); `en` and `id` are templates filled with the row exactly as `message` is (`{km}`, `{dir[en]}`). An `id` left out
 falls back to `en`. A feed gets at most one line a local day, except the feed's urgent rules (fire upwind). A row that
 names an indoor sensor, or a metric on a private channel, is dropped before its line is queued. A row whose
 `sensor_id` is `node` or a whole source (`firms-fires`) passes that check, so its SQL must read outdoor, public rows
 only. The
-block may also carry `metric:` to name the metric the line is about, when the rule has no `watch:`. A rule with
+block may also carry `metric:` to name the metric the line is about, when the rule has no `watch:`, and `data:` to
+name a column of the row that holds JSON (a list or an object, as text or already decoded). It is stored with the line
+for the page in Telegram and is never sent in the message; a value that does not parse is left out and the line still
+goes. A rule with
 `feed_only: true` records its alert at level `info` for the cooldown and only queues the line, never sending it or
 passing it to Home Assistant; on a
 private node it does not run. A private node ignores `feed:` blocks.
@@ -54,11 +57,9 @@ A rule runs as a role that cannot read the settings, so a rule that needs one na
 its SQL as `%(name)s`: `params: {rain_heavy_mm: RAIN_HEAVY_MM}` binds the number in `RAIN_HEAVY_MM`. Only a rule with
 `params:` is run with bound values; every other rule's SQL runs as written, so a `%` in it (`LIKE 'a%'`) stays a `%`.
 
-Three rules exist only for subscribers, each at most once a day: `air-quality/air_unhealthy_around` (the median PM2.5
-of the outdoor stations the node reads, at least two of them, is over 55.5 µg/m³), `forecast/heat_ahead` (between
-06:00 and 09:00, tomorrow's highest feels-like temperature in the forecast is above nine in ten of the last 30 days'
-highest, from the forecasts the node stored for them) and `forecast/rain_ahead` (a forecast point's next 24 hours
-reach `RAIN_HEAVY_MM`, 50 mm by default, BMKG's heavy rain).
+Two rules exist only for subscribers, each at most once a day: `air-quality/air_unhealthy_around` (the median PM2.5
+of the outdoor stations the node reads, at least two of them, is over 55.5 µg/m³) and `forecast/rain_ahead` (a
+forecast point's next 24 hours reach `RAIN_HEAVY_MM`, 50 mm by default, BMKG's heavy rain).
 
 How to write a rule, with every key, the tables its SQL may read and the lint that checks it, is on
 [Packs](packs.md#rules).
