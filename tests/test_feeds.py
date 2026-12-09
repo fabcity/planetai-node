@@ -555,6 +555,36 @@ assert idt.split("\n")[2] == "Siang terpanas hari Sabtu, 32 °C."
 assert idt.split("\n")[-1] == "Laporan lengkap: https://x.ts.net:8443/ui#place/report"
 assert "📊 Ungasan, 17–23 Nov." == idt.split("\n")[0]
 assert "full report" not in feeds.weekly_texts(wk, date(2026, 11, 24), "Ungasan", "")["en"]
+# a printed PDF is linked in its place; no PUBLIC_URL means no link either way; no double slash
+import placepdf  # noqa: E402
+_fresh = placepdf.fresh
+placepdf.fresh = lambda *a, **k: True
+try:
+    assert feeds.weekly_texts(wk, date(2026, 11, 24), "Ungasan", URL)["en"].split("\n")[-1] == \
+        "The full report: https://x.ts.net:8443/place/report.pdf"
+    assert feeds.weekly_texts(wk, date(2026, 11, 24), "Ungasan", URL)["id"].split("\n")[-1] == \
+        "Laporan lengkap: https://x.ts.net:8443/place/report.pdf"
+    assert "full report" not in feeds.weekly_texts(wk, date(2026, 11, 24), "Ungasan", "")["en"]
+    assert feeds.report_link("https://x.ts.net:8443/") == "https://x.ts.net:8443/place/report.pdf"
+    placepdf.fresh = lambda *a, **k: False
+    assert feeds.weekly_texts(wk, date(2026, 11, 24), "Ungasan", URL)["en"].split("\n")[-1] == \
+        "The full report: https://x.ts.net:8443/ui#place/report"
+    assert feeds.report_link("https://x.ts.net:8443/") == "https://x.ts.net:8443/ui#place/report"
+    # a new print is a new address: the version is printed_at's first 14 digits, and none means no ?v=
+    placepdf.fresh = lambda *a, **k: True
+    _status = placepdf.status
+    try:
+        placepdf.status = lambda: {"printed_at": "2026-12-09T11:29:47.781648+08:00"}
+        _a = feeds.report_link("https://x.ts.net:8443/")
+        assert _a == "https://x.ts.net:8443/place/report.pdf?v=20261209112947", _a
+        placepdf.status = lambda: {"printed_at": "2026-12-16T06:01:02.000000+08:00"}
+        assert feeds.report_link("https://x.ts.net:8443/") != _a, "two prints, two links"
+        placepdf.status = lambda: {}
+        assert feeds.report_link("https://x.ts.net:8443/") == "https://x.ts.net:8443/place/report.pdf" and placepdf.version() == ""
+    finally:
+        placepdf.status = _status
+finally:
+    placepdf.fresh = _fresh
 # an unhealthy week names its days; a morning peak leaves the rhythm line out; rain falls back to the next series
 # no unhealthy day but one hour at 91: mostly clean, the bracket on the station name dropped
 STUB["air"] = _air(date(2026, 11, 23), 20.0, "TPA Kutuh (Smart Citizen)", 91.2, 0)
@@ -692,6 +722,27 @@ assert wkr == {"head": "📊 Ungasan, 1–7 Dec.", "lines": ["line one"], "link"
 assert feeds.week(cur, "t2")["head"] == "📊 Ungasan, 1–7 Dec."                                   # no id text: reads as English
 QUEUE[:] = [dict(line("weekly", "x", ts=D0), texts={"en": "📊 H\nL1\nL2\nThe full report: https://x.ts.net:8443/ui#place/report"})]
 assert feeds.week(wk, "t1") == {"head": "📊 H", "lines": ["L1", "L2"], "link": "https://x.ts.net:8443/ui#place/report", "bars": []}
+# a page link queued on Monday becomes the PDF once a fresh one exists; any other link stays
+QUEUE[:] = [dict(line("weekly", "x", ts=D0), texts={"en": "📊 H\nL1\nThe full report: https://x.ts.net:8443/ui#place/report"})]
+placepdf.fresh = lambda *a, **k: True
+try:
+    assert feeds.week(wk, "t1")["link"] == "https://x.ts.net:8443/place/report.pdf"
+    QUEUE[:] = [dict(line("weekly", "x", ts=D0), texts={"en": "📊 H\nL1\nhttps://x.ts.net:8443/ui#wall"})]
+    assert feeds.week(wk, "t1")["link"] == "https://x.ts.net:8443/ui#wall"
+    # a PDF link queued with an older print (or none) opens this print's address
+    _st = placepdf.status
+    try:
+        placepdf.status = lambda: {"printed_at": "2026-12-09T11:29:47.781648+08:00"}
+        for q in ("https://x.ts.net:8443/place/report.pdf?v=20261209103321", "https://x.ts.net:8443/place/report.pdf"):
+            QUEUE[:] = [dict(line("weekly", "x", ts=D0), texts={"en": "📊 H\nL1\nThe full report: " + q})]
+            assert feeds.week(wk, "t1")["link"] == "https://x.ts.net:8443/place/report.pdf?v=20261209112947", feeds.week(wk, "t1")["link"]
+    finally:
+        placepdf.status = _st
+    placepdf.fresh = lambda *a, **k: False
+    QUEUE[:] = [dict(line("weekly", "x", ts=D0), texts={"en": "📊 H\nL1\nThe full report: https://x.ts.net:8443/ui#place/report"})]
+    assert feeds.week(wk, "t1")["link"] == "https://x.ts.net:8443/ui#place/report"
+finally:
+    placepdf.fresh = _fresh
 QUEUE[:] = [dict(line("weekly", "x", ts=D0), texts={"en": "📊 H\nL1"})]
 assert feeds.week(wk, "t1") == {"head": "📊 H", "lines": ["L1"], "link": None, "bars": []}
 # a weekly queued before the bars were stored: the days come from the readings, for the week it is about

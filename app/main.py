@@ -1254,8 +1254,8 @@ async def _share_level(request, call_next):
         return await call_next(request)
     level = SHARE_LEVEL()
     exact, prefixes = _SHARE.get(level, _SHARE_OFF)
-    community_read = (level == "open" and request.method == "GET" and request.url.path in _COMMUNITY_READS
-                      and not placewords.is_house())
+    community_read = (level == "open" and (request.method == "GET" or (request.method == "HEAD" and request.url.path == "/place/report.pdf"))
+                      and request.url.path in _COMMUNITY_READS and not placewords.is_house())
     if not community_read and request.url.path not in exact and not request.url.path.startswith(prefixes):
         from fastapi.responses import JSONResponse
         openable, open_prefixes = _SHARE_OPEN
@@ -1311,7 +1311,7 @@ class _GZipButMCP(GZipMiddleware):
 
 app.add_middleware(_GZipButMCP, minimum_size=1000, compresslevel=5,
                    exclude_content_types=("text/event-stream", "application/gzip", "image/jpeg", "image/png",
-                                          "image/webp", "image/heic"))
+                                          "image/webp", "image/heic", "application/pdf"))
 
 
 app.include_router(issues.api.router)  # GET /issues and /issues/fixtures/<name>; see app/issues/
@@ -2071,6 +2071,8 @@ app.include_router(geo.router)
 app.include_router(cells.router)  # GET /place/cells, claim and release: the node's seven (app/cells.py)
 import reading  # noqa: E402
 app.include_router(reading.router)  # GET and POST /place/reading: the Place report's reading (app/reading.py)
+import placepdf  # noqa: E402
+app.include_router(placepdf.router)  # GET and HEAD /place/report.pdf: the printed report (app/placepdf.py)
 import area  # noqa: E402
 app.include_router(area.router)  # POST /area: the area pull, own, peers and open sources (app/area.py)
 import maps  # noqa: E402 — /place/maps, /place/marks: the household's drawings (app/maps.py)

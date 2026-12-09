@@ -354,8 +354,8 @@ button.tl{cursor:pointer}button.tl:hover:not(:disabled):not(.on){background:var(
 .tl.soon{color:var(--mute)}.tl.soon code{border:1px dotted var(--mute);border-radius:999px;padding:0 6px;font:400 12px var(--body)}
 /* THE PLACE REPORT (SPEC_place_report §3, §4, §5): #place/report hides the rest of Place and shows the sheet and the
    report's pages on a grey ground. The sheet is paper in both registers, sized in its own width (cqw), so on a phone it
-   is the same sheet, smaller. In print only the sheet and the pages are left, the sheet A4 landscape through the named
-   page `sheet`; a browser without named pages prints it portrait and scales it to fit. */
+   is the same sheet, smaller. In print only the sheet and the pages are left, the sheet A4 portrait like the pages that follow
+   it: the map across the top, the legend under it. */
 body.preport .page[data-view="place"]>:not(#preport){display:none}
 /* the report, offered at the foot of Place (SPEC_place_report §12): what it is on the left, its two doors on the right */
 .prf{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 32px;align-items:end;margin-top:32px;padding:20px 0 8px;border-top:1px solid var(--ink)}
@@ -367,17 +367,18 @@ body.preport .page[data-view="place"]>:not(#preport){display:none}
 .prbar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:16px 0 12px}
 .prbar .reg button{min-height:32px;padding:0 12px}.prbar .reg button[aria-pressed="true"]{background:var(--ink);color:var(--ground)}
 .psheets{display:grid;justify-items:center;gap:24px;padding:24px;background:var(--doc-line)}
-.sheet{--ink:var(--fc-ink);--mute:var(--fc-neutral-600);--hair:var(--fc-neutral-300);width:min(100%,297mm);aspect-ratio:297/210;container-type:inline-size;
+.sheet{--ink:var(--fc-ink);--mute:var(--fc-neutral-600);--hair:var(--fc-neutral-300);width:min(100%,210mm);aspect-ratio:210/297;container-type:inline-size;
   background:var(--fc-paper);color:var(--ink);box-shadow:0 1px 6px rgba(0,0,0,.25)}
-.sin{display:grid;grid-template-columns:minmax(0,1fr) 22em;gap:2em;height:100%;padding:2.6em;font:400 max(1cqw,5px)/1.35 var(--body)}
-.smap{min-width:0;min-height:0}.splan{display:block;width:100%;height:100%}
-.snone{display:grid;place-items:center;height:100%;margin:0;padding:3em;border:2px solid var(--ink);text-align:center;font-size:1.3em}
-.sleg{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding-left:1.4em;border-left:1px solid var(--hair)}
+.sin{display:flex;flex-direction:column;gap:1.6em;height:100%;padding:2.6em;font:400 max(1.4cqw,5px)/1.35 var(--body)}
+.smap{flex:0 1 auto;display:flex;min-width:0;min-height:0;max-height:66%}.splan{display:block;width:100%;height:auto;max-height:100%}
+.smap:has(.snone){flex:1 1 0;max-height:none}.snone{display:grid;place-items:center;flex:1;min-height:12em;margin:0;padding:3em;border:2px solid var(--ink);text-align:center;font-size:1.3em}
+.sleg{display:flex;flex:1 1 0;flex-direction:column;min-height:0;padding-top:1.2em;border-top:1px solid var(--hair)}
+.srows{flex:1 1 0;min-height:0;overflow:hidden;columns:2;column-gap:2em}.srows h3:first-child{margin-top:0}.srows h3,.srows p{break-inside:avoid}
 .sleg h2{margin:0;font:700 1.7em/1.1 var(--display);letter-spacing:-.02em}.sleg .k{margin:.3em 0 .6em;font-size:.8em;color:var(--mute)}
 .sleg h3{margin:1em 0 .25em;padding-bottom:.15em;border-bottom:1px solid var(--hair);font:500 .8em var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
 .sleg p{display:flex;justify-content:space-between;gap:1em;margin:.12em 0}.sleg small{font:400 .82em var(--mono);color:var(--mute);white-space:nowrap}
 .sleg i{display:inline-block;width:.85em;height:.85em;margin-right:.45em;vertical-align:-.08em;border:1px solid var(--ink);-webkit-print-color-adjust:exact;print-color-adjust:exact}.shouse i{background:rgba(23,23,23,.3)}
-.sfoot{margin-top:auto;padding-top:1em;font-size:.78em;color:var(--mute)}.sfoot p{display:block;margin:.4em 0 0}.sfoot .mono{color:var(--ink)}
+.sfoot{flex:none;margin-top:auto;padding-top:1em;font-size:.78em;color:var(--mute)}.sfoot p{display:block;margin:.4em 0 0}.sfoot .mono{color:var(--ink)}
 /* the report's pages (§5): A4 portrait paper under the sheet, each with its head line. On a phone a page is the width and
    grows to hold its rows; in print each is one page of the named page `report`. */
 .rpage{--ink:var(--fc-ink);--mute:var(--fc-neutral-600);--hair:var(--fc-neutral-300);--ground:var(--fc-paper);--prov:var(--fc-ink);width:min(100%,210mm);aspect-ratio:210/297;
@@ -396,7 +397,7 @@ body.preport .page[data-view="place"]>:not(#preport){display:none}
 .rfc td{padding:5px 10px 5px 0;font-size:12px;vertical-align:top}.rfc td b{font-weight:500}.rfc small{display:block;font:400 10px var(--mono);color:var(--mute)}.rfcn p{margin:3mm 0 0;font:400 11.5px/1.45 var(--body);max-width:72ch}
 .rcake th,.rcake td{padding:2px 8px 2px 0;font-size:11px}.rcake th[colspan]{padding-top:8px;color:var(--ink)}.rcake code{font-size:10px}
 @media (max-width:480px){.psheets{padding:8px}.rpage{padding:16px}}
-@page sheet{size:A4 landscape;margin:0}
+@page sheet{size:A4 portrait;margin:0}
 @page report{size:A4 portrait;margin:0}
 @media print{
   body.pweekly>:not(#wpages){display:none!important}
@@ -406,7 +407,7 @@ body.preport .page[data-view="place"]>:not(#preport){display:none}
   body.preport>:not([data-view="place"]),body.preport .prbar{display:none!important}
   body.preport .page[data-view="place"]{max-width:none;margin:0;padding:0;border:0;background:none}
   body.preport .psheets{display:block;padding:0;background:none}
-  body.preport .sheet{page:sheet;width:297mm;height:209mm;aspect-ratio:auto;box-shadow:none;break-inside:avoid}
+  body.preport .sheet{page:sheet;width:210mm;height:296mm;aspect-ratio:auto;box-shadow:none;break-inside:avoid}
   body.preport .rpage{page:report;width:210mm;height:296mm;aspect-ratio:auto;box-shadow:none;break-inside:avoid}
   body.preport .psheets>:not(:last-child){break-after:page}
 }
@@ -1453,7 +1454,7 @@ body:not(.classic) .hero .ladder.folded{display:none}
       <p>A plan of the map as you have it on screen. A reading of the place, with ways to improve it. Its figures, what the node holds and what it does not, what changed year on year, and the sources.</p>
       <p id="prfhow">Your browser prints it or saves it as a PDF. Nothing is sent anywhere, and the house is drawn as a blurred cell.</p>
     </div>
-    <div class="prfa"><button type="button" class="ybtn" data-prf="paper">Open the report</button><button type="button" class="ybtn" data-prf="screen">Dark version</button><p id="prfwho" class="fine"></p></div>
+    <div class="prfa"><button type="button" class="ybtn" data-prf="paper">Open the report</button><button type="button" class="ybtn" data-prf="screen">Dark version</button><p id="prfwho" class="fine"></p><a id="prfpdf" class="ybtn" hidden></a></div>
   </section>
   <!-- THE PLACE REPORT (SPEC_place_report §3): #place/report, the sheet to print or save as PDF -->
   <div id="preport" class="preport" hidden>

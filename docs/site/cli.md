@@ -153,6 +153,10 @@ The settings themselves, and what each one does, are on [Configuration](configur
 | `planetai ipfs` | Starts Kubo (profile `ipfs`) and turns on publishing of each day's export; CIDs land in `exports/<node>/CIDS.txt`. |
 | `planetai grafana` | Starts Grafana (profile `grafana`) on loopback, with a read-only database login and a starter dashboard: your own panels over the node's readings. [Grafana](grafana.md). |
 | `planetai grafana off` | Stops it, takes it out of `COMPOSE_PROFILES` and drops its database login. Your own dashboards stay in the `grafana` volume. |
+| `planetai printer` | Says whether the printer is on, when it last printed and why the last try failed. [Place](place.md#the-pdf-a-community-node-prints). |
+| `planetai printer on` | Builds and starts the printer (profile `printer`), which prints a community node's Place report to a PDF each morning. |
+| `planetai printer off` | Stops it and takes it out of `COMPOSE_PROFILES`. The PDFs in `out/reports` stay. |
+| `planetai printer now` | Asks for a print at once and waits up to 150 seconds for the answer. |
 
 Where the data lives, and why never on a network mount: [Storage](storage.md).
 

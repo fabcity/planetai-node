@@ -242,6 +242,7 @@ BOOTSTRAP = {
     # Grafana (docs/site/grafana.md): on when COMPOSE_PROFILES names it, which `planetai grafana` does. Set up draws
     # these as one block, with whether it is on and how to open it (Tomas, 24 Oct 2026: it was nowhere on the page).
     "GRAFANA_BIND": "Grafana address", "GRAFANA_PORT": "Grafana port", "GRAFANA_ADMIN_PASSWORD": "Grafana password",
+    "PRINT_AT": "Place report prints at",
     "PREDICT_MODEL": "Forecast model",
 }
 # Read at start and never shown: Set up says only whether it is set. Every other bootstrap value is printed as it is.

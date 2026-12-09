@@ -192,6 +192,34 @@ the res-8 cell the node publishes, on the sheet or on any page, and no page list
 token there is no map of the house, and the sheet says so where the map would be. The pages then carry what the screen
 shows without the token: the layer list with its sources and the yearly figures.
 
+## The PDF a community node prints
+
+A community node can print its Place report to a PDF every morning, so a link in the weekly message opens the same
+file for everyone. It holds the report's sheet and pages as a stranger's screen draws them, because the printer opens the report with no token, the way any
+reader of the node does.
+
+Turn it on with `planetai printer on`. It starts a container, `printer`, that prints at 06:00 node time and at start
+when nothing was printed today. `PRINT_AT` changes the time ([Configuration](configuration.md)). The node serves
+the newest file at `/place/report.pdf`, and the foot of Place and Set up › System link to it. The weekly message
+links it when it was printed in the last 8 days. Until the first print the address answers `404`.
+
+Before it saves a file, the printer reads the text of the report. If the text speaks about a house (`this house`,
+`the house`, `your house`, `household`, `indoor`, or `rumah ini`, `rumah tangga`, `dalam ruangan`), it does not print.
+A place name such as "Guest House" on the map does not stop it. A print that fails or is stopped leaves the last good
+PDF in place and writes the reason to `out/reports/place-report.json`.
+
+Only a community node at `SHARE_LEVEL=open` prints. A house node refuses, and has no `/place/report.pdf`.
+
+| Command | What it does |
+| --- | --- |
+| `planetai printer` | Says whether the printer is on, when it last printed and how many pages, and why the last try failed. |
+| `planetai printer on` | Builds and starts the printer. |
+| `planetai printer off` | Stops it. The files in `out/reports` stay, and the node keeps serving the newest PDF. |
+| `planetai printer now` | Asks for a print at once and waits up to 150 seconds for the answer. |
+
+`planetai doctor` has a line for it while the printer is on, and turns amber when no PDF is under two days old. The
+files are `place-report.pdf`, `place-report.prev.pdf` (the one before) and `place-report.json`, all in `out/reports`.
+
 ## Folding
 
 The layers fold by the arrow on their edge, or `[`, into a strip with their name. `\` or **Map only**
