@@ -52,6 +52,7 @@ import report
 import settings
 import sources
 import store
+import warn_pg
 import weekly
 
 log = logging.getLogger("planetai")
@@ -113,6 +114,7 @@ def poll_once(hc: httpx.Client) -> None:
                     )
                 if readings:
                     state["ingested"] += store.insert_readings(cur, readings)
+                    warn_pg.after_poll(cur, readings, datetime.now(timezone.utc))   # never raises; nothing on a private node
             log.info("%s: %d sensors, %d readings", name, len(sensors), len(readings))
             packs.emit("on_readings", sensors, readings)
     state["polls"] += 1
@@ -1043,6 +1045,11 @@ def feeds_weekly() -> None:
         feeds.weekly_job(cur, _local_now())
 
 
+def warn_outcomes() -> None:
+    """Yesterday's outcome for each hazard that has one, and yesterday's open heads-ups lapsed (app/warn_pg.py)."""
+    warn_pg.outcomes_job()
+
+
 def start() -> None:
     """Everything the node does on its own: the first-start bootstrap, the channel roles, the MQTT threads and the
     timer loops. Run once, from the app's lifespan, never at import. Importing
@@ -1088,6 +1095,7 @@ def start() -> None:
     if not placewords.is_house():   # checked once, at start: a community node sends its subscribers' feeds
         loop(feeds_send, 120, delay=90)
         loop(feeds_weekly, 600, delay=200)
+        loop(warn_outcomes, 3600, delay=240)
     if RETICULUM_URL:
         loop(presence.poll_reticulum, 300, delay=20)
 
@@ -1321,6 +1329,8 @@ import subscribers  # noqa: E402 — POST /subscribers/*: the community bot's su
 app.include_router(subscribers.router)
 import tg  # noqa: E402 — GET /tg/ and POST /tg/api/*: the bot's page in Telegram, open to the web, signed by Telegram only (app/tg.py)
 app.include_router(tg.router)
+import warn_routes  # noqa: E402 — GET /warn: the record behind the warnings ahead, admin only (app/warn_routes.py)
+app.include_router(warn_routes.router)
 app.include_router(basemap.router)  # GET /ground/*: the map kept on this node's disk (app/basemap.py)
 for _r in packs.routers():           # GET /forecast, /nearby: each official pack's routes.py, 404 while that pack is off
     app.include_router(_r)

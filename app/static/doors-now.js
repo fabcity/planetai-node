@@ -783,7 +783,8 @@ const NX = {
     optin: 'Air, the sea and more hours come from Open-Meteo, which is off on this node. Turn it on in {setup}.',
     none: 'No forecast source answers for this place. Turn one on in {setup}.',
     waiting: 'No forecast has arrived on this node yet.', off: 'The forecast pack is off on this node. Turn it on in {setup}.',
-    fail: 'The node gave no forecast just now. Try again, or look at the pack in {setup}.', h72: '{t}, the next 72 hours', nowmark: 'now' },
+    fail: 'The node gave no forecast just now. Try again, or look at the pack in {setup}.', h72: '{t}, the next 72 hours', nowmark: 'now',
+    wn_rain: 'Heavy rain heads-up', wn_heat: 'Heat heads-up', wn_swell: 'Big swell heads-up', wn_smoke: 'Smoke heads-up', wn: 'Heads-up', notsent: 'not sent', sentw: 'sent' },
   es: { now: 'Ahora', next: 'Próximos días', today: 'Hoy', tomorrow: 'Mañana', air: 'Aire', heat: 'Calor', wind_rain: 'Viento y lluvia', sea: 'Mar',
     over: 'sobre', near: 'cerca', under: 'bajo', hover: '{h} h sobre {line}', peak: 'pico {v} a las {t}', cells: 'sobre la línea en {n} de {m} celdas',
     gusts: 'rachas {v} km/h', rain: '{v} mm, sobre todo {t}', dry: 'sin lluvia', waves: 'olas {v} m',
@@ -792,7 +793,8 @@ const NX = {
     optin: 'El aire, el mar y más horas vienen de Open-Meteo, que está apagado en este nodo. Actívalo en {setup}.',
     none: 'Ninguna fuente de pronóstico responde para este lugar. Activa una en {setup}.',
     waiting: 'Todavía no ha llegado ningún pronóstico a este nodo.', off: 'El pack forecast está apagado en este nodo. Actívalo en {setup}.',
-    fail: 'El nodo no dio un pronóstico ahora. Inténtalo de nuevo, o mira el pack en {setup}.', h72: '{t}, las próximas 72 horas', nowmark: 'ahora' },
+    fail: 'El nodo no dio un pronóstico ahora. Inténtalo de nuevo, o mira el pack en {setup}.', h72: '{t}, las próximas 72 horas', nowmark: 'ahora',
+    wn_rain: 'Aviso de lluvia fuerte', wn_heat: 'Aviso de calor', wn_swell: 'Aviso de marejada', wn_smoke: 'Aviso de humo', wn: 'Aviso', notsent: 'no enviado', sentw: 'enviado' },
   id: { now: 'Sekarang', next: 'Hari berikutnya', today: 'Hari ini', tomorrow: 'Besok', air: 'Udara', heat: 'Panas', wind_rain: 'Angin dan hujan', sea: 'Laut',
     over: 'di atas', near: 'dekat', under: 'di bawah', hover: '{h} jam di atas {line}', peak: 'puncak {v} pukul {t}', cells: 'di atas garis di {n} dari {m} sel',
     gusts: 'hembusan {v} km/h', rain: '{v} mm, terbanyak {t}', dry: 'tidak hujan', waves: 'ombak {v} m',
@@ -801,7 +803,8 @@ const NX = {
     optin: 'Udara, laut, dan lebih banyak jam berasal dari Open-Meteo, yang mati di node ini. Nyalakan di {setup}.',
     none: 'Tidak ada sumber prakiraan yang menjawab untuk tempat ini. Nyalakan satu di {setup}.',
     waiting: 'Belum ada prakiraan yang sampai di node ini.', off: 'Pack forecast mati di node ini. Nyalakan di {setup}.',
-    fail: 'Node tidak memberi prakiraan sekarang. Coba lagi, atau lihat pack di {setup}.', h72: '{t}, 72 jam ke depan', nowmark: 'sekarang' },
+    fail: 'Node tidak memberi prakiraan sekarang. Coba lagi, atau lihat pack di {setup}.', h72: '{t}, 72 jam ke depan', nowmark: 'sekarang',
+    wn_rain: 'Kabar hujan lebat', wn_heat: 'Kabar panas', wn_swell: 'Kabar ombak besar', wn_smoke: 'Kabar asap', wn: 'Kabar', notsent: 'belum dikirim', sentw: 'terkirim' },
 };
 const NX_SRC = { 'forecast-bmkg': 'BMKG', 'forecast-om': 'Open-Meteo', 'forecast-cams': 'CAMS', 'forecast-marine': 'Open-Meteo Marine' };
 /* one day's cell of one row: every number a data-num with what it is against */
@@ -824,7 +827,7 @@ function nxCell(k, r, date, W) {
    this place yet */
 function nextFrom(f, locale) {
   const W = NX[locale] || NX.en, w = (s, o) => s.replace(/\{(\w+)\}/g, (m, x) => o[x] ?? m);
-  const setup = '<a href="#setup/packs">Set up → Packs → forecast</a>', none = { heads: [], rows: [], lines: [], sources: [], notes: [], empty: null };
+  const setup = '<a href="#setup/packs">Set up → Packs → forecast</a>', none = { heads: [], rows: [], lines: [], warns: [], sources: [], notes: [], empty: null };
   if (!f) return { ...none, empty: w(W.fail, { setup }) };
   if (f.off) return { ...none, empty: w(W.off, { setup }) };
   if (f.locked) return { ...none, empty: `${esc(WORDS.locked)} ${UNLOCK_AT}` };
@@ -841,6 +844,12 @@ function nextFrom(f, locale) {
   }
   out.lines = (f.lines || []).map(l => ({ id: l.id || l.pack, title: said(packWord(l.title, locale)),
     cells: days.map(d => (l.days || {})[d.date] ? said(packWord(l.days[d.date], locale)) : '') }));
+  /* the heads-ups the node has open for a day (warnings ahead, on the keeper's screen only): a row for each hazard, and whether it was sent */
+  const hz = [...new Set(days.flatMap(d => (d.warnings || []).map(x => x.hazard)))];
+  out.warns = hz.map(id => ({ id, title: W['wn_' + id] || `${W.wn} · ${id}`,
+    cells: days.map(d => (d.warnings || []).filter(x => x.hazard === id).map(x => {
+      const say = ((x.texts || {})[locale] || (x.texts || {}).en || '').split('\n')[0].trim() || x.state;
+      return `<span class="wn">${esc(say)}</span> <span class="state">${esc(x.sent ? W.sentw : W.notsent)}</span>`; }).join('<br>')) }));
   if (!out.rows.length && !out.lines.length) return { ...none, empty: (f.sources || []).length || f.openmeteo !== false ? W.waiting : w(W.none, { setup }) };
   const far = new Map((f.far_from_node || []).map(x => [x.sensor_id, x.km]));
   /* the sea is never in far_from_node (the classic card reads its first entry as the weather point), so its own distance comes from its source */
@@ -874,6 +883,7 @@ async function drawNext() {
       + `<span class="n">${esc(r.title)} <small class="nk">${esc(r.src)}</small></span>${cols(r.cells)}${r.series ? '</button>' : '</div>'}`
       + (r.series && NEXT.open === r.key ? nxSeries(r, el.clientWidth) : '')).join('')
     + x.lines.map(l => `<div class="row nrow decl" data-kind="readout"><span class="n">${l.title}</span>${cols(l.cells)}</div>`).join('')
+    + x.warns.map(l => `<div class="row nrow decl" data-kind="readout" data-warn="${esc(l.id)}"><span class="n">${esc(l.title)}</span>${cols(l.cells)}</div>`).join('')
     + `<p class="nxsrc">${x.sources.join(' ')}</p>` + x.notes.map(n => `<p class="fine">${n}</p>`).join('');
   /* a press redraws the grid; the focus stays on the row pressed, so a keyboard and a screen reader keep their place */
   el.querySelectorAll('button.nrow').forEach(b => b.onclick = () => { const k = b.dataset.k; NEXT.open = NEXT.open === k ? null : k;

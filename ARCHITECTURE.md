@@ -92,7 +92,7 @@ key, and `tools/check_wire.py` in `make lint` holds their top-level shape agains
 | `maps-v0` | a shared Place map, the child's push to its parent (`POST /place/maps/received`) | `app/maps.py::push_maps` |
 | `photos-v0` | a child's answer to the parent's ask for a photo (`POST /place/photos/received`) | `app/maps.py::_answer` |
 | `days-v0` | `GET /issues/days?days=`, the same hourly series over up to 90 days | `app/issues/engine.py::days` |
-| `forecast-v0` | `GET /forecast?hours=`, the forecast pack's next 72 hours, its days and the packs' lines | `packs/forecast/days.py::answer` |
+| `forecast-v0` | `GET /forecast?hours=`, the forecast pack's next 72 hours, its days (each with its open `warnings` for a reader with a node token) and the packs' lines | `packs/forecast/days.py::answer` |
 
 A receiver that sees a `schema` it does not know logs once and processes what it recognises. It never refuses,
 because a parent one release behind has to keep accepting a child one release ahead. A document with

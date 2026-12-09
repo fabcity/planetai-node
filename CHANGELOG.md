@@ -52,6 +52,23 @@
   only a request Telegram has signed, at every `SHARE_LEVEL`. It needs `TELEGRAM_BOT_TOKEN`, a `PUBLIC_URL` that is
   `https://`, and `/tg` on the public address ([Feeds](docs/site/feeds.md), [Sharing](docs/site/sharing.md),
   [the bot](docs/site/bot.md), [Packs](docs/PACKS.md#feeds-on-a-community-node), [API](docs/site/api.md)).
+- **8 Dec: a community node writes down what its forecasts say about heavy rain, heat, a big swell and smoke, and what
+  the day then turned out to be.** Each time a forecast source is read, the node keeps what it says about the next
+  two days. When two sources agree it keeps the heads-up it would send, in English and Bahasa Indonesia, marked not
+  sent, and once the day has closed it keeps what was measured, except for the sea, which nothing on the node
+  measures. Nothing is sent. The sea is now also asked of a second wave model, `forecast-gfswave`, so swell has two
+  forecasts to compare.
+- **8 Dec: the warnings ahead need `FORECAST_OPENMETEO=1`.** Every hazard takes at least one of its two forecasts from
+  Open-Meteo, so with the default nothing opens. A forecast source that has been silent for 12 hours (`WARN_RUN_FRESH_H`)
+  pauses the heads-ups that are open, and they go off only after both sources have answered and still disagree.
+- **8 Dec: where to read the warnings ahead.** Data › Warnings ahead shows for each hazard how its heads-ups would have
+  scored and what other lines would have done. Now › Next days has the heads-up rows under the days, on a screen with a
+  token. The same figures are at `GET /warn` with the admin token and in `planetai run forecast warn`. `WARN_LIVE` names
+  the hazards you want to send later, and `WARN_BAR_DAYS`, `WARN_BAR_WARNED` and `WARN_BAR_FALSE_PER_HIT` set the record
+  a hazard has to show first ([Warnings ahead](docs/site/warnings.md), [API](docs/site/api.md)).
+- **8 Dec: the Heat feed sends nothing for now.** The rule `heat_ahead`, which said tomorrow felt hotter than the last
+  30 days of forecasts, is gone, and the heat heads-up above is recorded and not sent. Someone who picks only Heat
+  hears nothing until a rule sends to it ([Feeds](docs/site/feeds.md)).
 - **8 Dec: a message with a missing number says a dash.** When a rule's query gave no value for a number the message
   prints, the alert went out as the message's own template, with `{buildings:.0f}` and the rest in braces. This
   happened to the monthly "What is around you" message in a place where no clinic is on the map. The missing number

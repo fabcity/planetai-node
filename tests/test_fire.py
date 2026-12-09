@@ -201,15 +201,39 @@ check("a changed file is read: the 24 h file now, and one set of rows",
       any(c[1].endswith("J1_VIIRS_C2_SouthEast_Asia_24h.csv") for c in hc.calls)
       and sum(1 for r in readings if r[2] == "fires_region_24h") == 1, hc.calls)
 
+# `ok` is the last poll a satellite answered; `checked` is the last attempt and moves after a failure too
+good = A._load()
+check("a poll in which a satellite answered records `ok`", good.get("ok") and good["ok"] >= good["checked"] - 1, good)
+good["ok"] -= 3600; A._save(good)
+st = A._load(); st["checked"] -= 4 * 3600; A._save(st)
+ok_before, checked_before = st["ok"], st["checked"]
+hc = HC(etag="d", code=304)
+A.fetch(hc)
+after = A._load()
+check("a 'not modified' is an answer: `ok` moves", after["ok"] > ok_before and after["checked"] > checked_before, after)
+
 # the key rides in the URL path, so no error may carry a URL
 os.environ.update(FIRMS_MAP_KEY="KEY-THAT-MUST-NOT-LEAK", FIRE_SATELLITES="noaa-20")
 st = A._load(); st["checked"] -= 4 * 3600; A._save(st)
+ok_before, checked_before = st["ok"], st["checked"]
 hc = HC(code=403)
 try:
     A.fetch(hc)
     check("every satellite failing must raise", False)
 except RuntimeError as e:
     check("the key is not in the error", "KEY-THAT-MUST-NOT-LEAK" not in str(e) and "403" in str(e), str(e))
+after = A._load()
+check("after an all-fail poll `ok` is unchanged while `checked` moves", after["ok"] == ok_before and after["checked"] > checked_before, after)
+st = A._load(); st["checked"] -= 4 * 3600; A._save(st)
+hc = HC(etag="e", text=table(2))
+A.fetch(hc)
+check("after a good poll `ok` moves", A._load()["ok"] > ok_before, A._load())
+st = A._load(); st["checked"] -= 4 * 3600; A._save(st)
+hc = HC(code=403)
+try:
+    A.fetch(hc)
+except RuntimeError:
+    pass
 check("with a key it asks the area API for the ring's box, and no HEAD",
       hc.calls and hc.calls[0][0] == "GET" and "/api/area/csv/" in hc.calls[0][1] and "VIIRS_NOAA20_NRT" in hc.calls[0][1], hc.calls)
 check("a failure still records the ask, so a server that is down is not asked every five minutes",

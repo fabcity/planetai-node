@@ -101,7 +101,7 @@ const grab = re => (src.match(re) || [''])[0];
 const D = { sens: { 'sc-1': { kind: 'sensor' } }, health: { kind: 'home' } };
 let location = { hash: '' };
 const reportBlock = () => {}, metricTiles = () => {}, sensorsBlock = () => {}, issuesBlock = () => {}, perdayBlock = () => {},
-      modelsBlock = () => {}, imagesBlock = () => {}, thingsBlock = () => {}, ledgerBlock = () => {}, apiBlock = () => {}, workbenchBlock = () => {};
+      modelsBlock = () => {}, imagesBlock = () => {}, thingsBlock = () => {}, ledgerBlock = () => {}, apiBlock = () => {}, workbenchBlock = () => {}, warnBlock = () => {};
 const notHouse = k => ['community', 'district'].includes(String(k ?? '').toLowerCase());
 const lifted = eval(grab(/const DTABS = \{[\s\S]*?\n  workbench:[^\n]*\n/) + grab(/const DOLD = [^\n]*\n/)
      + grab(/const DATA_WITHOUT = [^\n]*\n/) + grab(/function dataTabs\(kind\) \{[\s\S]*?\n\}\n/) + grab(/const DNODE = [^\n]*\n/) + grab(/function dataRoute\(hash\) \{[\s\S]*?\n\}\n/) + grab(/const repState = [^\n]*\n/)

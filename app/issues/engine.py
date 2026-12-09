@@ -11,7 +11,8 @@ with all three, which is the invariant the whole dashboard rests on.
 Three pieces of arithmetic are worth reading before changing anything:
 
   · `apparent()` is Steadman's no-wind form, the same expression `packs/heat/rules.yml` evaluates in
-    SQL. It is applied PER SENSOR and the results are then aggregated — not the other way round.
+    SQL; given a wind it takes 0.70 of it off, for the forecast's felt temperature. It is applied PER SENSOR and
+    the results are then aggregated — not the other way round.
     Apparent temperature is not linear in its inputs, so the median of four sensors' apparent
     temperatures is not the apparent temperature of their median temperature and median humidity.
     On node #1's 6 September capture the four indoor units give 30.8 the first way and 30.5 the
@@ -431,12 +432,16 @@ def _mesh(mesh: dict | None, stats: list[dict]) -> dict | None:
 
 
 # ---------------------------------------------------------------------------------------- arithmetic
-def apparent(t: float | None, rh: float | None) -> float | None:
-    """Steadman apparent temperature, no-wind form: AT = T + 0.33e - 4.0, e the vapour pressure in
-    hPa from T and RH. The expression is character-for-character the one in packs/heat/rules.yml."""
+def apparent(t: float | None, rh: float | None, wind: float | None = None) -> float | None:
+    """Steadman apparent temperature: AT = T + 0.33e - 4.0, e the vapour pressure in hPa from T and RH. With `wind`
+    (m/s) it also subtracts 0.70 of it, the form the warnings ahead use. Without, it is the no-wind expression
+    character-for-character the one in packs/heat/rules.yml."""
     if t is None or rh is None:
         return None
-    return t + 0.33 * (rh / 100.0 * 6.105 * math.exp(17.27 * t / (237.7 + t))) - 4.0
+    felt = t + 0.33 * (rh / 100.0 * 6.105 * math.exp(17.27 * t / (237.7 + t)))
+    if wind is not None:
+        felt -= 0.70 * wind
+    return felt - 4.0
 
 
 FUNCTIONS = {"apparent": apparent}
