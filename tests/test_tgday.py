@@ -77,6 +77,11 @@ assert dry["bars"] == [0] * 48 and not re.search(r"\d+ mm", dry["text"]), dry
 assert dry["text"] == tgday.WORDS["en"]["rain_none_today"] + " " + tgday.WORDS["en"]["rain_none_tomorrow"], dry["text"]
 small = tgday.rain([0] * 18 + [.3, .2] + [0] * 28, [0] * 18 + [80, 80] + [0] * 28, NONE, NOW, "en")
 has(small["text"], "under 1 mm")
+# a node with its own outdoor rain gauge draws its hours solid and counts the rain so far from it
+gauge = [0] * 6 + [1.2, 0.4, 0, 0] + [_] * 38
+rm = tgday.rain(MM, PROB, GUST, NOW, "en", meas=gauge)
+assert rm["past"] == 10 and rm["bars"][6] == 1.2 and rm["bars"][18] == 1.7, rm
+assert rm["head"].replace("\u00a0", " ") == "2 mm so far", rm["head"]
 print("ok  rain: 16:00 to 21:00 about 3 mm, tomorrow 14:00 to 22:00 about 4 mm, gusts 37; dry says dry")
 
 # sea: the swell now, its period, the same through tomorrow

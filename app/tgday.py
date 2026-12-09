@@ -211,14 +211,16 @@ def heat(t: list, rh: list, fc_t: list, fc_rh: list, uv: list, now: float, lang:
     return _figure(head, bars, past, [24, max(42, math.ceil(top))], None, " ".join(said))
 
 
-def rain(mm: list, prob: list, gust: list, now: float, lang: str) -> dict | None:
-    """Rain, all from the forecast (no gauge near enough to count): the wettest stretch left today and tomorrow (the
-    hours with 0.1 mm or more and a chance of 50 % or more), and the strongest gust left today. `strength` is the
-    chance, 0 to 1, for the page to draw an unlikely hour fainter; a source with no chance gives 1."""
+def rain(mm: list, prob: list, gust: list, now: float, lang: str, meas: list | None = None) -> dict | None:
+    """Rain: the node's own outdoor gauges up to now when it has any (`meas`), else the forecast all through; the
+    wettest stretch left today and tomorrow (the hours with 0.1 mm or more and a chance of 50 % or more), and the
+    strongest gust left today. `strength` is the chance, 0 to 1, for the page to draw an unlikely hour fainter; a
+    source with no chance gives 1."""
     W = _w(lang)
-    if not any(_ok(v) for v in mm):
+    meas = meas or [None] * N
+    if not any(_ok(v) for v in mm) and not any(_ok(v) for v in meas):
         return None
-    bars = [round(v, 1) if _ok(v) else None for v in mm]
+    bars, past = _merge(meas, mm, now)
     strength = [min(1.0, max(0.0, prob[i] / 100)) if _ok(prob[i]) else (1.0 if _ok(mm[i]) else None) for i in range(N)]
 
     def stretch(lo, hi):
@@ -236,7 +238,7 @@ def rain(mm: list, prob: list, gust: list, now: float, lang: str) -> dict | None
 
     def amount(x):
         return W["under_mm"] if x < 1 else W["mm"].format(v=_round(x))
-    so_far = sum(v for v in mm[:math.floor(now)] if _ok(v))
+    so_far = sum(v for v in (meas[:past] if past else mm[:math.floor(now)]) if _ok(v))
     head = W["dry_so_far"] if so_far < 0.5 else W["rain_so_far"].format(v=_round(so_far))
     said = []
     s = stretch(math.ceil(now), 24)
@@ -247,7 +249,7 @@ def rain(mm: list, prob: list, gust: list, now: float, lang: str) -> dict | None
     if p and p[1] >= 20:
         said.append(W["gust"].format(v=_round(p[1]), t=_hh(p[0], lang)))
     top = max([v for v in bars if _ok(v)] + [0])
-    out = _figure(head, bars, 0, [0, max(2, math.ceil(top))], None, " ".join(said))
+    out = _figure(head, bars, past, [0, max(2, math.ceil(top))], None, " ".join(said))
     out["strength"] = strength
     return out
 
@@ -336,7 +338,10 @@ def figures(cur, picks: list[str], lang: str, now: datetime | None = None) -> di
         out["heat"] = heat(measured(cur, "temp", start, now), measured(cur, "humidity", start, now), ft, frh, uv, h, lang)
     if "rain" in want:
         mm, prob, gust = first(["fc_rain", "fc_rain_prob", "fc_wind_gusts"])
-        out["rain"] = rain(mm, prob, gust, h, lang)
+        gauge = measured(cur, "rain", start, now)
+        if not any(_ok(v) for v in gauge):
+            gauge = measured(cur, "precipitation", start, now)
+        out["rain"] = rain(mm, prob, gust, h, lang, meas=gauge)
     if "waves" in want:
         per = recorded(cur, "swell_period_s", start, now)
         j = _last(per, N)
