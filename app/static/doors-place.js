@@ -269,7 +269,7 @@ $('#prwrite').onclick = () => doorsFetch('/place/reading', { method: 'POST' }).t
    reach the page, so those two lines are their pack.yaml's, as written there. */
 function reportParts(s, H, RD, FC, S) {
   const P = D.index_place, E = D.earth || {}, ch = {}, Y = D.place_yearly || [], read = P && P.place && P.read && P.read.at;
-  if ((E.sentinel || []).length || (E.built || []).length || Y.length) layer(ch);
+  if (Y.length) layer(ch);   /* the page is the yearly counts; pictures alone no longer make it */
   return { date: s.date, reading: RD, forecast: FC, figures: figures(riversRow(H), supplyRow(S)), cake: window.placeCake(), change: ch.innerHTML || null,
     index: read && P.links && /^https:\/\//.test(P.links.report || '') ? { name: P.place.name || P.chosen, url: P.links.report } : null,
     credits: [...(s.credits || []), ...((RD && RD.credits) || []), ...((FC && (FC.days || []).length && FC.attribution) || []), 

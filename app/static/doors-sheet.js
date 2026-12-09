@@ -57,7 +57,7 @@ function sheetHTML(D, c, c8) {
   const made = `Made on PLANETAI ${h.version || ''}, ${c.date || ''} · ${name}`;
   return `<article class="sheet" aria-label="The sheet"><div class="sin"><div class="smap">${c.img ? sheetSVG(c) : `<p class="snone">${esc(c.none)}</p>`}</div>`
     + `<div class="sleg"><h2>${esc(name)}</h2><p class="k">Place${c.rung ? ` · ${esc(c.rung)}, res ${esc(c.res)}` : ''}</p>`
-    + (c.img && c.home !== false ? `<p class="shouse"><span><i></i>${esc(say('This house, drawn as its res-10 cell'))}</span></p>` : '') + leg + (maps ? `<h3>${typeof notHouse === 'function' && notHouse(h.kind) ? 'maps of this place' : 'your maps'}</h3>${maps}` : '')
+    + (c.img && c.home !== false ? `<p class="shouse"><span><i></i>${esc(say('This house, drawn as its res-10 cell'))}</span></p>` : '') + `<div class="srows">` + leg + (maps ? `<h3>${typeof notHouse === 'function' && notHouse(h.kind) ? 'maps of this place' : 'your maps'}</h3>${maps}` : '') + `</div>`
     + `<div class="sfoot"><p class="mono">${where}</p><p>${[...(c.credits || []), made].map(esc).join(' · ')}</p></div></div></div></article>`;
 }
 
@@ -154,8 +154,8 @@ function yearChart(Y) {
   const W = 600, H = 230, top = 24, base = 200, left = 10, right = 590, top_v = Math.max(...Y.map(r => r.value)) || 1;
   const slot = (right - left) / Y.length, bw = Math.min(slot * .62, 46), f = v => v.toFixed(1), n = v => Math.round(v).toLocaleString('en');
   const bars = Y.map((r, i) => {
-    const prev = i ? Y[i - 1].value : r.value, x = left + slot * i + (slot - bw) / 2, hh = (base - top) * r.value / top_v, keep = (base - top) * Math.min(r.value, prev) / top_v;
-    const grown = r.value - prev > 0 && i > 0, label = (i === 0 || i === Y.length - 1) ? `<text x="${f(x + bw / 2)}" y="${f(base - hh - 5)}" text-anchor="middle" font-weight="500">${n(r.value)}</text>` : '';
+    const after = i > 0 && Y[i - 1].year === r.year - 1, prev = after ? Y[i - 1].value : r.value, x = left + slot * i + (slot - bw) / 2, hh = (base - top) * r.value / top_v, keep = (base - top) * Math.min(r.value, prev) / top_v;
+    const grown = after && r.value - prev > 0, label = (i === 0 || i === Y.length - 1) ? `<text x="${f(x + bw / 2)}" y="${f(base - hh - 5)}" text-anchor="middle" font-weight="500">${n(r.value)}</text>` : '';
     return `<g><title>${r.year}: ${n(r.value)}${grown ? `, ${n(r.value - prev)} more than the year before` : ''}</title>`
       + `<rect x="${f(x)}" y="${f(base - keep)}" width="${f(bw)}" height="${f(keep)}" fill="currentColor"/>`
       + (grown ? `<rect class="new" x="${f(x)}" y="${f(base - hh)}" width="${f(bw)}" height="${f(hh - keep)}" fill="#FF931E"/>` : '')

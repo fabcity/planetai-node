@@ -16,7 +16,7 @@ FIX = ROOT / "app/issues/fixtures/node1-2026-10-06-figures.json"
 PROG = r"""
 const fs = require('fs'), vm = require('vm'), d3 = require('./app/static/d3.min.js');
 const L = require('./app/static/doors-load.js');
-const F = (f => (f.sensors.forEach(s => { if (s.sensor_id === 'sc-19236') s.lat = +(s.lat + 0.003).toFixed(3); }), f))(JSON.parse(fs.readFileSync(0, 'utf8'))), D = L.buildD({ ...F, days: F.issues_days }, 'en'), D0 = L.buildD({ ...F, days: F.issues_days, earth: null }, 'en');
+const F = (f => (f.sensors.forEach(s => { if (s.sensor_id === 'sc-19236') s.lat = +(s.lat + 0.003).toFixed(3); }), f))(JSON.parse(fs.readFileSync(0, 'utf8'))), D = L.buildD({ ...F, days: F.issues_days, place_yearly: [2020, 2021, 2022].map((y, i) => ({ ts: `${y}-07-01T08:00:00+08:00`, value: 100 + 20 * i })) }, 'en'), D0 = L.buildD({ ...F, days: F.issues_days, earth: null }, 'en');
 const core = fs.readFileSync('./app/static/doors-core.js', 'utf8'), pick = n => core.match(new RegExp('^const ' + n + ' = .*$', 'm'))[0];
 const src = ['doors-cake.js', 'doors-draw.js', 'doors-sheet.js', 'doors-placemap.js', 'doors-place.js'].map(f => fs.readFileSync('./app/static/' + f, 'utf8')).join('\n');
 const pm = fs.readFileSync('./app/static/doors-placemap.js', 'utf8');
@@ -179,6 +179,17 @@ assert 'class="new"' not in _Y["flat"] and "<svg" in _Y["flat"], "two years that
 for k in ("one", "none"):
     assert "<svg" not in _Y[k] and "fewer than two years of counts" in _Y[k], (k, _Y[k])
 assert "/earth/frame.png" not in R["tok"]["report"], "the report carries no satellite pictures"
+# the foot never clips: the clipped box is the legend rows (two columns), and the foot sits outside it
+assert re.search(r"\.srows\{[^}]*overflow:hidden[^}]*columns:2", _doors) and re.search(r"\.sfoot\{flex:none;", _doors) and "max-height:55%}" in _doors, "the rows clip, in two columns; the foot does not; the map caps at 55%"
+assert not re.search(r"\.sleg\{[^}]*overflow", _doors), "the legend itself clips nothing"
+_h = T["html"]
+assert _h.index('class="srows"') < _h.index("</div><div class=\"sfoot\"") and _h.index('class="srows"') < _h.index('class="sfoot"') and _h.count("<div") == _h.count("</div>"), "the foot is outside the rows"
+assert ".smap:has(.snone){flex:1 1 0;max-height:none}" in _doors, "with no picture the sentence fills the map area"
+_gap = subprocess.run(["node", "-e", "const S=require('./app/static/doors-sheet.js');"
+    "console.log(JSON.stringify(S.yearChart([{year:2016,value:100},{year:2017,value:100},{year:2019,value:150},{year:2020,value:160}])))"], capture_output=True, text=True, cwd=ROOT)
+_gs = json.loads(_gap.stdout)
+assert _gs.count('class="new"') == 1 and "2019: 150</title>" in _gs and "2020: 160, 10 more" in _gs, "2019 follows a gap, so it is a full ink bar; only 2020 is new"
+assert "if (Y.length) layer(ch);" in open("app/static/doors-place.js").read() and "what changed, year on year" not in R["bare"]["report"], "the year page rests on the counts only, not on pictures"
 print("  report: the year section is an SVG chart of the yearly counts, orange where a year grows, one line when there are fewer than two years")
 
 

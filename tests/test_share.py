@@ -849,6 +849,10 @@ for _r in (_g, _h):
     assert "last-modified" in _r.headers
 assert _g.content == b"%PDF-1.4 test" and _h.content == b"", "GET carries the file, HEAD only its headers"
 assert placepdf.fresh(_pddt(2026, 12, 12, tzinfo=_pdtz.utc)) and not placepdf.fresh(_pddt(2026, 12, 17, tzinfo=_pdtz.utc)), "fresh means within 8 days of printed_at"
+(_pdtmp / "reports" / "place-report.pdf").write_bytes(b"%PDF-1.4 " + b"0123456789" * 600)
+_z = lan.get("/place/report.pdf", headers={"Accept-Encoding": "gzip"})
+assert _z.status_code == 200 and _z.headers["content-length"] == "6009" and "content-encoding" not in _z.headers, \
+    ("a PDF is not gzipped: the report page counts its bytes against content-length", dict(_z.headers))
 level("off")
 assert lan.get("/place/report.pdf").status_code == 403 and lan.head("/place/report.pdf").status_code == 403, "off: a stranger gets no PDF"
 assert lan.get("/place/report.pdf", headers=ADMIN).status_code == 200, "off: the admin token still reads it"

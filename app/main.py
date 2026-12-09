@@ -1305,7 +1305,7 @@ class _GZipButMCP(GZipMiddleware):
 
 app.add_middleware(_GZipButMCP, minimum_size=1000, compresslevel=5,
                    exclude_content_types=("text/event-stream", "application/gzip", "image/jpeg", "image/png",
-                                          "image/webp", "image/heic"))
+                                          "image/webp", "image/heic", "application/pdf"))
 
 
 app.include_router(issues.api.router)  # GET /issues and /issues/fixtures/<name>; see app/issues/

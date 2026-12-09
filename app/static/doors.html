@@ -370,14 +370,15 @@ body.preport .page[data-view="place"]>:not(#preport){display:none}
 .sheet{--ink:var(--fc-ink);--mute:var(--fc-neutral-600);--hair:var(--fc-neutral-300);width:min(100%,210mm);aspect-ratio:210/297;container-type:inline-size;
   background:var(--fc-paper);color:var(--ink);box-shadow:0 1px 6px rgba(0,0,0,.25)}
 .sin{display:flex;flex-direction:column;gap:1.6em;height:100%;padding:2.6em;font:400 max(1.4cqw,5px)/1.35 var(--body)}
-.smap{flex:0 1 auto;display:flex;min-width:0;min-height:0;max-height:64%}.splan{display:block;width:100%;height:auto;max-height:100%}
-.snone{display:grid;place-items:center;height:100%;margin:0;padding:3em;border:2px solid var(--ink);text-align:center;font-size:1.3em}
-.sleg{display:flex;flex:1 1 0;flex-direction:column;min-height:0;overflow:hidden;padding-top:1.2em;border-top:1px solid var(--hair)}
+.smap{flex:0 1 auto;display:flex;min-width:0;min-height:0;max-height:55%}.splan{display:block;width:100%;height:auto;max-height:100%}
+.smap:has(.snone){flex:1 1 0;max-height:none}.snone{display:grid;place-items:center;flex:1;min-height:12em;margin:0;padding:3em;border:2px solid var(--ink);text-align:center;font-size:1.3em}
+.sleg{display:flex;flex:1 1 0;flex-direction:column;min-height:0;padding-top:1.2em;border-top:1px solid var(--hair)}
+.srows{flex:1 1 0;min-height:0;overflow:hidden;columns:2;column-gap:2em}.srows h3:first-child{margin-top:0}.srows h3,.srows p{break-inside:avoid}
 .sleg h2{margin:0;font:700 1.7em/1.1 var(--display);letter-spacing:-.02em}.sleg .k{margin:.3em 0 .6em;font-size:.8em;color:var(--mute)}
 .sleg h3{margin:1em 0 .25em;padding-bottom:.15em;border-bottom:1px solid var(--hair);font:500 .8em var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
 .sleg p{display:flex;justify-content:space-between;gap:1em;margin:.12em 0}.sleg small{font:400 .82em var(--mono);color:var(--mute);white-space:nowrap}
 .sleg i{display:inline-block;width:.85em;height:.85em;margin-right:.45em;vertical-align:-.08em;border:1px solid var(--ink);-webkit-print-color-adjust:exact;print-color-adjust:exact}.shouse i{background:rgba(23,23,23,.3)}
-.sfoot{margin-top:auto;padding-top:1em;font-size:.78em;color:var(--mute)}.sfoot p{display:block;margin:.4em 0 0}.sfoot .mono{color:var(--ink)}
+.sfoot{flex:none;margin-top:auto;padding-top:1em;font-size:.78em;color:var(--mute)}.sfoot p{display:block;margin:.4em 0 0}.sfoot .mono{color:var(--ink)}
 /* the report's pages (§5): A4 portrait paper under the sheet, each with its head line. On a phone a page is the width and
    grows to hold its rows; in print each is one page of the named page `report`. */
 .rpage{--ink:var(--fc-ink);--mute:var(--fc-neutral-600);--hair:var(--fc-neutral-300);--ground:var(--fc-paper);--prov:var(--fc-ink);width:min(100%,210mm);aspect-ratio:210/297;
