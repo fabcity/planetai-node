@@ -153,7 +153,10 @@ async def print_once(base, out):
                     break
                 await asyncio.sleep(0.5)
             if state != "ready":
-                raise RuntimeError("The page said it failed to draw." if state == "failed" else "The page was not drawn within 120 seconds.")
+                if state == "failed":
+                    why = str(await js("(document.documentElement && document.documentElement.dataset.preportwhy) || ''") or "").strip()
+                    raise RuntimeError(f"The page said it failed to draw: {why}." if why else "The page said it failed to draw.")
+                raise RuntimeError("The page was not drawn within 120 seconds.")
             hit = guard(readable(await js("document.getElementById('psheets').innerText")))
             if hit:
                 raise RuntimeError(f"Blocked: the page says '{hit[0]}': {hit[1]}")

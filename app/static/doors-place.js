@@ -235,7 +235,7 @@ function report(again) {
   if (PSHEET && !again) { show(true); return null; }
   show(false);
   /* the printer (a browser with no token) waits on this flag: gone while a picture is taken, set only once the sheet and pages are on screen */
-  delete document.documentElement.dataset.preport;
+  delete document.documentElement.dataset.preport; delete document.documentElement.dataset.preportwhy;
   const get = p => doorsFetch(p).then(r => (r.ok ? r.json() : null)).catch(() => null), reg = PREG;
   return (PTAKING = Promise.all([window.placeSheet(reg === 'paper'), get('/geo/cell?id=' + D.health.cell.id), get('/hydro'), get('/supply?reader=1'), readingFetch().then(r => (r.ok ? r.json() : null)).catch(() => null), get('/forecast')]).then(([s, c8, H, S, RD, FC]) => {
     PTAKING = null;
@@ -245,6 +245,8 @@ function report(again) {
     box.querySelectorAll('[data-reg]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.reg === PREG)));
     show(true); window.scrollTo(0, 0);
     document.documentElement.dataset.preport = 'ready';
+    /* a satellite that was meant to be on and was not in when the picture was taken is a print that must not be kept (same tick, so the printer never sees 'ready') */
+    if (s.whole === false) { document.documentElement.dataset.preportwhy = 'the satellite picture did not load in time'; document.documentElement.dataset.preport = 'failed'; }
   }).catch(e => { PTAKING = null; $('#psheets').innerHTML = `<p class="fine">The picture was not taken: ${esc(e.message)}</p>`; show(true); document.documentElement.dataset.preport = 'failed'; }));
 }
 /* THE READING ON THE REPORT (SPEC_place_report §11). pages() draws the sheet already taken and the pages after it with
@@ -253,7 +255,7 @@ function report(again) {
    its own time, and the page asks again every ten seconds until the text is written or refused. */
 function pages(RD) {
   footWho(RD);
-  $('#psheets').innerHTML = sheetHTML(D, PSHEET, PPARTS.c8 && PPARTS.c8.ring) + reportPages(D, reportParts(PSHEET, PPARTS.H, RD, PPARTS.FC, PPARTS.S));
+  $('#psheets').innerHTML = sheetHTML(D, PSHEET, PPARTS.c8 && PPARTS.c8.ring) + reportPages(D, reportParts(PSHEET, PPARTS.H, RD, PPARTS.FC, PPARTS.S), 1);
   const b = $('#prwrite'), n = $('#prnote'), busy = !!RD && RD.state === 'writing';
   b.hidden = !(RD && RD.can_write); b.disabled = busy;
   b.textContent = busy ? 'Writing, a few minutes' : RD && RD.written ? 'Write it again' : 'Write a fuller reading';

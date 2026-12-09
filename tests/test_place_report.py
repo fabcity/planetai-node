@@ -39,8 +39,8 @@ const HYDRO = { nearest: { dist_m: 3555 }, sentence: 'Tukad Mati, 3.6 km away', 
 const SUPPLY = { state: 'both', sources: [{ id: 'a', name: 'PDAM Tirta Mangutama', kind: 'piped', holds: 'fails often', origin: { how: 'mapped', name: 'Waduk Muara', km: 12, basin: 'other', lat: -8.7, lon: 115.3 } }],
   works: [{ kind: 'reservoir', name: 'Waduk Muara', operator: null, km: 12, lat: -8.7, lon: 115.3 }], counts: { reservoir: 1 }, radius_km: 25,
   attribution: ['Water supply as stated by the keeper of this node'] };
-async function boot(tok, D) {
-  const els = {}, map = el(), shots = [], styles = [], asked = [];
+async function boot(tok, D, D0m) {
+  const els = {}, map = el(), shots = [], styles = [], asked = [], SAT = { src: false, loaded: true };
   let last = [];
   const ask = p => {
     if (!tok && (L.DOORS_LOCKED.test(p) || p === '/hydro')) return Promise.resolve(new Response('{}', { status: 403 }));
@@ -55,8 +55,8 @@ async function boot(tok, D) {
     localStorage: { getItem: () => null, setItem: noop }, requestAnimationFrame: f => setTimeout(f, 0),
     document: { documentElement: { dataset: {} }, body: { classList: { toggle: noop } }, querySelector: () => null, querySelectorAll: () => [], createElement: () => el(), getElementById: () => null, activeElement: null,
       fullscreenEnabled: true, fullscreenElement: null, addEventListener: noop },
-    maplibregl: { ScaleControl: function () {}, Map: function (opts) { return Object.assign(map, { opts, on: noop, once: (t, f) => f(), addControl: noop, getContainer: () => map,
-      triggerRepaint: noop, getLayer: () => null, loaded: () => true, resize: noop, setStyle: s => styles.push(s.layers[0].paint['background-color']),
+    maplibregl: { ScaleControl: function () {}, Map: function (opts) { return Object.assign(map, { opts, on: noop, once: (t, f) => (SAT.loaded ? f() : setTimeout(f, 5)), addControl: noop, getContainer: () => map,
+      triggerRepaint: noop, getLayer: () => null, getSource: id => (id === 'imagery' && SAT.src ? {} : undefined), isSourceLoaded: () => SAT.loaded, areTilesLoaded: () => SAT.loaded, loaded: () => true, resize: noop, setStyle: s => styles.push(s.layers[0].paint['background-color']),
       getCanvas: () => ({ width: 1800, height: 1120, clientWidth: 900, clientHeight: 560, toDataURL: type => { asked.push(type); shots.push(last.map(l => ({ id: l.id, data: l.props.data }))); return 'data:' + type + ';base64,AAAA'; } }),
       touchZoomRotate: { disableRotation: noop }, doubleClickZoom: { enable: noop, disable: noop }, getZoom: () => 14.5, getCenter: () => ({ lng: 115.164, lat: -8.816 }),
       project: ([x, y]) => ({ x: x * 1e4, y: -y * 1e4 }), unproject: ([x, y]) => ({ lng: x / 1e4, lat: -y / 1e4 }), easeTo: noop }); } },
@@ -68,8 +68,19 @@ async function boot(tok, D) {
   const s = await c.placeSheet(true);
   /* then #place/report as the page draws it: the sheet and the pages after it */
   c.location.hash = '#place/report'; await c.report();
-  return { s, asked, shot: shots[0] || null, styles, after: { sheet: c.__PM.sheet, ids: last.map(l => l.id) },
+  const res = { s, asked: [...asked], shot: shots[0] || null, styles: [...styles], after: { sheet: c.__PM.sheet, ids: last.map(l => l.id) },
     html: c.sheetHTML(D, { ...s, img: s.img ? 'data:image/png;base64,AAAA' : undefined }, C8), report: els['#psheets'].innerHTML };
+  if (tok && D === D0m) {
+    /* the satellite: on and in, on and never in (the wait is cut to 60 ms here), and what report() then sets for the printer */
+    const ds = c.document.documentElement.dataset, flags = () => ({ preport: ds.preport || null, why: ds.preportwhy || null });
+    c.__PM.on.imagery = true; SAT.src = true; SAT.loaded = true;
+    const inS = await c.placeSheet(true); await c.report(true); const inF = flags();
+    SAT.loaded = false; c.SHEET_WAIT_MS = 60;
+    const t0 = Date.now(), outS = await c.placeSheet(true), took = Date.now() - t0; await c.report(true); const outF = flags();
+    SAT.loaded = true; await c.report(true); const backF = flags();
+    res.sat = { inWhole: inS.whole, inFlags: inF, outWhole: outS.whole, outImg: !!outS.img, took, outFlags: outF, backFlags: backF };
+  }
+  return res;
 }
 (async () => {
   const S = require('./app/static/doors-sheet.js');
@@ -81,7 +92,7 @@ async function boot(tok, D) {
     const g = S.gridLines(w, h, m / Math.max(w, h)); grid.push([m, g.step, (w >= h ? g.xs : g.ys).length]);
   }
   const on = { own: true, public: true, wind: false, satonly: true, street: true, mine: true, images: true, rivers: true, terrain: true, species: false };
-  console.log(JSON.stringify({ grid, legend: S.sheetLegend(LAYERS, on, 13), legendFar: S.sheetLegend(LAYERS, on, 11), tok: await boot(true, D), locked: await boot(false, D), bare: await boot(true, D0), odbl,
+  console.log(JSON.stringify({ grid, legend: S.sheetLegend(LAYERS, on, 13), legendFar: S.sheetLegend(LAYERS, on, 11), tok: await boot(true, D, D), locked: await boot(false, D), bare: await boot(true, D0), odbl,
     point: D.point, version: D.health.version, name: D.node.name, home: HOME }));
 })();
 """
@@ -202,7 +213,7 @@ for k, n in (("tok", 4), ("locked", 4), ("bare", 3)):
     rep = R[k]["report"]
     P = pages(rep)
     assert rep.index('class="sheet"') < rep.index('class="rpage"') and len(P) == n, (k, len(P), rep[:300])
-    assert re.findall(r'<p class="rhead">(.*?)</p>', rep) == [f"{name} · Place report · page {i} of {n}" for i in range(1, n + 1)], (k, re.findall(r'<p class="rhead">(.*?)</p>', rep))
+    assert re.findall(r'<p class="rhead">(.*?)</p>', rep) == [f"{name} · Place report · page {i + 1} of {n + 1}" for i in range(1, n + 1)], (k, re.findall(r'<p class="rhead">(.*?)</p>', rep))
     assert "the place in figures" in P[0] and "what the node holds about its place" in P[1] and "sources and how to cite" in P[-1], k
     assert ("what changed, year on year" in rep) == (n == 4), (k, "What changed is a page only with satellite years")
     assert re.search(re.escape(cite) + r"\d{4}-\d\d-\d\d\.</p>", P[-1]), (k, "the citation line", P[-1][-400:])
@@ -426,3 +437,29 @@ print("  printer: the first look survives a page that is not there yet")
 U = (ROOT / "update.sh").read_text()
 assert '*,printer,*)\n  spin "building the printer" docker compose build printer ||' in U and U.index("building the printer") < U.index('"restarting the containers"'), "an update rebuilds the printer where it is on, before the restart"
 print("  printer: an update rebuilds it where it is on")
+
+# the cover is always the satellite: the picture waits for the Sentinel-2 tiles, and says so when they never came
+SA = R["tok"]["sat"]
+assert R["tok"]["s"]["whole"] is True and R["locked"]["s"].get("whole") is None, "no satellite on this node counts as whole"
+assert SA["inWhole"] is True and SA["inFlags"] == {"preport": "ready", "why": None}, ("satellite on and loaded", SA)
+assert SA["outWhole"] is False and SA["outImg"] and SA["took"] >= 55, ("on but never loaded: whole is false after the ceiling, and the picture is still taken", SA)
+assert SA["outFlags"] == {"preport": "failed", "why": "the satellite picture did not load in time"}, SA["outFlags"]
+assert SA["backFlags"] == {"preport": "ready", "why": None}, ("a later good picture clears the reason", SA["backFlags"])
+_pm = (ROOT / "app/static/doors-placemap.js").read_text()
+assert "const SHEET_WAIT_MS = 60000;" in _pm and "PM.map.isSourceLoaded('imagery') && PM.map.areTilesLoaded()" in _pm and "setTimeout(r, wait)" in _pm and "window.SHEET_WAIT_MS || SHEET_WAIT_MS" in _pm, "the ceiling is 60 s and the check is on the imagery source"
+assert "delete document.documentElement.dataset.preport; delete document.documentElement.dataset.preportwhy;" in (ROOT / "app/static/doors-place.js").read_text(), "preportwhy is cleared with preport"
+print("  report: the picture waits for the satellite (60 s ceiling, run here at 60 ms), whole says whether it came, and the printer is told")
+_pp = (ROOT / "printer/print.py").read_text()
+assert "(document.documentElement && document.documentElement.dataset.preportwhy) || ''" in _pp and 'f"The page said it failed to draw: {why}."' in _pp, "the printer's error carries the page's why"
+print("  printer: a failed draw says why")
+
+# page numbers count the cover: pages() passes 1, so a report of N pages after the cover reads page 2 of N+1 ... N+1 of N+1
+assert "S.reportPages" not in _pm and "), 1);" in (ROOT / "app/static/doors-place.js").read_text()
+_off = subprocess.run(["node", "-e", """const S=require('./app/static/doors-sheet.js'); global.cakeSections=require('./app/static/doors-cake.js').cakeSections;
+global.esc=s=>String(s); const D={health:{place:'P',cell:{id:'c'},version:'v'},node:{name:'n'}}, r={credits:[],cake:[],figures:'',date:'2026-11-28'};
+console.log(JSON.stringify([S.reportPages(D,r), S.reportPages(D,r,1)].map(h=>[...h.matchAll(/class="rhead">[^<]*page (\\d+) of (\\d+)/g)].map(m=>m[1]+'/'+m[2]))))"""],
+    capture_output=True, text=True, cwd=ROOT)
+assert _off.returncode == 0, _off.stderr[-1500:]
+_a, _b = json.loads(_off.stdout)
+assert _a[0] == "1/%d" % len(_a) and _b == ["%d/%d" % (i + 2, len(_a) + 1) for i in range(len(_a))], (_a, _b)
+print("  report: with the cover before them, the pages read page 2 of N+1 to N+1 of N+1")

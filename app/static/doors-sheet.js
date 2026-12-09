@@ -123,8 +123,8 @@ function forecastPage(F) {
 
 /* THE REPORT'S PAGES (SPEC_place_report §5), A4 portrait after the sheet: the reading and its avenues (§11), then the place in figures, what the node holds about
    its place, what changed (none without satellite years) and the sources with how to cite. Each has the head line, and
-   N counts the pages there. The rows come as the band, the years and the cake make them (doors-place.js reportParts). */
-function reportPages(D, r) {
+   N counts the pages there, the cover included when `before` says one comes first. The rows come as the band, the years and the cake make them (doors-place.js reportParts). */
+function reportPages(D, r, before = 0) {
   const h = D.health || {}, row = (...c) => `<tr>${c.map(x => `<td>${x}</td>`).join('')}</tr>`, credits = [...new Set(r.credits)], read = readingPages(D, r.reading);
   const cake = r.cake.map(s => `<tr><th colspan="4">${esc(s.name)}</th></tr>` + (s.rows.length
     ? s.rows.map(x => row(esc(x.name), esc(x.src), x.held, x.fill ? `<code>${esc(x.fill)}</code>` : esc(x.none || ''))).join('') : row('<span class="fine">none yet</span>', '', '', ''))).join('');
@@ -141,7 +141,9 @@ function reportPages(D, r) {
       + (read.length ? '<p>The avenues follow the Fab City Full Stack: fab.city.</p>' : '')
       + `<h3 class="pmh">to cite this report</h3><p class="mono">${esc(`${name}, Place report, cell ${(h.cell || {}).id}, PLANETAI ${h.version}, made ${r.date}.`)}</p>`,
   ].filter(Boolean);
-  return pages.map((b, i) => `<article class="rpage" aria-label="Page ${i + 1} of ${pages.length}"><p class="rhead">${esc(`${name} · Place report · page ${i + 1} of ${pages.length}`)}</p>${b}</article>`).join('');
+  /* `before` is the pages that print ahead of these (the cover sheet), so the numbers count it */
+  const total = before + pages.length;
+  return pages.map((b, i) => `<article class="rpage" aria-label="Page ${before + i + 1} of ${total}"><p class="rhead">${esc(`${name} · Place report · page ${before + i + 1} of ${total}`)}</p>${b}</article>`).join('');
 }
 
 /* THE YEARS AS A CHART (the report's "what changed" page): one bar for each year of the buildings the satellite counts
