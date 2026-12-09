@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **10 Dec: an update no longer adds a setting to `.env` that Set up already holds.** `update.sh` adds the keys a new version brings, and it added them even when Set up had a value for the key. Set up wins, so the line changed nothing, and `planetai doctor` then warned that `.env` and Set up disagree; taking the line out by hand lasted until the next update. Keys Set up holds are now left out. If the node's settings cannot be read, every new key is added as before.
 - **9 Dec: the Place report card at the foot of Place keeps its words readable.** With the reading line and the printed PDF beside the buttons, the words on the left ran one to a line on a desktop. They now keep their width at every size. On a community node the card no longer says the place is drawn as a blurred cell, and when the node has printed its PDF the card says so, with a plain link to it under the words.
 - **9 Dec: a hub keeps mail for nodes and phones that are offline.** On a hub, `planetai reticulum` asks whether to keep
   messages for nodes and phones that are switched off, and holds them, encrypted, up to 512 MB, until they connect again.
