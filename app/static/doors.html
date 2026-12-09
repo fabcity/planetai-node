@@ -357,10 +357,12 @@ button.tl{cursor:pointer}button.tl:hover:not(:disabled):not(.on){background:var(
    is the same sheet, smaller. In print only the sheet and the pages are left, the sheet A4 portrait like the pages that follow
    it: the map across the top, the legend under it. */
 body.preport .page[data-view="place"]>:not(#preport){display:none}
-/* the report, offered at the foot of Place (SPEC_place_report §12): what it is on the left, its two doors on the right */
-.prf{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 32px;align-items:end;margin-top:32px;padding:20px 0 8px;border-top:1px solid var(--ink)}
+/* the report, offered at the foot of Place (SPEC_place_report §12): what it is on the left, its two doors on the right.
+   The doors' column is capped (fit-content): sized to its content it took the whole row once the reading line was long,
+   and the words on the left ran one to a line (node #1, 9 Dec 2026). */
+.prf{display:grid;grid-template-columns:minmax(0,1fr) fit-content(26rem);gap:8px 32px;align-items:end;margin-top:32px;padding:20px 0 8px;border-top:1px solid var(--ink)}
 .prf h2{grid-column:1/-1;margin:0;font:400 var(--t-cap) var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
-.prfb{max-width:68ch}.prfb p{margin:0 0 6px;font:400 var(--t-small)/1.5 var(--body);color:var(--mute)}.prfb .prfl{font:400 var(--t-read)/1.3 var(--body);color:var(--ink);margin-bottom:10px}
+.prfb{max-width:68ch}.prfb p{margin:0 0 6px;font:400 var(--t-small)/1.5 var(--body);color:var(--mute)}.prfb a{font:400 var(--t-small)/1.5 var(--body);color:var(--ink)}.prfb .prfl{font:400 var(--t-read)/1.3 var(--body);color:var(--ink);margin-bottom:10px}
 .prfa{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}.prfa .ybtn{min-height:40px;padding:0 18px;font-size:var(--t-small)}
 .prfa .ybtn:first-child{background:var(--ink);color:var(--ground)}.prfa .fine{flex-basis:100%;margin:4px 0 0;text-align:right}.prfa .fine:empty{display:none}
 @media (max-width:760px){.prf{grid-template-columns:minmax(0,1fr)}.prfa{justify-content:flex-start}.prfa .fine{text-align:left}.prfa .ybtn{min-height:44px}}
@@ -1467,8 +1469,9 @@ body:not(.classic) .hero .ladder.folded{display:none}
       <p class="prfl">This place on paper, to hand to the neighbours, the council or a funder.</p>
       <p>A plan of the map as you have it on screen. A reading of the place, with ways to improve it. Its figures, what the node holds and what it does not, what changed year on year, and the sources.</p>
       <p id="prfhow">Your browser prints it or saves it as a PDF. Nothing is sent anywhere, and the house is drawn as a blurred cell.</p>
+      <a id="prfpdf" hidden></a>
     </div>
-    <div class="prfa"><button type="button" class="ybtn" data-prf="paper">Open the report</button><button type="button" class="ybtn" data-prf="screen">Dark version</button><p id="prfwho" class="fine"></p><a id="prfpdf" class="ybtn" hidden></a></div>
+    <div class="prfa"><button type="button" class="ybtn" data-prf="paper">Open the report</button><button type="button" class="ybtn" data-prf="screen">Dark version</button><p id="prfwho" class="fine"></p></div>
   </section>
   <!-- THE PLACE REPORT (SPEC_place_report §3): #place/report, the sheet to print or save as PDF -->
   <div id="preport" class="preport" hidden>

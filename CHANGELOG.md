@@ -13,6 +13,7 @@
   hour is the one the smoke-day record uses. On the Wall the community size has a Smoke chapter that draws the direction and the
   band as a wedge from the middle of the cell, and `GET /wall` carries it as `smoke`
   ([the fire pack](packs/fire/README.md), [the Wall](docs/site/wall.md), [API](docs/site/api.md)). On a community node Now shows a Smoke row while it lasts, and pressing it opens Smoke days on Data › Report, where the same line leads the section and each day the node said smoke was arriving has a ring around its cell. `GET /smoke` gained `arriving` and a flag on each day.
+- **9 Dec: the Place report card at the foot of Place keeps its words readable.** With the reading line and the printed PDF beside the buttons, the words on the left ran one to a line on a desktop. They now keep their width at every size. On a community node the card no longer says the place is drawn as a blurred cell, and when the node has printed its PDF the card says so, with a plain link to it under the words.
 - **9 Dec: a hub keeps mail for nodes and phones that are offline.** On a hub, `planetai reticulum` asks whether to keep
   messages for nodes and phones that are switched off, and holds them, encrypted, up to 512 MB, until they connect again.
   The setting is `RETICULUM_PROPAGATION`, off by default, and the node passes it to the bridge in `GET /presence`, together

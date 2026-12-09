@@ -298,13 +298,17 @@ function printedPdf() {
     .catch(() => null));
 }
 function footPdf() {
-  printedPdf().then(f => { const a = $('#prfpdf'); if (!f || !a) return; a.href = f.href; a.target = '_blank'; a.textContent = `The PDF this node printed on ${f.day}`; a.hidden = false; });
+  printedPdf().then(f => { const a = $('#prfpdf'); if (!f || !a) return;
+    $('#prfhow').textContent = 'This node prints the full report as a PDF every day, for anyone to open or pass on.';
+    a.href = f.href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = `Open the full report as a PDF, printed ${f.day.replace(/ /g, '\u00a0')} ↗`; a.hidden = false; });
 }
 function footWho(RD) { if (RD && RD.rules) $('#prfwho').textContent = readingFoot(RD); }
 function who() {
   if (PWHO) return; PWHO = true;
   /* a house keeps its map and its reading to its own screens; a community node hands both out */
   if (!DOORS_TOKEN() && !notAHouse()) { $('#prfhow').textContent = 'Your browser prints it or saves it as a PDF, and nothing is sent anywhere. ' + window.placeNoMap; return; }
+  /* a community node is no house: it says nothing of one */
+  if (notAHouse()) $('#prfhow').textContent = 'Your browser prints it or saves it as a PDF, and nothing is sent anywhere.';
   footPdf();
   readingFetch().then(r => (r.ok ? r.json() : null)).then(footWho).catch(() => {});
 }

@@ -4277,6 +4277,22 @@ async function report() {
     const who = await r.page.waitForFunction(() => document.getElementById('prfwho').textContent === 'Reading written 17 November 2026 by this node', null, { timeout: 30000 })
       .then(() => true, () => r.page.evaluate(() => document.getElementById('prfwho').textContent));
     ok(who === true, `report: the foot of Place does not say who wrote the reading: ${JSON.stringify(who)}`);
+    /* the block's words keep their width (node #1, 9 Dec 2026: the doors' column took the row and the words ran one to a
+       line). Measured with the longest line the reading writes beside the doors, a model's on the node's network, at the
+       desktop, the width the node showed it at, the phone break and a phone: the words are as wide as the block's own
+       column, or 300 px, whichever is less. */
+    const prfw = [];
+    await r.page.evaluate(() => { document.getElementById('prfwho').textContent = 'Reading written 9 December 2026 by a language model on your network'; });
+    for (const w of [1440, 1009, 760, 375]) {
+      await r.page.setViewportSize({ width: w, height: 900 }); await r.page.waitForTimeout(150);
+      const m = await r.page.evaluate(() => { const f = document.getElementById('preportfoot'), b = f.querySelector('.prfb'), a = f.querySelector('.prfa');
+        const W = e => Math.round(e.getBoundingClientRect().width), R = e => e.getBoundingClientRect();
+        return { sec: W(f), text: W(b), acts: W(a), out: Math.round(Math.max(R(a).right - R(f).right, R(b).right - R(f).right, 0)) }; });
+      prfw.push(`${w}: ${m.text} of ${m.sec}`);
+      ok(m.text >= Math.min(300, 0.8 * m.sec) && m.out <= 1, `report: at ${w} px the words at the foot of Place are ${m.text} px wide in a block of ${m.sec} (doors ${m.acts}, ${m.out} px out of it)`);
+    }
+    await r.page.setViewportSize({ width: 1440, height: 900 }); await r.page.waitForTimeout(150);
+    said.push(`the foot's words ${prfw.join(', ')} px`);
     /* the foot of Place offers it (§12): its button opens the report on Paper, and Back to Place shows the block again */
     const foot = await r.page.waitForSelector('#preportfoot [data-prf="paper"]', { timeout: 20000 }).then(async () => {
       await r.page.click('#preportfoot [data-prf="paper"]');
