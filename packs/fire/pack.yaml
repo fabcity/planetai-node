@@ -63,7 +63,7 @@ thresholds: >-
   any local fire upwind (within 45° of where the wind comes from) is a warn; 25 or more burning places upwind in the
   regional ring AND outdoor PM2.5 past the WHO line, 15 µg/m³, and half again its level of the 6 hours before, is
   an act. 25 is about half of all the 150 km ring held that day. A first guess, not a calibration; see README.md.
-  Smoke no satellite saw: a public station upwind rises to a smoke hour (35.5 µg/m³ and half again its usual for
+  Smoke no satellite saw: a public station upwind rises to a smoke hour (25 µg/m³ and half again its usual for
   that hour) before the place's own figure does, or the place's figure rises two hours running to half again its
   usual. Said once a day, as one of eight directions and a distance band. Starting values.
 attribution: >-
