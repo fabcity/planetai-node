@@ -44,7 +44,7 @@ assert set(hz) == {"rain", "heat", "smoke"}, set(hz)
 smoke = hz["smoke"]
 assert (smoke.pack, smoke.feed, smoke.sources, smoke.line, smoke.half, smoke.unit) == (
     "fire", "air", ("forecast-cams", "firms-upwind"), 25.0, 12.5, "µg/m³"), smoke
-assert smoke.reach == 1.0 and smoke.scored == ("calm-morning",) and smoke.icon == "😷" and smoke.feed in feeds.NAMES
+assert smoke.reach == 1.0 and smoke.scored == ("calm-morning",) and smoke.icon == "😷" and smoke.feed in feeds.names()
 assert smoke.per_source == {"forecast-cams": (25.0, 12.5), "firms-upwind": (25.0, 13.0)}, smoke.per_source
 assert smoke.reads == {"forecast-cams": ("forecast-cams",),
                        "firms-upwind": ("firms-fires", "forecast-bmkg", "forecast-om"),

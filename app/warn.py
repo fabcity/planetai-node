@@ -427,6 +427,7 @@ def hazards(get=None) -> list[Hazard]:
     import settings
     get = get or settings.get
     out = []
+    feed_names = feeds.names()
     for m in packs.manifests():
         blocks = m.get("warn") or []
         if not blocks:
@@ -437,7 +438,7 @@ def hazards(get=None) -> list[Hazard]:
             continue
         for b in blocks:
             hid = (b or {}).get("id", "?")
-            if (b or {}).get("feed") not in feeds.NAMES:
+            if (b or {}).get("feed") not in feed_names:
                 log.warning("warnings ahead: %s/%s names feed %r, which this node does not have, left out",
                             pack, hid, (b or {}).get("feed"))
                 continue

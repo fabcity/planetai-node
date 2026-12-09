@@ -58,7 +58,7 @@ assert (heat.pack, heat.feed, heat.sources, heat.line, heat.half, heat.unit) == 
 assert rain.icon and heat.icon and rain.reach is None and heat.scored == ()
 assert rain.reads == {"forecast-bmkg": ("forecast-bmkg",), "forecast-om": ("forecast-om",)}
 for h in hz.values():
-    assert h.feed in feeds.NAMES
+    assert h.feed in feeds.names()
     for state in ("possible", "still_on", "off", "back_on"):
         assert set(h.words[state]) == {"en", "id"}, (h.id, state)
         for lang in ("en", "id"):

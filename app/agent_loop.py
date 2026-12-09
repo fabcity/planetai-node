@@ -201,12 +201,15 @@ async def refresh_ladder(hc: httpx.AsyncClient) -> None:
             KIND = (await hc.get(node_url("/health"), timeout=10)).json().get("kind") or KIND
         except Exception as e:  # noqa: BLE001
             log.warning("health unreachable at %s: %s", MCP_URL, type(e).__name__)
+        read = True
         try:
             r = await hc.get(node_url("/settings/raw"))
             cfg = r.json() if r.status_code == 200 else {}
             if r.status_code != 200:
+                read = False
                 log.warning("settings/raw -> %s (is ADMIN_TOKEN the same as the app's?)", r.status_code)
         except Exception as e:  # noqa: BLE001
+            read = False
             log.warning("settings/raw unreachable at %s: %s", MCP_URL, type(e).__name__)
             cfg = {}
         CFG.clear(); CFG.update(cfg)
@@ -216,6 +219,8 @@ async def refresh_ladder(hc: httpx.AsyncClient) -> None:
         if [(x.name, x.model, x.url) for x in new] != [(x.name, x.model, x.url) for x in RUNGS]:
             log.info("ladder: %s", [f"{x.name}:{x.model}" for x in new])
         RUNGS = new
+        if read:                               # startup and every minute after; it sends only a change. With no settings
+            await sync_menu_button()           # read, cfg() answers from the environment and the button would flap
         await asyncio.sleep(60)
 
 SYSTEM = f"""You run PLANETAI node '{NODE}', a small computer that connects everything measuring one place, from sensors on
@@ -1161,20 +1166,80 @@ async def _sub(hc, route: str, chat: str, **more):
     return r
 
 
-async def subscriber_message(hc, chat: str, text: str) -> None:
+# The page in Telegram (docs: the node serves it at <PUBLIC_URL>/tg/). Telegram opens a web_app button in a private chat
+# only, so a group keeps the card. First-draft words; the Indonesian waits for a native reader.
+PAGE_WORDS = {
+    "en": {"pick": "Pick your feeds", "change": "Change your feeds", "menu": "Feeds",
+           "hello": "I send you what you pick about the air, the heat, the swell, fire and rain here."},
+    "id": {"pick": "Pilih kabarmu", "change": "Ubah kabarmu", "menu": "Kabar",
+           "hello": "Saya mengirim kabar yang kamu pilih tentang udara, panas, ombak, api, dan hujan di sini."},
+}
+
+
+def page_button(public_url: str, lang: str, subscribed: bool) -> dict | None:
+    """The inline button that opens the feeds page, or None when this node has no https address to open."""
+    if not (public_url or "").startswith("https://"):
+        return None
+    w = PAGE_WORDS.get(lang) or PAGE_WORDS["en"]
+    return {"inline_keyboard": [[{"text": w["change" if subscribed else "pick"],
+                                  "web_app": {"url": public_url.rstrip("/") + "/tg/"}}]]}
+
+
+def menu_button(public_url: str, community: bool) -> dict:
+    """The bot's menu button: the page on a community node that has an address for it, else Telegram's command list."""
+    if community and page_button(public_url, "en", False):
+        return {"type": "web_app", "text": PAGE_WORDS["en"]["menu"], "web_app": {"url": public_url.rstrip("/") + "/tg/"}}
+    return {"type": "commands"}
+
+
+def page_hello(name: str, lang: str) -> str:
+    """The line above the page button: the place, then what the bot does."""
+    line = (PAGE_WORDS.get(lang) or PAGE_WORDS["en"])["hello"]
+    return f"{name}\n{line}" if name else line
+
+
+MENU_SENT = None      # the menu button Telegram was last given; a change, not a minute passing, sends it again
+
+
+async def sync_menu_button() -> None:
+    """Give the bot its menu button (setChatMenuButton with no chat_id: every chat). Called at startup and by the
+    minute refresh; it sends only when the wanted button differs from the last one sent. A failure costs the
+    button, never the loop, and logs the exception type only."""
+    global MENU_SENT
+    if not TG_TOKEN():
+        return
+    want = menu_button(cfg("PUBLIC_URL"), no_act())
+    if want == MENU_SENT:
+        return
+    try:
+        await telegram("setChatMenuButton", menu_button=want)
+        MENU_SENT = want
+    except Exception as e:  # noqa: BLE001 — a type name only: the token must not reach the log
+        log.warning("menu button not set: %s", type(e).__name__)
+
+
+async def subscriber_message(hc, chat: str, text: str, chat_type: str = "private", language_code: str | None = None) -> None:
     """One message to a community node's bot: a command through its route, the card for a chat with no row (or
-    /start, /feeds), and the subscriber's `other` line for anything else."""
+    /start, /feeds), and the subscriber's `other` line for anything else. In a private chat on a node with a page
+    the card gives way to a hello line with the button that opens the page; a group keeps the card."""
     cmd = text.split(maxsplit=1)[0].split("@")[0].lower() if text else ""
     if cmd in ("/now", "/week", "/stop"):
         await telegram("sendMessage", chat_id=chat, text=(await _sub(hc, cmd[1:], chat)).json()["text"])
         return
     r = await _sub(hc, "card", chat)
-    if r.status_code == 404:
-        r = await _sub(hc, "start", chat)
+    subscribed = r.status_code != 404
+    if not subscribed:
+        r = await _sub(hc, "start", chat)           # makes no row; the blank card carries the place's name
     elif cmd not in ("/start", "/feeds"):
         await telegram("sendMessage", chat_id=chat, text=r.json()["other"])
         return
     c = r.json()
+    if chat_type == "private":
+        lang = c.get("lang") if subscribed else ("id" if str(language_code or "").lower().startswith("id") else "en")
+        button = page_button(cfg("PUBLIC_URL"), lang, subscribed)
+        if button:
+            await telegram("sendMessage", chat_id=chat, text=page_hello(c.get("name", ""), lang), reply_markup=button)
+            return
     await telegram("sendMessage", chat_id=chat, text=c["text"], reply_markup={"inline_keyboard": c["keyboard"]})
 
 
@@ -1315,7 +1380,8 @@ async def main():
                         log.warning("offer relay failed: %s", type(e).__name__)
                     if no_act():                  # a community node: anyone can subscribe to its feeds
                         try:
-                            await subscriber_message(hc, chat, text)
+                            await subscriber_message(hc, chat, text, (m.get("chat") or {}).get("type", "private"),
+                                                     (m.get("from") or {}).get("language_code"))
                         except Exception as e:  # noqa: BLE001
                             log.warning("subscriber message failed: %s", type(e).__name__)
                         continue
@@ -1329,7 +1395,8 @@ async def main():
                     continue
                 if no_act() and text.split(maxsplit=1)[0].split("@")[0].lower() in SUB_COMMANDS:
                     try:                          # the keeper's chats get the feeds' commands too
-                        await subscriber_message(hc, chat, text)
+                        await subscriber_message(hc, chat, text, (m.get("chat") or {}).get("type", "private"),
+                                                 (m.get("from") or {}).get("language_code"))
                     except Exception as e:  # noqa: BLE001
                         log.warning("subscriber command failed: %s", type(e).__name__)
                     continue

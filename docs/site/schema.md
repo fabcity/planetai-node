@@ -155,7 +155,7 @@ The node's own forecast ([Predict](predict.md)). A `predictions` row is one hour
 
 ### `subscribers` and `feed_queue`
 
-A community node's feeds ([Feeds](feeds.md)). `subscribers` is one row per chat: `chat_id`, `feeds`, `lang` (`en` or `id`), `since` and `last_sent`; no name, no username. `feed_queue` holds the lines waiting for them: `id`, `ts`, `feed`, `rule_id`, `texts` (`{"en", "id"}`), `urgent` and `done`. `subscribers` is revoked from `planetai_ro`, and `backup.sh` leaves the rows of both out of a dump, so a `/stop` does not come back from a restore.
+A community node's feeds ([Feeds](feeds.md)). `subscribers` is one row per chat: `chat_id`, `feeds`, `lang` (`en` or `id`), `since` and `last_sent`; no name, no username. `feed_queue` holds the lines waiting for them: `id`, `ts`, `feed`, `rule_id`, `texts` (`{"en", "id"}`, and `data` when the line carries any, such as the weekly report's seven daily bars), `urgent` and `done`. `subscribers` is revoked from `planetai_ro`, and `backup.sh` leaves the rows of both out of a dump, so a `/stop` does not come back from a restore.
 
 ### `warn_runs`, `warn_outcomes` and `warn_heads`
 

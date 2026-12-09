@@ -31,7 +31,7 @@ for rid, feed in NEW.items():
     r = LOADED.get(rid)
     assert r, f"{rid} is not loaded"
     assert r.get("feed_only") is True and r.get("level") == "info" and r.get("cooldown_minutes") == 1440, rid
-    assert r["feed"]["name"] == feed and feed in feeds.NAMES, rid
+    assert r["feed"]["name"] == feed and feed in feeds.names(), rid
     assert "indoor" not in re.sub(r"NOT (\w+\.)?indoor", "", r["sql"]), f"{rid}: indoor appears other than as NOT indoor"
 assert LOADED["forecast/rain_ahead"].get("params") == {"rain_heavy_mm": "RAIN_HEAVY_MM"}
 assert not LOADED["air-quality/air_unhealthy_around"].get("params")

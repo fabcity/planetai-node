@@ -43,7 +43,7 @@ assert set(hz) == {"swell"}, hz
 swell = hz["swell"]
 assert (swell.pack, swell.feed, swell.sources, swell.line, swell.half, swell.unit) == (
     "coast", "waves", ("forecast-marine", "forecast-gfswave"), 2.5, 1.25, "m"), swell
-assert swell.icon == "🌊" and swell.reach is None and swell.scored == () and swell.feed in feeds.NAMES
+assert swell.icon == "🌊" and swell.reach is None and swell.scored == () and swell.feed in feeds.names()
 assert swell.reads == {"forecast-marine": ("forecast-marine",), "forecast-gfswave": ("forecast-gfswave",)}, swell.reads
 for state in ("possible", "still_on", "off", "back_on"):
     assert set(swell.words[state]) == {"en", "id"}, state
