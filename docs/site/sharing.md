@@ -248,7 +248,7 @@ notes above](#share-level)), and a public link hands it to anyone.
    Put your `APP_PORT` in place of `8080`:
 
    ```bash
-   for p in /ui /static /health /nodes /weekly /wall /issues /sensors /stats /observations /cells /reach /rho /index/place /geo/cell /earth /ground/meta /ground/imagery /ground/vector /ground/glyphs /ground/wind /place/reading /forecast /nearby /energy /supply /aggregates /tg; do sudo tailscale funnel --bg --yes --https=8443 --set-path=$p http://127.0.0.1:8080$p; done
+   for p in /ui /static /health /nodes /weekly /wall /issues /sensors /stats /observations /cells /reach /rho /index/place /geo/cell /earth /ground/meta /ground/imagery /ground/vector /ground/glyphs /ground/wind /place/reading /place/report.pdf /forecast /nearby /energy /supply /aggregates /tg; do sudo tailscale funnel --bg --yes --https=8443 --set-path=$p http://127.0.0.1:8080$p; done
    ```
 
    Funnel passes a path and everything under it, so `/issues` also opens `/issues/fixtures`, which no page
@@ -258,12 +258,16 @@ notes above](#share-level)), and a public link hands it to anyone.
    sudo tailscale funnel --bg --yes --https=8443 --set-path=/issues/fixtures /var/empty
    ```
 
-   `tailscale funnel status` now lists 29 paths under `https://<name>.<your-tailnet>.ts.net:8443`. Tailscale treats a
+   `tailscale funnel status` now lists 30 paths under `https://<name>.<your-tailnet>.ts.net:8443`. Tailscale treats a
    path with and without a trailing slash as one mount, so `/issues/` would replace `/issues` and break the Wall.
    A public link set up before the supply pack needs that one more path, `/supply`: run the loop again, or just its
    last entry, and the report's water supply row reads on the public page. One set up before 5 Dec 2026 also needs
    `/aggregates`, the last 24 hours behind the line in each box on the boards; without it a box shows its number
    and no line. One set up before the bot's page needs `/tg` too, and the same loop adds it.
+
+   The printed PDF ([the PDF a community node prints](place.md#the-pdf-a-community-node-prints)) is in the loop above.
+   A link set up before it needs `/place/report.pdf` added: run the loop again, or just that entry. Add exactly
+   `/place/report.pdf`. A `/place` mount would also open `/place/geojson`, the shape of the building.
 3. **Share the three pages.** The Place report is `https://<name>.<your-tailnet>.ts.net:8443/ui#place/report`, with
    the picture of the place, its reading, the forecast and a button to save it as a PDF. The weekly report ends in
    `/ui#data/report` and the Wall in `/ui#wall`. Put the address up to the port in `PUBLIC_URL` and the community
@@ -285,7 +289,7 @@ household's own sensors at the cell's centre, and every row of a model or of the
 so `/sensors` gives no position finer than the node's cell. A station keeps three decimals.
 
 When an update adds a read to the report or the Wall, the page shows a gap there until you add its path. To close the
-link, run `sudo tailscale funnel --https=8443 --set-path=<path> off` for each of the 28 paths. Never run `tailscale
+link, run `sudo tailscale funnel --https=8443 --set-path=<path> off` for each of the 29 paths. Never run `tailscale
 funnel reset` on a hub, because it takes the hub's Funnel down too.
 
 > **Careful.** On a Mac where Tailscale's app runs beside the node's own `tailscaled`, the plain `tailscale` command

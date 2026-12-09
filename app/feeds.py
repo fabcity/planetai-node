@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 from psycopg.types.json import Jsonb
 
 import packs
+import placepdf
 import placewords
 import settings
 
@@ -466,6 +467,11 @@ def week(cur, chat: str) -> dict:
     if len(parts) > 1 and (m := re.search(r"https?://\S+", parts[-1])):
         link = m.group(0)
         parts.pop()
+        if placepdf.fresh():   # queued on Monday, printed since: open this print's PDF, whatever address was queued
+            if link.endswith(_REPORT_PAGE):
+                link = link[:-len(_REPORT_PAGE)] + _pdf_path()
+            elif (pm := _QUEUED_PDF.search(link)):
+                link = link[:pm.start()] + _pdf_path()
     data = got["texts"].get("data")
     bars = data.get("bars") if isinstance(data, dict) else None
     if not isinstance(bars, list):   # queued before the bars were stored: read them from the readings, as the job would
@@ -499,7 +505,7 @@ WEEK = {
            "sea": "Swell peaked {day}, {v} m.",
            "rain": "{v} mm of rain fell, most on {day}.",
            "rhythm": "Evenings around {v}:00 are when the air is worst here.",
-           "link": "The full report: {v}/ui#place/report"},
+           "link": "The full report: {v}"},
     "id": {"clean": "Udara bersih sepanjang minggu; paling buruk {v} µg/m³ dekat {name}, hari {day}.",
            "mostly": "Udara sebagian besar bersih; paling buruk hari {day}, {v} µg/m³ dekat {name}.",
            "bad": "Udara tidak sehat {k} hari; {day} paling buruk, {v} µg/m³ dekat {name}.",
@@ -507,7 +513,7 @@ WEEK = {
            "sea": "Ombak tertinggi hari {day}, {v} m.",
            "rain": "Hujan {v} mm, paling banyak hari {day}.",
            "rhythm": "Sekitar pukul {v}.00 udara di sini paling buruk.",
-           "link": "Laporan lengkap: {v}/ui#place/report"},
+           "link": "Laporan lengkap: {v}"},
 }
 NEIGHBOUR = {"en": "a neighbour's station", "id": "stasiun tetangga"}   # a child's station is never named
 # Outdoor and public rows only: `sensors.indoor` and the channel-role predicate every road out of the house uses. A
@@ -551,6 +557,21 @@ def _rain(cur, w0: date, w1: date):
         if row and row["mm"] is not None:
             return float(row["mm"]), row["day"]
     return None
+
+
+_REPORT_PDF, _REPORT_PAGE = "/place/report.pdf", "/ui#place/report"
+_QUEUED_PDF = re.compile(r"/place/report\.pdf(\?v=[0-9]{1,20})?$")   # a PDF link queued with an older print, or none
+
+
+def _pdf_path() -> str:
+    """The PDF's path with the print's version, so a new print is a new address."""
+    v = placepdf.version()
+    return _REPORT_PDF + (f"?v={v}" if v else "")
+
+
+def report_link(public_url: str) -> str:
+    """The printed PDF when this node has a fresh one, the Place report page when it has not."""
+    return public_url.rstrip("/") + (_pdf_path() if placepdf.fresh() else _REPORT_PAGE)
 
 
 def _week(cur, week_start: date, place_name: str, public_url: str):
@@ -609,7 +630,7 @@ def _week(cur, week_start: date, place_name: str, public_url: str):
         lines.append({"key": "rhythm", "v": f"{rh['hour']:02d}"})
     n = len(lines)
     if n and public_url:
-        lines.append({"key": "link", "v": public_url})
+        lines.append({"key": "link", "v": report_link(public_url)})
 
     texts = {}
     for lang in LANGS:

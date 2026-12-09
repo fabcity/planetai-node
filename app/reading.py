@@ -336,7 +336,7 @@ def rules(doc: dict) -> dict:
             lines["needs"].append(osm(f"No {what} is drawn {within}."))
             avenue((poi,) + (("osm_coverage",) if has("osm_coverage") else ()), f"Ask who walks to the {short}, and what would shorten the way",
                    f"The public map shows {t(poi)} {what}s {within}" + (f", and it holds {t('osm_coverage')} of the buildings here." if has("osm_coverage") else "."),
-                   "Ask ten households how they get there and what it costs them, and take the answers to the neighbourhood council.", "Communities", "Rethink", "socio-spatial")
+                   "Ask ten neighbours how they get there and what it costs them, and take the answers to the neighbourhood council.", "Communities", "Rethink", "socio-spatial")
     if has("market_km"):
         lines["needs"].append(osm("A market is drawn within a kilometre." if v("market_km") == 0 else f"The nearest market drawn is about {t('market_km')} km away."))
     if has("supply_first", "supply_kind"):
@@ -385,7 +385,7 @@ def rules(doc: dict) -> dict:
         if v("cells_held") < 3:
             avenue(("cells_held",), "Lend a kit to a neighbour in a cell nobody measures",
                    "The node measures in none of its 7 cells." if v("cells_held") == 0 else f"The node measures in {t('cells_held')} of its 7 cells.",
-                   "Open Place at Cell scale, pick an open cell, and ask one household in it to keep a sensor for a month.", "Communities", "Experiment", "asset")
+                   "Open Place at Cell scale, pick an open cell, and ask one family in it to keep a sensor for a month.", "Communities", "Experiment", "asset")
 
     # --- the life of the street
     kinds = [(k, one, many) for k, one, many in (("poi_food", "to eat", "to eat"), ("poi_lodging", "to stay", "to stay"), ("poi_retail", "shop", "shops"),
@@ -399,7 +399,7 @@ def rules(doc: dict) -> dict:
         else:
             lines["street"].append(osm(f"No shop, café or service is drawn {within}."))
         if has("poi_lodging", "poi_retail", "poi_services") and v("poi_lodging") > 0 and v("poi_lodging") >= v("poi_retail") + v("poi_services"):
-            lines["street"].append("More places house visitors than sell what a household needs from day to day.")
+            lines["street"].append("More places house visitors than sell what people need from day to day.")
             avenue(("poi_lodging", "poi_retail", "poi_services"), "Give one ground floor a second use that serves the people who live here",
                    f"{count('poi_lodging', 'place', 'places')} to stay {within}, against {count('poi_retail', 'shop', 'shops')} and {count('poi_services', 'service', 'services')}.",
                    "Find one ground floor that is closed most of the day, and ask its owner for two mornings a week.",
@@ -446,6 +446,10 @@ QUANTITY = re.compile(r"\b(?:half|halves|thirds?|quarters?|fifths?|tenths?|twice
 GRADE = re.compile(r"\b(?:dense(?:ly)?|sparse(?:ly)?|heavily|vast(?:ly)?|unplanned|unmet)\b", re.I)
 # A report page is one A4 sheet and does not grow in print, so each part of a model's text has a ceiling, in characters
 # (measured in print: five sections of 800 keep the first page whole, five of 900 overrun it)
+# A copy of printer/print.py PHRASES (tests/test_reading.py holds the two equal): words a community node's printer refuses.
+# The stored text is handed to strangers and then printed, so a model may not write them either.
+GUARDED = ("this house", "the house", "your house", "household", "indoor", "rumah ini", "rumah tangga", "dalam ruangan")
+_GUARDED = [(p, re.compile(r"\b" + re.escape(p) + r"s?\b", re.I)) for p in GUARDED]
 LONGEST = {"section": 780, "title": 100, "why": 300, "first_step": 220}
 
 
@@ -471,11 +475,12 @@ def prompt(doc: dict, ruled: dict) -> str:
         "A finding that ends 'as far as the public map goes' says what is drawn, not what exists: keep that limit when you use it, "
         "and never say a need is unmet or a thing is missing because the map does not draw it. "
         "Do not grade the place beyond its figures: never 'dense', 'sparse', 'heavily', 'vast', 'unplanned' or 'unmet'. What the map does not draw is 'not drawn', never 'unplanned'.\n"
+        "Never write any of these words: " + ", ".join(GUARDED) + ".\n"
         "Claim nothing the findings do not support, and give no cause they do not give. Where the manner asks about something "
         "the node holds no figure for, say that it is not known here.\n\n"
         "Then give four to six ways to improve the place. You may keep, sharpen or replace the node's own. Each has:\n"
         f"- title: a plain imperative, {LONGEST['title']} characters at most;\n- why: one or two sentences with the figures it rests on, {LONGEST['why']} characters at most;\n"
-        f"- first_step: something a household, a village council or a lab can start this month, {LONGEST['first_step']} characters at most;\n"
+        f"- first_step: something a family, a village council or a lab can start this month, {LONGEST['first_step']} characters at most;\n"
         f"- layer: one of {json.dumps(LAYERS)};\n- action: one of {json.dumps(ACTIONS)};\n- signal: one of {json.dumps(SIGNALS)}.\n\n"
         'Answer with JSON only: {"sections": {"region": "...", "land": "...", "needs": "...", "system": "...", "street": "..."}, '
         '"avenues": [{"title": "...", "why": "...", "first_step": "...", "layer": "...", "action": "...", "signal": "..."}]}\n\n'
@@ -556,6 +561,11 @@ def accept(answer: str, doc: dict, ruled: dict | None = None) -> tuple[dict | No
                 return None, f"avenue {n}: its {key} is not one of the frame's ({str(a.get(key))[:40]!r})"
         out.append({**{k: a[k].strip() for k in ("title", "why", "first_step")}, **framed, "with": None})
     text = "\n".join([sec[i] for i in ids] + [f"{a['title']} {a['why']} {a['first_step']}" for a in out])
+    import placewords  # noqa: PLC0415
+    if not placewords.is_house():       # a community node's reading goes to strangers and then to the printer
+        hit = next((p for p, pat in _GUARDED if pat.search(text)), None)
+        if hit:
+            return None, f"it uses the words '{hit}', which a community node's page may not say"
     if PERSON.search(text):
         return None, "it names a person"
     words = QUANTITY.search(text)
