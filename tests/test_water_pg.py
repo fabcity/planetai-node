@@ -449,11 +449,14 @@ def test_the_terrain_route_reads_the_counts_from_a_real_connection():
     day = date(2001, 1, 1)
     with psycopg.connect(url, autocommit=True) as other:
         try:
+            other.execute("INSERT INTO rain_days (day, mm, source) VALUES (%s, 30, 'w-gauge')", (day,))
             other.execute("INSERT INTO water_answers (day, who, answer, low_point, at) VALUES (%s, 'keeper', true, 'lp1', now())", (day,))
-            assert routes._confirmed() == {"lp1": 1}, routes._confirmed()
+            got = routes._lines()
+            assert got["lp1"]["yes_days"] == 1 and got["lp1"]["needed"] == 3 and got["lp1"]["line_mm"] is None, got
         finally:
             other.execute("DELETE FROM water_answers WHERE day = %s", (day,))
-    assert routes._confirmed() == {}
+            other.execute("DELETE FROM rain_days WHERE day = %s", (day,))
+    assert all(v["yes_days"] == 0 for v in routes._lines().values())
 
 
 def day_n(n):

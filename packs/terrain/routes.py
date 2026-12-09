@@ -29,15 +29,15 @@ def rain():
     return pack.rain()
 
 
-def _confirmed() -> dict:
-    """{point id: days someone confirmed water there}, from app/water.py when it exists; {} when it does not or when
-    the database cannot be read."""
+def _lines() -> dict:
+    """{point id: {"yes_days", "needed", "line_mm", "no_above"}}, from app/water.py when it exists; {} when it does
+    not or when the database cannot be read."""
     try:
         import water
         import psycopg
         from psycopg.rows import dict_row    # water.py reads its rows by column name
         with psycopg.connect(os.environ["DATABASE_URL"], row_factory=dict_row) as con, con.cursor() as cur:
-            return dict(water.confirmed(cur))
+            return dict(water.lines(cur))
     except (ImportError, AttributeError):
         return {}
     except Exception as e:  # noqa: BLE001 — no count means 0 days, never no answer
@@ -45,9 +45,35 @@ def _confirmed() -> dict:
         return {}
 
 
-# Two seams the test replaces on the mounted module: `rain` (the forecast read) and `confirmed` (the day counts). The
-# route calls them by module name, so a patched one is the one that answers; `_confirmed` stays reachable to test.
-confirmed = _confirmed
+def _speaker(held: dict):
+    """The id of the point whose line speaks, from app/water.py; None when it does not exist."""
+    try:
+        import water
+        return water.speaks(held)
+    except (ImportError, AttributeError):
+        return None
+
+
+# Two seams the test replaces on the mounted module: `rain` (the forecast read) and `lines` (the confirmed days and
+# the alert line of each point). The route calls them by module name, so a patched one is the one that answers;
+# `_lines` stays reachable to test.
+lines = _lines
+
+
+def _count(h) -> dict:
+    """The four numbers one point shows: days confirmed, days an alert needs, the line in mm and the dry days above it."""
+    h = h or {}
+    return {"yes_days": int(h.get("yes_days") or 0), "needed": int(h.get("needed") or 3), "line_mm": h.get("line_mm"),
+            "no_above": int(h.get("no_above") or 0)}
+
+
+def _alert(fc, held: dict):
+    """The forecast read now against the line of the point that speaks: the same comparison the rain feed's rule makes."""
+    pid = _speaker(held) if fc and held else None
+    h = held.get(pid) if pid is not None else None
+    if not h or h.get("line_mm") is None or fc["mm"] < h["line_mm"]:
+        return None
+    return {"point": pid, "mm": round(fc["mm"]), "line_mm": h["line_mm"], "days": int(h.get("yes_days") or 0)}
 
 
 @router.get("/terrain/low")
@@ -60,7 +86,7 @@ def low():
         return {"schema": SCHEMA, "state": "not shown"}
     fc = rain()
     pts = [p for p in r["low_points"] or [] if isinstance(p, dict)]
-    yes = confirmed() if pts else {}
+    held = lines() if pts else {}
     until = fc and (fc["until"].isoformat() if hasattr(fc["until"], "isoformat") else fc["until"])
     out = {"schema": SCHEMA, "computed_at": r.get("computed_at"), "model": MODEL,
            "rain": {"mm": fc["mm"], "source": fc["source"], "until": until} if fc else None,
@@ -68,8 +94,9 @@ def low():
                        "hollow_m": p.get("hollow_m"),
                        "water_24h_m3": round(fc["mm"] / 1000 * p["upslope_ha"] * 1e4)
                        if fc and p.get("upslope_ha") is not None else None,
-                       "yes_days": int(yes.get(p.get("id"), 0))} for p in pts],
+                       **_count(held.get(p.get("id")))} for p in pts],
            "attribution": os.getenv("TERRAIN_DEM_LICENCE") if kind == "file" else pack.ATTRIBUTION}
+    out["alert"] = _alert(fc, held)
     if not pts:
         out["none"] = True
     return out

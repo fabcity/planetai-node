@@ -26,8 +26,17 @@ ATTR = "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014"
 PTS = [{"id": "a", "lat": -8.8, "lon": 115.2, "upslope_ha": 3.2, "hollow_m": 0.4, "water_24h_m3": 1920, "yes_days": 0},
        {"id": "b", "lat": -8.81, "lon": 115.21, "upslope_ha": 0.8, "hollow_m": 0.1, "water_24h_m3": None, "yes_days": 3},
        {"id": "c", "lat": -8.82, "lon": 115.22, "upslope_ha": 12.4, "hollow_m": 1.0, "water_24h_m3": 7440, "yes_days": 1}]
+LINED = [{"id": "a", "lat": -8.8, "lon": 115.2, "upslope_ha": 3.2, "hollow_m": 0.4, "water_24h_m3": 1920, "yes_days": 3, "needed": 3, "line_mm": 40.0, "no_above": 1},
+         {"id": "b", "lat": -8.81, "lon": 115.21, "upslope_ha": 0.8, "hollow_m": 0.1, "water_24h_m3": None, "yes_days": 4, "needed": 3, "line_mm": None, "no_above": 2},
+         {"id": "c", "lat": -8.82, "lon": 115.22, "upslope_ha": 12.4, "hollow_m": 1.0, "water_24h_m3": 7440, "yes_days": 2, "needed": 3, "line_mm": None, "no_above": 0},
+         {"id": "d", "lat": -8.83, "lon": 115.23, "upslope_ha": 1.5, "hollow_m": 0.2, "water_24h_m3": None, "yes_days": 0, "needed": 3, "line_mm": None, "no_above": 0},
+         {"id": "e", "lat": -8.84, "lon": 115.24, "upslope_ha": 1.5, "hollow_m": 0.2, "water_24h_m3": None, "yes_days": 5, "needed": 3, "line_mm": None, "no_above": 1}]
 CASES = {
     "points": {"schema": "low-points-v0", "points": PTS, "attribution": ATTR, "model": "m"},
+    "lined": {"schema": "low-points-v0", "points": LINED, "attribution": ATTR, "alert": {"point": "a", "mm": 41, "line_mm": 40.0, "days": 3}},
+    "lined_quiet": {"schema": "low-points-v0", "points": LINED, "attribution": ATTR, "alert": None},
+    "lined_none": {"schema": "low-points-v0", "points": LINED[2:4], "attribution": ATTR, "alert": None},
+    "old": {"schema": "low-points-v0", "points": PTS, "attribution": ATTR},
     "one": {"schema": "low-points-v0", "points": PTS[:1], "attribution": ATTR},
     "none": {"schema": "low-points-v0", "points": [], "none": True, "attribution": ATTR},
     "unfetched": {"schema": "low-points-v0", "state": "not fetched"},
@@ -53,7 +62,7 @@ for (const loc of ['en', 'id', 'es']) {{
     const c = {{ D: {{ health: {{ locale: loc }} }}, PM: {{ low: T, on: {{ lowpoints: true }} }}, esc, num: (key, v, cmp) => `<span data-num="${{key}}">${{v}}</span>`, prov: w => `[${{w}}]`, window: {{}} }};
     vm.createContext(c);
     vm.runInContext(layers + '\\n' + pm.match(/^const WGW = [\\s\\S]*?\\n}};/m)[0] + '\\n' + pm.match(/^const wgw = .*$/m)[0] + '\\n' + pm.match(/^const WGLOC = .*$/m)[0] + '\\n' + pm.match(/^const wgPts = .*$/m)[0] + '\\n' + pm.match(/^const wgHa = .*$/m)[0]
-      + '\\n' + lift(pm, 'lowLabel') + lift(pm, 'lowRows') + lift(pm, 'lowFacts') + lift(pl, 'lowRow')
+      + '\\n' + lift(pm, 'lowState') + lift(pm, 'lowLabel') + lift(pm, 'lowRows') + lift(pm, 'lowFacts') + lift(pl, 'lowRow')
       + 'window.waterWords = wgw; window.waterHa = wgHa; window.waterPts = wgPts; lowRows();'
       + 'this.l = LAYERS.find(l => l.id === "lowpoints"); this.labels = ((PM.low || {{}}).points || []).map(lowLabel);'
       + 'this.fact = ((PM.low || {{}}).points || []).slice(0, 1).map(q => lowFacts(q, (a, b) => `<i>${{a}}=${{b}}</i>`, h => `<u>${{h}}</u>`)).join("");'
@@ -68,12 +77,13 @@ for (const loc of ['en', 'id', 'es']) {{
   const c = {{ D: {{ health: {{ locale: loc }} }}, PM: {{ low: cases.evil, on: {{ lowpoints: true }}, map: null, meta: null, flat: false }}, esc, window: {{}}, SAT_MAX: 15, WH: '', UNLOCK_AT: '', FLAT: [],
     DOORS_TOKEN: () => 't', $: () => el }}; vm.createContext(c);
   vm.runInContext(layers + '\\n' + pm.match(/^const WGW = [\\s\\S]*?\\n}};/m)[0] + '\\n' + pm.match(/^const wgw = .*$/m)[0] + '\\n' + pm.match(/^const WGLOC = .*$/m)[0] + '\\n' + pm.match(/^const wgPts = .*$/m)[0] + '\\n' + pm.match(/^const wgHa = .*$/m)[0]
-    + '\\n' + lift(pm, 'lowLabel') + lift(pm, 'lowRows') + lift(pm, 'about') + lift(pm, 'creditList') + pm.match(/^function credits\\(\\) .*$/m)[0]
+    + '\\n' + lift(pm, 'lowState') + lift(pm, 'lowLabel') + lift(pm, 'lowRows') + lift(pm, 'about') + lift(pm, 'creditList') + pm.match(/^function credits\\(\\) .*$/m)[0]
     + 'lowRows(); this.note = about(LAYERS.find(l => l.id === "lowpoints")).long; credits(); this.list = creditList();', c);
   out.hostile[loc] = {{ note: c.note, list: c.list, sunk }};
 }}
 const cc = {{ PM: {{ on: {{ lowpoints: true }}, low: cases.points }} }}; vm.createContext(cc);
 out.aboutEsc = /esc\\(l\\.sub\\)/.test(pm) && /el\\.textContent = creditList\\(\\)/.test(pm);
+out.keys = vm.runInNewContext(pm.match(/^const WGW = [\\s\\S]*?\\n}};/m)[0] + '; ({{ missing: [...Object.keys(WGW.en).filter(k => !(k in WGW.id) || !(k in WGW.es))] }})');
 out.six = /sort\\(\\(x, y\\) => \\+y\\.upslope_ha - \\+x\\.upslope_ha\\)\\.slice\\(0, 6\\)/.test(pm);
 out.creditSrc = /where water gathers: ' \\+ PM\\.low\\.attribution/.test(pm);
 out.drawn = /id: 'lowpoints'/.test(pm) && /id: 'lowpoints-l'/.test(pm) && /id === 'lowpoints' \\? \\{{ kind: 'low'/.test(pm) && /window\\.placeWater = \\(\\) => \\{{ setLayer\\('lowpoints', true\\); if \\(PM\\.map\\) fly\\(8\\); \\}};/.test(pm);
@@ -102,6 +112,7 @@ check("lowpoints" not in r["on"], "off by default")
 for loc, nm in (("en", "Water gathers"), ("id", "Air berkumpul"), ("es", "Agua acumulada")):
     got = r["layer"][loc]["points"]["l"]["name"]
     check(got == nm and len(got) <= 14, f"{loc}: the toggle name fits the column: {got}")
+street_of = {"en": "it sees the street, not the yard", "id": "melihat jalan, bukan pekarangan", "es": "ve la calle, no el patio"}
 check(r["six"], "the map labels the largest six")
 for loc, h in r["hostile"].items():
     check("<img" not in h["note"] and "&lt;img" in h["note"], f"{loc}: the layer note, built by about(), has no live element: {h['note'][:120]}")
@@ -152,6 +163,36 @@ check("Nowhere in this cell gathers much water, by the shape of the ground." in 
 check("Run planetai run terrain fetch to find them." in strip(r["row"]["en"]["unfetched"][0]), strip(r["row"]["en"]["unfetched"][0]))
 check(r["layer"]["en"]["unfetched"]["l"]["why"] == "planetai run terrain fetch", "the layer row names the fetch")
 check(not any(w in pg for w in ("undefined", "null", "NaN")), f"no stray word: {pg}")
+
+# the count, the line and the open alert
+L = lambda loc, case="lined": r["label"][loc][case]
+check(L("en")[0].endswith("Water stood here on 3 days · alert from 40 mm of forecast rain · 41 mm forecast in the next 24 hours: at or above this place’s line"), L("en")[0])
+check(L("en")[1].endswith("Water stood here on 4 days, but 2 days with more rain stayed dry, so there is no alert line yet") and "forecast in the next" not in L("en")[1], L("en")[1])
+check(L("en")[2].endswith("Water stood here on 2 of the 3 days an alert needs"), L("en")[2])
+check(L("en")[3].endswith("Nobody has confirmed water here yet · an alert needs 3 such days"), L("en")[3])
+check(L("en")[4].endswith("but 1 day with more rain stayed dry, so there is no alert line yet"), L("en")[4])
+check(L("en", "lined_quiet")[0].endswith("alert from 40 mm of forecast rain"), "no alert: no open sentence")
+check(L("id")[0].endswith("peringatan mulai dari 40 mm hujan prakiraan · Prakiraan 41 mm dalam 24 jam ke depan: sama dengan atau di atas ambang tempat ini"), L("id")[0])
+check(L("id")[2].endswith("pada 2 dari 3 hari yang dibutuhkan peringatan") and L("id")[3].endswith("peringatan membutuhkan 3 hari seperti itu"), str(L("id")[2:4]))
+check(L("es")[0].endswith("alerta desde 40 mm de lluvia pronosticada · Pronóstico de 41 mm en las próximas 24 horas: igual o por encima del umbral de este lugar"), L("es")[0])
+check(L("es")[2].endswith("en 2 de los 3 días que necesita una alerta") and L("es")[3].endswith("una alerta necesita 3 días así"), str(L("es")[2:4]))
+# an older node: points without `needed`, no `alert`, as before
+check(r["label"]["en"]["old"] == en, f"an older body reads as it did: {r['label']['en']['old']}")
+for loc in ("id", "es"):
+    check(r["label"][loc]["old"] == r["label"][loc]["points"], f"{loc}: an older body reads as it did")
+check("alert" not in strip(r["row"]["en"]["old"][0]) and "over" not in r["row"]["en"]["old"][0], "an older body's row gains nothing")
+# the row: the count stays, the small text gains one sentence, a crossed line carries the existing marker
+for loc, op, ln, nd in (("en", "41 mm of rain forecast in the next 24 hours, at or above the line of one of these places (40 mm)", "1 of 5 have an alert line", "none has the 3 confirmed days an alert needs yet"),
+                        ("id", "Prakiraan hujan 41 mm dalam 24 jam ke depan, sama dengan atau di atas ambang salah satu tempat ini (40 mm)", "1 dari 5 sudah punya ambang peringatan", "belum ada yang punya 3 hari terkonfirmasi yang dibutuhkan peringatan"),
+                        ("es", "Pronóstico de 41 mm de lluvia en las próximas 24 horas, igual o por encima del umbral de uno de estos lugares (40 mm)", "1 de 5 tienen un umbral de alerta", "ninguno tiene aún los 3 días confirmados que necesita una alerta")):
+    o, q, n_ = r["row"][loc]["lined"][0], r["row"][loc]["lined_quiet"][0], r["row"][loc]["lined_none"][0]
+    check(op in o and 'class="over"' in o and '<span data-num="place.lowpoints">5</span>' in o, f"{loc}: open alert row: {o}")
+    check(ln in q and 'class="over"' not in q and '<span data-num="place.lowpoints">5</span>' in q and op not in q, f"{loc}: lines row: {q}")
+    check(nd in n_ and 'class="over"' not in n_ and '<span data-num="place.lowpoints">2</span>' in n_, f"{loc}: need row: {n_}")
+    check(street_of[loc] in o and street_of[loc] in q, f"{loc}: the model sentence stays")
+check(not any(w in strip(r["row"]["en"]["lined"][0]) for w in ("undefined", "null", "NaN")), "the open row has no stray word")
+# every new key is in all three tables
+check(r["keys"]["missing"] == [], f"id and es hold every key en holds: {r['keys']['missing']}")
 
 if fails:
     print("\n".join("  x " + f for f in fails))

@@ -318,17 +318,29 @@ const WGW = {
     drains: '{ha} ha drains here', runoff: ' · {m3} m³ if the forecast’s rain all ran off', no: 'Nobody has confirmed water here yet', yes: 'Water stood here on {n} days', yes1: 'Water stood here on 1 day',
     k: 'Where water gathers', onmap: 'on the map ↑', many: '{n} places in this cell; the largest drains {ha} ha', one: '1 place in this cell, and it drains {ha} ha',
     none: 'Nowhere in this cell gathers much water, by the shape of the ground.', fetch: 'Run {cmd} to find them.', hidden: 'The ground model in use has no licence set, so nothing is shown.',
-    from: 'from this node', hollow: 'hollow', hollowv: '{h} m deep before it runs on' },
+    from: 'from this node', hollow: 'hollow', hollowv: '{h} m deep before it runs on',
+    need: 'Water stood here on {n} of the {k} days an alert needs', need0: ' · an alert needs {k} such days',
+    held: 'Water stood here on {n} days, but {x} days with more rain stayed dry, so there is no alert line yet', held1: 'Water stood here on {n} days, but 1 day with more rain stayed dry, so there is no alert line yet',
+    line: 'Water stood here on {n} days · alert from {mm} mm of forecast rain', open: '{mm} mm forecast in the next 24 hours: at or above this place’s line',
+    rowopen: '{mm} mm of rain forecast in the next 24 hours, at or above the line of one of these places ({line} mm)', rowlines: '{a} of {n} have an alert line', rowneed: 'none has the {k} confirmed days an alert needs yet', },
   id: { name: 'Air berkumpul', sub: 'dari bentuk permukaan tanah, 30 m', model: 'Dari model permukaan 30 m: ia melihat jalan, bukan pekarangan.',
     drains: '{ha} ha mengalir ke sini', runoff: ' · {m3} m³ jika semua hujan prakiraan mengalir habis', no: 'Belum ada yang memastikan ada air di sini', yes: 'Air pernah menggenang di sini selama {n} hari', yes1: 'Air pernah menggenang di sini selama 1 hari',
     k: 'Tempat air berkumpul', onmap: 'di peta ↑', many: '{n} tempat di sel ini; yang terbesar menampung aliran dari {ha} ha', one: '1 tempat di sel ini, menampung aliran dari {ha} ha',
     none: 'Tidak ada tempat di sel ini yang banyak mengumpulkan air, menurut bentuk permukaan tanah.', fetch: 'Jalankan {cmd} untuk mencarinya.', hidden: 'Model permukaan yang dipakai belum punya lisensi, jadi tidak ada yang ditampilkan.',
-    from: 'dari node ini', hollow: 'cekungan', hollowv: '{h} m sebelum air mengalir lagi' },
+    from: 'dari node ini', hollow: 'cekungan', hollowv: '{h} m sebelum air mengalir lagi',
+    need: 'Air pernah menggenang di sini pada {n} dari {k} hari yang dibutuhkan peringatan', need0: ' · peringatan membutuhkan {k} hari seperti itu',
+    held: 'Air pernah menggenang di sini selama {n} hari, tetapi {x} hari dengan hujan lebih banyak tetap kering, jadi belum ada ambang peringatan', held1: 'Air pernah menggenang di sini selama {n} hari, tetapi 1 hari dengan hujan lebih banyak tetap kering, jadi belum ada ambang peringatan',
+    line: 'Air pernah menggenang di sini selama {n} hari · peringatan mulai dari {mm} mm hujan prakiraan', open: 'Prakiraan {mm} mm dalam 24 jam ke depan: sama dengan atau di atas ambang tempat ini',
+    rowopen: 'Prakiraan hujan {mm} mm dalam 24 jam ke depan, sama dengan atau di atas ambang salah satu tempat ini ({line} mm)', rowlines: '{a} dari {n} sudah punya ambang peringatan', rowneed: 'belum ada yang punya {k} hari terkonfirmasi yang dibutuhkan peringatan', },
   es: { name: 'Agua acumulada', sub: 'por la forma del terreno, 30 m', model: 'De un modelo de superficie de 30 m: ve la calle, no el patio.',
     drains: '{ha} ha drenan aquí', runoff: ' · {m3} m³ si toda la lluvia del pronóstico escurriera', no: 'Nadie ha confirmado agua aquí todavía', yes: 'El agua se acumuló aquí durante {n} días', yes1: 'El agua se acumuló aquí durante 1 día',
     k: 'Dónde se junta el agua', onmap: 'en el mapa ↑', many: '{n} lugares en esta celda; el mayor drena {ha} ha', one: '1 lugar en esta celda, y drena {ha} ha',
     none: 'Ningún lugar de esta celda junta mucha agua, por la forma del terreno.', fetch: 'Ejecuta {cmd} para encontrarlos.', hidden: 'El modelo de terreno en uso no tiene licencia indicada, así que no se muestra nada.',
-    from: 'desde este nodo', hollow: 'hondonada', hollowv: '{h} m de profundidad antes de que corra' },
+    from: 'desde este nodo', hollow: 'hondonada', hollowv: '{h} m de profundidad antes de que corra',
+    need: 'El agua se acumuló aquí en {n} de los {k} días que necesita una alerta', need0: ' · una alerta necesita {k} días así',
+    held: 'El agua se acumuló aquí durante {n} días, pero {x} días con más lluvia siguieron secos, así que todavía no hay umbral de alerta', held1: 'El agua se acumuló aquí durante {n} días, pero 1 día con más lluvia siguió seco, así que todavía no hay umbral de alerta',
+    line: 'El agua se acumuló aquí durante {n} días · alerta desde {mm} mm de lluvia pronosticada', open: 'Pronóstico de {mm} mm en las próximas 24 horas: igual o por encima del umbral de este lugar',
+    rowopen: 'Pronóstico de {mm} mm de lluvia en las próximas 24 horas, igual o por encima del umbral de uno de estos lugares ({line} mm)', rowlines: '{a} de {n} tienen un umbral de alerta', rowneed: 'ninguno tiene aún los {k} días confirmados que necesita una alerta', },
 };
 const wgw = (k, v = {}) => { const W = WGW[(D.health || {}).locale] || WGW.en; return String(W[k] ?? WGW.en[k]).replace(/\{(\w+)\}/g, (_, n) => v[n] ?? ''); };
 const WGLOC = { en: 'en', id: 'id-ID', es: 'es' };
@@ -338,7 +350,18 @@ const wgHa = h => (+h < 10 ? (+h).toLocaleString(WGLOC[(D.health || {}).locale] 
 /* a low point as its label says it (plain text; the callers escape): the drainage, the water if the forecast's rain ran off, and what is known of water standing there */
 function lowLabel(p) {
   const m3 = p.water_24h_m3 == null ? '' : wgw('runoff', { m3: (+p.water_24h_m3).toLocaleString(WGLOC[(D.health || {}).locale] || 'en') });
-  return wgw('drains', { ha: wgHa(p.upslope_ha) }) + m3 + ' · ' + (+p.yes_days > 0 ? wgw(+p.yes_days === 1 ? 'yes1' : 'yes', { n: +p.yes_days }) : wgw('no'));
+  return wgw('drains', { ha: wgHa(p.upslope_ha) }) + m3 + ' · ' + lowState(p);
+}
+/* what is known of water standing at a point. A body from a node that sends no `needed` says it the older way: the days, or nobody yet.
+   With `needed`: the line when there is one, the dry days above it when three days are in but no line yet, the days so far, or none; and the
+   sentence for an open alert on the point the alert names. */
+function lowState(p) {
+  const n = +p.yes_days, k = p.needed == null ? 3 : +p.needed, a = (PM.low || {}).alert;
+  if (p.needed == null) return n > 0 ? wgw(n === 1 ? 'yes1' : 'yes', { n }) : wgw('no');
+  const s = p.line_mm != null ? wgw('line', { n, mm: +p.line_mm })
+    : n >= k ? wgw(+p.no_above === 1 ? 'held1' : 'held', { n, x: +p.no_above })
+    : n >= 1 ? wgw('need', { n, k }) : wgw('no') + wgw('need0', { k });
+  return s + (a && a.point != null && a.point === p.id ? ' · ' + wgw('open', { mm: +a.mm }) : '');
 }
 /* after GET /terrain/low: points draw; no points, not fetched and not shown say so on the row, never a blank */
 function lowRows() {
