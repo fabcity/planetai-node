@@ -30,12 +30,13 @@ LINED = [{"id": "a", "lat": -8.8, "lon": 115.2, "upslope_ha": 3.2, "hollow_m": 0
          {"id": "b", "lat": -8.81, "lon": 115.21, "upslope_ha": 0.8, "hollow_m": 0.1, "water_24h_m3": None, "yes_days": 4, "needed": 3, "line_mm": None, "no_above": 2},
          {"id": "c", "lat": -8.82, "lon": 115.22, "upslope_ha": 12.4, "hollow_m": 1.0, "water_24h_m3": 7440, "yes_days": 2, "needed": 3, "line_mm": None, "no_above": 0},
          {"id": "d", "lat": -8.83, "lon": 115.23, "upslope_ha": 1.5, "hollow_m": 0.2, "water_24h_m3": None, "yes_days": 0, "needed": 3, "line_mm": None, "no_above": 0},
-         {"id": "e", "lat": -8.84, "lon": 115.24, "upslope_ha": 1.5, "hollow_m": 0.2, "water_24h_m3": None, "yes_days": 5, "needed": 3, "line_mm": None, "no_above": 1}]
+         {"id": "e", "lat": -8.84, "lon": 115.24, "upslope_ha": 1.5, "hollow_m": 0.2, "water_24h_m3": None, "yes_days": 5, "needed": 3, "line_mm": None, "no_above": 3}]
 CASES = {
     "points": {"schema": "low-points-v0", "points": PTS, "attribution": ATTR, "model": "m"},
     "lined": {"schema": "low-points-v0", "points": LINED, "attribution": ATTR, "alert": {"point": "a", "mm": 41, "line_mm": 40.0, "days": 3}},
     "lined_quiet": {"schema": "low-points-v0", "points": LINED, "attribution": ATTR, "alert": None},
     "lined_none": {"schema": "low-points-v0", "points": LINED[2:4], "attribution": ATTR, "alert": None},
+    "lined_held": {"schema": "low-points-v0", "points": LINED[1:2], "attribution": ATTR, "alert": None},
     "old": {"schema": "low-points-v0", "points": PTS, "attribution": ATTR},
     "one": {"schema": "low-points-v0", "points": PTS[:1], "attribution": ATTR},
     "none": {"schema": "low-points-v0", "points": [], "none": True, "attribution": ATTR},
@@ -170,7 +171,7 @@ check(L("en")[0].endswith("Water stood here on 3 days · alert from 40 mm of for
 check(L("en")[1].endswith("Water stood here on 4 days, but 2 days with more rain stayed dry, so there is no alert line yet") and "forecast in the next" not in L("en")[1], L("en")[1])
 check(L("en")[2].endswith("Water stood here on 2 of the 3 days an alert needs"), L("en")[2])
 check(L("en")[3].endswith("Nobody has confirmed water here yet · an alert needs 3 such days"), L("en")[3])
-check(L("en")[4].endswith("but 1 day with more rain stayed dry, so there is no alert line yet"), L("en")[4])
+check(L("en")[4].endswith("but 3 days with more rain stayed dry, so there is no alert line yet"), L("en")[4])
 check(L("en", "lined_quiet")[0].endswith("alert from 40 mm of forecast rain"), "no alert: no open sentence")
 check(L("id")[0].endswith("peringatan mulai dari 40 mm hujan prakiraan · Prakiraan 41 mm dalam 24 jam ke depan: sama dengan atau di atas ambang tempat ini"), L("id")[0])
 check(L("id")[2].endswith("pada 2 dari 3 hari yang dibutuhkan peringatan") and L("id")[3].endswith("peringatan membutuhkan 3 hari seperti itu"), str(L("id")[2:4]))
@@ -190,6 +191,10 @@ for loc, op, ln, nd in (("en", "41 mm of rain forecast in the next 24 hours, at 
     check(ln in q and 'class="over"' not in q and '<span data-num="place.lowpoints">5</span>' in q and op not in q, f"{loc}: lines row: {q}")
     check(nd in n_ and 'class="over"' not in n_ and '<span data-num="place.lowpoints">2</span>' in n_, f"{loc}: need row: {n_}")
     check(street_of[loc] in o and street_of[loc] in q, f"{loc}: the model sentence stays")
+for loc, held, need in (("en", "none has an alert line yet", "none has the 3 confirmed days"), ("id", "belum ada yang punya ambang peringatan", "belum ada yang punya 3 hari"), ("es", "ninguno tiene aún un umbral de alerta", "ninguno tiene aún los 3 días")):
+    h = r["row"][loc]["lined_held"][0]
+    check(held in h and need not in h, f"{loc}: a point with its days and no line says rowheld, not rowneed: {h}")
+    check(need in r["row"][loc]["lined_none"][0] and held not in r["row"][loc]["lined_none"][0], f"{loc}: below the days still says rowneed")
 check(not any(w in strip(r["row"]["en"]["lined"][0]) for w in ("undefined", "null", "NaN")), "the open row has no stray word")
 # every new key is in all three tables
 check(r["keys"]["missing"] == [], f"id and es hold every key en holds: {r['keys']['missing']}")

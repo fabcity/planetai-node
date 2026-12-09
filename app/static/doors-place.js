@@ -422,7 +422,7 @@ function lowRow(T, here) {
   const big = pts.reduce((m, p) => (+p.upslope_ha > +m.upslope_ha ? p : m)), ha = WH(big.upslope_ha);
   const said = pts.length === 1 ? W('one', { ha }) : W('many', { n: pts.length, ha });
   const A = T.alert, k = pts[0].needed;   // a node that sends no `needed` has nothing more to say
-  const more = k == null ? '' : A ? W('rowopen', { mm: +A.mm, line: +A.line_mm }) : pts.some(p => p.line_mm != null) ? W('rowlines', { a: pts.filter(p => p.line_mm != null).length, n: pts.length }) : W('rowneed', { k });
+  const more = k == null ? '' : A ? W('rowopen', { mm: +A.mm, line: +A.line_mm }) : pts.some(p => p.line_mm != null) ? W('rowlines', { a: pts.filter(p => p.line_mm != null).length, n: pts.length }) : pts.some(p => +p.yes_days >= +(p.needed || 3)) ? W('rowheld') : W('rowneed', { k });
   return row(`${esc(said)}. ${esc(W('model'))}${more ? ` · ${esc(more)}` : ''}${here ? ` · <a href="#place" id="plowgo">${esc(W('onmap'))}</a>` : ''}`, `${A ? '<span class="over" aria-hidden="true"></span>' : ''}${num('place.lowpoints', pts.length, 'low points the node found in its cells, from a 30 m surface model')} ${prov('model')}`);
 }
 async function lowPlaces() {
