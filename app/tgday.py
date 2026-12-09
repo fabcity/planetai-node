@@ -8,10 +8,16 @@ packs/forecast/days.py reads them: Open-Meteo, then BMKG.
 """
 from __future__ import annotations
 
+import logging
+import math
+import os
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import packs
+from issues.engine import apparent
+
+log = logging.getLogger("planetai")
 
 N = 48   # hours: local midnight today to local midnight the day after tomorrow
 
@@ -70,3 +76,278 @@ def latest(cur, sensor_id: str, metrics: list[str], now: datetime) -> dict[str, 
         "ORDER BY r.metric, r.ts DESC",
         (sensor_id, list(metrics), now, now - timedelta(hours=26)))
     return {r["metric"]: float(r["value"]) for r in cur.fetchall()}
+
+
+# ---- the words: a row's figure now (`head`) and its line on what is ahead (`text`) ----
+WORDS = {
+    "en": {
+        "ug": "{v} µg/m³", "feels": "feels {v} °C", "metres": "{v} m", "dry_so_far": "dry so far",
+        "rain_so_far": "{v} mm so far", "hour": "{h:02d}:00", "today": "today", "tomorrow": "tomorrow",
+        "air_today": "The most fine dust left today is {v} at {t}.", "air_tomorrow": "Tomorrow {v} at {t}.",
+        "heat_air": "{v} °C in the air.", "heat_top": "Hottest from {a} to {b}, feeling like {v} °C.",
+        "heat_tomorrow": "Tomorrow it feels up to {v} °C.",
+        "uv": "UV {v} around {t}.", "uv_tomorrow": "UV {v} tomorrow around {t}.",
+        "rain_today": "Rain likely from {a} to {b}, {mm}.", "rain_none_today": "No rain likely for the rest of today.",
+        "rain_tomorrow": "Tomorrow from {a} to {b}, {mm}.", "rain_none_tomorrow": "Tomorrow looks dry.",
+        "mm": "about {v} mm", "under_mm": "under 1 mm", "gust": "Gusts to {v} km/h around {t}.",
+        "sea_period": "{v} s period.", "sea_same": "About the same through tomorrow.", "sea_up": "Up to {v} m {day} at {t}.",
+        "fire_head_none": "none", "fire_one": "1 fire", "fire_many": "{n} fires",
+        "fire_none": "No fires near here in the last 24 hours.", "fire_near": "The nearest is {km} km away.",
+        "fire_wind": "The wind comes from the {dir}.",
+        "compass": ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"],
+    },
+    "id": {
+        "ug": "{v} µg/m³", "feels": "terasa {v} °C", "metres": "{v} m", "dry_so_far": "belum hujan",
+        "rain_so_far": "{v} mm sejauh ini", "hour": "{h:02d}.00", "today": "hari ini", "tomorrow": "besok",
+        "air_today": "Debu halus paling tinggi sisa hari ini {v}, pukul {t}.", "air_tomorrow": "Besok {v}, pukul {t}.",
+        "heat_air": "Suhu udara {v} °C.", "heat_top": "Paling panas pukul {a} sampai {b}, terasa {v} °C.",
+        "heat_tomorrow": "Besok terasa sampai {v} °C.",
+        "uv": "UV {v} sekitar pukul {t}.", "uv_tomorrow": "UV {v} besok sekitar pukul {t}.",
+        "rain_today": "Kemungkinan hujan pukul {a} sampai {b}, {mm}.", "rain_none_today": "Sisa hari ini kemungkinan tidak hujan.",
+        "rain_tomorrow": "Besok pukul {a} sampai {b}, {mm}.", "rain_none_tomorrow": "Besok kemungkinan kering.",
+        "mm": "sekitar {v} mm", "under_mm": "kurang dari 1 mm", "gust": "Angin kencang sampai {v} km/jam sekitar pukul {t}.",
+        "sea_period": "Periode {v} detik.", "sea_same": "Kurang lebih sama sampai besok.", "sea_up": "Sampai {v} m {day} pukul {t}.",
+        "fire_head_none": "tidak ada", "fire_one": "1 titik api", "fire_many": "{n} titik api",
+        "fire_none": "Tidak ada titik api di sekitar sini dalam 24 jam terakhir.", "fire_near": "Yang terdekat {km} km.",
+        "fire_wind": "Angin bertiup dari arah {dir}.",
+        "compass": ["utara", "timur laut", "timur", "tenggara", "selatan", "barat daya", "barat", "barat laut"],
+    },
+}
+
+
+def _w(lang: str) -> dict:
+    return WORDS.get(lang, WORDS["en"])
+
+
+def _round(x: float) -> int:
+    """Half up: 2.5 is 3, as people round, not Python's half to even."""
+    return int(math.floor(x + 0.5))
+
+
+def _dec(x: float, lang: str) -> str:
+    out = f"{x:.1f}"
+    return out.replace(".", ",") if lang == "id" else out
+
+
+def _hh(i: int, lang: str) -> str:
+    return _w(lang)["hour"].format(h=i % 24)
+
+
+def _ok(v) -> bool:
+    return v is not None and math.isfinite(v)
+
+
+def _last(vals: list, upto: int):
+    """The index of the last value before slot `upto`, or None."""
+    return next((i for i in range(min(upto, len(vals)) - 1, -1, -1) if _ok(vals[i])), None)
+
+
+def _peak(vals: list, lo: int, hi: int):
+    """(slot, value) of the highest value in [lo, hi), the earliest on a tie, or None."""
+    got = [(i, vals[i]) for i in range(max(lo, 0), min(hi, len(vals))) if _ok(vals[i])]
+    return max(got, key=lambda iv: (iv[1], -iv[0])) if got else None
+
+
+def _merge(meas: list, fc: list, now: float) -> tuple[list, int]:
+    """The 48 bars and how many of them are measured. Up to the current hour the stations' own (a gap stays a gap),
+    after it the forecast; with no measurement at all, the forecast all through and nothing drawn as measured."""
+    past = min(N, math.ceil(now))
+    if not any(_ok(v) for v in meas[:past]):
+        past = 0
+    bars = [(round(meas[i], 1) if _ok(meas[i]) else None) if i < past else (round(fc[i], 1) if _ok(fc[i]) else None)
+            for i in range(N)]
+    return bars, past
+
+
+def _figure(head, bars, past, scale, line, text) -> dict:
+    return {"head": head, "bars": bars, "past": past, "scale": scale, "line": line, "text": text}
+
+
+def air(pm: list, fc: list, line: float | None, now: float, lang: str) -> dict | None:
+    """Fine dust: the stations' median now, then CAMS. The line is the air issue's, for the page to mark hours over it."""
+    W, bars, past = _w(lang), *_merge(pm, fc, now)
+    if not any(_ok(v) for v in bars):
+        return None
+    j = _last(pm, past) if past else None
+    head = W["ug"].format(v=_round(pm[j])) if j is not None else None
+    said = []
+    if p := _peak(fc, math.ceil(now), 24):
+        said.append(W["air_today"].format(v=_round(p[1]), t=_hh(p[0], lang)))
+    if p := _peak(fc, 24, N):
+        said.append(W["air_tomorrow"].format(v=_round(p[1]), t=_hh(p[0], lang)))
+    top = max(v for v in bars if _ok(v))
+    return _figure(head, bars, past, [0, max(40, line or 0, math.ceil(top))], line, " ".join(said))
+
+
+def heat(t: list, rh: list, fc_t: list, fc_rh: list, uv: list, now: float, lang: str) -> dict | None:
+    """Felt temperature (`apparent`, as the heat issue reads it): the stations now, then the forecast; the hottest
+    stretch left today (the hours within 1 °C of its top), tomorrow's top, and the UV peak."""
+    W = _w(lang)
+
+    def felt(a, b):
+        return [apparent(a[i], b[i]) if _ok(a[i]) and _ok(b[i]) else None for i in range(N)]
+    meas, fc = felt(t, rh), felt(fc_t, fc_rh)
+    bars, past = _merge(meas, fc, now)
+    if not any(_ok(v) for v in bars):
+        return None
+    j = _last(meas, past) if past else None
+    head = W["feels"].format(v=_round(meas[j])) if j is not None else None
+    said = [W["heat_air"].format(v=_round(t[j]))] if j is not None else []
+    if p := _peak(fc, math.ceil(now), 24):
+        a = b = p[0]
+        while a - 1 >= math.ceil(now) and _ok(fc[a - 1]) and fc[a - 1] >= p[1] - 1:
+            a -= 1
+        while b + 1 < 24 and _ok(fc[b + 1]) and fc[b + 1] >= p[1] - 1:
+            b += 1
+        said.append(W["heat_top"].format(a=_hh(a, lang), b=_hh(b + 1, lang), v=_round(p[1])))
+    if p := _peak(fc, 24, N):
+        said.append(W["heat_tomorrow"].format(v=_round(p[1])))
+    p = _peak(uv, math.ceil(now), 24)
+    if p and p[1] >= 3:
+        said.append(W["uv"].format(v=_round(p[1]), t=_hh(p[0], lang)))
+    elif (p := _peak(uv, 24, N)) and p[1] >= 3:
+        said.append(W["uv_tomorrow"].format(v=_round(p[1]), t=_hh(p[0], lang)))
+    top = max(v for v in bars if _ok(v))
+    return _figure(head, bars, past, [24, max(42, math.ceil(top))], None, " ".join(said))
+
+
+def rain(mm: list, prob: list, gust: list, now: float, lang: str) -> dict | None:
+    """Rain, all from the forecast (no gauge near enough to count): the wettest stretch left today and tomorrow (the
+    hours with 0.1 mm or more and a chance of 50 % or more), and the strongest gust left today. `strength` is the
+    chance, 0 to 1, for the page to draw an unlikely hour fainter; a source with no chance gives 1."""
+    W = _w(lang)
+    if not any(_ok(v) for v in mm):
+        return None
+    bars = [round(v, 1) if _ok(v) else None for v in mm]
+    strength = [min(1.0, max(0.0, prob[i] / 100)) if _ok(prob[i]) else (1.0 if _ok(mm[i]) else None) for i in range(N)]
+
+    def stretch(lo, hi):
+        best, run = None, []
+        for i in range(lo, hi + 1):
+            wet = i < hi and _ok(mm[i]) and mm[i] >= 0.1 and (not _ok(prob[i]) or prob[i] >= 50)
+            if wet:
+                run.append(i)
+            elif run:
+                total = sum(mm[k] for k in run)
+                if best is None or total > best[2]:
+                    best = (run[0], run[-1], total)
+                run = []
+        return best
+
+    def amount(x):
+        return W["under_mm"] if x < 1 else W["mm"].format(v=_round(x))
+    so_far = sum(v for v in mm[:math.floor(now)] if _ok(v))
+    head = W["dry_so_far"] if so_far < 0.5 else W["rain_so_far"].format(v=_round(so_far))
+    said = []
+    s = stretch(math.ceil(now), 24)
+    said.append(W["rain_today"].format(a=_hh(s[0], lang), b=_hh(s[1] + 1, lang), mm=amount(s[2])) if s else W["rain_none_today"])
+    s = stretch(24, N)
+    said.append(W["rain_tomorrow"].format(a=_hh(s[0], lang), b=_hh(s[1] + 1, lang), mm=amount(s[2])) if s else W["rain_none_tomorrow"])
+    p = _peak(gust, math.ceil(now), 24)
+    if p and p[1] >= 20:
+        said.append(W["gust"].format(v=_round(p[1]), t=_hh(p[0], lang)))
+    top = max([v for v in bars if _ok(v)] + [0])
+    out = _figure(head, bars, 0, [0, max(2, math.ceil(top))], None, " ".join(said))
+    out["strength"] = strength
+    return out
+
+
+def sea(swell: list, period: float | None, fc: list, now: float, lang: str) -> dict | None:
+    """The swell: the marine model's recorded hours, then its forecast; the period, and the highest ahead when it is
+    0.3 m or more above now."""
+    W, bars, past = _w(lang), *_merge(swell, fc, now)
+    if not any(_ok(v) for v in bars):
+        return None
+    j = _last(swell, past) if past else None
+    head = W["metres"].format(v=_dec(swell[j], lang)) if j is not None else None
+    said = [W["sea_period"].format(v=_round(period))] if _ok(period) else []
+    here = swell[j] if j is not None else next((v for v in bars[math.floor(now):] if _ok(v)), None)
+    p = _peak(fc, math.ceil(now), N)
+    if p and here is not None:
+        if p[1] - here >= 0.3:
+            said.append(W["sea_up"].format(v=_dec(p[1], lang), day=W["today" if p[0] < 24 else "tomorrow"], t=_hh(p[0], lang)))
+        else:
+            said.append(W["sea_same"])
+    top = max(v for v in bars if _ok(v))
+    return _figure(head, bars, past, [0, max(2, math.ceil(top))], None, " ".join(said))
+
+
+def fire(n24: float | None, km: float | None, wind_from: float | None, lang: str) -> dict | None:
+    """Fires the satellites saw near here in the last 24 hours, the nearest, and where the wind comes from."""
+    W = _w(lang)
+    if not _ok(n24) and not _ok(km):
+        return None
+    n = int(n24) if _ok(n24) else 0
+    if n <= 0:
+        return _figure(W["fire_head_none"], None, 0, None, None, W["fire_none"])
+    said = [W["fire_near"].format(km=_round(km))] if _ok(km) else []
+    if _ok(wind_from):
+        said.append(W["fire_wind"].format(dir=W["compass"][_round(wind_from / 45) % 8]))
+    return _figure(W["fire_one"] if n == 1 else W["fire_many"].format(n=n), None, 0, None, None, " ".join(said))
+
+
+OM, BMKG, CAMS, MARINE, FIRMS = "forecast-om", "forecast-bmkg", "forecast-cams", "forecast-marine", "firms-fires"
+CREDIT = {BMKG: "BMKG", OM: "Open-Meteo (CC-BY 4.0)", MARINE: "Open-Meteo (CC-BY 4.0)", CAMS: "CAMS"}
+FEEDS = ("air", "heat", "rain", "waves", "fire")
+
+
+def _air_line() -> float | None:
+    """The air issue's line, or None when the issue is off or the issues do not load."""
+    try:
+        from issues import load  # noqa: PLC0415 — the engine's own loader, as packs/forecast/routes.py reads it
+        line = (load().get("air") or {}).get("line") or {}
+        return float(line["value"]) if "value" in line else None
+    except Exception as e:  # noqa: BLE001
+        log.warning("tg today: the issues did not load (%s); Air has no line", type(e).__name__)
+        return None
+
+
+def figures(cur, picks: list[str], lang: str, now: datetime | None = None) -> dict:
+    """{"hours": {"start", "now"}, "figures": {feed: figure}, "sources": [credit]} for the picked feeds that have a
+    figure here. `sources` names only the forecasts a figure used."""
+    try:
+        tz = ZoneInfo(os.getenv("NODE_TZ", "").strip() or "UTC")
+    except Exception:  # noqa: BLE001
+        tz = ZoneInfo("UTC")
+    now = now or datetime.now(tz)
+    start, h = frame(now, tz)
+    used, out = set(), {}
+
+    def fc(sid, metric):
+        got = ahead(cur, sid, metric, start)
+        if any(_ok(v) for v in got):
+            used.add(sid)
+        return got
+
+    def first(metrics):
+        """The same metrics from Open-Meteo, or from BMKG when Open-Meteo has none of the first."""
+        for sid in (OM, BMKG):
+            got = [ahead(cur, sid, m, start) for m in metrics]
+            if any(_ok(v) for v in got[0]):
+                used.add(sid)
+                return got
+        return [[None] * N for _ in metrics]
+    want = [f for f in FEEDS if f in picks]
+    if "air" in want:
+        out["air"] = air(measured(cur, "pm25", start, now), fc(CAMS, "fc_pm25"), _air_line(), h, lang)
+    if "heat" in want:
+        ft, frh = first(["fc_temp", "fc_humidity"])
+        uv = ahead(cur, CAMS, "fc_uv", start)
+        out["heat"] = heat(measured(cur, "temp", start, now), measured(cur, "humidity", start, now), ft, frh, uv, h, lang)
+    if "rain" in want:
+        mm, prob, gust = first(["fc_rain", "fc_rain_prob", "fc_wind_gusts"])
+        out["rain"] = rain(mm, prob, gust, h, lang)
+    if "waves" in want:
+        per = recorded(cur, "swell_period_s", start, now)
+        j = _last(per, N)
+        out["waves"] = sea(recorded(cur, "swell_height_m", start, now), per[j] if j is not None else None,
+                           fc(MARINE, "fc_swell_m"), h, lang)
+    if "fire" in want:
+        got = latest(cur, FIRMS, ["fires_local_24h", "fires_nearest_km", "fire_wind_from_deg"], now)
+        out["fire"] = fire(got.get("fires_local_24h"), got.get("fires_nearest_km"), got.get("fire_wind_from_deg"), lang)
+    names = []
+    for sid in (BMKG, OM, MARINE, CAMS):
+        if sid in used and CREDIT[sid] not in names:
+            names.append(CREDIT[sid])
+    return {"hours": {"start": start.isoformat(), "now": round(h, 2)},
+            "figures": {k: v for k, v in out.items() if v}, "sources": names}

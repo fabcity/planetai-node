@@ -75,5 +75,16 @@ got = tgday.latest(cur, "firms-fires", ["fires_local_24h", "fires_nearest_km"], 
 assert got == {"fires_local_24h": 3.0}, got
 print("ok  latest: the newest value of each, a day and a bit back")
 
+cur.execute("INSERT INTO readings (ts, sensor_id, metric, value) VALUES (%s, 'forecast-cams', 'fc_pm25', 21.7)", (at(23),))
+os.environ["NODE_TZ"] = "Asia/Makassar"
+fig = tgday.figures(cur, ["air", "fire", "weekly", "surf"], "en", NOW)
+assert set(fig["figures"]) == {"air", "fire"}, fig["figures"].keys()
+assert fig["figures"]["air"]["head"] == "16 µg/m³" and fig["figures"]["air"]["bars"][23] == 21.7, fig["figures"]["air"]
+assert fig["figures"]["fire"]["head"] == "3 fires", fig["figures"]["fire"]
+assert fig["sources"] == ["CAMS"], fig["sources"]
+assert fig["hours"] == {"start": START.isoformat(), "now": 9.5}, fig["hours"]
+assert tgday.figures(cur, ["rain", "heat"], "en", NOW)["figures"].get("rain") is None, "no forecast rain, no rain row"
+print("ok  figures: only the picked feeds that have one, credits only for what was used")
+
 con.rollback()
 con.close()

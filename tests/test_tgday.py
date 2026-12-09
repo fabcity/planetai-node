@@ -1,0 +1,136 @@
+"""Today's figures, built from hours: app/tgday.py's builders, no database.
+
+The hours are node #1's own on 9 Dec 2026 at 09:30 WITA (the first ten measured, then the forecast). The tests read the
+numbers and the hours a line names, not its wording, so a pass on the words does not break them.
+
+    PYTHONPATH=app python3 tests/test_tgday.py
+"""
+import math
+import re
+
+import tgday
+
+NOW = 9.5
+_ = None
+PM = [10.2, 10.1, 11.4, 18.0, 12.6, 16.2, 18.6, 19.0, 16.3, 13.7] + [_] * 38
+FC_PM = [_] * 10 + [13.3, 13.2, 12.5, 11.4, 10.6, 9.7, 9.4, 9.9, 11.0, 13.5, 13.9, 15.7, 18.0, 21.7,
+                    20.3, 18.4, 17.6, 16.8, 18.5, 20.7, 23.4, 29.6, 15.6, 15.1, 16.2, 16.8, 16.6, 15.6, 14.2, 12.6,
+                    11.2, 10.7, 11.0, 13.8, 16.2, 19.9, 25.4, 30.2]
+T = [29.6, 29.3, 29.2, 28.9, 28.8, 28.8, 28.9, 29.7, 30.7, 30.9] + [_] * 38
+RH = [71.4, 73.4, 74.4, 75.3, 75.2, 77.5, 76.5, 69.0, 67.8, 63.5] + [_] * 38
+FC_T = [_] * 10 + [31.3, 32.1, 32.3, 32.3, 32.1, 31.6, 30.3, 28.1, 25.0, 25.5, 25.6, 25.5, 25.7, 25.7,
+                   25.6, 25.4, 25.3, 25.3, 25.4, 25.1, 25.0, 26.3, 27.5, 28.8, 30.2, 31.1, 31.4, 31.1, 30.7, 30.4,
+                   30.1, 29.0, 27.8, 27.2, 25.2, 25.2, 25.7, 25.8]
+FC_RH = [_] * 10 + [63, 59, 60, 61, 63, 65, 68, 75, 94, 91, 93, 95, 94, 94,
+                    93, 92, 92, 92, 90, 92, 94, 86, 80, 74, 66, 62, 62, 65, 66, 67, 67, 74, 81, 87, 97, 96, 94, 93]
+UV = [_] * 10 + [8.9, 11.7, 12.8, 11.8, 9.1, 5.8, 2.7, .7, .1, 0, 0, 0, 0, 0,
+                 0, 0, 0, 0, 0, 0, .1, .6, 2.4, 5.3, 8.7, 11.3, 12.1, 10.8, 8.0, 5.1, 2.5, .7, .1, 0, 0, 0, 0, 0]
+MM = [0] * 10 + [.1, .1, .1, 0, 0, 0, .2, .4, 1.7, 1.0, .1, 0, 0, 0,
+                 .1, .1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .1, .2, .2, .6, .8, .7, .6, .5, 0, 0]
+PROB = [0] * 10 + [33, 47, 61, 75, 86, 93, 98, 100, 100, 100, 96, 82, 64, 49,
+                   42, 39, 35, 30, 24, 18, 11, 5, 0, 0, 0, 2, 19, 43, 63, 78, 90, 96, 95, 88, 76, 56, 31, 14]
+GUST = [_] * 10 + [28.8, 29.9, 35.6, 36.7, 36.4, 34.9, 32.4, 30.6, 22.7, 11.5, 15.1, 13.0, 10.8, 8.6,
+                   9.4, 14.8, 11.2, 7.6, 4.7, 5.8, 5.8, 11.9, 14.0, 15.1, 17.3, 18.0, 22.0, 26.6, 28.4, 29.2,
+                   28.1, 25.9, 25.6, 20.9, 13.0, 18.4, 6.8, 6.8]
+SWELL = [.8] * 10 + [_] * 38
+FC_SWELL = [_] * 10 + [.7, .7, .8, .8, .8, .8, .8, .8, .8, .8, .8, .8, .8, .8] + [.8] * 6 + [.7] * 11 + [.8] * 5 + [.9] * 2
+NONE = [_] * 48
+assert all(len(x) == 48 for x in (PM, FC_PM, T, RH, FC_T, FC_RH, UV, MM, PROB, GUST, SWELL, FC_SWELL)), "48 slots each"
+KEYS = {"head", "bars", "past", "scale", "line", "text"}
+
+
+def has(text, *bits):
+    for b in bits:
+        assert b in text, f"{b!r} not in {text!r}"
+
+
+def hours(text):
+    return re.findall(r"\b\d\d[:.]00\b", text)
+
+
+# air: the fine dust now, then the most left today and tomorrow
+a = tgday.air(PM, FC_PM, 35.0, NOW, "en")
+assert KEYS <= set(a), a
+assert a["head"] == "14 µg/m³", a["head"]
+assert a["past"] == 10 and a["line"] == 35.0 and len(a["bars"]) == 48, a
+assert a["bars"][:10] == PM[:10] and a["bars"][10] == 13.3, "measured up to now, the forecast after"
+has(a["text"], "22", "23:00", "30")
+assert a["scale"][0] == 0 and a["scale"][1] >= 40
+print("ok  air: 14 now, 22 at 23:00, 30 tomorrow")
+
+# heat: felt now and the air beside it, the hottest stretch, tomorrow, UV
+h = tgday.heat(T, RH, FC_T, FC_RH, UV, NOW, "en")
+assert h["head"] == "feels 36 °C", h["head"]
+assert h["text"].startswith("31 °C"), h["text"]
+has(h["text"], "38", "11:00", "37", "UV 13")
+assert h["past"] == 10 and h["bars"][9] == round(h["bars"][9], 1)
+print("ok  heat: feels 36, the hottest stretch at 38 from 11:00, tomorrow 37, UV 13")
+
+# rain: all forecast, so nothing is drawn solid; the wettest stretch today and tomorrow, the strongest gusts
+r = tgday.rain(MM, PROB, GUST, NOW, "en")
+assert r["head"] == "dry so far" and r["past"] == 0, r
+assert r["strength"][18] == 1.0 and len(r["strength"]) == 48
+has(r["text"], "16:00", "21:00", "3 mm", "14:00", "22:00", "4 mm", "37 km/h", "13:00")
+dry = tgday.rain([0] * 48, [10] * 48, [5] * 48, NOW, "en")
+assert dry["bars"] == [0] * 48 and not re.search(r"\d+ mm", dry["text"]), dry
+assert dry["text"] == tgday.WORDS["en"]["rain_none_today"] + " " + tgday.WORDS["en"]["rain_none_tomorrow"], dry["text"]
+small = tgday.rain([0] * 18 + [.3, .2] + [0] * 28, [0] * 18 + [80, 80] + [0] * 28, NONE, NOW, "en")
+has(small["text"], "under 1 mm")
+print("ok  rain: 16:00 to 21:00 about 3 mm, tomorrow 14:00 to 22:00 about 4 mm, gusts 37; dry says dry")
+
+# sea: the swell now, its period, the same through tomorrow
+s = tgday.sea(SWELL, 8.7, FC_SWELL, NOW, "en")
+assert s["head"] == "0.8 m", s["head"]
+has(s["text"], "9 s")
+assert s["text"].endswith(tgday.WORDS["en"]["sea_same"]), s["text"]
+up = tgday.sea(SWELL, None, FC_SWELL[:40] + [1.6] * 8, NOW, "en")
+has(up["text"], "1.6 m")
+print("ok  sea: 0.8 m at 9 s, about the same; a bigger swell ahead is named")
+
+# fire: none, or how many and how near, and where the wind comes from
+f0 = tgday.fire(0, None, None, "en")
+assert f0["head"] == "none" and f0["bars"] is None and f0["text"] == tgday.WORDS["en"]["fire_none"], f0
+f2 = tgday.fire(2, 14, 95, "en")
+assert f2["head"] == "2 fires", f2["head"]
+has(f2["text"], "14 km", "east")
+assert tgday.fire(1, 3, None, "en")["head"] == "1 fire"
+assert tgday.fire(None, None, None, "en") is None
+print("ok  fire: none, or 2 fires, 14 km, wind from the east")
+
+# no forecast: each row keeps its measured part and its line names no forecast number
+na = tgday.air(PM, NONE, 35.0, NOW, "en")
+assert na["head"] == "14 µg/m³" and na["bars"][:10] == PM[:10] and na["text"] == "", na
+nh = tgday.heat(T, RH, NONE, NONE, NONE, NOW, "en")
+assert nh["head"] == "feels 36 °C" and nh["text"] == "31 °C in the air.", nh["text"]
+assert tgday.rain(NONE, NONE, NONE, NOW, "en") is None
+ns = tgday.sea(SWELL, None, NONE, NOW, "en")
+assert ns["head"] == "0.8 m" and ns["text"] == "", ns
+assert tgday.air(NONE, NONE, None, NOW, "en") is None and tgday.heat(NONE, NONE, NONE, NONE, NONE, NOW, "en") is None
+assert tgday.sea(NONE, None, NONE, NOW, "en") is None
+print("ok  no forecast: the measured part stays and nothing is said about what is ahead")
+
+# no station yet this morning: the forecast's own hour is the figure now, and the row says so with no head
+fa = tgday.air(NONE, FC_PM, 35.0, NOW, "en")
+assert fa["head"] is None and fa["past"] == 0 and fa["bars"][10] == 13.3, fa
+print("ok  no measurement: the strip is all forecast and no number claims to be measured")
+
+# a gap in the measured hours stays a gap
+gap = PM[:4] + [None] + PM[5:]
+assert tgday.air(gap, FC_PM, 35.0, NOW, "en")["bars"][4] is None
+print("ok  a station gap stays a gap")
+
+# Indonesian: its own words, the decimal comma, and every English key has one
+ih = tgday.heat(T, RH, FC_T, FC_RH, UV, NOW, "id")
+assert ih["head"] == "terasa 36 °C" and "11.00" in ih["text"], ih
+assert tgday.sea(SWELL, 8.7, FC_SWELL, NOW, "id")["head"] == "0,8 m"
+missing = set(tgday.WORDS["en"]) ^ set(tgday.WORDS["id"])
+assert not missing, missing
+assert all(v == v.strip() and v for w in tgday.WORDS.values() for v in w.values() if isinstance(v, str))
+assert len(tgday.WORDS["en"]["compass"]) == len(tgday.WORDS["id"]["compass"]) == 8
+print("ok  Indonesian: own words, 0,8 m, 11.00, every key in both")
+
+# nothing in a figure is NaN or infinite: JSON has neither
+for fig in (a, h, r, s, f2):
+    for v in fig["bars"] or []:
+        assert v is None or math.isfinite(v)
+print("ok  every bar is a number or null")
