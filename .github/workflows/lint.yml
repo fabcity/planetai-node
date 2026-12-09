@@ -1,5 +1,18 @@
 name: lint
-on: [push, pull_request]
+on:
+  # A pull request, and main once it lands, and a release tag. A push to a branch used to start a second copy of
+  # every job beside the pull request's own, on the same commit: twenty checks where ten say the same thing, and
+  # two Mac jobs where one will do. GitHub gives this organisation five Macs at a time.
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+# A new push to a pull request stops the run for the commit it replaces; nobody merges that commit any more.
+# A push to main or a tag gets a group of its own (its run id), so it never waits behind another run and is never
+# cancelled: a shared group would cancel a pending run when a third arrives, and tools/ship.sh counts cancelled as red.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -64,8 +77,16 @@ jobs:
   # differently enough to matter. On 28 Sep 2026 (v0.75.7), Now at 390 measured 42.9% empty on
   # macOS and 45.0% on ubuntu-latest, against a limit of 43.7%. One set of numbers has to hold on a
   # laptop and in CI, so CI runs where they were measured.
+  #
+  # Five parts side by side, each a few minutes, where the whole gate one after another took twenty. Each part is
+  # named in gate.sh, which runs them all when it is given none; a part name it does not know fails the job.
   visual:
+    name: visual (${{ matrix.part }})
     runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [page, overflow-1, overflow-2, doors, place]
     env:
       DESIGN_KEY: ${{ secrets.PLANETAI_DESIGN_DEPLOY_KEY }}
       FORK: ${{ github.event.pull_request.head.repo.fork || false }}
@@ -107,4 +128,4 @@ jobs:
           PAI_OUT: ${{ runner.temp }}/pai-gate
         # No artifact upload: this repo is public, so anyone can download its artifacts, and the
         # screenshots draw node #1's place plan, the one thing this job goes to a private repo for.
-        run: bash tests/visual/gate.sh
+        run: bash tests/visual/gate.sh ${{ matrix.part }}

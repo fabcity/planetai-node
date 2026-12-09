@@ -3,6 +3,29 @@
 ## Unreleased
 
 - **9 Dec: Today on the bot's page shows the day for each feed you picked, and what is ahead to tomorrow night.** The tab used to list only the lines a feed had sent since midnight, so on a quiet day it said "Nothing today" and showed no forecast. Now each picked feed has a row with its number now and a strip of 48 hours, measured up to now and forecast after, with a line on what is ahead: the most fine dust, the hottest hours and the UV, the rain and the gusts, the swell, and the fires near the node. The rain row uses the node's own outdoor rain gauge up to now when it has one. Everything on the tab is outdoor and public, read the same way the feeds read it, and the forecast's sources are named at the foot. The lines a feed sent today still show under its row, and the surf windows for today come from the evening before ([Feeds](docs/site/feeds.md#the-page)).
+- **8 Dec: the terrain pack finds where water gathers.** `planetai run terrain fetch` now also keeps up to five low points inside the
+  node's own cells: the places where the most ground drains, each with its position, the hectares draining through it and how deep
+  water would stand. A point keeps its id when the fetch runs again, so what people said about it stays with that place.
+
+- **8 Dec: `GET /terrain/low` lists those low points** with the water the next 24 hours of forecast rain would put on each (as if none
+  soaked in) and the number of days people confirmed water there. It is open to a household on `SHARE_LEVEL=open`.
+
+- **8 Dec: Place shows where water gathers.** The map has a "Water gathers" layer drawing the low points, and the place in figures has
+  a "Where water gathers" row that counts them and says how much the largest drains, in the node's language.
+
+- **8 Dec: after heavy rain, a community node's rain feed asks whether water stood or ran nearby.** When a finished day measured 20 mm
+  or more, the next morning from 07:00 local the rain feed sends one message with Yes and No buttons, in English or Indonesian by
+  the subscriber's language (the Spanish wording is there too). It is off until `WATER_ASK` is set to `1`. After Yes the message asks where, with a button for each low point the terrain pack found (named by
+  direction and whole hundreds of metres from the middle of the node's cell) and one for somewhere else; after the last step it
+  thanks the person, with the number of neighbours who answered only once three have. A queue line with buttons is sent as its own
+  message, and `POST /subscribers/answer` takes the tap. A house node never asks.
+
+- **8 Dec: the node keeps each finished day's rain, and room for what neighbours say about it.** Schema 0.73 adds `rain_days`
+  (the millimetres a local rain gauge or the nearest station measured, which one, and what the forecast had said) and
+  `water_answers` (one yes or no per person per day, where a person is the node's own chat as `keeper` or a salted hash,
+  never the chat id; a person who stops has their answers kept and unlinked). A place counts as confirmed on a day when
+  two people or the keeper said yes there.
+
 - **8 Dec: Data › Report keeps a record of the place's smoke days.** On a community node, with the `fire` pack in `PACKS_ENABLED` (`FIRE_ENABLED` is not needed), the
   Report tab now has a Smoke days section under the weekly report. It has one cell for each day, a month by month
   count, the hours of the day when smoke was in the air, and a small rose of the eight sectors the wind came from on

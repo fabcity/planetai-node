@@ -30,7 +30,7 @@ def _lift(path, names, ns):
 
 OTHER = {"en": "I send what you picked here. /feeds changes it, /stop ends it.",
          "id": "Saya mengirim yang kamu pilih di sini. /feeds untuk mengubah, /stop untuk berhenti."}
-TG, ROUTES, ROUTE_URLS, ASKED, LOGS = [], [], [], [], []
+TG, ROUTES, ROUTE_URLS, ASKED, LOGS, ANSWERS = [], [], [], [], [], []
 ROWS: dict = {}       # chat -> lang, the app's subscribers table as the routes see it
 
 
@@ -75,6 +75,17 @@ class _Hc:
             if json["what"].startswith("lang:"):
                 ROWS[chat] = json["what"][5:]
             return _Resp(200, _card(chat))
+        if route == "/answer":                     # the rain question: a chat with no row answers 404, nothing stored
+            ANSWERS.append(json["data"])
+            if chat not in ROWS:
+                return _Resp(404, {"detail": "no such question"})
+            if json["data"].startswith("wa:20200101"):
+                return _Resp(200, {"text": "This question has closed."})
+            if json["data"].endswith(":y"):
+                return _Resp(200, {"text": "Where? The nearest of these, or somewhere else.",
+                                   "keyboard": [[{"text": "south-west, 300 m", "callback_data": "wp:20261208:lp1"}],
+                                                [{"text": "Somewhere else", "callback_data": "wp:20261208:x"}]]})
+            return _Resp(200, {"text": "Thank you.", "keyboard": None})
         if route == "/stop":
             ROWS.pop(chat, None)
             return _Resp(200, {"text": "stopped"})
@@ -160,6 +171,39 @@ run(NS["handle_callback"](hc, {"id": "q3", "data": "fd:air", "message": {"chat":
 assert ROUTES[n:] == ["/subscribers/toggle"] and TG[-1]["method"] == "answerCallbackQuery"
 run(NS["handle_callback"](hc, {"id": "q4", "data": "ev:1:acted", "message": {"chat": {"id": 5550001}, "message_id": 3}}, {}))
 assert len(ROUTES) == n + 1 and TG[-1] == {"method": "answerCallbackQuery", "callback_query_id": "q4"}
+
+# ---- the rain question ----
+def test_wa_tap_reaches_the_answer_route():
+    ROWS["5550001"] = "en"; TG.clear()
+    n = len(ROUTES)
+    run(NS["handle_callback"](hc, {"id": "w1", "data": "wa:20261208:y", "message": {"chat": {"id": 5550001}, "message_id": 12}}, {}))
+    assert ROUTES[n:] == ["/subscribers/answer"] and ANSWERS[-1] == "wa:20261208:y", ROUTES
+    assert TG[-2]["method"] == "editMessageText" and TG[-2]["message_id"] == 12, TG
+    assert TG[-2]["text"].startswith("Where?") and TG[-2]["reply_markup"]["inline_keyboard"][-1][0]["callback_data"] == "wp:20261208:x"
+    assert TG[-1] == {"method": "answerCallbackQuery", "callback_query_id": "w1"}
+    run(NS["handle_callback"](hc, {"id": "w2", "data": "wp:20261208:lp1", "message": {"chat": {"id": 5550001}, "message_id": 12}}, {}))
+    assert ANSWERS[-1] == "wp:20261208:lp1" and TG[-2]["text"] == "Thank you." and TG[-2]["reply_markup"] == {"inline_keyboard": []}
+
+
+def test_late_tap_says_closed():
+    ROWS["5550001"] = "en"; TG.clear()
+    run(subscriber_tap(hc, {"id": "w3", "data": "wa:20200101:y", "message": {"chat": {"id": 5550001}, "message_id": 12}}))
+    assert TG[-2]["method"] == "editMessageText" and TG[-2]["text"] == "This question has closed.", TG
+    assert TG[-2]["reply_markup"] == {"inline_keyboard": []}
+
+
+def test_forwarded_tap_stores_nothing():
+    ROWS.pop("5550099", None); TG.clear()
+    run(subscriber_tap(hc, {"id": "w4", "data": "wa:20261208:y", "message": {"chat": {"id": 5550099}, "message_id": 4}}))
+    assert [t["method"] for t in TG] == ["editMessageText", "answerCallbackQuery"], TG   # the buttons go; nothing is sent
+    assert TG[0]["text"] == "This question has closed." and TG[0]["reply_markup"] == {"inline_keyboard": []}
+    assert "5550099" not in ROWS
+
+
+for _name, _fn in list(globals().items()):
+    if _name.startswith("test_"):
+        _fn()
+ROWS["5550001"] = "en"
 
 # A stranger's picture on a community node: no reply, nothing logged about the chat.
 TG.clear()
