@@ -3,12 +3,14 @@ bridge who it is and whom it has heard (poll_reticulum).
 
 A module of its own since 24 Oct 2026, moved unchanged out of app/main.py (review item 15). The announced cell is a
 coarse parent of the node's own, never finer than PRESENCE_RES_FLOOR, whatever a settings box says. /presence is on
-the `off` list because the bridge is another container with no token, and it says nothing until presence is on.
+the `off` list because the bridge is another container with no token. Until presence is on it says only that, and the
+two mailbox facts the bridge needs: whether this node keeps mail for others, and the hub's public mailbox address.
 """
 from __future__ import annotations
 
 import logging
 import os
+import re
 from datetime import datetime, timezone
 
 import httpx
@@ -27,7 +29,7 @@ RETICULUM_URL = os.getenv("RETICULUM_URL", "").strip()       # the reticulum bri
 # twenty seconds by every screen in the house, so it must never make an outbound request of its own:
 # a bridge that is down would turn the node's own health check into a timeout.
 reticulum_state = {"ok": False, "address": None, "destinations": 0, "announce_s": None,
-                   "announcing": False, "peers": [], "last": None}
+                   "announcing": False, "mailbox": None, "peers": [], "last": None}
 
 router = APIRouter()
 
@@ -55,6 +57,8 @@ def poll_reticulum() -> None:
                             "hub": next((bool(i.get("online")) for i in ifs if i.get("name") == "Fab City hub"), None),
                             "relaying": next((i.get("clients") for i in ifs if i.get("type") == "TCPServerInterface"), None)
                                         if r.get("transport") else None,
+                            # the hub's mailbox (docs/SPEC_hub.md): None from a bridge that has none
+                            "mailbox": r.get("mailbox"),
                             "peers": _with_distance(peers),
                             "last": datetime.now(timezone.utc).isoformat()})
 
@@ -97,6 +101,34 @@ def _presence_res() -> int:
     return max(0, min(r, PRESENCE_RES_FLOOR))
 
 
+def reticulum_view(trusted: bool) -> dict:
+    """reticulum_state as /health hands it out. The mailbox's counts and the hub's address go to a reader this node
+    trusts; anyone else gets whether it is on and whether a hub keeps this node's mail, nothing more. Never who the held
+    mail is for: the bridge cannot read it and keeps no list of readers to tell."""
+    v = dict(reticulum_state)
+    m = v.get("mailbox")
+    if isinstance(m, dict) and not trusted:
+        v["mailbox"] = {"on": bool(m.get("on")), "hub": bool(m.get("hub"))}
+    return v
+
+
+def mailbox_address(raw) -> str | None:
+    """The hub's mailbox address as a bridge may use it: 32 lowercase hex characters, or None. One rule for the registry
+    read and for what /presence says, the same one the bridge applies again on its side."""
+    if not isinstance(raw, str):
+        return None
+    h = "".join(raw.split()).lower()
+    return h if re.fullmatch(r"[0-9a-f]{32}", h) else None
+
+
+def _mailbox() -> dict:
+    """What the bridge needs for the mailbox, which it cannot read from .env or the registry itself: whether this node
+    keeps mail for others (a hub only), and where the hub's mailbox is. Said whether presence is on or not."""
+    from main import state           # noqa: PLC0415 — main imports this module
+    return {"propagation": settings.get("RETICULUM_PROPAGATION", "0") == "1",
+            "hub_propagation": mailbox_address((state.get("registry") or {}).get("propagation"))}
+
+
 @router.get("/presence")
 def presence():
     """What this node is willing to announce about itself, and whether it is announcing at all.
@@ -104,7 +136,9 @@ def presence():
     The Reticulum bridge asks this — it has no h3 and no settings of its own — and announces exactly
     what comes back, or nothing when `enabled` is false. Open on purpose at every share level: when
     presence is on, this is the same handful of facts the node is already broadcasting to any radio
-    within reach, and when it is off it answers with nothing but that.
+    within reach, and when it is off it answers `enabled: false` and the two mailbox facts (`propagation`, a bool, and
+    `hub_propagation`, the hub's mailbox address, which the public registry already names). The bridge announces
+    neither.
 
     The cell is the node's own res-8 cell rounded UP to a coarse parent: at the default res 3 that is
     an area about sixty kilometres across, which names an island and not an address. Distance between
@@ -112,7 +146,7 @@ def presence():
     """
     on = settings.get("RETICULUM_PRESENCE", "0") == "1"
     if not on:
-        return {"enabled": False}
+        return {"enabled": False, **_mailbox()}
     here = _node_cell()
     res = _presence_res()
     cell = None
@@ -126,7 +160,7 @@ def presence():
     # list by id rather than by a name anyone may pick (docs/SPEC_hub.md §7)
     return {"enabled": True, "node": NODE, "cell": cell, "res": res,
             "version": os.getenv("NODE_VERSION", "?"), "kind": os.getenv("NODE_KIND", "") or None,
-            "id": identity.node_id()}
+            "id": identity.node_id(), **_mailbox()}
 
 
 def _node_cell() -> dict | None:

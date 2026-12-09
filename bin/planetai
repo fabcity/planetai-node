@@ -818,6 +818,9 @@ print("%s|%s|%s" % (r.get("latest", ""), r.get("current", ""), "1" if r.get("new
     chk "mesh packets arriving"  "[ \$(mesh_packets) -gt 0 ]"                              "gateway not uplinking yet: planetai radio names the next step";; esac
   case ",$(envget COMPOSE_PROFILES)," in *,reticulum,*)
     chk "reticulum bridge up"    "curl -sf localhost:4243/health"                       "planetai logs reticulum"
+    # a hub whose node says keep mail: the bridge must be doing it (it starts on the first /presence answer, within a minute)
+    if reticulum_is_hub config/reticulum/config && [ "$(mailbox_set)" = 1 ]; then
+      chk "the mailbox is keeping mail" "[ \"\$(mailbox_on)\" = 1 ]" "planetai logs reticulum says why"; fi
     if reticulum_hub_on config/reticulum/config; then chk "dialling the Fab City hub" "[ \"\$(hub_up)\" = 1 ]" "the hub did not answer: planetai logs reticulum"
     # presence on, no hub block and not a hub itself: it announces to nobody, and every other check is green (ungasan-home, 28 Nov 2026)
     elif presence_unheard config/reticulum/config; then
@@ -1284,7 +1287,7 @@ T
 # curl and tar at one pinned commit, and builds the image itself; Fab City publishes no image with rns in it.
 # Moving the pin is its own PR, after reading rns's and lxmf's LICENSE at the versions that commit installs.
 RETICULUM_REPO="fabcity/planetai-reticulum"
-RETICULUM_REF="744309e562adf0b2164aae4efbb9b47481517745"
+RETICULUM_REF="a220b55747d5685d3014faa7454bbaffed815ace"
 # The Fab City hub (docs/SPEC_hub.md): node #1's Funnel name, which goes with the mini when it moves. Funnel takes only
 # TLS, so the bridge dials it through openssl in a PipeInterface, the block config.tpl carries commented. openssl checks
 # the certificate and that it names the hub: -servername alone only sends the name.
@@ -1329,6 +1332,19 @@ reticulum_see() {  # reticulum_see FILE y|n
     [[ "$(presence_on)" == 0 ]] || config_set RETICULUM_PRESENCE 0
   fi
 }
+# The hub's mailbox (docs/SPEC_hub.md, "Mailbox"): only a hub can keep mail for nodes and phones that are offline, so only a
+# hub is asked. mailbox_set is the setting as the node sees it (what /presence tells the bridge), mailbox_on what the bridge
+# says it is doing, mailbox_was the last answer: the default of the question, yes until somebody said no in Set up.
+mailbox_set() { api /presence 2>/dev/null | json 'print(int(bool(d.get("propagation"))))' 2>/dev/null || echo 0; }
+mailbox_on() { curl -sf localhost:4243/health 2>/dev/null | json 'print(int(bool((d.get("mailbox") or {}).get("on"))))' 2>/dev/null || echo 0; }
+mailbox_was() {
+  api /settings 2>/dev/null | json 'r = [x for x in d.get("runtime", []) if x.get("key") == "RETICULUM_PROPAGATION"]; print("n" if r and r[0].get("source") == "gui" and str(r[0].get("value")) != "1" else "y")' 2>/dev/null || echo y
+}
+reticulum_mailbox() {  # reticulum_mailbox FILE y|n
+  reticulum_is_hub "$1" || return 0
+  if [[ "$2" =~ ^[Yy] ]]; then [[ "$(mailbox_set)" == 1 ]] || config_set RETICULUM_PROPAGATION 1
+  else [[ "$(mailbox_set)" == 0 ]] || config_set RETICULUM_PROPAGATION 0; fi
+}
 hub_up() { curl -sf localhost:4243/health 2>/dev/null | json 'print(int(any(i.get("name") == "Fab City hub" and i.get("online") for i in d.get("interfaces", []))))' 2>/dev/null || echo 0; }
 reticulum_fetch() {
   [[ "$(cat reticulum/.ref 2>/dev/null)" == "$RETICULUM_REF" ]] && return 0
@@ -1367,6 +1383,15 @@ cmd_reticulum() {
     reticulum_see config/reticulum/config "$see_ans"
     if [[ "$see_ans" =~ ^[Yy] ]]; then [[ "$see_was" == y ]] || say "other PLANETAI nodes will see this node"
     else [[ "$see_was" == n ]] || say "other PLANETAI nodes no longer see this node"; fi
+  fi
+  # A hub can keep mail for nodes and phones that are offline. Asked only on a hub, last answer is the default, and with
+  # no terminal nothing changes.
+  if reticulum_is_hub config/reticulum/config && ( : </dev/tty ) 2>/dev/null; then
+    local mail_ans; echo; echo "  ${B}Keep mail for nodes and phones that are offline?${N}"
+    echo "  It holds their messages until they connect again, encrypted, so this node cannot read them. Up to 512 MB."
+    ask mail_ans "  Keep it? (y/n)" "$(mailbox_was)"
+    reticulum_mailbox config/reticulum/config "$mail_ans"
+    [[ "$mail_ans" =~ ^[Yy] ]] && say "this hub keeps mail for nodes that are offline" || say "this hub keeps no mail"
   fi
   envset RETICULUM_URL http://reticulum:4243
   # The bridge records an `act` with ACT_TOKEN, read from .env when its container is created. A fresh node had none

@@ -97,6 +97,34 @@ many nodes are connected.
 
 A phone reaches a node over its LAN or tailnet address on port 4242, and only nodes dial the hub.
 
+## The mailbox
+
+A hub can keep messages for nodes and phones that are offline, and hand them over when they connect again. On a hub,
+`planetai reticulum` asks whether to keep mail, and the answer is the setting `RETICULUM_PROPAGATION`. Messages are
+encrypted to the person who will read them, so the hub holds what it cannot open. It keeps up to 512 MB, and a
+message waits until its reader connects or LXMF lets it expire. Turning it off takes effect when the bridge restarts
+(`planetai reticulum` restarts it for you). Messages already held stay on the disk, and are handed over again if you
+turn the mailbox back on.
+
+Every node whose bridge hears the hub's address from the registry uses it. A reply the bridge sends goes direct
+first, and if the reader cannot be reached, a copy is left at the hub. Every 15 minutes the bridge asks the hub for
+whatever waited for this node. Alerts never wait there: an alert that arrives hours late is wrong, so alerts, the
+hello and its answers go direct or not at all.
+
+What goes over Reticulum is what a person reads: messages, and the node's presence. The data of a node, readings,
+aggregates and packs, goes over HTTPS. Nothing that arrives over Reticulum is turned into readings, a table, an
+export or training data by this node.
+
+`GET /health` on the bridge says what the mailbox holds (`mailbox`: on, its address, how many messages and bytes), and
+`planetai doctor` checks that a hub told to keep mail is doing it.
+
+The Node door shows it in the Reticulum block, under The Fab City hub. Without the screen token there is one row, Mail for the
+offline, on or off; on a node that dials the hub it reads that the hub keeps this node's mail while it is away, collected
+every 15 minutes. With the token a hub also shows what it keeps ("keeps 3 messages · 1.2 MB of 512 MB") and a For a phone
+row with the mailbox address and a copy button, and the hub line in the network drawing adds "· 3 messages waiting". Who the
+mail is for is shown nowhere: the node does not know, and cannot read it. `GET /health` on the node carries the same split in
+`reticulum.mailbox`: `{on, hub}` for anyone, and with the token also `address`, `messages`, `bytes` and `peers`.
+
 ## Presence
 
 Presence is separate and off by default: with `RETICULUM_PRESENCE=1` the bridge announces the node's name and a
