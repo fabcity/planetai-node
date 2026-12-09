@@ -92,15 +92,18 @@ OM_MAP = {"temperature_2m": "fc_temp", "relative_humidity_2m": "fc_humidity", "p
           "soil_moisture_0_to_1cm": "fc_soil_moisture"}
 
 
-def _om_points(hc, url: str, points: list[dict], hourly: str):
+def _om_points(hc, url: str, points: list[dict], hourly: str, model: str | None = None):
     """One Open-Meteo request for every point. `forecast_days=4` counts from midnight UTC, so it always reaches past
     now + HOURS (three days would leave ~52 h at 20:00 UTC); `_om_rows` trims at HOURS. The ask is days, not
     `forecast_hours`, because only the weather API's support for that is certain.
     One location answers a dict and several answer a list in
-    the order asked; both come back as a list, and a short answer is refused rather than matched to the wrong place."""
-    r = hc.get(url, params={"latitude": ",".join(str(p["lat"]) for p in points),
-                            "longitude": ",".join(str(p["lon"]) for p in points),
-                            "hourly": hourly, "forecast_days": 4, "timezone": "UTC"})
+    the order asked; both come back as a list, and a short answer is refused rather than matched to the wrong place.
+    `model` asks one named model of the API (`models=`) instead of its own choice."""
+    params = {"latitude": ",".join(str(p["lat"]) for p in points), "longitude": ",".join(str(p["lon"]) for p in points),
+              "hourly": hourly, "forecast_days": 4, "timezone": "UTC"}
+    if model:
+        params["models"] = model
+    r = hc.get(url, params=params)
     r.raise_for_status()
     d = r.json()
     d = d if isinstance(d, list) else [d]
@@ -171,13 +174,14 @@ def cams(hc, points: list[dict]):
     return sensors, readings
 
 
-def marine(hc, points: list[dict]):
-    """Waves and swell, the next 72 hours, at the node's own point (the first of `points`; the sea is never a grid here).
-    Open-Meteo Marine snaps the ask to the nearest sea cell itself, so the cell it answers with is stored as the
-    sensor's place, and a cell farther than COAST_MAX_KM (default 30, the coast pack's own rule) is refused: an
-    inland node would otherwise be given a number about a sea it has never seen."""
+def _sea(hc, points: list[dict], sid: str, name: str, attribution: str, model: str | None = None):
+    """Waves and swell, the next 72 hours, at the node's own point (the first of `points`; the sea is never a grid here),
+    from one model of Open-Meteo Marine (`model`, or the API's own choice when None). Open-Meteo Marine snaps the ask to
+    the nearest sea cell itself, so the cell it answers with is stored as the sensor's place, and a cell farther than
+    COAST_MAX_KM (default 30, the coast pack's own rule) is refused: an inland node would otherwise be given a number
+    about a sea it has never seen."""
     p = points[0]
-    d = _om_points(hc, MARINE, [p], ",".join(MARINE_MAP))[0]
+    d = _om_points(hc, MARINE, [p], ",".join(MARINE_MAP), model)[0]
     fetched = datetime.now(timezone.utc)
     cell_lat, cell_lon = float(d["latitude"]), float(d["longitude"])
     km = _km(p["lat"], p["lon"], cell_lat, cell_lon)
@@ -186,12 +190,27 @@ def marine(hc, points: list[dict]):
         return [], []
     import ground  # noqa: PLC0415; the app's; the stored km is whole, from the middle of the node's res-8 cell
     mid = _km(*ground.middle(p["lat"], p["lon"]), cell_lat, cell_lon)
-    sensor = _sensor("forecast-marine", "Open-Meteo Marine forecast, nearest sea cell", cell_lat, cell_lon,
+    sensor = _sensor(sid, name, cell_lat, cell_lon,
                      {"fetched": fetched.isoformat(), "issued": None, "cell": p.get("cell"), "distance_km": round(mid),
                       "note": "Open-Meteo publishes no model run time; `fetched` is when this node asked.",
-                      "licence": "CC-BY 4.0, free tier non-commercial only",
-                      "attribution": "Open-Meteo Marine, open-meteo.com; Copernicus Marine / MFWAM"})
-    return [sensor], _om_rows(d, "forecast-marine", MARINE_MAP, fetched)
+                      "licence": "CC-BY 4.0, free tier non-commercial only", "attribution": attribution})
+    return [sensor], _om_rows(d, sid, MARINE_MAP, fetched)
+
+
+def marine(hc, points: list[dict]):
+    """The sea from Open-Meteo Marine's own choice of model (MFWAM here), stored as `forecast-marine`."""
+    return _sea(hc, points, "forecast-marine", "Open-Meteo Marine forecast, nearest sea cell",
+                "Open-Meteo Marine, open-meteo.com; Copernicus Marine / MFWAM")
+
+
+GFSWAVE_MODEL = "ncep_gfswave016"
+
+
+def gfswave(hc, points: list[dict]):
+    """The sea again from NOAA's GFS Wave model, asked at the same point as `marine` and stored as `forecast-gfswave`,
+    so a swell can be read from two wave models. Next days never draws it: it is a second opinion on the sea, not a cell."""
+    return _sea(hc, points, "forecast-gfswave", "Open-Meteo Marine forecast, NOAA GFS Wave, nearest sea cell",
+                "Open-Meteo Marine, open-meteo.com; NOAA GFS Wave", GFSWAVE_MODEL)
 
 
 def _pack_on(pid: str) -> bool:
@@ -393,6 +412,9 @@ def fetch(hc, force: bool = False):
             sensors += got[0]; readings += got[1]
         if _pack_on("coast"):               # the sea is the coast pack's question; without it there is nobody to ask for
             got = _try("marine", force, "Open-Meteo marine", lambda: marine(hc, sea))
+            if got:
+                sensors += got[0]; readings += got[1]
+            got = _try("gfswave", force, "Open-Meteo marine, GFS Wave", lambda: gfswave(hc, sea))   # its own stamp
             if got:
                 sensors += got[0]; readings += got[1]
     if bm or om:         # either one fresh is enough: the other is what it last stored

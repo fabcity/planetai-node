@@ -119,6 +119,36 @@ ALERT_MAX_PER_DAY:
 RAIN_HEAVY_MM:
   default: "50"
   help: "A community node's rain feed says heavy rain when the forecast for the next 24 hours reaches this many mm. 50 mm is BMKG's heavy rain (hujan lebat); check it for your place."
+WARN_HEAT_FELT:
+  default: "39"
+  help: "The felt temperature (°C) at which two forecasts agreeing make a hot day: one at this line, the other within 2 °C of it."
+WARN_SWELL_M:
+  default: "2.5"
+  help: "The swell height (m) at which two wave models agreeing make a big swell: one at this line, the other at half of it."
+WARN_SWELL_S:
+  default: "12"
+  help: "A swell counts toward that only at this period (seconds) or longer."
+WARN_SMOKE_PM25:
+  default: "25"
+  help: "The PM2.5 (µg/m³) in the air forecast at which it and the fires upwind agreeing make a smoke day: one at this line, the other at half of it."
+WARN_SMOKE_FIRES:
+  default: "25"
+  help: "The burning places upwind in the regional ring at which they and the air forecast agreeing make a smoke day: one at this line, the other at half of it, rounded up."
+WARN_BAR_DAYS:
+  default: "3"
+  help: "Days a hazard must have reached its line in its record before it may start sending."
+WARN_BAR_WARNED:
+  default: "2"
+  help: "How many of those days the heads-up must have come the day before."
+WARN_BAR_FALSE_PER_HIT:
+  default: "1"
+  help: "The most false alarms the record may hold for each day warned right."
+WARN_LIVE:
+  default: ""
+  help: "Hazards that send, comma-separated; empty while they run in shadow."
+WARN_RUN_FRESH_H:
+  default: "12"
+  help: "Hours a forecast source's last run counts for a heads-up. A source that stops answering drops out after this."
 WATER_ASK:
   default: "0"
   help: "1 = a community node's rain feed asks, the morning after 20 mm or more of rain, whether water stood or ran nearby. Off until switched on."

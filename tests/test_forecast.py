@@ -357,10 +357,10 @@ hc = Route(); A.fetch(hc)
 assert A.MARINE not in hc.asked and A.CAMS in hc.asked, f"coast is off, so no sea: {hc.asked}"
 fresh(FORECAST_BMKG="0"); coast[0] = True
 hc = Route(); sens, rd = A.fetch(hc)
-assert hc.asked.count(A.MARINE) == 1 and {s["sensor_id"] for s in sens} == {"forecast-om", "forecast-cams", "forecast-marine"}, hc.asked
-for sid in ("forecast-om", "forecast-cams", "forecast-marine"):
+assert hc.asked.count(A.MARINE) == 2 and {s["sensor_id"] for s in sens} == {"forecast-om", "forecast-cams", "forecast-marine", "forecast-gfswave"}, hc.asked   # the sea, asked of two models
+for sid in ("forecast-om", "forecast-cams", "forecast-marine", "forecast-gfswave"):
     assert any(s == sid and m == "fc_lead_hours" for _t, s, m, _v in rd), f"{sid} stores how far ahead each value is"
-assert not A._due("om") and not A._due("cams") and not A._due("marine"), "each of the three has stamped its own clock"
+assert not A._due("om") and not A._due("cams") and not A._due("marine") and not A._due("gfswave"), "each of the four has stamped its own clock"
 fresh(FORECAST_BMKG="0"); os.environ["FORECAST_OPENMETEO"] = "0"
 hc = Route(); sens, rd = A.fetch(hc)
 assert hc.asked == [] and not sens, f"Open-Meteo is off, and that switch gates the air and the sea too: {hc.asked}"

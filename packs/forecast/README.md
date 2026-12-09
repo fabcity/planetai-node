@@ -59,6 +59,9 @@ non-commercial use only.** That is the operator's decision and not ours, so it i
 PM2.5 and the UV index for the next 72 hours, `forecast-marine` is wave height and swell height, period and direction. The
 sea is asked only while the `coast` pack is on, at the node's own point; Open-Meteo snaps it to the nearest sea cell,
 the sensor sits at that cell, and one farther than `COAST_MAX_KM` (30) is refused, as the coast pack refuses it.
+The sea is asked a second time of NOAA's GFS Wave model (`models=ncep_gfswave016`), stored as `forecast-gfswave` with the
+swell's height, period and direction, under the same switch and with its own stamp, so one request failing never stops
+the other. Next days does not draw it; the coast pack's swell warning reads both.
 
 ## The territory, at the node's scale
 
@@ -114,7 +117,7 @@ planetai run forecast status    # the next day: wind, rain, temperature, and whe
 Weather forecast data from **BMKG** (Badan Meteorologi, Klimatologi, dan Geofisika), api.bmkg.go.id — BMKG must be
 named as the data source inside the application, and is, on the card and in the export.
 Model forecast from **Open-Meteo**, open-meteo.com, CC-BY 4.0. Air from the Copernicus Atmosphere Monitoring
-Service (**CAMS**) and the sea from **Copernicus Marine**, both through Open-Meteo.
+Service (**CAMS**), and the sea from **Copernicus Marine** (MFWAM) and **NOAA GFS Wave**, all through Open-Meteo.
 
 ## The wind field
 

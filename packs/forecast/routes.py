@@ -13,7 +13,14 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Query, Request
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # the pack loader does not put the pack on the path
+_HERE = os.path.dirname(os.path.abspath(__file__))
+# This folder holds a script named warn.py, like the app's warn module. warn_pg imports the app's, so it is read
+# once with this folder off the path, and the module stays loaded under its name for everything after.
+_PATH = list(sys.path)
+sys.path[:] = [p for p in sys.path if os.path.abspath(p or ".") != _HERE]
+import warn_pg  # noqa: E402
+sys.path[:] = _PATH
+sys.path.insert(0, _HERE)   # the pack loader does not put the pack on the path
 import days  # noqa: E402
 import packs  # noqa: E402
 import settings  # noqa: E402
@@ -72,7 +79,7 @@ def forecast(hours: int = 24, trusted: bool = False) -> dict:
     """Official and model weather for this point: where the wind comes from, when rain is expected, and when the
     forecast was issued, and what the next three days look like in the issues' own terms (`days`, and a pack's own
     `lines`). Context for reading this node's own air. The node fetches it; it does not predict. Only a `trusted`
-    reader gets the house's own point and distances from it."""
+    reader gets the house's own point and distances from it, and each day's open warnings-ahead heads-ups."""
     now = datetime.now(timezone.utc)
     who = q("""SELECT sensor_id, name, lat, lon, meta FROM sensors WHERE sensor_id ~ '^forecast-' ORDER BY sensor_id""")
     rows = q("""SELECT sensor_id, ts, metric, value FROM readings
@@ -83,7 +90,13 @@ def forecast(hours: int = 24, trusted: bool = False) -> dict:
                        now=now, point={"lat": lat, "lon": lon}, hours=hours,
                        openmeteo=settings.get("FORECAST_OPENMETEO", "0") == "1",
                        coast="coast" in {d.name for d in packs._enabled()})
-    return body if trusted else _for_a_stranger(body)
+    if not trusted:
+        return _for_a_stranger(body)
+    # the keeper's own screen also gets each day's open heads-ups (warnings ahead), the ones not yet sent as well
+    ahead = warn_pg.open_heads([datetime.fromisoformat(d["date"]).date() for d in body["days"]])
+    for d in body["days"]:
+        d["warnings"] = ahead.get(d["date"], [])
+    return body
 
 
 @router.get("/forecast")
