@@ -28,7 +28,7 @@ To have it, the node must be a community node, with `TELEGRAM_BOT_TOKEN` set and
 | Heat | nothing of its own at the moment; the week's hottest afternoon is in the weekly report | not yet | the node's own readings |
 | Big swell warning | a heavy, long-period swell is arriving, with sheltered beaches only and small boats staying in | when it happens | the marine model point |
 | Fire | satellites saw fire near, and fire upwind | any time, even at night | the fire pack |
-| Rain and floods | heavy rain in the next 24 hours | once a day at most | the forecast, against `RAIN_HEAVY_MM` |
+| Rain and floods | heavy rain in the next 24 hours | once a day at most, and once before a storm | the forecast, against `RAIN_HEAVY_MM` |
 
 The swell warning is the feed called `waves` in the node's data, and a chat that picked it before keeps it. A pack can add a feed of its own, such as a forecast for a spot, and it is shown only while that pack runs.
 
@@ -45,6 +45,12 @@ The weekly message has a head line with the place and the dates, then only the l
 On a community node, the rain feed can also ask once. It is off until `WATER_ASK` is set to `1`. With it off, a question already asked stays answerable for its 48 hours and a line already queued still goes out; the node keeps each day's rain either way. When a finished local day measured 20 mm or more on the node's own rain gauge, or on the nearest station, the next morning from 07:00 local the feed sends everyone who picked it one message, "It rained 25 mm yesterday. Did water stand or run near you?", with Yes and No buttons. A house node never asks. After Yes, and when the node has found low points on its ground ([the `terrain` pack](packs-reference.md)), the message changes to ask where, with one button for each low point, named by direction and whole hundreds of metres from the middle of the node's cell, and one for somewhere else. After No, or after the where, the message changes to a thank-you. It says how many neighbours have answered for that day only once three have; fewer, and it only says thank you.
 
 A person's answer is kept against a salted hash, never the chat id, and a person who stops has it unlinked. The question closes 48 hours after the day ends, and a button pressed after that says the question has closed. The question is a message of its own beside the day's rain line, never joined to it, and it is not shown in `/now` or on the page.
+
+## The line before a storm
+
+When water stood at a low point on three days, the node keeps the smallest rain those days measured as that point's line ([the `terrain` pack](packs-reference.md#terrain)). When the forecast for the next 24 hours is at or above it, a community node's rain feed sends one line, once per storm: "🌧️ 41 mm of rain forecast in the next 24 hours." and under it "Water stood at the low point 300 m to the south-west on 3 days like this. Worth clearing the drain before it rains." The point is named by whole hundreds of metres from the middle of the node's cell and one of eight directions. It is the only line a feed sends that suggests doing something, and it has no buttons.
+
+A storm is an unbroken run of hours at or above the line. The line goes out in the first 6 hours of the run and not again for 24 hours. The day's other rain line does not stop it, it waits for quiet hours like any other, and once it is queued the heavy-rain line of that day does not follow it. A house node never sends it. Until neighbours have answered the question after heavy rain on three days at a place, no line exists and nothing is sent.
 
 ## What a feed never carries
 

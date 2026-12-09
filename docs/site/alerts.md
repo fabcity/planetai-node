@@ -59,7 +59,7 @@ its SQL as `%(name)s`: `params: {rain_heavy_mm: RAIN_HEAVY_MM}` binds the number
 
 Two rules exist only for subscribers, each at most once a day: `air-quality/air_unhealthy_around` (the median PM2.5
 of the outdoor stations the node reads, at least two of them, is over 55.5 µg/m³) and `forecast/rain_ahead` (a
-forecast point's next 24 hours reach `RAIN_HEAVY_MM`, 50 mm by default, BMKG's heavy rain).
+forecast point's next 24 hours reach `RAIN_HEAVY_MM`, 50 mm by default, BMKG's heavy rain). A third, `terrain/water_before_storm`, sends the rain feed one line per storm when the forecast reaches the line of a low point where water stood on three days; it is the one rule that may follow another rain line the same day ([Feeds](feeds.md#the-line-before-a-storm)).
 
 How to write a rule, with every key, the tables its SQL may read and the lint that checks it, is on
 [Packs](packs.md#rules).
