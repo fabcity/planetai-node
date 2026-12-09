@@ -153,3 +153,23 @@ assert h2["head"] is None and "in the air" not in h2["text"], h2
 assert tgday.sea(old(SWELL), 9, FC_SWELL, 18.0, "en")["head"] is None
 assert tgday.air(PM[:8] + [_] * 40, FC_PM, 35, NOW, "en")["head"] is not None, "the hour before last still counts"
 print("ok  no forecast says nothing ahead, a cool day draws, a reading hours old is not now")
+
+# the street stations read warmer than the forecast point, as on node #1 on 9 Dec: the row never names a hottest
+# figure lower than the one now, and says nothing of a hottest stretch once the day's peak has passed
+ST_T = [30.0, 29.6, 29.3, 29.3, 29.1, 28.9, 29.0, 29.7, 30.7, 32.1, 33.3, 34.0, 34.3, 34.6, 34.3, 32.3, 31.6, 31.3, 31.1]
+ST_RH = [65.5, 68.1, 69.2, 70.0, 69.5, 69.5, 69.3, 67.0, 64.8, 63.0, 60.5, 59.0, 57.9, 55.2, 56.1, 58.9, 60.3, 63.5, 63.5]
+OM_T = [27.2, 26.9, 26.6, 26.0, 26.0, 25.9, 26.6, 28.3, 29.7, 30.6, 31.3, 32.1, 32.4, 32.1, 32.3, 31.5, 29.9, 27.8, 26.6,
+        25.4, 25.4, 25.2, 25.3, 25.2, 25.3, 25.4, 25.3, 25.6, 25.5, 25.6]
+OM_RH = [88, 92, 94, 93, 93, 94, 87, 77, 70, 66, 63, 59, 58, 61, 61, 65, 68, 76, 86, 93, 93, 92, 93, 92, 91, 91, 90, 88, 89, 88]
+pad = lambda xs: xs + [_] * (48 - len(xs))  # noqa: E731
+ev = tgday.heat(pad(ST_T), pad(ST_RH), pad(OM_T), pad(OM_RH), NONE, 18.12, "en")
+assert ev["head"].replace(" ", " ") == "feels 37 °C", ev["head"]
+assert "Hottest" not in ev["text"], ev["text"]
+cut = lambda xs, n: xs[:n] + [_] * (48 - n)  # noqa: E731 — the stations up to the hour now
+mid = tgday.heat(cut(pad(ST_T), 11), cut(pad(ST_RH), 11), pad(OM_T), pad(OM_RH), NONE, 10.5, "en")
+assert mid["head"].replace(" ", " ") == "feels 39 °C", mid["head"]
+has(mid["text"], "Hottest from 11:00 to 16:00.")
+assert "feeling like" not in mid["text"], "the forecast's 38 under the stations' 39 is not named"
+early = tgday.heat(cut(pad(ST_T), 8), cut(pad(ST_RH), 8), pad(OM_T), pad(OM_RH), NONE, 7.5, "en")
+has(early["text"], "Hottest from 11:00 to 16:00, feeling like 38 °C.")
+print("ok  heat: stations warmer than the forecast never show a lower hottest, and no hottest after the peak")
