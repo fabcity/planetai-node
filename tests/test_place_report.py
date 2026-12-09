@@ -150,6 +150,37 @@ assert ".sin{display:flex;flex-direction:column;" in _doors and "grid-template-c
 assert html.index('class="smap"') < html.index('class="sleg"'), "the map comes first, the legend under it"
 print("  report: the sheet is A4 portrait, the map across the top and the legend under it")
 
+# the year section of the report is a chart of the place pack's counts (SVG), never /earth/frame.png pictures, orange where a year grows
+_yp = r"""
+const fs = require('fs'), vm = require('vm');
+const L = require('./app/static/doors-load.js'), S = require('./app/static/doors-sheet.js');
+const core = fs.readFileSync('./app/static/doors-core.js', 'utf8'), pick = n => core.match(new RegExp('^const ' + n + ' = .*$', 'm'))[0];
+const place = fs.readFileSync('./app/static/doors-place.js', 'utf8'), fn = (s, n) => s.match(new RegExp('function ' + n + '\\(' + '[\\s\\S]*?\\n}\\n'))[0];
+const F = JSON.parse(fs.readFileSync(0, 'utf8'));
+const run = vals => {
+  const Y = vals.map((v, i) => ({ ts: `${2016 + i}-07-01T08:00:00+08:00`, value: v })), into = { innerHTML: '' };
+  const D = L.buildD({ ...F, days: F.issues_days, place_yearly: Y }, 'en');
+  const c = { D, sign: () => '', $: q => ({ innerHTML: '' }), yearChart: S.yearChart, into, window: {} }; vm.createContext(c);
+  vm.runInContext(['esc', 'num', 'PROV', 'prov', 'SAT'].map(pick).join('\n') + '\nlet YEAR = 2025, COMPARE = true, PAST = null;\n' + fn(place, 'layer') + 'layer(into)', c);
+  return into.innerHTML;
+};
+console.log(JSON.stringify({ grow: run([100, 120, 120, 90, 150]), flat: run([100, 100]), one: run([100]), none: run([]) }));
+"""
+_yo = subprocess.run(["node", "-e", _yp], input=FIX.read_text(), capture_output=True, text=True, cwd=ROOT)
+assert _yo.returncode == 0, _yo.stderr
+_Y = json.loads(_yo.stdout)
+_g = _Y["grow"]
+assert "what changed, year on year" in _g and "<svg" in _g and "/earth/frame.png" not in _g and "<img" not in _g and "pill pv-model" in _g, _g[:400]
+assert _g.count('class="new"') == 2 and '#FF931E' in _g, "orange is drawn for the two years that grew (2017 and 2020), not the flat one or the fall"
+assert [m for m in re.findall(r">([\d,]+)</text>", _g) if not m.startswith("20")] == ["100", "150"], "the count stands over the first and the last bar only"
+assert all(f">{y}</text>" in _g for y in range(2016, 2021)), "a year label under each bar"
+assert "within a kilometre of this place" in _g and "new since the year before in orange" in _g, "one line says what is counted and where"
+assert 'class="new"' not in _Y["flat"] and "<svg" in _Y["flat"], "two years that do not grow draw bars and no orange"
+for k in ("one", "none"):
+    assert "<svg" not in _Y[k] and "fewer than two years of counts" in _Y[k], (k, _Y[k])
+assert "/earth/frame.png" not in R["tok"]["report"], "the report carries no satellite pictures"
+print("  report: the year section is an SVG chart of the yearly counts, orange where a year grows, one line when there are fewer than two years")
+
 
 # the pages after the sheet (§5): four with satellite years, each with its head line, and three without them, where What
 # changed is left out and N counts the pages that are there
@@ -182,7 +213,8 @@ assert "Tukad Mati, 4 km away" in T[0] and "22 km to Tukad Badung" in T[0] and n
 assert 'data-k="supply"' in T[0] and "PDAM Tirta Mangutama, piped, fails often, from 12 km away, in another basin" in T[0] and "psupplygo" not in T[0], ("the report's figures carry the supply row, with no map link", T[0])
 assert "Water supply as stated by the keeper of this node" in T[3], T[3]
 assert rows["Water supply"][1:] == ("held", ""), ("the cake lists the new layer in the built section", rows.get("Water supply"))
-assert "Contains modified Copernicus Sentinel data" in T[3] and "AlphaEarth Foundations" in T[3] and "HydroSHEDS, as published in HydroATLAS" in T[3] and "Natural Earth" in T[3], T[3]
+assert "HydroSHEDS, as published in HydroATLAS" in T[3] and "Natural Earth" in T[3], T[3]
+assert "Copernicus" not in T[3] and "AlphaEarth" not in T[3], "the report draws no pictures, so it owes no credit for them"
 O = pages(R["odbl"])
 assert len(O) == 3 and O[2].count("<p>Natural Earth</p>") == 1 and "<p>A map made from OpenStreetMap is a Produced Work under the ODbL, so it carries the credit and nothing more.</p>" in O[2], O[-1]
 print("  report: page 2 is the cake, section by section, each row held, in part or not yet, with its source and the command that fills it; page 4 owes every credit once, and the ODbL line where OpenStreetMap is one")

@@ -144,6 +144,28 @@ function reportPages(D, r) {
   return pages.map((b, i) => `<article class="rpage" aria-label="Page ${i + 1} of ${pages.length}"><p class="rhead">${esc(`${name} · Place report · page ${i + 1} of ${pages.length}`)}</p>${b}</article>`).join('');
 }
 
-const SHEETS = { gridStep, gridLines, sheetLegend, sheetSVG, sheetHTML, reportPages, readingPages, forecastPage, readingBy, readingFoot };
+/* THE YEARS AS A CHART (the report's "what changed" page): one bar for each year of the buildings the satellite counts
+   within the place radius, `Y` = [{year, value}] from the place pack's sat_buildings_yearly. The part of a bar that is new
+   since the year before is orange (#FF931E, the colour the Place door outlines new buildings in), the rest is the sheet's
+   ink. The count stands over the first and the last bar. With fewer than two years it says so and draws nothing. */
+function yearChart(Y) {
+  Y = (Y || []).filter(r => r && Number.isFinite(+r.value)).map(r => ({ year: r.year, value: Math.max(0, +r.value) }));
+  if (Y.length < 2) return '<p class="fine">The satellite has fewer than two years of counts for this place, so there is nothing to compare yet.</p>';
+  const W = 600, H = 230, top = 24, base = 200, left = 10, right = 590, top_v = Math.max(...Y.map(r => r.value)) || 1;
+  const slot = (right - left) / Y.length, bw = Math.min(slot * .62, 46), f = v => v.toFixed(1), n = v => Math.round(v).toLocaleString('en');
+  const bars = Y.map((r, i) => {
+    const prev = i ? Y[i - 1].value : r.value, x = left + slot * i + (slot - bw) / 2, hh = (base - top) * r.value / top_v, keep = (base - top) * Math.min(r.value, prev) / top_v;
+    const grown = r.value - prev > 0 && i > 0, label = (i === 0 || i === Y.length - 1) ? `<text x="${f(x + bw / 2)}" y="${f(base - hh - 5)}" text-anchor="middle" font-weight="500">${n(r.value)}</text>` : '';
+    return `<g><title>${r.year}: ${n(r.value)}${grown ? `, ${n(r.value - prev)} more than the year before` : ''}</title>`
+      + `<rect x="${f(x)}" y="${f(base - keep)}" width="${f(bw)}" height="${f(keep)}" fill="currentColor"/>`
+      + (grown ? `<rect class="new" x="${f(x)}" y="${f(base - hh)}" width="${f(bw)}" height="${f(hh - keep)}" fill="#FF931E"/>` : '')
+      + label + `<text x="${f(x + bw / 2)}" y="${base + 16}" text-anchor="middle" fill="currentColor" opacity=".7">${r.year}</text></g>`;
+  }).join('');
+  return `<svg class="ychart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Buildings the satellite counts, ${Y[0].year} to ${Y[Y.length - 1].year}: ${n(Y[0].value)} to ${n(Y[Y.length - 1].value)}" `
+    + `font-family="JetBrains Mono, monospace" font-size="11" fill="currentColor" style="display:block;margin:6px 0 4px"><line x1="${left}" x2="${right}" y1="${base}" y2="${base}" stroke="currentColor" stroke-width=".6" opacity=".4"/>${bars}</svg>`
+    + '<p class="fine">Buildings the satellite counts within a kilometre of this place, a bar for each year, with what is new since the year before in orange.</p>';
+}
+
+const SHEETS = { gridStep, gridLines, sheetLegend, sheetSVG, sheetHTML, reportPages, readingPages, forecastPage, readingBy, readingFoot, yearChart };
 if (typeof window !== 'undefined') Object.assign(window, SHEETS);
 if (typeof module !== 'undefined') module.exports = SHEETS;

@@ -137,10 +137,11 @@ async function speciesBlock() {
    Sentinel-2 over the node's cell, the buildings that are new since Open Buildings' first year outlined in orange
    (`timelapse --outline`, imagery.built), the place pack's count under each year (GET /history). A node with no such
    frames yet keeps a bar a year. The photographs are not registered to the node's point, so they
-   sit beside the map, never on it. Given `into`, the report's page 3 (SPEC_place_report §5): then and now as the screen
-   has them, without the switches. */
+   sit beside the map, never on it. Given `into`, the report's page (SPEC_place_report §5): the place pack's yearly counts as
+   a chart (yearChart in doors-sheet.js), no pictures. */
 function layer(into) {
   const el = into || $('#pchange'), ys = (D.earth || {}).sentinel || [], B = (D.earth || {}).built || [], Y = D.place_yearly || [];
+  if (into) { into.innerHTML = `<h3 class="pmh">what changed, year on year <b>Open Buildings Temporal</b> ${prov('model')}</h3>` + yearChart(Y); return; }   /* the report draws the counts, not the pictures */
   let h = `<h3 class="pmh">what changed, year on year <b>Sentinel-2 · AlphaEarth</b></h3>`;
   if (!ys.length && !Y.length && !B.length) { el.innerHTML = h + '<p class="fine">This node holds no satellite years yet.</p>'; return; }
   if (ys.length) {
@@ -271,7 +272,7 @@ function reportParts(s, H, RD, FC, S) {
   if ((E.sentinel || []).length || (E.built || []).length || Y.length) layer(ch);
   return { date: s.date, reading: RD, forecast: FC, figures: figures(riversRow(H), supplyRow(S)), cake: window.placeCake(), change: ch.innerHTML || null,
     index: read && P.links && /^https:\/\//.test(P.links.report || '') ? { name: P.place.name || P.chosen, url: P.links.report } : null,
-    credits: [...(s.credits || []), ...((RD && RD.credits) || []), ...((FC && (FC.days || []).length && FC.attribution) || []), ...((E.sentinel || []).length || (E.built || []).length ? E.credit : []), ...((E.changes || []).length && E.attribution ? [E.attribution] : []),
+    credits: [...(s.credits || []), ...((RD && RD.credits) || []), ...((FC && (FC.days || []).length && FC.attribution) || []), 
       ...(Y.length ? ['Google Open Buildings V3 and Temporal v1 (CC BY 4.0) via Earth Engine'] : []), ...(H && H.nearest && H.attribution ? [H.attribution] : []), ...((S && S.attribution) || []),
       ...(read ? ['Fab City Index, CC BY 4.0, Fab City Foundation'] : [])] };
 }
