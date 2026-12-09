@@ -388,10 +388,11 @@ function openNode() {
 
 // The week link to the PDF opens through /tg/report, a page that shows the download while it comes: Telegram's own
 // browser shows nothing until the whole file is there. It takes the language and the theme colours in the hash.
-const PDF_END = /\/place\/report\.pdf$/;
+const PDF_END = /\/place\/report\.pdf(\?v=[0-9]{1,20})?$/;
 function reportTarget(link) {
   if (!PDF_END.test(link)) return link;
-  const t = S.theme, h = new URLSearchParams({ lang: S.lang });
+  const t = S.theme, h = new URLSearchParams({ lang: S.lang }), v = PDF_END.exec(link)[1];
+  if (v) h.set("v", v.slice(3));
   for (const [k, v] of [["bg", t.bg_color], ["text", t.text_color], ["hint", t.hint_color], ["button", t.button_color], ["button_text", t.button_text_color],
     ["place", S.me.place]]) if (v) h.set(k, v);
   return link.replace(PDF_END, "/tg/report") + "#" + h.toString();

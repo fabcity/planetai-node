@@ -845,8 +845,12 @@ for _r in (_g, _h):
     assert _r.status_code == 200, f"a printed report must answer a stranger at open: {_r.status_code}"
     assert _r.headers["content-type"] == "application/pdf"
     assert _r.headers["content-disposition"] == 'inline; filename="ungasan-place-report-2026-12-08.pdf"'
-    assert _r.headers["cache-control"] == "public, max-age=3600"
+    assert _r.headers["cache-control"] == "no-cache", "a copy is asked about each time (a 304 when it is the same), never trusted for an hour"
     assert "last-modified" in _r.headers
+assert placepdf.version() == "20261208060100", placepdf.version()
+_v = lan.get("/place/report.pdf?v=20261208060100")
+assert _v.status_code == 200 and _v.headers["cache-control"] == "no-cache" and _v.content == b"%PDF-1.4 test", "?v= is ignored by the route and let through by auth"
+assert lan.head("/place/report.pdf?v=20261208060100").status_code == 200
 assert _g.content == b"%PDF-1.4 test" and _h.content == b"", "GET carries the file, HEAD only its headers"
 assert placepdf.fresh(_pddt(2026, 12, 12, tzinfo=_pdtz.utc)) and not placepdf.fresh(_pddt(2026, 12, 17, tzinfo=_pdtz.utc)), "fresh means within 8 days of printed_at"
 (_pdtmp / "reports" / "place-report.pdf").write_bytes(b"%PDF-1.4 " + b"0123456789" * 600)
@@ -860,6 +864,7 @@ os.environ["NODE_KIND"] = "private"
 level("open")
 assert lan.get("/place/report.pdf").status_code in (403, 404) and lan.head("/place/report.pdf").status_code in (403, 404), "a house gives a stranger no PDF"
 assert lan.get("/place/report.pdf", headers=ADMIN).status_code == 404, "a house has no printed report, token or not"
+assert lan.get("/place/report.pdf?v=20261208060100", headers=ADMIN).status_code == 404, "a house answers 404 with ?v= too"
 main._INDOOR.update(_pdin)
 os.environ.pop("PACK_OUT", None) if _pdout is None else os.environ.update(PACK_OUT=_pdout)
 os.environ.pop("NODE_KIND", None) if _pdkind is None else os.environ.update(NODE_KIND=_pdkind)

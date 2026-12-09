@@ -58,6 +58,12 @@ def fresh(now: datetime | None = None, days: int = 8) -> bool:
     return (now or datetime.now(timezone.utc)) - printed <= timedelta(days=days)
 
 
+def version() -> str:
+    """The first 14 digits of printed_at (2026-12-09T11:29:47... -> 20261209112947), "" when there is none.
+    A new print is a new value, so a link carrying it as ?v= never meets an old copy in a browser."""
+    return "".join(re.findall(r"\d", str(status().get("printed_at", ""))))[:14]
+
+
 def filename(place: str, printed_at: str) -> str:
     """<place>-place-report-<date>.pdf: the date is the one printed_at itself carries, in the node's own time."""
     folded = unicodedata.normalize("NFKD", place or "").encode("ascii", "ignore").decode()
@@ -76,4 +82,4 @@ def report_pdf():
     name = filename(place, str(status().get("printed_at", "")))
     return FileResponse(path, media_type="application/pdf",
                         headers={"Content-Disposition": f'inline; filename="{name}"',
-                                 "Cache-Control": "public, max-age=3600"})
+                                 "Cache-Control": "no-cache"})

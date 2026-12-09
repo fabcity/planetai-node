@@ -74,6 +74,8 @@ assert '@router.get("/report"' in TG, "app/tg.py does not serve the report page"
 assert not re.findall(r"<(?:script|link)\b[^>]*\b(?:src|href)=", REPORT), "report.html is one file: no script or link tags"
 assert [f.strip() for f in re.findall(r"fetch\(\s*([^,)]+)", REPORT)] == ["PDF"] and 'var PDF = "/place/report.pdf"' in REPORT
 assert re.search(r"location\.replace\(PDF\)\s*;\s*\}\)\s*;\s*\}\)\.catch\(fail\)", REPORT), "report.html must end in location.replace once the body is read"
+assert 'fetch(PDF, { cache: "no-cache" })' in REPORT, "the report page fetches with cache no-cache"
+assert 'var PDF = "/place/report.pdf" + (v ? "?v=" + v : "")' in REPORT and "/^[0-9]{1,20}$/.test(q.get(\"v\")" in REPORT
 for words in ("Fetching the report, {got} of {size} MB", "Opening it", "The report did not come through.", "Open it here",
               "Mengambil laporan, {got} dari {size} MB", "Membukanya", "Laporannya tidak sampai.", "Buka di sini"):
     assert words in REPORT, f"report.html lacks: {words}"

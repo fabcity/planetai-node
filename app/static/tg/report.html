@@ -38,8 +38,10 @@ a[hidden] { display: none; }
     en: { loading: "Fetching the report, {got} of {size} MB", opening: "Opening it", failed: "The report did not come through.", link: "Open it here" },
     id: { loading: "Mengambil laporan, {got} dari {size} MB", opening: "Membukanya", failed: "Laporannya tidak sampai.", link: "Buka di sini" }
   };
-  var PDF = "/place/report.pdf";
   var q = new URLSearchParams(location.hash.slice(1));
+  // The print's version rides in the hash; only digits are let into the address.
+  var v = /^[0-9]{1,20}$/.test(q.get("v") || "") ? q.get("v") : "";
+  var PDF = "/place/report.pdf" + (v ? "?v=" + v : "");
   var lang = q.get("lang") === "id" ? "id" : "en";
   var W = WORDS[lang];
   var $ = function (id) { return document.getElementById(id); };
@@ -68,7 +70,7 @@ a[hidden] { display: none; }
 
   function run() {
     say(loading(0, 0));
-    fetch(PDF).then(function (r) {
+    fetch(PDF, { cache: "no-cache" }).then(function (r) {
       if (r.status !== 200 || !r.body) throw new Error("status");
       var size = parseInt(r.headers.get("Content-Length"), 10) || 0, got = 0, reader = r.body.getReader();
       if (!size) $("bar").hidden = true;

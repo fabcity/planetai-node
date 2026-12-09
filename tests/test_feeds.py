@@ -522,6 +522,19 @@ try:
     assert feeds.weekly_texts(wk, date(2026, 11, 24), "Ungasan", URL)["en"].split("\n")[-1] == \
         "The full report: https://x.ts.net:8443/ui#place/report"
     assert feeds.report_link("https://x.ts.net:8443/") == "https://x.ts.net:8443/ui#place/report"
+    # a new print is a new address: the version is printed_at's first 14 digits, and none means no ?v=
+    placepdf.fresh = lambda *a, **k: True
+    _status = placepdf.status
+    try:
+        placepdf.status = lambda: {"printed_at": "2026-12-09T11:29:47.781648+08:00"}
+        _a = feeds.report_link("https://x.ts.net:8443/")
+        assert _a == "https://x.ts.net:8443/place/report.pdf?v=20261209112947", _a
+        placepdf.status = lambda: {"printed_at": "2026-12-16T06:01:02.000000+08:00"}
+        assert feeds.report_link("https://x.ts.net:8443/") != _a, "two prints, two links"
+        placepdf.status = lambda: {}
+        assert feeds.report_link("https://x.ts.net:8443/") == "https://x.ts.net:8443/place/report.pdf" and placepdf.version() == ""
+    finally:
+        placepdf.status = _status
 finally:
     placepdf.fresh = _fresh
 # an unhealthy week names its days; a morning peak leaves the rhythm line out; rain falls back to the next series
