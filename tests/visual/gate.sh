@@ -4,7 +4,8 @@
 # THIS page — never against planetai-design/node-docs/design/REDESIGN_2026-09_ground.md's Phase 1 numbers, which were
 # captured against a container nobody can reconstruct and are not comparable to a hermetic render.
 #
-#   bash tests/visual/gate.sh
+#   bash tests/visual/gate.sh            every check, one after another (about 20 minutes)
+#   bash tests/visual/gate.sh doors      one part: page, overflow-1, overflow-2, doors or place
 #
 # Not in tests/all: Playwright lives in planetai-design's node_modules, not this repo's, so `make
 # test` must not depend on it. CI runs it as its own job, `visual` in .github/workflows/lint.yml,
@@ -23,6 +24,16 @@ DESIGN="$(cd "${PAI_DESIGN_REPO:-../planetai-design}" 2>/dev/null && pwd)" || DE
 
 OUT="${PAI_OUT:-/tmp/pai-gate}"; mkdir -p "$OUT"
 export PAI_STATIC="$PWD/app/static" PAI_OUT="$OUT" PAI_DESIGN_REPO="$DESIGN" PAI_Q="?fixture=node1-2026-10-06-figures"
+
+# The parts. One after another the gate took 20 minutes on CI's Mac, and every pull request waited on it, so CI runs
+# the five parts side by side (the `visual` matrix in lint.yml), each a few minutes. No argument runs them all, here and
+# before shipping. A part name nobody knows is an error, never an empty green run. Every check below is in exactly one
+# part; a new check goes in one of them too, or it runs only on a laptop.
+PART="${1:-all}"
+case "$PART" in all|page|overflow-1|overflow-2|doors|place) ;; *) echo "  no part called $PART: all, page, overflow-1, overflow-2, doors or place"; exit 2 ;; esac
+part() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
+
+if part page; then
 
 # now_populated_390/1440: everything T1-T5 below is read off these two. wall_populated_1920_dark:
 # T7 and the 1,080 px check. All three go through serveNodeAPI() in measure.mjs — no node, no
@@ -250,37 +261,40 @@ for (const f of fails) console.log('FAIL', f);
 console.log(fails.length ? `${fails.length} regression(s)` : 'ok');
 process.exit(fails.length ? 1 : 0);
 JS
+fi
 
 # A page that scrolls sideways on a phone is the defect a household reports as "it is broken", and
 # every check above can be green while it is true: each box the right size, the document wider than
 # the screen. This asks the page itself, in all 108 combinations of view, width, mode and register.
-# It is last because it is the slowest thing here by a distance — a browser per combination.
-node tests/visual/measure.mjs overflow
+# It is the slowest thing here by a distance — a browser per combination — so CI runs it in two halves.
+if [ "$PART" = all ]; then node tests/visual/measure.mjs overflow; fi
+if [ "$PART" = overflow-1 ]; then PAI_OVER_PART=1/2 node tests/visual/measure.mjs overflow; fi
+if [ "$PART" = overflow-2 ]; then PAI_OVER_PART=2/2 node tests/visual/measure.mjs overflow; fi
 
 # The phone page, per SPEC_mobile §8.1: the rule, the overflow, the engine's words, the targets,
 # the budget under the written throttle, the locked state — against the committed fixture.
-node tests/visual/measure.mjs mobile
+if part page; then node tests/visual/measure.mjs mobile; fi
 
 # The doors' Data and Set up, pane by pane: the classic `overflow` above never opens them. Every tab and section at
 # 390 and 1440, paper and dark, locked and unlocked; 44 px tabs; one tab's sections at a time; every anchor Data had
 # lands; and a change that leaves the machine asks first. PAI_DOORS_SHOTS=1 keeps a picture of every pane.
-node tests/visual/measure.mjs doors
+if part doors; then node tests/visual/measure.mjs doors; fi
 
 # The Wall's walk (18 Nov), as a screen with no map draws it: the column and the strip at 1920×1080, 1440×900 and 390,
 # one screen on a TV, nothing under the 20 px floor but the size legend, every strip figure dated with one of the five
 # provenance words and no room or sensor named, the map's overlays and its one line, the narration inside the column;
 # still at the base size under reduced motion, stepping the hours and walking the sizes with motion on.
-node tests/visual/measure.mjs wallwalk
+if part page; then node tests/visual/measure.mjs wallwalk; fi
 
 # The controls on the Place screen (5 Nov 2026): the keys, the readout, the hour, the right column, the rungs, the base
 # switch, the zoom, the scale and the credit, with software WebGL so the live map draws them, at the widths in between,
 # the left open and folded: no two overlap, none leaves the screen, keys 36 px with a pointer and 44 px under a finger.
-node tests/visual/measure.mjs placescreen
+if part place; then node tests/visual/measure.mjs placescreen; fi
 
 # The Place report in print (SPEC_place_report §8): #place/report, with and without the token: the sheet inside an A4
 # landscape page with its legend whole, each report page inside an A4 portrait one, and a PDF with nothing on a blank page.
-node tests/visual/measure.mjs report
+if part page; then node tests/visual/measure.mjs report; fi
 
 # The weekly report (Data › Report): the places by day in the air index colours at 390 and 1440, locked and with the
 # token, its four share images at 1080×1350, and its PDF on four A4 portrait pages with nothing spilled onto another.
-node tests/visual/measure.mjs weekly
+if part page; then node tests/visual/measure.mjs weekly; fi
