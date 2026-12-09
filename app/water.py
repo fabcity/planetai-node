@@ -188,6 +188,57 @@ def confirmed(cur) -> dict[str, int]:
     return {k: len(v) for k, v in yes_days(cur).items() if k is not None}
 
 
+LINE_DAYS, NO_ABOVE_MAX = 3, 1     # Yes days a line needs; No days above it that a line can bear
+
+
+def no_days(cur) -> dict[date, set[str]]:
+    """Per asked day on which two different people, or the keeper, said no: the low points that day was a Yes day for.
+    The day is a No day for every other low point."""
+    cur.execute("""SELECT w.day FROM water_answers w JOIN rain_days d USING (day)
+                   WHERE NOT w.answer AND d.asked_at IS NOT NULL
+                   GROUP BY w.day HAVING count(DISTINCT w.who) >= 2 OR bool_or(w.who = 'keeper')""")
+    days = {r["day"] for r in cur.fetchall()}
+    out: dict[date, set[str]] = {d: set() for d in days}
+    for point, ds in yes_days(cur).items():
+        for d in ds:
+            if point is not None and d in out:
+                out[d].add(point)
+    return out
+
+
+def line_mm(yes_mm: list[float], no_mm: list[float]) -> float | None:
+    """The smallest rain of the Yes days once there are LINE_DAYS of them, unless more than NO_ABOVE_MAX No days had
+    more rain than that."""
+    if len(yes_mm) < LINE_DAYS:
+        return None
+    line = min(yes_mm)
+    return None if sum(1 for m in no_mm if m > line) > NO_ABOVE_MAX else line
+
+
+def lines(cur) -> dict[str, dict]:
+    """For every low point on the node: its Yes days that have a measured day (`yes_days`), `needed`, the line in mm
+    (None until there is one) and `no_above`, the No days with more rain than the smallest Yes day (0 when the point
+    has no Yes day yet)."""
+    cur.execute("SELECT day, mm FROM rain_days")
+    mm = {r["day"]: float(r["mm"]) for r in cur.fetchall()}
+    yes, no = yes_days(cur), no_days(cur)
+    out: dict[str, dict] = {}
+    for p in _low_points():
+        pid = str(p["id"])
+        ym = [mm[d] for d in yes.get(pid, []) if d in mm]
+        nm = [mm[d] for d, at_points in no.items() if pid not in at_points and d in mm]
+        out[pid] = {"yes_days": len(ym), "needed": LINE_DAYS, "line_mm": line_mm(ym, nm),
+                    "no_above": sum(1 for m in nm if ym and m > min(ym))}
+    return out
+
+
+def speaks(lines: dict[str, dict]) -> str | None:
+    """The low point whose line speaks: the lowest line, then the most Yes days, then the smallest id. None when no
+    point has a line."""
+    have = [(v["line_mm"], -v["yes_days"], k) for k, v in lines.items() if v.get("line_mm") is not None]
+    return min(have)[2] if have else None
+
+
 # ---------------------------------------------------------------- the question
 
 ASK_FROM_HOUR = 7
@@ -298,13 +349,22 @@ def _bearing_m(lat: float, lon: float) -> tuple[float, float] | None:
     return (math.degrees(math.atan2(dx, dy)) + 360.0) % 360.0, math.hypot(dx, dy)
 
 
-def _label(p: dict, lang: str) -> str:
-    """"south-west, 300 m": the sector and whole hundreds of metres from the cell's middle, never a coordinate."""
+def where(p: dict) -> tuple[int, int] | None:
+    """(sector 0 to 7 from north, metres in whole hundreds and at least 100) from the cell's middle to a low point, or
+    None when the point has no coordinates or the node has no place."""
     got = _bearing_m(float(p["lat"]), float(p["lon"])) if p.get("lat") is not None and p.get("lon") is not None else None
     if got is None:
-        return str(p["id"])
+        return None
     deg, m = got
-    return f"{_w(lang)['sectors'][int(((deg + 22.5) % 360) // 45)]}, {max(100, int(round(m / 100.0)) * 100)} m"
+    return int(((deg + 22.5) % 360) // 45), max(100, int(round(m / 100.0)) * 100)
+
+
+def _label(p: dict, lang: str) -> str:
+    """"south-west, 300 m": the sector and whole hundreds of metres from the cell's middle, never a coordinate."""
+    got = where(p)
+    if got is None:
+        return str(p["id"])
+    return f"{_w(lang)['sectors'][got[0]]}, {got[1]} m"
 
 
 def card(cur, chat: str, day: date, step: str, lang: str) -> dict:
