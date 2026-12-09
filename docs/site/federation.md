@@ -217,7 +217,7 @@ the node can say where somebody could go and make or fix something (see
 ## Discovery
 
 Nodes can hear each other over Reticulum. With presence on (`planetai reticulum` asks), the bridge announces what
-`GET /presence` returns, the node's name, ID, version, kind and a coarse H3 cell (resolution 3, about sixty kilometres
+`GET /presence` says about the node, its name, ID, version, kind and a coarse H3 cell (resolution 3, about sixty kilometres
 across), to the Fab City hub, and the node lists the nodes it hears on its Node door with how far each is, cell centre
 to cell centre. Hearing a node gives nobody access: `SHARE_LEVEL` still decides who may read what, and nothing heard
 enters `sensors`, `cells` or any count. [Reticulum](reticulum.md) says how to turn it on. `planetai hello` sends this

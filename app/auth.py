@@ -42,9 +42,10 @@ def PARENT_TOKEN():
 # already here, describes this node's own configuration and is more revealing than it is.
 # /presence is here and not on the `open` list because the RETICULUM BRIDGE reads it, and the bridge
 # is another container with no token: on the default SHARE_LEVEL=off it would be refused and presence
-# would silently never announce. It is safe at every level by construction — it answers `{"enabled":
-# false}` until a household turns announcing on, and after that it returns the same handful of facts
-# the node is already broadcasting to every radio in reach.
+# would silently never announce. It is safe at every level by construction — until a household turns announcing
+# on it answers `{"enabled": false}` and two mailbox facts (whether this node keeps mail for others, and the hub's
+# public mailbox address from the registry), and after that it returns the same handful of facts the node is already
+# broadcasting to every radio in reach. The bridge never announces the two mailbox facts.
 # /nodes is here because it is the programme's public registry.json, the same on every node: it says which nodes
 # exist and nothing about this house.
 # /tg and /tg/* are the community bot's page in Telegram (app/tg.py). They are here, and not behind a token, because

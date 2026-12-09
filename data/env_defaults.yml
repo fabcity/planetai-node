@@ -275,12 +275,15 @@ RETICULUM_PRESENCE:
 RETICULUM_PRESENCE_RES:
   default: "3"
   help: "radio: announce this node's presence over Reticulum, and at what H3 resolution. 0 is off, and off is the default — a node says nothing to the mesh until somebody here decides it should. The resolution is the floor a cell may be published at: 3 is about 160 km across, so a listener learns a region and never an address."
+RETICULUM_PROPAGATION:
+  default: "0"
+  help: "radio: only on a hub, keep encrypted messages for nodes and phones that are offline until they connect again, up to 512 MB. 0 is off, and off is the default. 1 | 0"
 BACKUP_DIR:
   default: "./backups"
-  help: "radio: announce this node's presence over Reticulum, and at what H3 resolution. 0 is off, and off is the default — a node says nothing to the mesh until somebody here decides it should. The resolution is the floor a cell may be published at: 3 is about 160 km across, so a listener learns a region and never an address. or a NAS mount, e.g. /Volumes/nas/planetai/bayu-2 — must be mounted, or the backup refuses"
+  help: "or a NAS mount, e.g. /Volumes/nas/planetai/bayu-2 — must be mounted, or the backup refuses"
 BACKUP_KEEP:
   default: "30"
-  help: "radio: announce this node's presence over Reticulum, and at what H3 resolution. 0 is off, and off is the default — a node says nothing to the mesh until somebody here decides it should. The resolution is the floor a cell may be published at: 3 is about 160 km across, so a listener learns a region and never an address. days of dumps to keep in BACKUP_DIR"
+  help: "days of dumps to keep in BACKUP_DIR"
 BACKUP_REMOTE:
   default: ""
   help: "Off-machine copy after each backup: an rclone remote:path (S3, B2, R2, Drive, Dropbox, SFTP, WebDAV, Nextcloud…). rclone config once."

@@ -72,7 +72,7 @@ function netGroups(D, F) {
       mesh && g('mesh', 'mesh packets', mesh.packets || 0, `${mesh.gateway ? `gateway ${mesh.gateway} · ` : mesh.packets ? '' : 'gateway not heard yet · '}since the restart`, mesh.packets > 0),
       models && g('models', 'model and satellite points', models, 'for this point', true)].filter(Boolean),
     out: [g('bot', 'the bot', null, 'not counted yet', false), g('link', 'public link · report, Wall', null, 'not counted yet', false),
-      ret && (ret.relaying != null ? g('reticulum', 'Reticulum hub', ret.relaying, 'nodes dialled in now', ret.relaying > 0)
+      ret && (ret.relaying != null ? g('reticulum', 'Reticulum hub', ret.relaying, `nodes dialled in now${ret.mailbox && ret.mailbox.on && ret.mailbox.messages != null ? ` · ${pl(ret.mailbox.messages, 'message')} waiting` : ''}`, ret.relaying > 0)
         : g('reticulum', 'Reticulum', (ret.peers || []).length, 'nodes heard', (ret.peers || []).length > 0)),
       g('index', 'Index cells it computes', cells, 'of 20 · hourly', cells > 0),
       g('phone', 'alerts, to a phone', D.sent24 ?? (F ? F.alerts.length : 0), D.sent24 == null ? 'recorded in 24 h' : 'sent in 24 h', (D.sent24 ?? 0) > 0),
@@ -437,6 +437,22 @@ async function around() {
 /* RETICULUM, said plainly (Tomas, 25 Nov 2026: "make visible and clear how to use reticulum"): what the bridge does on
    this node, the address to write to, who may answer it, and what it does not do yet. All of it from /health's reticulum
    (app/presence.py); nothing new is asked. docs/site/reticulum.md is the guide. */
+/* The hub's mailbox as rows (docs/SPEC_hub.md "Mailbox"). Without the token one row: on or off. With it the counts and the
+   address a phone sets as its propagation node. Never who the held mail is for: /health does not carry it, and the hub
+   cannot read the mail. 512 MB is the bridge's cap (MAILBOX_MB in reticulum_bridge.py). */
+function mailboxRows(ret, keeper) {
+  const m = ret && ret.mailbox; if (!m) return [];
+  const t = 'Mail for the offline', n = k => `${k} message${k === 1 ? '' : 's'}`;
+  if (m.on) {
+    const counted = keeper && m.messages != null;
+    return [{ t, s: counted ? `keeps ${n(m.messages)} · ${((m.bytes || 0) / 1e6).toFixed(1)} MB of 512 MB` : 'keeps messages for nodes and phones that are away', c: 'on' },
+      ...(keeper && m.address ? [{ t: 'For a phone', s: `its mailbox address, to set as the propagation node in an LXMF client: <code>${esc(m.address)}</code>`,
+        c: `<button type="button" class="sbtn" data-copy="${esc(m.address)}">copy</button>` }] : [])];
+  }
+  if (m.hub) return [{ t, s: 'the hub keeps this node’s mail while it is away · collected every 15 min', c: 'on' }];
+  return [{ t, s: ret.relaying != null ? 'this hub keeps no mail for others: Set up › Sharing › Keep mail for nodes that are offline turns it on'
+    : 'no hub keeps this node’s mail: it is not dialling one', c: 'off' }];
+}
 function reticulumBlock() {
   const el = $('#reticulum'), ret = D.health.reticulum; if (!el) return;
   const guide = `<a href="${esc(D.health.docs || 'https://planetai.fab.city/docs/')}reticulum/" target="_blank" rel="noopener">The Reticulum guide ↗</a>`;
@@ -456,14 +472,15 @@ function reticulumBlock() {
     + 'Write to this node from Sideband or NomadNet, on this network or through the hub.</p>'
     + row('Its address', `<code>${esc(ret.address || '—')}</code>`, ret.address ? `<button type="button" class="sbtn" data-copy="${esc(ret.address)}">copy</button>` : '')
     + row('The Fab City hub', hub[0], hub[1])
+    + mailboxRows(ret, !!DOORS_TOKEN()).map(r => row(r.t, r.s, r.c)).join('')
     + row('Nodes it hears', peers ? `${pl(peers, 'node')}, listed under The nodes around it` : 'none yet', String(peers))
     + row('Its alerts', n ? `go to ${pl(n, 'address')} as messages, in full` : 'go to no address yet: add yours in Set up › Sharing › Reticulum alert addresses', String(n))
     + row('What it answers', notHouse(D.health.kind) ? 'nothing: a community node asks nobody to act, so <code>act 3</code> gets one reply saying so. Any other message gets no answer yet.' : '<code>act 3</code>, or <code>act 3 opened the windows</code>, from an address its alerts go to, closes alert #3. '
       + 'Anyone else gets one reply saying so. Any other message gets no answer yet.', '')
     + row('What it announces', ret.announcing ? `every ${Math.round((ret.announce_s || 1800) / 60)} min: its name and an area about 60 km across, never a reading or where it stands`
       : 'nothing: presence is off', ret.announcing ? 'on' : 'off')
-    + '<p class="fine">Nodes do not send each other messages or readings over Reticulum yet: a node’s hourly means reach its community node over the '
-    + `network. ${guide}</p>`;
+    + '<p class="fine">The hub’s mailbox holds messages for nodes and phones that are away, but letters between keepers are not built yet, and readings '
+    + `do not travel over Reticulum: a node’s hourly means reach its community node over the network. ${guide}</p>`;
   el.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => { navigator.clipboard && navigator.clipboard.writeText(b.dataset.copy).then(() => { b.textContent = 'copied'; setTimeout(() => { b.textContent = 'copy'; }, 1400); }); });
 }
 
@@ -494,4 +511,4 @@ async function running(kept) {
 }
 
 
-if (typeof module !== 'undefined') module.exports = { netGroups, netLayout, netPackets };
+if (typeof module !== 'undefined') module.exports = { netGroups, netLayout, netPackets, mailboxRows };
