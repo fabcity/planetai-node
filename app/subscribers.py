@@ -10,12 +10,18 @@ from pydantic import BaseModel, Field
 
 import feeds
 import placewords
+import water
 from auth import _admin
 
 
 class Body(BaseModel):
     chat: str = Field(min_length=1, max_length=64)
     what: str = ""
+
+
+class AnswerBody(BaseModel):
+    chat: str = Field(min_length=1, max_length=64)
+    data: str = Field(min_length=1, max_length=64)
 
 
 def _gate(authorization: str):
@@ -84,6 +90,21 @@ def week(b: Body, authorization: str = Header(default="")):
         return no
     with _db() as con, con.cursor() as cur:
         return {"text": feeds.week_text(cur, b.chat)}
+
+
+@router.post("/answer")
+def answer(b: AnswerBody, authorization: str = Header(default="")):
+    """A tap on the rain question: `data` is the button's callback string. The next card, or the closed line; 404 for a
+    chat that is not a subscriber (nothing stored) and for a tap that does not parse. No chat id in any reply."""
+    if (no := _gate(authorization)):
+        return no
+    from datetime import datetime  # noqa: PLC0415
+    with _db() as con, con.cursor() as cur:
+        row = feeds._row(cur, b.chat)
+        got = water.tap(cur, b.chat, b.data, row["lang"] if row else "en", datetime.now(water._tz()))
+    if got is None:
+        raise HTTPException(404, "no such question")
+    return got
 
 
 @router.get("/counts")

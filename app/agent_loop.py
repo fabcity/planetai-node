@@ -1106,7 +1106,7 @@ async def handle_callback(hc, cq: dict, pending: dict) -> None:
     actor = _name_of(cq.get("from") or {})
     parsed = parse_callback(cq.get("data"))
     alert_tap = parse_alert_callback(cq.get("data"))
-    if no_act() and re.match(r"f[dl]:", str(cq.get("data") or "")):
+    if no_act() and re.match(r"(f[dl]|w[ap]):", str(cq.get("data") or "")):
         return await subscriber_tap(hc, cq)       # a subscribe card's button, from any chat
     if chat not in CHATS():
         if not no_act():
@@ -1244,15 +1244,22 @@ async def subscriber_message(hc, chat: str, text: str, chat_type: str = "private
 
 
 async def subscriber_tap(hc, cq: dict) -> None:
-    """A tap on the card: fd:<feed> flips a feed, fl:<lang> sets the language; the card is redrawn in place."""
+    """A tap on the card: fd:<feed> flips a feed, fl:<lang> sets the language; the card is redrawn in place. wa: and
+    wp: answer the rain question and the message is edited with the next step."""
     data = str(cq.get("data") or "")
     msg = cq.get("message") or {}
     chat = str((msg.get("chat") or {}).get("id", ""))
-    what = data[3:] if data.startswith("fd:") else "lang:" + data[3:]
     try:
-        c = (await _sub(hc, "toggle", chat, what=what)).json()
-        await telegram("editMessageText", chat_id=chat, message_id=msg.get("message_id"), text=c["text"],
-                       reply_markup={"inline_keyboard": c["keyboard"]})
+        if data.startswith(("wa:", "wp:")):
+            r = await _sub(hc, "answer", chat, data=data)
+            c = r.json() if r.status_code != 404 else {"text": "This question has closed."}   # a stale button
+            await telegram("editMessageText", chat_id=chat, message_id=msg.get("message_id"), text=c["text"],
+                           reply_markup={"inline_keyboard": c.get("keyboard") or []})
+        else:
+            what = data[3:] if data.startswith("fd:") else "lang:" + data[3:]
+            c = (await _sub(hc, "toggle", chat, what=what)).json()
+            await telegram("editMessageText", chat_id=chat, message_id=msg.get("message_id"), text=c["text"],
+                           reply_markup={"inline_keyboard": c["keyboard"]})
     except Exception as e:  # noqa: BLE001 — a type name only: the chat id stays out of the log
         log.warning("subscriber tap failed: %s", type(e).__name__)
     if cq.get("id"):
