@@ -50,7 +50,9 @@ class _Cur:
             s = SENSORS.get(p[1])
             self._out = [{"indoor": s[0], "pub": p[0] not in s[1]}] if s else []
         elif sql.startswith("SELECT 1 FROM feed_queue"):
-            self._out = [{"one": 1}] if any(q["feed"] == p[0] and q["ts"] >= p[1] for q in QUEUE) else []
+            skip = "rule_id IS DISTINCT FROM 'water/ask'" in sql
+            self._out = [{"one": 1}] if any(q["feed"] == p[0] and q["ts"] >= p[1] and not (skip and q["rule_id"] == "water/ask")
+                                            for q in QUEUE) else []
         elif sql.startswith("INSERT INTO feed_queue"):
             QUEUE.append({"id": len(QUEUE) + 1, "feed": p[0], "rule_id": p[1], "texts": p[2].obj, "urgent": p[3],
                           "ts": CLOCK[0], "done": False})
@@ -65,8 +67,9 @@ class _Cur:
         elif sql.startswith("UPDATE subscribers SET last_sent"):
             ROWS[p[1]]["last_sent"] = p[0]
         elif sql.startswith(("SELECT texts FROM feed_queue", "SELECT ts, texts FROM feed_queue")):
+            skip = "rule_id IS DISTINCT FROM 'water/ask'" in sql
             hit = [q for q in sorted(QUEUE, key=lambda q: q["ts"], reverse=True)
-                   if q["feed"] == p[0] and (len(p) < 2 or q["ts"] >= p[1])]
+                   if q["feed"] == p[0] and (len(p) < 2 or q["ts"] >= p[1]) and not (skip and q["rule_id"] == "water/ask")]
             self._out = [{"ts": hit[0]["ts"], "texts": hit[0]["texts"]}] if hit else []
         elif sql.startswith("SELECT feeds FROM subscribers"):
             self._out = [{"feeds": list(r["feeds"])} for r in ROWS.values()]
@@ -332,6 +335,26 @@ QUEUE[:] = [line("air", "Air")]; LOGS.clear()
 feeds.send_pass(cur, T0, quiet=False, post=slow)
 assert "feeds: telegram answered 429" in LOGS and not QUEUE[0]["done"]
 assert not any(c in m for m in LOGS for c in ("5550001", "5550002")), LOGS
+# a line with buttons goes alone, with reply_markup; plain lines still join
+KB = {"en": [[{"text": "Yes", "callback_data": "wa:20261126:y"}]], "id": [[{"text": "Ya", "callback_data": "wa:20261126:y"}]]}
+POSTS = []
+def keep(url, body): POSTS.append(body); return _Resp(200)
+def test_keyboard_line_goes_alone():
+    QUEUE[:] = [line("rain", "Rain line"), dict(line("rain", "Did water stand?"), keyboard=KB)]
+    ROWS.clear(); ROWS["5550001"] = sub(["rain"]); POSTS.clear()
+    assert feeds.send_pass(cur, T0, quiet=False, post=keep)["sent"] == 1
+    assert [b["text"] for b in POSTS] == ["Rain line", "Did water stand?"], POSTS
+    assert "reply_markup" not in POSTS[0] and POSTS[1]["reply_markup"] == {"inline_keyboard": KB["en"]}, POSTS
+    assert all(q["done"] for q in QUEUE)
+    ROWS["5550001"]["lang"] = "id"; QUEUE[:] = [dict(line("rain", "Q"), keyboard=KB)]; POSTS.clear()
+    feeds.send_pass(cur, T0, quiet=False, post=keep)
+    assert POSTS[0]["text"] == "Q (id)" and POSTS[0]["reply_markup"]["inline_keyboard"] == KB["id"], POSTS
+def test_plain_lines_still_join():
+    QUEUE[:] = [line("air", "Air line"), line("rain", "Rain line")]
+    ROWS.clear(); ROWS["5550001"] = sub(["air", "rain"]); POSTS.clear()
+    feeds.send_pass(cur, T0, quiet=False, post=keep)
+    assert [b["text"] for b in POSTS] == ["Air line\n\nRain line"] and "reply_markup" not in POSTS[0], POSTS
+test_keyboard_line_goes_alone(); test_plain_lines_still_join()
 # /now and /week
 QUEUE[:] = [line("air", "Air today", ts=T0), line("weekly", "Week en", ts=T0 - timedelta(days=3))]
 ROWS["5550001"] = sub(["weekly", "air", "heat"], lang="id")
@@ -375,6 +398,16 @@ assert "di sebelah utara" in QUEUE[-1]["texts"]["id"]
 assert feeds.enqueue(cur, r, {"km": 3, "dir": {"en": "north", "id": "utara"}}, "node", NOW)   # urgent: no daily cap
 swell = {"id": "coast/heavy_swell", "feed": RULES["coast/heavy_swell"]["feed"]}
 assert feeds.enqueue(cur, swell, {}, "node", NOW) and not feeds.enqueue(cur, swell, {}, "node", NOW)   # one a day
+# a `water/ask` line is not the day's rain line: it neither blocks it, nor shows in /now or on the page
+QUEUE.append({"id": 9001, "feed": "rain", "rule_id": "water/ask", "texts": {"en": "Did water stand?", "id": "Q"},
+              "urgent": False, "ts": NOW, "done": False})
+ROWS["ask1"] = sub(["rain"])
+assert "Did water" not in feeds.now_text(cur, "ask1", NOW) and feeds.today(cur, "ask1", NOW)["lines"] == []
+assert feeds.today(cur, "ask1", NOW)["quiet"][0]["feed"] == "rain"
+rain = {"id": "forecast/rain_ahead", "feed": {"name": "rain", "en": "Heavy rain ahead", "id": "Hujan lebat", "metric": "rain"}}
+assert feeds.enqueue(cur, rain, {}, "node", NOW) and QUEUE[-1]["texts"]["en"] == "Heavy rain ahead"
+assert "Heavy rain ahead" in feeds.now_text(cur, "ask1", NOW)
+ROWS.pop("ask1")
 CLOCK[0] = NOW + timedelta(days=1)
 assert feeds.enqueue(cur, swell, {}, "node", NOW + timedelta(days=1))                       # past local midnight: again
 smoke = {"id": "fire/smoke_arriving", "feed": RULES["fire/smoke_arriving"]["feed"]}
@@ -439,10 +472,25 @@ r = anon.post("/subscribers/now", json={"chat": "888"}, headers=H); assert r.sta
 assert anon.post("/subscribers/week", json={"chat": "888"}, headers=H).json() == {"text": feeds.WORDS["en"]["no_week"]}
 assert anon.post("/subscribers/stop", json={"chat": "888"}, headers=H).json() == {"text": feeds.WORDS["en"]["stopped"]}
 assert "888" not in ROWS
+# the rain question's tap: admin only, the next card or the closed line, 404 when nothing was stored
+_tap = subscribers.water.tap
+SEEN = []
+subscribers.water.tap = lambda cur, chat, data, lang, now: (SEEN.append((data, lang)), {"text": "Thank you.", "keyboard": None})[1] \
+    if data.endswith(":n") else None
+try:
+    assert anon.post("/subscribers/answer", json={"chat": "888", "data": "wa:20261126:n"}).status_code == 403
+    assert anon.post("/subscribers/answer", json={"chat": "888"}, headers=H).status_code == 422
+    r = anon.post("/subscribers/answer", json={"chat": "888", "data": "wa:20261126:n"}, headers=H)
+    assert r.status_code == 200 and r.json() == {"text": "Thank you.", "keyboard": None} and SEEN == [("wa:20261126:n", "en")], r.text
+    assert "888" not in r.text
+    assert anon.post("/subscribers/answer", json={"chat": "888", "data": "wa:20261126:y"}, headers=H).status_code == 404
+finally:
+    subscribers.water.tap = _tap
 os.environ["NODE_KIND"] = "home"
 r = anon.post("/subscribers/start", json={"chat": "777"}, headers=H)
 assert r.status_code == 409 and r.json() == {"error": main.placewords.NO_ACT}, r.text
 assert anon.get("/subscribers/counts", headers=H).status_code == 409
+assert anon.post("/subscribers/answer", json={"chat": "777", "data": "wa:20261126:n"}, headers=H).status_code == 409
 print("ok  feeds routes")
 
 # ---- the weekly message. The SQL is stubbed per line (the fixture week is the one in the spec); a check that the

@@ -86,6 +86,9 @@ RUNTIME = {
     "RAIN_HEAVY_MM":      ("alerts", "Heavy rain, mm in 24 h", False, False,
                            "A community node's rain feed says heavy rain when the forecast for the next 24 hours "
                            "reaches this. 50 mm is BMKG's heavy rain (hujan lebat); check it for your place."),
+    "WATER_ASK":          ("alerts", "Ask about standing water", False, False,
+                           "1 = a community node's rain feed asks, the morning after 20 mm or more of rain, whether "
+                           "water stood or ran nearby. Off until switched on."),
     "HOME_HAS":           ("alerts", "What this home has", False, False,
                            "Comma-separated: purifier, ac, fan, windows (windows that open). The event engine "
                            "only suggests what is here to use."),

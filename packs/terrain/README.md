@@ -8,7 +8,7 @@ decides what to clear, lift or move before tonight. The pack only says where the
 ```
 planetai run terrain coverage    # which elevation this point would use, before anything is downloaded
 planetai run terrain fetch       # read the square (about half a megabyte), fill, route, keep the result
-planetai run terrain verify      # five checks, and the one that fails if the fill breaks
+planetai run terrain verify      # six checks, and the one that fails if the fill breaks
 ```
 
 Then add `water` to `NODE_ISSUES` to see it on the page.
@@ -48,6 +48,15 @@ numpy and a heap, no hydrology library. pysheds and richdem are GPL-3, which doe
 At the node's point the pack keeps the upslope area, the hollow depth, and the largest upslope area within 60 m.
 The last one is there because a typed address is rarely right to the pixel, and a flow line one pixel away is the
 street.
+
+`fetch` also keeps up to five low points in `terrain.json` (`low_points`, with `low_cells`, the node's own cells, read from the node's database without writing; the home cell alone if it
+cannot be reached):
+the places inside those cells where the most ground drains, largest first, each at least 150 m from the others, and
+never two on one channel within 500 m. Each has its position, the hectares draining through it and its hollow depth;
+an empty list means no ground in the cells drains half a hectare. Run `fetch` again when the node moves, the radius
+changes, the DEM changes or the cells the node claims change. A low point keeps its id (`lp1`, `lp2`, and so on) when
+`fetch` runs again: a new point within 150 m of an old one takes the old one's id, and the others take an id that no
+earlier file used, so what people said about `lp2` stays with that place.
 
 `water_24h_m3` = next-24-hour rain × upslope area, **as if none of it soaked in**. It is an upper bound, and the
 sentence says so. The rain is `fc_rain` from the forecast pack, summed over rows timestamped in the next 24 hours,

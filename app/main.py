@@ -36,6 +36,7 @@ import cells
 import actions as _act
 import events_pg
 import feeds
+import water
 import fundamentals
 import basemap
 import ground
@@ -1030,6 +1031,11 @@ _STARTED = False
 
 def feeds_send() -> None:
     """One send pass over the feed queue (app/feeds.py), on its own cursor."""
+    try:
+        with db() as con, con.cursor() as cur:
+            water.ask_pass(cur, _local_now())
+    except Exception as e:  # noqa: BLE001 — the rain question never stops the send pass
+        log.warning("water: the rain question was not queued (%s)", type(e).__name__)
     with db() as con, con.cursor() as cur:
         feeds.send_pass(cur, _local_now(), _quiet("info"))
 

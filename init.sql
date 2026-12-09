@@ -734,3 +734,27 @@ CREATE TABLE IF NOT EXISTS smoke_days (
   distance TEXT NOT NULL, rule TEXT NOT NULL, made_at TIMESTAMPTZ NOT NULL DEFAULT now());
 GRANT SELECT ON smoke_days TO planetai_ro;
 INSERT INTO schema_version (version) VALUES ('0.71') ON CONFLICT DO NOTHING;
+-- 0.73: a day's rain as the node measured it, and what neighbours answered when asked whether water stood somewhere
+-- rain_days is public, a sum of readings. water_answers is not: `who` is "keeper" for the
+-- node's own chat and otherwise a salted hash, never the chat id, and the table is closed to the read-only role.
+CREATE TABLE IF NOT EXISTS rain_days (
+  day      DATE PRIMARY KEY,
+  mm       DOUBLE PRECISION NOT NULL,
+  source   TEXT NOT NULL,
+  fc_mm    DOUBLE PRECISION,
+  asked_at TIMESTAMPTZ
+);
+ALTER TABLE rain_days ADD COLUMN IF NOT EXISTS noted_at TIMESTAMPTZ;
+CREATE TABLE IF NOT EXISTS water_answers (
+  day       DATE NOT NULL,
+  who       TEXT NOT NULL,
+  answer    BOOLEAN NOT NULL,
+  low_point TEXT,
+  at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (day, who)
+);
+REVOKE ALL ON water_answers FROM planetai_ro;
+-- a queue line may carry buttons: {"en": rows, "id": rows}, each row a list of {text, callback_data}
+ALTER TABLE feed_queue ADD COLUMN IF NOT EXISTS keyboard JSONB;
+GRANT SELECT ON rain_days TO planetai_ro;
+INSERT INTO schema_version (version) VALUES ('0.73') ON CONFLICT DO NOTHING;

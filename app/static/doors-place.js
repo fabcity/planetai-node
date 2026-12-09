@@ -266,13 +266,13 @@ function pages(RD) {
 }
 $('#prwrite').onclick = () => doorsFetch('/place/reading', { method: 'POST' }).then(r => r.ok ? readingFetch().then(g => g.json()) : r.json().then(e => { throw new Error(e.detail || `the node answered ${r.status}`); }))
   .then(RD => { if (PSHEET) pages(RD); }).catch(e => { const n = $('#prnote'); n.hidden = false; n.textContent = e.message; });
-/* What the pages carry (SPEC_place_report §5; the reading's own credits ride in RD.credits, §11): the band's rows with Rivers in them, the cake, what changed, and every
+/* The printed pages carry no low-points row: the figures are given an empty one, so no unfilled #plow is left. What the pages carry (SPEC_place_report §5; the reading's own credits ride in RD.credits, §11): the band's rows with Rivers in them, the cake, what changed, and every
    credit they owe in the node's words. /earth and /hydro bring their own; the place and index packs' attributions do not
    reach the page, so those two lines are their pack.yaml's, as written there. */
 function reportParts(s, H, RD, FC, S) {
   const P = D.index_place, E = D.earth || {}, ch = {}, Y = D.place_yearly || [], read = P && P.place && P.read && P.read.at;
   if (Y.length) layer(ch);   /* the page is the yearly counts; pictures alone no longer make it */
-  return { date: s.date, reading: RD, forecast: FC, figures: figures(riversRow(H), supplyRow(S)), cake: window.placeCake(), change: ch.innerHTML || null,
+  return { date: s.date, reading: RD, forecast: FC, figures: figures(riversRow(H), supplyRow(S), ''), cake: window.placeCake(), change: ch.innerHTML || null,
     index: read && P.links && /^https:\/\//.test(P.links.report || '') ? { name: P.place.name || P.chosen, url: P.links.report } : null,
     credits: [...(s.credits || []), ...((RD && RD.credits) || []), ...((FC && (FC.days || []).length && FC.attribution) || []), 
       ...(Y.length ? ['Google Open Buildings V3 and Temporal v1 (CC BY 4.0) via Earth Engine'] : []), ...(H && H.nearest && H.attribution ? [H.attribution] : []), ...((S && S.attribution) || []),
@@ -362,17 +362,17 @@ function indexScreen(P) {
 /* THE PLACE IN FIGURES, the lower band's right: the issues that change yearly and have no hours (Land, Coast; Now is for
    the hour), the Index cells, and what is not here yet. Given its Rivers row, it returns the rows for the report's
    page 1 (SPEC_place_report §5) and draws nothing. */
-function figures(hydro, supplyHtml) {
+function figures(hydro, supplyHtml, lowHtml) {
   const ch = ((D.earth || {}).changes || []).slice(-1)[0], nI = new Set(D.index_cells.map(c => c.cell)).size;
   const h = `<h3 class="pmh">the place in figures</h3>` + yearly() + indexRow(D.index_place)
     + `<div class="fr"><span>Index cells this node computes<small>from its own readings and alerts · <a href="#node/cells">Node › Index cells</a></small></span>`
     + `<b>${num('place.index', `${nI} of 20`, 'cells of the Fab City Index holding a value')} ${prov('partial')}</b></div>`
-    + (hydro ?? `<div id="phydro"></div>`) + (supplyHtml ?? `<div id="psupply"></div>`)
+    + (hydro ?? `<div id="phydro"></div>`) + (lowHtml ?? `<div id="plow"></div>`) + (supplyHtml ?? `<div id="psupply"></div>`)
     + `<div class="fr"><span>Production and trade · Soil · Forecast<small>coming to this place: no adapter, no source, or no village code yet</small></span><b><span class="soon">not yet</span></b></div>`
     + (ch ? `<p class="fine">Land: AlphaEarth, ${ch.year_a} → ${ch.year_b}.</p>` : '');
   if (hydro != null) return h;
   $('#pfigures').innerHTML = h;
-  rivers(); supply(); who();
+  rivers(); supply(); lowPlaces(); who();
 }
 /* RIVERS, a row of the figures once the hydro pack has fetched (GET /hydro, token-only like its map rows): the nearest
    river in the pack's own sentence, the largest in the square, and a way up to both on the map. Nothing without the
@@ -407,6 +407,28 @@ async function supply() {
   el.innerHTML = supplyRow(S, true);
   const go = $('#psupplygo');
   if (go) go.onclick = e => { e.preventDefault(); if (window.placeSupply) window.placeSupply(); const m = $('#map'); if (m) m.scrollIntoView({ block: 'center' }); };
+}
+/* WHERE WATER GATHERS, the row after Rivers (GET /terrain/low, open to a screen with no token): how many low points
+   the node's cells hold and how much the largest drains, in the node's language, and a way up to them on the map. The
+   model's own sentence is on the row: it sees the street, not the yard. Nothing without the pack; the command before the fetch. */
+function lowRow(T, here) {
+  if (!T || !T.state && !Array.isArray(T.points)) return '';
+  const W = window.waterWords || (k => k), pts = (window.waterPts || (t => t.points || []))(T), WH = window.waterHa || (h => h);
+  const row = (said, b) => `<div class="fr" data-k="lowpoints"><span>${esc(W('k'))}<small>${said}</small></span><b>${b}</b></div>`;
+  if (T.state === 'not fetched') return row(esc(W('fetch', { cmd: '\u0001' })).replace('\u0001', '<code>planetai run terrain fetch</code>'), '<span class="soon">not yet</span>');
+  if (T.state === 'not shown') return row(esc(W('hidden')), '<span class="soon">not shown</span>');
+  if (T.state) return '';
+  if (!pts.length) return row(esc(W('none')), '<span class="soon">none</span>');
+  const big = pts.reduce((m, p) => (+p.upslope_ha > +m.upslope_ha ? p : m)), ha = WH(big.upslope_ha);
+  const said = pts.length === 1 ? W('one', { ha }) : W('many', { n: pts.length, ha });
+  return row(`${esc(said)}. ${esc(W('model'))}${here ? ` · <a href="#place" id="plowgo">${esc(W('onmap'))}</a>` : ''}`, `${num('place.lowpoints', pts.length, 'low points the node found in its cells, from a 30 m surface model')} ${prov('model')}`);
+}
+async function lowPlaces() {
+  const el = $('#plow'), T = await doorsFetch('/terrain/low').then(r => (r.ok ? r.json() : null)).catch(() => null);
+  if (!el || !T) return;
+  el.innerHTML = lowRow(T, true);
+  const go = $('#plowgo');
+  if (go) go.onclick = e => { e.preventDefault(); if (window.placeWater) window.placeWater(); const m = $('#map'); if (m) m.scrollIntoView({ block: 'center' }); };
 }
 const BASIN = { same: 'in the same basin', other: 'in another basin', beyond: 'outside the basins this node holds' };
 /* one source in words: its name and kind, and for the first how it holds, how far its works are and which basin.

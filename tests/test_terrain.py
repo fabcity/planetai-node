@@ -150,7 +150,91 @@ os.environ.pop("TERRAIN_DEM_PATH")
 A.result_file().write_text(json.dumps(kept | {"lat": lat + 0.01}))
 check(A.result() == {}, "a result kept around another point does not describe this one")
 
+# ---------------------------------------------------------------- low points
+def surface(cols, H=40, W=60, side=2.0, fall=0.2):
+    """A plane falling south with a V-shaped valley at each column in `cols`; the window's edge is the outlet."""
+    r, c = np.mgrid[0:H, 0:W]
+    z = (H - r) * fall + 20.0 + np.min([np.abs(c - v) for v in cols], axis=0) * side
+    return z.astype(float)
+
+
+def picks(z, sea, inside, dx=30.0, dy=30.0):
+    f = A.fill(z, sea)
+    k, _ = A.steepest(f, dx, dy)
+    return A.low_points(A.accumulate(f, sea, k), f - z, k, sea, inside, dx, dy)
+
+
+def apart(pts, dx=30.0, dy=30.0):
+    return all(np.hypot((a["row"] - b["row"]) * dy, (a["col"] - b["col"]) * dx) >= A.LOW_APART_M
+               for i, a in enumerate(pts) for b in pts[i + 1:])
+
+
+def box(W, r0=18, r1=30, c0=0, c1=None):
+    m = np.zeros((40, W), dtype=bool)
+    m[r0:r1, c0:c1] = True
+    return m
+
+
+def dry(W):
+    return np.zeros((40, W), dtype=bool)
+
+
+v1 = picks(surface([15], W=31), dry(31), box(31))
+check(len(v1) == 1, f"one valley is one point, got {len(v1)}")
+check(v1 and (v1[0]["row"], v1[0]["col"]) == (29, 15), f"at the mask's lowest valley pixel, got {v1 and v1[0]}")
+check(v1 and v1[0]["id"] == "lp1" and v1[0]["upslope_m2"] > 0 and "hollow_m" in v1[0], "id, upslope and hollow are there")
+v2 = picks(surface([12, 30], W=50), dry(50), box(50))
+check([p["id"] for p in v2] == ["lp1", "lp2"], f"two valleys 540 m apart are two points, got {[p['id'] for p in v2]}")
+check(v2 and v2[0]["upslope_m2"] >= v2[1]["upslope_m2"] and v2[0]["col"] == 30, "largest upslope first")
+v3 = picks(surface([14, 24], W=40), dry(40), box(40))                              # 300 m apart
+check(len(v3) == 2 and apart(v3), f"two valleys 300 m apart are two points, got {len(v3)}")
+r_, c_ = np.mgrid[0:41, 0:41]
+cone = 100.0 - np.hypot(r_ - 20, c_ - 20) * 2.0
+top = np.zeros(cone.shape, dtype=bool); top[17:24, 17:24] = True
+check(picks(cone, np.zeros(cone.shape, dtype=bool), top) == [], "a ridge has none")
+v8 = picks(surface([5 + 10 * i for i in range(8)], W=90), dry(90), box(90))
+check(len(v8) == 5, f"never more than five, got {len(v8)}")
+check(apart(v8) and apart(v1) and apart(v2) and apart(v3), "points keep apart")
+vo = picks(surface([12, 30], W=50), dry(50), box(50, c1=25))                       # the bigger valley is outside
+check(len(vo) == 1 and vo[0]["col"] < 25, f"outside the cells is ignored, got {vo}")
+sea_rows = np.zeros((40, 31), dtype=bool); sea_rows[26:, :] = True
+zs = surface([15], W=31); zs[sea_rows] = 0.0
+vs = picks(zs, sea_rows, box(31, r0=0, r1=40))
+check(vs and all(not sea_rows[p["row"], p["col"]] for p in vs), "sea is never a point")
+
+# cells_mask: the pixels whose centres lie in the node's cells, and only those
+import h3
+cell = h3.latlng_to_cell(lat, lon, 8)
+m = A.cells_mask((334, 334), lat, lon, 5000, {cell})
+check(m.shape == (334, 334) and m[167, 167] and not m[0, 0], "the node's own pixel is in, the corner is not")
+inside = int(m.sum()) * (10000 / 334) ** 2
+check(0.6 * h3.cell_area(cell, "m^2") < inside < 1.4 * h3.cell_area(cell, "m^2"), f"the mask covers about one cell, {inside:.0f} m²")
+check(A.cells_mask((334, 334), lat, lon, 5000, set()).sum() == 0, "no cells, no mask")
+
+# compute() is unchanged: its keys and values equal the kept fixture
+rng = np.random.default_rng(7)
+zf = np.cumsum(rng.normal(0, 0.4, (40, 40)), axis=0) + np.cumsum(rng.normal(0, 0.4, (40, 40)), axis=1) + 30
+sf = np.zeros(zf.shape, dtype=bool); sf[:, :4] = True; zf[sf] = 0
+want = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "terrain_compute_2026-12-08.json")))
+got = A.compute(zf, sf, 30.0, 30.0, (20.4, 20.6))
+check(set(got) == set(want) and all(abs(got[key] - want[key]) < 1e-9 if isinstance(want[key], float) else got[key] == want[key]
+                                     for key in want), "compute()'s existing keys and values equal the fixture")
+
+# ids stay with their places when the fetch runs again
+check(A.keep_ids([{"lat": -8.80, "lon": 115.10}, {"lat": -8.81, "lon": 115.11}], []) == ["lp1", "lp2"], "no old file: rank order")
+OLD = [{"id": "lp1", "lat": -8.80, "lon": 115.10}, {"id": "lp2", "lat": -8.81, "lon": 115.11},
+       {"id": "lp3", "lat": -8.82, "lon": 115.12}]
+NEW = [{"lat": -8.8200, "lon": 115.1200},                   # old lp3, now the largest
+       {"lat": -8.7000, "lon": 115.0000},                   # a new place
+       {"lat": -8.8100 + 0.0008, "lon": 115.1100},          # old lp2, moved about 90 m
+       {"lat": -8.80, "lon": 115.10}]                       # old lp1
+ids = A.keep_ids(NEW, OLD)
+check(ids == ["lp3", "lp4", "lp2", "lp1"], f"old ids stay, the new place takes an unused one, got {ids}")
+check(len(set(ids)) == len(ids), "nothing is duplicated")
+check(A.keep_ids([{"lat": -8.9, "lon": 115.2}], OLD) == ["lp4"], "a place far from every old one takes a fresh id, never a reused one")
+check(A.keep_ids([{"lat": -8.80 + 0.0027, "lon": 115.10}], OLD) == ["lp4"], "more than 150 m away is a new place")
+
 if fails:
     print("\n".join(f"  ✗ {f}" for f in fails))
     sys.exit(1)
-print("  ✓ terrain: tiles, fill, accumulation, one rain source, the contract")
+print("  ✓ terrain: tiles, fill, accumulation, one rain source, low points, the contract")
