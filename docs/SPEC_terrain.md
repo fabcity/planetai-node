@@ -128,8 +128,8 @@ mean something.
 - **Water arriving, as an upper bound:** `rain_mm / 1000 × upslope_m²`. On node #1's point, 40 mm on 0.09 ha is
   36 m³.
   The sentence says "if none of it soaks in", because some will, and the node cannot say how much.
-- The `water` issue stays a **context** issue, like `land`: readouts, no line. What households say sets a line on a
-  low point instead. Once water was confirmed at a point on 3 days (two different people, or the keeper, said Yes), the
+- The `water` issue stays a **context** issue, like `land`: readouts, no line. The line belongs to a low point,
+  and neighbours set it. Once water was confirmed at a point on 3 days (two different people, or the keeper, said Yes), the
   point's line is the smallest measured 24 h rain among those days, unless more than 1 day with more rain than that
   was answered No. Each hour the adapter writes the line of one low point (the lowest, then the most confirmed days) as
   `water_line_mm`, `water_line_days`, `water_line_sector` and `water_line_m`. The rule `terrain/water_before_storm`

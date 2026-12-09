@@ -72,9 +72,9 @@ on `terrain-point`: `water_line_mm`, `water_line_days`, `water_line_sector` (0 t
 then the point with the most confirmed days.
 
 The rule `terrain/water_before_storm` reads those readings. When the forecast rain for the next 24 hours is at or above
-the line, a community node's `rain` feed gets one line, once per storm: it names the low point by distance and
-direction, says on how many days water stood there, and ends with "Worth clearing the drain before it rains." It has no
-buttons and never runs on a house node. The question to neighbours stays off until `WATER_ASK=1`.
+the line, a community node's `rain` feed gets one line, once per storm. It names the low point by distance and
+direction and says on how many days water stood there. Its last sentence is "Worth clearing the drain before it
+rains." It has no buttons and never runs on a house node. The question to neighbours stays off until `WATER_ASK=1`.
 
 ## What it is not
 
@@ -86,8 +86,8 @@ buttons and never runs on a house node. The question to neighbours stays off unt
 - **Not a wetness index.** TWI is ln(a / tan β). On a filled pixel tan β is clipped to almost nothing, so the
   index is mostly the clip. A percentile ranks the square against itself, so every square has a "wettest tenth",
   even a dry ridge. The pack publishes the two physical numbers TWI is made from instead.
-- **Not an alert issue.** The `water` issue is context and has no line. What neighbours say sets a line on a low
-  point instead (above), and that line speaks through the rain feed.
+- **The `water` issue has no line.** It stays a context issue. The line belongs to a low point (above), and the
+  rain feed carries its alert.
 - **Water from beyond the square is not counted.** The window's edge is an outlet. At the default 10 km, that only
   matters for a node near the edge of a large catchment.
 

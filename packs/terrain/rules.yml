@@ -1,7 +1,7 @@
-# One line for the rain feed, from the line a low point has earned: the forecast rain reaches the millimetres at
-# which water stood here on three days. The adapter writes that line beside the forecast, on the same hour, as the
+# One line for the rain feed, when the forecast rain reaches the line of a low point: the millimetres at which
+# water stood there on three days. The adapter writes that line beside the forecast, on the same hour, as the
 # readings water_line_mm, water_line_days, water_line_sector (0 to 7 from north) and water_line_m (whole hundreds of
-# metres), so this rule reads `readings` only. It says where as a compass word and a distance, never a coordinate.
+# metres), so this rule reads `readings` only. It says where with a compass word and a distance, and gives no coordinate.
 #
 # A storm is an unbroken run of hours where the forecast rain is at or above the line; an hour with no row does not
 # break it. The rule returns a row while the newest hour (at most 2 hours old) is at or above the line and is less
