@@ -16,7 +16,7 @@ FIX = ROOT / "app/issues/fixtures/node1-2026-10-06-figures.json"
 PROG = r"""
 const fs = require('fs'), vm = require('vm'), d3 = require('./app/static/d3.min.js');
 const L = require('./app/static/doors-load.js');
-const F = (f => (f.sensors.forEach(s => { if (s.sensor_id === 'sc-19236') s.lat = +(s.lat + 0.003).toFixed(3); }), f))(JSON.parse(fs.readFileSync(0, 'utf8'))), D = L.buildD({ ...F, days: F.issues_days }, 'en'), D0 = L.buildD({ ...F, days: F.issues_days, earth: null }, 'en');
+const F = (f => (f.sensors.forEach(s => { if (s.sensor_id === 'sc-19236') s.lat = +(s.lat + 0.003).toFixed(3); }), f))(JSON.parse(fs.readFileSync(0, 'utf8'))), D = L.buildD({ ...F, days: F.issues_days, place_yearly: [2020, 2021, 2022].map((y, i) => ({ ts: `${y}-07-01T08:00:00+08:00`, value: 100 + 20 * i })) }, 'en'), D0 = L.buildD({ ...F, days: F.issues_days, earth: null }, 'en');
 const core = fs.readFileSync('./app/static/doors-core.js', 'utf8'), pick = n => core.match(new RegExp('^const ' + n + ' = .*$', 'm'))[0];
 const src = ['doors-cake.js', 'doors-draw.js', 'doors-sheet.js', 'doors-placemap.js', 'doors-place.js'].map(f => fs.readFileSync('./app/static/' + f, 'utf8')).join('\n');
 const pm = fs.readFileSync('./app/static/doors-placemap.js', 'utf8');
@@ -39,8 +39,8 @@ const HYDRO = { nearest: { dist_m: 3555 }, sentence: 'Tukad Mati, 3.6 km away', 
 const SUPPLY = { state: 'both', sources: [{ id: 'a', name: 'PDAM Tirta Mangutama', kind: 'piped', holds: 'fails often', origin: { how: 'mapped', name: 'Waduk Muara', km: 12, basin: 'other', lat: -8.7, lon: 115.3 } }],
   works: [{ kind: 'reservoir', name: 'Waduk Muara', operator: null, km: 12, lat: -8.7, lon: 115.3 }], counts: { reservoir: 1 }, radius_km: 25,
   attribution: ['Water supply as stated by the keeper of this node'] };
-async function boot(tok, D) {
-  const els = {}, map = el(), shots = [], styles = [];
+async function boot(tok, D, D0m) {
+  const els = {}, map = el(), rec = [], THROW = { on: false }, shots = [], styles = [], asked = [], SAT = { src: false, loaded: true };
   let last = [];
   const ask = p => {
     if (!tok && (L.DOORS_LOCKED.test(p) || p === '/hydro')) return Promise.resolve(new Response('{}', { status: 403 }));
@@ -55,9 +55,9 @@ async function boot(tok, D) {
     localStorage: { getItem: () => null, setItem: noop }, requestAnimationFrame: f => setTimeout(f, 0),
     document: { documentElement: { dataset: {} }, body: { classList: { toggle: noop } }, querySelector: () => null, querySelectorAll: () => [], createElement: () => el(), getElementById: () => null, activeElement: null,
       fullscreenEnabled: true, fullscreenElement: null, addEventListener: noop },
-    maplibregl: { ScaleControl: function () {}, Map: function (opts) { return Object.assign(map, { opts, on: noop, once: (t, f) => f(), addControl: noop, getContainer: () => map,
-      triggerRepaint: noop, getLayer: () => null, loaded: () => true, resize: noop, setStyle: s => styles.push(s.layers[0].paint['background-color']),
-      getCanvas: () => ({ width: 1800, height: 1120, clientWidth: 900, clientHeight: 560, toDataURL: () => { shots.push(last.map(l => ({ id: l.id, data: l.props.data }))); return 'data:image/png;base64,AAAA'; } }),
+    maplibregl: { ScaleControl: function () {}, Map: function (opts) { return Object.assign(map, { opts, on: noop, once: (t, f) => (SAT.loaded ? f() : setTimeout(f, 5)), addControl: noop, getContainer: () => map,
+      triggerRepaint: noop, getLayer: () => null, getSource: id => (id === 'imagery' && SAT.src ? {} : undefined), isSourceLoaded: () => SAT.loaded, areTilesLoaded: () => SAT.loaded, loaded: () => true, resize: () => rec.push(['resize', map.style.width, map.style.height]), jumpTo: a => rec.push(['jump', a.center.lng, a.center.lat, a.zoom]), setStyle: s => styles.push(s.layers[0].paint['background-color']),
+      getCanvas: () => ({ width: 1800, height: 1120, clientWidth: 900, clientHeight: parseInt(map.style.height) || 560, toDataURL: type => { if (THROW.on) throw new Error('canvas lost'); rec.push(['shot', map.style.width, map.style.height]); asked.push(type); shots.push(last.map(l => ({ id: l.id, data: l.props.data }))); return 'data:' + type + ';base64,AAAA'; } }),
       touchZoomRotate: { disableRotation: noop }, doubleClickZoom: { enable: noop, disable: noop }, getZoom: () => 14.5, getCenter: () => ({ lng: 115.164, lat: -8.816 }),
       project: ([x, y]) => ({ x: x * 1e4, y: -y * 1e4 }), unproject: ([x, y]) => ({ lng: x / 1e4, lat: -y / 1e4 }), easeTo: noop }); } },
     deck: new Proxy({}, { get: (t, k) => k === 'MapboxOverlay' ? function () { return { _deck: {}, setProps: x => { if (x.layers) last = x.layers; } }; } : layer }) };
@@ -65,11 +65,26 @@ async function boot(tok, D) {
   vm.runInContext(['esc', 'fmt', 'num', 'said', 'loc', 'wdhm', 'SAT', 'PROV', 'prov', 'ISSUES_DRAWN', 'VIEWS'].map(pick).join('\n') + '\n' + src + '\nwindow.placeMap()', c);
   await new Promise(r => setTimeout(r, 80));
   c.__PM.on.models = true; c.__PM.on.rings = true;   /* the model stack sits on the house's point; the rings are centred on it */
+  map.style.width = '100%'; map.style.height = '';
   const s = await c.placeSheet(true);
+  const capture = { log: rec.splice(0), style: { ...map.style } };
   /* then #place/report as the page draws it: the sheet and the pages after it */
   c.location.hash = '#place/report'; await c.report();
-  return { s, shot: shots[0] || null, styles, after: { sheet: c.__PM.sheet, ids: last.map(l => l.id) },
+  const res = { capture, s, asked: [...asked], shot: shots[0] || null, styles: [...styles], after: { sheet: c.__PM.sheet, ids: last.map(l => l.id) },
     html: c.sheetHTML(D, { ...s, img: s.img ? 'data:image/png;base64,AAAA' : undefined }, C8), report: els['#psheets'].innerHTML };
+  if (tok && D === D0m) {
+    /* the satellite: on and in, on and never in (the wait is cut to 60 ms here), and what report() then sets for the printer */
+    const ds = c.document.documentElement.dataset, flags = () => ({ preport: ds.preport || null, why: ds.preportwhy || null });
+    c.__PM.on.imagery = true; SAT.src = true; SAT.loaded = true;
+    const inS = await c.placeSheet(true); await c.report(true); const inF = flags();
+    SAT.loaded = false; c.SHEET_WAIT_MS = 60;
+    const t0 = Date.now(), outS = await c.placeSheet(true), took = Date.now() - t0; await c.report(true); const outF = flags();
+    SAT.loaded = true; await c.report(true); const backF = flags();
+    res.sat = { inWhole: inS.whole, inFlags: inF, outWhole: outS.whole, outImg: !!outS.img, took, outFlags: outF, backFlags: backF };
+  }
+  if (tok && D === D0m) { rec.length = 0; THROW.on = true; let threw = null; try { await c.placeSheet(true); } catch (e) { threw = e.message; } THROW.on = false;
+    res.capture.thrown = { threw, style: { ...map.style }, log: rec.splice(0) }; }
+  return res;
 }
 (async () => {
   const S = require('./app/static/doors-sheet.js');
@@ -81,7 +96,7 @@ async function boot(tok, D) {
     const g = S.gridLines(w, h, m / Math.max(w, h)); grid.push([m, g.step, (w >= h ? g.xs : g.ys).length]);
   }
   const on = { own: true, public: true, wind: false, satonly: true, street: true, mine: true, images: true, rivers: true, terrain: true, species: false };
-  console.log(JSON.stringify({ grid, legend: S.sheetLegend(LAYERS, on, 13), legendFar: S.sheetLegend(LAYERS, on, 11), tok: await boot(true, D), locked: await boot(false, D), bare: await boot(true, D0), odbl,
+  console.log(JSON.stringify({ grid, legend: S.sheetLegend(LAYERS, on, 13), legendFar: S.sheetLegend(LAYERS, on, 11), tok: await boot(true, D, D), locked: await boot(false, D), bare: await boot(true, D0), odbl,
     point: D.point, version: D.health.version, name: D.node.name, home: HOME }));
 })();
 """
@@ -109,6 +124,8 @@ assert [s["name"] for s in R["legendFar"]] == ["microclimate", "water", "ground"
 print("  report: the legend lists the layers on, under their section of the cake, in its order, with their sources")
 
 T = R["tok"]
+assert T["asked"] and set(T["asked"]) == {"image/jpeg"} and T["s"]["img"].startswith("data:image/jpeg"), ("the sheet's picture is taken as JPEG, the PDF stays small", T["asked"])
+print("  report: the sheet's map is taken as JPEG")
 shot = {l["id"]: l.get("data") for l in T["shot"]}   # a layer the stub gives no data (the seven cells: no /place/cells here) has none
 house = R["home"]
 assert "node" not in shot and shot.get("house") == [{"ring": [[115.164795, -8.815065], [115.164709, -8.815705], [115.165205, -8.816155], [115.165787, -8.815966], [115.165873, -8.815326], [115.165377, -8.814876], [115.164795, -8.815065]]}], \
@@ -140,6 +157,56 @@ for v in (lat, lon):
     assert f"{v}" not in X["html"]
 print("  report: without the token the sheet has no map, only the node's sentence")
 
+# the sheet is A4 portrait like the pages: one named page, the map above the legend
+_doors = open("app/static/doors.html").read()
+assert "@page sheet{size:A4 portrait;margin:0}" in _doors and "landscape" not in _doors.split("THE PLACE REPORT", 1)[1].split("EVOLUTION VARIATION", 1)[0], "the sheet is portrait"
+assert "body.preport .sheet{page:sheet;width:210mm;height:296mm;" in _doors and "aspect-ratio:210/297;container-type" in _doors, "the sheet is 210 x 296 mm in print, 210/297 on screen"
+assert ".sin{display:flex;flex-direction:column;" in _doors and "grid-template-columns:minmax(0,1fr) 22em" not in _doors, "the map sits above the legend, not beside it"
+assert html.index('class="smap"') < html.index('class="sleg"'), "the map comes first, the legend under it"
+print("  report: the sheet is A4 portrait, the map across the top and the legend under it")
+
+# the year section of the report is a chart of the place pack's counts (SVG), never /earth/frame.png pictures, orange where a year grows
+_yp = r"""
+const fs = require('fs'), vm = require('vm');
+const L = require('./app/static/doors-load.js'), S = require('./app/static/doors-sheet.js');
+const core = fs.readFileSync('./app/static/doors-core.js', 'utf8'), pick = n => core.match(new RegExp('^const ' + n + ' = .*$', 'm'))[0];
+const place = fs.readFileSync('./app/static/doors-place.js', 'utf8'), fn = (s, n) => s.match(new RegExp('function ' + n + '\\(' + '[\\s\\S]*?\\n}\\n'))[0];
+const F = JSON.parse(fs.readFileSync(0, 'utf8'));
+const run = vals => {
+  const Y = vals.map((v, i) => ({ ts: `${2016 + i}-07-01T08:00:00+08:00`, value: v })), into = { innerHTML: '' };
+  const D = L.buildD({ ...F, days: F.issues_days, place_yearly: Y }, 'en');
+  const c = { D, sign: () => '', $: q => ({ innerHTML: '' }), yearChart: S.yearChart, into, window: {} }; vm.createContext(c);
+  vm.runInContext(['esc', 'num', 'PROV', 'prov', 'SAT'].map(pick).join('\n') + '\nlet YEAR = 2025, COMPARE = true, PAST = null;\n' + fn(place, 'layer') + 'layer(into)', c);
+  return into.innerHTML;
+};
+console.log(JSON.stringify({ grow: run([100, 120, 120, 90, 150]), flat: run([100, 100]), one: run([100]), none: run([]) }));
+"""
+_yo = subprocess.run(["node", "-e", _yp], input=FIX.read_text(), capture_output=True, text=True, cwd=ROOT)
+assert _yo.returncode == 0, _yo.stderr
+_Y = json.loads(_yo.stdout)
+_g = _Y["grow"]
+assert "what changed, year on year" in _g and "<svg" in _g and "/earth/frame.png" not in _g and "<img" not in _g and "pill pv-model" in _g, _g[:400]
+assert _g.count('class="new"') == 2 and '#FF931E' in _g, "orange is drawn for the two years that grew (2017 and 2020), not the flat one or the fall"
+assert [m for m in re.findall(r">([\d,]+)</text>", _g) if not m.startswith("20")] == ["100", "150"], "the count stands over the first and the last bar only"
+assert all(f">{y}</text>" in _g for y in range(2016, 2021)), "a year label under each bar"
+assert "within a kilometre of this place" in _g and "new since the year before in orange" in _g, "one line says what is counted and where"
+assert 'class="new"' not in _Y["flat"] and "<svg" in _Y["flat"], "two years that do not grow draw bars and no orange"
+for k in ("one", "none"):
+    assert "<svg" not in _Y[k] and "fewer than two years of counts" in _Y[k], (k, _Y[k])
+assert "/earth/frame.png" not in R["tok"]["report"], "the report carries no satellite pictures"
+# the foot never clips: the clipped box is the legend rows (two columns), and the foot sits outside it
+assert re.search(r"\.srows\{[^}]*overflow:hidden[^}]*columns:2", _doors) and re.search(r"\.sfoot\{flex:none;", _doors) and "max-height:66%}" in _doors, "the rows clip, in two columns; the foot does not; the map caps at 66%"
+assert not re.search(r"\.sleg\{[^}]*overflow", _doors), "the legend itself clips nothing"
+_h = T["html"]
+assert _h.index('class="srows"') < _h.index("</div><div class=\"sfoot\"") and _h.index('class="srows"') < _h.index('class="sfoot"') and _h.count("<div") == _h.count("</div>"), "the foot is outside the rows"
+assert ".smap:has(.snone){flex:1 1 0;max-height:none}" in _doors, "with no picture the sentence fills the map area"
+_gap = subprocess.run(["node", "-e", "const S=require('./app/static/doors-sheet.js');"
+    "console.log(JSON.stringify(S.yearChart([{year:2016,value:100},{year:2017,value:100},{year:2019,value:150},{year:2020,value:160}])))"], capture_output=True, text=True, cwd=ROOT)
+_gs = json.loads(_gap.stdout)
+assert _gs.count('class="new"') == 1 and "2019: 150</title>" in _gs and "2020: 160, 10 more" in _gs, "2019 follows a gap, so it is a full ink bar; only 2020 is new"
+assert "if (Y.length) layer(ch);" in open("app/static/doors-place.js").read() and "what changed, year on year" not in R["bare"]["report"], "the year page rests on the counts only, not on pictures"
+print("  report: the year section is an SVG chart of the yearly counts, orange where a year grows, one line when there are fewer than two years")
+
 
 # the pages after the sheet (§5): four with satellite years, each with its head line, and three without them, where What
 # changed is left out and N counts the pages that are there
@@ -150,11 +217,11 @@ for k, n in (("tok", 4), ("locked", 4), ("bare", 3)):
     rep = R[k]["report"]
     P = pages(rep)
     assert rep.index('class="sheet"') < rep.index('class="rpage"') and len(P) == n, (k, len(P), rep[:300])
-    assert re.findall(r'<p class="rhead">(.*?)</p>', rep) == [f"{name} · Place report · page {i} of {n}" for i in range(1, n + 1)], (k, re.findall(r'<p class="rhead">(.*?)</p>', rep))
+    assert re.findall(r'<p class="rhead">(.*?)</p>', rep) == [f"{name} · Place report · page {i + 1} of {n + 1}" for i in range(1, n + 1)], (k, re.findall(r'<p class="rhead">(.*?)</p>', rep))
     assert "the place in figures" in P[0] and "what the node holds about its place" in P[1] and "sources and how to cite" in P[-1], k
     assert ("what changed, year on year" in rep) == (n == 4), (k, "What changed is a page only with satellite years")
     assert re.search(re.escape(cite) + r"\d{4}-\d\d-\d\d\.</p>", P[-1]), (k, "the citation line", P[-1][-400:])
-print("  report: the pages follow the sheet, each with its head line; without satellite years What changed is left out and N is 3")
+print("  report: the pages follow the sheet, each with its head line; without satellite years What changed is left out")
 
 T = pages(R["tok"]["report"])
 cake = re.findall(r"<tr><td>(.*?)</td><td>(.*?)</td><td>(.*?)</td><td>(.*?)</td></tr>", T[1])
@@ -172,7 +239,8 @@ assert "Tukad Mati, 4 km away" in T[0] and "22 km to Tukad Badung" in T[0] and n
 assert 'data-k="supply"' in T[0] and "PDAM Tirta Mangutama, piped, fails often, from 12 km away, in another basin" in T[0] and "psupplygo" not in T[0], ("the report's figures carry the supply row, with no map link", T[0])
 assert "Water supply as stated by the keeper of this node" in T[3], T[3]
 assert rows["Water supply"][1:] == ("held", ""), ("the cake lists the new layer in the built section", rows.get("Water supply"))
-assert "Contains modified Copernicus Sentinel data" in T[3] and "AlphaEarth Foundations" in T[3] and "HydroSHEDS, as published in HydroATLAS" in T[3] and "Natural Earth" in T[3], T[3]
+assert "HydroSHEDS, as published in HydroATLAS" in T[3] and "Natural Earth" in T[3], T[3]
+assert "Copernicus" not in T[3] and "AlphaEarth" not in T[3], "the report draws no pictures, so it owes no credit for them"
 O = pages(R["odbl"])
 assert len(O) == 3 and O[2].count("<p>Natural Earth</p>") == 1 and "<p>A map made from OpenStreetMap is a Produced Work under the ODbL, so it carries the credit and nothing more.</p>" in O[2], O[-1]
 print("  report: page 2 is the cake, section by section, each row held, in part or not yet, with its source and the command that fills it; page 4 owes every credit once, and the ODbL line where OpenStreetMap is one")
@@ -256,3 +324,171 @@ assert "!(typeof notHouse === 'function' && notHouse((D.health || {}).kind))) re
 assert "notAHouse() ? fetch('/place/reading', { headers: DOORS_AUTH() }) : doorsFetch('/place/reading')" in PSRC, "a community node's page asks for the reading with no token; a house's does not"
 assert "get('/forecast')" in PSRC and "forecast: FC" in PSRC, "the report asks for the forecast"
 print("  report: what is coming, from the forecast's days; a community node hands out the picture; the report carries the place's name")
+
+# The page says when it is done (the printer, a browser with no token, waits on it), and shows the PDF the node printed.
+rep = PSRC[PSRC.index("function report(again)"):PSRC.index("function pages(RD)")]
+assert "delete document.documentElement.dataset.preport" in rep and rep.index("delete document.documentElement.dataset.preport") < rep.index("PTAKING = Promise.all"), "a new picture clears the flag before it is taken"
+assert rep.index("pages(RD)") < rep.index("dataset.preport = 'ready'") < rep.index(".catch(e =>"), "ready is set after the pages are drawn and shown"
+assert "show(true); window.scrollTo(0, 0);\n    document.documentElement.dataset.preport = 'ready'" in rep, "ready follows show(true)"
+assert "dataset.preport = 'failed'" in rep[rep.index(".catch(e =>"):], "a failed picture says so"
+foot = HTML[HTML.index('id="preportfoot"'):HTML.index('id="preport"')]
+assert re.search(r'<a id="prfpdf"[^>]*\bhidden\b', foot), "the foot holds a hidden link to the printed PDF"
+assert "fetch('/place/report.pdf', { method: 'HEAD', headers: DOORS_AUTH() })" in PSRC and "notAHouse()" in PSRC[PSRC.index("function printedPdf"):PSRC.index("function footPdf")], "a community node asks once, by HEAD"
+SETSRC = open("app/static/doors-setup.js").read()
+sp = SETSRC[SETSRC.index("function sPrinter"):SETSRC.index("function sGrafana")]
+assert "sPrinter(" in SETSRC and SETSRC.index("sGrafana(d.bootstrap") < SETSRC.index("sPrinter(d.bootstrap"), "Set up draws the printer after Grafana"
+assert re.search(r"if \(!notHouse\(D\.health\.kind\)\) return ''", sp), "a house has no printer block"
+assert "place/#the-pdf-a-community-node-prints" in sp and "planetai printer on" in sp and "'06:00'" in sp
+# lifted: the foot link and the Set up block, run under node
+lift = subprocess.run(["node", "-e", r"""
+const fs = require('fs'), vm = require('vm');
+const place = fs.readFileSync('./app/static/doors-place.js', 'utf8'), setup = fs.readFileSync('./app/static/doors-setup.js', 'utf8');
+const cut = (s, a, b) => s.slice(s.indexOf(a), s.indexOf(b));
+const run = async kind => {
+  const a = { hidden: true, textContent: '' }, calls = [];
+  const c = { notHouse: k => k === 'community', D: { health: { kind } }, DOORS_AUTH: () => ({}), longDay: i => i.slice(0, 10), esc: s => String(s), $: () => a, setTimeout: f => f(),
+    document: { getElementById: () => null },
+    fetch: (u, o) => (calls.push(o.method), Promise.resolve({ ok: true, headers: { get: h => h === 'content-disposition' ? 'inline; filename="ungasan-place-report-2026-12-08.pdf"' : 'Mon, 07 Dec 2026 22:00:12 GMT' } })) };
+  vm.createContext(c);
+  vm.runInContext('const notAHouse = () => notHouse((D.health || {}).kind); let PPDF = null;\n' + cut(place, 'function printedPdf', 'function footWho') + '\nfootPdf(); footPdf();', c);
+  await new Promise(r => setTimeout(r, 10));
+  const B = [{ key: 'COMPOSE_PROFILES', value: 'printer' }, { key: 'PRINT_AT', value: '07:30' }], R = [{ key: 'PUBLIC_URL', value: 'https://x.example' }];
+  const html = (vm.runInContext(cut(setup, 'function sPrinter', 'function sGrafana') + '\nsPrinter', c))(B, R);
+  const off = (vm.runInContext('sPrinter', c))([], []);
+  return { a, calls, html, off };
+};
+(async () => { const c = await run('community'), h = await run('private'); console.log(JSON.stringify({ c, h })); })();
+"""], capture_output=True, text=True)
+assert lift.stdout.strip(), lift.stderr
+L = json.loads(lift.stdout)
+assert L["c"]["calls"] == ["HEAD"] and L["c"]["a"]["hidden"] is False and L["c"]["a"]["textContent"] == "The PDF this node printed on 2026-12-08", L["c"]
+assert L["h"]["calls"] == [] and L["h"]["a"]["hidden"] is True and L["h"]["html"] == "", "a house asks for nothing and shows nothing"
+assert "07:30, node time" in L["c"]["html"] and "https://x.example/place/report.pdf" in L["c"]["html"] and "Not printed yet." in L["c"]["html"] and ">On.<" in L["c"]["html"], L["c"]["html"]
+assert "Off. <code>planetai printer on</code>" in L["c"]["off"] and "06:00, node time" in L["c"]["off"] and "Public address" not in L["c"]["off"]
+assert "PRINT_AT" not in SETSRC[SETSRC.index("const B = (d.bootstrap"):SETSRC.index("const changed")].replace("PRINT_AT$", ""), "the Read at start table hides PRINT_AT: the printer block shows it"
+assert "PRINT_AT$" in SETSRC, "the Read at start table filters PRINT_AT"
+print("  report: the page flags ready or failed for the printer, and shows the PDF the node printed (06:00 in Bali, 22:00 GMT the day before, reads as the 8th)")
+
+# ---- the printer (printer/print.py), imported by path; websockets is only imported inside the Chromium driver
+import importlib.util
+from datetime import datetime, timedelta, timezone
+import tempfile
+spec = importlib.util.spec_from_file_location("printer_print", ROOT / "printer/print.py")
+PR = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(PR)
+assert PR.guard("Rumah Makan Padang, 300 m. Guest House Bingin. A warehouse.") is None, "place names are not houses"
+assert PR.guard("The households here share one well.")[0] == "household"
+assert PR.guard("Udara dalam ruangan")[0] == "dalam ruangan"
+assert "households" in PR.guard("A. The households here share one well.")[1] and "A." not in PR.guard("A. The households here share one well.")[1]
+assert PR.guard("This House is ours")[0] == "this house" and PR.guard("x" * 10) is None
+WITA = timezone(timedelta(hours=8))
+t = datetime(2026, 12, 8, 5, 59, tzinfo=WITA)
+assert PR.next_run(t, "06:00") == datetime(2026, 12, 8, 6, 0, tzinfo=WITA)
+assert PR.next_run(datetime(2026, 12, 8, 6, 0, tzinfo=WITA), "06:00") == datetime(2026, 12, 9, 6, 0, tzinfo=WITA)
+for bad in ("25:00", "6", "", "ab:cd", None):
+    assert PR.next_run(t, bad) == datetime(2026, 12, 8, 6, 0, tzinfo=WITA), bad
+assert PR.next_run(t, "07:30") == datetime(2026, 12, 8, 7, 30, tzinfo=WITA)
+S_OPEN = {"runtime": [{"key": "SHARE_LEVEL", "value": "open"}]}
+S_OFF = {"runtime": [{"key": "SHARE_LEVEL", "value": "off"}]}
+assert PR.eligible({"kind": "community"}, S_OPEN) is None and PR.eligible({"kind": "District"}, S_OPEN) is None
+assert PR.eligible({"kind": "private"}, S_OPEN) and PR.eligible({"kind": "community"}, S_OFF) and PR.eligible({}, S_OPEN)
+with tempfile.TemporaryDirectory() as td:
+    td = Path(td)
+    pdf, tmp, prev = td / "p.pdf", td / "p.pdf.tmp", td / "p.prev.pdf"
+    tmp.write_bytes(b"new")
+    PR.swap(tmp, pdf, prev)
+    assert pdf.read_bytes() == b"new" and not prev.exists() and not tmp.exists()
+    tmp.write_bytes(b"newer")
+    PR.swap(tmp, pdf, prev)
+    assert pdf.read_bytes() == b"newer" and prev.read_bytes() == b"new", "yesterday's file is kept as .prev"
+    meta = td / "m.json"
+    PR.record(meta, t, ok={"pages": 3, "bytes": 9, "version": "0.9"})
+    r = PR.record(meta, t + timedelta(days=1), error="blocked: the house")
+    j = json.loads(meta.read_text())
+    assert j == r and j["printed_at"] == t.isoformat() and j["pages"] == 3 and j["error"] == "blocked: the house" and "failed_at" in j
+    r = PR.record(meta, t + timedelta(days=2), ok={"pages": 4, "bytes": 10, "version": "0.9"})
+    assert "error" not in r and "failed_at" not in r and r["pages"] == 4
+    assert not list(td.glob("*.tmp")), "the JSON is written through a temp file"
+DC = open(ROOT / "docker-compose.yml").read()
+blk = DC[DC.index("\n  printer:"):]
+nxt = re.search(r"\n  (?!printer)\w[\w-]*:\n|\n\S", blk[2:])
+blk = blk[: nxt.start() + 2] if nxt else blk
+assert "network_mode" not in re.sub(r"#.*", "", blk) and "mem_limit" in blk and "profiles: [printer]" in blk
+assert re.findall(r'"(\./[^:"]*):', blk) == ["./out/reports"], "the printer mounts only ./out/reports"
+assert "init: true" in blk, "Chromium's children get reaped"
+for empty in ("", "  \n", None):
+    try:
+        PR.readable(empty)
+        raise SystemExit("an empty page must be refused")
+    except RuntimeError:
+        pass
+assert PR.readable("text") == "text"
+base = re.search(r'PRINT_BASE: "http://([^:/"]+)', blk).group(1)
+HSTS = {"app", "dev", "page", "foo", "new", "day", "bank", "insurance", "mov", "zip"}
+assert "." not in base and base not in HSTS and base.rsplit(".", 1)[-1] not in HSTS, "Chromium would upgrade this host to https"
+assert re.search(r"aliases: \[[^\]]*\b" + re.escape(base) + r"\b", DC) or base in re.findall(r"\n  (\w[\w-]*):\n", DC), "PRINT_BASE host must be an alias or service the compose file declares"
+assert "planetai-app" in PR.__dict__.get("__doc__", "") or 'PRINT_BASE", "http://' + base in open(ROOT / "printer/print.py").read(), "print.py default matches"
+print("  printer: guard, next_run, eligible, swap, record, and a compose block with no host network")
+t0 = datetime(2026, 12, 8, 10, 0, tzinfo=timezone.utc)
+assert PR.retry_at("failed", 0, t0) == t0 + timedelta(minutes=5), "a failure is tried again in five minutes"
+assert PR.retry_at("failed", 2, t0) == t0 + timedelta(minutes=5), "the third retry is still given"
+assert PR.retry_at("failed", 3, t0) is None, "the fourth failure falls back to the schedule"
+assert PR.retry_at("blocked", 0, t0) is None and PR.retry_at("ok", 0, t0) is None and PR.retry_at("skipped", 0, t0) is None, "only a plain failure is retried"
+print("  printer: a failed print is retried 5 minutes later, three times at most, never after a block")
+
+assert "(document.documentElement && document.documentElement.dataset.preport) || ''" in (ROOT / "printer/print.py").read_text(), "the printer's first look waits for the new document instead of failing on it"
+print("  printer: the first look survives a page that is not there yet")
+U = (ROOT / "update.sh").read_text()
+assert '*,printer,*)\n  spin "building the printer" docker compose build printer ||' in U and U.index("building the printer") < U.index('"restarting the containers"'), "an update rebuilds the printer where it is on, before the restart"
+print("  printer: an update rebuilds it where it is on")
+
+# the cover is always the satellite: the picture waits for the Sentinel-2 tiles, and says so when they never came
+SA = R["tok"]["sat"]
+assert R["tok"]["s"]["whole"] is True and R["locked"]["s"].get("whole") is None, "no satellite on this node counts as whole"
+assert SA["inWhole"] is True and SA["inFlags"] == {"preport": "ready", "why": None}, ("satellite on and loaded", SA)
+assert SA["outWhole"] is False and SA["outImg"] and SA["took"] >= 55, ("on but never loaded: whole is false after the ceiling, and the picture is still taken", SA)
+assert SA["outFlags"] == {"preport": "failed", "why": "the satellite picture did not load in time"}, SA["outFlags"]
+assert SA["backFlags"] == {"preport": "ready", "why": None}, ("a later good picture clears the reason", SA["backFlags"])
+_pm = (ROOT / "app/static/doors-placemap.js").read_text()
+assert "const SHEET_WAIT_MS = 60000;" in _pm and "PM.map.isSourceLoaded('imagery') && PM.map.areTilesLoaded()" in _pm and "setTimeout(r, wait)" in _pm and "window.SHEET_WAIT_MS || SHEET_WAIT_MS" in _pm, "the ceiling is 60 s and the check is on the imagery source"
+assert "delete document.documentElement.dataset.preport; delete document.documentElement.dataset.preportwhy;" in (ROOT / "app/static/doors-place.js").read_text(), "preportwhy is cleared with preport"
+print("  report: the picture waits for the satellite (60 s ceiling, run here at 60 ms), whole says whether it came, and the printer is told")
+_pp = (ROOT / "printer/print.py").read_text()
+assert "(document.documentElement && document.documentElement.dataset.preportwhy) || ''" in _pp and 'f"The page said it failed to draw: {why}."' in _pp, "the printer's error carries the page's why"
+print("  printer: a failed draw says why")
+
+# page numbers count the cover: pages() passes 1, so a report of N pages after the cover reads page 2 of N+1 ... N+1 of N+1
+assert "S.reportPages" not in _pm and "), 1);" in (ROOT / "app/static/doors-place.js").read_text()
+_off = subprocess.run(["node", "-e", """const S=require('./app/static/doors-sheet.js'); global.cakeSections=require('./app/static/doors-cake.js').cakeSections;
+global.esc=s=>String(s); const D={health:{place:'P',cell:{id:'c'},version:'v'},node:{name:'n'}}, r={credits:[],cake:[],figures:'',date:'2026-11-28'};
+console.log(JSON.stringify([S.reportPages(D,r), S.reportPages(D,r,1)].map(h=>[...h.matchAll(/class="rhead">[^<]*page (\\d+) of (\\d+)/g)].map(m=>m[1]+'/'+m[2]))))"""],
+    capture_output=True, text=True, cwd=ROOT)
+assert _off.returncode == 0, _off.stderr[-1500:]
+_a, _b = json.loads(_off.stdout)
+assert _a[0] == "1/%d" % len(_a) and _b == ["%d/%d" % (i + 2, len(_a) + 1) for i in range(len(_a))], (_a, _b)
+print("  report: with the cover before them, the pages read page 2 of N+1 to N+1 of N+1")
+
+# the cover's map is portrait while it is taken, and the screen is as it was after (also when the capture throws)
+_cp = R["tok"]["capture"]
+_shot = [x for x in _cp["log"] if x[0] == "shot"][0]
+assert re.search(r"const SHEET_ASPECT = 0\.92;", _pm), "the portrait shape is a named constant"
+assert _shot[1] == "900px" and _shot[2] == str(round(900 * 0.92)) + "px", ("the container is portrait while the picture is taken", _shot)
+assert abs(R["tok"]["s"]["h"] / R["tok"]["s"]["w"] - 0.92) < 0.01, "the returned h and w carry the sheet shape"
+_jumps = [x for x in _cp["log"] if x[0] == "jump"]
+assert _jumps and all(j[1:] == [115.164, -8.816, 14.5] for j in _jumps), ("the same centre and zoom, so metres per pixel stay", _jumps)
+assert _cp["style"] == {"width": "100%", "height": ""}, ("the container's inline size is restored", _cp["style"])
+assert _cp["log"][-2][0] == "resize" and _cp["log"][-1][0] == "jump", "restored, resized, jumped back"
+_th = _cp["thrown"]
+assert _th["threw"] == "canvas lost" and _th["style"] == {"width": "100%", "height": ""} and _th["log"][-1][0] == "jump", ("a failed capture restores the screen too", _th)
+print("  report: the cover's picture is portrait (height 0.92 x width) at the same scale, and the map goes back as it was, also when the capture throws")
+
+# the year chart is tall (H 460, base 425) and stands on its own page; the sources page stands alone after it
+assert "H = 460, top = 24, base = 425," in open(ROOT / "app/static/doors-sheet.js").read(), "the chart is 460 tall on a 425 base"
+_sh = subprocess.run(["node", "-e", """const S=require('./app/static/doors-sheet.js'); global.cakeSections=require('./app/static/doors-cake.js').cakeSections;
+global.esc=s=>String(s); const D={health:{place:'P',cell:{id:'c'},version:'v'},node:{name:'n'}}, r={credits:['Natural Earth'],cake:[],figures:'',date:'2026-11-28'};
+const pg=h=>[...h.matchAll(/<article class="rpage"[^>]*>([\\s\\S]*?)<\\/article>/g)].map(m=>m[1]);
+console.log(JSON.stringify({ yes: pg(S.reportPages(D,{...r,change:'<svg id="yc"></svg>'},1)), no: pg(S.reportPages(D,r,1)) }))"""], capture_output=True, text=True, cwd=ROOT)
+assert _sh.returncode == 0, _sh.stderr[-1500:]
+_s = json.loads(_sh.stdout)
+assert len(_s["yes"]) == len(_s["no"]) + 1 and "<svg" in _s["yes"][-2] and "sources" not in _s["yes"][-2] and "sources and how to cite" in _s["yes"][-1] and "<svg" not in _s["yes"][-1], "the chart and the sources are separate pages"
+print("  report: the year chart is 460 tall on its own page, the sources page stands apart")

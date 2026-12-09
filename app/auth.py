@@ -91,7 +91,9 @@ _SHARE = {"off": _SHARE_OFF, "open": _SHARE_OPEN}
 # /supply is where the node's water comes from: whole-km distances, the points of mapped works, never a typed point.
 # /aggregates is the last hours' means of every feed on a public channel (packs.public_sql), the line each box on the
 # boards draws; a stranger's copy loses the indoor sensors in _share_level, as /stats and /sensors do. A house keeps it.
-_COMMUNITY_READS = frozenset({"/place/reading", "/supply", "/aggregates"})
+# /place/report.pdf is that report printed by the node's own printer container (app/placepdf.py): a community node's
+# file, 404 on a house and until the first print.
+_COMMUNITY_READS = frozenset({"/place/reading", "/supply", "/aggregates", "/place/report.pdf"})
 
 
 def _node_tokens() -> list[str]:

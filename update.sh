@@ -337,6 +337,11 @@ spin "building the image (pip installs; a minute or two)" docker compose build a
 case ",$(envval COMPOSE_PROFILES)," in *,models,*)
   spin "building the models image" docker compose build models || warn "the models image did not build; it keeps running the one it had. See $ULOG";;
 esac
+# The printer, where it is on, rebuilt like the models image so it runs this release's print.py; one that does not build
+# keeps printing with the one it had.
+case ",$(envval COMPOSE_PROFILES)," in *,printer,*)
+  spin "building the printer" docker compose build printer || warn "the printer did not build; it keeps running the one it had. See $ULOG";;
+esac
 # The Reticulum bridge, where it is on, fetched again when bin/planetai pins a new commit and rebuilt, so the node runs
 # the bridge its release names. Before 23 Oct 2026 an update never rebuilt it. Its identity is in the `reticulum`
 # volume, so the address stays. A bridge that does not build is not a failed update: the old one keeps running.
