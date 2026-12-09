@@ -118,6 +118,13 @@ export or training data by this node.
 `GET /health` on the bridge says what the mailbox holds (`mailbox`: on, its address, how many messages and bytes), and
 `planetai doctor` checks that a hub told to keep mail is doing it.
 
+The Node door shows it in the Reticulum block, under The Fab City hub. Without the screen token there is one row, Mail for the
+offline, on or off; on a node that dials the hub it reads that the hub keeps this node's mail while it is away, collected
+every 15 minutes. With the token a hub also shows what it keeps ("keeps 3 messages · 1.2 MB of 512 MB") and a For a phone
+row with the mailbox address and a copy button, and the hub line in the network drawing adds "· 3 messages waiting". Who the
+mail is for is shown nowhere: the node does not know, and cannot read it. `GET /health` on the node carries the same split in
+`reticulum.mailbox`: `{on, hub}` for anyone, and with the token also `address`, `messages`, `bytes` and `peers`.
+
 ## Presence
 
 Presence is separate and off by default: with `RETICULUM_PRESENCE=1` the bridge announces the node's name and a

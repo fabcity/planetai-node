@@ -750,6 +750,43 @@ assert "g.key === 'mesh' ? ' from the mesh'" in _dn, "the mesh row's 24 h figure
 assert 'id="netview"' in _dh and 'id="ledger-node"' in _dh and "role=\"img\" aria-label=\"${esc(" in _dn, "both sections, and the drawing says its counts"
 print("ok  roles: a community Node door draws what comes in and what it serves; reduced motion moves nothing")
 
+# The mailbox on the Node door (phase 1, docs/SPEC_hub.md "Mailbox"): rows in the Reticulum block and a line on the hub in the
+# network drawing. Without the token only on or off; with it the counts and the address for a phone. Never who mail is for.
+_prog = r"""
+global.VIEWS = {}; Object.assign(global, require('./app/static/doors-load.js'));
+eval(require('fs').readFileSync('./app/static/doors-core.js', 'utf8').match(/^const ago = .*$/m)[0].replace('const ago', 'global.ago'));
+eval(require('fs').readFileSync('./app/static/doors-core.js', 'utf8').match(/^const esc = .*$/m)[0].replace('const esc', 'global.esc'));
+const N = require('./app/static/doors-node.js');
+const on = { on: true, address: 'ab'.repeat(16), hub: null, messages: 3, bytes: 1200000, peers: 0 };
+const D = ret => ({ sensors: [], stats15: {}, index_cells: [], health: { kind: 'community', reticulum: ret } });
+const flat = rows => rows.map(r => r.t + ' | ' + r.s + ' | ' + r.c).join('\n');
+const hubOn = N.mailboxRows({ relaying: 2, mailbox: on }, true), hubSeen = N.mailboxRows({ relaying: 2, mailbox: { on: true, hub: false } }, false);
+const hubOff = N.mailboxRows({ relaying: 2, mailbox: { on: false, hub: null, messages: 0, bytes: 0 } }, true);
+const dial = N.mailboxRows({ hub: true, mailbox: { on: false, hub: 'cd'.repeat(16) } }, true), alone = N.mailboxRows({ hub: null, mailbox: { on: false, hub: null } }, false);
+const g = N.netGroups(D({ relaying: 2, peers: [], mailbox: on })).out.find(x => x.key === 'reticulum');
+const g0 = N.netGroups(D({ relaying: 2, peers: [], mailbox: { on: true, hub: false } })).out.find(x => x.key === 'reticulum');
+const goff = N.netGroups(D({ relaying: 2, peers: [], mailbox: { on: false, hub: null, messages: 0 } })).out.find(x => x.key === 'reticulum');
+const gone = N.netGroups(D({ relaying: 1, peers: [], mailbox: { on: true, address: 'ab'.repeat(16), messages: 1, bytes: 5 } })).out.find(x => x.key === 'reticulum');
+console.log(JSON.stringify({ keeper: flat(hubOn), seen: flat(hubSeen), off: flat(hubOff), dial: flat(dial), alone: flat(alone), none: N.mailboxRows({ relaying: 0 }, true).length,
+  g: g.sub, g0: g0.sub, goff: goff.sub, gone: gone.sub, nrows: [hubOn.length, hubSeen.length, hubOff.length, dial.length, alone.length] }));
+"""
+_r = subprocess.run(["node", "-e", _prog], capture_output=True, text=True, cwd=ROOT, timeout=60)
+assert _r.returncode == 0, _r.stderr
+_m = json.loads(_r.stdout)
+assert "keeps 3 messages · 1.2 MB of 512 MB" in _m["keeper"] and "For a phone" in _m["keeper"] and "ab" * 16 in _m["keeper"] and 'data-copy="' + "ab" * 16 + '"' in _m["keeper"], _m["keeper"]
+assert _m["nrows"] == [2, 1, 1, 1, 1], _m["nrows"]
+assert "Mail for the offline" in _m["seen"] and "messages" not in _m["seen"].replace("keeps messages for nodes", "") and "ab" * 16 not in _m["seen"] and "MB" not in _m["seen"], _m["seen"]
+assert "| on" in _m["seen"] and "| off" in _m["off"] and "| off" in _m["alone"], (_m["seen"], _m["off"], _m["alone"])
+assert "the hub keeps this node’s mail while it is away · collected every 15 min" in _m["dial"] and "| on" in _m["dial"], _m["dial"]
+assert _m["none"] == 0, "a bridge that says nothing of a mailbox gets no row"
+assert _m["g"] == "nodes dialled in now · 3 messages waiting" and _m["gone"] == "nodes dialled in now · 1 message waiting", (_m["g"], _m["gone"])
+assert _m["g0"] == "nodes dialled in now" and _m["goff"] == "nodes dialled in now", "no count for a reader without it, none when off"
+for _k in ("keeper", "seen", "off", "dial", "alone"):
+    assert not any(w in _m[_k].lower() for w in ("recipient", "waiting for", "who ")), ("never who the mail is for", _k, _m[_k])
+_dn = (ROOT / "app/static/doors-node.js").read_text()
+assert "Nodes do not send each other messages or readings over Reticulum yet" not in _dn and "letters between keepers are not built" in _dn, "the fine print says what the mailbox holds"
+print("ok  roles: the Node door says what the hub's mailbox keeps, to a keeper only; the hub line counts the mail waiting")
+
 # The Place door on a community node: the territory as res-8 cells (wall.territory, territoryCells in doors-placemap.js)
 import h3  # noqa: E402
 import wall as _wall  # noqa: E402

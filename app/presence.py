@@ -101,6 +101,17 @@ def _presence_res() -> int:
     return max(0, min(r, PRESENCE_RES_FLOOR))
 
 
+def reticulum_view(trusted: bool) -> dict:
+    """reticulum_state as /health hands it out. The mailbox's counts and the hub's address go to a reader this node
+    trusts; anyone else gets whether it is on and whether a hub keeps this node's mail, nothing more. Never who the held
+    mail is for: the bridge cannot read it and keeps no list of readers to tell."""
+    v = dict(reticulum_state)
+    m = v.get("mailbox")
+    if isinstance(m, dict) and not trusted:
+        v["mailbox"] = {"on": bool(m.get("on")), "hub": bool(m.get("hub"))}
+    return v
+
+
 def mailbox_address(raw) -> str | None:
     """The hub's mailbox address as a bridge may use it: 32 lowercase hex characters, or None. One rule for the registry
     read and for what /presence says, the same one the bridge applies again on its side."""

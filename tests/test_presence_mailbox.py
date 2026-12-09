@@ -48,5 +48,17 @@ chk("the registry's address is taken in any case, whitespace out",
 chk("and a wrong length, a non-string or a non-hex value is no address",
     all(presence.mailbox_address(v) is None for v in ("ab" * 15, "zz" * 16, None, 42, "")))
 
+# /health's reticulum block: the mailbox's counts and address go to a reader the node trusts, anyone else sees only
+# whether it is on and whether a hub keeps this node's mail (docs/SPEC_hub.md; the screen says the same, doors-node.js)
+presence.reticulum_state["mailbox"] = {"on": True, "address": "ab" * 16, "hub": "cd" * 16, "messages": 3, "bytes": 1200000, "peers": 2}
+chk("a trusted reader of /health gets the mailbox in full", presence.reticulum_view(True)["mailbox"] == presence.reticulum_state["mailbox"])
+chk("anyone else gets on and whether a hub keeps the mail, nothing more",
+    presence.reticulum_view(False)["mailbox"] == {"on": True, "hub": True})
+presence.reticulum_state["mailbox"] = None
+chk("a bridge without a mailbox stays None for both", presence.reticulum_view(False)["mailbox"] is None and presence.reticulum_view(True)["mailbox"] is None)
+chk("the view is a copy: trimming it leaves the node's own state whole",
+    (presence.reticulum_state.update(mailbox={"on": False, "address": None, "hub": None, "messages": 0, "bytes": 0, "peers": 0}) or True)
+    and (presence.reticulum_view(False), presence.reticulum_state["mailbox"]["peers"])[1] == 0)
+
 print("presence carries the mailbox facts" if not fails else f"{fails} failed")
 raise SystemExit(1 if fails else 0)

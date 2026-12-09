@@ -1417,7 +1417,7 @@ def health(request: Request):
             **({"parent": {**{"node": None, "at": None, "sensors": None}, **state.get("parent", {}),
                            **({} if getattr(request.state, "share_trusted", False) else {"node": None})}} if PARENT() else {}),
             **{k: v for d in packs.collect("status") if isinstance(d, dict) for k, v in d.items()},  # packs/smartcitizen: direct
-            **({"reticulum": presence.reticulum_state} if RETICULUM_URL else {})}
+            **({"reticulum": presence.reticulum_view(bool(getattr(request.state, "share_trusted", False)))} if RETICULUM_URL else {})}
 
 
 @app.get("/health/sources")
