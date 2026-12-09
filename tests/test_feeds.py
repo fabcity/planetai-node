@@ -681,6 +681,15 @@ try:
     assert feeds.week(wk, "t1")["link"] == "https://x.ts.net:8443/place/report.pdf"
     QUEUE[:] = [dict(line("weekly", "x", ts=D0), texts={"en": "📊 H\nL1\nhttps://x.ts.net:8443/ui#wall"})]
     assert feeds.week(wk, "t1")["link"] == "https://x.ts.net:8443/ui#wall"
+    # a PDF link queued with an older print (or none) opens this print's address
+    _st = placepdf.status
+    try:
+        placepdf.status = lambda: {"printed_at": "2026-12-09T11:29:47.781648+08:00"}
+        for q in ("https://x.ts.net:8443/place/report.pdf?v=20261209103321", "https://x.ts.net:8443/place/report.pdf"):
+            QUEUE[:] = [dict(line("weekly", "x", ts=D0), texts={"en": "📊 H\nL1\nThe full report: " + q})]
+            assert feeds.week(wk, "t1")["link"] == "https://x.ts.net:8443/place/report.pdf?v=20261209112947", feeds.week(wk, "t1")["link"]
+    finally:
+        placepdf.status = _st
     placepdf.fresh = lambda *a, **k: False
     QUEUE[:] = [dict(line("weekly", "x", ts=D0), texts={"en": "📊 H\nL1\nThe full report: https://x.ts.net:8443/ui#place/report"})]
     assert feeds.week(wk, "t1")["link"] == "https://x.ts.net:8443/ui#place/report"
