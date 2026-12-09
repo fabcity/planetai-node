@@ -2644,6 +2644,7 @@ async function asking() {
  *
  *   node tests/visual/measure.mjs overflow            every combination
  *   node tests/visual/measure.mjs overflow now wall   named views only
+ *   PAI_OVER_PART=1/2 node tests/visual/measure.mjs overflow   half the views (gate.sh overflow-1)
  */
 /* PAI_OVER_W=1180 measures another width, e.g. the 340 px pane between 860 and 1279. */
 const OVER_W = (process.env.PAI_OVER_W || '390,768,1440').split(',').map(Number);
@@ -2653,8 +2654,14 @@ const OVER_R = ['paper', 'dark'];
 /* The ask pane takes 400 px, 340 px or the bottom of the screen; every view it opens on is measured with it open too. */
 const OVER_ASK = [false, true];
 
+/* PAI_OVER_PART=1/2 measures the first view and every second one after it, 2/2 the others. CI runs the two halves
+   side by side, and a view added to OVER_V lands in one of them without anybody having to list it there. */
+const OVER_PART = (process.env.PAI_OVER_PART || '').match(/^([1-9])\/([1-9])$/);
+if (process.env.PAI_OVER_PART && !OVER_PART) throw new Error(`PAI_OVER_PART=${process.env.PAI_OVER_PART} is not i/n`);
+
 async function overflow(views) {
-  const want = views && views.length && views[0] !== 'all' ? views : OVER_V;
+  const want = (views && views.length && views[0] !== 'all' ? views : OVER_V)
+    .filter((_, k) => !OVER_PART || k % +OVER_PART[2] === +OVER_PART[1] - 1);
   const bad = [];
   let n = 0;
   for (const view of want) {
