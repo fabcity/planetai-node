@@ -68,6 +68,23 @@ assert not any("initData" in u for u in re.findall(r"fetch\(\s*([^,]+),", js)), 
 assert "--tg-ok" not in html, "dead CSS variable"
 assert "@supports (color: color-mix" in html and html.count("color-mix") >= 3, "color-mix needs its plain fallback first"
 
+# 5b. the report page: standalone, one fetch of the PDF, ends in location.replace, both word sets
+REPORT = (ROOT / "app/static/tg/report.html").read_text()
+assert '@router.get("/report"' in TG, "app/tg.py does not serve the report page"
+assert not re.findall(r"<(?:script|link)\b[^>]*\b(?:src|href)=", REPORT), "report.html is one file: no script or link tags"
+assert [f.strip() for f in re.findall(r"fetch\(\s*([^,)]+)", REPORT)] == ["PDF"] and 'var PDF = "/place/report.pdf"' in REPORT
+assert re.search(r"location\.replace\(PDF\)\s*;\s*\}\)\s*;\s*\}\)\.catch\(fail\)", REPORT), "report.html must end in location.replace once the body is read"
+for words in ("Fetching the report, {got} of {size} MB", "Opening it", "The report did not come through.", "Open it here",
+              "Mengambil laporan, {got} dari {size} MB", "Membukanya", "Laporannya tidak sampai.", "Buka di sini"):
+    assert words in REPORT, f"report.html lacks: {words}"
+for url in re.findall(r"https?://[^\s\"'`<>)]+", REPORT):
+    raise AssertionError(f"report.html names {url}")
+for banned in ("innerHTML", "eval(", "localStorage", "document.write"):
+    assert banned not in REPORT, f"report.html uses {banned}"
+low = REPORT.lower()
+for w in ("this house", "the house", "your house", "household", "indoor", "rumah ini", "rumah tangga", "dalam ruangan"):
+    assert w not in low, f"report.html says {w}"
+
 # 6. it parses
 node = shutil.which("node")
 if node:

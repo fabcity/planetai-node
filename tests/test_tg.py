@@ -217,6 +217,9 @@ for level in ("off", "open"):
     js = stranger.get("/tg/tg.js")
     assert js.status_code == 200 and js.headers["content-type"].startswith("text/javascript"), (level, js.status_code)
     assert js.headers["cache-control"] == "no-cache, must-revalidate" and js.text == (ROOT / "app/static/tg/tg.js").read_text()
+    rp = stranger.get("/tg/report")
+    assert rp.status_code == 200 and rp.headers["cache-control"] == "no-cache, must-revalidate", (level, rp.status_code)
+    assert rp.text == (ROOT / "app/static/tg/report.html").read_text()
 print("ok  routes, both share levels")
 
 # ---- the signature is the only key ----
@@ -310,6 +313,7 @@ for path, body in (("/me", None), ("/save", {"feeds": ["air"], "lang": "en"}), (
     r = post(stranger, path, {}, json=body)
     assert r.status_code == 409, "a private node refuses before it looks at the header"
 assert stranger.get("/tg/").status_code == 404 and stranger.get("/tg/tg.js").status_code == 404
+assert stranger.get("/tg/report").status_code == 404, "a house has no report page either"
 os.environ["NODE_KIND"] = "community"
 rows(token="")
 for path, body in (("/me", None), ("/save", {"feeds": ["air"], "lang": "en"}), ("/today", None), ("/week", None)):

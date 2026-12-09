@@ -127,6 +127,16 @@ def page():
     return FileResponse(PAGE, media_type="text/html", headers={"Cache-Control": "no-cache, must-revalidate"})
 
 
+@router.get("/report", include_in_schema=False)
+def report_page():
+    """The page the week button opens for the Place report PDF: it shows the download while it comes, then opens the
+    file. Same rules as the page: no-cache, and no page at all on a house node."""
+    html = PAGE.with_name("report.html")
+    if placewords.is_house() or not html.exists():
+        raise HTTPException(404, "no such page")
+    return FileResponse(html, media_type="text/html", headers={"Cache-Control": "no-cache, must-revalidate"})
+
+
 @router.get("/tg.js", include_in_schema=False)
 def script():
     """The page's one script. It lives in app/static/tg/ but is served here, under /tg/, because the node's /static/

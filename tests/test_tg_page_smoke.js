@@ -190,6 +190,20 @@ const toFeeds = async (q) => { q.reply("today", TODAY(0)); await tick(); q.tab("
   }
   console.log("ok  the report link");
 
+  // a link to the node's PDF opens through /tg/report with the language and colours; any other link opens as it is
+  q = await open(me(["air"], { place: "Ungasan" }));
+  q.tab("week").click(); await tick();
+  q.reply("week", WEEK("https://node.test/place/report.pdf")); await tick();
+  q.w.Telegram.WebView.receiveEvent("main_button_pressed");
+  const wrapped = q.posted.filter((p) => p[0] === "web_app_open_link").pop()[1].url;
+  assert(wrapped.startsWith("https://node.test/tg/report#") && wrapped.includes("lang=en") && wrapped.includes("place=Ungasan") && !wrapped.includes("place/report.pdf"), wrapped);
+  q = await open(me(["air"]));
+  q.tab("week").click(); await tick();
+  q.reply("week", WEEK("https://node.test/ui#place/report")); await tick();
+  q.w.Telegram.WebView.receiveEvent("main_button_pressed");
+  assert.deepEqual(q.posted.filter((p) => p[0] === "web_app_open_link").pop()[1], { url: "https://node.test/ui#place/report" });
+  console.log("ok  the PDF link opens through the progress page");
+
   // a spot with two runs lists both
   q = await open(me(["surf"]));
   q.reply("today", { date: "2026-12-08", quiet: [], lines: [{ feed: "surf", icon: "🏄", label: "Surf", time: "17:00", text: "t",
