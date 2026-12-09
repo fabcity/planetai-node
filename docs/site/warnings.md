@@ -1,7 +1,7 @@
 # Warnings ahead
 <!-- checked: v0.93.0 -->
 
-A community node keeps what its forecasts said about heavy rain, heat, a big swell and smoke a day or two before, and what each day turned out to be. Where two forecasts agree it also keeps the heads-up it would have sent. Nothing is sent yet, so every heads-up is marked not sent. A private node writes none of this.
+A community node keeps what its forecasts said about heavy rain, heat, a big swell and smoke a day or two before, and what each day turned out to be. Where two forecasts agree it also keeps the heads-up it would have sent. Nothing is sent, so every heads-up is marked not sent. A private node writes none of this.
 
 ## What the node writes down
 
@@ -14,15 +14,19 @@ Each time a forecast source is read, the node keeps what that source says about 
 | swell | Waves | the two wave models, `forecast-marine` and `forecast-gfswave` | one is at `WARN_SWELL_M` (2.5 m, at a period of `WARN_SWELL_S` seconds or longer) and the other at half of it | nothing, because nothing on the node measures the sea |
 | smoke | Air | the CAMS air forecast and the fires upwind | one is at its line and the other at half of it: `WARN_SMOKE_PM25` (25 µg/m³) and `WARN_SMOKE_FIRES` (25 burning places), the half of the fires rounded up | the smoke-day record, where the node holds it: two or more smoke hours make a smoke day |
 
-The forecast pack declares rain and heat, the coast pack swell and the fire pack smoke. Each hazard needs Open-Meteo for at least one of its two forecasts, and swell for both. `FORECAST_OPENMETEO` is `0` until you set it to `1` ([the configuration reference](configuration.md)), so with the default no heads-up can open, because there is never a second forecast to agree with.
+Each pack declares the hazards it knows: the forecast pack two, the coast pack and the fire pack one each. Every hazard needs Open-Meteo for at least one of its two forecasts, and swell for both. `FORECAST_OPENMETEO` is `0` by default ([the configuration reference](configuration.md)), so until you set it to `1` no heads-up can open, since the second forecast never arrives.
 
-A heads-up is `possible` when the two sources first agree. It becomes `still on` once, in the last 12 hours before its day and at least six hours after it last changed. It becomes `off` when they have not agreed for six hours, and `back on` once, if they agree again. A hazard sends at most three messages a day. A source's last run counts for 12 hours (`WARN_RUN_FRESH_H`), so a source that stops answering drops out and no new heads-up opens. It also pauses the heads-ups already open instead of cancelling them: nothing changes while one of the two is missing, and the six hours without agreement start only when it is back and the two still disagree. When a day has closed, its heads-up is marked `lapsed`.
+A heads-up is `possible` when the two sources first agree. It becomes `still on` once, in the last 12 hours before its day and at least six hours after it last changed. It becomes `off` when they have not agreed for six hours, and `back on` once, if they agree again. Each heads-up has room for three messages at most.
+
+A source's last run counts for 12 hours (`WARN_RUN_FRESH_H`). If a source is silent for longer, no new heads-up opens, and the ones already open wait. Nothing changes while one of the two is missing, and a heads-up goes `off` only after both have answered and still disagree.
+
+When a day has closed, its heads-up is marked `lapsed`.
 
 ## Where you read it
 
 On Now, Next days has a row under the days for each hazard with a heads-up open, with the first line of what it would say and "not sent" beside it. Only a screen holding a node token draws it.
 
-Data has a Warnings ahead tab on a community node. It has one block for each hazard, with its heads-ups, a table of how they scored, where the hazard stands against the bar, and a table of what other lines would have done. For swell it says that nothing measures this here, and how often the two models agreed.
+Data has a Warnings ahead tab on a community node. Each hazard has its own block, with its heads-ups and a table of how they scored. Under that it says where the hazard stands against the bar, and a second table shows what other lines would have done. For swell it says that nothing measures this here, and how often the two models agreed.
 
 `GET /warn` gives the same figures to a script, with the admin token ([the API](api.md)). With no token, or a token the node does not know, it answers 403, and with a node token that is not the admin one, 401. `planetai run forecast warn` prints them in a terminal.
 
@@ -41,7 +45,7 @@ Every figure is counted at three distances before the day: two days, one day and
 
 Each source also has its own count, as if it alone had warned at its own line. A day with no measurement is left out of every count.
 
-The table of lines runs the day before again at the line in use and at 20 % and 40 % either side of it, with the rule of the second source's half, and shows how many days each would have warned right, missed or called falsely. It ignores the heads-ups the node actually kept, so you read what a different line would have done. For smoke every source's line moves by the same share.
+The table of lines replays the days before at the line in use and at 20 % and 40 % either side of it, keeping the second source at half. For each line it shows how many days it would have warned right, missed and called falsely. It ignores the heads-ups the node actually kept, so you read what a different line would have done. For smoke every source's line moves by the same share.
 
 ## Starting to send
 
@@ -49,7 +53,7 @@ A hazard is ready to go when its record on the day before has reached the bar: a
 
 Naming a hazard in `WARN_LIVE`, a comma-separated list in Set up under Alerts, is how you say it should send. This version sends nothing: a hazard named there is shown as named, and its heads-ups stay marked not sent.
 
-The Heat feed on the subscriber card has no rule that sends to it, and the heat heads-up here is recorded and not sent, so someone who picks only Heat still hears nothing ([Feeds](feeds.md)).
+No rule sends to the Heat feed on the subscriber card for now, and the heat heads-up here is recorded and not sent, so someone who picks only Heat hears nothing ([Feeds](feeds.md)).
 
 ## Settings
 
@@ -58,7 +62,7 @@ The Heat feed on the subscriber card has no rule that sends to it, and the heat 
 | `WARN_HEAT_FELT`, `WARN_SWELL_M`, `WARN_SWELL_S`, `WARN_SMOKE_PM25`, `WARN_SMOKE_FIRES` | the lines above; rain's is `RAIN_HEAVY_MM` |
 | `WARN_BAR_DAYS`, `WARN_BAR_WARNED`, `WARN_BAR_FALSE_PER_HIT` | the bar |
 | `WARN_LIVE` | the hazards named as sending; blank now |
-| `WARN_RUN_FRESH_H` | how long a source's last run counts |
+| `WARN_RUN_FRESH_H` | how long a source's last run counts; a source silent for longer pauses the heads-ups that are open |
 
 Each one is in [the configuration reference](configuration.md).
 

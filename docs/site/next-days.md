@@ -40,7 +40,6 @@ On a screen holding a node token, a community node adds a row under the days for
 for (heavy rain, heat, a big swell, smoke): the first line of what it would say, and "not sent" beside it, since
 nothing sends yet. [Warnings ahead](warnings.md) says what they are.
 
-
 ## The state word
 
 Air and heat carry a word, over, near or under, worked out by the engine's comparison against the issue's own
