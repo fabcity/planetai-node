@@ -849,7 +849,8 @@ for _r in (_g, _h):
     assert "last-modified" in _r.headers
 assert placepdf.version() == "20261208060100", placepdf.version()
 _v = lan.get("/place/report.pdf?v=20261208060100")
-assert _v.status_code == 200 and _v.headers["cache-control"] == "no-cache" and _v.content == b"%PDF-1.4 test", "?v= is ignored by the route and let through by auth"
+assert _v.status_code == 200 and _v.headers["cache-control"] == "public, max-age=31536000, immutable" and _v.content == b"%PDF-1.4 test", "this print's address is kept for good, and auth lets ?v= through"
+assert lan.get("/place/report.pdf?v=20261201000000").headers["cache-control"] == "no-cache", "an old print's address is asked about every time"
 assert lan.head("/place/report.pdf?v=20261208060100").status_code == 200
 assert _g.content == b"%PDF-1.4 test" and _h.content == b"", "GET carries the file, HEAD only its headers"
 assert placepdf.fresh(_pddt(2026, 12, 12, tzinfo=_pdtz.utc)) and not placepdf.fresh(_pddt(2026, 12, 17, tzinfo=_pdtz.utc)), "fresh means within 8 days of printed_at"

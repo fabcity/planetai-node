@@ -15,7 +15,7 @@ import unicodedata
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, PlainTextResponse
 
 import placewords
@@ -72,7 +72,7 @@ def filename(place: str, printed_at: str) -> str:
 
 
 @router.api_route("/place/report.pdf", methods=["GET", "HEAD"])
-def report_pdf():
+def report_pdf(request: Request):
     if placewords.is_house():
         return PlainTextResponse(NOT_PRINTED, status_code=404)
     path = pdf_path()
@@ -80,6 +80,9 @@ def report_pdf():
         return PlainTextResponse(NOT_PRINTED, status_code=404)
     place = settings.get("PLACE_NAME", "").strip() or os.getenv("NODE_NAME", "node")   # what /health calls `place`
     name = filename(place, str(status().get("printed_at", "")))
+    # This print's own address (?v= its version) never changes, so a browser keeps it and the Telegram page's handover
+    # opens the copy it just fetched; the plain address, or an old print's, is asked about every time.
+    v = version()
+    cache = "public, max-age=31536000, immutable" if v and request.query_params.get("v") == v else "no-cache"
     return FileResponse(path, media_type="application/pdf",
-                        headers={"Content-Disposition": f'inline; filename="{name}"',
-                                 "Cache-Control": "no-cache"})
+                        headers={"Content-Disposition": f'inline; filename="{name}"', "Cache-Control": cache})

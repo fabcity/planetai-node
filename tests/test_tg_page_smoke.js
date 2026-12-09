@@ -212,14 +212,15 @@ const toFeeds = async (q) => { q.reply("today", TODAY(0)); await tick(); q.tab("
   assert.deepEqual(q.posted.filter((p) => p[0] === "web_app_open_link").pop()[1], { url: "https://node.test/ui#place/report" });
   console.log("ok  the PDF link opens through the progress page");
 
-  // report.html: builds the versioned PDF address from a valid v, ignores a bad one, fetches with no-cache
+  // report.html: builds the versioned PDF address from a valid v, ignores a bad one; a versioned address may come from the
+  // cache (it never changes, and the handover opens that copy), the plain one is fetched with no-cache
   for (const [hash, want] of [["#lang=en&v=20261209112947", "/place/report.pdf?v=20261209112947"], ["#lang=en&v=1;x", "/place/report.pdf"],
     ["#lang=en&v=abc", "/place/report.pdf"], ["#lang=en", "/place/report.pdf"]]) {
     const rd = new JSDOM(fs.readFileSync(path.join(DIR, "report.html"), "utf8"), { url: "https://node.test/tg/report" + hash, runScripts: "dangerously", pretendToBeVisual: true,
       beforeParse(w) { w.__f = []; w.fetch = (u, o) => { w.__f.push([u, o]); return new Promise(() => {}); }; } });
     assert.equal(rd.window.__f.length, 1, hash);
     assert.equal(rd.window.__f[0][0], want, hash);
-    assert.equal(rd.window.__f[0][1].cache, "no-cache", hash);
+    assert.equal(rd.window.__f[0][1].cache, want.includes("?v=") ? undefined : "no-cache", hash);
   }
   console.log("ok  the report page's versioned fetch");
 

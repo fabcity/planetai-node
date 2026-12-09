@@ -70,7 +70,7 @@ a[hidden] { display: none; }
 
   function run() {
     say(loading(0, 0));
-    fetch(PDF, { cache: "no-cache" }).then(function (r) {
+    fetch(PDF, v ? {} : { cache: "no-cache" }).then(function (r) {
       if (r.status !== 200 || !r.body) throw new Error("status");
       var size = parseInt(r.headers.get("Content-Length"), 10) || 0, got = 0, reader = r.body.getReader();
       if (!size) $("bar").hidden = true;
