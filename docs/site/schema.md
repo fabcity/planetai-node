@@ -175,7 +175,7 @@ What each `(source, metric)` is, written at every start from `config/channels.ym
 
 ### `schema_version`
 
-`version`, `applied_at`; one row per schema step: 0.4, 0.14, 0.20 to 0.23, 0.50 to 0.52, and 0.54 to 0.72. There is no 0.53 row; the alert-event tables are created without one. An up-to-date node reports `0.72` at `/health`.
+`version`, `applied_at`; one row per schema step: 0.4, 0.14, 0.20 to 0.23, 0.50 to 0.52, and 0.54 to 0.74. There is no 0.53 row; the alert-event tables are created without one. An up-to-date node reports `0.74` at `/health`.
 
 ### `release_notices`
 

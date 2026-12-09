@@ -14,7 +14,20 @@
 # same environment variables a tester can use: the tarball comes from THIS commit, served over HTTP the
 # way the site serves it, so a pull request is tested rather than the last release.
 name: install smoke
-on: [push, pull_request]
+on:
+  # A pull request, and main once it lands, and a release tag. A push to a branch used to start a second copy of
+  # every job beside the pull request's own, on the same commit: twenty checks where ten say the same thing, and
+  # two Mac jobs where one will do. GitHub gives this organisation five Macs at a time.
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+# A new push to a pull request stops the run for the commit it replaces; nobody merges that commit any more.
+# A push to main or a tag gets a group of its own (its run id), so it never waits behind another run and is never
+# cancelled: a shared group would cancel a pending run when a third arrives, and tools/ship.sh counts cancelled as red.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   amd64-linux:

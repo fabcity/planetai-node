@@ -294,7 +294,17 @@ the square. **on the map ↑** turns on the Rivers and Basins rows and takes the
 nearest river is in view. Before the fetch the row says `planetai run hydro fetch`. The same seven figures are in
 Data › Models and satellite, under "Rivers within 25 km".
 
-**Water supply** follows it, once the supply pack is on. It names the first source the keeper stated and its kind, and
+**Where water gathers** follows Rivers, once the terrain pack has fetched. It says how many low points the node's
+cells hold, from the shape of the ground at 30 m, and how much ground drains to the largest, for example "3 places in this
+cell; the largest drains 3.2 ha". The ground model sees the street, not the yard, and the row says so. **on the map ↑**
+turns on the **Water gathers** layer, which is off until then, and takes the map out to Cell scale. Each low point is
+a ring sized by the ground that drains to it; the six largest are labelled on the map. Its label gives the hectares, the cubic metres that would arrive if all the
+forecast's rain ran off, and either "Nobody has confirmed water here yet" or "Water stood here on N days". A tap gives the
+same and how deep the hollow is. With no low point the row says nowhere in the cell gathers much water, and before the
+fetch it says `planetai run terrain fetch`. The row and the layer's words are in English, Bahasa Indonesia and Spanish,
+by the node's language, and the layer carries the Copernicus notice.
+
+**Water supply** follows Where water gathers, once the supply pack is on. It names the first source the keeper stated and its kind, and
 for that source says how well it holds, how far its origin is and whether the origin is in the basin that holds the
 middle of the node's cell, in another basin the node holds, or outside them. The origin is the point the keeper typed,
 or a mapped water work, pumping station, reservoir, dam, well or water tower of the name the keeper wrote; a tank or a

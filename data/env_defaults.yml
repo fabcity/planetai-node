@@ -149,6 +149,9 @@ WARN_LIVE:
 WARN_RUN_FRESH_H:
   default: "12"
   help: "Hours a forecast source's last run counts for a heads-up. A source that stops answering drops out after this."
+WATER_ASK:
+  default: "0"
+  help: "1 = a community node's rain feed asks, the morning after 20 mm or more of rain, whether water stood or ran nearby. Off until switched on."
 HOME_HAS:
   default: ""
   help: "What this home has, comma-separated: purifier, ac, fan, windows."

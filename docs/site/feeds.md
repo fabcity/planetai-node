@@ -40,6 +40,12 @@ Each line has two parts: what is happening, then what to do. Air readings are in
 
 The weekly message has a head line with the place and the dates, then only the lines the week's readings support: the worst air day, the hottest afternoon, the highest swell, the rain, the hour the air is usually worst. A week with none of them sends nothing. If `PUBLIC_URL` is set, the last line is a link to the report.
 
+## The question after heavy rain
+
+On a community node, the rain feed can also ask once. It is off until `WATER_ASK` is set to `1`. With it off, a question already asked stays answerable for its 48 hours and a line already queued still goes out; the node keeps each day's rain either way. When a finished local day measured 20 mm or more on the node's own rain gauge, or on the nearest station, the next morning from 07:00 local the feed sends everyone who picked it one message, "It rained 25 mm yesterday. Did water stand or run near you?", with Yes and No buttons. A house node never asks. After Yes, and when the node has found low points on its ground ([the `terrain` pack](packs-reference.md)), the message changes to ask where, with one button for each low point, named by direction and whole hundreds of metres from the middle of the node's cell, and one for somewhere else. After No, or after the where, the message changes to a thank-you. It says how many neighbours have answered for that day only once three have; fewer, and it only says thank you.
+
+A person's answer is kept against a salted hash, never the chat id, and a person who stops has it unlinked. The question closes 48 hours after the day ends, and a button pressed after that says the question has closed. The question is a message of its own beside the day's rain line, never joined to it, and it is not shown in `/now` or on the page.
+
 ## What a feed never carries
 
 A feed line is built from outdoor and public readings only. Each feed rule reads outdoor and public rows only, and when the line is queued, a row that names an indoor sensor or a private channel is dropped.
@@ -74,6 +80,7 @@ A chat number, the feeds picked, the language, the date they started and when th
 |---|---|
 | `PLACE_NAME` | the name on the card and at the top of the weekly message |
 | `PUBLIC_URL` | the link that ends the weekly message, and the address the page opens from; it must be `https://` for the page |
+| `WATER_ASK` | `1` lets the rain feed ask about standing water after heavy rain; off by default |
 | `RAIN_HEAVY_MM` | the forecast rain, in mm over 24 hours, that sends the rain feed; 50 by default |
 
 ## Adding a feed line to a rule

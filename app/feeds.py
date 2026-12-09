@@ -20,6 +20,7 @@ import packs
 import placepdf
 import placewords
 import settings
+import water
 
 log = logging.getLogger("planetai")
 STALE = timedelta(hours=12)   # a held line older than this is dropped, never sent late
@@ -232,7 +233,9 @@ def toggle(cur, chat: str, what: str) -> dict:
 
 def stop(cur, chat: str) -> bool:
     cur.execute("DELETE FROM subscribers WHERE chat_id = %s", (chat,))
-    return cur.rowcount > 0
+    gone = cur.rowcount > 0
+    water.forget(cur, chat)       # what this chat answered stays, unlinked from the chat
+    return gone
 
 
 def counts(cur) -> dict:
@@ -307,7 +310,8 @@ def enqueue(cur, rule: dict, row: dict, sensor_id: str, now: datetime) -> bool:
     urgent = rule["id"] in URGENT.get(feed["name"], ())
     if not urgent:
         midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
-        cur.execute("SELECT 1 FROM feed_queue WHERE feed = %s AND ts >= %s LIMIT 1", (feed["name"], midnight))
+        cur.execute("SELECT 1 FROM feed_queue WHERE feed = %s AND ts >= %s AND rule_id IS DISTINCT FROM 'water/ask' LIMIT 1",
+                    (feed["name"], midnight))
         if cur.fetchone():
             return False
     try:
@@ -345,7 +349,7 @@ def send_pass(cur, now: datetime, quiet: bool, post=None) -> dict:
     only urgent lines go and the rest stay open. 403 deletes the subscriber, 429 waits its retry_after and tries that
     chat once more. No chat id, token or URL is logged."""
     n = {"sent": 0, "held": 0, "dropped": 0, "gone": 0}
-    cur.execute("SELECT id, ts, feed, texts, urgent FROM feed_queue WHERE done = false ORDER BY ts, id")
+    cur.execute("SELECT id, ts, feed, texts, urgent, keyboard FROM feed_queue WHERE done = false ORDER BY ts, id")
     open_ = cur.fetchall()
     fresh = [q for q in open_ if now - q["ts"] <= STALE]
     n["dropped"] = len(open_) - len(fresh)
@@ -366,31 +370,45 @@ def send_pass(cur, now: datetime, quiet: bool, post=None) -> dict:
             mine = [q for q in go if q["feed"] in s["feeds"] and q["ts"] > s["since"]]
             if not mine:
                 continue
-            body = {"chat_id": s["chat_id"], "text": "\n\n".join(_text(q["texts"], s["lang"]) for q in mine)}
+            plain = [q for q in mine if not q.get("keyboard")]
+            bodies = [{"chat_id": s["chat_id"], "text": "\n\n".join(_text(q["texts"], s["lang"]) for q in plain)}] if plain else []
+            for q in mine:                    # a line with buttons is its own message
+                if q.get("keyboard"):
+                    rows = q["keyboard"].get(s["lang"]) or q["keyboard"].get("en")
+                    bodies.append({"chat_id": s["chat_id"], "text": _text(q["texts"], s["lang"]),
+                                   "reply_markup": {"inline_keyboard": rows}})
             url = f"https://api.telegram.org/bot{tok}/sendMessage"
-            for attempt in (0, 1):
-                try:
-                    r = post(url, body)
-                    if r.status_code == 429 and attempt == 0:
-                        try:
-                            wait = float(r.json()["parameters"]["retry_after"])
-                        except Exception:  # noqa: BLE001
-                            wait = 1.0
-                        _sleep(min(wait, 60.0))
-                        continue
-                    if r.status_code == 403:
-                        stop(cur, s["chat_id"])
-                        n["gone"] += 1
-                    elif r.status_code == 200:
-                        cur.execute("UPDATE subscribers SET last_sent = %s WHERE chat_id = %s", (now, s["chat_id"]))
-                        n["sent"] += 1
-                    else:
-                        log.warning("feeds: telegram answered %d", r.status_code)
-                        outage = outage or r.status_code >= 500 or r.status_code == 429
-                except Exception as e:  # noqa: BLE001 — httpx puts the URL, and so the token, in its messages
-                    log.warning("feeds: a send failed: %s", type(e).__name__)
-                    outage = True
-                break
+            ok, gone = False, False
+            for body in bodies:
+                for attempt in (0, 1):
+                    try:
+                        r = post(url, body)
+                        if r.status_code == 429 and attempt == 0:
+                            try:
+                                wait = float(r.json()["parameters"]["retry_after"])
+                            except Exception:  # noqa: BLE001
+                                wait = 1.0
+                            _sleep(min(wait, 60.0))
+                            continue
+                        if r.status_code == 403:
+                            gone = True
+                        elif r.status_code == 200:
+                            ok = True
+                        else:
+                            log.warning("feeds: telegram answered %d", r.status_code)
+                            outage = outage or r.status_code >= 500 or r.status_code == 429
+                    except Exception as e:  # noqa: BLE001 — httpx puts the URL, and so the token, in its messages
+                        log.warning("feeds: a send failed: %s", type(e).__name__)
+                        outage = True
+                    break
+                if gone:
+                    break
+            if gone:
+                stop(cur, s["chat_id"])
+                n["gone"] += 1
+            elif ok:
+                cur.execute("UPDATE subscribers SET last_sent = %s WHERE chat_id = %s", (now, s["chat_id"]))
+                n["sent"] += 1
             _sleep(0.04)
     # Nothing got through and something failed like an outage: the lines stay open for the next pass (the 12 h drop bounds them).
     keep = outage and not n["sent"]
@@ -410,7 +428,8 @@ def now_text(cur, chat: str, now: datetime | None = None) -> str:
     for f in catalogue(lang):
         if f["name"] == "weekly" or (row and f["name"] not in row["feeds"]):
             continue
-        cur.execute("SELECT texts FROM feed_queue WHERE feed = %s AND ts >= %s ORDER BY ts DESC LIMIT 1",
+        cur.execute("SELECT texts FROM feed_queue WHERE feed = %s AND ts >= %s AND rule_id IS DISTINCT FROM 'water/ask' "
+                    "ORDER BY ts DESC LIMIT 1",
                     (f["name"], midnight))
         got = cur.fetchone()
         (out if got else quiet).append(_text(got["texts"], lang) if got else f["label"])
@@ -440,7 +459,8 @@ def today(cur, chat: str, now: datetime | None = None) -> dict:
     for f in catalogue(row["lang"]):
         if f["name"] == "weekly" or f["name"] not in row["feeds"]:
             continue
-        cur.execute("SELECT ts, texts FROM feed_queue WHERE feed = %s AND ts >= %s ORDER BY ts DESC LIMIT 1",
+        cur.execute("SELECT ts, texts FROM feed_queue WHERE feed = %s AND ts >= %s AND rule_id IS DISTINCT FROM 'water/ask' "
+                    "ORDER BY ts DESC LIMIT 1",
                     (f["name"], midnight))
         got = cur.fetchone()
         if not got:

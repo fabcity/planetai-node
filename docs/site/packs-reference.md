@@ -822,8 +822,8 @@ leads. Add `water` to `NODE_ISSUES` to draw it.
 ### Scripts
 
 - `planetai run terrain coverage`: which elevation this point would use, before anything is downloaded: your own file, GLO-30, GLO-90 where the 30 m tile is not public (25 tiles in the Caucasus on AWS), or none.
-- `planetai run terrain fetch`: read the square, fill, route, keep `out/terrain/<node>/terrain.json`. Run it again only when the node moves, the radius changes or the DEM changes.
-- `planetai run terrain verify`: five checks, including that every land cell drains to the window's edge or the sea after the fill, and that rows from this fetch reached the database.
+- `planetai run terrain fetch`: read the square, fill, route, keep `out/terrain/<node>/terrain.json`. Run it again only when the node moves, the radius changes, the DEM changes or the cells the node claims change. It also keeps up to five low points in the cells, each with a stable id: when the fetch runs again, a point near an old one keeps that id.
+- `planetai run terrain verify`: six checks, including that every land cell drains to the window's edge or the sea after the fill, that the low points sit inside the node's cells, and that rows from this fetch reached the database.
 
 ### Settings
 

@@ -26,11 +26,24 @@ t2 = time.time()
 if p["stuck"]:
     raise SystemExit(f"terrain: {p['stuck']} land cells have nowhere to drain after the fill. That is a bug in the "
                      f"fill, not in the data; nothing was written.")
+own = A.node_cells()
+low = A.lows(z, sea, dx, dy, own)
+lls = [A.pixel_latlon(z.shape, lat, lon, radius, q["row"], q["col"]) for q in low]
+try:
+    old_low = json.loads(A.result_file().read_text()).get("low_points") or []
+except (OSError, ValueError, AttributeError):
+    old_low = []
+for q, new_id in zip(low, A.keep_ids([{"lat": ll[0], "lon": ll[1]} for ll in lls], old_low)):
+    q["id"] = new_id
 out = {"lat": lat, "lon": lon, "radius_m": radius, "computed_at": datetime.now(timezone.utc).isoformat(),
        "dem": {k: cov[k] for k in ("kind", "tiles", "missing", "why")} | ({"path": cov["path"]} if "path" in cov else {}),
        "release": A.RELEASE if cov["kind"] != "file" else None,
        "attribution": A.ATTRIBUTION if cov["kind"] != "file" else licence,
-       "publish": cov["kind"] != "file" or bool(licence), "point": p}
+       "publish": cov["kind"] != "file" or bool(licence), "point": p,
+       "low_points": [{"id": q["id"], "lat": round(ll[0], 4), "lon": round(ll[1], 4),
+                       "upslope_ha": round(q["upslope_m2"] / 1e4, 1), "hollow_m": round(q["hollow_m"], 1)}
+                      for q, ll in zip(low, lls)],
+       "low_cells": sorted(own)}
 A.cache().mkdir(parents=True, exist_ok=True)
 A.result_file().write_text(json.dumps(out, indent=1, sort_keys=True))
 
@@ -40,6 +53,8 @@ print(f"  square: land {p['z_min']:.1f} to {p['z_max']:.1f} m, {p['sea_frac'] * 
       f"{p['filled_frac'] * 100:.1f} % of the land in hollows (deepest {p['max_fill_m']:.1f} m)")
 print(f"  this point: {p['height_m']:.1f} m high, {p['upslope_m2'] / 1e4:.2f} ha drains through it, "
       f"hollow {p['hollow_m']:.2f} m; the largest flow within {p['near_m']} m drains {p['upslope_near_m2'] / 1e4:.1f} ha")
+print(f"  low points: {len(low)} inside the node's {len(own)} cells" +
+      "".join(f"; {q['id']} {q['upslope_ha']} ha, hollow {q['hollow_m']} m" for q in out["low_points"]))
 if not out["publish"]:
     print("\n  Computed and kept, and not shown: TERRAIN_DEM_LICENCE is blank, so nothing says this DEM may be published.")
 print(f"\n  {out['attribution']}")
