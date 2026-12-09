@@ -623,17 +623,69 @@ QUEUE[:] = [dict(line("air", "Air old", ts=datetime(2026, 12, 7, 20, 0, tzinfo=_
                  texts={"en": "Air today", "id": "Udara hari ini", "data": DATA}),
             dict(line("weekly", "Week", ts=datetime(2026, 12, 8, 1, 30, tzinfo=_tz.utc)))]
 ROWS["t1"] = sub(["weekly", "air", "rain"]); ROWS["t2"] = sub(["air", "rain"], lang="id")
+import tgday  # noqa: E402
+_figures_r = tgday.figures
+HRS = {"start": "2026-12-08T00:00:00+08:00", "now": 15.0}
+FIG, SEEN = {}, []
+tgday.figures = lambda c, picks, lang, now: SEEN.append((list(picks), lang)) or {"hours": HRS, "figures": dict(FIG), "sources": []}
 tod = feeds.today(cur, "t1", LOCAL)
 assert tod == {"date": "2026-12-08",
-               "lines": [{"feed": "air", "icon": "🌫️", "label": "Air", "time": "09:30", "text": "Air today", "data": DATA}],
-               "quiet": [{"feed": "rain", "icon": "🌧️", "label": "Rain and floods"}]}, tod
+               "lines": [{"feed": "air", "icon": "🌫️", "label": "Air", "time": "09:30", "text": "Air today", "data": DATA,
+                          "day": "today"}],
+               "quiet": [{"feed": "rain", "icon": "🌧️", "label": "Rain and floods"}],
+               "hours": HRS, "figures": {}, "sources": []}, tod
+assert SEEN[-1] == (["weekly", "air", "rain"], "en"), SEEN
 tod = feeds.today(cur, "t2", LOCAL)
 assert tod["lines"][0]["text"] == "Udara hari ini" and tod["lines"][0]["label"] == "Udara", tod
 assert tod["quiet"] == [{"feed": "rain", "icon": "🌧️", "label": "Hujan dan banjir"}], tod
-assert feeds.today(cur, "nobody", LOCAL) == {"date": "2026-12-08", "lines": [], "quiet": []}
+assert feeds.today(cur, "nobody", LOCAL) == {"date": "2026-12-08", "lines": [], "quiet": [], "hours": HRS, "figures": {},
+                                             "sources": []}
+assert SEEN[-1] == ([], "en"), "a chat with no row asks for no figure"
 assert len(feeds.today(cur, "nobody")["date"]) == 10                                          # now defaults to NODE_TZ
 QUEUE[:] = [dict(line("air", "Plain", ts=datetime(2026, 12, 8, 1, 30, tzinfo=_tz.utc)))]
 assert feeds.today(cur, "t1", LOCAL)["lines"][0]["data"] is None                              # a line with no data says so
+
+# a picked feed with a figure is not quiet; the figures and their credits come back as tgday gave them
+FIG["rain"] = {"head": "dry so far", "bars": [0] * 48, "past": 0, "scale": [0, 2], "line": None, "text": "Tomorrow looks dry."}
+QUEUE[:] = []
+tod = feeds.today(cur, "t1", LOCAL)
+assert tod["figures"] == FIG and tod["quiet"] == [{"feed": "air", "icon": "🌫️", "label": "Air"}], tod
+FIG.clear()
+# tgday failing costs the figures, never the lines, and the log names the error's type alone
+QUEUE[:] = [dict(line("air", "Air today", ts=datetime(2026, 12, 8, 1, 30, tzinfo=_tz.utc)))]
+
+
+def _boom(*a):
+    raise ValueError("chat 5550001 secret")
+
+
+tgday.figures = _boom
+LOGS.clear()
+tod = feeds.today(cur, "t1", LOCAL)
+assert tod["figures"] == {} and tod["sources"] == [] and tod["hours"] is None and tod["lines"][0]["text"] == "Air today", tod
+assert LOGS == ["tg today figures failed: ValueError"], LOGS
+tgday.figures = lambda c, picks, lang, now: {"hours": HRS, "figures": {}, "sources": []}
+
+# surf reaches back to last night: its 17:00 line is about the next day, so before midnight it is tomorrow's and after
+# midnight it is today's; a line from two evenings ago is gone
+_manifests_t = feeds.packs.manifests
+feeds.packs.manifests = lambda: [{"id": "surf", "feeds": [SURF]}]
+try:
+    ROWS["t3"] = sub(["surf", "air"])
+    QUEUE[:] = [dict(line("surf", "Surf last night", ts=datetime(2026, 12, 7, 17, 0, tzinfo=TZ)))]
+    got = feeds.today(cur, "t3", LOCAL)["lines"]
+    assert [(g["feed"], g["day"], g["text"]) for g in got] == [("surf", "today", "Surf last night")], got
+    QUEUE[:] = [dict(line("surf", "Surf two nights ago", ts=datetime(2026, 12, 6, 17, 0, tzinfo=TZ))),
+                dict(line("air", "Air last night", ts=datetime(2026, 12, 7, 22, 0, tzinfo=TZ)))]
+    got = feeds.today(cur, "t3", LOCAL)
+    assert got["lines"] == [] and [q["feed"] for q in got["quiet"]] == ["air", "surf"], got   # air keeps midnight
+    QUEUE[:] = [dict(line("surf", "Surf last night", ts=datetime(2026, 12, 7, 17, 0, tzinfo=TZ))),
+                dict(line("surf", "Surf tonight", ts=datetime(2026, 12, 8, 17, 0, tzinfo=TZ)))]
+    got = feeds.today(cur, "t3", datetime(2026, 12, 8, 18, 0, tzinfo=TZ))["lines"]
+    assert [(g["day"], g["text"]) for g in got] == [("tomorrow", "Surf tonight")], got
+finally:
+    feeds.packs.manifests = _manifests_t
+    tgday.figures = _figures_r
 
 # week: the newest weekly, split into head, lines, link and bars
 BARS = [{"day": f"2026-11-{d}", "pm25": 20.0 + d} for d in range(23, 30)]
