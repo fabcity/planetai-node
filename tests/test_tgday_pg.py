@@ -79,7 +79,7 @@ cur.execute("INSERT INTO readings (ts, sensor_id, metric, value) VALUES (%s, 'fo
 os.environ["NODE_TZ"] = "Asia/Makassar"
 fig = tgday.figures(cur, ["air", "fire", "weekly", "surf"], "en", NOW)
 assert set(fig["figures"]) == {"air", "fire"}, fig["figures"].keys()
-assert fig["figures"]["air"]["head"] == "16 µg/m³" and fig["figures"]["air"]["bars"][23] == 21.7, fig["figures"]["air"]
+assert fig["figures"]["air"]["head"] == "16\u00a0µg/m³" and fig["figures"]["air"]["bars"][23] == 21.7, fig["figures"]["air"]
 assert fig["figures"]["fire"]["head"] == "3 fires", fig["figures"]["fire"]
 assert fig["sources"] == ["CAMS"], fig["sources"]
 assert fig["hours"] == {"start": START.isoformat(), "now": 9.5}, fig["hours"]

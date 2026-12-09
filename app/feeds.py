@@ -434,10 +434,10 @@ LOOKBACK = {"surf": timedelta(hours=8)}
 
 def today(cur, chat: str, now: datetime | None = None) -> dict:
     """What this subscriber's feeds said today, and the day's figures, for the page. `lines` is the newest line of each
-    picked feed (never the weekly) since local midnight (surf: since the evening before) with its local time, any data
-    it carries and the day it is about; `figures` is tgday's figure of each picked feed that has one; `quiet` the picked
-    feeds with neither. `hours` frames the figures' 48 hours and `sources` credits the forecasts they used. A chat with
-    no row has nothing picked, so lines, quiet and figures are empty."""
+    picked feed (never the weekly) since local midnight (surf: since the evening before, with the day it is about),
+    with its local time and any data it carries; `figures` is tgday's figure of each picked feed that has one; `quiet`
+    the picked feeds with neither. `hours` frames the figures' 48 hours and `sources` credits the forecasts they used.
+    A chat with no row has nothing picked, so lines, quiet and figures are empty."""
     import tgday  # noqa: PLC0415 — tgday reads feeds' filters
     row = _row(cur, chat)
     midnight = _local_midnight(now)
@@ -464,9 +464,11 @@ def today(cur, chat: str, now: datetime | None = None) -> dict:
                 out["quiet"].append({"feed": f["name"], "icon": f["icon"], "label": f["label"]})
             continue
         ts = got["ts"].astimezone(midnight.tzinfo) if got["ts"].tzinfo else got["ts"]
-        day = "tomorrow" if f["name"] in LOOKBACK and ts >= midnight else "today"
-        out["lines"].append({"feed": f["name"], "icon": f["icon"], "label": f["label"], "time": ts.strftime("%H:%M"),
-                             "text": _text(got["texts"], row["lang"]), "data": got["texts"].get("data"), "day": day})
+        said = {"feed": f["name"], "icon": f["icon"], "label": f["label"], "time": ts.strftime("%H:%M"),
+                "text": _text(got["texts"], row["lang"]), "data": got["texts"].get("data")}
+        if f["name"] in LOOKBACK:   # the day such a line is about: last night's is today's, tonight's is tomorrow's
+            said["day"] = "tomorrow" if ts >= midnight else "today"
+        out["lines"].append(said)
     return out
 
 

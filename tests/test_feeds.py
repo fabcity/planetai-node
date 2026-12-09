@@ -630,8 +630,7 @@ FIG, SEEN = {}, []
 tgday.figures = lambda c, picks, lang, now: SEEN.append((list(picks), lang)) or {"hours": HRS, "figures": dict(FIG), "sources": []}
 tod = feeds.today(cur, "t1", LOCAL)
 assert tod == {"date": "2026-12-08",
-               "lines": [{"feed": "air", "icon": "🌫️", "label": "Air", "time": "09:30", "text": "Air today", "data": DATA,
-                          "day": "today"}],
+               "lines": [{"feed": "air", "icon": "🌫️", "label": "Air", "time": "09:30", "text": "Air today", "data": DATA}],
                "quiet": [{"feed": "rain", "icon": "🌧️", "label": "Rain and floods"}],
                "hours": HRS, "figures": {}, "sources": []}, tod
 assert SEEN[-1] == (["weekly", "air", "rain"], "en"), SEEN

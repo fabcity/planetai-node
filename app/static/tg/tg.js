@@ -10,10 +10,11 @@ const WORDS = {
     g_week: "Every week", g_event: "When it happens", lang_hdr: "Language",
     keeps: "This node keeps only your chat number and what you picked.",
     stopped: "Done. This node no longer keeps your chat. Switch a feed on to come back.",
-    today_title: "Today", today_sub: "{date}, for the feeds you picked",
+    today_title: "Today", today_sub: "{date}, the feeds you picked",
     none_picked: "You have not picked a feed yet. Pick one on the Feeds tab.",
     today_empty: "Your feeds have said nothing yet today.",
-    nothing: "Nothing today",
+    quiet_one: "Nothing yet today", about_today: "{label}, today", about_tomorrow: "{label}, tomorrow",
+    credit: "Forecast from {names}.", and: "and", sent: "sent {time}",
     week_title: "This week", bars_title: "Fine dust by day", bars_unit: "µg/m³",
     no_bars: "No fine dust readings for this week yet.",
     bar_has: "{day}: {n} µg/m³", bar_none: "{day}: no reading",
@@ -32,10 +33,11 @@ const WORDS = {
     g_week: "Setiap minggu", g_event: "Saat terjadi", lang_hdr: "Bahasa",
     keeps: "Node ini hanya menyimpan nomor chat kamu dan pilihanmu, tidak ada yang lain.",
     stopped: "Selesai. Node ini tidak lagi menyimpan chat kamu. Nyalakan satu kabar untuk kembali.",
-    today_title: "Hari ini", today_sub: "{date}, untuk kabar yang kamu pilih",
+    today_title: "Hari ini", today_sub: "{date}, kabar yang kamu pilih",
     none_picked: "Kamu belum memilih kabar. Pilih satu di tab Kabar.",
     today_empty: "Kabar pilihanmu belum menyampaikan apa pun hari ini.",
-    nothing: "Tidak ada hari ini",
+    quiet_one: "Belum ada apa-apa hari ini", about_today: "{label}, hari ini", about_tomorrow: "{label}, besok",
+    credit: "Prakiraan dari {names}.", and: "dan", sent: "dikirim {time}",
     week_title: "Minggu ini", bars_title: "Debu halus per hari", bars_unit: "µg/m³",
     no_bars: "Belum ada data debu halus untuk minggu ini.",
     bar_has: "{day}: {n} µg/m³", bar_none: "{day}: tidak ada data",
@@ -199,14 +201,58 @@ function spotsView(spots) {
   return [hours, rows, same && text(spots[0]) ? h("p", { class: "d" }, text(spots[0])) : null];
 }
 
+// Today: a row per picked feed. `figures[feed]` is {head, bars (48 hours from local midnight), past, scale, line, text,
+// strength?}; `hours` is {start, now}. The bars before `past` were measured and are drawn solid, the rest is the forecast.
+const pct = (x) => (Math.min(48, Math.max(0, x)) / 48 * 100).toFixed(1) + "%";
+
+function strip(fig, name, hours) {
+  const [lo, hi] = Array.isArray(fig.scale) ? fig.scale : [0, 1], span = (hi - lo) || 1;
+  const bars = fig.bars.slice(0, 48).map((v, i) => {
+    if (typeof v !== "number" || !isFinite(v) || v <= lo) return h("i");
+    const solid = i < (fig.past || 0), s = Array.isArray(fig.strength) ? fig.strength[i] : null;
+    const op = solid ? 1 : typeof s === "number" ? 0.2 + 0.6 * s : 0.45;
+    const over = typeof fig.line === "number" && v >= fig.line;
+    return h("i", { class: [solid ? "m" : "", over ? "over" : ""].join(" ").trim() || null,
+      style: `height:${Math.max(4, Math.min(100, (v - lo) / span * 100)).toFixed(1)}%;opacity:${op.toFixed(2)}` });
+  });
+  const label = [fig.head, fig.text].filter(Boolean).join(". ").replace(/\.\./g, ".");
+  return h("div", { class: "st", hue: hue(name), role: "img", "aria-label": label },
+    bars, h("b", { class: "mid", style: "left:50%" }), h("b", { class: "now", style: "left:" + pct(hours.now) }));
+}
+
+function ticks(hours) {
+  const d = new Date(String(hours.start).slice(0, 10) + "T12:00:00");
+  d.setDate(d.getDate() + 1);
+  const marks = [[0, "00"], [6, "06"], [12, "12"], [18, "18"], [24, fmt({ weekday: "short" }, d)], [30, "06"], [36, "12"], [42, "18"]];
+  return h("div", { class: "tk", "aria-hidden": "true" }, marks.map(([x, t]) => h("span", { style: "left:" + pct(x) }, t)));
+}
+
+function dayRow(f, fig, line, hours) {
+  const drawn = fig && Array.isArray(fig.bars) && hours && typeof hours.now === "number";
+  const title = line && line.day ? T("about_" + line.day, { label: f.label }) : f.label;
+  const right = fig && fig.head ? fig.head : line && !fig ? (line.day ? T("sent", { time: line.time }) : line.time) : null;
+  const said = line ? (fig ? h("p", { class: "d" }, line.time + " · " + line.text) : h("p", {}, line.text)) : null;
+  return h("div", { class: "row", "data-feed": f.name }, ico(f.name, f.icon), h("div", { class: "t" },
+    h("h3", {}, title, right ? h("span", {}, right) : null),
+    drawn ? strip(fig, f.name, hours) : null,
+    fig && fig.text ? h("p", {}, fig.text) : null,
+    line && isSpots(line.data) ? spotsView(line.data) : null,
+    said,
+    !fig && !line ? h("p", { class: "d" }, T("quiet_one")) : null));
+}
+
 function todayView() {
-  const t = S.data.today, out = [];
-  if (!(S.me.picks || []).length) return [h("p", { class: "foot" }, T("none_picked"))];
-  if (!t.lines.length) out.push(h("p", { class: "foot" }, T("today_empty")));
-  else out.push(group(t.lines.map((l) => h("div", { class: "row" }, ico(l.feed, l.icon),
-    h("div", { class: "t" }, h("h3", {}, l.label, h("span", {}, l.time)), isSpots(l.data) ? spotsView(l.data) : null, h("p", {}, l.text))))));
-  if (t.quiet.length) out.push(group(t.quiet.map((q) => h("div", { class: "row" }, ico(q.feed, q.icon), h("div", { class: "t" }, h("h3", {}, q.label)))), T("nothing")));
-  return out;
+  const t = S.data.today, picks = S.me.picks || [];
+  if (!picks.length) return [h("p", { class: "foot" }, T("none_picked"))];
+  const lines = new Map((t.lines || []).map((l) => [l.feed, l])), figs = t.figures || {};
+  // picked, or answered for: the node answers for what was picked when it read, which a save in flight can be ahead of
+  const mine = S.me.catalogue.filter((f) => f.name !== "weekly" && (picks.includes(f.name) || lines.has(f.name) || figs[f.name]));
+  if (!mine.length) return [h("p", { class: "foot" }, T("today_empty"))];
+  const rows = mine.map((f) => dayRow(f, figs[f.name], lines.get(f.name), t.hours));
+  const drawn = t.hours && mine.some((f) => figs[f.name] && Array.isArray(figs[f.name].bars));
+  const names = Array.isArray(t.sources) ? t.sources.filter((x) => typeof x === "string") : [];
+  const list = names.length > 1 ? names.slice(0, -1).join(", ") + " " + T("and") + " " + names[names.length - 1] : names[0];
+  return [drawn ? ticks(t.hours) : null, group(rows), list ? h("p", { class: "foot" }, T("credit", { names: list })) : null];
 }
 
 function weekView() {

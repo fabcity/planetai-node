@@ -40,6 +40,7 @@ KEYS = {"head", "bars", "past", "scale", "line", "text"}
 
 
 def has(text, *bits):
+    text = text.replace("\u00a0", " ")   # a number keeps its unit on the line: the words join them with a no-break space
     for b in bits:
         assert b in text, f"{b!r} not in {text!r}"
 
@@ -51,7 +52,7 @@ def hours(text):
 # air: the fine dust now, then the most left today and tomorrow
 a = tgday.air(PM, FC_PM, 35.0, NOW, "en")
 assert KEYS <= set(a), a
-assert a["head"] == "14 µg/m³", a["head"]
+assert a["head"] == "14\u00a0µg/m³", a["head"]
 assert a["past"] == 10 and a["line"] == 35.0 and len(a["bars"]) == 48, a
 assert a["bars"][:10] == PM[:10] and a["bars"][10] == 13.3, "measured up to now, the forecast after"
 has(a["text"], "22", "23:00", "30")
@@ -60,8 +61,8 @@ print("ok  air: 14 now, 22 at 23:00, 30 tomorrow")
 
 # heat: felt now and the air beside it, the hottest stretch, tomorrow, UV
 h = tgday.heat(T, RH, FC_T, FC_RH, UV, NOW, "en")
-assert h["head"] == "feels 36 °C", h["head"]
-assert h["text"].startswith("31 °C"), h["text"]
+assert h["head"] == "feels 36\u00a0°C", h["head"]
+assert h["text"].startswith("31\u00a0°C"), h["text"]
 has(h["text"], "38", "11:00", "37", "UV 13")
 assert h["past"] == 10 and h["bars"][9] == round(h["bars"][9], 1)
 print("ok  heat: feels 36, the hottest stretch at 38 from 11:00, tomorrow 37, UV 13")
@@ -80,7 +81,7 @@ print("ok  rain: 16:00 to 21:00 about 3 mm, tomorrow 14:00 to 22:00 about 4 mm, 
 
 # sea: the swell now, its period, the same through tomorrow
 s = tgday.sea(SWELL, 8.7, FC_SWELL, NOW, "en")
-assert s["head"] == "0.8 m", s["head"]
+assert s["head"] == "0.8\u00a0m", s["head"]
 has(s["text"], "9 s")
 assert s["text"].endswith(tgday.WORDS["en"]["sea_same"]), s["text"]
 up = tgday.sea(SWELL, None, FC_SWELL[:40] + [1.6] * 8, NOW, "en")
@@ -99,12 +100,12 @@ print("ok  fire: none, or 2 fires, 14 km, wind from the east")
 
 # no forecast: each row keeps its measured part and its line names no forecast number
 na = tgday.air(PM, NONE, 35.0, NOW, "en")
-assert na["head"] == "14 µg/m³" and na["bars"][:10] == PM[:10] and na["text"] == "", na
+assert na["head"] == "14\u00a0µg/m³" and na["bars"][:10] == PM[:10] and na["text"] == "", na
 nh = tgday.heat(T, RH, NONE, NONE, NONE, NOW, "en")
-assert nh["head"] == "feels 36 °C" and nh["text"] == "31 °C in the air.", nh["text"]
+assert nh["head"] == "feels 36\u00a0°C" and nh["text"] == "31\u00a0°C in the air.", nh["text"]
 assert tgday.rain(NONE, NONE, NONE, NOW, "en") is None
 ns = tgday.sea(SWELL, None, NONE, NOW, "en")
-assert ns["head"] == "0.8 m" and ns["text"] == "", ns
+assert ns["head"] == "0.8\u00a0m" and ns["text"] == "", ns
 assert tgday.air(NONE, NONE, None, NOW, "en") is None and tgday.heat(NONE, NONE, NONE, NONE, NONE, NOW, "en") is None
 assert tgday.sea(NONE, None, NONE, NOW, "en") is None
 print("ok  no forecast: the measured part stays and nothing is said about what is ahead")
@@ -121,8 +122,8 @@ print("ok  a station gap stays a gap")
 
 # Indonesian: its own words, the decimal comma, and every English key has one
 ih = tgday.heat(T, RH, FC_T, FC_RH, UV, NOW, "id")
-assert ih["head"] == "terasa 36 °C" and "11.00" in ih["text"], ih
-assert tgday.sea(SWELL, 8.7, FC_SWELL, NOW, "id")["head"] == "0,8 m"
+assert ih["head"] == "terasa 36\u00a0°C" and "11.00" in ih["text"], ih
+assert tgday.sea(SWELL, 8.7, FC_SWELL, NOW, "id")["head"] == "0,8\u00a0m"
 missing = set(tgday.WORDS["en"]) ^ set(tgday.WORDS["id"])
 assert not missing, missing
 assert all(v == v.strip() and v for w in tgday.WORDS.values() for v in w.values() if isinstance(v, str))

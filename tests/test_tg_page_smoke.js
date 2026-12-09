@@ -206,6 +206,48 @@ const toFeeds = async (q) => { q.reply("today", TODAY(0)); await tick(); q.tab("
   assert.match(sp[0].querySelector(".strip i").getAttribute("style"), /left:72\.0%;width:28\.0%/);
   console.log("ok  surf strips");
 
+  // Today: a row per picked feed in the catalogue's order (never the weekly), each with its figure now, 48 hours of
+  // bars (measured solid, the forecast pale, over the line marked), the line on what is ahead, and what the feed sent
+  const CAT2 = [CAT[0], CAT[1], { name: "heat", label: "Heat", about: "H.", when: "W", icon: "🌡️", group: "event" },
+    CAT[2], { name: "rain", label: "Rain and floods", about: "R.", when: "W", icon: "🌧️", group: "event" }];
+  const pm = Array.from({ length: 48 }, (_, i) => (i < 10 ? 12 : i === 30 ? 40 : 20));
+  q = await open(me(["rain", "weekly", "surf", "heat", "air"], { catalogue: CAT2 }));
+  q.reply("today", { date: "2026-12-09", hours: { start: "2026-12-09T00:00:00+08:00", now: 9.5 },
+    lines: [{ feed: "surf", icon: "🏄", label: "Surf", time: "17:00", text: "Uluwatu looks good", day: "today",
+      data: [{ spot: "Uluwatu", runs: [[7, 10]], line: { en: "0.8 m", id: "0,8 m" } }] }],
+    quiet: [{ feed: "heat", icon: "🌡️", label: "Heat" }],
+    figures: { air: { head: "14 µg/m³", bars: pm, past: 10, scale: [0, 40], line: 35, text: "The most fine dust left today is 22 at 23:00." },
+      rain: { head: "dry so far", bars: Array(48).fill(0), strength: Array(48).fill(0.1), past: 0, scale: [0, 2], line: null, text: "Tomorrow looks dry." } },
+    sources: ["Open-Meteo (CC-BY 4.0)", "CAMS"] }); await tick();
+  const rows = [...q.d.querySelectorAll(".row[data-feed]")];
+  assert.deepEqual(rows.map((r) => r.getAttribute("data-feed")), ["air", "heat", "surf", "rain"]);
+  const airSt = rows[0].querySelector(".st");
+  assert.equal(airSt.querySelectorAll("i").length, 48);
+  assert.equal(airSt.querySelectorAll("i.m").length, 10, "the measured hours are drawn solid");
+  assert.equal(airSt.querySelectorAll("i.over").length, 1, "the one hour over the line is marked");
+  assert.match(airSt.querySelector("b.now").getAttribute("style"), /left:19\.8%/);
+  assert.match(airSt.querySelector("b.mid").getAttribute("style"), /left:50(\.0)?%/);
+  assert.equal(airSt.getAttribute("role"), "img");
+  assert.equal(airSt.getAttribute("aria-label"), "14 µg/m³. The most fine dust left today is 22 at 23:00.");
+  assert(rows[0].textContent.includes("14 µg/m³") && rows[0].textContent.includes("22 at 23:00"));
+  assert.equal(rows[3].querySelectorAll(".st i[style]").length, 0, "a zero draws no bar");
+  assert(rows[1].textContent.includes("Heat") && rows[1].textContent.includes("Nothing yet today"));
+  assert(rows[2].querySelector("h3").textContent.includes("Surf, today") && rows[2].querySelector("h3").textContent.includes("sent 17:00"));
+  assert(rows[2].textContent.includes("Uluwatu looks good") && rows[2].querySelector(".spot"));
+  assert.equal(q.d.querySelectorAll(".tk").length, 1, "one row of hours above the strips");
+  assert(q.d.querySelector(".tk").textContent.includes("Thu"));
+  assert(!q.text().includes("Nothing today"));
+  assert(q.text().includes("Forecast from Open-Meteo (CC-BY 4.0) and CAMS."));
+  // an answer without figures (an older node, or the figures failed) still lists what the feeds said
+  q = await open(me(["air", "surf"]));
+  q.reply("today", TODAY(7)); await tick();
+  assert(q.text().includes("answer 7") && !q.d.querySelector(".st") && !q.d.querySelector(".tk"));
+  q = await open(me(["air"], { lang: "id", catalogue: CAT2 }));
+  q.reply("today", { date: "2026-12-09", hours: { start: "2026-12-09T00:00:00+08:00", now: 20 }, lines: [], quiet: [],
+    figures: {}, sources: [] }); await tick();
+  assert(q.text().includes("Belum ada apa-apa hari ini"));
+  console.log("ok  today's rows, strips and credits");
+
   // the node link: the phone page in Telegram's phone apps, the normal page elsewhere
   const withPlatform = (p) => HASH + "&tgWebAppPlatform=" + p;
   const nodeBtn = (q) => [...q.d.querySelectorAll("button.row")].find((b) => b.textContent.includes("Open the node"));
