@@ -301,7 +301,7 @@ for s in ("The Place report", "This place on paper, to hand to the neighbours, t
 assert not re.search(r"mumford|mcharg|papanek|meadows|jacobs", foot, re.I)
 assert "data-open-report" not in foot, "the Ask pane's button owns data-open-report; the gate presses it by that name"
 assert "#preportfoot [data-prf]" in PSRC and "window.placeReport(b.dataset.prf)" in PSRC, "its buttons open the report in their register"
-assert "window.placeNoMap = NOMAP" in SRC and "window.placeNoMap" in PSRC[PSRC.index("#prfhow"):PSRC.index("#prfhow") + 300], "without the token it says where the map of the house stays, in the sheet's own sentence"
+assert "window.placeNoMap = NOMAP" in SRC and "window.placeNoMap" in PSRC[PSRC.index("if (!DOORS_TOKEN() && !notAHouse())"):PSRC.index("if (!DOORS_TOKEN() && !notAHouse())") + 300], "without the token it says where the map of the house stays, in the sheet's own sentence"
 print("  report: the foot of Place says what the report is and opens it")
 
 # What is coming (28 Nov 2026): the forecast's days on a page of the report, each against its line, and no page with
@@ -345,8 +345,8 @@ const fs = require('fs'), vm = require('vm');
 const place = fs.readFileSync('./app/static/doors-place.js', 'utf8'), setup = fs.readFileSync('./app/static/doors-setup.js', 'utf8');
 const cut = (s, a, b) => s.slice(s.indexOf(a), s.indexOf(b));
 const run = async kind => {
-  const a = { hidden: true, textContent: '' }, calls = [];
-  const c = { notHouse: k => k === 'community', D: { health: { kind } }, DOORS_AUTH: () => ({}), longDay: i => i.slice(0, 10), esc: s => String(s), $: () => a, setTimeout: f => f(),
+  const a = { hidden: true, textContent: '' }, how = { textContent: 'as written' }, calls = [];
+  const c = { notHouse: k => k === 'community', D: { health: { kind } }, DOORS_AUTH: () => ({}), longDay: i => i.slice(0, 10), esc: s => String(s), $: q => (q === '#prfhow' ? how : a), setTimeout: f => f(),
     document: { getElementById: () => null },
     fetch: (u, o) => (calls.push(o.method), Promise.resolve({ ok: true, headers: { get: h => h === 'content-disposition' ? 'inline; filename="ungasan-place-report-2026-12-08.pdf"' : 'Mon, 07 Dec 2026 22:00:12 GMT' } })) };
   vm.createContext(c);
@@ -355,13 +355,18 @@ const run = async kind => {
   const B = [{ key: 'COMPOSE_PROFILES', value: 'printer' }, { key: 'PRINT_AT', value: '07:30' }], R = [{ key: 'PUBLIC_URL', value: 'https://x.example' }];
   const html = (vm.runInContext(cut(setup, 'function sPrinter', 'function sGrafana') + '\nsPrinter', c))(B, R);
   const off = (vm.runInContext('sPrinter', c))([], []);
-  return { a, calls, html, off };
+  return { a, how, calls, html, off };
 };
 (async () => { const c = await run('community'), h = await run('private'); console.log(JSON.stringify({ c, h })); })();
 """], capture_output=True, text=True)
 assert lift.stdout.strip(), lift.stderr
 L = json.loads(lift.stdout)
-assert L["c"]["calls"] == ["HEAD"] and L["c"]["a"]["hidden"] is False and L["c"]["a"]["textContent"] == "The PDF this node printed on 2026-12-08", L["c"]
+assert L["c"]["calls"] == ["HEAD"] and L["c"]["a"]["hidden"] is False and L["c"]["a"]["textContent"] == "Open the full report as a PDF, printed 2026-12-08 ↗", L["c"]
+assert L["c"]["how"]["textContent"] == "This node prints the full report as a PDF every day, for anyone to open or pass on.", "the PDF is said in the words, not as a third button"
+assert L["h"]["how"]["textContent"] == "as written", "a house keeps its sentence"
+assert "if (notAHouse()) $('#prfhow').textContent = 'Your browser prints it or saves it as a PDF, and nothing is sent anywhere.';" in PSRC, "a community node's card says nothing of a house"
+assert re.search(r'<div class="prfb">.*<a id="prfpdf" hidden></a>\s*</div>', foot, re.S) and "ybtn" not in foot[foot.index('id="prfpdf"') - 10:foot.index('id="prfpdf"') + 40], "the PDF link sits with the words, as a plain link"
+assert ".prf{display:grid;grid-template-columns:minmax(0,1fr) fit-content(26rem);" in HTML, "the doors' column is capped, so the words keep their width"
 assert L["h"]["calls"] == [] and L["h"]["a"]["hidden"] is True and L["h"]["html"] == "", "a house asks for nothing and shows nothing"
 assert "07:30, node time" in L["c"]["html"] and "https://x.example/place/report.pdf" in L["c"]["html"] and "Not printed yet." in L["c"]["html"] and ">On.<" in L["c"]["html"], L["c"]["html"]
 assert "Off. <code>planetai printer on</code>" in L["c"]["off"] and "06:00, node time" in L["c"]["off"] and "Public address" not in L["c"]["off"]

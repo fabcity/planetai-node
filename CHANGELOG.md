@@ -8,6 +8,7 @@
 
 - **9 Dec: Place and `GET /terrain/low` show each low point's days and line.** The "Water gathers" layer says for each low point how many of the 3 days it has, or its line in millimetres, or that dry days with more rain hold the line back, and the label of the point whose line the forecast reaches says so. The "Where water gathers" row says the same in one sentence. The row carries a mark while the forecast is at or above a line. `GET /terrain/low` gives each point `needed` (3), `line_mm` (null until there is a line) and `no_above` (the days with more rain that stayed dry), and the body carries `alert`, null or `{point, mm, line_mm, days}` while the forecast is at or above the line. See [Place](docs/site/place.md) and [the API](docs/site/api.md#get-terrainlow).
 
+- **9 Dec: the Place report card at the foot of Place keeps its words readable.** With the reading line and the printed PDF beside the buttons, the words on the left ran one to a line on a desktop. They now keep their width at every size. On a community node the card no longer says the place is drawn as a blurred cell, and when the node has printed its PDF the card says so, with a plain link to it under the words.
 - **9 Dec: a hub keeps mail for nodes and phones that are offline.** On a hub, `planetai reticulum` asks whether to keep
   messages for nodes and phones that are switched off, and holds them, encrypted, up to 512 MB, until they connect again.
   The setting is `RETICULUM_PROPAGATION`, off by default, and the node passes it to the bridge in `GET /presence`, together
