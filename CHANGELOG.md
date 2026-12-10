@@ -3,6 +3,17 @@
 ## Unreleased
 
 - **10 Dec: an update no longer adds a setting to `.env` that Set up already holds.** `update.sh` adds the keys a new version brings, and it added them even when Set up had a value for the key. Set up wins, so the line changed nothing, and `planetai doctor` then warned that `.env` and Set up disagree; taking the line out by hand lasted until the next update. Keys Set up holds are now left out. If the node's settings cannot be read, every new key is added as before.
+- **8 Dec: the node says when smoke is arriving, also when no satellite saw a fire.** With `FIRE_ENABLED=1` the `fire` pack now looks once an
+  hour at the outdoor PM2.5 of the public stations within 25 km of the cell, the node's own outdoor kit among them, and at the
+  measured wind. When a station on the side the wind comes from rises to a smoke hour while the cell's own air has not, or
+  the cell's air climbs two hours running to one and a half times its usual, the new rule `smoke_local_arriving` speaks, once
+  that day: "Smoke to the north-west, 2 to 5 km. The wind is bringing it this way." A community node sends it as an urgent line on
+  its `air` feed. A private node gets it at level `warn`, with which side to close. The line gives one of eight directions and a
+  distance band (0 to 2, 2 to 5, 5 to 10 or 10 to 25 km) and names no station and no bearing. It says "Smoke nearby, direction not
+  clear." when the stations do not point one way. It stays quiet on a day `smoke_arriving` or `fire_upwind_near` already spoke. A smoke
+  hour is the one the smoke-day record uses. On the Wall the community size has a Smoke chapter that draws the direction and the
+  band as a wedge from the middle of the cell, and `GET /wall` carries it as `smoke`
+  ([the fire pack](packs/fire/README.md), [the Wall](docs/site/wall.md), [API](docs/site/api.md)). On a community node Now shows a Smoke row while it lasts, and pressing it opens Smoke days on Data › Report, where the same line leads the section and each day the node said smoke was arriving has a ring around its cell. `GET /smoke` gained `arriving` and a flag on each day.
 - **9 Dec: the Place report card at the foot of Place keeps its words readable.** With the reading line and the printed PDF beside the buttons, the words on the left ran one to a line on a desktop. They now keep their width at every size. On a community node the card no longer says the place is drawn as a blurred cell, and when the node has printed its PDF the card says so, with a plain link to it under the words.
 - **9 Dec: a hub keeps mail for nodes and phones that are offline.** On a hub, `planetai reticulum` asks whether to keep
   messages for nodes and phones that are switched off, and holds them, encrypted, up to 512 MB, until they connect again.

@@ -12,3 +12,10 @@
 - { source: firms, metric: fires_upwind_km,       role: derived, comparable: false, unit: "km" }
 - { source: firms, metric: fires_upwind_bearing,  role: derived, comparable: false, unit: "°" }
 - { source: firms, metric: fire_wind_from_deg,    role: derived, comparable: false, unit: "°" }
+# Smoke arriving is worked out here from the public stations around the cell: a flag, one of eight directions and
+# a distance band. Derived, never comparable, and no row says which station.
+- { source: smoke-local, metric: smoke_local,         role: derived, comparable: false, unit: "flag" }
+- { source: smoke-local, metric: smoke_local_sector,  role: derived, comparable: false, unit: "sector" }
+- { source: smoke-local, metric: smoke_local_pm25,    role: derived, comparable: false, unit: "µg/m³" }
+- { source: smoke-local, metric: smoke_local_km_from, role: derived, comparable: false, unit: "km" }
+- { source: smoke-local, metric: smoke_local_km_to,   role: derived, comparable: false, unit: "km" }

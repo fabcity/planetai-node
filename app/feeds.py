@@ -66,7 +66,7 @@ _CORE = [
 _CORE_NAMES = [f["name"] for f in _CORE]
 _RESERVED = ("lang",)   # a button's `lang:<code>` is the language, so no feed goes by that name
 _WARNED: set = set()   # a left-out pack feed is said once, not on every read of the catalogue
-URGENT = {"fire": {"fire/fire_upwind_near"}}   # rules that skip the one-line-a-day cap, by feed
+URGENT = {"fire": {"fire/fire_upwind_near"}, "air": {"fire/smoke_local_arriving"}}   # rules that skip the one-line-a-day cap, by feed
 
 
 def _warn(*key) -> None:
