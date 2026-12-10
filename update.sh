@@ -220,19 +220,27 @@ say "applying schema (idempotent)"
 docker compose exec -T db psql -v ON_ERROR_STOP=1 -U planetai planetai < init.sql >/dev/null \
   || die "schema failed to apply — your data is untouched and the backup is in ${BACKUP_DIR:-./backups}"
 
-# 5. new settings keys, without overwriting anything you set
-say "checking .env for new settings"
-NEW=0; HDR=0
-while IFS= read -r line; do
-  k="${line%%=*}"
-  [[ "$k" =~ ^[A-Z_]+$ ]] || continue
-  if ! grep -q "^${k}=" .env; then
+# 5. new settings keys, without overwriting anything you set.
+# A key Set up already holds (a row in `settings`) is not added: Set up wins over .env, so a default appended here
+# changes nothing the node does, and only makes the doctor warn that .env and Set up disagree. RETICULUM_PROPAGATION
+# came back on node #1 this way on every update, after its stale line had been taken out by hand.
+# $1 is the keys Set up holds, one per line; empty when they could not be read, and then every missing key is added.
+env_new_keys() {
+  local setup="$1" line k NEW=0 HDR=0
+  while IFS= read -r line; do
+    k="${line%%=*}"
+    [[ "$k" =~ ^[A-Z_]+$ ]] || continue
+    grep -q "^${k}=" .env && continue
+    grep -qx "$k" <<< "$setup" && continue
     # new keys go under their own dated marker, not silently under whatever heading happens to be last
     [[ $HDR -eq 0 ]] && { printf '\n# ---- added by update on %s (see .env.example for what each does) ----\n' "$(date +%F)" >> .env; HDR=1; }
     echo "$line" >> .env; echo "   + ${k}"; NEW=$((NEW+1))
-  fi
-done < .env.example
-[[ $NEW -eq 0 ]] && echo "   nothing new" || warn "${NEW} new setting(s) added with defaults — review .env"
+  done < .env.example
+  [[ $NEW -eq 0 ]] && echo "   nothing new" || warn "${NEW} new setting(s) added with defaults — review .env"
+}
+say "checking .env for new settings"
+setup_keys="$(docker compose exec -T db psql -U planetai planetai -At -c "select key from settings" 2>/dev/null)" || setup_keys=""
+env_new_keys "$setup_keys"
 
 # 5b. a feature that left the core for a pack stays on where it was on (docs/decisions/2026-10-21-core-and-packs.md).
 # A node that lists its packs, in .env or in Set up (a `settings` row wins), gets the pack added to that list when the
