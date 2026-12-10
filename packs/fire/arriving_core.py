@@ -67,10 +67,14 @@ def _band_of(sec, rose: list):
 
 
 def _high_enough(cell: dict, buckets: list, rule) -> bool:
-    """True when the cell's newest value is at least `ratio` times its usual, and it has a usual to compare with."""
+    """True when the cell's newest value is at the line or over it and at least `ratio` times its usual.
+
+    A rise over the usual that stays under the line is not smoke worth a message: clean air at 17 can be 1.5 times
+    a usual of 11.
+    """
     usual = usual_at(cell["series"], buckets, len(buckets) - 1, rule)
     v = cell["series"][-1]
-    return usual is not None and v is not None and v >= rule["ratio"] * usual
+    return usual is not None and v is not None and v >= rule["line"] and v >= rule["ratio"] * usual
 
 
 def _pm25(cell: dict):

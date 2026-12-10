@@ -64,8 +64,8 @@ thresholds: >-
   regional ring AND outdoor PM2.5 past the WHO line, 15 µg/m³, and half again its level of the 6 hours before, is
   an act. 25 is about half of all the 150 km ring held that day. A first guess, not a calibration; see README.md.
   Smoke no satellite saw: a public station upwind rises to a smoke hour (25 µg/m³ and half again its usual for
-  that hour) before the place's own figure does, or the place's figure rises two hours running to half again its
-  usual. Said once a day, as one of eight directions and a distance band. Starting values.
+  that hour) before the place's own figure does, or the place's figure rises two hours running to 25 µg/m³ or more
+  and half again its usual. Said once a day, as one of eight directions and a distance band. Starting values.
 attribution: >-
   NASA FIRMS (Fire Information for Resource Management System), VIIRS 375 m active fire detections from NOAA-20,
   NOAA-21 and Suomi NPP, distributed by LANCE. NASA data are CC0; FIRMS asks to be cited as "NASA FIRMS".

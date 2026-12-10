@@ -1332,7 +1332,7 @@ Selatan (`thresholds:` in `pack.yaml`).
 | `fire_near` | info | 1440 | at least one fire in the local ring |
 | `fire_upwind_near` | warn | 720 | at least one fire in the local ring is upwind |
 | `smoke_arriving` | act | 1440 | 25 or more burning places upwind in the regional ring, and outdoor PM2.5 (outdoor sensors, else CAMS) over the last 2 hours past the WHO line of 15 µg/m³ and half again its level of the 6 hours before |
-| `smoke_local_arriving` | warn | 1440 | the pack's hourly look at the public outdoor stations within 25 km says smoke is arriving: one upwind has just risen to a smoke hour while the cell has not, or the cell's own PM2.5 has gone up two hours running to one and a half times its usual. Silent on a day `smoke_arriving` or `fire_upwind_near` spoke. It gives one of eight directions and a distance band and names no station |
+| `smoke_local_arriving` | warn | 1440 | the pack's hourly look at the public outdoor stations within 25 km says smoke is arriving: one upwind has just risen to a smoke hour while the cell has not, or the cell's own PM2.5 has gone up two hours running to 25 µg/m³ or more and one and a half times its usual. Silent on a day `smoke_arriving` or `fire_upwind_near` spoke. It gives one of eight directions and a distance band and names no station |
 
 25 is about half of everything the 150 km ring held on the day the pack was written. It is a first guess
 and has not been calibrated.

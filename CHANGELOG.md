@@ -1,20 +1,20 @@
 # Changelog
 
-## v0.94.0 — 2026-12-10 — A community node day to day
+## v0.94.0 — 2026-12-11 — A community node day to day
 
-Most of this release is about using a community node every day. Its bot opens a page inside Telegram where people
-pick their feeds and read today and the week, and the Place report prints to a PDF every morning. The terrain pack
-finds where water gathers, and after heavy rain the bot asks whether water stood nearby. Once people say it did on
-three days, that low point gets a line in millimetres, and the rain feed sends one line before a storm that reaches it.
-The node now writes down what
-its forecasts say about heavy rain, heat, swell and smoke and checks them against the day that followed, but it sends
-none of those warnings yet. Smoke close by is different, when the air upwind turns smoky the node says smoke is
-arriving and from which side, and the Wall draws it. A hub can keep mail for nodes and phones that are switched off. A node holds up on a slow
-or filtered line now, and the doctor fails when the clock is wrong. A node installed from the download can update
-itself, once you switch that on. The page and the packs change together again, so if something looks off after you
-update, tell me what you saw and on which screen.
+Most of this release is about using a community node every day. Its bot opens a page inside Telegram where people pick
+their feeds and read today and the week, and the Place report prints to a PDF every morning. The terrain pack finds
+where water gathers, and after heavy rain the bot asks whether water stood nearby. Once people say it did on three
+days, that low point gets a line in millimetres, and the rain feed sends one line before a storm that reaches it. The
+node now writes down what its forecasts say about heavy rain, heat, swell and smoke and checks them against the day
+that followed, but it sends none of those warnings yet. Smoke close by is different, when the air upwind turns smoky
+the node says smoke is arriving and from which side, and the Wall draws it. A hub can keep mail for nodes and phones
+that are switched off. A node holds up on a slow or filtered line now, and the doctor fails when the clock is wrong. A
+node installed from the download can update itself, once you switch that on. The page and the packs change together
+again, so if something looks off after you update, tell me what you saw and on which screen.
 
 - **10 Dec: the registry of open data sources is synced** to awesome-fabcity-data 2581344, 305 entries (304 before).
+- **10 Dec: smoke arriving from the cell's own air needs 25 µg/m³.** The `fire` pack's hourly look also says smoke is arriving when the cell's own PM2.5 climbs two hours running to one and a half times its usual. It now needs that figure to be 25 µg/m³ or more as well, the same line a station upwind has to reach. A climb from a clean usual, 10 to 17 say, sends nothing. See [the fire pack](docs/site/packs-reference.md#fire).
 - **10 Dec: an update no longer adds a setting to `.env` that Set up already holds.** `update.sh` adds the keys a new version brings, and it added them even when Set up had a value for the key. Set up wins, so the line changed nothing, and `planetai doctor` then warned that `.env` and Set up disagree; taking the line out by hand lasted until the next update. Keys Set up holds are now left out. If the node's settings cannot be read, every new key is added as before.
 - **9 Dec: a low point gets a line in millimetres once water was confirmed there on three days.** A confirmed day is one on which two different people, or the node's keeper, said Yes for that point. The line is the smallest 24 h rain that was measured on those days. A point gets no line while more than one day with more rain than that was answered No (two different people or the keeper said No, and the point was not confirmed that day). Each hour the terrain pack writes the line of one low point on `terrain-point`, beside `rain_24h_mm`, as `water_line_mm`, `water_line_days`, `water_line_sector` (0 to 7 from north, clockwise) and `water_line_m` (whole hundreds of metres from the middle of the node's cell). With several lines it writes the lowest, and among equal ones the point with the most confirmed days. It stays quiet until neighbours answer, and the question to them stays off until `WATER_ASK` is `1`. See [the terrain pack](docs/site/packs-reference.md#terrain).
 
