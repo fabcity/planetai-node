@@ -449,11 +449,101 @@ def test_the_terrain_route_reads_the_counts_from_a_real_connection():
     day = date(2001, 1, 1)
     with psycopg.connect(url, autocommit=True) as other:
         try:
+            other.execute("INSERT INTO rain_days (day, mm, source) VALUES (%s, 30, 'w-gauge')", (day,))
             other.execute("INSERT INTO water_answers (day, who, answer, low_point, at) VALUES (%s, 'keeper', true, 'lp1', now())", (day,))
-            assert routes._confirmed() == {"lp1": 1}, routes._confirmed()
+            got = routes._lines()
+            assert got["lp1"]["yes_days"] == 1 and got["lp1"]["needed"] == 3 and got["lp1"]["line_mm"] is None, got
         finally:
             other.execute("DELETE FROM water_answers WHERE day = %s", (day,))
-    assert routes._confirmed() == {}
+            other.execute("DELETE FROM rain_days WHERE day = %s", (day,))
+    assert all(v["yes_days"] == 0 for v in routes._lines().values())
+
+
+def day_n(n):
+    return DAY + timedelta(days=n)
+
+
+def rain_day(day, mm, asked_at=True):
+    cur.execute("INSERT INTO rain_days (day, mm, source, asked_at) VALUES (%s, %s, 'w-gauge', %s) "
+                "ON CONFLICT (day) DO UPDATE SET mm = EXCLUDED.mm, asked_at = EXCLUDED.asked_at",
+                (day, mm, at(23, day) if asked_at else None))
+
+
+def say(day, chat, yes, low=None):
+    cur.execute("INSERT INTO water_answers (day, who, answer, low_point) VALUES (%s, %s, %s, %s)",
+                (day, water.who(chat), yes, low))
+
+
+def three_yes_days():
+    for i, mm in enumerate((62, 40, 55)):
+        rain_day(day_n(i), mm)
+        say(day_n(i), KEEPER, True, "lp1")
+
+
+def test_line_after_three_yes_days():
+    clean(); three_yes_days()
+    got = water.lines(cur)
+    assert got["lp1"] == {"yes_days": 3, "needed": 3, "line_mm": 40.0, "no_above": 0}, got
+    assert got["lp2"] == {"yes_days": 0, "needed": 3, "line_mm": None, "no_above": 0}, got
+
+
+def test_the_line_is_kept_to_a_tenth_of_a_millimetre():
+    clean()
+    for i, mm in enumerate((37.833333333333336, 50, 61)):
+        rain_day(day_n(i), mm)
+        say(day_n(i), KEEPER, True, "lp1")
+    assert water.lines(cur)["lp1"]["line_mm"] == 37.8, water.lines(cur)["lp1"]
+
+
+def test_two_no_days_above_hold_the_line():
+    clean(); three_yes_days()
+    for i, mm in ((3, 45), (4, 70)):
+        rain_day(day_n(i), mm)
+        say(day_n(i), KEEPER, False)
+    got = water.lines(cur)["lp1"]
+    assert got["line_mm"] is None and got["no_above"] == 2 and got["yes_days"] == 3, got
+
+
+def test_a_no_day_is_not_one_for_a_point_confirmed_that_day():
+    clean(); three_yes_days()
+    sub("5001"); sub("5002")
+    rain_day(day_n(3), 70)
+    say(day_n(3), "5001", False); say(day_n(3), "5002", False); say(day_n(3), KEEPER, True, "lp1")
+    assert water.no_days(cur) == {day_n(3): {"lp1"}}, water.no_days(cur)
+    got = water.lines(cur)
+    assert got["lp1"]["no_above"] == 0 and got["lp1"]["line_mm"] == 40.0, got
+    assert got["lp2"]["no_above"] == 0, got       # lp2 has no Yes day, so no line to be above
+    for i, mm in ((4, 50), (5, 60)):
+        rain_day(day_n(i), mm); say(day_n(i), KEEPER, False)
+    assert water.lines(cur)["lp1"]["no_above"] == 2
+
+
+def test_one_no_is_not_a_no_day():
+    clean(); three_yes_days(); sub("5001")
+    rain_day(day_n(3), 90); say(day_n(3), "5001", False)
+    assert water.no_days(cur) == {}
+    assert water.lines(cur)["lp1"]["no_above"] == 0 and water.lines(cur)["lp1"]["line_mm"] == 40.0
+
+
+def test_a_day_nobody_was_asked_is_not_a_no_day():
+    clean(); three_yes_days()
+    rain_day(day_n(3), 90, asked_at=False); say(day_n(3), KEEPER, False)
+    assert water.no_days(cur) == {}
+
+
+def test_yes_day_without_mm_is_left_out():
+    clean(); three_yes_days()
+    assert water.lines(cur)["lp1"]["line_mm"] == 40.0
+    cur.execute("DELETE FROM rain_days WHERE day = %s", (day_n(1),))     # mm is NOT NULL: the row goes
+    got = water.lines(cur)["lp1"]
+    assert got["yes_days"] == 2 and got["line_mm"] is None, got
+
+
+def test_point_gone_from_terrain_has_no_line():
+    clean(); three_yes_days()
+    for i in range(10, 13):
+        rain_day(day_n(i), 50); say(day_n(i), KEEPER, True, "lp9")
+    assert "lp9" not in water.lines(cur) and set(water.lines(cur)) == {"lp1", "lp2"}, water.lines(cur)
 
 
 ok = 0

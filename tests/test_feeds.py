@@ -22,7 +22,7 @@ settings._cache = {"at": time.time() + 1e9, "rows": {"SHARE_LEVEL": "open"}}
 ROWS = {}
 QUEUE = []
 CLOCK = [datetime(2026, 11, 27, 9, 0, tzinfo=timezone.utc)]
-SENSORS = {"ag-in": (True, set()), "sc-private": (False, {"pm25"}), "firms-fires": (False, set())}
+SENSORS = {"ag-in": (True, set()), "sc-private": (False, {"pm25"}), "firms-fires": (False, set()), "terrain-point": (False, set())}
 
 
 class _Cur:
@@ -407,6 +407,20 @@ assert feeds.today(cur, "ask1", NOW)["quiet"][0]["feed"] == "rain"
 rain = {"id": "forecast/rain_ahead", "feed": {"name": "rain", "en": "Heavy rain ahead", "id": "Hujan lebat", "metric": "rain"}}
 assert feeds.enqueue(cur, rain, {}, "node", NOW) and QUEUE[-1]["texts"]["en"] == "Heavy rain ahead"
 assert "Heavy rain ahead" in feeds.now_text(cur, "ask1", NOW)
+# the storm line follows a rain line queued the same day, and is not urgent; the rain line does not follow it
+storm = {"id": "terrain/water_before_storm", "feed": {"name": "rain", "en": "Storm", "id": "Badai", "metric": "rain"}}
+assert feeds.enqueue(cur, storm, {}, "node", NOW) and QUEUE[-1]["rule_id"] == "terrain/water_before_storm"
+assert QUEUE[-1]["urgent"] is False, "the storm line is held in quiet hours"
+assert not feeds.enqueue(cur, rain, {}, "node", NOW), "a second rain line the same day is stopped"
+assert not feeds.enqueue(cur, {"id": "x/other", "feed": rain["feed"]}, {}, "node", NOW), "only the named rule skips the cap"
+# the loaded rule's own feed block (it names no metric) queues the line with its exact text
+real = {"id": "terrain/water_before_storm", "feed": RULES["terrain/water_before_storm"]["feed"]}
+assert "metric" not in real["feed"]
+assert feeds.enqueue(cur, real, {"sensor_id": "terrain-point", "mm": 41, "days": 3, "m": 300,
+                                 "dir": {"en": "south-west", "id": "barat daya"}}, "terrain-point", NOW)
+assert QUEUE[-1]["texts"]["en"] == ("\U0001F327\uFE0F 41 mm of rain forecast in the next 24 hours.\n"
+                                    "Water stood at the low point 300 m to the south-west on 3 days like this. "
+                                    "Worth clearing the drain before it rains."), QUEUE[-1]["texts"]["en"]
 ROWS.pop("ask1")
 CLOCK[0] = NOW + timedelta(days=1)
 assert feeds.enqueue(cur, swell, {}, "node", NOW + timedelta(days=1))                       # past local midnight: again
@@ -433,7 +447,7 @@ for rid, rule in RULES.items():
         assert all(t.count("\n") <= 1 for t in (rule["feed"]["en"], rule["feed"]["id"])), rid
 assert [k for k, v in RULES.items() if "feed" in v] == ["air-quality/air_unhealthy_around", "coast/heavy_swell", "fire/fire_near",
                                                        "fire/fire_upwind_near", "fire/smoke_arriving", "fire/smoke_local_arriving",
-                                                       "forecast/rain_ahead"]
+                                                       "forecast/rain_ahead", "terrain/water_before_storm"]
 print("ok  feed lines")
 
 logging.disable(logging.WARNING)

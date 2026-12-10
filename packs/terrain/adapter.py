@@ -42,7 +42,7 @@ EPS = 1e-4            # metres a filled flat falls per cell, so that it still dr
 LOW_MAX, LOW_APART_M, LOW_MIN_HA, LOW_CHANNEL_M = 5, 150, 0.5, 500     # low points: how many, spacing, least ground, one channel
 NEAR_M = 60           # the "flow passing near" radius: about two GLO-30 pixels, past the error of a typed address
 SOURCES = ("forecast-bmkg", "forecast-om")      # one only, in this order: the official forecast first (as app/ask.py)
-_state = {"warned": False}
+_state = {"warned": False, "line_warned": False}
 
 
 # ---------------------------------------------------------------- where
@@ -450,6 +450,33 @@ def rain() -> dict | None:
         return None
 
 
+def storm_line() -> dict | None:
+    """The low point whose line speaks, from the node's own water answers: {"id", "line_mm", "days", "sector", "m"},
+    the place as one of 8 sectors and whole hundreds of metres from the middle of the node's cell. None when no point
+    has a line yet, when app/water.py cannot be imported, or when the database cannot be read (said once at info)."""
+    try:
+        for d in ("/app", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "app")):
+            if d not in sys.path:            # in the container the app is /app, otherwise a checkout's app/
+                sys.path.insert(0, d)
+        import psycopg
+        from psycopg.rows import dict_row    # water.py reads its rows by column name
+        import water
+        with psycopg.connect(os.environ["DATABASE_URL"], row_factory=dict_row) as con, con.cursor() as cur:
+            lines = water.lines(cur)
+        pid = water.speaks(lines)
+        point = next((p for p in water._low_points() if str(p["id"]) == pid), None) if pid else None
+        got = water.where(point) if point else None
+        if got is None:
+            return None
+        return {"id": pid, "line_mm": float(lines[pid]["line_mm"]), "days": int(lines[pid]["yes_days"]),
+                "sector": got[0], "m": got[1]}
+    except Exception as e:  # noqa: BLE001 — no line means no line readings, never fewer terrain readings
+        if not _state["line_warned"]:
+            log.info("terrain: no water line to read (%s)", type(e).__name__)
+            _state["line_warned"] = True
+        return None
+
+
 # ---------------------------------------------------------------- the node's contract
 
 def fetch(hc):                                                                  # noqa: ARG001  (the DEM is read on command)
@@ -481,6 +508,12 @@ def fetch(hc):                                                                  
         readings += [(hour, "terrain-point", "rain_24h_mm", round(fc["mm"], 1)),
                      # an upper bound: as if none of it soaks in, which the sentence says
                      (hour, "terrain-point", "water_24h_m3", round(fc["mm"] / 1000 * p["upslope_m2"]))]
+        line = storm_line()
+        if line:                       # where the rain has to reach for water to stand at the low point that speaks
+            readings += [(hour, "terrain-point", "water_line_mm", round(line["line_mm"], 1)),
+                         (hour, "terrain-point", "water_line_days", line["days"]),
+                         (hour, "terrain-point", "water_line_sector", line["sector"]),
+                         (hour, "terrain-point", "water_line_m", line["m"])]
         meta["rain"] = {"source": fc["source"], "steps": fc["steps"],
                         "until": fc["until"].isoformat() if hasattr(fc["until"], "isoformat") else fc["until"]}
     kind = {"glo30": "Copernicus DEM GLO-30", "glo90": "Copernicus DEM GLO-90"}.get(r["dem"]["kind"], "the operator's DEM")

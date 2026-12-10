@@ -2,7 +2,7 @@
 carrying the notice, the licence gate, and no node coordinates in the body.
 
 Run: PACKS_DIR=packs PYTHONPATH=app python3 tests/test_terrain_routes.py
-The mounted module (what app/packs.py::routers() loaded) has its rain and its confirmed-days replaced. Nothing here
+The mounted module (what app/packs.py::routers() loaded) has its rain and its lines (the confirmed days and the alert line of each low point) replaced. Nothing here
 opens a database.
 """
 import json
@@ -33,7 +33,7 @@ RT = packs.ROUTES["terrain"]
 A = RT.pack
 RAIN = {"source": "forecast-bmkg", "mm": 40.0, "steps": 8, "until": "2026-12-09T06:00:00+00:00"}
 RT.rain = lambda: RAIN
-RT.confirmed = lambda: {}
+RT.lines = lambda: {}
 c = TestClient(main.app)
 fails = []
 
@@ -74,10 +74,51 @@ j = c.get("/terrain/low").json()
 check(j["rain"] is None and all(p["water_24h_m3"] is None for p in j["points"]), f"no forecast: null, got {j}")
 RT.rain = lambda: RAIN
 
-# ---- confirmed days
-RT.confirmed = lambda: {"lp1": 3}
+# ---- confirmed days, the line and the open alert
+LINE = {"lp1": {"yes_days": 3, "needed": 3, "line_mm": 40.0, "no_above": 1}}
+RT.lines = lambda: LINE
+RT.rain = lambda: {**RAIN, "mm": 41.0}
 j = c.get("/terrain/low").json()
-check([p["yes_days"] for p in j["points"]] == [3, 0], f"yes_days from water.confirmed, got {j['points']}")
+check(j["points"][0]["yes_days"] == 3 and j["points"][0]["needed"] == 3 and j["points"][0]["line_mm"] == 40.0
+      and j["points"][0]["no_above"] == 1, f"lp1 carries its count, its line and the days above it, got {j['points'][0]}")
+p2 = j["points"][1]
+check((p2["yes_days"], p2["needed"], p2["line_mm"], p2["no_above"]) == (0, 3, None, 0), f"a point the lines do not hold, got {p2}")
+check(j["alert"] == {"point": "lp1", "mm": 41, "line_mm": 40.0, "days": 3}, f"forecast over the line opens the alert, got {j['alert']}")
+RT.rain = lambda: {**RAIN, "mm": 40.0}
+check(c.get("/terrain/low").json()["alert"]["mm"] == 40, "forecast at the line opens it")
+RT.rain = lambda: {**RAIN, "mm": 39.0}
+check(c.get("/terrain/low").json()["alert"] is None, "forecast under the line: alert is null")
+LINE_T = {"lp1": {"yes_days": 3, "needed": 3, "line_mm": 37.8, "no_above": 0}}
+RT.lines = lambda: LINE_T
+RT.rain = lambda: {**RAIN, "mm": 37.84}
+a = c.get("/terrain/low").json()["alert"]
+check(a is not None and a["mm"] == 38, f"37.84 against a line of 37.8 opens it and reads 38, got {a}")
+LINE_F = {"lp1": {"yes_days": 3, "needed": 3, "line_mm": 40.0, "no_above": 0}}
+RT.lines = lambda: LINE_F
+RT.rain = lambda: {**RAIN, "mm": 39.96}
+a = c.get("/terrain/low").json()["alert"]
+check(a is not None and a["mm"] == 40, f"39.96 against a line of 40.0 opens it and reads 40, got {a}")
+RT.rain = lambda: {**RAIN, "mm": 39.94}
+check(c.get("/terrain/low").json()["alert"] is None, "39.94 against a line of 40.0 stays shut")
+RT.rain = lambda: {**RAIN, "mm": 40.5}
+a = c.get("/terrain/low").json()["alert"]
+check(a is not None and a["mm"] == 41, f"40.5 reads 41, got {a}")
+RT.lines = lambda: LINE
+RT.rain = lambda: None
+j = c.get("/terrain/low").json()
+check("alert" in j and j["alert"] is None, "no forecast: alert is null, and the key is there")
+RT.rain = lambda: {**RAIN, "mm": 90.0}
+RT.lines = lambda: {"lp1": {"yes_days": 2, "needed": 3, "line_mm": None, "no_above": 0}}
+check(c.get("/terrain/low").json()["alert"] is None, "no line: alert is null")
+RT.lines = lambda: {}
+j = c.get("/terrain/low").json()
+check(all(p["needed"] == 3 and p["line_mm"] is None and p["yes_days"] == 0 and p["no_above"] == 0 for p in j["points"]) and j["alert"] is None,
+      f"no lines: every point needed 3, no line, got {j['points']}")
+RT.lines = lambda: LINE
+RT.rain = lambda: {**RAIN, "mm": 41.0}
+body = c.get("/terrain/low").text
+check(not any(w in body for w in ('"who"', '"keeper"', '"day"')), "the body holds no who and no day")
+RT.rain = lambda: RAIN
 # the real lookup, with `water` and `psycopg` both stubbed: it passes whether or not app/water.py exists and never
 # opens a connection
 import contextlib  # noqa: E402
@@ -92,25 +133,25 @@ def fake_cursor():
     yield types.SimpleNamespace(cursor=lambda: contextlib.nullcontext("cur"))
 
 
-def stub(water_confirmed=None, connect=None):
+def stub(water_lines=None, connect=None):
     w = types.ModuleType("water")
-    if water_confirmed:
-        w.confirmed = water_confirmed
+    if water_lines:
+        w.lines = water_lines
     pg = types.ModuleType("psycopg")
     pg.connect = connect or (lambda *a, **k: fake_cursor())
     sys.modules["water"], sys.modules["psycopg"] = w, pg
 
 
 try:
-    RT.confirmed = RT._confirmed
-    stub()                                            # a water module with no `confirmed` yet
-    check([p["yes_days"] for p in c.get("/terrain/low").json()["points"]] == [0, 0], "no water.confirmed: every point 0")
-    stub(water_confirmed=lambda cur: {"lp2": 2} if cur == "cur" else {})
-    check([p["yes_days"] for p in c.get("/terrain/low").json()["points"]] == [0, 2], "water.confirmed(cur) is read")
+    RT.lines = RT._lines
+    stub()                                            # a water module with no `lines` yet
+    check([p["yes_days"] for p in c.get("/terrain/low").json()["points"]] == [0, 0], "no water.lines: every point 0")
+    stub(water_lines=lambda cur: {"lp2": {"yes_days": 2, "needed": 3, "line_mm": None, "no_above": 0}} if cur == "cur" else {})
+    check([p["yes_days"] for p in c.get("/terrain/low").json()["points"]] == [0, 2], "water.lines(cur) is read")
 
     def down(*a, **k):
         raise OSError("no database")
-    stub(water_confirmed=lambda cur: {"lp1": 9}, connect=down)
+    stub(water_lines=lambda cur: {"lp1": {"yes_days": 9}}, connect=down)
     check([p["yes_days"] for p in c.get("/terrain/low").json()["points"]] == [0, 0], "no database: every point 0")
 finally:
     for k, v in real.items():
@@ -118,7 +159,7 @@ finally:
             sys.modules.pop(k, None)
         else:
             sys.modules[k] = v
-RT.confirmed = lambda: {}
+RT.lines = lambda: {}
 
 # ---- a terrain.json without `dem`, and points with holes in them
 keep(dem=None)

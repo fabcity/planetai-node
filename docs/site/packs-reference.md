@@ -807,7 +807,7 @@ rain. Nothing in it is specific to Bali, and it has no threshold to tune.
 | Kind | code |
 | Domain | `water` |
 | Requires node | `>=0.76` |
-| Metrics | `terrain_upslope_ha`, `terrain_upslope_near_ha`, `terrain_hollow_m`, `rain_24h_mm`, `water_24h_m3` |
+| Metrics | `terrain_upslope_ha`, `terrain_upslope_near_ha`, `terrain_hollow_m`, `rain_24h_mm`, `water_24h_m3`, `water_line_mm`, `water_line_days`, `water_line_sector`, `water_line_m` |
 | Scales | city |
 | Sources | `environmental/planet/copernicus-dem-glo30` |
 | Needs | `PACKS_ALLOW_CODE=1`; `rasterio` and `numpy` (`pip:`, the same as `earth`); network to `copernicus-dem-30m.s3.amazonaws.com` (or `-90m`) on the fetch only, about half a megabyte for 10 km. No key. The `forecast` pack for the rain |
@@ -820,6 +820,15 @@ over the rows timestamped in the next 24 hours, from one source only, BMKG if it
 adding both would double it. `water_24h_m3` is that rain on the upslope area, as if none of it soaked in. The pack
 ships the `water` issue (`packs/terrain/issue.yml`): context, four readouts, no line and no hero, so it never
 leads. Add `water` to `NODE_ISSUES` to draw it.
+
+A low point gets a line once water was confirmed there on 3 days: two different people, or the node's keeper, said Yes
+for it that day. The line is the smallest measured 24 h rain among those days, and a point has none while more than 1
+day with more rain than that was answered No. Each hour, beside `rain_24h_mm`, the adapter writes the line of one low
+point on `terrain-point`: `water_line_mm`, `water_line_days`, `water_line_sector` (0 to 7 from north, clockwise) and
+`water_line_m` (whole hundreds of metres from the middle of the node's cell). With several lines it writes the lowest,
+then the point with the most confirmed days. The rule `terrain/water_before_storm` sends the rain feed of a community
+node one line, once per storm, when `rain_24h_mm` is at or above that line ([Feeds](feeds.md#the-line-before-a-storm)).
+It never runs on a house node.
 
 ### Scripts
 

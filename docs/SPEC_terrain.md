@@ -128,8 +128,13 @@ mean something.
 - **Water arriving, as an upper bound:** `rain_mm / 1000 × upslope_m²`. On node #1's point, 40 mm on 0.09 ha is
   36 m³.
   The sentence says "if none of it soaks in", because some will, and the node cannot say how much.
-- A **context** issue, like `land`: readouts, no line, no alert. An alert waits until a household tells us that
-  water stood or ran at this place on a day the forecast said X mm. Until then there is no line to set.
+- The `water` issue stays a **context** issue, like `land`: readouts, no line. The line belongs to a low point,
+  and neighbours set it. Once water was confirmed at a point on 3 days (two different people, or the keeper, said Yes), the
+  point's line is the smallest measured 24 h rain among those days, unless more than 1 day with more rain than that
+  was answered No. Each hour the adapter writes the line of one low point (the lowest, then the most confirmed days) as
+  `water_line_mm`, `water_line_days`, `water_line_sector` and `water_line_m`. The rule `terrain/water_before_storm`
+  sends a community node's rain feed one line, once per storm, when the forecast rain is at or above it. It never
+  runs on a house node.
 
 The issue's `context_plain`, once it has a hero (below): "36 m³ could run onto this point in the next day, if none of it soaks in.
 Rain forecast 40 mm, ground draining here 0.1 ha, hollow 0.0 m, largest flow within 60 m 0.6 ha."

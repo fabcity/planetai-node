@@ -62,6 +62,20 @@ earlier file used, so what people said about `lp2` stays with that place.
 sentence says so. The rain is `fc_rain` from the forecast pack, summed over rows timestamped in the next 24 hours,
 from one source only: BMKG if it has rows, else Open-Meteo. Adding both would double it.
 
+## The line of a low point
+
+A low point gets a line in mm once water was confirmed there on 3 days: two different people, or the node's keeper, said
+Yes for it that day. The line is the smallest measured 24 h rain among those days. It is not set while more than 1 day
+with more rain than that was answered No. Each hour, beside `rain_24h_mm`, the adapter writes the line of one low point
+on `terrain-point`: `water_line_mm`, `water_line_days`, `water_line_sector` (0 to 7 from north, clockwise) and
+`water_line_m` (whole hundreds of metres from the middle of the node's cell). With several lines it writes the lowest,
+then the point with the most confirmed days.
+
+The rule `terrain/water_before_storm` reads those readings. When the forecast rain for the next 24 hours is at or above
+the line, a community node's `rain` feed gets one line, once per storm. It names the low point by distance and
+direction and says on how many days water stood there. Its last sentence is "Worth clearing the drain before it
+rains." It has no buttons and never runs on a house node. The question to neighbours stays off until `WATER_ASK=1`.
+
 ## What it is not
 
 - **Not bare ground.** GLO-30 is a surface model: "including buildings, infrastructure and vegetation". A roof
@@ -72,9 +86,8 @@ from one source only: BMKG if it has rows, else Open-Meteo. Adding both would do
 - **Not a wetness index.** TWI is ln(a / tan β). On a filled pixel tan β is clipped to almost nothing, so the
   index is mostly the clip. A percentile ranks the square against itself, so every square has a "wettest tenth",
   even a dry ridge. The pack publishes the two physical numbers TWI is made from instead.
-- **Not an alert.** The `water` issue is context. It gets a line only when a household has said that water stood
-  or ran here on a day the forecast gave so many millimetres. That is the household's word, and nobody has said it
-  yet.
+- **The `water` issue has no line.** It stays a context issue. The line belongs to a low point (above), and the
+  rain feed carries its alert.
 - **Water from beyond the square is not counted.** The window's edge is an outlet. At the default 10 km, that only
   matters for a node near the edge of a large catchment.
 
