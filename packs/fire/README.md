@@ -102,7 +102,8 @@ among them, and the measured wind (the node's own kit or a portal station, else 
 It says smoke is arriving in two cases:
 
 - a station on the side the wind comes from has just risen to a smoke hour, and the cell's own air has not;
-- the cell's own air has gone up two hours running and is at least one and a half times its usual for that hour.
+- the cell's own air has gone up two hours running, is at 25 µg/m³ or more, and is at least one and a half times its usual
+  for that hour. A rise under 25 sends nothing, however far it is over the usual.
 
 A smoke hour is the one the smoke-day record uses, read for one station against its own 14 days. The answer is written
 as readings of one derived sensor, `smoke-local`: a flag, one of eight directions, the two ends of a distance band

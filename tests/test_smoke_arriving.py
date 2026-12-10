@@ -155,12 +155,24 @@ def test_cell_already_at_a_smoke_hour_is_not_upwind():
 
 def test_cell_rising_two_hours():
     b = buckets()
-    res = A.decide(cell_of(b, tail=(10.0, 14.0, 18.0)), [station_of(b)], 315.0, b, upwind)
+    res = A.decide(cell_of(b, tail=(10.0, 18.0, 26.0)), [station_of(b)], 315.0, b, upwind)
     assert res["cause"] == "rising"
     assert res["sector"] is None
     assert res["band"] is None
     assert res["stations"] == 0
-    assert res["pm25"] == 18
+    assert res["pm25"] == 26
+
+
+def test_rise_under_the_line_is_nothing():
+    b = buckets()
+    res = A.decide(cell_of(b, tail=(10.0, 14.0, 17.0)), [station_of(b)], 315.0, b, upwind)
+    assert res is None, "17 is 1.7 times a usual of 10 but under the line of 25: nothing is sent"
+
+
+def test_rise_to_the_line_fires():
+    b = buckets()
+    res = A.decide(cell_of(b, tail=(10.0, 18.0, 25.0)), [station_of(b)], 315.0, b, upwind)
+    assert res is not None and res["cause"] == "rising" and res["pm25"] == 25
 
 
 def test_small_rise_is_nothing():
