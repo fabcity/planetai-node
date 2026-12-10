@@ -241,8 +241,17 @@ const Wx = { ...W, centre: [179.995, W.centre[1]], scales: W.scales.map(sc => ({
 ctx.Wx = Wx; ctx.storyX = vm.runInContext('wallStory(Wx, { issues: {} }, {})', ctx); fits.length = 0;
 const MX = vm.runInContext('wallMapMount(el, Wx, storyX, {})', ctx); FakeMap.last.fire('load'); MX.go(0, true); MX.hour(0);
 out.anti = { fit: fits.pop().b, sides: [...new Set(Wx.scales[0].cells.flatMap(c => c.ring.map(([x]) => Math.sign(x))))] };
+/* smoke arriving: no layer on a node whose /wall has none; with one, a closed wedge off the cell's middle and its outline */
+out.noSmoke = [!!sources.smoke, layers.has('smoke')];
+ctx.Ws = { ...W, smoke: { sector: 7, from: 2, to: 5 } }; ctx.storyS = vm.runInContext('wallStory(Ws, { issues: {} }, {})', ctx);
+vm.runInContext('wallMapMount(el, Ws, storyS, {})', ctx); FakeMap.last.fire('load');
+out.smoke = { ring: sources.smoke.data.features[0].geometry.coordinates[0], layers: [layers.has('smoke'), layers.has('smoke-line')], n: sources.smoke.data.features.length };
 console.log(JSON.stringify(out));
 """], capture_output=True, text=True, check=True).stdout)
+_sm = mount["smoke"]
+assert mount["noSmoke"] == [False, False], "a node with no smoke arriving draws no wedge"
+assert _sm["layers"] == [True, True] and _sm["n"] == 1 and _sm["ring"][0] == _sm["ring"][-1], _sm["layers"]
+assert all(p != mount["centre"] for p in _sm["ring"]), "a band from 2 km never touches the cell's middle"
 _a = mount["anti"]
 assert _a["sides"] == [1, -1] or _a["sides"] == [-1, 1], ("the moved cells do not straddle the antimeridian", _a)
 assert 179.9 < _a["fit"][0][0] < 180 < _a["fit"][1][0] < 180.1, ("the camera frames the world, not the cells round W.centre", _a["fit"])
@@ -571,3 +580,83 @@ for _lst, _name in ((BOTH_ROLES, "BOTH_ROLES"), (PRIVATE_ONLY, "PRIVATE_ONLY"), 
     _stale = [(g, s) for g, s in _lst if not any(f == g and s in line for f, _, line in _lines)]
     assert not _stale, f"{_name}: these lines are gone or say it per role now, take them off: {_stale}"
 print(f"  page by role: {len(_lines)} lines with a household word, {len(KNOWN_FAILING)} still to write per role")
+
+
+# ---- the wedge: the side smoke is arriving from, as one of eight directions and a distance band
+W = json.loads(subprocess.run(["node", "-e", """
+const W = require('./app/static/doors-wallmap.js');
+console.log(JSON.stringify({
+  a: W.wedgeRing([115.17, -8.8], 7, 2, 5),
+  b: W.wedgeRing([115.17, -8.8], 0, 2, 5),
+  c: W.wedgeRing([115.17, -8.8], 3, 0, 2)
+}));
+"""], capture_output=True, text=True, check=True).stdout)
+
+LON, LAT = 115.17, -8.8
+M_PER_DEG_LON = 111320 * math.cos(LAT * math.pi / 180)
+
+
+def km_bearing(p):
+    dx, dy = (p[0] - LON) * M_PER_DEG_LON, (p[1] - LAT) * 110574
+    return math.hypot(dx, dy) / 1000.0, math.degrees(math.atan2(dx, dy)) % 360
+
+
+def cd(a, b):
+    return abs((a - b + 180) % 360 - 180)
+
+
+for name, ring in W.items():
+    assert ring[0] == ring[-1], "%s ring not closed: %r vs %r" % (name, ring[0], ring[-1])
+
+for p in W["a"]:
+    km, brg = km_bearing(p)
+    assert 2 * 0.99 <= km <= 5 * 1.01, (km, brg)
+    assert cd(brg, 315) <= 22.5 + 0.01, brg
+
+bs = [km_bearing(p)[1] for p in W["b"]]
+assert all(cd(b, 0) <= 22.5 + 0.01 for b in bs), bs
+assert any(180 < b for b in bs), "no vertices west of north"
+assert any(0 <= b < 180 for b in bs), "no vertices east of north"
+
+c = W["c"]
+assert len(c) == 15, len(c)
+assert [LON, LAT] in c, c
+for p in c:
+    if p == [LON, LAT]:
+        continue
+    km, brg = km_bearing(p)
+    assert abs(km - 2) <= 0.02, (km, brg)
+    assert cd(brg, 135) <= 22.5 + 0.01, brg
+
+print("  wedge: one of eight directions and a distance band, closed, never past its sector")
+
+SM_SCRIPT = r"""
+const D = require('./app/static/doors-wallmap.js');
+const sm = (o = {}) => ({ sector: 7, from: 2, to: 5, ...o });
+const W = { house: false, centre: [115.17, -8.8], scales: [{ k: 'base', res: 9, km2: 1, cells: [] }, { k: 'community', res: 7, km2: 5, cells: [] }, { k: 'city', res: 5, km2: 250, cells: [] }] };
+const comm = smoke => D.wallStory({ ...W, smoke }, { issues: {} }, {}).find(s => s.k === 'community').chapters;
+console.log(JSON.stringify({
+  ok: D.smokeWedge({ smoke: sm() }),
+  old: D.smokeWedge({ smoke: null }),
+  off: D.smokeWedge({ smoke: sm({ to: 2 }) }),
+  unclear: D.smokeWedge({ smoke: sm({ sector: -1 }) }),
+  other: D.smokeWedge({ smoke: sm({ sector: 2.5 }) }),
+  none: D.smokeWedge({}),
+  chapter: comm(sm()).map(c => ({ k: c.k, title: c.title, n: c.n, says: c.says, layers: c.layers, hue: c.hue,
+    fit_len: (c.fit || []).length, closed: c.fit[0].join() === c.fit[c.fit.length - 1].join() })),
+  quiet: comm(null).map(c => c.k),
+}));
+"""
+SM_OUT = json.loads(subprocess.run(["node", "-e", SM_SCRIPT], capture_output=True, text=True, check=True).stdout)
+SM_CH = SM_OUT["chapter"][0]
+assert SM_OUT["ok"] == {"sector": 7, "from": 2, "to": 5}
+assert SM_OUT["old"] is None and SM_OUT["off"] is None and SM_OUT["unclear"] is None
+assert SM_OUT["other"] is None and SM_OUT["none"] is None
+assert len(SM_OUT["chapter"]) == 1 and SM_OUT["quiet"] == []
+assert SM_CH["k"] == "smoke" and SM_CH["title"] == "Smoke" and SM_CH["hue"] == "--d-wind"
+assert SM_CH["layers"] == ["smoke"] and SM_CH["n"] == ["2–5", "km"]
+assert SM_CH["says"] == "Smoke to the north-west, 2 to 5 km. The wind is bringing it this way."
+assert SM_CH["closed"] is True and SM_CH["fit_len"] > 4
+SM_WORDS = SM_CH["says"] + " " + SM_CH["title"]
+assert not re.search(r"\d", SM_WORDS.replace("2 to 5", "")) and "°" not in SM_WORDS
+print("  smoke on the Wall: a wedge for a sector and a band, only while the newest look says so")

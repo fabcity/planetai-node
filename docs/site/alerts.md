@@ -168,7 +168,7 @@ terminal, planetai act N records that you closed the loop.` when it does not.
 
 ## Languages
 
-`ALERT_LOCALE` is `en`, `id` or `es`. Every rule with a message carries all three: the five core rules and the 33
+`ALERT_LOCALE` is `en`, `id` or `es`. Every rule with a message carries all three: the five core rules and the 34
 messaged rules in the packs that ship. The report, the test alert and the Telegram bot's own replies follow the
 same setting; the bot's few fixed lines fall back to English for `id`. The presets set `id` for Bali, `es` for
 Menorca, Barcelona and Santiago, and `en` for Boston and Delhi.

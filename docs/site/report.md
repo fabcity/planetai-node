@@ -189,6 +189,11 @@ is the wind's direction and says nothing about where the smoke came from. The Pr
 section on one A4 page, and the weekly PDF carries it as a page of its own (that one in English or Indonesian). `GET /smoke` serves the same record
 ([API](api.md)).
 
+While the `fire` pack's hourly look says smoke is arriving, the section opens with one line, "Smoke is arriving now
+from the north-east, 10 to 25 km away.", and Now shows a Smoke row above the others with the same direction and
+distance. Pressing that row opens this section. A day on which the node said smoke was arriving has a ring around its
+cell in the strip, so you can see whether the day ended as a smoke day.
+
 ## Contributing to it from a pack
 
 A rule with `contributes: report` and no message is never sent. Its first row lands in the bundle under the rule's

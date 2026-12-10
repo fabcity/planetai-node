@@ -341,10 +341,26 @@ _ROOFS = ("SELECT count(*) AS n FROM place_features WHERE kind = 'building' AND 
           "ST_DWithin(ST_Centroid(geom)::geography, ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography, %s)")
 
 
+# The newest look for smoke arriving (packs/fire), when it is under two hours old: every row of that one instant.
+_SMOKE = ("SELECT r.metric, r.value FROM readings r WHERE r.sensor_id = 'smoke-local' AND r.ts = "
+          "(SELECT max(ts) FROM readings WHERE sensor_id = 'smoke-local' AND metric = 'smoke_local' "
+          "AND ts > now() - interval '2 hours')")
+
+
+def smoke(rows: list[dict]) -> dict | None:
+    """The side smoke is arriving from, as one of eight directions (0 is north, clockwise) and a distance band in whole
+    km, or None when the newest look saw none or could not tell the direction. Never a bearing, a point or a station."""
+    m = {r["metric"]: r["value"] for r in rows}
+    sec, lo, hi = m.get("smoke_local_sector"), m.get("smoke_local_km_from"), m.get("smoke_local_km_to")
+    if m.get("smoke_local") != 1 or None in (sec, lo, hi) or sec != int(sec) or not 0 <= sec <= 7 or not 0 <= lo < hi:
+        return None
+    return {"sector": int(sec), "from": int(lo), "to": int(hi)}
+
+
 @router.get("/wall")
 def wall():
     """What the Wall's map draws (docs/site/wall.md): the three sizes, the 24 hours /issues draws, the air stations
-    around and across the island, the roofs, the lab, the water, the grid and the land that changed."""
+    around and across the island, the roofs, the lab, the water, the grid, the land that changed and the side smoke is arriving from."""
     lat, lon = float(os.getenv("NODE_LAT", 0) or 0), float(os.getenv("NODE_LON", 0) or 0)
     if not (lat or lon):
         raise HTTPException(409, "this node has no NODE_LAT and NODE_LON yet, so there is no place to draw")
@@ -370,6 +386,8 @@ def wall():
 
     roofs = lab = None
     with db() as con, con.cursor() as cur:
+        cur.execute(_SMOKE)
+        arriving = smoke(cur.fetchall())
         cur.execute(_BUCKETS)
         buckets = day_buckets([r["bucket"] for r in cur.fetchall()], now)
         cur.execute(_STATIONS)
@@ -421,4 +439,5 @@ def wall():
         "rivers": rivers, "basin": basin, "river": river,
         "grid": _safe(lambda: grid(energy.result(), centre, energy.LARGE_MW)) if energy else None,
         "change": _safe(change, earth, (clat, clon)),
+        "smoke": arriving,
     }

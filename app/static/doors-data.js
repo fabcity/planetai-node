@@ -423,6 +423,7 @@ function printWeekly() {
 const SMK = {
   en: { title: 'Smoke days', print: 'Print smoke days', cal_label: 'Every day from {from} to {to}: {n} smoke days, {c} clear, {m} not heard well enough to say.', lead: '{n} smoke days since {date}.', lead_1: 'One smoke day since {date}.', lead_0: 'No smoke days since {date}.',
     unheard: '{m} days were not heard well enough to say.', unheard_1: 'One day was not heard well enough to say.',
+    now: 'Smoke is arriving now from the {dir}, {from} to {to} km away.', k_arr: 'the node said smoke was arriving', cell_arr: 'The node said smoke was arriving that day.',
     starts: 'The record starts on {starts}.', nostart: 'The record starts once this node reads the air outside.',
     high: 'The air here is over {line} µg/m³ most hours, so no single day stands out as a smoke day.',
     cal: 'Every day', k_smoke: 'smoke day', k_clear: 'clear', k_unheard: 'not heard well enough to say, left as a gap',
@@ -437,6 +438,7 @@ const SMK = {
     how: 'A smoke hour is an hour when PM2.5 is at least {line} µg/m³ and at least {ratio} times what it usually reads at that hour, with at least {stations} outdoor sensors reporting. A smoke day has {hours} smoke hours or more. A day is not heard well enough to say when too few of its hours could be judged. The sensors are the outdoor ones in and around this cell. The direction is the wind’s, not where the smoke came from.' },
   es: { title: 'Días de humo', print: 'Imprimir días de humo', cal_label: 'Cada día del {from} al {to}: {n} días de humo, {c} limpios, {m} sin datos suficientes.', lead: '{n} días de humo desde el {date}.', lead_1: 'Un día de humo desde el {date}.', lead_0: 'Ningún día de humo desde el {date}.',
     unheard: '{m} días no tuvieron datos suficientes para decirlo.', unheard_1: 'Un día no tuvo datos suficientes para decirlo.',
+    now: 'Ahora llega humo desde el {dir}, a entre {from} y {to} km.', k_arr: 'el nodo avisó de que llegaba humo', cell_arr: 'El nodo avisó ese día de que llegaba humo.',
     starts: 'El registro empieza el {starts}.', nostart: 'El registro empieza cuando este nodo lea el aire de fuera.',
     high: 'Aquí el aire está por encima de {line} µg/m³ la mayoría de las horas, así que ningún día destaca como día de humo.',
     cal: 'Cada día', k_smoke: 'día de humo', k_clear: 'limpio', k_unheard: 'sin datos suficientes, queda como un hueco',
@@ -451,6 +453,7 @@ const SMK = {
     how: 'Una hora de humo es una hora en que el PM2.5 llega al menos a {line} µg/m³ y al menos a {ratio} veces lo que suele marcar a esa hora, con al menos {stations} sensores de exterior informando. Un día de humo tiene {hours} horas de humo o más. Un día queda sin datos suficientes cuando se pudieron juzgar muy pocas de sus horas. Los sensores son los de exterior, dentro y alrededor de esta celda. La dirección es la del viento, no el lugar de donde vino el humo.' },
   id: { title: 'Hari berasap', print: 'Cetak hari berasap', cal_label: 'Setiap hari dari {from} sampai {to}: {n} hari berasap, {c} bersih, data {m} hari tidak cukup.', lead: '{n} hari berasap sejak {date}.', lead_1: 'Satu hari berasap sejak {date}.', lead_0: 'Tidak ada hari berasap sejak {date}.',
     unheard: 'Data {m} hari tidak cukup untuk dinilai.', unheard_1: 'Data satu hari tidak cukup untuk dinilai.',
+    now: 'Asap sedang datang dari arah {dir}, {from} sampai {to} km dari sini.', k_arr: 'node memberi tahu ada asap datang', cell_arr: 'Hari itu node memberi tahu ada asap datang.',
     starts: 'Catatan dimulai pada {starts}.', nostart: 'Catatan dimulai setelah node ini membaca udara di luar.',
     high: 'Udara di sini di atas {line} µg/m³ hampir sepanjang waktu, jadi tidak ada satu hari pun yang menonjol sebagai hari berasap.',
     cal: 'Setiap hari', k_smoke: 'hari berasap', k_clear: 'bersih', k_unheard: 'data tidak cukup, dibiarkan kosong',
@@ -465,7 +468,7 @@ const SMK = {
 };
 const SMK_LOC = { en: 'en-GB', es: 'es-ES', id: 'id-ID' };
 const SMK_SECT = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-let SMOKE_LAST = null, SMOKESEQ = 0;
+let SMOKE_LAST = null, SMOKESEQ = 0, SMOKE_GOTO = false;   /* SMOKE_GOTO: Now's Smoke row was pressed, so the Report opens at the record */
 /* the /smoke answer drawn, in language lc; o.print keeps the last 12 months of the strip, so it fits one A4 page */
 function smokeHtml(j, lc, o = {}) {
   if (!j || j.schema !== 'smoke-days-v0') return '';
@@ -474,7 +477,8 @@ function smokeHtml(j, lc, o = {}) {
   const nf = v => Number(v).toLocaleString(loc), dlong = iso => new Date(iso + 'T12:00:00').toLocaleDateString(loc, { day: 'numeric', month: 'long', year: 'numeric' });
   const mname = (ym, f) => new Date(ym + '-15T12:00:00').toLocaleDateString(loc, f);
   const head = o.print ? '' : `<h2>${esc(W.title)}</h2>`, btn = o.print ? '' : `<div class="rbtns"><button type="button" class="ybtn" data-smokepdf="1">${esc(W.print)}</button></div>`;
-  if (!(j.days || []).length) return head + `<p class="sklead">${esc(j.starts ? sub(W.starts, { starts: dlong(j.starts) }) : W.nostart)}</p>` + btn;
+  const A = o.print ? null : j.arriving, arr = A && W.dirs[A.sector] ?   /* paper outlives the hour: the page prints the record only */ `<p class="sklead sknow">${esc(sub(W.now, { dir: W.dirs[A.sector], from: nf(A.from), to: nf(A.to) }))}</p>` : '';
+  if (!(j.days || []).length) return head + arr + `<p class="sklead">${esc(j.starts ? sub(W.starts, { starts: dlong(j.starts) }) : W.nostart)}</p>` + btn;
   const R = j.rule || {}, days = j.days, by = Object.fromEntries(days.map(d => [d.day, d]));
   const n = days.filter(d => d.state === 'smoke').length, m = days.filter(d => d.state === 'unheard').length, judged = days.length - m;
   const high = n === 0 && judged > 0 && (j.high || 0) * 2 > judged;
@@ -483,14 +487,14 @@ function smokeHtml(j, lc, o = {}) {
   let months = [...new Set(days.map(d => d.day.slice(0, 7)))];
   for (let y = +j.from.slice(0, 4), mo = +j.from.slice(5, 7), all = []; ; ) { const k = `${y}-${String(mo).padStart(2, '0')}`; all.push(k); if (k >= j.to.slice(0, 7)) { months = all; break; } if (++mo > 12) { mo = 1; y++; } }
   if (o.print) months = months.slice(-12);
-  const cell = iso => { const d = by[iso], t = d ? (d.state === 'smoke' ? say('cell_smoke', d.smoke_hours, { date: dlong(iso), h: d.smoke_hours }) : sub(W['cell_' + d.state], { date: dlong(iso) })) : '';
-    return d ? `<span class="skd ${d.state}" title="${esc(t)}"></span>` : iso < j.from || iso > j.to ? '<span class="skd out"></span>' : '<span class="skd"></span>'; };
+  const cell = iso => { const d = by[iso], t = d ? (d.state === 'smoke' ? say('cell_smoke', d.smoke_hours, { date: dlong(iso), h: d.smoke_hours }) : sub(W['cell_' + d.state], { date: dlong(iso) })) + (d.arriving ? ' ' + W.cell_arr : '') : '';
+    return d ? `<span class="skd ${d.state}${d.arriving ? ' arr' : ''}" title="${esc(t)}"></span>` : iso < j.from || iso > j.to ? '<span class="skd out"></span>' : '<span class="skd"></span>'; };
   const shown = days.filter(d => months.includes(d.day.slice(0, 7))), cnt = st => shown.filter(d => d.state === st).length;
   const calLabel = sub(W.cal_label, { from: dlong((shown[0] || days[0]).day), to: dlong(j.to), n: cnt('smoke'), c: cnt('clear'), m: cnt('unheard') });
   const strip = `<div class="skcal" role="img" aria-label="${esc(calLabel)}">` + months.map(k => { const dim = new Date(Date.UTC(+k.slice(0, 4), +k.slice(5, 7), 0)).getUTCDate();
     return `<span class="skm">${esc(mname(k, { month: 'short', year: '2-digit' }))}</span>` + Array.from({ length: 31 }, (_, i) => i < dim ? cell(`${k}-${String(i + 1).padStart(2, '0')}`) : '<span class="skd out"></span>').join(''); }).join('') + `</div>`
-    + `<p class="rlegend"><span class="skd smoke"></span> ${esc(W.k_smoke)} · <span class="skd clear"></span> ${esc(W.k_clear)} · <span class="skd gap"></span> ${esc(W.k_unheard)}</p>`;
-  let out = head + `<p class="sklead">${esc(lead)}</p>${btn}<h3>${esc(W.cal)}</h3>` + strip;
+    + `<p class="rlegend"><span class="skd smoke"></span> ${esc(W.k_smoke)} · <span class="skd clear"></span> ${esc(W.k_clear)} · <span class="skd gap"></span> ${esc(W.k_unheard)}${days.some(d => d.arriving) ? ` · <span class="skd clear arr"></span> ${esc(W.k_arr)}` : ''}</p>`;
+  let out = head + arr + `<p class="sklead">${esc(lead)}</p>${btn}<h3>${esc(W.cal)}</h3>` + strip;
   if (n) {
     const MS = (j.months || []).filter(x => months.includes(x.month)), mx = Math.max(1, ...MS.map(x => x.smoke));
     out += `<h3>${esc(W.months)}</h3><div class="skbars skmo">` + MS.map(x => { const heard = x.smoke + x.clear, t = heard ? sub(W.month_title, { month: mname(x.month, { month: 'long', year: 'numeric' }), n: x.smoke, c: x.clear, u: x.unheard }) : sub(W.month_unheard, { month: mname(x.month, { month: 'long', year: 'numeric' }) });
@@ -519,6 +523,7 @@ function smokeBlock() {
     if (seq !== SMOKESEQ) return;
     if (!j || j.schema !== 'smoke-days-v0') { off(); return; }
     SMOKE_LAST = j; sec.innerHTML = smokeHtml(j, smokeLang()); sec.hidden = false;
+    if (SMOKE_GOTO) { SMOKE_GOTO = false; sec.scrollIntoView(); }
   }).catch(() => { if (seq === SMOKESEQ) off(); });
 }
 /* Print smoke days: the smoke page alone, on one A4 portrait page, with no sensor picked and no week to complete */
