@@ -7,6 +7,7 @@ The mounted module (what app/packs.py::routers() loaded) has `db`, `smoke` and `
 opens a database.
 """
 import contextlib
+import json
 import os
 import time
 import types
@@ -34,6 +35,7 @@ RT = packs.ROUTES["fire"]
 CORE = RT.smoke_core
 RID = CORE.rule_id()
 STORE, CALLS = [], []
+ARR = {"look": [], "days": []}      # the newest look for smoke arriving, and the local days the node said so
 LOCK = {"free": True}
 
 
@@ -53,6 +55,11 @@ class Cur:
         if "pg_try_advisory_lock" in self.sql:
             return {"ok": LOCK["free"]}
         return {}
+
+    def fetchall(self):
+        if "smoke-local" in self.sql:
+            return ARR["look"]
+        return [{"day": d} for d in ARR["days"]] if "FROM alerts" in self.sql else []
 
 
 class Con:
@@ -180,7 +187,8 @@ assert st == {"2026-10-01": "unheard", "2026-10-02": "smoke", "2026-10-03": "cle
 assert j["from"] == "2026-10-01" and j["to"] == "2026-11-08" and j["distance"] == "ring"
 d2 = [d for d in j["days"] if d["day"] == "2026-10-02"][0]
 assert d2 == {"day": "2026-10-02", "state": "smoke", "smoke_hours": 3, "peak": 52, "first_hour": 17, "sector": "NW",
-              "wind": "measured"}, d2
+              "wind": "measured", "arriving": False}, d2
+assert j["arriving"] is None
 assert [d for d in j["days"] if d["day"] == "2026-11-04"][0]["peak"] is None
 assert not any(d["day"] == "2026-09-01" for d in j["days"]), "a row of another rule is not this record"
 body = get().text.lower().replace('"stations":', "")      # the rule's own count of stations
@@ -217,6 +225,22 @@ j2 = get().json()
 STORE[:] = KEEP
 assert j2["high"] == 2 and isinstance(j2["high"], int), j2["high"]     # 13 of 24 and 18 of 20; 12 of 24 is not most; an unheard day is not counted
 print("  high counts the judged days with more than half their judged hours over the line, unheard days left out")
+
+# ---- smoke arriving: the side it comes from now, and the days the node said so
+ARR["look"] = [{"metric": "smoke_local", "value": 1.0}, {"metric": "smoke_local_sector", "value": 1.0},
+               {"metric": "smoke_local_pm25", "value": 61.0}, {"metric": "smoke_local_km_from", "value": 10.0},
+               {"metric": "smoke_local_km_to", "value": 25.0}]
+ARR["days"] = [date(2026, 10, 3), date(2026, 11, 5)]      # the 5th of November is outside the two stored days
+j = get().json()
+assert j["arriving"] == {"sector": 1, "from": 10, "to": 25}, j["arriving"]
+assert [d["day"] for d in j["days"] if d["arriving"]] == ["2026-10-03"]
+assert "61" not in json.dumps(j["arriving"]), "the reading itself stays on the node"
+FAIL[:] = ["smoke-local"]
+j = get().json()
+assert j["arriving"] is None and not any(d["arriving"] for d in j["days"]) and len(j["days"]) == 2, "a failed read adds nothing"
+FAIL.clear()
+ARR["look"], ARR["days"] = [], []
+print("  smoke arriving: a direction of eight and a band while the newest look says so, the days it was said, nothing on a failed read")
 
 # ---- the route answers from what is stored when the write fails or another request holds the lock
 del CALLS[:]
