@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **10 Dec: an update no longer adds a setting to `.env` that Set up already holds.** `update.sh` adds the keys a new version brings, and it added them even when Set up had a value for the key. Set up wins, so the line changed nothing, and `planetai doctor` then warned that `.env` and Set up disagree; taking the line out by hand lasted until the next update. Keys Set up holds are now left out. If the node's settings cannot be read, every new key is added as before.
 - **8 Dec: the node says when smoke is arriving, also when no satellite saw a fire.** With `FIRE_ENABLED=1` the `fire` pack now looks once an
   hour at the outdoor PM2.5 of the public stations within 25 km of the cell, the node's own outdoor kit among them, and at the
   measured wind. When a station on the side the wind comes from rises to a smoke hour while the cell's own air has not, or
