@@ -1,6 +1,6 @@
 # The FAB26 node experiment
 
-October to December 2026. What we ask, what we measure, how to reach us.
+October 2026 to January 2027. What we ask, what we measure, how to reach us.
 
 You built or received a PLANETAI node at the sensors workshop in July. Between now and December we want to learn,
 with you, three things: **does it stay alive**, **can a normal human use it**, and **what do people build on it**.
@@ -14,7 +14,7 @@ This page is the whole experiment. If anything here is unclear, that is a bug â€
   experiment bot asks you three questions, two minutes from your phone.
 - **Any time, optional: build something.** A pack for a sensor we do not support, or something that talks to the
   node's API. The strangest idea in the room is probably the one we need most.
-- **Wrap-up all-hands, first week of December.** What held, what broke, what people made. The findings write-up
+- **Wrap-up all-hands, last week of January.** What held, what broke, what people made. The findings write-up
   goes to everyone after.
 
 ## Install
