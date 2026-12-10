@@ -5,11 +5,12 @@ description: >-
   the node's point, and how deep water would stand there before it runs on. Each poll multiplies that by the rain
   the forecast puts on the next day. Read once on command; a surface model at 30 m, so a street block, never a yard.
 author: PLANETAI core (official, prototype)
-version: 0.2.0
+version: 0.3.0
 requires: { node: ">=0.76" }
 kind: code
 domain: water
-metrics: [terrain_upslope_ha, terrain_upslope_near_ha, terrain_hollow_m, rain_24h_mm, water_24h_m3]
+metrics: [terrain_upslope_ha, terrain_upslope_near_ha, terrain_hollow_m, rain_24h_mm, water_24h_m3,
+  water_line_mm, water_line_days, water_line_sector, water_line_m]
 scales: [city]
 sources: [environmental/planet/copernicus-dem-glo30]
 pip: [rasterio, numpy]

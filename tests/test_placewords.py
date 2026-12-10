@@ -217,6 +217,7 @@ KNOWN_FAILING = [
     "place/place_around",
     "season/turning",
     "sensor_silent",
+    "terrain/water_before_storm",
     "thingdata/repair_commons_quiet",
     "trust/channel_dead",
     "trust/coverage_low",

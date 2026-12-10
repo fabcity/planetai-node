@@ -298,9 +298,9 @@ Data › Models and satellite, under "Rivers within 25 km".
 cells hold, from the shape of the ground at 30 m, and how much ground drains to the largest, for example "3 places in this
 cell; the largest drains 3.2 ha". The ground model sees the street, not the yard, and the row says so. **on the map ↑**
 turns on the **Water gathers** layer, which is off until then, and takes the map out to Cell scale. Each low point is
-a ring sized by the ground that drains to it; the six largest are labelled on the map. Its label gives the hectares, the cubic metres that would arrive if all the
-forecast's rain ran off, and either "Nobody has confirmed water here yet" or "Water stood here on N days". A tap gives the
-same and how deep the hollow is. With no low point the row says nowhere in the cell gathers much water, and before the
+a ring sized by the ground that drains to it; the six largest are labelled on the map. Its label is a few words: "2 of 3 days" while the point is short of the 3 confirmed days an alert needs, "line 38 mm" once it has a line, or
+"4 days, no line yet" when days with more rain stayed dry. When the forecast reaches a line, that point is drawn in red, its label reads "41 mm forecast · line 38 mm", and the row carries a mark. A label east of the middle of the map sits to the left of its point. A tap gives the whole of it: the hectares, the cubic metres that would arrive if all the
+forecast's rain ran off, the days and the line in a sentence, and how deep the hollow is. The row ends with the same in one sentence: how many of the points have a line, or that none has its 3 days yet, or the rain forecast and the line it reaches. With no low point the row says nowhere in the cell gathers much water, and before the
 fetch it says `planetai run terrain fetch`. The row and the layer's words are in English, Bahasa Indonesia and Spanish,
 by the node's language, and the layer carries the Copernicus notice.
 
