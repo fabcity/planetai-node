@@ -446,8 +446,8 @@ for rid, rule in RULES.items():
         assert rule["feed"]["name"] in feeds.names() and {"en", "id"} <= set(rule["feed"]), rid
         assert all(t.count("\n") <= 1 for t in (rule["feed"]["en"], rule["feed"]["id"])), rid
 assert [k for k, v in RULES.items() if "feed" in v] == ["air-quality/air_unhealthy_around", "coast/heavy_swell", "fire/fire_near",
-                                                       "fire/fire_upwind_near", "fire/smoke_arriving", "forecast/rain_ahead",
-                                                       "terrain/water_before_storm"]
+                                                       "fire/fire_upwind_near", "fire/smoke_arriving", "fire/smoke_local_arriving",
+                                                       "forecast/rain_ahead", "terrain/water_before_storm"]
 print("ok  feed lines")
 
 logging.disable(logging.WARNING)

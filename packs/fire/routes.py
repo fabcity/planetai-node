@@ -77,6 +77,24 @@ def _read(con, cur, rid: str) -> tuple[list[dict], object]:
                 pass
 
 
+ARRIVING = "fire/smoke_local_arriving"
+
+
+def _arriving(cur) -> tuple[dict | None, set[str]]:
+    """What the hourly look for smoke arriving adds to the record: the side it is arriving from now, as the Wall has
+    it (a direction of eight and a distance band), and the local days the node said so. A read that fails adds nothing."""
+    try:
+        import wall
+        cur.execute(wall._SMOKE)
+        now = wall.smoke(cur.fetchall())
+        cur.execute("SELECT DISTINCT (ts AT TIME ZONE current_setting('TimeZone'))::date AS day FROM alerts "
+                    "WHERE rule_id = %s", (ARRIVING,))
+        return now, {str(r["day"]) for r in cur.fetchall()}
+    except Exception:  # noqa: BLE001 — the record is served without it
+        log.warning("smoke days: could not read smoke arriving", exc_info=True)
+        return None, set()
+
+
 def _state(r: dict) -> str:
     rule = smoke_core.RULE
     if r["judged_hours"] < rule["full_day"]:
@@ -90,8 +108,10 @@ def smoke_days():
         raise HTTPException(404, "the smoke-day record is kept on a community node")
     with db.db() as con, con.cursor() as cur:
         rows, starts = _read(con, cur, smoke_core.rule_id())
+        now, said = (None, set()) if con.closed else _arriving(cur)
     if not rows:
-        return {"schema": "smoke-days-v0", "days": [], "starts": None if starts is None else starts.isoformat()}
+        return {"schema": "smoke-days-v0", "days": [], "starts": None if starts is None else starts.isoformat(),
+                "arriving": now}
     days, months = [], {}
     hours, high = [0] * 24, 0
     sectors = {k: 0 for k in (*smoke_core.SECTORS, *KINDS)}
@@ -99,7 +119,8 @@ def smoke_days():
         state = _state(r)
         days.append({"day": r["day"], "state": state, "smoke_hours": r["smoke_hours"],
                      "peak": None if r["peak"] is None else int(round(float(r["peak"]))),
-                     "first_hour": r["first_hour"], "sector": r["sector"], "wind": r["wind"]})
+                     "first_hour": r["first_hour"], "sector": r["sector"], "wind": r["wind"],
+                     "arriving": r["day"] in said})
         months.setdefault(r["day"][:7], {"smoke": 0, "clear": 0, "unheard": 0})[state] += 1
         if state != "unheard" and (r["high_hours"] or 0) * 2 > r["judged_hours"]:
             high += 1
@@ -111,4 +132,4 @@ def smoke_days():
     return {"schema": "smoke-days-v0",
             "rule": {k: rule[k] for k in ("line", "ratio", "hours", "stations")},
             "from": days[0]["day"], "to": days[-1]["day"], "distance": rows[-1]["distance"], "days": days,
-            "months": [{"month": k, **v} for k, v in sorted(months.items())], "hours": hours, "sectors": sectors, "high": high}
+            "months": [{"month": k, **v} for k, v in sorted(months.items())], "hours": hours, "sectors": sectors, "high": high, "arriving": now}

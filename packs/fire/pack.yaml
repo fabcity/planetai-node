@@ -11,8 +11,9 @@ requires: { node: ">=0.81.0" }
 kind: code
 domain: air
 metrics: [fires_local_24h, fires_region_24h, frp_local_mw, frp_region_mw, fires_nearest_km, fires_nearest_bearing,
-          fires_local_upwind, fires_region_upwind, fires_upwind_km, fires_upwind_bearing, fire_wind_from_deg]
-scales: [bioregion]
+          fires_local_upwind, fires_region_upwind, fires_upwind_km, fires_upwind_bearing, fire_wind_from_deg,
+          smoke_local, smoke_local_sector, smoke_local_pm25, smoke_local_km_from, smoke_local_km_to]
+scales: [bioregion, community]
 sources: [environmental/bioregion/nasa-firms]
 env:
   - "# fire: OFF by default. With no FIRMS account it downloads the regional file, 1 to 2 MB a satellite for South"
@@ -62,6 +63,9 @@ thresholds: >-
   any local fire upwind (within 45° of where the wind comes from) is a warn; 25 or more burning places upwind in the
   regional ring AND outdoor PM2.5 past the WHO line, 15 µg/m³, and half again its level of the 6 hours before, is
   an act. 25 is about half of all the 150 km ring held that day. A first guess, not a calibration; see README.md.
+  Smoke no satellite saw: a public station upwind rises to a smoke hour (25 µg/m³ and half again its usual for
+  that hour) before the place's own figure does, or the place's figure rises two hours running to half again its
+  usual. Said once a day, as one of eight directions and a distance band. Starting values.
 attribution: >-
   NASA FIRMS (Fire Information for Resource Management System), VIIRS 375 m active fire detections from NOAA-20,
   NOAA-21 and Suomi NPP, distributed by LANCE. NASA data are CC0; FIRMS asks to be cited as "NASA FIRMS".

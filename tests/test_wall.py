@@ -251,7 +251,18 @@ print("  /wall: 403 without a token at SHARE_LEVEL=off, 200 at open")
 
 # ---- shape
 assert set(W) == {"home", "centre", "scales", "hours", "stations", "island", "roofs", "lab", "rivers", "basin", "river",
-                  "grid", "change", "house", "own"}, sorted(W)
+                  "grid", "change", "house", "own", "smoke"}, sorted(W)
+assert W["smoke"] is None, W["smoke"]            # no look for smoke yet
+_look = [{"metric": "smoke_local", "value": 1.0}, {"metric": "smoke_local_sector", "value": 7.0},
+         {"metric": "smoke_local_km_from", "value": 2.0}, {"metric": "smoke_local_km_to", "value": 5.0},
+         {"metric": "smoke_local_pm25", "value": 10.0}]
+ANSWERS["sensor_id = 'smoke-local'"] = _look
+assert c.get("/wall").json()["smoke"] == {"sector": 7, "from": 2, "to": 5}, "a sector and a band, nothing finer"
+for _bad in ([{**r, "value": 0.0} if r["metric"] == "smoke_local" else r for r in _look],          # the look saw none
+             [{**r, "value": -1.0} if r["metric"] == "smoke_local_sector" else r for r in _look],   # direction not clear
+             [r for r in _look if r["metric"] != "smoke_local_km_to"], []):
+    assert wall_mod.smoke(_bad) is None, _bad
+ANSWERS["sensor_id = 'smoke-local'"] = []
 assert W["house"] is True and W["own"] == "base", (W["house"], W["own"])   # NODE_KIND unset: a house, at the base size
 assert W["home"] == HOME and W["centre"] == [round(clon, 5), round(clat, 5)], (W["home"], W["centre"])
 assert W["scales"] == json.loads(json.dumps(wall.scales(HOME)))
@@ -442,7 +453,7 @@ for k in list(ANSWERS):
 r = c.get("/wall")
 assert r.status_code == 200, r.text
 W = r.json()
-assert all(W[k] is None for k in ("island", "roofs", "lab", "rivers", "basin", "river", "grid", "change")), W
+assert all(W[k] is None for k in ("island", "roofs", "lab", "rivers", "basin", "river", "grid", "change", "smoke")), W
 assert W["stations"] == [] and W["hours"]["buckets"] == [] and len(W["scales"]) == 3
 print("  every pack off and no rows: 200, the scales, and every block null")
 

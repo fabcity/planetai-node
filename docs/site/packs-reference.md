@@ -42,7 +42,7 @@ the pack is off.
 | `place` | code | place | 1 info | | 1 | `refresh` `gaps` `verify` `basemap` | `PLACE_*`, `GROUND_*` |
 | `index` | code | place | none | | | | `INDEX_*` |
 | `make` | code | make | none | the nearest-lab line | | | `MAKE_*` |
-| `fire` | code | air | 1 act, 1 warn, 1 info | | | | `FIRE_*`, `FIRMS_MAP_KEY` |
+| `fire` | code | air | 1 act, 2 warn, 1 info | | | | `FIRE_*`, `FIRMS_MAP_KEY` |
 | `open-data-health` | data | governance | 1 warn | | 2 | | `CKAN_PORTALS` (core adapter) |
 | `thingdata` | code | repair | 1 warn | | 2 | | `THINGDATA_*` |
 | `things` | code | things | none | | | | none (the Telegram bot's token, the core's) |
@@ -50,11 +50,11 @@ the pack is off.
 | `predict` | code | cross-domain | none | | | | `PREDICT_MODEL` (declared by the core) |
 | `example-cooking-hours` | data | (none) | 1 info | | | | |
 
-That is 35 rules with a message (28, and the 7 only the event engine reads), 5 report contributors and 12
+That is 36 rules with a message (29, and the 7 only the event engine reads), 5 report contributors and 12
 cells. Every message is in `en`, `id` and `es`; the node picks `message[ALERT_LOCALE]` and falls back to `en`.
 Two of the 28 are `feed_only`: `air_unhealthy_around` and `rain_ahead` run on a community node only
 and feed the people subscribed to it, and never send to a household. A rule with a `feed:` block (those two, and
-`heavy_swell`, `fire_near`, `fire_upwind_near` and `smoke_arriving`) also has a line in English and Bahasa Indonesia
+`heavy_swell`, `fire_near`, `fire_upwind_near`, `smoke_arriving` and `smoke_local_arriving`) also has a line in English and Bahasa Indonesia
 for those subscribers; [Feeds](feeds.md) says how they pick one.
 On a community node eight rules that read rooms (the three indoor and the spike rule in `air-quality`, the three in
 `heat`, and `insight/agreement`) carry `community: false` and are never sent there. A rule says something on a
@@ -1328,6 +1328,7 @@ Selatan (`thresholds:` in `pack.yaml`).
 | `fire_near` | info | 1440 | at least one fire in the local ring |
 | `fire_upwind_near` | warn | 720 | at least one fire in the local ring is upwind |
 | `smoke_arriving` | act | 1440 | 25 or more burning places upwind in the regional ring, and outdoor PM2.5 (outdoor sensors, else CAMS) over the last 2 hours past the WHO line of 15 µg/m³ and half again its level of the 6 hours before |
+| `smoke_local_arriving` | warn | 1440 | the pack's hourly look at the public outdoor stations within 25 km says smoke is arriving: one upwind has just risen to a smoke hour while the cell has not, or the cell's own PM2.5 has gone up two hours running to one and a half times its usual. Silent on a day `smoke_arriving` or `fire_upwind_near` spoke. It gives one of eight directions and a distance band and names no station |
 
 25 is about half of everything the 150 km ring held on the day the pack was written. It is a first guess
 and has not been calibrated.

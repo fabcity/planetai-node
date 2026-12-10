@@ -106,3 +106,77 @@
     metric: pm25
     en: "🔥 Smoke has likely reached us: the air outside is {pm25} µg/m³, unhealthy.\nClose up and keep children and anyone with asthma inside."
     id: "🔥 Asap kemungkinan sudah sampai: udara di luar {pm25} µg/m³, tidak sehat.\nTutup rumah, anak-anak dan penderita asma tetap di dalam."
+
+# What this says comes from the pack's own look at the public stations around this cell, not from a
+# satellite pass. It names a compass sector and a distance band and never a station, so no address
+# is in it. It stays quiet on a day the satellite rules already spoke. The Indonesian and Spanish
+# strings are ASSISTANT-WRITTEN and want a speaker's ear before they go out.
+- id: smoke_local_arriving
+  level: warn
+  cooldown_minutes: 1440
+  sql: |
+    WITH last AS (SELECT max(ts) AS ts FROM readings
+                  WHERE sensor_id = 'smoke-local' AND metric = 'smoke_local'
+                    AND ts > now() - interval '2 hours'),
+         f AS (SELECT rd.metric, rd.value FROM readings rd, last
+               WHERE rd.sensor_id = 'smoke-local' AND rd.ts = last.ts)
+    SELECT 'smoke-local' AS sensor_id,
+           CAST((SELECT value FROM f WHERE metric = 'smoke_local_pm25') AS INTEGER) AS pm25,
+           json_build_object(
+             'en', CASE
+               WHEN (SELECT value FROM f WHERE metric = 'smoke_local_sector') BETWEEN 0 AND 7
+                    AND (SELECT value FROM f WHERE metric = 'smoke_local_km_from') IS NOT NULL
+                    AND (SELECT value FROM f WHERE metric = 'smoke_local_km_to') IS NOT NULL
+                 THEN 'Smoke to the '
+                      || (ARRAY['north','north-east','east','south-east','south','south-west','west',
+                                'north-west'])[
+                             (CAST((SELECT value FROM f WHERE metric = 'smoke_local_sector') AS INTEGER) + 1)]
+                      || ', ' || CAST((SELECT value FROM f WHERE metric = 'smoke_local_km_from') AS INTEGER)
+                      || ' to ' || CAST((SELECT value FROM f WHERE metric = 'smoke_local_km_to') AS INTEGER)
+                      || ' km. The wind is bringing it this way.'
+               ELSE 'Smoke nearby, direction not clear.' END,
+             'id', CASE
+               WHEN (SELECT value FROM f WHERE metric = 'smoke_local_sector') BETWEEN 0 AND 7
+                    AND (SELECT value FROM f WHERE metric = 'smoke_local_km_from') IS NOT NULL
+                    AND (SELECT value FROM f WHERE metric = 'smoke_local_km_to') IS NOT NULL
+                 THEN 'Asap di sebelah '
+                      || (ARRAY['utara','timur laut','timur','tenggara','selatan','barat daya','barat',
+                                'barat laut'])[
+                             (CAST((SELECT value FROM f WHERE metric = 'smoke_local_sector') AS INTEGER) + 1)]
+                      || ', ' || CAST((SELECT value FROM f WHERE metric = 'smoke_local_km_from') AS INTEGER)
+                      || ' sampai ' || CAST((SELECT value FROM f WHERE metric = 'smoke_local_km_to') AS INTEGER)
+                      || ' km. Angin membawanya ke sini.'
+               ELSE 'Ada asap di sekitar sini, arahnya belum jelas.' END,
+             'es', CASE
+               WHEN (SELECT value FROM f WHERE metric = 'smoke_local_sector') BETWEEN 0 AND 7
+                    AND (SELECT value FROM f WHERE metric = 'smoke_local_km_from') IS NOT NULL
+                    AND (SELECT value FROM f WHERE metric = 'smoke_local_km_to') IS NOT NULL
+                 THEN 'Humo al '
+                      || (ARRAY['norte','noreste','este','sureste','sur','suroeste','oeste','noroeste'])[
+                             (CAST((SELECT value FROM f WHERE metric = 'smoke_local_sector') AS INTEGER) + 1)]
+                      || ', a entre ' || CAST((SELECT value FROM f WHERE metric = 'smoke_local_km_from') AS INTEGER)
+                      || ' y ' || CAST((SELECT value FROM f WHERE metric = 'smoke_local_km_to') AS INTEGER)
+                      || ' km. El viento lo trae hacia aquí.'
+               ELSE 'Humo cerca, sin dirección clara.' END) AS line,
+           json_build_object(
+             'en', CASE WHEN (SELECT value FROM f WHERE metric = 'smoke_local_sector') BETWEEN 0 AND 7
+                 THEN 'Shut the windows and doors on that side, and run the purifier if you have one.'
+                 ELSE 'Shut the windows and doors, and run the purifier if you have one.' END,
+             'id', CASE WHEN (SELECT value FROM f WHERE metric = 'smoke_local_sector') BETWEEN 0 AND 7
+                 THEN 'Tutup jendela dan pintu di sisi itu, dan nyalakan pembersih udara kalau ada.'
+                 ELSE 'Tutup jendela dan pintu, dan nyalakan pembersih udara kalau ada.' END,
+             'es', CASE WHEN (SELECT value FROM f WHERE metric = 'smoke_local_sector') BETWEEN 0 AND 7
+                 THEN 'Cierra puertas y ventanas de ese lado, y enciende el purificador si tienes.'
+                 ELSE 'Cierra puertas y ventanas, y enciende el purificador si tienes.' END) AS act_line
+    WHERE (SELECT value FROM f WHERE metric = 'smoke_local') = 1
+      AND NOT EXISTS (SELECT 1 FROM alerts
+                      WHERE rule_id IN ('fire/smoke_arriving', 'fire/fire_upwind_near')
+                        AND ts >= date_trunc('day', now()))
+  message:
+    en: "💨 {line[en]}\n\n{act_line[en]}"
+    id: "💨 {line[id]}\n\n{act_line[id]}"
+    es: "💨 {line[es]}\n\n{act_line[es]}"
+  feed:
+    name: air
+    en: "💨 {line[en]}"
+    id: "💨 {line[id]}"

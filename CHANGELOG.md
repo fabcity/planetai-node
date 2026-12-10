@@ -8,6 +8,17 @@
 
 - **9 Dec: Place and `GET /terrain/low` show each low point's days and line.** The "Water gathers" layer says for each low point how many of the 3 days it has, or its line in millimetres, or that dry days with more rain hold the line back, and the label of the point whose line the forecast reaches says so. The "Where water gathers" row says the same in one sentence. The row carries a mark while the forecast is at or above a line. `GET /terrain/low` gives each point `needed` (3), `line_mm` (null until there is a line) and `no_above` (the days with more rain that stayed dry), and the body carries `alert`, null or `{point, mm, line_mm, days}` while the forecast is at or above the line. See [Place](docs/site/place.md) and [the API](docs/site/api.md#get-terrainlow).
 
+- **8 Dec: the node says when smoke is arriving, also when no satellite saw a fire.** With `FIRE_ENABLED=1` the `fire` pack now looks once an
+  hour at the outdoor PM2.5 of the public stations within 25 km of the cell, the node's own outdoor kit among them, and at the
+  measured wind. When a station on the side the wind comes from rises to a smoke hour while the cell's own air has not, or
+  the cell's air climbs two hours running to one and a half times its usual, the new rule `smoke_local_arriving` speaks, once
+  that day: "Smoke to the north-west, 2 to 5 km. The wind is bringing it this way." A community node sends it as an urgent line on
+  its `air` feed. A private node gets it at level `warn`, with which side to close. The line gives one of eight directions and a
+  distance band (0 to 2, 2 to 5, 5 to 10 or 10 to 25 km) and names no station and no bearing. It says "Smoke nearby, direction not
+  clear." when the stations do not point one way. It stays quiet on a day `smoke_arriving` or `fire_upwind_near` already spoke. A smoke
+  hour is the one the smoke-day record uses. On the Wall the community size has a Smoke chapter that draws the direction and the
+  band as a wedge from the middle of the cell, and `GET /wall` carries it as `smoke`
+  ([the fire pack](packs/fire/README.md), [the Wall](docs/site/wall.md), [API](docs/site/api.md)). On a community node Now shows a Smoke row while it lasts, and pressing it opens Smoke days on Data › Report, where the same line leads the section and each day the node said smoke was arriving has a ring around its cell. `GET /smoke` gained `arriving` and a flag on each day.
 - **9 Dec: the Place report card at the foot of Place keeps its words readable.** With the reading line and the printed PDF beside the buttons, the words on the left ran one to a line on a desktop. They now keep their width at every size. On a community node the card no longer says the place is drawn as a blurred cell, and when the node has printed its PDF the card says so, with a plain link to it under the words.
 - **9 Dec: a hub keeps mail for nodes and phones that are offline.** On a hub, `planetai reticulum` asks whether to keep
   messages for nodes and phones that are switched off, and holds them, encrypted, up to 512 MB, until they connect again.

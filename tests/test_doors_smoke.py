@@ -62,7 +62,13 @@ gap = record({**span("2026-09-01", 30, lambda i: "smoke" if i == 4 else "clear")
               **span("2026-11-01", 10, lambda i: "clear")})
 always = record(span("2026-10-01", 30, lambda i: "unheard" if i == 0 else "clear"), high=20, line=35.5)
 notquite = record(span("2026-10-01", 30, lambda i: "clear"), high=15)
-CASES = {"normal": normal, "gap": gap, "always": always, "notquite": notquite,
+arriving = json.loads(json.dumps(normal))           # smoke arriving now from the north-east, and said on two past days
+arriving["arriving"] = {"sector": 1, "from": 10, "to": 25}
+for _d in arriving["days"]:
+    _d["arriving"] = _d["day"] in ("2026-10-03", "2026-10-09")
+CASES = {"normal": normal, "arriving": arriving,
+         "emptyarr": {"schema": "smoke-days-v0", "days": [], "starts": "2026-09-15", "arriving": {"sector": 6, "from": 0, "to": 10}},
+         "badarr": {**normal, "arriving": {"sector": 9, "from": 10, "to": 25}}, "gap": gap, "always": always, "notquite": notquite,
          "empty": {"schema": "smoke-days-v0", "days": [], "starts": "2026-09-15"},
          "nostart": {"schema": "smoke-days-v0", "days": [], "starts": None},
          "long": record(span("2025-01-01", 600, lambda i: "smoke" if i % 50 == 0 else "clear")),
@@ -90,7 +96,7 @@ const mk = (kind, answer, hash) => {{
 }};
 const [c0] = mk('community', null);
 for (const [k, j] of Object.entries(cases)) for (const lc of ['en', 'es', 'id']) out.html[k + '.' + lc] = c0.smokeHtml(j, lc);
-for (const k of ['normal', 'gap', 'empty', 'long']) out.print[k] = c0.smokePage(cases[k], 'en', '<div class="wfoot">F</div>', 'example-node');
+for (const k of ['normal', 'gap', 'empty', 'long', 'arriving']) out.print[k] = c0.smokePage(cases[k], 'en', '<div class="wfoot">F</div>', 'example-node');
 (async () => {{
   for (const [label, kind, k, hash] of [['community', 'community', 'normal'], ['private', 'home', 'normal'], ['other', 'community', 'other'],
                                         ['off', 'community', 'off'], ['idlang', 'community', 'normal', '#data/report?lang=id'], ['district', 'district', 'empty']]) {{
@@ -104,6 +110,10 @@ for (const k of ['normal', 'gap', 'empty', 'long']) out.print[k] = c0.smokePage(
       window: {{ addEventListener: (e, f) => {{ L[e] = f; }}, removeEventListener: e => {{ delete L[e]; }}, print: () => {{ out.printing = {{ cls: [...cls], page: box.innerHTML }}; }} }} }});
     c.$ = q => (q === '#wpages' ? box : null); c.D.health.node = 'example-node';
     sec.on.click({{ target: {{ closest: q => q === '[data-smokepdf]' }} }}); L.afterprint(); out.after = {{ cls: [...cls], page: box.innerHTML, listening: Object.keys(L) }}; }}
+  /* Now's Smoke row (doors-now.js): only while the answer says smoke is arriving, a link to the record */
+  {{ const now = fs.readFileSync('./app/static/doors-now.js', 'utf8'), c = {{}};
+    vm.createContext(c); vm.runInContext(src + now.match(new RegExp('^function smokeAround\\\\([\\\\s\\\\S]*?\\\\n}}\\\\n', 'm'))[0], c);
+    out.row = [cases.arriving.arriving, null, undefined, {{ sector: 9, from: 0, to: 10 }}, {{ sector: 2, from: 10, to: 10 }}].map(a => c.smokeAround(a)); }}
   console.log(JSON.stringify(out));
 }})();
 """
@@ -184,6 +194,17 @@ check(P["normal"].startswith('<section class="wpage spage"><div class="wk">examp
 check(P["empty"].count("wpage") == 1 and "The record starts on 15 September 2026." in P["empty"], P["empty"])
 check(P["long"].count('class="skm"') == 12 and r["html"]["long.en"].count('class="skm"') == 20, "the page keeps the last 12 months; the screen all 20")
 html = (ROOT / "app/static/doors.html").read_text()
+A, row, c_print = r["html"], r["row"], r["print"]["arriving"]
+check('<p class="sklead sknow">Smoke is arriving now from the north-east, 10 to 25 km away.</p>' in A["arriving.en"], "the open event leads the record")
+check("Ahora llega humo desde el noreste, a entre 10 y 25 km." in A["arriving.es"] and "Asap sedang datang dari arah timur laut, 10 sampai 25 km dari sini." in A["arriving.id"], "in three languages")
+check(A["arriving.en"].count('class="skd smoke arr"') == 1 and A["arriving.en"].count('class="skd clear arr"') == 2, "the two days it was said are marked, and the legend names the mark")
+check("3 October 2026: a smoke day, 3 hours of smoke The node said smoke was arriving that day." in A["arriving.en"], "the day's cell says so")
+check("sknow" not in A["normal.en"] and " arr" not in A["normal.en"] and "sknow" not in A["badarr.en"], "nothing without an event, or with a direction outside the eight")
+check('sknow">Smoke is arriving now from the west, 0 to 10 km away.</p><p class="sklead">The record starts on 15 September 2026.' in A["emptyarr.en"], "an empty record still says it")
+check("sknow" not in c_print, "the printed page does not say now")
+check(row[0].startswith('<a class="row" href="#data/report" data-k="smoke"') and "10–25 km" in row[0] and "From the north-east." in row[0], row[0])
+check(row[1:] == ["", "", "", ""], "no row without an event, a known direction and a band")
+check("rows(); waterRow(); smokeRow(); drawDeclared();" in open("app/static/doors-now.js").read(), "Now draws the row")
 check('<section id="d-smoke" class="dsec" data-reads="/smoke" data-pack="fire" hidden></section>' in html, "the section beside the report")
 check(".wpage.spage" in html, "print rules for the smoke page")
 dd = (ROOT / "app/static/doors-data.js").read_text()

@@ -177,7 +177,8 @@ def _metrics(src: str) -> set:
 # marks and marked_area_m2 are the Place maps' own counts (config/channels.yml, source: place): derived from place_marks
 # by the node, never appended by an adapter.
 _produced = {"pm25", "pm25_raw", "aqi", "marks", "marked_area_m2"}
-for _a in ["app/sources.py"] + sorted(glob.glob("packs/*/adapter.py")):
+# A pack's adapter may hand the rows to a module beside it (packs/fire/arriving.py), so those are read too.
+for _a in ["app/sources.py"] + sorted(glob.glob("packs/*/adapter.py")) + sorted(glob.glob("packs/*/arriving.py")):
     _produced |= _metrics(open(_a).read())
 for f in ["config/channels.yml"] + sorted(glob.glob("packs/*/channels.yml")):
     for d in yaml.safe_load(open(f)) or []:
