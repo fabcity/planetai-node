@@ -63,12 +63,12 @@ for (const loc of ['en', 'id', 'es']) {{
     const c = {{ D: {{ health: {{ locale: loc }} }}, PM: {{ low: T, on: {{ lowpoints: true }} }}, esc, num: (key, v, cmp) => `<span data-num="${{key}}">${{v}}</span>`, prov: w => `[${{w}}]`, window: {{}} }};
     vm.createContext(c);
     vm.runInContext(layers + '\\n' + pm.match(/^const WGW = [\\s\\S]*?\\n}};/m)[0] + '\\n' + pm.match(/^const wgw = .*$/m)[0] + '\\n' + pm.match(/^const WGLOC = .*$/m)[0] + '\\n' + pm.match(/^const wgPts = .*$/m)[0] + '\\n' + pm.match(/^const wgHa = .*$/m)[0]
-      + '\\n' + lift(pm, 'lowState') + lift(pm, 'lowLabel') + lift(pm, 'lowRows') + lift(pm, 'lowFacts') + lift(pl, 'lowRow')
+      + '\\n' + pm.match(/^const lowOpen = .*$/m)[0] + '\\n' + lift(pm, 'lowShort') + lift(pm, 'lowState') + lift(pm, 'lowLabel') + lift(pm, 'lowRows') + lift(pm, 'lowFacts') + lift(pl, 'lowRow')
       + 'window.waterWords = wgw; window.waterHa = wgHa; window.waterPts = wgPts; lowRows();'
-      + 'this.l = LAYERS.find(l => l.id === "lowpoints"); this.labels = ((PM.low || {{}}).points || []).map(lowLabel);'
+      + 'this.l = LAYERS.find(l => l.id === "lowpoints"); this.labels = ((PM.low || {{}}).points || []).map(lowLabel); this.short = ((PM.low || {{}}).points || []).map(lowShort);'
       + 'this.fact = ((PM.low || {{}}).points || []).slice(0, 1).map(q => lowFacts(q, (a, b) => `<i>${{a}}=${{b}}</i>`, h => `<u>${{h}}</u>`)).join("");'
       + 'this.r = [lowRow(PM.low, true), lowRow(PM.low, false)];', c);
-    out.layer[loc][k] = {{ l: c.l, onAfter: !!c.l.on }}; out.row[loc][k] = c.r; out.fact[loc][k] = c.fact; out.label[loc][k] = c.labels;
+    out.layer[loc][k] = {{ l: c.l, onAfter: !!c.l.on }}; out.row[loc][k] = c.r; out.fact[loc][k] = c.fact; out.label[loc][k] = c.labels; (out.short = out.short || {{}})[loc] = out.short[loc] || {{}}; out.short[loc][k] = c.short;
   }}
 }}
 /* the real code path with a hostile attribution: the layer's note as about() builds it, and the credit as credits() sets it */
@@ -78,7 +78,7 @@ for (const loc of ['en', 'id', 'es']) {{
   const c = {{ D: {{ health: {{ locale: loc }} }}, PM: {{ low: cases.evil, on: {{ lowpoints: true }}, map: null, meta: null, flat: false }}, esc, window: {{}}, SAT_MAX: 15, WH: '', UNLOCK_AT: '', FLAT: [],
     DOORS_TOKEN: () => 't', $: () => el }}; vm.createContext(c);
   vm.runInContext(layers + '\\n' + pm.match(/^const WGW = [\\s\\S]*?\\n}};/m)[0] + '\\n' + pm.match(/^const wgw = .*$/m)[0] + '\\n' + pm.match(/^const WGLOC = .*$/m)[0] + '\\n' + pm.match(/^const wgPts = .*$/m)[0] + '\\n' + pm.match(/^const wgHa = .*$/m)[0]
-    + '\\n' + lift(pm, 'lowState') + lift(pm, 'lowLabel') + lift(pm, 'lowRows') + lift(pm, 'about') + lift(pm, 'creditList') + pm.match(/^function credits\\(\\) .*$/m)[0]
+    + '\\n' + pm.match(/^const lowOpen = .*$/m)[0] + '\\n' + lift(pm, 'lowState') + lift(pm, 'lowLabel') + lift(pm, 'lowRows') + lift(pm, 'about') + lift(pm, 'creditList') + pm.match(/^function credits\\(\\) .*$/m)[0]
     + 'lowRows(); this.note = about(LAYERS.find(l => l.id === "lowpoints")).long; credits(); this.list = creditList();', c);
   out.hostile[loc] = {{ note: c.note, list: c.list, sunk }};
 }}
@@ -88,6 +88,8 @@ out.keys = vm.runInNewContext(pm.match(/^const WGW = [\\s\\S]*?\\n}};/m)[0] + ';
 out.six = /sort\\(\\(x, y\\) => \\+y\\.upslope_ha - \\+x\\.upslope_ha\\)\\.slice\\(0, 6\\)/.test(pm);
 out.creditSrc = /where water gathers: ' \\+ PM\\.low\\.attribution/.test(pm);
 out.drawn = /id: 'lowpoints'/.test(pm) && /id: 'lowpoints-l'/.test(pm) && /id === 'lowpoints' \\? \\{{ kind: 'low'/.test(pm) && /window\\.placeWater = \\(\\) => \\{{ setLayer\\('lowpoints', true\\); if \\(PM\\.map\\) fly\\(8\\); \\}};/.test(pm);
+out.shortDrawn = /id: 'lowpoints-l', data: lab, getPosition: lngLat, getText: lowShort,/.test(pm) && /lab = \\[\\.\\.\\.six, \\.\\.\\.P\\.filter\\(q => lowOpen\\(q\\) && !six\\.includes\\(q\\)\\)\\]/.test(pm)
+  && /getLineColor: q => A\\(lowOpen\\(q\\) \\? OVER : WATER/.test(pm) && /OVER = \\[230, 32, 56\\]/.test(pm) && /getTextAnchor: q => \\(east\\(q\\) \\? 'end' : 'start'\\)/.test(pm);
 out.asked = /ask\\('terrain\\/low'\\)/.test(pm) && /doorsFetch\\('\\/terrain\\/low'\\)/.test(pl);
 console.log(JSON.stringify(out));
 """
@@ -177,6 +179,16 @@ check(L("id")[0].endswith("peringatan mulai dari 40 mm hujan prakiraan · Prakir
 check(L("id")[2].endswith("pada 2 dari 3 hari yang dibutuhkan peringatan") and L("id")[3].endswith("peringatan membutuhkan 3 hari seperti itu"), str(L("id")[2:4]))
 check(L("es")[0].endswith("alerta desde 40 mm de lluvia pronosticada · Pronóstico de 41 mm en las próximas 24 horas: igual o por encima del umbral de este lugar"), L("es")[0])
 check(L("es")[2].endswith("en 2 de los 3 días que necesita una alerta") and L("es")[3].endswith("una alerta necesita 3 días así"), str(L("es")[2:4]))
+# the map's own label is a few words; the sentences above are the inspector's, after a tap
+S = lambda loc, case="lined": r["short"][loc][case]
+check(S("en") == ["41 mm forecast · line 40 mm", "4 days, no line yet", "2 of 3 days", "0 of 3 days", S("en")[4]] and S("en")[4].endswith("days, no line yet"), f"en short: {S('en')}")
+check(S("en", "lined_quiet")[0] == "line 40 mm", f"no alert, the line alone: {S('en', 'lined_quiet')[0]}")
+check(S("id")[:4] == ["prakiraan 41 mm · ambang 40 mm", "4 hari, belum ada ambang", "2 dari 3 hari", "0 dari 3 hari"], f"id short: {S('id')}")
+check(S("es")[:4] == ["pronóstico 41 mm · umbral 40 mm", "4 días, todavía sin umbral", "2 de 3 días", "0 de 3 días"], f"es short: {S('es')}")
+check(all(len(t) <= 32 and "ha" not in t.split() and "m³" not in t for loc in ("en", "id", "es") for k in r["short"][loc] for t in r["short"][loc][k]), "a map label is short and leaves the drainage and the m³ to the inspector")
+check(all(re.fullmatch(r"\d+ (days|hari|días)", t) for loc in ("en", "id", "es") for t in r["short"][loc]["old"]), f"an older body: the days alone: {r['short']['en']['old']}")
+check(r["shortDrawn"], "the map draws the short label, labels the alerting point always, draws it in the row mark's red, and flips a label east of the middle")
+check("drains here" in r["fact"]["en"]["lined"] and "at or above this place’s line" in r["fact"]["en"]["lined"], f"the tapped point still says the whole sentence: {r['fact']['en']['lined']}")
 # an older node: points without `needed`, no `alert`, as before
 check(r["label"]["en"]["old"] == en, f"an older body reads as it did: {r['label']['en']['old']}")
 for loc in ("id", "es"):
