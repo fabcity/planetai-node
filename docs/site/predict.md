@@ -1,5 +1,5 @@
 # Predict
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 The `predict` pack forecasts today and tomorrow, hour by hour, for the node's own sensors, with a general time-series
 model that runs in a container on the same machine. Every night it also checks what it forecast against what the

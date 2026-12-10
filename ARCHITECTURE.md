@@ -1,5 +1,5 @@
 # PLANETAI. Architecture
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 The whole system on one page. What exists today is marked. What does not exist yet is drawn anyway, because the
 contracts between layers cannot be added later.
@@ -210,7 +210,7 @@ instrument. This is the H0-A hypothesis reduced to a table with four columns.
 Not a roadmap. Each stage names what exists, what it proves, and the trigger for the next.
 
 **Stage 0: now.** One node, two containers by default (a broker, a Reticulum bridge built from its own repository,
-the local model's loop, IPFS and Grafana are optional profiles), Sense: adapters across sensor, portal, model and map classes, in the core and in packs.
+the local model's loop, the printer, IPFS and Grafana are optional profiles), Sense: adapters across sensor, portal, model and map classes, in the core and in packs.
 Observe: Postgres, hourly view, read API. Act: two domain-blind core rules and the three trust rules, plus whatever the loaded packs contribute
 (thirty-one core packs ship, some serving their own routes, and wild packs are added per node), to
 Telegram, the mesh, and Home Assistant through its pack; `POST /actions` records what a person did.
@@ -242,7 +242,7 @@ aggregation. No agent dispatches without a human row in `actions`. No layer requ
 No scale is skipped: a city aggregator is built from nodes, not declared from above.
 
 The node's page is `doors.html` (the five doors), `mobile.html` (the phone page at `/?layout=mobile`) or `index.html` (the classic dashboard at `/?layout=classic`) and a fixed list of companion files served by name from `app/static/`, and stays
-so: no framework, no build step, nothing loaded from anywhere else, because a node serves it to a household network
+so (the bot's page inside Telegram, `app/static/tg/`, is built the same way): no framework, no build step, nothing loaded from anywhere else, because a node serves it to a household network
 that may have no route out.
 `planetai.fab.city` may use a framework; the two never share code, and both read the programme layer, which is
 published as [`docs/site/design.md`](docs/site/design.md).

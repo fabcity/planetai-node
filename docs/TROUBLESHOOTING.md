@@ -1,5 +1,5 @@
 # When it goes wrong
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 Each entry starts from what is on your screen, then says how to check it and how to fix it. Many of the faults
 people met early on are fixed in the current release, so the first thing to try is almost always the install line.
@@ -166,6 +166,34 @@ hears it.
 block and turns presence on. If the hub did not answer, `planetai logs reticulum` says why. See
 [Reticulum](site/reticulum.md).
 
+### `the mailbox is keeping mail` with a cross
+
+On a hub that was asked to keep mail for nodes and phones that are switched off, the bridge is not doing it.
+
+**Fix.** `planetai logs reticulum` says why. It starts on the first answer to `/presence`, within a minute of a restart.
+
+### `Place report PDF printed in the last two days` with a cross
+
+A community node with the printer on has not made its morning report, or the last print failed.
+
+**Fix.** `planetai printer now` prints one, and `planetai logs printer` says what went wrong.
+
+### `the clock reads after this install` with a cross
+
+The machine's clock is behind the node's own files, so readings get the wrong time and HTTPS fails. A board with no
+clock battery goes back to an old date after a power cut.
+
+**Fix.** `sudo timedatectl set-ntp true`, then check that a time server answers from this network (in China,
+`cn.pool.ntp.org`). A cross on `clock set from a time server` is the milder form of the same thing: the clock is not
+synchronised, so it drifts. If it stays that way, put a server your network reaches in `NTP=` in
+`/etc/systemd/timesyncd.conf`.
+
+### `every data source that is set up is sending` with a cross
+
+A source that was set up has stopped sending, and the doctor names it.
+
+**Fix.** The Data sources list further down the doctor's output says what to do for each one.
+
 ## Removing a node
 
 ### `planetai remove` does nothing, or says there is no `planetai remove`
@@ -180,7 +208,7 @@ curl -fsSL https://planetai.fab.city/remove | bash
 ```
 
 If the node will not start at all, add `--purge`. It runs none of the node's own code, finds the containers, the
-four volumes, the folder, the symlink and the crontab line itself, asks once, and then reports what is actually
+node's volumes, the folder, the symlink and the crontab line itself, asks once, and then reports what is actually
 left:
 
 ```bash

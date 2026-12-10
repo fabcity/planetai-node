@@ -1,9 +1,9 @@
 # HTTP API
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 Every node exposes the same API on port 8080. The dashboard, the `planetai` command, the MCP tools, a NAS pulling backups, Home Assistant and a parent node are all clients of it, and none of them has a private path in. A request carries a token as `Authorization: Bearer <token>` or carries nothing, and the `SHARE_LEVEL` setting decides what a request with nothing may read.
 
-The port is published on every interface of the host (`APP_PORT`, default 8080); Postgres listens on `127.0.0.1:5432` only. The node speaks plain HTTP, the tailnet encrypts the hop, and the [sharing page](sharing.md) says what to do on a network that is not a tailnet. Answers are JSON unless a route says otherwise. A request that asks for gzip, as every browser does, gets JSON, scripts and styles above 1 kB compressed; `/mcp`, the `/ask` stream, the backups and the images are sent as they are.
+The port is published on every interface of the host (`APP_PORT`, default 8080); Postgres listens on `127.0.0.1:5432` only. The node speaks plain HTTP, the tailnet encrypts the hop, and the [sharing page](sharing.md) says what to do on a network that is not a tailnet. Answers are JSON unless a route says otherwise. A request that asks for gzip, as every browser does, gets JSON, scripts and styles above 1 kB compressed; `/mcp`, the `/ask` stream, the backups, the images and the PDF are sent as they are.
 
 ## Access rules
 
@@ -20,7 +20,7 @@ A request is trusted when it comes from loopback or carries a household token: `
 | `telegram` | Anyone whose request carries a valid, fresh Telegram signature, from anywhere. No token opens it and loopback does not either. |
 | `children` | `AGGREGATE_TOKEN`, which a parent gives its children. It opens `POST /aggregates`, `POST /events`, `POST /place/maps/received` and `POST /place/photos/received` and nothing else. |
 
-The `off` allowlist, the default, is `/`, `/ui`, `/workbench`, `/tester`, `/health`, `/llms.txt`, `/settings`, `/export`, `/presence`, `/nodes`, `/offers`, `/tg` and anything under `/static/` or `/tg/`. The `open` allowlist adds `/stats`, `/sensors`, `/observations`, `/alerts`, `/series`, `/sparks`, `/rho`, `/cells`, `/packs`, `/packs/all`, `/trust`, `/nearby`, `/forecast`, `/index/place`, `/energy`, `/earth`, `/earth/change.png`, `/earth/year.png`, `/earth/wall.png`, `/earth/frame.png`, `/report/latest`, `/readings`, `/reach`, `/shape`, `/effect`, `/history`, `/exports`, `/sources`, `/ask`, `/ask/status`, `/docs/search`, `/geo/cell`, `/learned/place`, `/wall`, `/weekly`, and anything under `/exports/`, `/issues`, `/sources/`, `/ground/` or `/tg/`. The pack routes among them (`/offers`, `/nearby`, `/forecast`, `/index/place`, `/energy`, `/supply` and the `/earth` paths) are put there by their pack's `pack.yaml` (`share:`). Any other value counts as `off`. The lists match the path whatever the method, so at `open` an anonymous `POST /readings` reaches the handler and gets 401. A path with no route also gets 403.
+The `off` allowlist, the default, is `/`, `/ui`, `/workbench`, `/tester`, `/health`, `/llms.txt`, `/settings`, `/export`, `/presence`, `/nodes`, `/offers`, `/tg` and anything under `/static/` or `/tg/`. The `open` allowlist adds `/stats`, `/sensors`, `/observations`, `/alerts`, `/series`, `/sparks`, `/rho`, `/cells`, `/packs`, `/packs/all`, `/trust`, `/nearby`, `/forecast`, `/index/place`, `/energy`, `/smoke`, `/terrain/low`, `/earth`, `/earth/change.png`, `/earth/year.png`, `/earth/wall.png`, `/earth/frame.png`, `/report/latest`, `/readings`, `/reach`, `/shape`, `/effect`, `/history`, `/exports`, `/sources`, `/ask`, `/ask/status`, `/docs/search`, `/geo/cell`, `/learned/place`, `/wall`, `/weekly`, and anything under `/exports/`, `/issues`, `/sources/`, `/ground/` or `/tg/`. The pack routes among them (`/offers`, `/nearby`, `/forecast`, `/index/place`, `/energy`, `/supply`, `/smoke`, `/terrain/low` and the `/earth` paths) are put there by their pack's `pack.yaml` (`share:`). Any other value counts as `off`. The lists match the path whatever the method, so at `open` an anonymous `POST /readings` reaches the handler and gets 401. A path with no route also gets 403.
 
 Tokens travel in the `Authorization` header only, never in a query string, and are compared in constant time. `ADMIN_TOKEN` is in `.env`, the other three in settings, and `planetai ui` prints them. An optional `X-Agent` header names the caller; `PUT /settings` writes it to the ledger.
 
@@ -32,7 +32,7 @@ An untrusted caller gets less, in four ways:
 - Positions: nothing finer than the node's resolution-8 cell: `/health` and `/export` carry its centre, the household's own sensors in `/sensors`, `/stats` and `/issues` stand there (a child's at its own cell's centre), and other sensors are rounded to 3 decimals. `/earth` gives the cell's centre too, and cuts its pictures and numbers around it. `/forecast` carries the exact point and is `open`, while `/place/geojson` and most `/geo/` routes are `token`.
 - Private values: a channel a pack declares `private`, such as the counts of what a home keeps, is in `/readings`, `/history`, `/series`, `/sparks` and `/observations` only for `ADMIN_TOKEN`, and in `/stats` for `ADMIN_TOKEN`, `ACT_TOKEN` or loopback. A request carrying `X-Agent` never gets one.
 - Who answered: the `actor` and `note` of every answer in `/issues` are null.
-- Indoor sensors on a community node: a request with no token and not from this machine never reads a room. Every JSON answer drops the indoor sensors, and the node answers 503 `{"error": "the node is starting; try again in a moment"}`, `/health` aside, until it has read its indoor sensors once. At `SHARE_LEVEL=open` such a request also reads `GET /place/reading`, `GET /supply` and `GET /aggregates`, which a house keeps to its own screens.
+- Indoor sensors on a community node: a request with no token and not from this machine never reads a room. Every JSON answer drops the indoor sensors, and the node answers 503 `{"error": "the node is starting; try again in a moment"}`, `/health` aside, until it has read its indoor sensors once. At `SHARE_LEVEL=open` such a request also reads `GET /place/reading`, `GET /supply`, `GET /aggregates` and `GET` or `HEAD /place/report.pdf`, which a house keeps to its own screens.
 
 Timestamps are ISO 8601 with an offset: `NODE_TZ` for what comes from the database, UTC for what the node stamps itself (`last_poll`, `generated`, `as_of`, `observed_at`).
 
@@ -69,7 +69,7 @@ What every screen in the house polls. Answers at every `SHARE_LEVEL` and never m
 Returns `ok` (true once a poll has run), `stale` (true when no poll has finished in three `POLL_SECONDS`, which the app container's healthcheck reads), `node`, `node_id` (the short hash of this node's key, null without `NODE_KEY`), `node_key` (its public key, base64), `version`, `schema`, `uptime_s`, `lat`, `lon`, `position` (`cell` or `point`), `city`, `place` (`PLACE_NAME`, the node's name when it is empty), `kind` (`NODE_KIND`, `home` when unset), `polls`, `last_poll`, `last_error`, `ingested`, `errors` (each loop's last error), `locale`, `tz`, `cell` (`{id, res, edge_m, caption}`, null before setup), `docs`, `mcp` and `llms`. With their features on it adds `mesh` (`MQTT_HOST`: `{root_topic, gateway, packets, last}`, with `gateway`, the gateway radio's id, null for a reader without a token, as in `GET /issues`), `direct` (`MQTT_HOST` with the smartcitizen pack on), `reticulum` (`RETICULUM_URL`; its `mailbox` is `{on, hub}` for anyone, and for a reader this node trusts also the mailbox `address`, `messages`, `bytes` and `peers`), `parent` (`PARENT_API_URL`: `{node, at, sensors}`, the node this one's hourly means went to, when, and how many sensors; `node` is the parent's own name, given only to a reader this node trusts and null before the first push) and `release` (`{latest, current, newer, checked, asked, auto}` from the hourly check, with `UPDATE_CHECK=on`). `auto` is `{on, from, why, last, install}`: whether `AUTO_UPDATE` is on, the date the node first installs the release that is out (`from`), why it is not asking now (`why`; an alert in the last 2 hours reads `held`), how the last run went (`last`, `{state, version, t, actor}` or null, with `state` `running`, `done`, `failed` or `refused` and `actor` `auto` for the node by itself or `gui` for Update now), and `tarball` or `git` for how the node was installed. The line the host printed for that run is behind the admin token, at `GET /update/status`. `schema` starts with `unreachable` when the database refuses the app, usually a wrong password after a reinstall; `planetai doctor` says why.
 
 ```json
-{"ok": true, "node": "bayu-ungasan", "node_id": "cc5gqlek2e2rhfy6", "version": "v0.93.0", "schema": "0.69", "uptime_s": 86121,
+{"ok": true, "node": "bayu-ungasan", "node_id": "cc5gqlek2e2rhfy6", "version": "v0.94.0", "schema": "0.74", "uptime_s": 86121,
  "lat": -8.825, "lon": 115.159, "position": "cell", "city": "bali", "polls": 287,
  "last_poll": "2026-10-20T08:35:02+00:00", "errors": {}, "locale": "id", "tz": "Asia/Makassar",
  "cell": {"id": "...", "res": 8}, "docs": "https://planetai.fab.city/docs/", "mcp": "/mcp", "llms": "/llms.txt"}
@@ -400,6 +400,7 @@ Access: open
 What the earth packs hold for this node's square: `{node, enabled, years, bytes, latest, changes, frames, dir, imagery, png, lat, lon, radius_m, attribution, hint}`, from the AlphaEarth years, the land-change comparisons and the Sentinel-2 or Landsat frames. Empty until `planetai run earth fetch`, never an error; `hint` names the next command. Without the admin or act token (and for `X-Agent`), `lat`/`lon` are the res-8 cell's centre with `position: "cell"`, and each comparison is computed again over a smaller square centred on that cell, 1 km in from each side of the cached one, with its own `bounds`, `px` and numbers and no `lat`, `lon` or `node_rc`. With the token they are the square as it was read, `position: "point"`.
 
 ### GET /terrain/low
+Access: open
 
 The places inside this node's own cells where the most ground drains, and the water the next 24 hours of forecast rain would put on each: `{schema, computed_at, model, rain, points, alert, attribution}`. `schema` is `low-points-v0`. `rain` is `{mm, source, until}` from the forecast pack, or null without a forecast. `alert` is null, or `{point, mm, line_mm, days}` while the forecast rain is at or above the line of a point: the point's id, the forecast millimetres, the line and the days of water behind it. A point is `{id, lat, lon, upslope_ha, hollow_m, water_24h_m3, yes_days, needed, line_mm, no_above}`: up to five, largest first. `water_24h_m3` is rain in millimetres over a thousand times the ground that drains to the point, in whole cubic metres and as if none of it soaks in, or null when there is no forecast. `yes_days` is the number of days people confirmed water at the point, 0 until that is kept. `needed` is how many such days a line needs, 3. `line_mm` is the smallest 24 h rain measured on those days, or null until the point has 3 of them and while more than 1 day with more rain than that was answered No. `no_above` is the number of such dry days with more rain than the smallest confirmed day. `model` says what the ground is: a 30 m surface model that sees the street, not the yard. `attribution` is the Copernicus notice, or the licence typed for an operator's own DEM. When the fetch found no point, `points` is empty and `none` is true. `{schema, state: "not fetched"}` before `planetai run terrain fetch` has run on this version, and `{schema, state: "not shown"}` for an operator's own DEM with no `TERRAIN_DEM_LICENCE`. The node's own point and its cell list are not in the body. Open to a household on `SHARE_LEVEL=open`, a token otherwise; 404 while the `terrain` pack is off.
 
@@ -486,6 +487,11 @@ The Place report's reading: what kind of place this is, and what is worth doing 
 Access: admin
 
 Asks a model on the house's network for the fuller text. Answers 202 with `{state: "writing", id}` at once and writes in the background, and `GET /place/reading` says when the text is written or refused. A second call while one is writing returns the same `id`. 409 with a sentence when no model on the house's network can write it. An online model is never asked, and neither is the small local one. The text is kept only when it has the five sections, four to six avenues in the frame, each resting on a figure, no person named, no quantity in words, no figure the node does not hold, no grade the findings do not give (dense, sparse, unplanned, unmet) and no section that repeats the node's own reading.
+
+### GET /place/report.pdf
+Access: open on a community node (`SHARE_LEVEL=open`), a token otherwise; a house has none
+
+The Place report printed to a PDF, the file the node's printer container wrote at `PRINT_AT` (06:00 by default, `planetai printer on`). `GET` and `HEAD`, sent as `application/pdf` inline, with a file name of the place's name, `place-report` and the date it was printed. 404 `This node has not printed its Place report yet.` on a house and until the first print. A copy asked for with `?v=` the print's own version (the first 14 digits of the print time) is cached for a year, any other for no longer than it takes to ask again. [Place](place.md#the-pdf-a-community-node-prints) says how the printing works.
 
 ### POST /area
 Access: act
@@ -720,7 +726,7 @@ The Index cells this node can compute, in the `fci-cells-v0` row shape. Domain c
 ### GET /sources
 Access: open
 
-The network's registry of what can be measured, a pinned copy of `awesome-fabcity-data` in `data/sources/`; at v0.93.0, pin `aae7fd7` with 304 entries. Filters `?pillar=`, `?scale=`, `?cell=`, `?pilot=`, `?wired=` and `?status=`, combined with AND. Returns `{registry, counts, count, sources}`, where `counts` gives every cell its `capable`, `reviewed` and `candidate` numbers (12, 17 and 66 over 19 cells at this pin). See [the source registry](sources.md). 503 when the registry is missing.
+The network's registry of what can be measured, a pinned copy of `awesome-fabcity-data` in `data/sources/`; at v0.94.0, pin `2581344` with 305 entries. Filters `?pillar=`, `?scale=`, `?cell=`, `?pilot=`, `?wired=` and `?status=`, combined with AND. Returns `{registry, counts, count, sources}`, where `counts` gives every cell its `capable`, `reviewed` and `candidate` numbers (12, 17 and 67 over 19 cells at this pin). See [the source registry](sources.md). 503 when the registry is missing.
 
 ### GET /sources/{pillar}/{scale}/{slug}
 Access: open
@@ -847,7 +853,7 @@ One day of this node as open data under CC BY 4.0, for `?day=YYYY-MM-DD`: hourly
 
 ```json
 {"schema": "export-v0", "node": "bayu-ungasan", "lat": -8.825, "lon": 115.159, "day": "2026-10-19",
- "version": "v0.93.0", "licence": "CC BY 4.0",
+ "version": "v0.94.0", "licence": "CC BY 4.0",
  "hourly": [{"t": "2026-10-19T00:00:00+08:00", "sensor": "indoor-1", "metric": "pm25", "mean": 11.2, "n": 12}],
  "alerts": [], "cells": [], "rho": {}, "offers": []}
 ```
@@ -877,7 +883,7 @@ One dump as `application/gzip`.
 ### GET /settings
 Access: public
 
-Every runtime setting with its group, label, help and value, the bootstrap keys, and the keys the installed packs declare. Secrets are always masked, and without the admin token so is every value outside the public set (`settings.PUBLIC`). At `SHARE_LEVEL=off` an untrusted caller sees only `UI_LAYOUT` and `SHARE_LEVEL`. Returns `{unlocked, runtime, bootstrap}`; each row has `key`, `group`, `label`, `secret`, `restart`, `help`, `value`, `set`, `source`, `choices`, `default`, `outward` and `runs_code`, and a pack's key also has `pack`.
+Every runtime setting with its group, label, help and value, the bootstrap keys, and the keys the installed packs declare. Secrets are always masked, and without the admin token so is every value outside the public set (`settings.PUBLIC`). At `SHARE_LEVEL=off` an untrusted caller sees only `UI_LAYOUT` and `SHARE_LEVEL`. Without the admin token the node's coordinates, the backup and database folders and the broker host show only as set or not. Returns `{unlocked, runtime, bootstrap}`; each row has `key`, `group`, `label`, `secret`, `restart`, `help`, `value`, `set`, `source`, `choices`, `default`, `outward` and `runs_code`, and a pack's key also has `pack`.
 
 ### PUT /settings
 Access: admin
@@ -954,6 +960,11 @@ Access: telegram
 
 The page, `app/static/tg/index.html`, sent with `Cache-Control: no-cache, must-revalidate`. It holds no data of its own, so it is served to anyone. 404 on a private node.
 
+### GET /tg/report
+Access: telegram
+
+The page the week button opens for the printed Place report: it shows the download while it comes, then opens the file. Served like the page, with `Cache-Control: no-cache, must-revalidate`, to anyone, and it carries no data. 404 on a private node.
+
 ### GET /tg/tg.js
 Access: telegram
 
@@ -972,7 +983,7 @@ Access: telegram
 ### POST /tg/api/today
 Access: telegram
 
-What the chat's feeds said since local midnight: `{date, lines, quiet}`, as `lines` of `{feed, icon, label, time, text, data}` and the picked feeds with nothing yet in `quiet`.
+What the chat's feeds said since local midnight, and the day's figures: `{date, lines, quiet, hours, figures, sources}`. `lines` are `{feed, icon, label, time, text, data}` (and `day` for the surf feed), `quiet` the picked feeds with neither a line nor a figure, `figures` one figure for each picked feed that has one (the number now, a strip of 48 hours from local midnight, measured and then forecast, and a line on what is ahead), `hours` the frame of those 48 hours and `sources` the credit of the forecasts they used.
 
 ### POST /tg/api/week
 Access: telegram

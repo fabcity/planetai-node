@@ -1,5 +1,5 @@
 # Quick start
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 This page puts a node on a computer your lab or home already owns, in six steps and one sitting. Once it runs, the
 node reads its place every five minutes, keeps the raw readings on that machine, tells the people there when
@@ -49,7 +49,7 @@ your WiFi goes in `AIRGRADIENT_HOSTS` or `PURPLEAIR_HOSTS` the same way; a Bayu 
 
 It worked when the test alert is on your phone and `planetai act` answers `recorded: you acted on #<id>`, then prints
 ρ, the share of alerts somebody acted on, which is what the Index measures. On the dashboard, sensors go in Set up ›
-Sources, and Data › Workbench flashes and tests a board you built.
+Sources, and on a community node Data › Workbench flashes and tests a board you built.
 
 Deeper: [First ten minutes](first-ten-minutes.md), [Sensors and sources](sensors.md), [Radios](radios.md).
 
@@ -71,7 +71,7 @@ that it reads and deletes, and keeps under 100 KB. The `energy` pack says how mu
 from fossil fuels, and goes into `PACKS_ENABLED` and `NODE_ISSUES` where those name a list.
 
 `predict` and `calibrate` stay off until a model is pulled (`planetai models pull`) and a sensor pair is named. Then switch off on Set up › Packs what does not fit your place: `coast` is for a node near the sea,
-`open-data-health` for a city with a CKAN portal. `fire` stays off until `FIRE_ENABLED=1`, for the bandwidth. Below
+`open-data-health` for a city with a CKAN portal. `fire` downloads nothing until `FIRE_ENABLED=1`, for the bandwidth. Below
 the packs is the wild list, written by other nodes, where **Install** shows who wrote a pack and what it reads before
 anything is fetched.
 

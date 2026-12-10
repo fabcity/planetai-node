@@ -701,6 +701,32 @@
     "url": "https://data.cambridgema.gov/d/ixyv-mje6"
   },
   {
+    "added": "2026-12-05",
+    "auth": "none",
+    "cell": "Economic|City",
+    "description": "Croatian Bureau of Statistics (DZS), Table 1, Zagreb, the source Zagreb named for its figure on businesses by activity, at the finest activity code published, reading R6 of the Fab City Index.\n",
+    "feeds_cells": [
+      "Economic|City"
+    ],
+    "license": "DZS permits copying, publication, distribution, communication and adaptation, including commercial and non-commercial reuse, with source attribution. Obveze korisnika: navođenje izvora podataka. https://dzs.gov.hr/pravo-na-pristup-informacijama/149",
+    "name": "Croatian Bureau of Statistics (DZS), Table 1, Zagreb",
+    "notes": "Filed from a figure sent through index.fab.city: Zagreb, reading R6, 2023. Not yet verified by the Fab City team. Nobody has opened the source, read its terms on the publisher's own page or checked the figure against it.\n\nFiled by Fab City Zagreb lead, FabLab Zagreb, Zagreb, from #126\n",
+    "pillar": "economic",
+    "places": [
+      "zagreb"
+    ],
+    "reviews": [],
+    "scale": "city",
+    "slug": "economic/city/croatian-bureau-of-statistics-dzs-table-1-zagreb",
+    "status": "candidate",
+    "tags": [
+      "city-sent",
+      "reading-r6",
+      "cited-figure"
+    ],
+    "url": "https://podaci.dzs.hr/2023/hr/58279"
+  },
+  {
     "added": "2026-09-09",
     "api": "https://satudata.denpasarkota.go.id/api/3",
     "auth": "none",

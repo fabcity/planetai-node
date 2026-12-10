@@ -1,5 +1,5 @@
 # The Place door
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 Place is the ground around the node as a small GIS, built like a layer cake: the sky at the top, the ground at the
 bottom, and between them a map drawn from data the node keeps on its own disk and geometry it computes itself. It is
@@ -50,7 +50,7 @@ and if the row cannot draw, why: **token-only**, **not here**, **live map**, or 
 start on: this house's outdoor kit, the public stations, the species, the cell the node stands in, the street map
 and the images. Once the hydro pack has fetched them (`planetai run hydro fetch`), two more rows wait under water:
 Rivers draws them wider with each order and Basins the level-12 basins, the node's own brighter, and a tap on a
-river gives its flow, the ground it drains and how far it runs to the sea. With the supply pack on, **Water supply**
+river gives its flow, the ground it drains and how far it runs to the sea. Once the terrain pack has fetched the low points (`planetai run terrain fetch`), **Water gathers** waits there too, off at first. With the supply pack on, **Water supply**
 waits under built, off at first: the water works round the node and the origins of the sources the keeper stated.
 On a house the works' points go only to the keeper, so a screen without the token draws none. A printed sheet draws the
 mapped works on a community node and nothing of the supply on a house, and never a point the keeper typed. A tap on a work gives its
@@ -215,7 +215,7 @@ Only a community node at `SHARE_LEVEL=open` prints. A house node refuses, and ha
 | `planetai printer` | Says whether the printer is on, when it last printed and how many pages, and why the last try failed. |
 | `planetai printer on` | Builds and starts the printer. |
 | `planetai printer off` | Stops it. The files in `out/reports` stay, and the node keeps serving the newest PDF. |
-| `planetai printer now` | Asks for a print at once and waits up to 150 seconds for the answer. |
+| `planetai printer now` | Asks for a print at once and waits up to 300 seconds for the answer. |
 
 `planetai doctor` has a line for it while the printer is on, and turns amber when no PDF is under two days old. The
 files are `place-report.pdf`, `place-report.prev.pdf` (the one before) and `place-report.json`, all in `out/reports`.

@@ -1,5 +1,5 @@
 # Alerts
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 An alert is the node asking a person to do something. When a reading crosses a line, the node sends the household
 one plain message, then records what somebody did about it. Every answer is a row in
@@ -168,7 +168,7 @@ terminal, planetai act N records that you closed the loop.` when it does not.
 
 ## Languages
 
-`ALERT_LOCALE` is `en`, `id` or `es`. Every rule with a message carries all three: the five core rules and the 33
+`ALERT_LOCALE` is `en`, `id` or `es`. Every rule with a message carries all three: the five core rules and the 34
 messaged rules in the packs that ship. The report, the test alert and the Telegram bot's own replies follow the
 same setting; the bot's few fixed lines fall back to English for `id`. The presets set `id` for Bali, `es` for
 Menorca, Barcelona and Santiago, and `en` for Boston and Delhi.
@@ -236,7 +236,7 @@ burn season.
 ## Answering an alert
 
 An alert's `acted_at` is null until somebody answers it. An answer is a row in `actions` with a stage, an actor and
-a note; the six stages, and which of them count in ρ, are on [ρ](rho.md#stages), and every way of recording one is
+a note; the seven stages, and which of them count in ρ, are on [ρ](rho.md#stages), and every way of recording one is
 under [Recording an action](rho.md#recording-an-action).
 
 `POST /actions` takes `acknowledged`, `acted` and `decided` for an `alert_id`, and refuses the rest with a 400. With a

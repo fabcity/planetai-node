@@ -1,5 +1,5 @@
 # Corrections
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 Many nodes have a cheap particle sensor and a better one a few metres away, and the node already shows both numbers.
 The `calibrate` pack lets you use the better one to correct the cheap one. You tell the node which two sensors sit

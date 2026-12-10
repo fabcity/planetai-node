@@ -1,5 +1,5 @@
 # Sharing and security
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 Read this page before you open the node to anyone else: a wall screen in the house, a phone, a neighbour's
 network, a parent node. It says what a reader without a token may see, which token opens what, what leaves the
@@ -45,7 +45,7 @@ There are two levels. `cell` and `means` are named in the setting's help and ref
 | level | a request with no token, from another machine, may read |
 |---|---|
 | `off` (default) | 12 paths and the static files: `/` and `/ui` (the dashboard shell), `/workbench` (the sensors workbench, a shell like `/ui`) and `/tester` (which sends you to it), `/health` with the centre of the node's resolution-8 cell, `/llms.txt`, `/settings` reduced to the layout and the sharing level, the daily CC BY 4.0 `/export`, `/presence`, `/nodes` (the programme's public list of nodes), `/offers` (what the household chose to lend or give), `/tg` (a community node's page inside Telegram, whose calls need Telegram's signature at every level), and anything under `/static/` or `/tg/`. Everything else is refused with a sentence naming the setting. |
-| `open` | 48 paths and 6 prefixes: the `off` list, and `/sensors` and `/stats` (the household's own sensors at the point `/health` publishes, a model's or the map's row at the centre of its own cell, the rest to three decimals, metadata cut to the provenance keys), `/observations`, `/alerts`, `/series`, `/sparks`, `/rho`, `/cells`, `/packs`, `/packs/all`, `/trust`, `/nearby`, `/forecast`, `/earth`, `/earth/change.png`, `/earth/year.png`, `/earth/frame.png`, `/earth/wall.png`, `/energy`, `/supply`, `/index/place`, `/report/latest`, `/weekly`, `/readings`, `/reach`, `/shape`, `/effect`, `/history`, `/exports`, `/sources`, the ask pane's `/ask`, `/ask/status` and `/docs/search`, `/geo/cell` without the fields that place a cell relative to the node (`is_node`, `cells_from_node`, `ring_polar`, `children_polar`), `/learned/place` (what the node learned is usual for the outdoor sensors, never the house), `/wall` (the Wall's map, cut round the centre of the house's cell), and anything under `/exports/`, `/issues`, `/sources/`, `/ground/` and `/tg/`. What a wall screen or a phone with no token needs. |
+| `open` | 50 paths and 6 prefixes: the `off` list, and `/sensors` and `/stats` (the household's own sensors at the point `/health` publishes, a model's or the map's row at the centre of its own cell, the rest to three decimals, metadata cut to the provenance keys), `/observations`, `/alerts`, `/series`, `/sparks`, `/rho`, `/cells`, `/packs`, `/packs/all`, `/trust`, `/nearby`, `/forecast`, `/earth`, `/earth/change.png`, `/earth/year.png`, `/earth/frame.png`, `/earth/wall.png`, `/energy`, `/supply`, `/smoke`, `/terrain/low`, `/index/place`, `/report/latest`, `/weekly`, `/readings`, `/reach`, `/shape`, `/effect`, `/history`, `/exports`, `/sources`, the ask pane's `/ask`, `/ask/status` and `/docs/search`, `/geo/cell` without the fields that place a cell relative to the node (`is_node`, `cells_from_node`, `ring_polar`, `children_polar`), `/learned/place` (what the node learned is usual for the outdoor sensors, never the house), `/wall` (the Wall's map, cut round the centre of the house's cell), and anything under `/exports/`, `/issues`, `/sources/`, `/ground/` and `/tg/`. What a wall screen or a phone with no token needs. |
 
 A refused request gets 403 and a sentence. For a path that `open` would answer it ends "Set SHARE_LEVEL to open in
 the dashboard's Set up view to let anything on your network read it." For a path no level opens it ends "No share
@@ -188,7 +188,7 @@ At `AGENT_PREFER=private`, the default, the ask pane's model is on this machine 
 conversation never leaves: a remote model at an address outside your network is not used. An online model is a choice somebody here makes in Set up, and the pane says so on every
 answer. A remote agent gets the MCP surface instead, which rounds, refuses and audits. See [Ask the node](ask.md).
 
-> **Gap in v0.93.0.** The `coast` pack, the `forecast` pack when `FORECAST_OPENMETEO=1`, and the first start's 92 days
+> **Gap in v0.94.0.** The `coast` pack, the `forecast` pack when `FORECAST_OPENMETEO=1`, and the first start's 92 days
 > of CAMS history send the node's full-precision coordinates to Open-Meteo; only the weather adapter in
 > `app/sources.py` and the `air-quality` pack's current reading round them. The first start also sends them to NASA
 > POWER and OSM Nominatim. The containers run as root.
@@ -209,7 +209,7 @@ you trust and to tell us if it happens twice.
 `planetai version` prints what this node trusts, and `planetai doctor` says whether the last update checked:
 
 ```
-planetai-node v0.93.0  ·  a Fab City project  ·  <name> @ <city>
+planetai-node v0.94.0  ·  a Fab City project  ·  <name> @ <city>
   updates signed by  fabcity  SHA256:OrUQK/jsjNjpei1U8B5tyuEWY36/gwYWXrgVF+5ycIY
 ```
 

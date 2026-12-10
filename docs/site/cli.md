@@ -1,5 +1,5 @@
 # Command line
-<!-- checked: v0.93.0 -->
+<!-- checked: v0.94.0 -->
 
 `planetai` is how the person who keeps a node looks after it from the machine it runs on: install it, check
 it is alive, record what somebody did about an alert, change a setting, update it and keep its data safe.
@@ -12,7 +12,7 @@ has (Apple's 3.9 on a Mac, standard library only). `planetai` on its own prints 
 does not know gets "there is no `planetai <word>` in this node", the node's version, and the advice to run
 `planetai update`, because new commands arrive with releases.
 
-> **Gap in v0.93.0.** The list `planetai` prints leaves out four commands that exist: `preflight`, `sources`,
+> **Gap in v0.94.0.** The list `planetai` prints leaves out four commands that exist: `preflight`, `sources`,
 > `config unset` and `agent local pull`. The tables below are complete.
 
 Only three things ask for `sudo`: `mesh` (to install and join Tailscale), `agent local` on a machine with
@@ -43,7 +43,7 @@ The doctor checks that Docker runs, the containers are up, the database answers,
 can log in to the database, the coordinates are set, `.env` has no space after an `=`, `.env` holds the node's key, the backup folder is mounted,
 the captures folder is writable, the crontab line that lets Install on Set up › Packs reach the node is there, a nightly
 backup is scheduled, more than 1 GB is free and the clock reads later than the node's own files. With the `mqtt` profile
-it checks the broker and that mesh packets arrive; with `reticulum`, the bridge, and a node with presence on fails the hub line when it dials no hub (run `planetai reticulum`). A few rows state a fact rather than
+it checks the broker and that mesh packets arrive; with `reticulum`, the bridge, and a node with presence on fails the hub line when it dials no hub (run `planetai reticulum`), and a hub that was asked to keep mail fails the mailbox line when the bridge is not holding it; with `printer`, an amber row when no Place report PDF was printed in the last two days. A few rows state a fact rather than
 pass or fail:
 
 | row | what it says | when it is not green |
@@ -139,7 +139,7 @@ The settings themselves, and what each one does, are on [Configuration](configur
 
 | command | what it does |
 |---|---|
-| `planetai update` | Backs up, fetches the release (each download is tried up to three times), checks its checksum and signature, migrates, rebuilds, waits up to a minute for the app to answer and verifies. Refuses at once when no container runtime is running. See [Updating](updating.md). |
+| `planetai update` | Backs up, fetches the release (each download is retried up to three times, and gives up after 15 s to connect and 15 minutes in all), checks its checksum and signature, migrates, rebuilds, waits up to a minute for the app to answer and verifies. Refuses at once when no container runtime is running. See [Updating](updating.md). |
 | `planetai update auto on` · `off` · `status` | `on` sets `AUTO_UPDATE`, adds the crontab line that carries an update out, and prints one line saying a new release installs during the first 04:00 hour, local time, that starts at least 5 days after the node first saw it, after a backup. It points to `status` for the date. It refuses on a git checkout. `off` turns it off. `status` says whether it is on (the value in force), the latest release, the day this node takes it, and how the last update went, by itself or from Update now. The same switch is in Set up › Updates. |
 | `planetai update pending` | What that crontab line runs, every minute, when the node has asked for an update (`out/requests/update.json`). It checks the request again, runs `planetai update`, and writes `update.status`, `update.log` and `update.failed` in `out/requests/`. A version in `update.failed` is not asked for again by the automatic path. An automatic request that is more than 2 hours old, that is made after `AUTO_UPDATE` was turned off, or for a release the channel no longer serves, is refused and installs nothing. So is a run that ends with the node on its old version because the download did not arrive. Its status is `refused`, with the reason, and `planetai update auto status` prints it as `not installed`. It reads the channel from `PLANETAI_GET` in the environment, else in `.env`. If the app does not answer 5 minutes after the update, it sends one Telegram message itself. You do not run it by hand. |
 | `planetai backup` | Dump, export, remote copy and IPFS now, the job cron runs nightly at 03:17. |
@@ -156,7 +156,7 @@ The settings themselves, and what each one does, are on [Configuration](configur
 | `planetai printer` | Says whether the printer is on, when it last printed and why the last try failed. [Place](place.md#the-pdf-a-community-node-prints). |
 | `planetai printer on` | Builds and starts the printer (profile `printer`), which prints a community node's Place report to a PDF each morning. |
 | `planetai printer off` | Stops it and takes it out of `COMPOSE_PROFILES`. The PDFs in `out/reports` stay. |
-| `planetai printer now` | Asks for a print at once and waits up to 150 seconds for the answer. |
+| `planetai printer now` | Asks for a print at once and waits up to 300 seconds for the answer. |
 
 Where the data lives, and why never on a network mount: [Storage](storage.md).
 
@@ -211,10 +211,10 @@ there; it prints the exact line for your Python when they are missing. See [Radi
 
 Each line is a slug, status, licence, the pilots it matters to, and the code that reads it (`core:ckan`, `pack:coast`,
 or blank when nothing on this node does). The counts below the list cover the whole registry, or one cell with
-`--cell`. With the snapshot v0.93.0 carries (`awesome-fabcity-data` at `aae7fd7`, 304 entries, synced 2026-11-29):
+`--cell`. With the snapshot v0.94.0 carries (`awesome-fabcity-data` at `2581344`, 305 entries, synced 2026-12-09):
 
 ```
-  across 19 cells: capable 12 / reviewed 17 / candidate 66
+  across 19 cells: capable 12 / reviewed 17 / candidate 67
   capable = live with an adapter. reviewed = live, backed by an adapter or a usable review. candidate = verified, unread.
 ```
 
