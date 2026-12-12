@@ -280,11 +280,12 @@ colima_line() {
   local l="sudo mkdir -p /usr/local/bin && curl -fsSL -o /tmp/colima https://github.com/abiosoft/colima/releases/download/v${colima}/colima-Darwin-${ARCH} && sudo install /tmp/colima /usr/local/bin/colima"
   # Colima is a front for Lima: without it, `colima start` stops at `"limactl": executable file not found`.
   # Homebrew pulls Lima in; a plain download has to name it. Until 23 Nov 2026 this line did not.
-  # The tarball's first entry is ./ itself, so tar tries to set /usr/local's mtime and macOS refuses even under
-  # sudo: "./: Can't restore time: Operation not permitted". Every file lands, but tar exits 1 and the && chain
-  # stops before Docker and colima start (a MacBook, 12 Dec 2026). m skips restoring times, as Lima's own
-  # install docs do (tar Cxzvm /usr/local).
-  l="$l && curl -fsSL https://github.com/lima-vm/lima/releases/download/v${lima}/lima-${lima}-Darwin-${ARCH}.tar.gz | sudo tar xzm -C /usr/local"
+  # The tarball's first entry is ./ itself, and extracting it means tar rewrites /usr/local's own time and owner
+  # (501:20, the release runner's). macOS refuses both even under sudo: "./: Can't restore time", and with m,
+  # "./: Can't set user=501/group=20" (a MacBook, 12 Dec 2026). Every file lands, but tar exits 1 and the &&
+  # chain stops before Docker and colima start. Naming the three folders leaves ./ out, so tar never touches
+  # /usr/local itself; m keeps the times of the folders it does create from failing the same way.
+  l="$l && curl -fsSL https://github.com/lima-vm/lima/releases/download/v${lima}/lima-${lima}-Darwin-${ARCH}.tar.gz | sudo tar xzm -C /usr/local ./bin ./libexec ./share"
   # Colima drives the docker client; without Homebrew that client is a plain download too. The version is
   # pinned because a copy-pasteable line cannot scrape a directory listing, and a pin that goes stale is
   # harmless here: an older docker client talks to a newer daemon. Newest is at
