@@ -1,0 +1,4 @@
+# The kit listener (1884) only: a Smart Citizen Kit may write its own readings and nothing else. %c is the client id,
+# which the kit's firmware sets to its token, so one connection cannot write as another kit. The kit/ prefix is the
+# listener's mount_point: the ACL is checked against the topic after it is added. Nothing here is readable.
+pattern write kit/device/sck/%c/readings/raw

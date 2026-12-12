@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **12 Dec: a Smart Citizen Kit can publish straight to the node, with no smartcitizen.me in between.** Run `planetai broker --kit` on the node's machine. It opens a second broker port, 1884, to the house network, and prints the one command to type into the kit's USB shell: `mqttsrv -host <node> -port 1884`. The kit keeps that setting through a reboot. The kit's firmware cannot send a password, so the new port asks for none. Instead a kit there can write its own readings and nothing else, and read nothing, and the node keeps a kit only once you list its token with `planetai broker --kit <token>`, or `<token>:indoor` for a kit in a room. A kit nobody listed is counted as `refused` in `/health` and dropped, and the log names it by its `sck-` id, never by its token. Readings carry the kit's own timestamp, which the platform's API never gave. The port stays closed to the network until you run the command (`MQTT_KIT_BIND`). Anyone on the house network who knows a kit's token can write as that kit, as on the platform's own broker. Before this, the docs said kits used `mqtt -host`: the command is `mqttsrv`. `update.sh` also restarts the broker when its configuration changes, and keeps the bridge line `planetai radio federate` adds to `mosquitto.conf`, which used to stop the update. See [Sensors](docs/site/sensors.md).
+
 ## v0.94.0 — 2026-12-11 — A community node day to day
 
 Most of this release is about using a community node every day. Its bot opens a page inside Telegram where people pick

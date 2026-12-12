@@ -62,6 +62,11 @@ jobs:
           RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_smoke_arriving_pg.py   # smoke arriving: the stations it reads, the wind, once an hour
           docker rm -f pg
       # Was one suite of twenty-five. tests/all runs all of them, keeps going, and counts.
+      # test_kit_port runs the shipped config/mosquitto against a real broker; without the binary it skips.
+      - name: a broker for the kit-port suite
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq mosquitto >/dev/null
+          sudo systemctl stop mosquitto || true   # the suite starts its own broker, on free ports
       - name: every suite
         run: make test
 

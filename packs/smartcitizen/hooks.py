@@ -26,10 +26,16 @@ from sources import _iso  # noqa: E402
 
 log = logging.getLogger("planetai.sc-direct")
 
-MQTT_TOPICS = [("device/sck/#", 1)]
+MQTT_TOPICS = [("device/sck/#", 1), ("kit/device/sck/#", 1)]
+# kit/ is the mount_point of the broker's second listener (config/mosquitto/mosquitto.conf, port 1884): a Smart
+# Citizen Kit connects there with no username or password, because its firmware sends none. A topic under kit/ came
+# in without a password, so its token must be listed in SC_KITS, or nothing is stored. The broker's own ACL
+# (config/mosquitto/kit.acl) already limits such a client to writing its own readings/raw.
+KIT_PREFIX = "kit/"
 
-# A Smart Citizen Kit (`mqtt -host <node> -port 1883` in its USB shell) or a Making Sense Bali DIY node (v4 portal)
-# can publish to this node's Mosquitto instead of mqtt.smartcitizen.me. Same topics, same bytes, so no device needs a
+# A Smart Citizen Kit (`mqttsrv -host <node> -port 1884` in its USB shell, on the kit port, under kit/) or a Making
+# Sense Bali DIY node (v4 portal, port 1883 with the password) can publish to this node's Mosquitto instead of
+# mqtt.smartcitizen.me. Same topics, same bytes, so no device needs a
 # second firmware, and the node can forward the message on to the platform unchanged (SC_FORWARD, below).
 #   device/sck/<token>/readings       {"data":[{"recorded_at":"...","sensors":[{"id":237,"value":28.3}]}]}   DIY node
 #   device/sck/<token>/readings/raw   {t:2026-10-07T04:10:00Z,55:28.3,56:71}                                 SCK 2.x
@@ -118,7 +124,9 @@ def smartcitizen_mqtt(topic: str, payload: bytes, meta: dict | None = None):
 
 
 # What /health reports as `direct`. `queued` is what still has to reach smartcitizen.me for the devices in SC_FORWARD.
-state = {"devices": 0, "messages": 0, "last": None, "forwarded": 0, "forward_failed": 0, "queued": 0}
+# `refused` counts messages on the kit port from tokens not in SC_KITS.
+state = {"devices": 0, "messages": 0, "last": None, "forwarded": 0, "forward_failed": 0, "queued": 0, "refused": 0}
+_refused: set[str] = set()             # sensor ids (never tokens) of unlisted kits already named in the log
 _meta: dict[str, dict] = {}            # token -> the device's last retained meta message, kept in memory only
 _seen: set[str] = set()                # tokens heard since start; only their count is ever reported
 # ponytail: in memory, bounded at two days of one device a minute; a restart during an internet outage drops it.
@@ -132,12 +140,37 @@ def SC_FORWARD():
     return {t.strip() for t in settings.get("SC_FORWARD", "").split(",") if t.strip()}
 
 
+def SC_KITS() -> dict[str, dict]:
+    """SC_KITS as {token: meta}. An entry is a token, or `token:indoor` for a kit in a room: a stock kit sends no meta
+    message, and without one a device is outdoor, so an indoor kit would enter the outside air (docs/sensors.md, rule 1)."""
+    kits = {}
+    for e in settings.get("SC_KITS", "").split(","):
+        token, _, flag = e.strip().partition(":")
+        if token.strip():
+            kits[token.strip()] = {"indoor": True} if flag.strip().lower() == "indoor" else {}
+    return kits
+
+
 def on_mqtt(topic: str, payload: bytes):
     """One message on this node's broker -> (sensors, readings) to store, or None when it is not this pack's."""
-    if not topic.startswith("device/sck/"):
+    meta = None
+    if topic.startswith(KIT_PREFIX + "device/sck/"):
+        topic = topic[len(KIT_PREFIX):]                     # what the kit wrote; forwarded as it wrote it
+        token = topic.split("/")[2]
+        kits = SC_KITS()
+        if token not in kits:
+            state["refused"] += 1
+            sid = sc_sensor_id(token)
+            if sid not in _refused:                         # once per kit: it publishes every minute
+                _refused.add(sid)
+                log.warning("sc-direct: a kit (%s) publishes on port 1884 but its token is not in SC_KITS, so nothing "
+                            "it sends is stored. If it is yours: planetai broker --kit <token>", sid)
+            return [], []
+        meta = kits[token] or None
+    elif not topic.startswith("device/sck/"):
         return None
     token = topic.split("/")[2]
-    sensors, readings, info = smartcitizen_mqtt(topic, payload, _meta.get(token))
+    sensors, readings, info = smartcitizen_mqtt(topic, payload, _meta.get(token) or meta)
     if info.get("kind") == "meta" and "meta" in info:
         _meta[token] = info["meta"]
     if sensors or readings:

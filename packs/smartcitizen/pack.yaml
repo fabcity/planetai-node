@@ -3,7 +3,8 @@ name: Smart Citizen
 description: >-
   This node's own Smart Citizen kits, read from api.smartcitizen.me: the ones listed by id, and the ones in the
   household's account that published in the last three days. And the kits and DIY nodes that publish straight to this
-  node's broker (device/sck/#), passed on to smartcitizen.me for the tokens in SC_FORWARD. Every one is the house's
+  node's broker (device/sck/#), and the Smart Citizen Kits on its kit port (kit/device/sck/#, only the tokens in
+  SC_KITS), passed on to smartcitizen.me for the tokens in SC_FORWARD. Every one is the house's
   own, indoor or outdoor from the kit's own exposure or the device's meta message. A box with two particle sensors
   keeps both. Its PM2.5 stays the sensor it always was, and the other is stored beside it as pm25_sen5x, pm25_hm3301
   or pm25_pms5003, private to the house.

@@ -130,7 +130,7 @@ print("update.sh 5b: smartcitizen added where a kit is configured and the node l
 TOKEN = "a1b2c3"
 DIY = b'{"data":[{"recorded_at":"2026-10-22T04:10:00Z","sensors":[{"id":237,"value":28.3},{"id":234,"value":9}]}]}'
 ROWS.update(SC_USER="", SC_DEVICES="", MQTT_HOST="mosquitto", HA_DISCOVERY="0"); packs._HOOKS["at"] = 0
-assert packs.mqtt_topics() == [("device/sck/#", 1)], packs.mqtt_topics()
+assert packs.mqtt_topics() == [("device/sck/#", 1), ("kit/device/sck/#", 1)], packs.mqtt_topics()
 got = packs.collect("on_mqtt", f"device/sck/{TOKEN}/readings", DIY)
 assert len(got) == 1 and {m for _, _, m, _ in got[0][1]} == {"temp", "pm25"}, got
 assert got[0][0][0]["source"] == "smartcitizen-direct" and got[0][0][0]["sensor_id"].startswith("sck-"), "the same ids as in the core"

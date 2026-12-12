@@ -57,6 +57,11 @@ RUNTIME = {
     "SC_USER":            ("sources", "Smart Citizen username", False, False, "Every kit on the account is read as yours, indoor or outdoor from each kit's own setting."),
     "SC_DEVICES":         ("sources", "Smart Citizen kit ids", False, False, "Comma-separated. Always treated as yours, at this address."),
     "SC_EXCLUDE":         ("sources", "Smart Citizen kits to leave out", False, False, "Comma-separated ids of account kits that belong to another site."),
+    "SC_KITS":            ("sources", "Smart Citizen Kits publishing here", True, False,
+                           "Tokens, comma-separated, of the kits that publish straight to this node on port 1884 "
+                           "(`planetai broker --kit`). A kit cannot send a password, so this list is what makes it "
+                           "yours: a kit whose token is not here is counted and dropped, never stored. A token is a "
+                           "credential: it is masked here and never appears in a sensor id."),
     "AIRGRADIENT_HOSTS":  ("sources", "AirGradient hosts", False, False, "Hostnames or IPs on your WiFi, comma-separated. Read directly, no cloud."),
     "PURPLEAIR_HOSTS":    ("sources", "PurpleAir hosts", False, False, "IP addresses on your WiFi."),
     "SENSOR_INDOOR":      ("sources", "LAN sensors are indoors", False, False, "1 if the AirGradient/PurpleAir units are inside."),

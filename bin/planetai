@@ -24,6 +24,7 @@
 #   planetai mesh           join the tailnet: reach this node from anywhere, no open ports
 #   planetai meshtastic     LoRa sensors and alerts via a gateway radio (sets up the broker, prints gateway settings; --broker: only the broker)
 #   planetai broker         a DIY node publishing straight to this node (sets up the broker, prints the portal values)
+#   planetai broker --kit [<token>[:indoor]]   a Smart Citizen Kit publishing straight to this node (port 1884)
 #   planetai radio          LoRa radios: provision by role, the node as their USB gateway, federate nodes (tools/radio.py)
 #   planetai reticulum      give the node an LXMF address: encrypted messaging over TCP or LoRa (RNode)
 #   planetai homeassistant  publish sensors and alerts as Home Assistant entities (MQTT discovery)
@@ -1244,6 +1245,7 @@ T
 
 # ---------------------------------------------------------------- broker: a DIY node publishing straight to this node
 cmd_broker() {
+  [[ "${1:-}" == "--kit" ]] && { shift; cmd_broker_kit "$@"; return; }
   step "This node's broker"
   echo "  A Making Sense Bali DIY node can publish to this node instead of to smartcitizen.me: the same topics and"
   echo "  bytes, so no new firmware beyond v4. The node keeps every reading with the device's own time, and passes"
@@ -1277,6 +1279,68 @@ T
   else
     warn "nothing yet. The node's status page (http://<its name>.local) says whether its last publish succeeded;"
     echo "  \`planetai logs mosquitto\` shows who connected and from where."
+  fi
+}
+
+# A Smart Citizen Kit publishing straight to this node. Its firmware connects with its token as client id and sends no
+# password, so it cannot use 1883; it gets port 1884, where the broker lets a client write its own readings and
+# nothing else (config/mosquitto/mosquitto.conf, kit.acl), and the node stores a kit only when SC_KITS lists its
+# token. Opening that port to the house network is what this command does, so it is never open by default.
+cmd_broker_kit() {
+  local add="${1:-}"
+  if [[ -n "$add" && ! "$add" =~ ^[A-Za-z0-9]+(:indoor)?$ ]]; then
+    warn "usage: planetai broker --kit [<token>[:indoor]]   (the token is letters and digits; the kit's shell prints it with: config)"
+    return 1
+  fi
+  step "Smart Citizen Kits on this node's broker"
+  echo "  A Smart Citizen Kit can publish to this node instead of to smartcitizen.me: same firmware, one command in its"
+  echo "  shell. The kit sends no password, so it gets its own port, 1884, where it can write its own readings and"
+  echo "  nothing else, and the node keeps a kit only when its token is listed here. This opens that port to the"
+  echo "  house network (MQTT_KIT_BIND=0.0.0.0); anyone on the network who knows a kit's token can write as that kit."
+  echo
+  envset MQTT_KIT_BIND 0.0.0.0
+  broker_ensure
+  if [[ -n "$add" ]]; then
+    local cur tok="${add%%:*}" kept=""
+    cur="$(setting_db SC_KITS)"
+    # the same token again replaces its entry, so `<token>:indoor` after `<token>` moves the kit indoors
+    kept="$(tr , '\n' <<< "$cur" | { grep -v -e "^${tok}\$" -e "^${tok}:" || true; } | sed '/^$/d' | paste -sd , -)"
+    if runtime_set SC_KITS "${kept:+$kept,}$add"; then
+      say "the kit sck-$(printf '%s' "$tok" | { shasum -a 256 2>/dev/null || sha256sum; } | cut -c1-8) is now this node's$([[ "$add" == *:indoor ]] && echo ', indoors')"
+    else
+      warn "could not save SC_KITS (is the node up?). By hand:  planetai config set SC_KITS ${kept:+$kept,}$add"
+    fi
+  fi
+  local ip; ip="$(lan_ip)"; [[ -n "$ip" ]] || ip="<this machine LAN IP>"
+  step "Now the kit, over USB, in its shell (115200 baud: screen /dev/ttyACM0 115200, or any serial monitor)"
+  cat <<T
+     config                               prints the kit's token, among the rest
+     mqttsrv -host ${ip} -port 1884
+  The kit keeps that in its memory, so a reboot does not undo it. Then, on this machine, with the token:
+     planetai broker --kit <token>            a kit outside
+     planetai broker --kit <token>:indoor     a kit in a room, so it never enters the outside air
+  Give this machine a fixed address on the router (a DHCP reservation): the kit stores an address, not a search.
+  To keep the kit's page on smartcitizen.me too:  planetai config set SC_FORWARD <token>, and put its platform id in
+  SC_EXCLUDE, or the node reads it twice. Back to the platform only:  mqttsrv -host mqtt.smartcitizen.me -port 1883
+T
+  echo
+  printf '  Waiting for a kit (up to 3 minutes; a kit publishes once per its publish interval)'
+  local seen="" n
+  for _ in $(seq 1 90); do
+    n="$(api /health | json 'x=d.get("direct",{}); print(x.get("messages",0)+x.get("refused",0))' 2>/dev/null || echo 0)"
+    [[ "${n:-0}" -gt 0 ]] && { seen=1; break; }; printf '.'; sleep 2
+  done; echo
+  if [[ -n "$seen" ]]; then
+    local refused; refused="$(api /health | json 'print(d.get("direct",{}).get("refused",0))' 2>/dev/null || echo 0)"
+    if [[ "${refused:-0}" -gt 0 ]]; then
+      warn "a kit is publishing but its token is not listed, so nothing is kept yet:  planetai broker --kit <token>"
+      echo "  planetai logs app | grep sc-direct   names it by its sensor id (sck-…), never by its token."
+    else
+      say "readings arriving:"; cmd_sensors | grep -i "sck-" || true
+    fi
+  else
+    warn "nothing yet. In the kit's shell, \`mqttsrv\` with no arguments shows the host and port it uses;"
+    echo "  \`planetai logs mosquitto\` shows who connected to port 1884 and from where."
   fi
 }
 
@@ -3433,7 +3497,7 @@ case "${1:-help}" in
   update) shift; cmd_update "$@";;  backup) cmd_backup;;  config) shift; cmd_config "$@";;  role) shift; cmd_role "$@";;  logs) shift; cmd_logs "$@";;
   start) cmd_start;;  stop) cmd_stop;;  restart) cmd_restart;;  sensors) shift; cmd_sensors "$@";;  cells) shift; cmd_cells "$@";;
   mesh) shift; cmd_mesh "$@";;
-  meshtastic) shift; cmd_meshtastic "$@";;  reticulum) shift; cmd_reticulum "$@";;  broker) cmd_broker;;
+  meshtastic) shift; cmd_meshtastic "$@";;  reticulum) shift; cmd_reticulum "$@";;  broker) shift; cmd_broker "$@";;
   radio) shift; cmd_radio "$@";;
   homeassistant|ha) cmd_homeassistant;;
   packs) shift; cmd_packs "$@";;

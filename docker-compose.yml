@@ -81,7 +81,11 @@ services:
     image: eclipse-mosquitto:2
     profiles: [mqtt]
     restart: unless-stopped
-    ports: ["1883:1883"]                 # LAN-reachable on purpose: the Meshtastic gateway radio publishes here
+    ports:
+      - "1883:1883"                      # LAN-reachable on purpose: the Meshtastic gateway radio publishes here
+      # Smart Citizen Kits, which cannot send a password (config/mosquitto/mosquitto.conf). This machine only until
+      # `planetai broker --kit` sets MQTT_KIT_BIND=0.0.0.0: an anonymous port is opened by somebody, not by default.
+      - "${MQTT_KIT_BIND:-127.0.0.1}:1884:1884"
     volumes:
       - ./config/mosquitto:/mosquitto/config:ro
       - mosquitto:/mosquitto/data

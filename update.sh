@@ -108,6 +108,14 @@ fi
 # .env is read key by key, never sourced: a value with spaces or `$(...)` (a pack's env: line, a sentence the
 # wizard once wrote into NODE_KIND) would run as a command on the host.
 # nodes installed before v0.14 have no admin token; the GUI needs one to change settings
+# A node that federates its broker keeps an include_dir line in mosquitto.conf (tools/radio.py). The pull or the
+# tarball brings the shipped file, without it, and the bridges would go quiet with nothing in the log to say so.
+mosq_bridges() {
+  local mc=config/mosquitto/mosquitto.conf
+  [[ -f config/mosquitto/bridges/peers.conf && -f "$mc" ]] || return 0
+  grep -q '^include_dir /mosquitto/config/bridges' "$mc" || printf 'include_dir /mosquitto/config/bridges\n' >> "$mc"
+}
+
 rand_hex() { openssl rand -hex 16 2>/dev/null || head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 # judge the VALUE, not the line: a line like `ADMIN_TOKEN=   # comment` has text after = and no value
 envval() { { grep -E "^$1=" .env || true; } | tail -1 | cut -d= -f2- | sed 's/[[:space:]]*#.*$//' | tr -d '" '; }
@@ -186,7 +194,15 @@ elif [[ $PULL -eq 1 ]] && [[ -d .git ]]; then
   # the fetch above may have failed quietly; then origin/$branch is what was fetched last, and the pull says so
   if git rev-parse -q --verify "origin/$branch" >/dev/null; then wild_collisions core_in_ref "origin/$branch" || exit 1; fi
   before="$(git rev-parse HEAD)"
+  # `planetai radio federate --write` appends one line to the tracked mosquitto.conf, and a dirty tracked file stops
+  # an --ff-only pull. When that line is the only change, set it aside; mosq_bridges below puts it back.
+  mc=config/mosquitto/mosquitto.conf
+  if ! git diff --quiet -- "$mc" 2>/dev/null \
+     && [[ "$(git diff -U0 -- "$mc" | grep '^[-+][^-+]')" == "+include_dir /mosquitto/config/bridges" ]]; then
+    git checkout -q -- "$mc"
+  fi
   if ! spin "fetching the current version" git pull --ff-only origin "$branch"; then
+    mosq_bridges
     # The keeper's question is WHICH changes block the pull — name them, git's own error does not.
     # And name local commits too: with pull.rebase set, a clone carrying junk commits ("o", "www")
     # rebases them onto every update instead of refusing, and the dirt never surfaces.
@@ -214,6 +230,8 @@ elif [[ $PULL -eq 1 ]] && [[ -d .git ]]; then
     fi
   fi
 fi
+
+mosq_bridges
 
 # 4. apply the schema to the EXISTING database. init.sql only runs on a fresh volume; this is the other half.
 say "applying schema (idempotent)"
@@ -362,6 +380,11 @@ esac
 VER="$(git describe --tags --always 2>/dev/null || cat VERSION 2>/dev/null || echo dev)"
 if grep -q "^NODE_VERSION=" .env; then sed -i.bak "s|^NODE_VERSION=.*|NODE_VERSION=${VER}|" .env && rm -f .env.bak; else echo "NODE_VERSION=${VER}" >> .env; fi
 spin "restarting the containers" docker compose up -d || die "the containers did not start; see $ULOG"
+# A bind-mounted config file changing does not recreate the broker, so it would keep the rules it started with.
+if [[ -n "${before:-}" ]] && ! git diff --quiet "$before" HEAD -- config/mosquitto 2>/dev/null \
+   && [[ -n "$(docker compose ps -q mosquitto 2>/dev/null)" ]]; then
+  spin "restarting the broker (its configuration changed)" docker compose restart mosquitto || warn "the broker did not restart; by hand:  docker compose restart mosquitto"
+fi
 # The LoRa gateway (tools/radio.py) runs on the host, not in compose: macOS cannot pass USB into a container. So the
 # rebuild above never reaches it, and node #1's gateway ran a month-old radio.py while main changed it under it
 # (24 Nov 2026). Restart it where `planetai radio gateway --install` put its service; a node without one sees nothing.

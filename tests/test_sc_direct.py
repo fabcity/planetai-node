@@ -70,7 +70,7 @@ for payload in (b"", b"{", b"null", b'{"data": "x"}', b"{t:bad,55:x}"):
 
 # ---- on_mqtt: what the node stores, what /health counts, what waits to be forwarded
 hooks = sources
-assert hooks.MQTT_TOPICS == [("device/sck/#", 1)], "QoS 1, as the platform asks"
+assert hooks.MQTT_TOPICS == [("device/sck/#", 1), ("kit/device/sck/#", 1)], "QoS 1, as the platform asks; kit/ is the kit port"
 assert hooks.on_mqtt("msh/SG_923/2/json/LongFast/!a1", b"{}") is None, "another topic is not this pack's"
 s, r = hooks.on_mqtt(f"device/sck/{TOKEN}/meta", json.dumps(meta).encode())
 assert r == [] and s[0]["indoor"] is True and hooks.state["messages"] == 1
@@ -88,5 +88,34 @@ os.environ.pop("MQTT_HOST", None)
 assert hooks.status() == {}, "no broker, no direct key"
 os.environ["MQTT_HOST"] = "mosquitto"
 assert hooks.status() == {"direct": hooks.state} and TOKEN not in json.dumps(hooks.status())
+
+
+# ---- the kit port (1884, mount_point kit/): no password, so only the tokens in SC_KITS are stored
+KIT = "f00dfeed"
+ktopic = f"kit/device/sck/{KIT}/readings/raw"
+ROWS["SC_KITS"] = ""
+before = dict(hooks.state)
+assert hooks.on_mqtt(ktopic, raw) == ([], []), "an unlisted kit is this pack's message, and stores nothing"
+assert hooks.state["refused"] == before["refused"] + 1 and hooks.state["messages"] == before["messages"]
+assert KIT not in json.dumps(hooks.state) and hooks.sc_sensor_id(KIT) in hooks._refused, "the log names the id, never the token"
+ROWS["SC_KITS"] = f"someone, {KIT}"
+s, r = hooks.on_mqtt(ktopic, raw)
+assert s[0]["sensor_id"] == hooks.sc_sensor_id(KIT) and s[0]["indoor"] is False and len(r) == 9, "listed: stored, outdoor"
+assert s[0]["sensor_id"] == hooks.sc_sensor_id(KIT), "the same id it would have on port 1883: kit/ is not part of the token"
+ROWS["SC_KITS"] = f"{KIT}:indoor"
+s, r = hooks.on_mqtt(ktopic, raw)
+assert s[0]["indoor"] is True, "a stock kit sends no meta; SC_KITS says it is in a room, so it stays out of the outside air"
+assert hooks.SC_KITS() == {KIT: {"indoor": True}}
+ROWS["SC_KITS"] = f" {KIT} : INDOOR ,, other "
+assert hooks.SC_KITS() == {KIT: {"indoor": True}, "other": {}}
+# a listed kit in SC_FORWARD is forwarded with the topic it wrote, without kit/
+ROWS["SC_FORWARD"] = KIT
+hooks._queue.clear()
+hooks.on_mqtt(ktopic, raw)
+assert list(hooks._queue) == [(f"device/sck/{KIT}/readings/raw", raw, KIT)], "smartcitizen.me gets the kit's own topic"
+# the password listener is untouched by SC_KITS: a DIY node needs no listing
+ROWS["SC_KITS"] = ""
+s, r = hooks.on_mqtt(f"device/sck/{TOKEN}/readings", json.dumps(diy).encode())
+assert len(r) == 8
 
 print("test_sc_direct: ok")

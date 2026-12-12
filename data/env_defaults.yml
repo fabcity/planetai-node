@@ -203,6 +203,12 @@ MQTT_PASS:
 SC_FORWARD:
   default: ""
   help: "Smart Citizen Kits and DIY nodes can publish to this broker instead of the platform (`planetai broker`). The tokens listed here are forwarded on to smartcitizen.me unchanged; anything not listed stays in the house."
+MQTT_KIT_BIND:
+  default: "127.0.0.1"
+  help: "Smart Citizen Kits that publish straight to this node (`planetai broker --kit`). A kit cannot send a password, so it uses its own port, 1884, which reaches the house network only when MQTT_KIT_BIND=0.0.0.0, and only the tokens listed in SC_KITS are stored. Comma-separated tokens; a token is a credential."
+SC_KITS:
+  default: ""
+  help: "Smart Citizen Kits that publish straight to this node (`planetai broker --kit`). A kit cannot send a password, so it uses its own port, 1884, which reaches the house network only when MQTT_KIT_BIND=0.0.0.0, and only the tokens listed in SC_KITS are stored. Comma-separated tokens; a token is a credential."
 MESH_INDOOR_NODES:
   default: ""
   help: "Mesh node ids that are indoors, e.g. !abcd1234,!beef5678  (mesh sensors default to outdoor)"

@@ -47,10 +47,12 @@ indoor ones. DIY pods publish to `planetai/sensors/<id>/<metric>` on the same br
 
 **DIY nodes, direct** (`planetai broker`, read by the `smartcitizen` pack's `hooks.py` since 22 October 2026). A Making Sense Bali DIY node (its v4 portal asks where to publish) sends the
 platform's own topics and bytes to this node's Mosquitto: `device/sck/<token>/readings`, plus a retained `meta` message
-with the name, the site, the mounting height and whether it is indoors. The parser also reads a Smart Citizen Kit's
-`readings/raw` (`{t:...,55:28.3}`, what `mqtt -host <node> -port 1883` in the kit's shell would send), but the kit's
-firmware cannot send a password and this node's broker refuses anonymous clients, so a kit stays on the cloud path
-until a later version adds a listener scoped to `device/sck/#`. The node stores them with the device's own timestamp, which the cloud API never gives
+with the name, the site, the mounting height and whether it is indoors. A Smart Citizen Kit
+2.x publishes `readings/raw` (`{t:...,55:28.3}`) the same way after `mqttsrv -host <node> -port 1884` in its USB
+shell (`planetai broker --kit`). Its firmware connects with its token as client id and sends no password, so it has
+its own listener, 1884, with `mount_point kit/` and `config/mosquitto/kit.acl`: a client there writes its own
+`readings/raw` and nothing else, and the pack stores it only when `SC_KITS` lists the token (`<token>:indoor` for a
+kit in a room: a kit sends no `meta`). The port is this machine's alone until `MQTT_KIT_BIND=0.0.0.0`. The node stores them with the device's own timestamp, which the cloud API never gives
 (rule 2 below). Ids are `sck-` + 8 hex of the token's hash: the token is a credential and is never shown. Without a
 `meta` message a device is outdoor and named by its id. Tokens listed in `SC_FORWARD` are passed on to
 smartcitizen.me unchanged, through a queue that outlives an internet outage, so the device keeps its page there;
