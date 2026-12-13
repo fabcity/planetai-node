@@ -21,12 +21,14 @@ out/ground/glyphs/ and out/ground/meta.json, each replaced whole only when its f
 """
 import concurrent.futures as cf
 import gzip
+import http.client
 import json
 import math
 import os
 import sqlite3
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -48,9 +50,23 @@ GLYPH_RANGES = ["0-255", "256-511", "7680-7935", "8192-8447"]
 GLYPHS_URL = "https://protomaps.github.io/basemaps-assets/fonts/{font}/{range}.pbf"
 
 
-def get(url, headers=None, timeout=60):
-    with urllib.request.urlopen(urllib.request.Request(url, headers={**UA, **(headers or {})}), timeout=timeout) as r:
-        return r.read()
+def get(url, headers=None, timeout=60, tries=4):
+    """One GET, tried again when the connection stalls or drops. A run makes hundreds of these, once, often over a
+    borrowed or field connection; on 13 Dec 2026 node #4 (reComputer RK3576 behind a laptop's Internet Sharing) lost
+    every run to one read that stalled mid-body. An answer from the server — a 404 outside a drone mosaic, a 416 — is
+    final and not retried; only a 5xx or a broken connection is."""
+    for k in range(tries):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={**UA, **(headers or {})}), timeout=timeout) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            if e.code < 500 or k == tries - 1:
+                raise
+        except (TimeoutError, ConnectionError, urllib.error.URLError, http.client.HTTPException):
+            if k == tries - 1:
+                raise
+        print(f"  {url.split('/')[2]}: no answer, trying again ({k + 2} of {tries})", file=sys.stderr, flush=True)
+        time.sleep(2 * (k + 1))
 
 
 # ---------------------------------------------------------------- tiles in a square round the node
