@@ -1,7 +1,7 @@
 """packs/surface-heat, offline: the projection, the COG reader, the cloud mask, the cell against the ring, and the
 day with no new clear scene. No network, no database.
 
-The fixtures are two real 64x64 crops (ST_B10 and QA_PIXEL, 1.92 km a side) around this suite's test point in
+The fixtures are two real 40x40 crops (ST_B10 and QA_PIXEL, 1.2 km a side) around this suite's test point in
 Kuta Selatan, read from Planetary Computer on 15 Oct 2026: LC08 27 Sep 2026, clear over the cell, and LC09 28 Sep
 2026, cloud over the cell. Landsat Collection 2 is USGS public domain; each file says so and names its scene.
 
@@ -24,7 +24,7 @@ from pathlib import Path
 
 import h3
 
-LAT, LON = -8.8271, 115.15709                    # the earth suite's test point; not the house
+LAT, LON = -8.8277, 115.15418                    # the earth suite's test point; not the house
 os.environ.setdefault("NODE_LAT", str(LAT))
 os.environ.setdefault("NODE_LON", str(LON))
 
@@ -175,11 +175,11 @@ def inside(x, y):
 
 temps = [A.kelvin_to_c(dn, CLEAR["scale"], CLEAR["offset"])
          for k, (dn, q) in enumerate(zip(st["values"], qa["values"]))
-         if A.clear(q, dn) and inside(st["x0"] + (k % 64 + 0.5) * 30, st["y0"] - (k // 64 + 0.5) * 30)]
+         if A.clear(q, dn) and inside(st["x0"] + (k % st["w"] + 0.5) * 30, st["y0"] - (k // st["w"] + 0.5) * 30)]
 assert len(temps) > 700, f"a res-8 cell is about 820 pixels of 30 m; found {len(temps)}"
 assert abs(sum(temps) / len(temps) - res["lst"]) < 0.05, (sum(temps) / len(temps), res["lst"])
 # heat the cell by 500 DN (1.709 K) and the difference moves by exactly that, the ring not at all
-hot = dict(st, values=[dn + 500 if dn and inside(st["x0"] + (k % 64 + 0.5) * 30, st["y0"] - (k // 64 + 0.5) * 30)
+hot = dict(st, values=[dn + 500 if dn and inside(st["x0"] + (k % st["w"] + 0.5) * 30, st["y0"] - (k // st["w"] + 0.5) * 30)
                        else dn for k, dn in enumerate(st["values"])])
 res2 = A.surface(hot, qa, LAT, LON, fwd, CLEAR["scale"], CLEAR["offset"], 900, inner_m=500)
 assert abs(res2["lst_ring"] - res["lst_ring"]) < 1e-9
@@ -214,7 +214,7 @@ assert r["lst"] is not None and abs(r["lst_ring"] - 40) < 0.01 and abs(r["lst_de
 print("percentile: 100 for the hottest cell, 0 for the coolest; water is on neither side")
 
 # ---------------------------------------------------------------- MODIS overpass times
-assert A.overpass("2026-10-08T00:00:00Z", 1.5, LON) == datetime(2026, 10, 8, 17, 49, 22, 298400, tzinfo=timezone.utc)
+assert A.overpass("2026-10-08T00:00:00Z", 1.5, LON) == datetime(2026, 10, 8, 17, 49, 22, 996800, tzinfo=timezone.utc)
 assert A.overpass("2026-10-09T00:00:00Z", 22.5, LON).strftime("%d %H:%M") == "09 14:49"
 assert A.overpass("2026-10-09T00:00:00Z", 22.5, -70.6693).strftime("%d %H:%M") == "09 03:12", "west of Greenwich"
 print("MODIS: local solar overpass folded into the file's UTC day")
@@ -231,7 +231,7 @@ files = {}
 items = []
 for fx in (CLOUDY, CLEAR):
     for band, key in (("ST_B10", "st"), ("QA_PIXEL", "qa")):
-        files[href(fx["scene"], band)] = tiff(fx[key]["values"], 64, 64, 32, fx[key]["x0"], fx[key]["y0"], 30.0, 32650)
+        files[href(fx["scene"], band)] = tiff(fx[key]["values"], fx[key]["w"], fx[key]["h"], 32, fx[key]["x0"], fx[key]["y0"], 30.0, 32650)
     items.append({"id": fx["scene"], "properties": {"datetime": fx["datetime"], "platform": "landsat-8"},
                   "assets": {"lwir11": {"href": href(fx["scene"], "ST_B10"),
                                         "raster:bands": [{"scale": fx["scale"], "offset": fx["offset"]}]},
@@ -259,12 +259,12 @@ class Hc:
         return Resp({"features": self.features})
 
 
-A.INNER_M = 500                                   # the crops are 1.92 km a side: a 0.5-0.9 km ring fits in them
+A.INNER_M = 500                                   # the crops are 1.2 km a side: they hold the near part of a 0.5-0.9 km ring
 state, get = {}, Files(files)
 sensors, readings = A.landsat(Hc(items), state, LAT, LON, 900, 0.5, get=get)
 assert [s["sensor_id"] for s in sensors] == ["surface-cell"] and sensors[0]["kind"] == "model" and not sensors[0]["local"]
 assert sensors[0]["meta"]["scene"] == CLEAR["scene"], "the cloudy newer scene was skipped, the clear one used"
-assert {r[2] for r in readings} == {"lst", "lst_ring", "lst_delta"}, "no percentile from two ring cells"
+assert {r[2] for r in readings} == {"lst", "lst_ring", "lst_delta"}, "no percentile from fewer than five ring cells"
 assert all(r[0] == datetime(2026, 9, 27, 2, 29, 58, 673123, tzinfo=timezone.utc) for r in readings), "stamped at the pass"
 assert set(state["landsat_seen"]) == {CLEAR["scene"], CLOUDY["scene"]} and state["landsat_newest"] == CLEAR["datetime"]
 # the next day, the same two scenes: no new one, nothing read, nothing written

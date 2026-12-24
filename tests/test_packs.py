@@ -26,7 +26,7 @@ class HC:
 marine = {"latitude": -8.791664, "longitude": 115.125015, "current_units": {"wave_height": "m"},
           "current": {"time": "2026-09-05T03:45", "wave_height": 1.72, "wave_direction": 203, "wave_period": 11.75,
                       "swell_wave_height": 1.58, "swell_wave_period": 11.1, "sea_surface_temperature": 27.4}}
-os.environ.update(NODE_LAT="-8.8271", NODE_LON="115.15709")
+os.environ.update(NODE_LAT="-8.8277", NODE_LON="115.15418")
 s, r = coast.fetch(HC(marine))
 m = {k: v for _, _, k, v in r}
 assert s[0]["kind"] == "model" and s[0]["scale"] == "bioregion" and not s[0]["local"]
@@ -35,7 +35,7 @@ assert 4 < s[0]["meta"]["distance_km"] < 6, "the node is ~5 km from that ocean c
 # two node points inside one res-8 cell give the same sensor: distance_km whole km from the cell's middle, and a name
 # that carries the sea cell's public point and no distance
 import h3  # noqa: E402
-_cell = h3.latlng_to_cell(-8.8271, 115.15709, 8)
+_cell = h3.latlng_to_cell(-8.8277, 115.15418, 8)
 _c, _v = h3.cell_to_latlng(_cell), h3.cell_to_boundary(_cell)
 CORNERS = [(_c[0] + 0.8 * (v[0] - _c[0]), _c[1] + 0.8 * (v[1] - _c[1])) for v in (_v[0], _v[3])]
 _two = []
@@ -45,13 +45,13 @@ for la, lo in CORNERS:
 assert _two[0] == _two[1], f"two points in one cell, one sea sensor: {_two}"
 assert _two[0]["meta"]["distance_km"] == int(_two[0]["meta"]["distance_km"]), _two[0]["meta"]
 assert _two[0]["name"] == "Sea, nearest cell (-8.79, 115.13)", _two[0]["name"]
-os.environ.update(NODE_LAT="-8.8271", NODE_LON="115.15709")
+os.environ.update(NODE_LAT="-8.8277", NODE_LON="115.15418")
 os.environ.update(NODE_LAT="-8.5069", NODE_LON="115.2625", COAST_MAX_KM="10")     # Ubud
 try:
     coast.fetch(HC(marine)); raise AssertionError("an inland node must be refused")
 except RuntimeError:
     pass
-os.environ.update(NODE_LAT="-8.8271", NODE_LON="115.15709"); os.environ.pop("COAST_MAX_KM", None)
+os.environ.update(NODE_LAT="-8.8277", NODE_LON="115.15418"); os.environ.pop("COAST_MAX_KM", None)
 
 # ---------------------------------------------------------------- earth-engine, with a fake ee
 eepack = load("packs/earth-engine/adapter.py", "eepack")
@@ -96,7 +96,7 @@ class FakeGeom:
         return P()
 fake_ee = types.SimpleNamespace(ImageCollection=FakeIC, Reducer=FakeReducer, Geometry=FakeGeom)
 
-out = eepack.compute(fake_ee, -8.8271, 115.15709, 2025)
+out = eepack.compute(fake_ee, -8.8277, 115.15418, 2025)
 assert abs(out["tree_frac"] - 0.6) < 1e-9 and abs(out["built_frac"] - 0.3) < 1e-9 and abs(out["crop_frac"] - 0.1) < 1e-9
 assert out["water_frac"] == 0.0, "an absent class is 0, not missing"
 assert out["ndvi_median"] == 0.42 and out["night_lights"] == 3.7
@@ -147,7 +147,7 @@ _pgt = types.ModuleType("psycopg.types"); _pgt.json = _pgj; _pg.types = _pgt
 sys.modules.setdefault("psycopg", _pg); sys.modules.setdefault("psycopg.types", _pgt); sys.modules.setdefault("psycopg.types.json", _pgj)
 place = load("packs/place/adapter.py", "place_adapter")
 
-BALI = (-8.8271, 115.15709)
+BALI = (-8.8277, 115.15418)
 assert round(place.metres(*BALI, BALI[0] + 0.001, BALI[1])) == 111, "one thousandth of a degree of latitude is 111 m"
 assert round(place.metres(41.4036, 2.2033, 41.4036, 2.2043)) == 83, "longitude shrinks with the cosine of latitude"
 assert place.metres(*BALI, *BALI) == 0.0

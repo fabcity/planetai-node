@@ -32,6 +32,9 @@ one more feed for the board.
 - **24 Dec: a `pack.yaml` that is a list or a single word no longer empties the page or keeps the node from starting.**
   The node leaves that pack out and names it in the log. Set up still needs the file mended or taken out. Until then it
   does not open, and after a restart the other packs do not get what was saved for them there.
+- **25 Dec: tests, their data and the docs use the middle of the node's cell.** Where one of them needs a place near
+  node 1, it takes the middle of its cell, and the ground drawing that ships with the page is redrawn from there. The
+  page and the node's code stay the same.
 
 ## v0.94.0 — 2026-12-11 — A community node day to day
 

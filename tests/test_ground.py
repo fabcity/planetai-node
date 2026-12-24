@@ -27,7 +27,7 @@ except ImportError:
     sys.exit(0)
 import ground
 
-BALI = (-8.8271, 115.15709)          # node #1, Kuta Selatan
+BALI = (-8.8277, 115.15418)          # node #1, Kuta Selatan
 BARCELONA = (41.3874, 2.1686)
 paths = lambda svg: re.findall(r' d="([^"]+)"', svg)
 
@@ -193,7 +193,7 @@ assert h3.latlng_to_cell(*_a, 8) == h3.latlng_to_cell(*_b, 8) == bali_id
 assert ground.middle(*_a) == ground.middle(*_b) == _c, (ground.middle(*_a), ground.middle(*_b), _c)
 _h3, ground.h3 = ground.h3, None
 try:
-    assert ground.middle(-8.82716, 115.15709) == (-8.83, 115.16), ground.middle(-8.82716, 115.15709)
+    assert ground.middle(-8.82716, 115.15418) == (-8.83, 115.15), ground.middle(-8.82716, 115.15418)
 finally:
     ground.h3 = _h3
 print("  middle(): one point for every point of a cell, two decimals without h3")

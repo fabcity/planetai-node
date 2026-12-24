@@ -35,7 +35,7 @@ class R:
 
 
 KIT = {"name": "Sensor 3", "state": "has_published", "last_reading_at": "2026-09-02T03:11:31Z", "hardware": {"name": "Unknown"},
-       "location": {"exposure": "indoor", "latitude": -8.8271, "longitude": 115.15709},
+       "location": {"exposure": "indoor", "latitude": -8.8277, "longitude": 115.15418},
        "data": {"recorded_at": "2026-09-02T03:11:31Z", "sensors": [
            {"id": 234, "measurement": {"name": "PM2.5"}, "value": 7.0}, {"id": 237, "measurement": {"name": "Air Temperature"}, "value": 30.4},
            {"id": 238, "measurement": {"name": "Relative Humidity"}, "value": 63.5}, {"id": 241, "measurement": {"name": "AQI"}, "value": 55},

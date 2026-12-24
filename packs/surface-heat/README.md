@@ -111,5 +111,5 @@ NASA's LP DAAC, public domain. Microsoft Planetary Computer is the host, not the
 to file are `environmental/city/landsat-c2-surface-temperature` and `environmental/city/modis-lst-mod11a1`; once the
 vendored registry pin carries them, `pack.yaml` lists them under `sources:`.
 
-The test fixtures in `tests/data/surface-heat/` are two 64×64 crops of ST_B10 and QA_PIXEL from
+The test fixtures in `tests/data/surface-heat/` are two 40×40 crops of ST_B10 and QA_PIXEL from
 `LC08_L2SP_117066_20260927_02_T1` (clear) and `LC09_L2SP_116066_20260928_02_T1` (cloud over the cell).

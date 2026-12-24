@@ -289,7 +289,7 @@ print("  verify: with no map fetched it leaves the footprints as they are, and s
 # the adapter hands METRICS_SQL, over the features the fetch kept.
 import h3  # noqa: E402
 
-_cell = h3.latlng_to_cell(-8.8271, 115.15709, 8)
+_cell = h3.latlng_to_cell(-8.8277, 115.15418, 8)
 _c, _v = h3.cell_to_latlng(_cell), h3.cell_to_boundary(_cell)
 P1, P2 = [(_c[0] + 0.8 * (v[0] - _c[0]), _c[1] + 0.8 * (v[1] - _c[1])) for v in (_v[0], _v[3])]   # near opposite corners
 _dlat, _dlon = 1 / 111320.0, 1 / (111320.0 * math.cos(math.radians(_c[0])))

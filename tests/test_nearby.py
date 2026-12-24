@@ -1,8 +1,9 @@
 """The ring: which Bali Air Dispatch stations are this node's neighbours, and which are its own kit read twice.
 
 Run: PYTHONPATH=/tmp/stub:app python3 tests/test_nearby.py
-Against tests/data/bad_*_2026-09-07.json — the archive as it answered on 7 September 2026, saved whole, not
-numbers typed into a test. Every exclusion below fires on a real station; none of them needed a crafted case.
+Against tests/data/bad_*_2026-09-07.json — the archive as it answered on 7 September 2026, saved whole, with
+one edit: a station in node #1's own cell stands at that cell's centre, the rule in docs/design/fixtures/README.md.
+Every exclusion below fires on a real station; the proximity one is measured from the edited position.
 """
 import importlib.util
 import json
@@ -16,7 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _spec = importlib.util.spec_from_file_location("bad_adapter", os.path.join(ROOT, "packs/bali-air-dispatch/adapter.py"))
 B = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(B)
-LAT, LON = -8.8271, 115.15709          # node #1, bayu-2, Ungasan
+LAT, LON = -8.8277, 115.15418          # node #1, bayu-2, Ungasan
 # the Smart Citizen kits node #1 polls itself: SC_USER=tomasdiez, state has_published, seen in the last 3 days
 POLLED = {"sc-19898", "sc-19880", "sc-19849", "sc-19874", "sc-19897", "sc-19236"}
 
@@ -37,7 +38,7 @@ v = dict((r["station_id"], w) for r, w in B.verdicts(latest, LAT, LON, 15.0, POL
 assert v["sc-19236"].startswith("excluded: identity"), v["sc-19236"]
 assert v["sc-19898"].startswith("excluded: identity"), "a kit of ours 7 km away is still a kit we read twice"
 
-# ---- proximity. sc-19835 ("Bayu Kit") sits 10 m from the node and is NOT on the account the node polls, so
+# ---- proximity. sc-19835 ("Bayu Kit") stands on this suite's node point and is NOT on the account the node polls, so
 # identity misses it entirely. This is the rule that catches it, and it is why identity alone is not enough.
 assert v["sc-19835"].startswith("excluded: proximity"), v["sc-19835"]
 assert "sc-19835" not in POLLED, "the case only means something while this kit is not one we poll"
@@ -69,8 +70,8 @@ assert wide["aq--519205"] == "excluded: same device as iqs-kabupaten-badung-semp
 # collapsing them would delete real sensors, which is why the rule needs the name and not just the distance.
 assert not wide["sc-19762"].startswith("excluded: same device"), wide["sc-19762"]
 
-# ---- an external station is never `local`, at any distance. sc-19835 ("Bayu Kit") sits at node #1's exact
-# coordinates and stopped reporting on 16 August; whatever it is, the node must never count it as its own
+# ---- an external station is never `local`, at any distance. sc-19835 ("Bayu Kit") stands on this suite's
+# node point and stopped reporting on 16 August; whatever it is, the node must never count it as its own
 # measurement. Pinned where `local` is actually decided: stamp_local only ever narrows, so a row the adapter
 # did not claim cannot be widened into the house by being close.
 ring = {"station_id": "x-40m", "name": "forty metres away", "source": "IQAir",
@@ -135,7 +136,7 @@ else:
     _local = [r for r in trustdb.readings() if r[0] <= AT]
 
     def _run(rule, rows, keys, at=AT):
-        return trustdb.Node(rows, _who(keys)).run(RULES[rule], at, -8.8271, 115.15709)
+        return trustdb.Node(rows, _who(keys)).run(RULES[rule], at, -8.8277, 115.15418)
 
     # ---- over the real week, all three are silent. A rule that fires more than about twice a week is wrong.
     _start = min(r[0] for r in _local)
@@ -146,7 +147,7 @@ else:
         _at = _start + dt.timedelta(hours=_h)
         _n = trustdb.Node([r for r in _all if r[0] <= _at], _who(_keys))   # only what the node could have known
         for _k in RULES:
-            if _n.run(RULES[_k], _at, -8.8271, 115.15709):
+            if _n.run(RULES[_k], _at, -8.8277, 115.15418):
                 _fired[_k] += 1
     assert _fired == {"only_here": 0, "everywhere": 0, "alone": 0}, \
         f"node #1's real week was clean air with six neighbours; nothing should have fired: {_fired}"
@@ -168,7 +169,7 @@ else:
     assert _run("everywhere", _local + _ringrows(_keys, 45.0), _keys)[0]["stations"] == 6
     # the text's "{closest}, {nearest} km" is measured from the middle of the node's res-8 cell, in whole km
     import h3  # noqa: E402
-    _cell = h3.latlng_to_cell(-8.8271, 115.15709, 8)
+    _cell = h3.latlng_to_cell(-8.8277, 115.15418, 8)
     _c, _v = h3.cell_to_latlng(_cell), h3.cell_to_boundary(_cell)
     _corners = [(_c[0] + 0.8 * (v[0] - _c[0]), _c[1] + 0.8 * (v[1] - _c[1])) for v in (_v[0], _v[3])]
     for _rule, _rows in (("everywhere", _local + _ringrows(_keys, 45.0)), ("only_here", _smoke + _ringrows(_keys))):
@@ -189,7 +190,7 @@ else:
     _n = trustdb.Node(_local + _ringrows(_keys[:1]), _own_far
                       + [(f"bad-{_keys[0]}", "baliairdispatch", _st[_keys[0]]["name"],
                           _st[_keys[0]]["latitude"], _st[_keys[0]]["longitude"], False, False, "sensor")])
-    _r = _n.run(RULES["alone"], AT, -8.8271, 115.15709)
+    _r = _n.run(RULES["alone"], AT, -8.8277, 115.15418)
     assert _r and _r[0]["stations"] == 1, \
         f"five kits of the operator's own, all local=false, must not become five neighbours: {_r}"
 

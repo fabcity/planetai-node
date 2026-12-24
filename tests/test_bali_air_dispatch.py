@@ -38,14 +38,14 @@ bad = {"readings": [
     {"station_id": "pa-46949", "name": "Klungkung", "source": "PurpleAir", "latitude": -8.533623, "longitude": 115.39973, "observed_at": "2026-08-01T20:15:11.000Z", "stale": False, "pm25": 36.6, "pm25_raw": 47.8},
     {"station_id": "aq-1", "name": "Denpasar", "source": "AQICN", "latitude": -8.63, "longitude": 115.21, "observed_at": "2026-06-03T08:45:39.000Z", "stale": True, "pm25": 168},
     {"station_id": "iqs-x", "name": "Jimbaran villa", "source": "IQAir", "latitude": -8.79, "longitude": 115.16, "observed_at": "2026-09-02T02:00:00Z", "stale": False, "pm25": 22.0, "suspected_indoor": True}]}
-s, r = B.ring(HC(bad), -8.8271, 115.15709, 15)
+s, r = B.ring(HC(bad), -8.8277, 115.15418, 15)
 ids = {x["sensor_id"] for x in s}
 assert "bad-aq-1" not in ids, "stale must be dropped"
 assert "bad-pa-46949" not in ids, "42 km away must be outside a 15 km radius"
 # a station the archive suspects is indoors is not the street, so it is dropped by default. It is still a real
 # station someone may want, so BAD_INCLUDE_INDOOR=1 brings it back with the flag intact.
 assert "bad-iqs-x" not in ids, "suspected_indoor is dropped by default"
-s2, _ = B.ring(HC(bad), -8.8271, 115.15709, 15, include_indoor=True)
+s2, _ = B.ring(HC(bad), -8.8277, 115.15418, 15, include_indoor=True)
 x = [x for x in s2 if x["sensor_id"] == "bad-iqs-x"][0]
 assert x["indoor"] and x["source"] == "baliairdispatch" and x["local"] is False, "same id, same source, never local"
 
@@ -54,7 +54,7 @@ assert x["indoor"] and x["source"] == "baliairdispatch" and x["local"] is False,
 bad2 = {"readings": [
     {"station_id": "sc-19236", "name": "Sensor 5", "source": "Smart Citizen", "latitude": -8.8237, "longitude": 115.1664, "observed_at": "2026-09-05T02:00:00Z", "stale": False, "pm25": 7.0},
     {"station_id": "sc-19760", "name": "Bayu Sensor", "source": "Smart Citizen", "latitude": -8.8100, "longitude": 115.1600, "observed_at": "2026-09-05T02:00:00Z", "stale": False, "pm25": 8.0}]}
-s, r = B.ring(HC(bad2), -8.8271, 115.15709, 15, skip_station_ids={"sc-19236"})
+s, r = B.ring(HC(bad2), -8.8277, 115.15418, 15, skip_station_ids={"sc-19236"})
 ids = {x["sensor_id"] for x in s}
 assert "bad-sc-19236" not in ids, "a kit this node reads directly must be skipped from BAD"
 assert "bad-sc-19760" in ids, "someone else's kit still comes through BAD"
@@ -62,7 +62,7 @@ assert "bad-sc-19760" in ids, "someone else's kit still comes through BAD"
 # ---- 2. fetch(): off unless BAD_ENABLED=1; on, the node's own kits are skipped as the core did
 for k in ("BAD_ENABLED", "SC_DEVICES", "SC_USER", "AIRGRADIENT_HOSTS"):
     os.environ.pop(k, None)
-os.environ.update(NODE_LAT="-8.8271", NODE_LON="115.15709")
+os.environ.update(NODE_LAT="-8.8277", NODE_LON="115.15418")
 assert B.fetch(HC(bad2)) == ([], []), "off by default: a node outside Bali asks nothing"
 os.environ.update(BAD_ENABLED="1", SC_DEVICES="19236")
 s, _ = B.fetch(HC(bad2))
@@ -106,9 +106,9 @@ assert settings.writable("BAD_EXCLUDE")
 def _row(sid, lat, lon, **kw):
     return {"station_id": sid, "name": sid, "source": "KLHK", "latitude": lat, "longitude": lon,
             "observed_at": "2026-09-05T02:00:00Z", "stale": False, "pm25": 9.0, **kw}
-N = (-8.8271, 115.15709)
+N = (-8.8277, 115.15418)
 V = lambda rows, **kw: [v for _, v in B.verdicts(rows, *N, 15, **kw)]
-near, far = _row("-519205", -8.82656, 115.15709), _row("-9", -8.60, 115.15709)   # ~60 m and ~25 km
+near, far = _row("-519205", -8.82716, 115.15418), _row("-9", -8.60, 115.15418)   # ~60 m and ~25 km
 assert V([near]) == ["excluded: proximity (60 m from this node)"]
 assert V([near], include_ids={"-519205"}) == ["included"]
 assert V([far], include_ids={"-9"}) == ["included"] and V([far]) == ["excluded: beyond the radius"]
