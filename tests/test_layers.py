@@ -138,6 +138,12 @@ FAULTS = [
     (with_(whole="sometimes"), "whole"),
     (with_(whole={"metric": "m1"}), "whole"),
     (with_(licence={"name": "x", "open": "yes"}), "licence"),
+    (with_(figure=FIG, time="P1D"), "time"),
+    (with_(figure=FIG, time=["P1D"]), "time"),
+    (with_(issue=["a"]), "issue"),
+    (with_(drawing={"kind": "streams", "values": {"a": ["m1"]}}), "values"),
+    (with_(figure={**FIG, "sensor_id": ["s"]}), "sensor_id"),
+    (with_(licence={"name": "x", "open": 0}), "licence"),
 ]
 for text, why in FAULTS:
     out = declared(pack_with(text, issue=True))
@@ -394,6 +400,66 @@ empty = built(declared(pack_with(yaml.safe_dump({"layers": [{**GOOD, "key": "ove
               {"issues": {"mine": {**one, "stack": {"region": {"value": None, "provenance": None}}}}})["over"]
 assert empty["state"] == "absent" and empty["figure"] is None and empty["reason"] == TRI, empty
 print("  the file says what it knows about time, licence and reach; it never opens a non-commercial reading")
+
+# every field a layer may carry, given every kind of wrong thing: nothing raises, the other pack keeps its layer, and
+# whatever reaches the answer still has the answer's types
+FULL = {"key": "swept", "name": TRI, "group": "sky", "colour": "sky", "order": 5,
+        "figure": {"metric": "m1", "unit": "u", "dp": 1, "label": TRI, "sensor_id": "s1"}, "lines": [TRI],
+        "time": {"beat": "PT1H", "grain": "hour"}, "whole": {"metric": "m2", "at_least": 1},
+        "licence": {"name": "n", "open": True}, "drawing": {"kind": "streams", "shape": "roads", "values": {"a": "m1"}},
+        "reason": TRI}
+TIED = {**{k: v for k, v in FULL.items() if k != "figure"}, "issue": "mine"}
+PATHS = [(k,) for k in L.FIELDS] + [(f, k) for f in ("figure", "time", "whole", "licence", "drawing")
+                                    for k in FULL[f]] + [("drawing", "values", "a"), ("figure", "label", "en"),
+                                                         ("name", "en"), ("reason", "en"), ("lines", 0),
+                                                         ("lines", 0, "en")]
+WRONG = ["text", 7, ["a"], {"a": ["b"]}, True, None, ""]
+other = pack_with(yaml.safe_dump({"layers": [GOOD]}), pid="other")
+readings = [{"sensor_id": "s1", "metric": m, "value": 2.0, "ts": NOW, "kind": "sensor", "cadence": "PT1H", "nc": False}
+            for m in ("m1", "m2")]
+
+
+def text(x) -> bool:
+    return isinstance(x, str)
+
+
+def sound(x) -> None:
+    """The types the answer promises, for one layer."""
+    three = lambda v: isinstance(v, dict) and all(text(v.get(loc)) for loc in ("en", "id", "es"))  # noqa: E731
+    assert three(x["name"]) and x["colour"] in L.COLOURS and x["group"] in L.GROUPS, x
+    fig, t = x["figure"], x["time"]
+    assert fig is None or text(fig["unit"]) and type(fig["dp"]) is int and three(fig["label"]), x
+    assert all(three(line) for line in x["lines"]) and (x["reason"] is None or three(x["reason"])), x
+    assert t["beat"] is None or text(t["beat"]), x
+    assert t["grain"] in (None,) + L.GRAINS and text(x["licence"]["name"]), x
+    assert x["drawing"]["shape"] in (None,) + L.SHAPES and type(x["usable"]["free"]) is bool, x
+    assert all(v is None or type(v) in (int, float) for v in (x["drawing"]["values"] or {}).values()), x
+
+
+failed = []
+for base in (FULL, TIED):
+    for path in PATHS + ([("issue",)] if base is TIED else []):
+        for wrong in WRONG:
+            layer = json.loads(json.dumps(base))
+            at = layer
+            for step in path[:-1]:
+                at = at.get(step) if isinstance(at, dict) else at[step]
+                if at is None:
+                    break
+            if at is None:
+                continue                      # the tied layer has no figure to reach into
+            at[path[-1]] = wrong
+            try:
+                mine = pack_with(yaml.safe_dump({"layers": [layer]}), pid="t", issue=True)
+                out = built(declared(mine, other), {"issues": {"mine": one}}, readings, reaches={"t": True})
+                json.dumps(out, default=str)
+                assert "good" in out, "the other pack's layer is gone"
+                if "swept" in out:
+                    sound(out["swept"])
+            except Exception as e:  # noqa: BLE001 — every failure is listed, not only the first
+                failed.append((path, wrong, "tied" if base is TIED else "figure", type(e).__name__))
+assert not failed, "%d wrong values get through: %s" % (len(failed), failed)
+print("  any field of any type: nothing raises, the other pack's layer stays, the answer keeps its types")
 
 # --- which packs reach every cell ----------------------------------------------------------------
 import math                                    # noqa: E402

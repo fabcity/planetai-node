@@ -83,10 +83,13 @@ def _problem(d: dict, issue_keys: set, metrics: set) -> str | None:
     if drawing.get("shape") not in (None,) + SHAPES:
         return f"shape must be one of {', '.join(SHAPES)}"
     values = drawing.get("values")
-    if values is not None and not (isinstance(values, dict) and all(v in metrics for v in values.values())):
+    if values is not None and not (isinstance(values, dict)
+                                   and all(isinstance(v, str) and v in metrics for v in values.values())):
         return "values must map a name to one of this pack's metrics"
     issue, fig = d.get("issue"), d.get("figure")
     if issue is not None:
+        if not isinstance(issue, str):
+            return "issue must be the key of one issue"
         if fig is not None:
             return "figure and issue are both given"
         if issue not in issue_keys:
@@ -94,6 +97,10 @@ def _problem(d: dict, issue_keys: set, metrics: set) -> str | None:
     if fig is not None:
         if not isinstance(_map(fig).get("metric"), str):
             return "figure needs a metric"
+        if not isinstance(fig.get("unit"), (str, type(None))):
+            return "figure unit must be text"
+        if not isinstance(fig.get("sensor_id"), (str, type(None))):
+            return "figure sensor_id must be text"
         if "dp" in fig and not _whole_number(fig["dp"], 6):
             return "figure dp must be a whole number from 0 to 6"
         if fig.get("label") is not None and not _three(fig["label"]):
@@ -104,6 +111,8 @@ def _problem(d: dict, issue_keys: set, metrics: set) -> str | None:
             return "lines must be one or two, each with en, id and es"
         if any("{" in x[loc].replace("{value}", "") for x in lines for loc in LOCALES):
             return "a line may hold {value} and no other hole"
+    if not isinstance(d.get("time"), (dict, type(None))):
+        return "time must hold beat or grain"
     time = _map(d.get("time"))
     if time.get("beat") not in (None,) + BEATS:
         return f"beat must be one of {', '.join(BEATS)}"
@@ -115,7 +124,8 @@ def _problem(d: dict, issue_keys: set, metrics: set) -> str | None:
         if not (isinstance(_map(whole).get("metric"), str) and type(at_least) in (int, float)):
             return "whole must be `reaches`, or a metric and at_least"
     licence = d.get("licence")
-    if licence is not None and not (isinstance(licence, dict) and licence.get("open") in (None, True, False)):
+    if licence is not None and not (isinstance(licence, dict) and isinstance(licence.get("name"), (str, type(None)))
+                                    and type(licence.get("open")) in (bool, type(None))):
         return "licence must be a name and open: true or false"
     if d.get("reason") is not None and not _three(d["reason"]):
         return "reason needs en, id and es"
