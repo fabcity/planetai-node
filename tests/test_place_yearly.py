@@ -354,4 +354,32 @@ for pt in (P1, P2):
 assert got[0] == got[1], f"a place only one point's fetch reaches must give both points the same figures: {got}"
 assert "nearest_worship_m" not in got[0], f"a nearest beyond what the fetch is sure of is kept as no row: {got[0]}"
 print("  nearest: kept only when it is sure to be the nearest from the middle, whatever point the fetch was centred on")
+
+# A refresh on a node whose image has no earthengine-api: init_ee leaves with SystemExit, which `planetai run place ...`
+# prints and stops on. In the poll it costs the satellite's buildings, and the map's own rows are filed in that poll.
+import logging  # noqa: E402
+
+_run, _refresh_map, _said = PlaceCur.execute, place.refresh, []
+PlaceCur.execute = lambda self, sql, params=None: setattr(self, "row", None) if "radius_m" in sql else _run(self, sql, params)   # no run yet
+place.refresh = lambda con, hc, lat, lon, r: 1234
+_say = logging.Handler()
+_say.emit = lambda rec: _said.append(rec.getMessage())
+place.log.addHandler(_say)
+sys.modules.update(satellite=S, ee=None)            # the pack's own init_ee, where `import ee` fails
+try:
+    _, rows = place.fetch(None)
+except SystemExit as e:
+    rows = f"the fetch left with SystemExit ({str(e).splitlines()[0]})"
+finally:
+    PlaceCur.execute, place.refresh = _run, _refresh_map
+    place.log.removeHandler(_say)
+assert "buildings" in {r[2] for r in rows if len(r) == 4}, rows
+skipped = [m for m in _said if "Open Buildings skipped" in m]
+assert len(skipped) == 1 and "SystemExit" in skipped[0] and "needs earthengine-api" in skipped[0], _said
+try:
+    S.init_ee()
+    raise AssertionError("init_ee went on without earthengine-api")
+except SystemExit as e:
+    assert "planetai packs install" in str(e), "a command run by hand still stops here and says what to install"
+print("  poll: without earthengine-api the map's rows are filed and the log says the satellite half did not run")
 print("place yearly tests pass")
