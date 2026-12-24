@@ -39,14 +39,14 @@ assert round(_pack("air-quality").epa_2021_correct(28, 65), 1) == 14.8   # BAD's
 # Node #1 moved to Ungasan and kept three kits 1.2 km away marked local, so its "house" was three kits in
 # another building and it had no local outdoor sensor at all.
 assert round(sources.metres(-8.8160826, 115.1635438, -8.82371, 115.16641)) == 906, "two neighbouring cells' centres are 906 m apart"
-assert round(sources.metres(-8.8160826, 115.1635438, -8.8271, 115.15709)) == 1417, "the indoor cluster is 1.4 km away"
+assert round(sources.metres(-8.8160826, 115.1635438, -8.8277, 115.15418)) == 1653, "the indoor cluster is 1.7 km away"
 assert sources.metres(-8.8160826, 115.1635438, -8.8160826, 115.1635438) == 0.0
 
 NODE = (-8.8160826, 115.1635438)
 HOME = cells.home(*NODE)
 OWN = cells.own(HOME, {cells.cell_of(-8.82371, 115.16641)})
 here     = {"sensor_id": "sc-19236", "local": True,  "lat": -8.82371, "lon": 115.16641}
-far      = {"sensor_id": "sc-19880", "local": True,  "lat": -8.8271,  "lon": 115.15709}
+far      = {"sensor_id": "sc-19880", "local": True,  "lat": -8.8277,  "lon": 115.15418}
 theirs   = {"sensor_id": "bad-x",    "local": False, "lat": -8.82371, "lon": 115.16641}
 nocoords = {"sensor_id": "msh-abc",  "local": True,  "lat": None,     "lon": None}
 sources.stamp_local([here, far, theirs, nocoords], OWN)

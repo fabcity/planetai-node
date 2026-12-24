@@ -158,7 +158,7 @@ fleet = [
     {"sensor_id": "sc-home", "lat": NODE1_LAT, "lon": NODE1_LON, "local": True, "kind": "sensor"},
     {"sensor_id": "sc-19236", "lat": toward_n1(0.55)[0], "lon": toward_n1(0.55)[1], "local": True, "kind": "sensor"},  # ~470 m, in n1
     {"sensor_id": "sc-19874", "lat": toward_n1(0.57)[0], "lon": toward_n1(0.57)[1], "local": True, "kind": "sensor"},  # ~490 m, in n1
-    {"sensor_id": "sc-19880", "lat": -8.8271, "lon": 115.15709, "local": True, "kind": "sensor"},       # 1207 m, outside ring
+    {"sensor_id": "sc-19880", "lat": -8.8277, "lon": 115.15418, "local": True, "kind": "sensor"},       # 1207 m, outside ring
     {"sensor_id": "sc-n2-far", "lat": pt_n2[0], "lon": pt_n2[1], "local": True, "kind": "sensor"},      # in n2, > 500 m (1072 m)
     {"sensor_id": "bad-n3", "lat": near_n3[0], "lon": near_n3[1], "local": False, "kind": "sensor"},    # in n3 < 500 m, not local
     {"sensor_id": "peer-n3", "lat": near_n3[0], "lon": near_n3[1], "local": True, "kind": "peer"},      # in n3 < 500 m, peer

@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.join(ROOT, "packs", "forecast"))
 import adapter as A  # noqa: E402
 import territory as T  # noqa: E402
 
-LAT, LON = -8.8271, 115.15709
+LAT, LON = -8.8277, 115.15418
 
 # ---- the pure part
 home = T.points("home", LAT, LON, "forecast-om")

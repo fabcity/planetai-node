@@ -16,8 +16,8 @@ from pathlib import Path
 
 import numpy as np
 
-os.environ.setdefault("NODE_LAT", "-8.8271")
-os.environ.setdefault("NODE_LON", "115.15709")
+os.environ.setdefault("NODE_LAT", "-8.8277")
+os.environ.setdefault("NODE_LON", "115.15418")
 os.environ.setdefault("NODE_NAME", "test-node")
 
 spec = importlib.util.spec_from_file_location("earthpack", "packs/earth/adapter.py")
@@ -79,26 +79,26 @@ d1, _ = A.cosine_distance(rand_a, rand_b, rows=7)
 assert np.allclose(np.nan_to_num(d_rand), np.nan_to_num(d1), atol=1e-6)
 
 # ---------------------------------------------------------------- the window, against a known tile
-# Node #1: -8.8271, 115.15709 falls in 50S tile x...-0000000000-0000008192, whose pixel origin is
-# 254240 E. The measured centre pixel is row 680, col 4306, and a 5000 m radius gave a window at
-# col_off 3806, row_off 180, 1000 x 1000. That is the arithmetic below, with no raster and no projection.
-r0, c0, r1, c1, clipped = A.window_px(680, 4306, 5000, 8192, 8192)
-assert (r0, c0, r1 - r0, c1 - c0) == (180, 3806, 1000, 1000), (r0, c0, r1, c1)
+# Node #1: -8.8277, 115.15418 falls in 50S tile x...-0000000000-0000008192, whose pixel origin is
+# 254240 E. The pixel at that point is row 687, col 4274, and a 5000 m radius gives a window at
+# col_off 3774, row_off 187, 1000 x 1000. That is the arithmetic below, with no raster and no projection.
+r0, c0, r1, c1, clipped = A.window_px(687, 4274, 5000, 8192, 8192)
+assert (r0, c0, r1 - r0, c1 - c0) == (187, 3774, 1000, 1000), (r0, c0, r1, c1)
 assert not clipped
 # and at an edge it clips rather than reading outside the tile
-r0, c0, r1, c1, clipped = A.window_px(100, 4306, 5000, 8192, 8192)
+r0, c0, r1, c1, clipped = A.window_px(100, 4274, 5000, 8192, 8192)
 assert (r0, r1 - r0) == (0, 600) and clipped
 try:
-    A.window_px(-900, 4306, 5000, 8192, 8192); raise AssertionError("a square wholly off the tile must raise")
+    A.window_px(-900, 4274, 5000, 8192, 8192); raise AssertionError("a square wholly off the tile must raise")
 except RuntimeError:
     pass
 
 # ---------------------------------------------------------------- the zone the index is searched by
-assert A.utm_zone(-8.8271, 115.15709) == "50S"          # Bali
+assert A.utm_zone(-8.8277, 115.15418) == "50S"          # Bali
 assert A.utm_zone(41.3874, 2.1686) == "31N"             # Barcelona
 assert A.utm_zone(-33.4310, -70.6045) == "19S"          # Santiago
 assert A.utm_zone(42.3601, -71.0589) == "19N"           # Boston
-assert A.utm_zone(0.0, -180.0) == "1N" and A.utm_zone(-1.0, 179.999) == "60S"
+assert A.utm_zone(0.0, -187.0) == "1N" and A.utm_zone(-1.0, 179.999) == "60S"
 # the index is sorted 1N..60N then 1S..60S; the search depends on that order
 assert A._zone_key("1N") < A._zone_key("60N") < A._zone_key("1S") < A._zone_key("50S")
 
@@ -191,7 +191,7 @@ assert A.ATTRIBUTION == manifest["attribution"]
 # The cached years are named by year alone. Before this, changing NODE_LAT/NODE_LON re-resolved the tiles but every
 # cached year was skipped as "already cached", so the node went on comparing the previous square, and verify passed
 # because it measured the window's size and never its position.
-BALI = (-8.8271, 115.15709)
+BALI = (-8.8277, 115.15418)
 assert round(A.metres(*BALI, BALI[0] + 0.001, BALI[1])) == 111
 assert A.move_tolerance(5000) == 50.0 and A.move_tolerance(1000) == 25.0, "1% of the radius, floor 25 m"
 assert A.drift({}, *BALI) is None, "a cache with no point recorded cannot be placed"
@@ -230,7 +230,7 @@ with tempfile.TemporaryDirectory() as tmp:
     was_name = os.environ["NODE_NAME"]
     os.environ["NODE_NAME"] = "bayu-ungasan"
     root = Path(tmp) / "earth"
-    LAT, LON = -8.8271, 115.15709
+    LAT, LON = -8.8277, 115.15418
     assert A.node() == "bayu-ungasan"
 
     # nothing on disk: the node's own name, exactly as before
@@ -286,7 +286,7 @@ print("earth cache: a rename costs nothing, a move still costs everything")
 # it does, rather than grepping it for the word --all.
 import subprocess
 with tempfile.TemporaryDirectory() as tmp:
-    env = {**os.environ, "PACK_OUT": tmp, "NODE_NAME": "t", "NODE_LAT": "-8.8271", "NODE_LON": "115.15709",
+    env = {**os.environ, "PACK_OUT": tmp, "NODE_NAME": "t", "NODE_LAT": "-8.8277", "NODE_LON": "115.15418",
            "EARTH_RADIUS_M": "5000", "PYTHONPATH": os.getcwd()}
     cache = Path(tmp) / "earth" / "t"; cache.mkdir(parents=True)
     win = {"crs": "EPSG:32750", "bounds": {"west": 0.0, "east": 40.0, "south": 0.0, "north": 40.0},
@@ -295,7 +295,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for y in (2020, 2021, 2022):
         np.save(cache / f"{y}.npy", rng2.integers(-100, 100, size=(64, 4, 4)).astype(np.int8))
     (cache / "meta.json").write_text(json.dumps(
-        {"lat": -8.8271, "lon": 115.15709, "radius_m": 5000, "windows": {str(y): win for y in (2020, 2021, 2022)}}))
+        {"lat": -8.8277, "lon": 115.15418, "radius_m": 5000, "windows": {str(y): win for y in (2020, 2021, 2022)}}))
 
     def run(*a):
         return subprocess.run([sys.executable, "packs/earth/change.py", *a], env=env, capture_output=True, text=True)
@@ -396,7 +396,7 @@ with tempfile.TemporaryDirectory() as tmp:
 # The crop, from a synthetic tile: every ground pixel has its own distance, so two windows read around two
 # different points inside the same res-8 cell hold the same values wherever they overlap, as two fetches would.
 fwd = A.projection(32750)
-LATH, LONH = -8.8271, 115.15709
+LATH, LONH = -8.8277, 115.15418
 home = h3.latlng_to_cell(LATH, LONH, 8)
 cen = h3.cell_to_latlng(home)
 

@@ -9,8 +9,8 @@ import re
 import tempfile
 from datetime import datetime, timezone
 
-os.environ.setdefault("NODE_LAT", "-8.8271")
-os.environ.setdefault("NODE_LON", "115.15709")
+os.environ.setdefault("NODE_LAT", "-8.8277")
+os.environ.setdefault("NODE_LON", "115.15418")
 os.environ.setdefault("NODE_NAME", "test-node")
 os.environ["PACK_OUT"] = tempfile.mkdtemp()
 os.environ.pop("HYDRO_RADIUS_KM", None)
@@ -49,7 +49,7 @@ d = A.to_line(60.0, 0.0, [(0.02, 59.9), (0.02, 60.1)])
 check(abs(d - 0.02 * 111320 * 0.5) < 2, f"a degree of longitude at 60 N is half: {d:.1f} m")
 
 # ---------------------------------------------------------------- the square and the rounding
-w, s, e, n = A.square(-8.8271, 115.15709, 25)
+w, s, e, n = A.square(-8.8277, 115.15418, 25)
 check(abs((n - s) * 111320 - 50000) < 1, "the square is 50 km tall")
 check(e - w > n - s, "and wider in degrees than tall, away from the equator")
 check(A.rnd([(1.000001, 2.0), (1.000002, 2.0), (1.5, 2.25)]) == [[1.0, 2.0], [1.5, 2.25]], "five decimals, repeats dropped")
@@ -61,7 +61,7 @@ river = {"hyriv_id": 1, "dist_m": 4980, "dis_av_cms": 0.125, "ord_stra": 1, "upl
 big = {"hyriv_id": 2, "dist_m": 23180, "dis_av_cms": 10.592, "ord_stra": 3, "upland_skm": 304.0, "dist_dn_km": 5.2,
        "endorheic": 0}
 t = datetime(2026, 11, 8, 6, 0, tzinfo=timezone.utc)
-kept = {"lat": -8.8271, "lon": 115.15709, "radius_km": 25, "region": "au", "fetched_at": t.isoformat(),
+kept = {"lat": -8.8277, "lon": 115.15418, "radius_km": 25, "region": "au", "fetched_at": t.isoformat(),
         "nearest": river, "largest": big,
         "basin": {"level12": {"hybas_id": 5120011560, "pfaf_id": 512000000000, "sub_area": 319.0, "up_area": 319.0},
                   "level4": {"hybas_id": 5040000000, "pfaf_id": 5150, "sub_area": 140535.0, "up_area": 140535.0}},
@@ -86,7 +86,7 @@ check("where it ends inland" in A.sentence({**big, "endorheic": 1}), "an endorhe
 # river_m and the sentences in meta are from the middle of the node's res-8 cell: two node points inside one cell keep
 # the same figure, to the nearest 100 m, and the sentences say whole km. /hydro still reads the result as kept.
 import h3  # noqa: E402
-_cell = h3.latlng_to_cell(-8.8271, 115.15709, 8)
+_cell = h3.latlng_to_cell(-8.8277, 115.15418, 8)
 _c, _v = h3.cell_to_latlng(_cell), h3.cell_to_boundary(_cell)
 seen = []
 for v in (_v[0], _v[3]):                                       # near opposite corners of the cell
@@ -95,7 +95,7 @@ for v in (_v[0], _v[3]):                                       # near opposite c
     A.result_file().write_text(json.dumps({**kept, "lat": pt[0], "lon": pt[1]}))     # as fetched at that point
     s_, r_ = A.fetch(None)
     seen.append(({m: x for _, _, m, x in r_}, s_[0]["meta"]))
-os.environ.update(NODE_LAT="-8.8271", NODE_LON="115.15709")
+os.environ.update(NODE_LAT="-8.8277", NODE_LON="115.15418")
 A.result_file().write_text(json.dumps(kept))
 check(seen[0][0] == seen[1][0], f"two points in one cell keep the same rows: {seen[0][0]} {seen[1][0]}")
 check(seen[0][0]["river_m"] % 100 == 0, f"river_m to the nearest 100 m: {seen[0][0]['river_m']}")
@@ -112,7 +112,7 @@ check(set(x.strip() for x in m.group(1).split(",")) == set(got), "pack.yaml metr
 # moved: a result kept around another point is not this node's
 os.environ["NODE_LAT"] = "-8.80"
 check(A.result() == {} and A.fetch(None) == ([], []), "a node that moved 3 km shows nothing until it fetches again")
-os.environ["NODE_LAT"] = "-8.8271"
+os.environ["NODE_LAT"] = "-8.8277"
 os.environ["HYDRO_RADIUS_KM"] = "10"
 check(A.result() == {}, "a different square is not the kept one")
 os.environ.pop("HYDRO_RADIUS_KM")

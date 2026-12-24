@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 os.environ.setdefault("DATABASE_URL", "postgresql://unused/never-connected")
 os.environ["PACKS_DIR"] = str(ROOT / "packs")
 os.environ["PACKS_ENABLED"] = "fire,forecast"
-LAT, LON = -8.8271, 115.15709
+LAT, LON = -8.8277, 115.15418
 os.environ["NODE_LAT"], os.environ["NODE_LON"] = str(LAT), str(LON)
 os.environ["PACK_OUT"] = tempfile.mkdtemp()
 for k in ("FIRE_LOCAL_KM", "FIRE_REGION_KM"):

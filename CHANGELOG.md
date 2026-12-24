@@ -15,6 +15,9 @@ one more feed for the board.
   figure. See [how old a figure is](docs/site/concepts.md#how-old-a-figure-is-and-whether-you-can-use-it).
 - **24 Dec: sensors say how often they speak.** The AirGradient, PurpleAir, Smart Citizen, Bali Air Dispatch and Predict
   packs now store a cadence, and the place pack counts `green_ha`.
+- **25 Dec: tests, their data and the docs use the middle of the node's cell.** Where one of them needs a place near
+  node 1, it takes the middle of its cell, and the ground drawing that ships with the page is redrawn from there. The
+  page and the node's code stay the same.
 
 ## v0.94.0 — 2026-12-11 — A community node day to day
 

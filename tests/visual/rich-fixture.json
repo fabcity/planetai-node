@@ -8,7 +8,7 @@
     "imagery": { "sentinel": [2019, 2022, 2025], "landsat": [],
       "credit": ["Contains modified Copernicus Sentinel data, processed by Google Earth Engine.",
         "Landsat courtesy of the U.S. Geological Survey."] },
-    "png": null, "lat": -8.8271, "lon": 115.15709, "radius_m": 5000,
+    "png": null, "lat": -8.8277, "lon": 115.15418, "radius_m": 5000,
     "attribution": "The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind. CC BY 4.0.",
     "hint": "3 year(s) cached, nothing compared yet: planetai run earth change"
   },
@@ -22,11 +22,11 @@
   ],
 
   "forecast": {
-    "point": { "lat": -8.8271, "lon": 115.15709 },
+    "point": { "lat": -8.8277, "lon": 115.15418 },
     "sources": [
       { "sensor_id": "forecast-bmkg", "name": "BMKG", "lat": -8.83, "lon": 115.16,
         "issued": "2026-09-15T00:00:00+00:00", "fetched": "2026-09-15T06:00:00+00:00", "km_from_node": 1.1 },
-      { "sensor_id": "forecast-om", "name": "Open-Meteo", "lat": -8.8271, "lon": 115.15709,
+      { "sensor_id": "forecast-om", "name": "Open-Meteo", "lat": -8.8277, "lon": 115.15418,
         "issued": "2026-09-15T06:00:00+00:00", "fetched": "2026-09-15T06:05:00+00:00", "km_from_node": 0 }
     ],
     "attribution": ["BMKG (Badan Meteorologi, Klimatologi, dan Geofisika), api.bmkg.go.id",

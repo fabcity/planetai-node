@@ -16,7 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _spec = importlib.util.spec_from_file_location("bad_adapter", os.path.join(ROOT, "packs/bali-air-dispatch/adapter.py"))
 B = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(B)
-LAT, LON = -8.8271, 115.15709          # node #1, bayu-2, Ungasan
+LAT, LON = -8.8277, 115.15418          # node #1, bayu-2, Ungasan
 # the Smart Citizen kits node #1 polls itself: SC_USER=tomasdiez, state has_published, seen in the last 3 days
 POLLED = {"sc-19898", "sc-19880", "sc-19849", "sc-19874", "sc-19897", "sc-19236"}
 
@@ -135,7 +135,7 @@ else:
     _local = [r for r in trustdb.readings() if r[0] <= AT]
 
     def _run(rule, rows, keys, at=AT):
-        return trustdb.Node(rows, _who(keys)).run(RULES[rule], at, -8.8271, 115.15709)
+        return trustdb.Node(rows, _who(keys)).run(RULES[rule], at, -8.8277, 115.15418)
 
     # ---- over the real week, all three are silent. A rule that fires more than about twice a week is wrong.
     _start = min(r[0] for r in _local)
@@ -146,7 +146,7 @@ else:
         _at = _start + dt.timedelta(hours=_h)
         _n = trustdb.Node([r for r in _all if r[0] <= _at], _who(_keys))   # only what the node could have known
         for _k in RULES:
-            if _n.run(RULES[_k], _at, -8.8271, 115.15709):
+            if _n.run(RULES[_k], _at, -8.8277, 115.15418):
                 _fired[_k] += 1
     assert _fired == {"only_here": 0, "everywhere": 0, "alone": 0}, \
         f"node #1's real week was clean air with six neighbours; nothing should have fired: {_fired}"
@@ -168,7 +168,7 @@ else:
     assert _run("everywhere", _local + _ringrows(_keys, 45.0), _keys)[0]["stations"] == 6
     # the text's "{closest}, {nearest} km" is measured from the middle of the node's res-8 cell, in whole km
     import h3  # noqa: E402
-    _cell = h3.latlng_to_cell(-8.8271, 115.15709, 8)
+    _cell = h3.latlng_to_cell(-8.8277, 115.15418, 8)
     _c, _v = h3.cell_to_latlng(_cell), h3.cell_to_boundary(_cell)
     _corners = [(_c[0] + 0.8 * (v[0] - _c[0]), _c[1] + 0.8 * (v[1] - _c[1])) for v in (_v[0], _v[3])]
     for _rule, _rows in (("everywhere", _local + _ringrows(_keys, 45.0)), ("only_here", _smoke + _ringrows(_keys))):
@@ -189,7 +189,7 @@ else:
     _n = trustdb.Node(_local + _ringrows(_keys[:1]), _own_far
                       + [(f"bad-{_keys[0]}", "baliairdispatch", _st[_keys[0]]["name"],
                           _st[_keys[0]]["latitude"], _st[_keys[0]]["longitude"], False, False, "sensor")])
-    _r = _n.run(RULES["alone"], AT, -8.8271, 115.15709)
+    _r = _n.run(RULES["alone"], AT, -8.8277, 115.15418)
     assert _r and _r[0]["stations"] == 1, \
         f"five kits of the operator's own, all local=false, must not become five neighbours: {_r}"
 

@@ -33,7 +33,7 @@ import days as D  # noqa: E402
 
 TZ = ZoneInfo("Asia/Makassar")
 UTC = timezone.utc
-LAT, LON = -8.8271, 115.15709
+LAT, LON = -8.8277, 115.15418
 
 # ---- hazards(): what the coast pack declares
 SET = {}

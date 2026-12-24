@@ -11,7 +11,7 @@ import tempfile
 import time
 
 OUT = tempfile.mkdtemp()
-os.environ.update(PACKS_DIR="packs", ADMIN_TOKEN="admin-tok", NODE_LAT="-8.8271", NODE_LON="115.15709",
+os.environ.update(PACKS_DIR="packs", ADMIN_TOKEN="admin-tok", NODE_LAT="-8.8277", NODE_LON="115.15418",
                   NODE_NAME="t", PACK_OUT=OUT, DATABASE_URL="postgresql://unused/never-connected")
 for k in ("TERRAIN_RADIUS_M", "TERRAIN_DEM_PATH", "TERRAIN_DEM_LICENCE"):
     os.environ.pop(k, None)
@@ -44,7 +44,7 @@ def check(ok, msg):
 
 
 def keep(**more):
-    d = {"lat": -8.8271, "lon": 115.15709, "radius_m": 5000, "computed_at": "2026-12-08T04:00:00+00:00",
+    d = {"lat": -8.8277, "lon": 115.15418, "radius_m": 5000, "computed_at": "2026-12-08T04:00:00+00:00",
          "dem": {"kind": "glo30", "tiles": [], "missing": [], "why": ""}, "publish": True, "point": {},
          "low_points": [{"id": "lp1", "lat": -8.8123, "lon": 115.1654, "upslope_ha": 3.2, "hollow_m": 0.4},
                         {"id": "lp2", "lat": -8.83, "lon": 115.15, "upslope_ha": 0.5, "hollow_m": 0.0}],
