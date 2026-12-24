@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The dashboard, browsable, from a committed fixture and no database.
+"""The page, browsable, from a committed fixture and no database.
 
     python3 tools/preview.py [fixture] [--port 8123]
     open http://127.0.0.1:8123/?fixture=<name>
@@ -7,22 +7,28 @@
 WHY THIS EXISTS. Reviewing the page meant one of two things: static renders from
 `tests/visual/measure.mjs`, which nobody can click, or a whole node with Postgres and Docker behind
 it. This is the third: a real browser on the real page, with a real capture of a real node, and
-nothing to install. Every number on it is node #1's.
+nothing to install. Every number on it is node #1's, but for the Wall's map: no capture holds `/wall`,
+so that one is the hand-built body the tests use, moved to the capture's own last 24 hours.
 
-IT SERVES WHAT THE NODE SERVES AND NOT ONE PATH MORE. `COMPANIONS` is imported from `app/main.py`
-rather than reimplemented, and `/static/<name>` takes a NAME — no slashes, no traversal, no falling
-through to the directory layout. The measuring rig once fell through to the layout, served
-`/static/fonts/x.woff2`, and so hid for weeks that the mono had never loaded on a node. A preview
-that is more generous than the thing it previews reports a page that does not exist.
+`tools/shots.py` takes its pictures of the page through this same handler.
+
+IT SERVES WHAT THE NODE SERVES AND NOT ONE PATH MORE. The page itself (the doors, `?layout=mobile`,
+`?layout=classic`) and `COMPANIONS` are `app/main.py`'s own rather than reimplemented, and
+`/static/<name>` takes a NAME — no slashes, no traversal, no falling through to the directory layout.
+The measuring rig once fell through to the layout, served `/static/fonts/x.woff2`, and so hid for
+weeks that the mono had never loaded on a node. A preview that is more generous than the thing it
+previews reports a page that does not exist.
 
 The routes are the snapshot's own keys under the paths the node answers them at, which is what
 `serveNodeAPI()` in the rig does for the same reason. `/issues` is REPLAYED through the engine rather
 than served from the file, so what you read is what this checkout's code makes of that data — which
 is the point of previewing a branch.
 """
+import argparse
 import json
 import os
 import sys
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
@@ -68,6 +74,8 @@ FIXTURES = ROOT / "app" / "issues" / "fixtures"
 # The design repo's plan, which this repository does not carry. Absent is a supported state: the
 # ground draws the grid and says it has no plan, exactly as a node without the place pack does.
 PLAN = Path(os.environ.get("PLANETAI_DESIGN_REPO", ROOT.parent / "planetai-design")) / "data" / "place.geojson"
+# What the Wall's map draws, hand-built in /wall's shape at node #1 (the visual rig answers with it too).
+WALL = ROOT / "tests" / "fixtures" / "wall-node1.json"
 
 # Snapshot key -> the path the node answers it at. Anything not here is a 404, as it would be.
 FROM_SNAPSHOT = {
@@ -82,12 +90,12 @@ FROM_SNAPSHOT = {
 }
 
 
-def companions():
-    """The node's own static allowlist, imported from main.py. No fallback, on purpose.
+def node_app():
+    """app/main.py itself, for its page route and its static allowlist. No fallback, on purpose.
 
     main.py starts its pollers and its MQTT thread at import, and here they would hammer a database
     that is not there. So `Thread.start` is a no-op for the duration of the import: the module is
-    wanted for one dict, not for its behaviour.
+    wanted for two things it holds, not for its behaviour.
 
     A failure is FATAL rather than a flat mirror of app/static. The first version of this function
     fell back, and the fallback served OFL-Figtree.txt and every file under fonts/ — a preview more
@@ -97,7 +105,7 @@ def companions():
     threading.Thread.start = lambda self: None
     try:
         import main                               # noqa: PLC0415
-        return main.COMPANIONS
+        return main
     except Exception as e:                        # noqa: BLE001
         sys.exit(f"app/main.py did not import, so the node's own static allowlist is unavailable "
                  f"and this preview will not guess at it: {e}")
@@ -108,7 +116,9 @@ def companions():
 TYPES = {".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml",
          ".json": "application/json", ".html": "text/html", ".ttf": "font/ttf",
          ".woff2": "font/woff2", ".txt": "text/plain"}
-COMPANIONS = companions()
+MAIN = node_app()
+COMPANIONS = MAIN.COMPANIONS
+DEFAULT = "node1-2026-10-06-figures"              # the capture a request that names none is answered from
 _cache: dict[str, dict] = {}
 
 
@@ -131,8 +141,11 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Cache-Control", "no-cache, must-revalidate")
-        self.end_headers()
-        self.wfile.write(raw)
+        try:
+            self.end_headers()
+            self.wfile.write(raw)
+        except ConnectionError:                   # the page moved on before it was answered, as a phone does at /
+            pass
 
     def do_GET(self):                             # noqa: N802
         u = urlparse(self.path)
@@ -146,11 +159,10 @@ class H(BaseHTTPRequestHandler):
             # refusal: this server exists to show a capture, and which capture is its business.
             if "fixture" not in q:
                 self.send_response(302)
-                self.send_header("Location", f"{p}?fixture={DEFAULT}")
+                self.send_header("Location", f"{p}?fixture={DEFAULT}" + (f"&{u.query}" if u.query else ""))
                 self.end_headers()
                 return None
-            page = "index.html" if (q.get("layout") or [""])[0] == "classic" else "doors.html"   # app/main.py::ui
-            return self.send(200, (ROOT / "app" / "static" / page).read_bytes(), "text/html")
+            return self.send(200, MAIN.ui((q.get("layout") or [""])[0]).body, "text/html")
 
         if p.startswith("/static/"):
             name = p[len("/static/"):]
@@ -190,6 +202,16 @@ class H(BaseHTTPRequestHandler):
                 return self.send(404, {"detail": "no place plan in this checkout"})
             return self.send(200, PLAN.read_bytes(), "application/geo+json")
 
+        if p == "/wall":
+            if not fx.startswith("node1"):         # another place's capture: node #1's map is not its own
+                return self.send(404, {"detail": "this snapshot carries no wall"})
+            body = json.loads(WALL.read_text()) | {"change": None}   # as a node whose image is not drawn yet
+            end = datetime.fromisoformat(snapshot(fx)["as_of"]).astimezone(timezone.utc)
+            end = end.replace(minute=0, second=0, microsecond=0)
+            n = len(body["hours"]["buckets"])
+            body["hours"]["buckets"] = [(end - timedelta(hours=n - 1 - i)).isoformat() for i in range(n)]
+            return self.send(200, body)
+
         if p == "/actions":
             # THE NODE REFUSES THIS WITHOUT A TOKEN, AT EVERY SHARE LEVEL, and so does this. It is on
             # neither allowlist in app/main.py because `actor` and `note` are the household's own
@@ -218,11 +240,11 @@ class H(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    args = [a for a in sys.argv[1:] if not a.startswith("-")]
-    DEFAULT = args[0] if args else "node1-2026-09-21d"
-    port = 8123
-    if "--port" in sys.argv:
-        port = int(sys.argv[sys.argv.index("--port") + 1])
+    ap = argparse.ArgumentParser(description="The page, browsable, from a committed fixture and no database.")
+    ap.add_argument("fixture", nargs="?", default=DEFAULT)
+    ap.add_argument("--port", type=int, default=8123)
+    args = ap.parse_args()
+    DEFAULT, port = args.fixture, args.port
     if not (FIXTURES / f"{DEFAULT}.json").is_file():
         have = ", ".join(sorted(p.stem for p in FIXTURES.glob("*.json")))
         sys.exit(f"no fixture {DEFAULT}. This checkout has: {have}")
@@ -244,5 +266,5 @@ if __name__ == "__main__":
                      f"   resolves localhost to ::1 first, so it would reach theirs and not this.)")
     snapshot(DEFAULT)                             # replay once up front, so a failure is loud here
     print(f"  the page, from {DEFAULT}, on http://127.0.0.1:{port}/?fixture={DEFAULT}")
-    print(f"  views: #now  #historical  #network  #wall  #arrange  #setup")
+    print("  doors: #now  #place  #node  #data  #wall  #setup, and the phone page at &layout=mobile")
     ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()

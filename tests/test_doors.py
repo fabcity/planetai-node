@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -111,6 +112,40 @@ _setup = (STATIC / "doors-setup.js").read_text()
 assert "(unlocked ? `<div class=\"srow\"><div class=\"sl\"><label>A phone" in _setup and "/static/qrcode.js" in _setup
 assert "#act=" in mobjs and "history.replaceState" in mobjs
 print("doors: the phone unlocks from a QR code only the admin's Set up can draw")
+
+# tools/shots.py draws the page a node serves: its server answers each document as main.ui() does, and every capture this
+# checkout ships replays through it. Two ways it stopped: a stand-in for `settings` the engine outgrew (every picture was
+# an empty page), and the classic page still drawn after `/` had moved to the doors.
+sys.path.insert(0, str(ROOT / "tools"))
+import shots as _shots  # noqa: E402
+from urllib.error import HTTPError  # noqa: E402
+from urllib.request import urlopen  # noqa: E402
+
+_env = dict(os.environ)
+assert [f.stem for f in (ROOT / "app/issues/fixtures").glob("*.json") if not _shots.current(f.stem)] == ["node1-2026-09-06"], \
+    "--all leaves out one capture, from a node that sent no cell; a new one must carry it"
+for _f in sorted((ROOT / "app/issues/fixtures").glob("*.json")):
+    with _shots.served(_f.stem) as _base:
+        _snap = json.load(urlopen(f"{_base}/issues/fixtures/{_f.stem}"))
+        assert _snap["issues"]["order"] and _snap["issues"]["geometry"], f"{_f.stem} replayed to nothing"
+        for _q in ("", "&layout=doors", "&layout=mobile", "&layout=walk", "&layout=classic"):
+            _layout = _q.partition("layout=")[2]
+            assert urlopen(f"{_base}/?fixture={_f.stem}{_q}").read() == main.ui(_layout).body, \
+                f"the pictures' server and the node answer /?layout={_layout} with different pages"
+            # With no capture named it goes to the default one, and the layout asked for stays asked for.
+            assert urlopen(f"{_base}/?{_q[1:]}").read() == main.ui(_layout).body, \
+                f"the pictures' server loses ?layout={_layout} on its way to a capture"
+        # The Wall's map is node #1's, moved to the capture's own last 24 hours. No other place is given it.
+        try:
+            _wall = json.load(urlopen(f"{_base}/wall"))
+        except HTTPError as _e:
+            assert _e.code == 404 and not _f.stem.startswith("node1"), f"{_f.stem}: /wall answered {_e.code}"
+        else:
+            assert _f.stem.startswith("node1"), f"{_f.stem} is drawn with node #1's map"
+            _late = datetime.fromisoformat(_snap["as_of"]) - datetime.fromisoformat(_wall["hours"]["buckets"][-1])
+            assert timedelta(0) <= _late < timedelta(hours=1), f"{_f.stem}: the Wall's last hour is {_late} old"
+assert dict(os.environ) == _env, "a capture's settings outlived its pictures"
+print("doors: the screenshot tool serves the documents a node serves, and every capture replays")
 
 if not shutil.which("node"):
     print("doors: node is not installed, skipping the loader checks (skipped)")
