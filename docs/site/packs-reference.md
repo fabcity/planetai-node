@@ -196,11 +196,10 @@ the line, change the `>= 35` in `heat_stress_now` to near the 90th percentile of
 
 ## bali-air-dispatch
 
-Reads the island's public air stations around the node from Bali Air Dispatch, one key-free archive of eight
-networks (Nafas, IQAir, PurpleAir, AQICN, OpenAQ, AirGradient, Smart Citizen, Airly). It stores them as other
-people's stations (`local=false`, at any distance), so the node can tell the lane from the island. Each one is stored with the cadence
-`PT1H`. It says
-nothing itself: `nearby` and `season` read what it stores. Bali only.
+Reads the island's public air stations around the node from Bali Air Dispatch, one key-free archive of eight networks
+(Nafas, IQAir, PurpleAir, AQICN, OpenAQ, AirGradient, Smart Citizen, Airly). It stores them as other people's stations
+(`local=false`, at any distance), so the node can tell the lane from the island. Each one is stored with the cadence
+`PT1H`. It says nothing itself: `nearby` and `season` read what it stores. Bali only.
 
 | | |
 |---|---|
@@ -253,12 +252,12 @@ function, `verdicts()`, decides, and `nearby`'s scripts and `GET /nearby?audit=1
 
 ## smartcitizen
 
-Reads this node's own Smart Citizen kits from api.smartcitizen.me: the ones listed by id (`SC_DEVICES`), and the
-ones in the household's account (`SC_USER`) that published in the last three days, less `SC_EXCLUDE`. Every one is
-the house's own, so every one is stored `local`, indoor or outdoor from the kit's own `exposure`, with the cadence
-`PT5M`. And the kits and
-DIY nodes that publish straight to this node's broker (`device/sck/#`, set up with `planetai broker`), stored as
-`sck-<hash>` with source `smartcitizen-direct` and the cadence `PT1M`, and passed on to smartcitizen.me for the tokens in `SC_FORWARD`.
+Reads this node's own Smart Citizen kits from api.smartcitizen.me: the ones listed by id (`SC_DEVICES`), and the ones
+in the household's account (`SC_USER`) that published in the last three days, less `SC_EXCLUDE`. Every one is the
+house's own, so every one is stored `local`, indoor or outdoor from the kit's own `exposure`, with the cadence `PT5M`.
+And the kits and DIY nodes that publish straight to this node's broker (`device/sck/#`, set up with
+`planetai broker`), stored as `sck-<hash>` with source `smartcitizen-direct` and the cadence `PT1M`, and passed on to
+smartcitizen.me for the tokens in `SC_FORWARD`.
 
 Some boxes carry two particle sensors, for example a DIY node with an HM-3301 and a SEN5X, and Smart Citizen calls
 both PM2.5. The node keeps both. The box's `pm25` is the first by sensor name from the API, and on the broker the
@@ -301,11 +300,11 @@ and the TVOC and NOx indexes are stored as the monitor gives them.
 | Needs | the monitors' own addresses on this node's network |
 | Rules and cells | none: `air-quality` and `heat` decide what the readings mean |
 
-The sensor ids are `ag-<serial>` and the source is `airgradient`, each with the cadence `PT5M`. The monitors take the node's own coordinates, and
-`SENSOR_INDOOR=1` marks them as indoors. This was a core adapter until v0.16 dropped it from the poll by accident,
-while the setting and the installer's `--airgradient` stayed; it reads again as a pack from 22 October 2026. On
-`planetai update`, a node that lists its packs in `PACKS_ENABLED` and has `AIRGRADIENT_HOSTS` set gets
-`airgradient` added to the list.
+The sensor ids are `ag-<serial>` and the source is `airgradient`, each with the cadence `PT5M`. The monitors take the
+node's own coordinates, and `SENSOR_INDOOR=1` marks them as indoors. This was a core adapter until v0.16 dropped it
+from the poll by accident, while the setting and the installer's `--airgradient` stayed; it reads again as a pack from
+22 October 2026. On `planetai update`, a node that lists its packs in `PACKS_ENABLED` and has `AIRGRADIENT_HOSTS` set
+gets `airgradient` added to the list.
 
 ## purpleair
 
@@ -323,9 +322,9 @@ converted from °F, not corrected, and pressure from hPa to kPa.
 | Needs | the sensors' own addresses on this node's network |
 | Rules and cells | none: `air-quality` and `heat` decide what the readings mean |
 
-The sensor ids are `pa-<sensor id>` and the source is `purpleair`, each with the cadence `PT5M`. A sensor that reports its own coordinates keeps
-them; otherwise it takes the node's. Like `airgradient`, it was a core adapter that v0.16 dropped from the poll, and
-it reads again as a pack from 22 October 2026, added to a listed `PACKS_ENABLED` on update.
+The sensor ids are `pa-<sensor id>` and the source is `purpleair`, each with the cadence `PT5M`. A sensor that reports
+its own coordinates keeps them; otherwise it takes the node's. Like `airgradient`, it was a core adapter that v0.16
+dropped from the poll, and it reads again as a pack from 22 October 2026, added to a listed `PACKS_ENABLED` on update.
 
 ## home-assistant
 
@@ -1527,13 +1526,13 @@ on and read it, and what we measured on node #1.
 
 At the first poll after 00:10 local time the adapter sends the models container the hourly means of each series that
 qualifies: a sensor that is the household's own and not a peer's, a metric whose channel role is `ambient`, at least 7
-days of history, 90% of the hours of the last 14 measured and at least one of the last 6. It stores the answer, 48 hours
-from local midnight with a middle value and an 80% band, in `predictions`, one day in one transaction, and the first
-time it runs it does the same for each of the 28 days before, oldest first. One poll gives it at most 60 seconds and the
-next poll carries on, so the first run starts at the poll after `planetai models pull` and may take a few polls. After a
-failure it tries at most once an hour until today's forecast is stored, and it keeps 35 days. Besides those rows it writes
-one row per model in `models`, with the time of its last attempt, and the sensor `predict` (`kind='model'`, not
-local, cadence `P1D`), whose meta holds tomorrow's line for Next days.
+days of history, 90% of the hours of the last 14 measured and at least one of the last 6. It stores the answer, 48
+hours from local midnight with a middle value and an 80% band, in `predictions`, one day in one transaction, and the
+first time it runs it does the same for each of the 28 days before, oldest first. One poll gives it at most 60 seconds
+and the next poll carries on, so the first run starts at the poll after `planetai models pull` and may take a few
+polls. After a failure it tries at most once an hour until today's forecast is stored, and it keeps 35 days. Besides
+those rows it writes one row per model in `models`, with the time of its last attempt, and the sensor `predict`
+(`kind='model'`, not local, cadence `P1D`), whose meta holds tomorrow's line for Next days.
 
 `GET /predict` reads those rows and works out the scores on each request; they are never stored. `predictions` and
 `models` are closed to `planetai_ro`, so no pack rule and no Grafana panel reads them, and neither is in the daily
@@ -1602,8 +1601,12 @@ example, is in [docs/PACKS.md](../PACKS.md#a-layer).
 | `drawing` | yes | `kind`: `streams`, `hexagons`, `outlines`, `contours`, `picture` or `rings`; `shape`: `buildings`, `green`, `roads`, `water`, `contours`, `streams` or `picture`; `values`: `name: metric` |
 | `reason` | no | `en`, `id` and `es`: what the node says while it has no figure |
 
-Without `figure.sensor_id` the figure is the newest reading of that metric from any sensor. Without `time.beat` the
-node uses the sensor's cadence.
+Without `figure.sensor_id` the figure is the newest reading of that metric from any sensor that request may read. A peer
+node, a facility and a private channel are never read, and an indoor sensor only for a request with a household token or
+from the node itself. Without `time.beat` the node uses the sensor's cadence.
+
+On a layer with `issue`, your `lines` are ignored and the issue's title and tagline are shown. While the issue has no
+figure, its sentence is shown in place of your `reason`.
 
 ## Where this leads
 

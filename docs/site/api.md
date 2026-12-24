@@ -261,7 +261,7 @@ Returns `{schema: "issues-v0", order, undeclared, dropped, headline, as_of, lead
 - `digest` holds a sentence per stage and locale, the ask pane's `prompts` and the `simple` paragraph.
 - `sections` are the readouts enabled packs declare under `sections:`, such as the shipped `fire` and `surface-heat`.
 - `events` is the alert events (see [Alerts](alerts.md)): the engine (`rules`, `shadow` or `events`), the button labels, the `open` events with `asking`, the `recent` ones and `sent_24h`.
-- Each issue also carries `pack`, the pack that declares it or null, and `time` and `usable`, both about its headline figure. `time` is `{at, from, to, grain, beat, status, this_hour, word}` and `usable` is `{word, dated, on_time, free, whole, agrees}`, as [the words](concepts.md#how-old-a-figure-is-and-whether-you-can-use-it) say. `from` and `to` are filled only for a yearly figure. `agrees` compares the sensors outside with the region's model over the last seven days, once they share at least 48 hours, and is given only when the headline figure is one of those two. For a figure measured in a room it is null, so a room's figure is `usable` only when its own week is whole.
+- Each issue also carries `pack`, the pack that declares it or null, and `time` and `usable`, both about its headline figure. `time` is `{at, from, to, grain, beat, status, this_hour, word}`, where `status` is `on_time`, `due`, `history`, `once` or `none`, and `usable` is `{word, dated, on_time, free, whole, agrees}`, as [the words](concepts.md#how-old-a-figure-is-and-whether-you-can-use-it) say. `from` and `to` are filled only for a yearly figure. `agrees` compares the sensors outside with the region's model over the last seven days, and is true when their correlation over the hours they share is at least 0.6. It is null under 48 shared hours, when either side never moves, and when the headline figure comes from neither of the two. A figure measured in a room is one of those, so it is `usable` only when its own week is whole.
 
 ### GET /layers
 Access: open
@@ -289,9 +289,9 @@ Returns `{schema: "layers-v0", as_of, tz, kind, layers}`, where `kind` is `home`
 ```
 
 - `state` is `live`, `partial` or `absent`. An absent layer has no `figure` and no `lines`, and `reason` says why in three languages.
-- `partial`, on a layer tied to an issue, means the headline figure does not come from the room or the yard. On a layer with a figure of its own it means the figure is a model's or a portal's, or does not cover the node's whole ground, or is no longer on time.
+- `partial`, on a layer tied to an issue, means the headline figure does not come from the room or the yard. On a layer with a figure of its own it means the figure does not come from a sensor (it is a model's, a portal's or the map's), or does not cover the node's whole ground, or is no longer on time.
 - `more` is true for the issues without a declared layer after the first six.
-- `time` and `usable` read as in `/issues`. A layer tied to an issue takes its figure, date and verdict from there, and where its file says something about time, reach or licence, the file wins. It can close a figure the reading leaves open, never the other way.
+- `time` and `usable` read as in `/issues`. A layer tied to an issue takes its figure, date and verdict from there, and where its file says something about `time`, `whole` or `licence`, the file wins, so the two can give different verdicts. `licence.open` in the file can close a figure the reading leaves open, and cannot open a closed one.
 - `licence.name` is what the layer's file names, or empty. `credit` is the pack's `attribution`.
 - `drawing.values` is null when no value has arrived, and `href` is the address of the shape's own frame on a node that can draw it, else null. `could` is null.
 

@@ -292,8 +292,10 @@ to these rules:
 
 - `name`, the figure's `label`, each of the `lines` and `reason` are maps with exactly `en`, `id` and `es`. A missing,
   empty or extra language leaves the layer out.
-- A layer gives `issue` or `figure`, never both. With `issue` it takes its figure, date and verdict from that issue of
-  your own pack. With neither, it is listed as absent with its `reason`.
+- A layer gives `issue` or `figure`, never both. With `issue` it takes its figure, date and verdict from that issue
+  of your own pack, and the `time`, `whole` and `licence` in your file win when you give them, so `/layers` can say
+  `usable` where `/issues` says `with_care`. `licence.open` can only close. With neither `issue` nor `figure`, the
+  layer is listed as absent with its `reason`.
 - A pack may have four layers.
 - A drawing that needs more than one number names each one under `drawing.values`, as `name: metric`, and every metric
   there has to be in the pack's `metrics`.
@@ -307,13 +309,13 @@ the node does not know is ignored, and the log says that too. A file that cannot
 The node reads its own `app/layers.yml` first, then the packs that ship, then the packs installed from outside, each
 group in order of id. The first to take a key keeps it. A pack's layers are listed while the node loads the pack.
 
-A figure is `usable` when it has a date, is on time, may be reused, and either covers the node's whole ground or the
-sensors outside agree with the region's model. With a date and not all of that it is `with_care`, and with no date it
-is `not_yet`. A layer with a figure of its own is never compared with a model, so it needs `whole` to be `usable`.
-`agrees` compares the sensors outside with the region's model hour by hour over the last seven days, once they share at
-least 48 hours, and it is given only when the headline figure is one of those two. For a figure measured in a room it
-is null, so a room's figure is `usable` only when its own week is whole. [The words](site/concepts.md#how-old-a-figure-is-and-whether-you-can-use-it)
-say what on time means.
+A figure is `usable` when it has a date, is on time, may be reused, and either it is whole or the sensors outside agree
+with the region's model. With a date and not all of that it is `with_care`, and with no date it is `not_yet`.
+A layer with a figure of its own is never compared with a model, so it needs `whole` to be `usable`. `agrees` compares
+the sensors outside with the region's model hour by hour over the last seven days, and it is true when their correlation
+over the hours they share is at least 0.6. It is null under 48 shared hours, when either side never moves, and when the
+headline figure comes from neither of the two, so a figure measured in a room is `usable` only when its own week is
+whole. [The words](site/concepts.md#how-old-a-figure-is-and-whether-you-can-use-it) say what on time means.
 
 ### Which node versions
 
