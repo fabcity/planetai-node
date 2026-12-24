@@ -43,7 +43,6 @@ PAI_Q="?fixture=node1-2026-10-06-figures&view=wall" node tests/visual/measure.mj
 # The ruler is now inside the railfold and visible only with ?worth=1. PAI_TAG appends _worth1 to the
 # output filename, so the measurement is stored as now_populated_1440_worth1.json, which the ruler check reads.
 PAI_TAG=worth1 PAI_Q="$PAI_Q&worth=1" node tests/visual/measure.mjs render now_populated_1440 >/dev/null
-node tests/visual/measure.mjs shots now_populated_1440 now_populated_390 wall_populated_1920_dark >/dev/null
 
 # A press must redraw. Every check below this line measures one render, and since v0.55 a control
 # is a re-render rather than a document load — so a dead control changes the URL, fires no request,
@@ -279,6 +278,10 @@ if part page; then node tests/visual/measure.mjs mobile; fi
 # 390 and 1440, paper and dark, locked and unlocked; 44 px tabs; one tab's sections at a time; every anchor Data had
 # lands; and a change that leaves the machine asks first. PAI_DOORS_SHOTS=1 keeps a picture of every pane.
 if part doors; then node tests/visual/measure.mjs doors; fi
+
+# The page a node serves at `/`, whole: every door at 1440 and 390 and the phone page, from the committed capture. It
+# fails when one throws, scrolls sideways, comes out empty or asks another site for its code. Pictures in $OUT/shots.
+if part doors; then PLANETAI_DESIGN_REPO="$DESIGN" python3 tools/shots.py --out "$OUT/shots"; fi
 
 # The Wall's walk (18 Nov), as a screen with no map draws it: the column and the strip at 1920×1080, 1440×900 and 390,
 # one screen on a TV, nothing under the 20 px floor but the size legend, every strip figure dated with one of the five

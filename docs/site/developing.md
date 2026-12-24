@@ -110,11 +110,14 @@ says who merges what. How a merged change is tested on a node and gathered into 
 
 ## Looking at the page
 
-`python3 tools/shots.py` renders every fixture in Now, on the Wall and in Network at four widths into
-a `shots/` folder in `docs/design/` that git ignores, with every request answered from disk. It fails on a page error, a component that drew its
-guard box, a page that scrolls sideways or a request the fixture should not have made. It needs Chromium from a
-sibling `planetai-design` checkout (`PLANETAI_DESIGN_REPO`) and is not a gate. The dashboard's frozen visual language
-and the checks against it are in `planetai-design/node-docs/design/LANGUAGE_GAP.md`.
+`python3 tools/shots.py` draws the page a node serves at `/`, offline, from a capture this repository ships. The
+pictures go to a `shots/` folder in `docs/design/` that git ignores: every door at 1440 and at 390, and the page a
+phone is sent to. It exits 1 if a page throws, scrolls sideways, comes out empty or asks another site for its code.
+
+It needs Chromium, and Playwright from a `planetai-design` checkout beside yours, or wherever `PLANETAI_DESIGN_REPO`
+says. CI runs it in the visual gate. [docs/DEVELOPING.md](../../docs/DEVELOPING.md#looking-at-the-page) says how to
+draw another capture or a running node, and how to make a new capture. The dashboard's frozen visual language and the
+checks against it are in `planetai-design/node-docs/design/LANGUAGE_GAP.md`.
 
 ## This documentation
 
