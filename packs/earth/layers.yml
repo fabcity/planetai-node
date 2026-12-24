@@ -1,0 +1,37 @@
+# The satellite layer counts the years of pictures held. The land layer is the land issue's.
+#
+# The id and es strings below are ASSISTANT-WRITTEN and have not been read by a native speaker.
+layers:
+  - key: satellite
+    name: { en: Satellite, id: Satelit, es: Satélite }
+    group: sky
+    colour: satellite
+    order: 20
+    figure:
+      metric: years_cached
+      sensor_id: earth-point
+      unit: ""
+      dp: 0
+      label: { en: years of satellite pictures held, id: tahun citra satelit yang disimpan, es: años de imágenes de satélite guardadas }
+    lines:
+      - en: "Years of satellite pictures of this place held on the node: {value}."
+        id: "Tahun citra satelit tempat ini yang disimpan di node: {value}."
+        es: "Años de imágenes de satélite de este lugar guardados en el nodo: {value}."
+    time: { beat: P1Y, grain: year }
+    whole: reaches
+    licence: { name: CC BY 4.0, open: true }
+    drawing: { kind: picture, shape: picture }
+    reason:
+      en: No satellite pictures have been downloaded for this place yet.
+      id: Belum ada citra satelit yang diunduh untuk tempat ini.
+      es: Todavía no se han descargado imágenes de satélite de este lugar.
+  # "Suelo" is the soil layer's name in Spanish, so this one is "Tierra".
+  - key: land
+    name: { en: Land, id: Lahan, es: Tierra }
+    group: built
+    colour: land
+    order: 30
+    issue: land
+    whole: reaches
+    licence: { name: CC BY 4.0, open: true }
+    drawing: { kind: hexagons }

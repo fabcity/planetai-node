@@ -1096,7 +1096,7 @@ walk to the nearest of each. It describes structure and change, and says nothing
 | Kind | code |
 | Domain | `place` |
 | Requires node | `>=0.26.0` |
-| Metrics | 22: `buildings`, `built_share`, `commercial_share`, `businesses_per_km2`, `poi_food`, `poi_retail`, `poi_education`, `poi_health`, `poi_worship`, `poi_lodging`, `poi_services`, `roads_km`, `green_share`, `nearest_school_m`, `nearest_health_m`, `nearest_market_m`, `nearest_worship_m`, and the satellite half `sat_buildings`, `sat_confidence`, `osm_building_coverage`, `sat_buildings_yearly`, `sat_height_m_yearly` |
+| Metrics | 23: `buildings`, `built_share`, `commercial_share`, `businesses_per_km2`, `poi_food`, `poi_retail`, `poi_education`, `poi_health`, `poi_worship`, `poi_lodging`, `poi_services`, `roads_km`, `green_share`, `green_ha`, `nearest_school_m`, `nearest_health_m`, `nearest_market_m`, `nearest_worship_m`, and the satellite half `sat_buildings`, `sat_confidence`, `osm_building_coverage`, `sat_buildings_yearly`, `sat_height_m_yearly` |
 | Scales | community |
 | Sources | `economic/community/openstreetmap` (the registry files OpenStreetMap once) |
 | Needs | `PACKS_ALLOW_CODE=1`; `planetai packs install` (`pip:` `earthengine-api`); network to the Overpass API; PostGIS in the node's database image. For the optional Open Buildings half, the `earth-engine` pack's credentials |

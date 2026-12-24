@@ -1,0 +1,12 @@
+# The air layer: its figure, state and date are the air issue's.
+#
+# The id and es strings below are ASSISTANT-WRITTEN and have not been read by a native speaker.
+layers:
+  - key: air
+    name: { en: Air, id: Udara, es: Aire }
+    group: air
+    colour: air
+    order: 10
+    issue: air
+    licence: { name: CC BY 4.0, open: true }
+    drawing: { kind: hexagons }

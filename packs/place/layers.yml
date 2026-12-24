@@ -1,0 +1,50 @@
+# The green and built layers, both from what is on the map around the node.
+#
+# The id and es strings below are ASSISTANT-WRITTEN and have not been read by a native speaker.
+layers:
+  - key: green
+    name: { en: Green, id: Hijau, es: Verde }
+    group: plants
+    colour: plants
+    order: 10
+    figure:
+      metric: green_ha
+      sensor_id: place-point
+      unit: ha
+      dp: 1
+      label: { en: green space on the map, id: ruang hijau di peta, es: zona verde en el mapa }
+    lines:
+      - en: "Green space on the map around this node: {value} ha."
+        id: "Ruang hijau di peta sekitar node ini: {value} ha."
+        es: "Zona verde en el mapa alrededor de este nodo: {value} ha."
+    time: { beat: P30D, grain: month }
+    whole: reaches
+    licence: { name: ODbL, open: true }
+    drawing: { kind: outlines, shape: green }
+    reason:
+      en: The map of what is around this node has not been read yet.
+      id: Peta sekitar node ini belum dibaca.
+      es: Todavía no se ha leído el mapa de lo que rodea a este nodo.
+  - key: built
+    name: { en: Built, id: Bangunan, es: Construido }
+    group: built
+    colour: built
+    order: 10
+    figure:
+      metric: buildings
+      sensor_id: place-point
+      unit: ""
+      dp: 0
+      label: { en: buildings on the map, id: bangunan di peta, es: edificios en el mapa }
+    lines:
+      - en: "Buildings on the map around this node: {value}."
+        id: "Bangunan di peta sekitar node ini: {value}."
+        es: "Edificios en el mapa alrededor de este nodo: {value}."
+    time: { beat: P30D, grain: month }
+    whole: reaches
+    licence: { name: ODbL, open: true }
+    drawing: { kind: outlines, shape: buildings }
+    reason:
+      en: The map of what is around this node has not been read yet.
+      id: Peta sekitar node ini belum dibaca.
+      es: Todavía no se ha leído el mapa de lo que rodea a este nodo.

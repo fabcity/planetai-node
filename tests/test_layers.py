@@ -290,7 +290,7 @@ print("  value, unit and state are what /issues gives for the headline; no figur
 declared_issues = {x["issue"] for x in WHOLE if x.get("issue")}
 ordered = L.build(WHOLE, BODY, [], NOW, "home", manifests=MANIFESTS)["layers"]
 auto = [x for x in ordered if x["issue"] and x["issue"] not in declared_issues]
-assert len(auto) == len(BODY["issues"]) - len(declared_issues) >= 26, len(auto)
+assert len(auto) == len(BODY["issues"]) - len(declared_issues) >= 20, len(auto)
 assert [x["more"] for x in auto] == [False] * 6 + [True] * (len(auto) - 6), [x["more"] for x in auto]
 assert not any(x["more"] for x in ordered if x not in auto)
 for x in auto:
@@ -563,4 +563,106 @@ print("  a pack reaches the whole node when its footprint covers the middle of e
 assert L.build(WHOLE, BODY, [], NOW, "community", tz="Asia/Makassar", manifests=MANIFESTS)["kind"] == "community"
 ans = L.build(WHOLE, BODY, [], NOW, "home", tz="Asia/Makassar", manifests=MANIFESTS)
 assert ans["tz"] == "Asia/Makassar" and ans["as_of"] == NOW.isoformat(), ans["as_of"]
+# --- the packs in this repository ----------------------------------------------------------------
+import ast                                     # noqa: E402
+import importlib.util                          # noqa: E402
+import re                                      # noqa: E402
+
+OURS = {d.name for d in (ROOT / "packs").iterdir() if (d / "pack.yaml").is_file()}
+mine = [m for m in packs.manifests() if m["id"] in OURS]
+about = {m["id"]: m for m in mine}
+here = declared(*mine)
+assert declared.said == [], declared.said
+TWELVE = ["sky", "satellite", "heat", "air", "green", "built", "energy", "land", "sea", "water", "soil", "ground"]
+drawn = L.build(here, {"issues": {}}, [], NOW, "home", manifests=mine)["layers"]
+assert [x["key"] for x in drawn] == TWELVE, [x["key"] for x in drawn]
+assert {x["key"]: (x["pack"], x["issue"]) for x in drawn} == {
+    "sky": ("forecast", None), "satellite": ("earth", None), "heat": ("heat", "heat"), "air": ("air-quality", "air"),
+    "green": ("place", None), "built": ("place", None), "energy": ("energy", "energy"), "land": ("earth", "land"),
+    "sea": ("coast", "coast"), "water": ("terrain", "water"), "soil": (None, None), "ground": ("terrain", None)}
+for loc in ("en", "id", "es"):
+    said = [x["name"][loc] for x in drawn]
+    assert len(set(said)) == len(said), (loc, "two layers read the same", said)
+for d in here:
+    if d["pack"] is None:
+        continue
+    fig, beat = d.get("figure"), (d.get("time") or {}).get("beat")
+    read = [(fig or {}).get("metric"), *(d["drawing"].get("values") or {}).values()]
+    if isinstance(d.get("whole"), dict):
+        read.append(d["whole"]["metric"])
+    assert {m for m in read if m} <= set(about[d["pack"]]["metrics"]), (d["key"], read)
+    if fig:
+        assert beat in L.BEATS, (d["key"], "a figure of its own states how often it comes")
+    elif beat:
+        source = ROOT / "packs" / d["pack"] / "adapter.py"
+        cadences = set(re.findall(r'"cadence":\s*"(\w+)"', source.read_text())) if source.is_file() else set()
+        assert beat in cadences, (d["key"], beat, cadences)
+# the beat a file states is the layer's, whatever the sensor says; an issue's layer keeps the issue's
+ticking = {"issues": {d["issue"]: one for d in here if d.get("issue")}}
+every = [row(d["figure"]["metric"], 3.0, sensor=d["figure"].get("sensor_id") or "s1", cadence="PT3H")
+         for d in here if d.get("figure")]
+for x in L.build(here, ticking, every, NOW, "home", manifests=mine)["layers"]:
+    if x["key"] == "soil":
+        assert x["state"] == "absent" and x["time"]["beat"] is None, x
+        continue
+    d = next(d for d in here if d["key"] == x["key"])
+    assert x["time"]["beat"] == (one["time"]["beat"] if d.get("issue") else d["time"]["beat"]), (x["key"], x["time"])
+    assert x["time"]["beat"] in L.BEATS and x["figure"] is not None, x
+print("  the packs here declare twelve layers, in order, with their own names, metrics and beats")
+
+# every sensor a pack writes says how often it reports
+silent, spoke = [], set()
+for f in sorted((ROOT / "packs").glob("*/*.py")):
+    for node in ast.walk(ast.parse(f.read_text())):
+        if not isinstance(node, ast.Dict):
+            continue
+        keys = {k.value for k in node.keys if isinstance(k, ast.Constant)}
+        if {"sensor_id", "source"} <= keys:
+            spoke.add(f"{f.parent.name}/{f.name}")
+            if "cadence" not in keys:
+                silent.append(f"{f.parent.name}/{f.name}:{node.lineno}")
+assert {"airgradient/adapter.py", "smartcitizen/hooks.py", "forecast/adapter.py", "place/adapter.py"} <= spoke, spoke
+assert not silent, f"a sensor with no cadence: {silent}"
+print("  every sensor a pack writes says its cadence")
+
+# the hectares of green are the mapped green's square metres over 10,000. A stand-in database, open ocean
+GREEN_M2 = 34_500.0
+COUNTS = {"buildings": 40, "building_area_m2": 6000.0, "commercial_buildings": 2, "roads_km": 3.0,
+          "green_area_m2": GREEN_M2, "school": None, "health": None, "market": None, "worship": None, "pois": {}}
+
+
+class _Cur:
+    sql = ""
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def execute(self, sql, args=None):
+        self.sql = sql
+        if "green_area_m2" in sql:
+            self.description = [type("C", (), {"name": k})() for k in COUNTS]
+    def fetchone(self):
+        if "green_area_m2" in self.sql:
+            return tuple(COUNTS.values())
+        if "to_regclass" in self.sql:
+            return (False,)
+        if "n_features" in self.sql:
+            return (NOW, 1)
+        return (datetime.now(timezone.utc), 1000, -33.0, -140.0)
+
+
+class _Con(_Cur):
+    def cursor(self): return _Cur()
+    def commit(self): pass
+
+
+spec = importlib.util.spec_from_file_location("place_adapter", ROOT / "packs/place/adapter.py")
+place = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(place)
+place.psycopg = type("P", (), {"connect": staticmethod(lambda *a, **k: _Con())})
+os.environ.update(NODE_LAT="-33.0", NODE_LON="-140.0", PLACE_RADIUS_M="1000")
+_, readings_ = place.fetch(None)
+values = {metric: v for _, _, metric, v in readings_}
+assert values["green_ha"] == GREEN_M2 / 10_000 == 3.45, values.get("green_ha")
+assert "green_ha" in about["place"]["metrics"] and "green_share" in values, about["place"]["metrics"]
+print("  green_ha is the mapped green in hectares")
+
 print("layers: read from the packs, computed by the node, the same words for time and use as /issues")

@@ -1,0 +1,13 @@
+# The sea layer: its figure, state and date are the coast issue's.
+#
+# The id and es strings below are ASSISTANT-WRITTEN and have not been read by a native speaker.
+layers:
+  - key: sea
+    name: { en: Coast, id: Pantai, es: Costa }
+    group: water
+    colour: sea
+    order: 10
+    issue: coast
+    whole: reaches
+    licence: { name: CC BY 4.0, open: true }
+    drawing: { kind: rings }

@@ -162,7 +162,7 @@ def ring(hc, node_lat: float, node_lon: float, radius_km: float,
         sensors.append({
             "sensor_id": sid, "source": SOURCE, "name": f"{row.get('name')} ({row.get('source')})",
             "lat": row["latitude"], "lon": row["longitude"],
-            "indoor": bool(row.get("suspected_indoor")), "local": False,
+            "indoor": bool(row.get("suspected_indoor")), "local": False, "cadence": "PT1H",
             "meta": {"network": row.get("source"), "corrected": row.get("pm25_corrected"),
                      "km": round(sources.km(*mid, row["latitude"], row["longitude"])),
                      "attribution": ATTRIBUTION},
