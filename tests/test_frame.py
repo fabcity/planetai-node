@@ -1,4 +1,5 @@
-"""app/frame.py without a database: the frame, what is inside it, the drawn lines' guards, the picture's tiles.
+"""app/frame.py without a database: the frame, what is inside it, the drawn lines' guards, the picture's tiles, and
+the picture and the two files made from them.
 
 The place is made up, in the open sea. No assert prints a coordinate or a cell id.
 Run: PYTHONPATH=app PACKS_DIR=packs python3 tests/test_frame.py
@@ -6,11 +7,16 @@ Run: PYTHONPATH=app PACKS_DIR=packs python3 tests/test_frame.py
 import json
 import math
 import os
+import re
 import sqlite3
 import sys
 import tempfile
 import time
+import xml.etree.ElementTree as ET
+from io import BytesIO
 from pathlib import Path
+
+from PIL import Image, ImageDraw, PngImagePlugin
 
 LAT, LON = -21.53719, 80.26341
 os.environ.update(NODE_LAT=str(LAT), NODE_LON=str(LON), NODE_NAME="test-node", PACK_OUT=tempfile.mkdtemp(),
@@ -145,4 +151,247 @@ assert frame.cut(None, one, "picture") is None, "tiles elsewhere are no picture 
 TILES.write_bytes(b"not a database")
 assert frame.cut(None, one, "picture") is None
 
-print("  ✓ frame: metres from the cell's middle, inside, the drawing's guards, what to run, the picture's tiles")
+# ---------------------------------------------------------------- the picture, pixel by pixel
+RED, FIELD, PAPER = (255, 0, 0), (40, 90, 40), (249, 245, 242)
+
+
+def mercator(lng: float, lat: float, z: int) -> tuple[float, float]:
+    n = 256 * 2 ** z
+    return (lng + 180) / 360 * n, (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n
+
+
+def in_ring(x: float, y: float, ring: list) -> bool:
+    odd = False
+    for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1]):
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+            odd = not odd
+    return odd
+
+
+def red_tiles(cells: list[str], z: int = 14, skip: int = 0):
+    """A tile file over the cells: every pixel not wholly inside one of them is pure red, and each tile carries words
+    and camera data of its own. `skip` leaves that many tiles out."""
+    rings = [[mercator(lng, lat, z) for lat, lng in h3.cell_to_boundary(c)] for c in cells]
+    xs = [int(x // 256) for r in rings for x, _ in r]
+    ys = [int(y // 256) for r in rings for _, y in r]
+    TILES.unlink(missing_ok=True)
+    db = sqlite3.connect(TILES)
+    db.executescript("CREATE TABLE metadata (name TEXT, value TEXT);"
+                     "CREATE TABLE tiles (zoom_level INTEGER, tile_column INTEGER, tile_row INTEGER, tile_data BLOB);")
+    db.execute("INSERT INTO metadata VALUES ('attribution', 'made-up satellite')")
+    said = PngImagePlugin.PngInfo()
+    said.add_text("Comment", "made-up words in a tile")
+    said.add_itxt("Where", "more made-up words")
+    exif = Image.Exif()
+    exif[0x010E] = "made-up camera"
+    for tx in range(min(xs), max(xs) + 1):
+        for ty in range(min(ys), max(ys) + 1):
+            if skip:
+                skip -= 1
+                continue
+            im = Image.new("RGB", (256, 256), RED)
+            px = im.load()
+            for ring in rings:
+                left = max(0, int(min(x for x, _ in ring)) - tx * 256)
+                right = min(256, int(max(x for x, _ in ring)) - tx * 256 + 2)
+                top = max(0, int(min(y for _, y in ring)) - ty * 256)
+                bottom = min(256, int(max(y for _, y in ring)) - ty * 256 + 2)
+                for i in range(left, right):
+                    for j in range(top, bottom):
+                        if all(any(in_ring(tx * 256 + i + a, ty * 256 + j + b, q) for q in rings)
+                               for a in (0, 1) for b in (0, 1)):
+                            px[i, j] = FIELD
+            raw = BytesIO()
+            im.save(raw, "PNG", pnginfo=said, exif=exif)
+            db.execute("INSERT INTO tiles VALUES (?, ?, ?, ?)", (z, tx, 2 ** z - 1 - ty, raw.getvalue()))
+    db.commit()
+    db.close()
+
+
+def red(im) -> int:
+    """Pixels with any of the red in them."""
+    return sum(n for n, (r, g, b) in im.convert("RGB").getcolors(im.width * im.height) if r - g > 60 and r - b > 60)
+
+
+def clean(raw: bytes):
+    """The file as an image, once it is shown to hold nothing beside its pixels."""
+    im = Image.open(BytesIO(raw))
+    assert im.format == "PNG" and im.info == {} and not im.getexif(), "nothing beside the pixels"
+    assert not any(chunk in raw for chunk in (b"tEXt", b"iTXt", b"zTXt", b"eXIf", b"iCCP"))
+    im.load()
+    return im
+
+
+def metres_of(fr):
+    """The box round the outline: west, south, east, north."""
+    xs, ys = [x for r in fr.outline for x, _ in r], [y for r in fr.outline for _, y in r]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+two_cells = [HOME, sorted(set(h3.grid_disk(HOME, 1)) - {HOME})[0]]
+pair = frame.frame((LAT, LON), two_cells)
+ring6 = sorted(set(h3.grid_disk(HOME, 1)) - {HOME})
+for held, fr in (([HOME], one), (two_cells, pair), (ring6, six)):
+    red_tiles(held)
+    im = clean(frame.picture(fr))
+    assert red(im) == 0, "what is outside the cells is painted over, not masked"
+    west, south, east, north = metres_of(fr)
+    assert abs(im.width / im.height - (east - west) / (north - south)) < 0.04, "the box round the outline, and no more"
+    assert im.getpixel((0, 0)) == PAPER, "the corner of the box is outside every cell"
+    # every side of the box is reached by a cell, so the cells' own pixels come within a few of it
+    field = im.point(lambda v: v).load()
+    seen = [(i, j) for i in range(im.width) for j in range(im.height) if field[i, j] == FIELD]
+    assert min(i for i, _ in seen) <= 6 and max(i for i, _ in seen) >= im.width - 7
+    assert min(j for _, j in seen) <= 6 and max(j for _, j in seen) >= im.height - 7
+assert im.getpixel((im.width // 2, im.height // 2)) == PAPER, "the cell in the middle of the ring is painted over too"
+
+# two cells side by side: no line of paper where they meet
+red_tiles(two_cells)
+im = clean(frame.picture(pair))
+west, south, east, north = metres_of(pair)
+a, b = ({tuple(p) for p in r} for r in pair.outline)
+(x1, y1), (x2, y2) = sorted(a & b)
+for t in (0.2, 0.35, 0.5, 0.65, 0.8):
+    x, y = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
+    at = (x - west) / (east - west) * im.width, (north - y) / (north - south) * im.height
+    assert im.getpixel((int(at[0]), int(at[1]))) == FIELD, "no gap between two held cells"
+
+# the same cell, two made-up houses in it: the same files, byte for byte
+red_tiles([HOME])
+assert frame.picture(one) == frame.picture(other)
+
+# a tile short, no tile file: no picture, as `cut` says
+red_tiles([HOME], skip=1)
+assert frame.picture(one) is None and frame.cut(None, one, "picture") is None
+TILES.unlink()
+assert frame.picture(one) is None
+
+
+# ---------------------------------------------------------------- the two files
+def made(fr, shape, polygons=(), lines=(), credit="", reached=None):
+    return frame._answer(fr, shape, list(polygons), list(lines), [credit], reached)
+
+
+def square(x, y, side):
+    return [[x, y], [x + side, y], [x + side, y + side], [x, y + side], [x, y]]
+
+
+OSM = "© OpenStreetMap contributors (ODbL)"
+AWKWARD = 'made-up <rivers> & "streams" — Señor'
+CUTS = [made(one, "buildings", [square(0, 0, 40), square(100, 60, 30)], credit=OSM + " · made-up footprints"),
+        made(one, "roads", lines=[[[-300, -100], [0, 20], [250, 40]]], credit=OSM),
+        made(one, "green", [square(-200, 100, 150)], credit=OSM),
+        made(one, "water", lines=[[[-200, -250], [150, -180]]], credit=AWKWARD),
+        made(one, "contours", lines=[[[-250, 200], [250, 220]]], credit="made-up heights " + "and a long tail " * 20),
+        made(one, "streams", lines=[[[0, 300], [20, -300]]], credit="made-up heights " + "and a long tail " * 20)]
+red_tiles([HOME])
+PICTURE = frame.cut(None, one, "picture")
+
+
+def read(text: str):
+    """The SVG as XML, checked for what it must not hold: (root, its words, its points)."""
+    root = ET.fromstring(text)
+    ns = "{http://www.w3.org/2000/svg}"
+    words, points = [], []
+    for el in root.iter():
+        assert el.tag in (ns + "svg", ns + "path", ns + "text"), "no clip, mask, metadata, title, image or link"
+        assert "id" not in el.attrib and "class" not in el.attrib
+        assert not any("href" in k or k.startswith("data-") for k in el.attrib)
+        if el.tag == ns + "text":
+            words.append(el.text)
+        if el.tag == ns + "path":
+            d = el.attrib["d"]
+            assert re.fullmatch(r"(M-?\d+,-?\d+( -?\d+,-?\d+)+Z?)+", d), "whole metres"
+            points += [(int(x), -int(y)) for x, y in re.findall(r"(-?\d+),(-?\d+)", d)]
+    assert "url(" not in text and "<!" not in text and "<?" not in text
+    return root, words, points
+
+
+text = frame.svg(CUTS + [PICTURE], one)
+root, words, points = read(text)
+assert points and all(frame.inside(one, x, y) for x, y in points), "every point is inside"
+said = " ".join(words)
+for credit in (OSM, "made-up footprints", AWKWARD, "made-up heights"):
+    assert said.count(credit) == 1, "each source once"
+assert "made-up satellite" not in said, "no picture in the SVG, so no credit for one"
+assert "test-node" not in text and not re.search(r"21\.5\d|80\.2\d", text), "no name, no degree of the place"
+assert frame.NOTE["en"] not in said and not re.search(r"20\d\d", said), "the credits and nothing else"
+assert said.count("and a long tail") == 20 and len(words) > 4, "a long credit is wrapped, not cut"
+view = [float(v) for v in root.attrib["viewBox"].split()]
+west, south, east, north = metres_of(one)
+assert view[0] < west and view[1] < -north and view[0] + view[2] > east and view[1] + view[3] > -south
+assert all(-north < float(t.attrib["y"]) <= view[1] + view[3] and float(t.attrib["y"]) > -south
+           for t in root if t.tag.endswith("text")), "the words are under the drawing and in the file"
+assert read(frame.svg(CUTS, other))[1] == words and frame.svg(CUTS, other) == frame.svg(CUTS, one), \
+    "two houses in one cell, one file"
+
+_, words, points = read(frame.svg([], one))
+assert words == [] and len(points) == (len(one.outline[0]) - 1) * 2, "no cuts: the cell and its outline only"
+_, words, _ = read(frame.svg([made(one, "water", credit="nothing drawn")], one))
+assert words == [], "a source with nothing drawn is not named"
+
+# a cell with no shapes is said, once, in English
+seven = frame.frame((LAT, LON), sorted(h3.grid_disk(HOME, 1)))
+short = [made(seven, "buildings", [square(0, 0, 40)], credit=OSM, reached=3),
+         made(seven, "roads", lines=[[[0, 0], [90, 0]]], credit=OSM, reached=3), made(seven, "green", reached=5)]
+_, words, _ = read(frame.svg(short, seven))
+assert " ".join(words).count("There are shapes for 3 of the 7 cells.") == 1
+assert " ".join(words).count("There are shapes for") == 1 and "Somebody" not in " ".join(words)
+
+
+def words_strip(im, fr):
+    """The part of the PNG under the box round the cells."""
+    west, south, east, north = metres_of(fr)
+    margin = 0.03 * max(east - west, north - south)
+    top = int(im.width * (margin + north - south) / (east - west + 2 * margin)) + 8
+    return im.crop((0, top, im.width, im.height)) if top < im.height else Image.new("RGB", (1, 1), PAPER)
+
+
+def inked(im) -> int:
+    return sum(n for n, c in im.getcolors(im.width * im.height) if sum(c) < 300)
+
+
+red_tiles([HOME])
+raw = frame.png(CUTS + [PICTURE], one)
+im = clean(raw)
+assert im.width == 1600 and red(im) == 0 and inked(words_strip(im, one)) > 500, "the size, no red, the words"
+assert im.getpixel((2, 2)) == PAPER
+without = clean(frame.png(CUTS, one))
+assert without.width == im.width and without.height < im.height, "no picture, no line of credit for one"
+assert red(without) == 0 and without.getpixel((500, 500)) == PAPER and im.getpixel((500, 500)) != PAPER, \
+    "the picture is under the drawing"
+small = clean(frame.png(CUTS + [PICTURE], one, width=400))
+assert small.width == 400 and abs(small.height - im.height / 4) <= 2
+for shape_cut in CUTS:
+    alone, bare = clean(frame.png([shape_cut], one, width=500)), clean(frame.png([], one, width=500))
+    assert alone.crop((0, 0, 500, 400)).tobytes() != bare.crop((0, 0, 500, 400)).tobytes(), shape_cut["shape"]
+assert inked(words_strip(clean(frame.png([], one)), one)) == 0
+
+# enlarged, as `png` lays it, the picture still stops at the edge: a pixel and a half past each side is paper
+red_tiles([HOME])
+large = frame._satellite(one, frame._picture(one), (1500, 1700))
+corners = [mercator(lng, lat, 14) for lat, lng in h3.cell_to_boundary(HOME)]
+west, north = min(x for x, _ in corners), min(y for _, y in corners)
+across = large.width / (max(x for x, _ in corners) - west)
+down = large.height / (max(y for _, y in corners) - north)
+on_it = [((x - west) * across, (y - north) * down) for x, y in corners]
+centre = (large.width / 2, large.height / 2)
+for (x1, y1), (x2, y2) in zip(on_it, on_it[1:] + on_it[:1]):
+    nx, ny = (y2 - y1) / math.hypot(x2 - x1, y2 - y1), (x1 - x2) / math.hypot(x2 - x1, y2 - y1)
+    if nx * (x1 - centre[0]) + ny * (y1 - centre[1]) < 0:
+        nx, ny = -nx, -ny                               # the side of the line away from the cell
+    for i in range(1, 200):
+        x, y = x1 + (x2 - x1) * i / 200, y1 + (y2 - y1) * i / 200
+        at = (x + 1.5 * nx, y + 1.5 * ny)
+        if 0 <= at[0] < large.width and 0 <= at[1] < large.height:
+            assert large.getpixel((int(at[0]), int(at[1]))) == PAPER, "nothing of the picture past the edge"
+        if 10 < i < 190:                                # and no ragged band of paper inside it either
+            assert large.getpixel((int(x - 2 * nx), int(y - 2 * ny))) != PAPER, "the picture reaches the edge"
+
+red_tiles([HOME], skip=1)
+gone = clean(frame.png(CUTS + [PICTURE], one))
+assert gone.tobytes() == without.tobytes(), "the picture gone since the cut: the drawing still, and no credit for it"
+TILES.unlink()
+
+print("  ✓ frame: metres from the cell's middle, inside, the drawing's guards, what to run, the picture's tiles, "
+      "the picture and the two files")

@@ -7,6 +7,10 @@ are one frame, so a road across two of them is one road, and the empty middle of
 `cut` answers None when the source is not there or was never fetched (`missing` says what to run), and empty lists
 when it was fetched and nothing of it falls in the cells.
 
+`svg` and `png` draw what `cut` answered and `picture` paints the satellite, over one extent: the box round the
+cells, a margin, and under it the sources' credits. None of the three holds anything outside the cells: the picture's
+pixels out there are painted over, not masked.
+
 The sources carry the house in them: the place pack fetches a circle round it, and stores the satellite's footprints
 cut along its parallel and its meridian. So the footprints are joined again here, and a cell takes part only when the
 fetch covers it wholly.
@@ -16,7 +20,13 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import sqlite3
+from io import BytesIO
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 import basemap
 import ground
@@ -93,6 +103,21 @@ pieces AS (SELECT src, (ST_Dump(ST_Intersection(part,
 SELECT src, ST_AsGeoJSON(ST_ExteriorRing(piece), 9) AS line FROM pieces
 WHERE ST_Dimension(piece) = 2 AND ST_Area(piece::geography) > 1
 """
+PAPER, INK = "#F9F5F2", "#171717"
+WATER = "#4C7FAE"
+# What is drawn, from below: (shape, fill, stroke, the stroke's width, its dashes). Widths and dashes are thousandths
+# of the drawing's longer side, so one cell and nineteen print with the same pen.
+STYLES = (("green", "#C9D9B4", None, 0, None),
+          ("water", None, WATER, 9, None),
+          ("contours", None, "#B89C80", 1.4, None),
+          ("streams", None, WATER, 2.6, (9, 6)),
+          ("roads", None, "#8C847D", 4.5, None),
+          ("buildings", "#45403C", None, 0, None))
+OUTLINE = 2.5
+LETTERS = 19             # the words' size, in the same thousandths
+FONT = Path(__file__).parent / "static" / "fonts" / "Figtree-VariableFont_wght.ttf"
+SHARP = 2                # the PNG is drawn this many times larger, then reduced, for smooth lines
+WASH = 0.4               # how far the picture is washed towards the paper, so the lines on it can be read
 
 
 class Frame:
@@ -150,8 +175,8 @@ def inside(fr: Frame, x: float, y: float, slack: float = 1.0) -> bool:
 def cut(cur, fr: Frame, shape: str) -> dict | None:
     """One shape of SHAPES, cut to the cells. The picture's answer carries its credit and no lines: it is pixels."""
     if shape == "picture":
-        credit = _picture(fr)
-        return None if credit is None else _answer(fr, shape, [], [], [credit])
+        kept = _picture(fr)
+        return None if kept is None else _answer(fr, shape, [], [], [kept[0]])
     if shape in ("water", "contours", "streams"):
         got = _water(fr) if shape == "water" else _drawn(fr, shape)
         if got is None:
@@ -318,8 +343,9 @@ def _drawn(fr: Frame, shape: str) -> tuple[list, str] | None:
     return [f["geometry"] for f in d[shape]["features"]], r.get("attribution") or ""
 
 
-def _picture(fr: Frame) -> str | None:
-    """The satellite tiles' credit, or None unless the finest tiles kept cover every one the cells touch."""
+def _picture(fr: Frame) -> tuple[str, int, list] | None:
+    """(credit, zoom, tiles as (column, row from the south, bytes)) of the satellite kept over the cells, or None
+    unless the finest tiles kept cover every one the cells touch."""
     path = basemap.ground_dir() / "imagery.mbtiles"
     if not path.is_file():
         return None
@@ -331,16 +357,269 @@ def _picture(fr: Frame) -> str | None:
             if z is None:
                 return None
             n = 2 ** z
-            xs = [int((lng + 180) / 360 * n) for lng, _ in corners]
-            rows = [n - 1 - int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n) for _, lat in corners]
+            at = [_mercator(lng, lat, z) for lng, lat in corners]
+            xs = [int(x // 256) for x, _ in at]
+            rows = [n - 1 - int(y // 256) for _, y in at]
             want = (max(xs) - min(xs) + 1) * (max(rows) - min(rows) + 1)
-            have = db.execute("SELECT count(*) FROM tiles WHERE zoom_level = ? AND tile_column BETWEEN ? AND ? "
-                              "AND tile_row BETWEEN ? AND ?", (z, min(xs), max(xs), min(rows), max(rows))).fetchone()[0]
-            if have < want:
+            tiles = db.execute("SELECT tile_column, tile_row, tile_data FROM tiles WHERE zoom_level = ? AND "
+                               "tile_column BETWEEN ? AND ? AND tile_row BETWEEN ? AND ?",
+                               (z, min(xs), max(xs), min(rows), max(rows))).fetchall()
+            if len(tiles) < want:
                 return None
             credit = db.execute("SELECT value FROM metadata WHERE name = 'attribution'").fetchone()
         finally:
             db.close()
     except sqlite3.Error:
         return None
-    return credit[0] if credit else ""
+    return credit[0] if credit else "", z, tiles
+
+
+def _mercator(lng: float, lat: float, z: int) -> tuple[float, float]:
+    """The point in the pixels of the whole web-mercator map at this zoom, east and south from its corner."""
+    n = 256 * 2 ** z
+    return (lng + 180) / 360 * n, (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n
+
+
+def picture(fr: Frame) -> bytes | None:
+    """The satellite over the cells as a PNG, in the tiles' own pixels. Its edges are those of the box round
+    `fr.outline`, so it lies under the drawing as it is; what is outside the cells is paper. None when `cut` has no
+    picture."""
+    kept = _picture(fr)
+    return None if kept is None else _png(_satellite(fr, kept))
+
+
+def _satellite(fr: Frame, kept: tuple, size: tuple[int, int] | None = None) -> Image.Image:
+    """The box round the cells cut out of the tiles, at their own pixels or at `size`, in a new image that holds
+    nothing of the tile file but the pixels inside the cells."""
+    _, z, tiles = kept
+    left = min(c for c, _, _ in tiles)
+    top = 2 ** z - 1 - max(r for _, r, _ in tiles)
+    mosaic = Image.new("RGB", (256 * (max(c for c, _, _ in tiles) - left + 1),
+                               256 * (2 ** z - min(r for _, r, _ in tiles) - top)), PAPER)
+    for column, row, data in tiles:
+        try:
+            tile = Image.open(BytesIO(data)).convert("RGBA")
+        except OSError:
+            continue                                    # a tile that cannot be read stays paper
+        mosaic.paste(tile, (256 * (column - left), 256 * (2 ** z - 1 - row - top)), tile)
+
+    def pixel(lng: float, lat: float) -> tuple[float, float]:
+        x, y = _mercator(lng, lat, z)
+        return x - 256 * left, y - 256 * top
+
+    at = [pixel(*p) for c in fr.cells for p in ground._ring(c)]
+    box = (min(x for x, _ in at), min(y for _, y in at), max(x for x, _ in at), max(y for _, y in at))
+    # first in the tiles' own pixels, so that no resampling can carry anything from outside in
+    mosaic, kept_at = _painted(fr, mosaic, pixel)
+    if size:
+        mosaic = _grown(mosaic, kept_at)
+    size = size or (max(1, round(box[2] - box[0])), max(1, round(box[3] - box[1])))
+    across, down = size[0] / (box[2] - box[0]), size[1] / (box[3] - box[1])
+
+    def placed(lng: float, lat: float) -> tuple[float, float]:
+        x, y = pixel(lng, lat)
+        return (x - box[0]) * across, (y - box[1]) * down
+
+    return _painted(fr, mosaic.resize(size, Image.Resampling.BILINEAR, box=box), placed)[0]
+
+
+def _painted(fr: Frame, im: Image.Image, pixel) -> tuple[Image.Image, Image.Image]:
+    """A new image of paper with only those pixels of `im` that lie wholly inside the cells held, and the mask
+    of the pixels kept. `pixel` places a longitude and latitude on `im`."""
+    mask = Image.new("L", im.size, 0)
+    draw = ImageDraw.Draw(mask)
+    shape = json.loads(fr.geojson)                      # the cells as one: there is no edge between two of them
+    parts = shape["coordinates"] if shape["type"] == "MultiPolygon" else [shape["coordinates"]]
+    edges = []
+    for ring in (r for rings in parts for r in rings):
+        at = [pixel(*p) for p in ring]
+        edges += zip(at, at[1:] + at[:1])
+    # Pillow's own polygon is only good to about a pixel, so this one is filled row by row: first the pixels whose
+    # middle is in the cells, then every pixel an edge passes through is taken away again.
+    for row in range(im.height):
+        y = row + 0.5
+        across = sorted(x1 + (x2 - x1) * (y - y1) / (y2 - y1) for (x1, y1), (x2, y2) in edges if (y1 > y) != (y2 > y))
+        for west, east in zip(across[::2], across[1::2]):
+            first, last = math.ceil(west - 0.5), math.floor(east - 0.5)
+            if first <= last:
+                draw.line((first, row, last, row), fill=255)
+    for (x1, y1), (x2, y2) in edges:
+        steps = int(4 * max(abs(x2 - x1), abs(y2 - y1))) + 1
+        for i in range(steps + 1):
+            x, y = x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps
+            # a little to every side, so that a corner of a pixel is not stepped over
+            draw.rectangle((math.floor(x - 0.2), math.floor(y - 0.2), math.floor(x + 0.2), math.floor(y + 0.2)), fill=0)
+    out = Image.new("RGB", im.size, PAPER)
+    out.paste(im, mask=mask)
+    return out, mask
+
+
+def _grown(im: Image.Image, mask: Image.Image, by: int = 3) -> Image.Image:
+    """The pixels kept, carried a few pixels out into the paper round them, so that enlarging leaves no ragged band
+    inside the edge. Only what is already in `im` travels, and `_painted` cuts it to the edge again."""
+    for _ in range(by):
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            moved = ImageChops.offset(mask, dx, dy)
+            im.paste(ImageChops.offset(im, dx, dy), mask=ImageChops.subtract(moved, mask))
+            mask = ImageChops.lighter(mask, moved)
+    return im
+
+
+def _png(im: Image.Image) -> bytes:
+    out = BytesIO()
+    im.save(out, "PNG")
+    return out.getvalue()
+
+
+def _words(cuts: list[dict], pictured: bool) -> list[str]:
+    """What a file says, one paragraph each: the credit of every source drawn, once, and that some cells have no
+    shapes, when that is so. The picture's credit only where the picture is."""
+    credits, short = {}, []
+    for c in cuts:
+        if c["polygons"] or c["lines"] or (pictured and c["shape"] == "picture"):
+            for one in c["credit"].split(" · "):
+                one = " ".join("".join(ch if ch.isprintable() else " " for ch in one).split())
+                if one:
+                    credits[one] = True
+        more = c["note"]["en"].removeprefix(NOTE["en"]).strip()
+        if more:
+            short.append(more)
+    fewest = [min(short, key=lambda s: int(re.search(r"\d+", s)[0]))] if short else []
+    return list(credits) + fewest
+
+
+def _wrapped(text: str, font, width: float) -> list[str]:
+    """The text in lines no wider than `width`; a word wider than that by itself is broken."""
+    lines, line = [], ""
+    for word in text.split():
+        joined = f"{line} {word}" if line else word
+        if font.getlength(joined) <= width:
+            line = joined
+            continue
+        if line:
+            lines.append(line)
+        line = word
+        while len(line) > 1 and font.getlength(line) > width:
+            n = next((i for i in range(1, len(line)) if font.getlength(line[:i + 1]) > width), len(line) - 1)
+            lines.append(line[:n])
+            line = line[n:]
+    return lines + [line] if line else lines
+
+
+def _font(size: int) -> ImageFont.FreeTypeFont:
+    font = ImageFont.truetype(str(FONT), size)
+    font.set_variation_by_name("Regular")
+    return font
+
+
+def _page(fr: Frame, cuts: list[dict], pictured: bool) -> dict:
+    """The one extent of both files, in the metres of the cuts with y southward: the box round the cells, a margin,
+    and under it the words."""
+    xs, ys = [x for ring in fr.outline for x, _ in ring], [-y for ring in fr.outline for _, y in ring]
+    box = (min(xs), min(ys), max(xs), max(ys))
+    unit = max(box[2] - box[0], box[3] - box[1]) / 1000
+    margin, size = round(30 * unit), round(LETTERS * unit)
+    left, top, width = box[0] - margin, box[1] - margin, box[2] - box[0] + 2 * margin
+    # a tenth to spare: the SVG is set in whatever plain face the reader's machine has, which may run wider
+    lines = [line for text in _words(cuts, pictured) for line in _wrapped(text, _font(size), (width - 2 * margin) * 0.9)]
+    step = round(size * 1.4)
+    words = [(box[0], box[3] + margin + size + step * i, line) for i, line in enumerate(lines)]
+    bottom = words[-1][1] + margin if words else box[3] + margin
+    return {"box": box, "left": left, "top": top, "width": width, "height": bottom - top, "unit": unit,
+            "size": size, "words": words}
+
+
+def _layers(cuts: list[dict]):
+    """(style, rings, lines) from below, rings and lines with y southward."""
+    for style in STYLES:
+        mine = [c for c in cuts if c["shape"] == style[0]]
+        rings = [[(x, -y) for x, y in r] for c in mine for r in c["polygons"]]
+        lines = [[(x, -y) for x, y in r] for c in mine for r in c["lines"]]
+        if rings or lines:
+            yield style, rings, lines
+
+
+def svg(cuts: list[dict], fr: Frame) -> str:
+    """The cuts as an SVG: whole metres from the middle of the home cell, north up, the credits underneath. Nothing
+    but paths and words, and no picture: that would need a link."""
+    page = _page(fr, cuts, False)
+
+    def path(rings: list, closed: bool, **attrs) -> str:
+        d = "".join(f"M{' '.join(f'{x},{y}' for x, y in r)}{'Z' if closed else ''}" for r in rings)
+        said = " ".join(f'{k.replace("_", "-")}="{v}"' for k, v in attrs.items())
+        return f'<path d="{d}" {said}/>'
+
+    def pen(width: float) -> float:
+        return round(width * page["unit"], 1)
+
+    outline = [[(x, -y) for x, y in r[:-1]] for r in fr.outline]
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{page["left"]} {page["top"]} {page["width"]} '
+           f'{page["height"]}" style="background:{PAPER}">', path(outline, True, fill=PAPER)]
+    for (_, fill, stroke, width, dashes), rings, lines in _layers(cuts):
+        if rings:       # edged in its own colour: the pieces of a polygon sliced open would show a hair between them
+            out.append(path(rings, True, fill=fill, stroke=fill, stroke_width=pen(0.6)))
+        if lines:
+            extra = {"stroke_dasharray": f"{pen(dashes[0])} {pen(dashes[1])}"} if dashes else {}
+            out.append(path(lines, False, fill="none", stroke=stroke, stroke_width=pen(width),
+                            stroke_linejoin="round", **extra))
+    out.append(path(outline, True, fill="none", stroke=INK, stroke_width=pen(OUTLINE), stroke_linejoin="round"))
+    out += [f'<text x="{x}" y="{y}" fill="{INK}" font-family="Helvetica, Arial, sans-serif" '
+            f'font-size="{page["size"]}">{escape(line)}</text>' for x, y, line in page["words"]]
+    return "\n".join(out + ["</svg>"])
+
+
+def png(cuts: list[dict], fr: Frame, width: int = 1600) -> bytes:
+    """The same drawing as a PNG `width` pixels wide, over the satellite when `cuts` holds a picture."""
+    kept = _picture(fr) if any(c["shape"] == "picture" for c in cuts) else None
+    page = _page(fr, cuts, kept is not None)
+    scale = SHARP * width / page["width"]
+    height = round(page["height"] * width / page["width"])
+    im = Image.new("RGB", (SHARP * width, SHARP * height), PAPER)
+    draw = ImageDraw.Draw(im)
+
+    def at(points: list) -> list:
+        return [((x - page["left"]) * scale, (y - page["top"]) * scale) for x, y in points]
+
+    def pen(thousandths: float) -> int:
+        return max(1, round(thousandths * page["unit"] * scale))
+
+    if kept:
+        (x1, y1), (x2, y2) = at([page["box"][:2], page["box"][2:]])
+        photo = _satellite(fr, kept, (round(x2 - x1), round(y2 - y1)))
+        im.paste(Image.blend(photo, Image.new("RGB", photo.size, PAPER), WASH), (round(x1), round(y1)))
+    for (shape, fill, stroke, wide, dashes), rings, lines in _layers(cuts):
+        if rings:
+            # over the picture, green lets it through
+            cover = Image.new("L", im.size, 0)
+            for ring in rings:
+                ImageDraw.Draw(cover).polygon(at(ring), fill=150 if kept and shape == "green" else 255)
+            im.paste(fill, mask=cover)
+        for line in lines:
+            for piece in (_dashed(at(line), pen(dashes[0]), pen(dashes[1])) if dashes else [at(line)]):
+                draw.line(piece, fill=stroke, width=pen(wide), joint="curve")
+    for ring in fr.outline:
+        points = at([(x, -y) for x, y in ring])
+        draw.line(points + points[1:2], fill=INK, width=pen(OUTLINE), joint="curve")
+    if page["words"]:
+        font = _font(round(page["size"] * scale))
+        for x, y, line in page["words"]:
+            draw.text(at([(x, y)])[0], line, font=font, fill=INK, anchor="ls")
+    return _png(im.resize((width, height), Image.Resampling.LANCZOS))
+
+
+def _dashed(points: list, on: float, off: float):
+    """The line as its dashes, each a list of points, the pattern running on round the corners."""
+    dash, left, drawing = [points[0]], on, True
+    for (x1, y1), (x2, y2) in zip(points, points[1:]):
+        length, done = math.hypot(x2 - x1, y2 - y1), 0.0
+        while length - done > left:
+            done += left
+            p = (x1 + (x2 - x1) * done / length, y1 + (y2 - y1) * done / length)
+            if drawing:
+                yield dash + [p]
+            dash, drawing = [p], not drawing
+            left = on if drawing else off
+        left -= length - done
+        dash.append((x2, y2))
+    if drawing and len(dash) > 1:
+        yield dash
