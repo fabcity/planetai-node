@@ -542,7 +542,50 @@ try:
 except ValueError:
     raise AssertionError("the cut was made and only the last guard stopped it") from None
 
+# ---------------------------------------------------------------- the routes, from the rows to the file
+os.environ.update(NODE_LAT=str(LAT), NODE_LON=str(LON), ADMIN_TOKEN="test-admin", SHARE_LEVEL="off")
+import logging                         # noqa: E402
+import re                              # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+import cells                           # noqa: E402
+import main                            # noqa: E402
+logging.getLogger().handlers = []      # the app's own lines are not this suite's
+cells._db = lambda: contextlib.nullcontext(con)     # this transaction, so nothing stays
+beside = sorted(set(h3.grid_disk(HOME, 1)) - {HOME})[0]
+wipe()
+refetched(10000)
+add("building", poly(box(0, 0, 10)))
+add("building", on_edge(5, 25))
+add("road", line((-3000, 0), (3000, 0)))
+cur.execute("DELETE FROM node_cells")
+cur.execute("DELETE FROM sensors WHERE local")
+web, key = TestClient(main.app), {"Authorization": "Bearer test-admin"}
+
+
+def read(path):
+    r = web.get(path, headers=key)
+    assert r.status_code == 200, f"{path} answered {r.status_code}"
+    return r
+
+
+alone = read("/frame/roads").json()
+assert alone == frame.cut(cur, fr, "roads") and alone["cells"] == 1, "a node that never claimed a cell has its own"
+cur.execute("INSERT INTO node_cells (cell, claimed_by) VALUES (%s, 'keeper') ON CONFLICT (cell) DO NOTHING", (beside,))
+pair = frame.frame((LAT, LON), [HOME, beside])
+roads = read("/frame/roads").json()
+assert roads == frame.cut(cur, pair, "roads") and roads["cells"] == 2, "a claimed cell is drawn too"
+assert len(roads["outline"]) == 2 and all_inside(pair, roads)
+drawn, page = read("/frame/cell.svg").text, read("/frame/cell.png").content
+assert drawn == frame.svg([c for c in (frame.cut(cur, pair, s_) for s_ in frame.SHAPES[:-1]) if c], pair)
+assert page[:8] == b"\x89PNG\r\n\x1a\n"
+for said in (json.dumps(roads), drawn):
+    assert HOME not in said and beside not in said and "home" not in said, "no cell id and no name"
+    assert not any(near(float(n), here) for n in re.findall(r"-?\d+\.\d+", said) for here in (LAT, LON, *MID))
+wipe()
+missing = web.get("/frame/roads", headers=key)
+assert missing.status_code == 404 and missing.json() == {"detail": frame.missing("roads", pair)}
+
 con.rollback()
 con.close()
 print("  ✓ frame on PostGIS: cut to the cells held, holes and a ring left empty, repaired shapes, satellite, water, contours, "
-      "one answer wherever the house is")
+      "one answer wherever the house is, the routes")

@@ -341,6 +341,30 @@ the token, the house's marks say **withheld** where they would stand, the rows t
 map opens on the published cell. The street map comes from `/ground/*` once `planetai run place basemap` has run; until
 then Set up lists **The map of this place** under what is left to finish.
 
+## Save your cell as a picture or a drawing
+
+The node can draw its own cells and give you the file. `/frame/cell.png` is a picture, over the satellite when the node
+has one, and `/frame/cell.svg` is a drawing in lines and areas that you can open and change. The page has no button for
+it yet, so you ask by the address, with the act token or the admin token:
+
+```bash
+curl -fsS -H "Authorization: Bearer $(grep '^ADMIN_TOKEN=' ~/planetai/.env | cut -d= -f2)" \
+  -o cell.png localhost:8080/frame/cell.png
+```
+
+The file has the outline of your cells and what the node holds inside them: buildings, green, roads, water, contour
+lines and streams, with the credits of the data under the drawing. Everything stops at the edge of the cells and is
+measured from the middle of your own cell. Nothing marks your house, which is one building among the others. There are
+no coordinates in the file, no cell id, no street names, no name of the node or the place, and none of your readings.
+
+Somebody who knows these streets can still recognise them, a neighbour will, and a stranger with a good map can go
+looking for the same crossings. The hexagon also comes from a public grid where the exact outline changes a little from
+one region to the next, so measuring it tells the region you are in, to some tens of kilometres. Look at the file
+before you send it to anybody.
+
+`/place/geojson` is a different thing. It is the whole plan with its coordinates, it is not cut, and it stays closed to
+strangers at every sharing level.
+
 ## Images and species
 
 **The Image key** (token only) adds a picture. Press the map, or Enter for its centre, and a marker holds the image you

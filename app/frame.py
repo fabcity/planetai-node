@@ -12,24 +12,32 @@ when it was fetched and nothing of it falls in the cells.
 outside the cells: the picture's pixels out there are painted over, not masked. For cells on both sides of the 180°
 meridian nothing is cut yet.
 
-The sources carry the house in them: the place pack fetches a circle round it, and stores the satellite's footprints
-cut along its parallel and its meridian. So the footprints are joined again here, and a cell takes part only when the
-fetch covers it wholly.
+The sources carry the house in them. The place pack fetches a circle round it, so a cell takes part only when the
+fetch covers it wholly. Up to December 2026 it also stored the satellite's footprints cut along the house's parallel
+and meridian, and a node holds those until its next monthly fetch, so the pieces are joined again here.
+
+The routes at the end are the household's alone. A database error or a damaged file can carry the place in its own
+text, so what fails answers one plain sentence, and the log gets the kind of error and nothing of what it said.
 """
 from __future__ import annotations
 
 import json
+import logging
 import math
 import os
-import re
 import sqlite3
+import threading
 from io import BytesIO
 from pathlib import Path
+from urllib.parse import quote
 from xml.sax.saxutils import escape
 
+from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi.responses import JSONResponse
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 import basemap
+import cells
 import ground
 import packs
 
@@ -64,6 +72,8 @@ for _shape in ("contours", "streams"):
 PARTLY = {"en": "There are shapes for {n} of the {m} cells.",
           "id": "Bentuk hanya tersedia untuk {n} dari {m} sel.",
           "es": "Hay formas para {n} de las {m} celdas."}
+CALLED = {"green": "green areas"}       # in the words under a drawing, where the shape's own name does not read
+FAILED = "This drawing could not be made. Try once more, and if it fails again run `planetai doctor`."
 # The footprints near the cells, the pieces of one building put together again: the same confidence and touching, the
 # hair's gap a cut may leave closed over.
 PIECES = """
@@ -120,6 +130,7 @@ STYLES = (("green", "#C9D9B4", None, 0, None),
           ("streams", None, WATER, 2.6, (9, 6)),
           ("roads", None, "#8C847D", 4.5, None),
           ("buildings", "#45403C", None, 0, None))
+OVER = {"contours": "#6E4420"}       # over the picture the contours' own colour is that of the ground
 OUTLINE = 2.5
 LETTERS = 19             # the words' size, in the same thousandths
 FONT = Path(__file__).parent / "static" / "fonts" / "Figtree-VariableFont_wght.ttf"
@@ -219,14 +230,24 @@ def cut(cur, fr: Frame, shape: str) -> dict | None:
     return _answer(fr, shape, [] if lines else shapes, shapes if lines else [], credits, len(cells))
 
 
+class _Cut(dict):
+    """An answer. `reached` is how many of the cells have shapes, when not all of them do: beside the answer, for the
+    words under a drawing, and not in it."""
+    reached: int | None = None
+
+
 def _answer(fr: Frame, shape: str, polygons: list, lines: list, credits: list[str], reached: int | None = None) -> dict:
     """`reached` is how many of the cells held there are shapes for: fewer than all is said, so that blank ground is
     not read as empty ground."""
     note = dict(NOTE)
-    if reached is not None and reached < len(fr.cells):
+    partly = reached is not None and reached < len(fr.cells)
+    if partly:
         note = {k: f"{v} {PARTLY[k].format(n=reached, m=len(fr.cells))}" for k, v in note.items()}
-    return {"schema": "frame-v0", "shape": shape, "unit": "m", "cells": len(fr.cells), "outline": fr.outline,
-            "polygons": polygons, "lines": lines, "note": note, "credit": " · ".join(c for c in credits if c)}
+    ans = _Cut(schema="frame-v0", shape=shape, unit="m", cells=len(fr.cells), outline=fr.outline,
+               polygons=polygons, lines=lines, note=note, credit=" · ".join(c for c in credits if c))
+    if partly:
+        ans.reached = reached
+    return ans
 
 
 def _covered(cur, fr: Frame, table: str) -> set[str]:
@@ -501,20 +522,20 @@ def _png(im: Image.Image) -> bytes:
 
 
 def _words(cuts: list[dict], pictured: bool) -> list[str]:
-    """What a file says, one paragraph each: the credit of every source drawn, once, and that some cells have no
-    shapes, when that is so. The picture's credit only where the picture is."""
-    credits, short = {}, []
+    """What a file says, one paragraph each: the credit of every source drawn, once, and which shapes are drawn for
+    only some of the cells. The picture's credit only where the picture is."""
+    credits, short = {}, {}
     for c in cuts:
         if c["polygons"] or c["lines"] or (pictured and c["shape"] == "picture"):
             for one in c["credit"].split(" · "):
                 one = " ".join("".join(ch if ch.isprintable() else " " for ch in one).split())
                 if one:
                     credits[one] = True
-        more = c["note"]["en"].removeprefix(NOTE["en"]).strip()
-        if more:
-            short.append(more)
-    fewest = [min(short, key=lambda s: int(re.search(r"\d+", s)[0]))] if short else []
-    return list(credits) + fewest
+        if c.reached is not None:
+            short.setdefault((c.reached, c["cells"]), []).append(CALLED.get(c["shape"], c["shape"]))
+    said = [f"{' and '.join(filter(None, (', '.join(names[:-1]), names[-1])))} are drawn for {n} of the {m} cells."
+            for (n, m), names in short.items()]
+    return list(credits) + [one[0].upper() + one[1:] for one in said]
 
 
 def _wrapped(text: str, font, width: float) -> list[str]:
@@ -625,7 +646,7 @@ def png(cuts: list[dict], fr: Frame, width: int = 1600) -> bytes:
             im.paste(fill, mask=cover)
         for line in lines:
             for piece in (_dashed(at(line), pen(dashes[0]), pen(dashes[1])) if dashes else [at(line)]):
-                draw.line(piece, fill=stroke, width=pen(wide), joint="curve")
+                draw.line(piece, fill=OVER.get(shape, stroke) if kept else stroke, width=pen(wide), joint="curve")
     for ring in fr.outline:
         points = at([(x, -y) for x, y in ring])
         draw.line(points + points[1:2], fill=INK, width=pen(OUTLINE), joint="curve")
@@ -652,3 +673,66 @@ def _dashed(points: list, on: float, off: float):
         dash.append((x2, y2))
     if drawing and len(dash) > 1:
         yield dash
+
+
+# ---------------------------------------------------------------- the routes: GET /frame/{shape} and the two files
+# The household's alone at every SHARE_LEVEL, as /place/cells is: on no allowlist in app/auth.py, and the router asks
+# for the admin or act token itself, because the backup token passes the middleware.
+router = APIRouter(dependencies=[Depends(cells._household)])
+log = logging.getLogger("planetai")
+_ONE = threading.Lock()         # a page at its full size takes a quarter of a gigabyte while it is drawn
+_ALONE = {"Cache-Control": "no-store"}
+
+
+def _made(shapes: tuple, draw) -> Response:
+    """Cut these shapes, let the database go, and draw. `draw(cuts, frame)` answers None for nothing to hand out."""
+    try:
+        home_cell, home = cells._home(), (float(os.environ["NODE_LAT"]), float(os.environ["NODE_LON"]))
+        with cells._db() as con, con.transaction(), con.cursor() as cur:
+            fr = frame(home, sorted(cells.load(cur, home_cell)))
+            cuts = [c for c in (cut(cur, fr, shape) for shape in shapes) if c is not None]
+        answer = draw(cuts, fr) if cuts else None
+    except HTTPException:
+        raise
+    except Exception as e:  # noqa: BLE001 — whatever it is, its text stays here
+        log.warning("frame: no drawing, %s", type(e).__name__)
+        raise HTTPException(503, FAILED) from None
+    if answer is None:
+        raise HTTPException(404, missing(shapes[0], fr))
+    return answer
+
+
+def _file(name: str, kind: str, body) -> Response:
+    return Response(body, media_type=kind, headers=_ALONE | {"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@router.get("/frame/cell.svg")
+def cell_svg():
+    """The node's cells as a drawing to save: every shape the node holds but the satellite, in lines and areas."""
+    return _made(SHAPES[:-1], lambda cuts, fr: _file("cell.svg", "image/svg+xml", svg(cuts, fr)))
+
+
+@router.get("/frame/cell.png")
+def cell_png():
+    """The same drawing as a picture, over the satellite when the node has one."""
+    def draw(cuts, fr):
+        with _ONE:
+            return _file("cell.png", "image/png", png(cuts, fr))
+    return _made(SHAPES, draw)
+
+
+@router.get("/frame/{shape}")
+def one_shape(shape: str):
+    """One shape cut to the node's cells, in metres (frame-v0). The satellite answers as a PNG, its credit in the
+    header X-Credit, percent-encoded."""
+    if shape not in SHAPES:
+        raise HTTPException(404, f"There is no such shape. The shapes are {', '.join(SHAPES)}.")
+
+    def draw(cuts, fr):
+        if shape != "picture":
+            return JSONResponse(cuts[0], headers=_ALONE)
+        with _ONE:
+            body = picture(fr)
+        return body and Response(body, media_type="image/png",
+                                 headers=_ALONE | {"X-Credit": quote(cuts[0]["credit"])})
+    return _made((shape,), draw)

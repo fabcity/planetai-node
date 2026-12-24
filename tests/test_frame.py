@@ -462,13 +462,19 @@ assert words == [] and len(points) == (len(one.outline[0]) - 1) * 2, "no cuts: t
 _, words, _ = read(frame.svg([made(one, "water", credit="nothing drawn")], one))
 assert words == [], "a source with nothing drawn is not named"
 
-# a cell with no shapes is said, once, in English
+# some cells have no shapes: which shapes, for how many, once for each number and in English
 seven = frame.frame((LAT, LON), sorted(h3.grid_disk(HOME, 1)))
 short = [made(seven, "buildings", [square(0, 0, 40)], credit=OSM, reached=3),
-         made(seven, "roads", lines=[[[0, 0], [90, 0]]], credit=OSM, reached=3), made(seven, "green", reached=5)]
-_, words, _ = read(frame.svg(short, seven))
-assert " ".join(words).count("There are shapes for 3 of the 7 cells.") == 1
-assert " ".join(words).count("There are shapes for") == 1 and "Somebody" not in " ".join(words)
+         made(seven, "green", reached=5), made(seven, "roads", lines=[[[0, 0], [90, 0]]], credit=OSM, reached=3),
+         made(seven, "contours", lines=[[[0, 0], [90, 9]]], credit="made-up heights")]
+said = " ".join(read(frame.svg(short, seven))[1])
+assert said.count("Buildings and roads are drawn for 3 of the 7 cells.") == 1, said
+assert said.count("Green areas are drawn for 5 of the 7 cells.") == 1, said
+assert said.count(" are drawn for ") == 2 and "Somebody" not in said, said
+short = [made(seven, s, credit=OSM, reached=2) for s in ("buildings", "green", "roads")]
+said = " ".join(read(frame.svg(short, seven))[1])
+assert said == "Buildings, green areas and roads are drawn for 2 of the 7 cells.", said
+assert "reached" not in short[0] and json.loads(json.dumps(short[0])) == short[0], "the number is not in the answer"
 
 
 def words_strip(im, fr):
@@ -525,5 +531,184 @@ gone = clean(frame.png(CUTS + [PICTURE], one))
 assert gone.tobytes() == without.tobytes(), "the picture gone since the cut: the drawing still, and no credit for it"
 TILES.unlink()
 
+# a contour line is a hair: over the picture it has to be told from the ground at a glance
+red_tiles([HOME])
+level_line = made(one, "contours", lines=[[[-200, 0], [200, 0]]], credit="made-up heights")
+grey = Image.open(BytesIO(frame.png([level_line, PICTURE], one))).convert("L")
+column = [grey.getpixel((800, y)) for y in range(300, 1300)]
+assert max(column) - min(column) > 40, f"{max(column) - min(column)} levels of grey between a contour and the ground"
+TILES.unlink()
+
+
+# ---------------------------------------------------------------- the routes
+os.environ.update(ADMIN_TOKEN="admin-tok", ACT_TOKEN="act-tok")
+settings._cache["rows"].update(SHARE_LEVEL="open", BACKUP_TOKEN="backup-tok")
+
+import inspect             # noqa: E402
+import logging             # noqa: E402
+import threading           # noqa: E402
+from urllib.parse import unquote       # noqa: E402
+
+import psycopg             # noqa: E402
+from fastapi.testclient import TestClient      # noqa: E402
+
+import cells               # noqa: E402
+import main                # noqa: E402
+
+FILES = ("cell.svg", "cell.png")
+PLACE = re.compile(r"21\.5\d|80\.2\d|" + HOME)        # what no answer and no line of the log may hold
+
+
+class Log(logging.Handler):
+    """Everything the app logs, with any traceback that came along."""
+    said = ""
+
+    def emit(self, record):
+        Log.said += logging.Formatter("%(message)s").format(record) + "\n"
+
+
+logging.getLogger().handlers = [Log()]
+logging.getLogger().setLevel(logging.DEBUG)
+
+
+class Cur:
+    """A database with no table in it, or one that fails with a place in the error's text, as PostGIS does."""
+    fails = False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    transaction = cursor = lambda self: self
+
+    def execute(self, *_):
+        if self.fails:
+            raise psycopg.errors.InternalError_(f"TopologyException: side location conflict at {LON} {LAT}")
+
+    def fetchone(self):
+        return {"ok": False}
+
+
+db = Cur()
+cells._db = lambda: db
+cells.load = lambda cur, home_cell: {home_cell}         # the real one is read in tests/test_frame_pg.py
+ask = TestClient(main.app)
+KEY = {"Authorization": "Bearer act-tok"}
+
+
+def refused(path: str, status: int) -> str:
+    """The plain sentence of an answer that hands nothing out."""
+    got = ask.get(path, headers=KEY)
+    assert got.status_code == status, (path, got.status_code)
+    assert set(got.json()) == {"detail"} and not PLACE.search(got.text), path
+    return got.json()["detail"]
+
+
+# without the household's token there is nothing, whatever the share level; the backup token is not the household's
+for level_ in ("off", "open"):
+    settings._cache["rows"]["SHARE_LEVEL"] = level_
+    for path in [f"/frame/{s}" for s in frame.SHAPES + FILES]:
+        assert ask.get(path).status_code in (401, 403), path
+        assert ask.get(path, headers={"Authorization": "Bearer wrong"}).status_code in (401, 403), path
+        assert ask.get(path, headers={"Authorization": "Bearer backup-tok"}).status_code == 401, path
+
+# nothing fetched yet: the sentence that says what to run
+TILES.unlink(missing_ok=True)
+(TERRAIN / "drawing.json").unlink(missing_ok=True)
+for shape in frame.SHAPES:
+    assert refused(f"/frame/{shape}", 404) == frame.missing(shape)
+for name in FILES:
+    assert refused(f"/frame/{name}", 404) == frame.missing("buildings"), "no shape at all: no empty file"
+said = refused("/frame/houses", 404)
+assert all(s in said for s in frame.SHAPES) and "houses" not in said
+refused("/frame/cell.gif", 404)
+
+# cells on both sides of the 180th meridian have a sentence of their own
+os.environ.update(NODE_LAT="10.0", NODE_LON="180.0")
+for path in frame.SHAPES + FILES:
+    assert "180° meridian" in refused(f"/frame/{path}", 404), path
+os.environ.update(NODE_LAT="", NODE_LON="")
+for path in ("roads",) + FILES:
+    assert "Set its address" in refused(f"/frame/{path}", 404), "a node with no place"
+os.environ.update(NODE_LAT=str(LAT), NODE_LON=str(LON))
+
+# a shape as it was cut, and the picture as an image with its credit beside it
+cut = frame.cut
+drawn = {c["shape"]: c for c in CUTS}
+frame.cut = lambda cur, fr, shape: cut(cur, fr, shape) if shape == "picture" else drawn.get(shape)
+got = ask.get("/frame/roads", headers=KEY)
+assert got.status_code == 200 and got.json() == drawn["roads"] and got.headers["cache-control"] == "no-store"
+red_tiles([HOME])
+got = ask.get("/frame/picture", headers=KEY)
+assert got.headers["content-type"] == "image/png" and got.content == frame.picture(one)
+assert unquote(got.headers["x-credit"]) == "made-up satellite" and got.headers["cache-control"] == "no-store"
+
+# the two files: every shape there is, under a name that says nothing of the node
+for name, kind in zip(FILES, ("image/svg+xml", "image/png")):
+    got = ask.get(f"/frame/{name}", headers=KEY)
+    assert got.status_code == 200 and got.headers["content-type"].split(";")[0] == kind
+    assert got.headers["content-disposition"] == f'attachment; filename="{name}"'
+    assert got.headers["cache-control"] == "no-store" and not PLACE.search(str(got.headers) + str(got.url))
+    order = [drawn[s] for s in frame.SHAPES if s in drawn]
+    assert got.content == (frame.svg(order, one).encode() if name == "cell.svg" else frame.png(order + [PICTURE], one))
+for shape in ("buildings", "water", "streams"):         # some shapes were never fetched: the others are drawn
+    del drawn[shape]
+assert ask.get("/frame/cell.svg", headers=KEY).text == frame.svg([drawn[s] for s in frame.SHAPES if s in drawn], one)
+drawn.clear()
+assert ask.get("/frame/cell.png", headers=KEY).status_code == 200, "a picture alone is still something to save"
+assert refused("/frame/cell.svg", 404) == frame.missing("buildings"), "an SVG holds no picture, so it would be empty"
+
+# one drawing at a time, and never where the node answers everybody else
+drawn.update({c["shape"]: c for c in CUTS})
+now, most, satellite = [], [], frame._satellite
+
+
+def slow(*args):
+    now.append(1)
+    most.append(len(now))
+    time.sleep(0.1)
+    now.pop()
+    return satellite(*args)
+
+
+frame._satellite = slow
+callers = [threading.Thread(target=ask.get, args=(p,), kwargs={"headers": KEY})
+           for p in ("/frame/cell.png", "/frame/picture", "/frame/cell.png")]
+for c in callers:
+    c.start()
+for c in callers:
+    c.join()
+frame._satellite = satellite
+assert most == [1, 1, 1], f"{max(most)} drawings at once"
+assert not any(inspect.iscoroutinefunction(r.endpoint) for r in frame.router.routes)
+
+# what fails says one plain sentence: nothing of the error in the answer or in the log
+Log.said = ""
+
+
+def fails(*_, **__):
+    raise ValueError(f"damaged near {LAT}, {LON}")
+
+
+for part in ("svg", "png", "picture"):
+    kept = getattr(frame, part)
+    setattr(frame, part, fails)
+    path = "/frame/picture" if part == "picture" else f"/frame/cell.{part}"
+    assert refused(path, 503) == frame.FAILED, part
+    setattr(frame, part, kept)
+frame.cut, db.fails = cut, True
+for path in ("buildings", "roads", "green") + FILES:
+    assert refused(f"/frame/{path}", 503) == frame.FAILED, path
+cells._db = fails                                       # the database is not there at all
+assert refused("/frame/roads", 503) == frame.FAILED
+os.environ["NODE_LAT"] = "80.2634l"                     # and a place typed wrong
+assert refused("/frame/roads", 503) == frame.FAILED
+assert "planetai doctor" in frame.FAILED
+assert "no drawing, InternalError_" in Log.said and "no drawing, ValueError" in Log.said, "the kind of error is said"
+assert not PLACE.search(Log.said) and "Traceback" not in Log.said and "damaged" not in Log.said, "nothing in the log"
+TILES.unlink()
+
 print("  ✓ frame: metres from the cell's middle, inside, the drawing's guards, what to run, the picture's tiles, "
-      "the picture and the two files")
+      "the picture, the two files and their routes")
