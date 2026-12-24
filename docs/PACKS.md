@@ -297,8 +297,8 @@ to these rules:
   `usable` where `/issues` says `with_care`. `licence.open` can only close. With neither `issue` nor `figure`, the
   layer is listed as absent with its `reason`.
 - A pack may have four layers.
-- A drawing that needs more than one number names each one under `drawing.values`, as `name: metric`, and every metric
-  there has to be in the pack's `metrics`.
+- A drawing that needs more than one number names each one under `drawing.values`, as `name: metric`.
+- Every metric a layer names, in `figure`, `whole` or `drawing.values`, has to be in the pack's own `metrics`.
 - Name a `licence` only when every source behind the figure carries it. Leave it out and the pack's `attribution` still
   gives the credit, and the node still reads from the sensor whether the figure is free to reuse. `open: false` closes a
   figure the reading leaves open, and `open: true` never opens a closed one.

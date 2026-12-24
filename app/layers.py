@@ -107,6 +107,8 @@ def _problem(d: dict, issue_keys: set, metrics: set) -> str | None:
     if fig is not None:
         if not isinstance(_map(fig).get("metric"), str):
             return "figure needs a metric"
+        if fig["metric"] not in metrics:
+            return "figure metric must be one of this pack's metrics"
         if not isinstance(fig.get("unit"), (str, type(None))):
             return "figure unit must be text"
         if not isinstance(fig.get("sensor_id"), (str, type(None))):
@@ -133,6 +135,8 @@ def _problem(d: dict, issue_keys: set, metrics: set) -> str | None:
         at_least = _map(whole).get("at_least")
         if not (isinstance(_map(whole).get("metric"), str) and type(at_least) in (int, float)):
             return "whole must be `reaches`, or a metric and at_least"
+        if whole["metric"] not in metrics:
+            return "whole metric must be one of this pack's metrics"
     licence = d.get("licence")
     if licence is not None and not (isinstance(licence, dict) and isinstance(licence.get("name"), (str, type(None)))
                                     and type(licence.get("open")) in (bool, type(None))):

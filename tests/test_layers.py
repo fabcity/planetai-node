@@ -67,6 +67,11 @@ assert [x["key"] for x in L.load(packs.manifests())] == KEYS, "the same packs ga
 assert [x["key"] for x in L.load(list(reversed(packs.manifests())))] == KEYS, "the order of the manifests mattered"
 print("  the invented packs stand, a pack that is refused or unreadable is absent, the order is the same twice")
 
+# app/ is copied into the image and never mounted, so the node's own layers reach a node only by being named there
+copied = {w for line in (ROOT / "app/Dockerfile").read_text().splitlines() if line.startswith("COPY ")
+          for w in line.split()[1:-1]}
+assert "layers.yml" in copied, "app/Dockerfile: a node built from it has no layers of its own"
+
 # --- a bad layer is left out alone --------------------------------------------------------------
 GOOD = {"key": "good", "name": {"en": "G", "id": "G", "es": "G"}, "group": "sky", "colour": "sky",
         "drawing": {"kind": "hexagons"}}
@@ -128,6 +133,8 @@ FAULTS = [
     (with_(figure=FIG, issue="mine"), "figure and issue"),
     (with_(issue="someone-elses"), "issue"),
     (with_(figure={"unit": "m"}), "metric"),
+    (with_(figure={"metric": "not_mine"}), "figure metric"),
+    (with_(figure=FIG, whole={"metric": "not_mine", "at_least": 1}), "whole metric"),
     (with_(figure={"metric": "m1", "dp": "1"}), "dp"),
     (with_(figure={"metric": "m1", "dp": True}), "dp"),
     (with_(figure={"metric": "m1", "dp": 7}), "dp"),
@@ -532,8 +539,11 @@ def loose(**said) -> dict:
 
 assert loose(domain="air")["group"] == "air" and loose(domain=["air"])["group"] == "built"
 assert loose()["licence"]["credit"] == "the makers" and loose(attribution=["x"])["licence"]["credit"] == ""
-assert "swept" in answered({**pack_with(yaml.safe_dump({"layers": [{k: v for k, v in FULL.items() if k != "drawing"}
-                                                    | {"drawing": {"kind": "streams"}}]})), "metrics": 5})
+# a pack.yaml whose metrics is no list names no metric, so only a layer that asks for one goes
+bare = {**{k: v for k, v in FULL.items() if k not in ("figure", "whole")}, "drawing": {"kind": "streams"}}
+for layer_, stays in ((bare, True), ({**bare, "figure": FIG}, False)):
+    out = answered({**pack_with(yaml.safe_dump({"layers": [layer_]})), "metrics": 5})
+    assert ("swept" in out) is stays and "good" in out, (stays, sorted(out))
 for odd in (float("nan"), float("inf"), 10 ** 400, [5]):
     fp = {"id": "t", "path": "t", "footprint": {"default": odd, "unit": "km"}}
     assert L.reaches([fp], settings, home, {home}) == {"t": None}, odd

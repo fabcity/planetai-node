@@ -1601,6 +1601,8 @@ example, is in [docs/PACKS.md](../PACKS.md#a-layer).
 | `drawing` | yes | `kind`: `streams`, `hexagons`, `outlines`, `contours`, `picture` or `rings`; `shape`: `buildings`, `green`, `roads`, `water`, `contours`, `streams` or `picture`; `values`: `name: metric` |
 | `reason` | no | `en`, `id` and `es`: what the node says while it has no figure |
 
+Every metric a layer names, in `figure`, `whole` or `drawing.values`, has to be in the pack's `metrics`.
+
 Without `figure.sensor_id` the figure is the newest reading of that metric from any sensor that request may read. A peer
 node, a facility and a private channel are never read, and an indoor sensor only for a request with a household token or
 from the node itself. Without `time.beat` the node uses the sensor's cadence.
