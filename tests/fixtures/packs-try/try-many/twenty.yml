@@ -1,0 +1,23 @@
+# An invented pack for the tests. Nothing here is a real place, station or figure.
+# The id and es strings are ASSISTANT-WRITTEN and have not been read by a native speaker.
+# Nineteen more, each declared like issue.yml with its own key, name and metric.
+more:
+  - { key: bell-02, metric: bell_2 }
+  - { key: bell-03, metric: bell_3 }
+  - { key: bell-04, metric: bell_4 }
+  - { key: bell-05, metric: bell_5 }
+  - { key: bell-06, metric: bell_6 }
+  - { key: bell-07, metric: bell_7 }
+  - { key: bell-08, metric: bell_8 }
+  - { key: bell-09, metric: bell_9 }
+  - { key: bell-10, metric: bell_10 }
+  - { key: bell-11, metric: bell_11 }
+  - { key: bell-12, metric: bell_12 }
+  - { key: bell-13, metric: bell_13 }
+  - { key: bell-14, metric: bell_14 }
+  - { key: bell-15, metric: bell_15 }
+  - { key: bell-16, metric: bell_16 }
+  - { key: bell-17, metric: bell_17 }
+  - { key: bell-18, metric: bell_18 }
+  - { key: bell-19, metric: bell_19 }
+  - { key: bell-20, metric: bell_20 }

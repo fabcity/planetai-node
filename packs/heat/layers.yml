@@ -1,0 +1,11 @@
+# The heat layer: its figure, state and date are the heat issue's.
+#
+# The id and es strings below are ASSISTANT-WRITTEN and have not been read by a native speaker.
+layers:
+  - key: heat
+    name: { en: Heat, id: Panas, es: Calor }
+    group: sky
+    colour: heat
+    order: 30
+    issue: heat
+    drawing: { kind: hexagons }

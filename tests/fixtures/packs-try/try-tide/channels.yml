@@ -1,0 +1,3 @@
+# An invented pack for the tests. Nothing here is a real place, station or figure.
+# The id and es strings are ASSISTANT-WRITTEN and have not been read by a native speaker.
+- { source: try-tide, metric: fc_try_tide_m, role: derived, comparable: false, unit: "m" }

@@ -1,0 +1,10 @@
+# An invented pack for the tests. Nothing here is a real place, station or figure.
+# The id and es strings are ASSISTANT-WRITTEN and have not been read by a native speaker.
+id: try-beds
+name: Raised beds
+description: An invented pack the tests read.
+author: nobody, invented
+version: 0.0.1
+kind: data
+domain: land
+metrics: [bed_moisture_pct, bed_ph, compost_temp_c, beds_covered]

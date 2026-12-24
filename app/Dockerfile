@@ -19,9 +19,11 @@ RUN { [ -n "$PIP_INDEX_URL" ] || unset PIP_INDEX_URL; } && { [ -n "$PIP_TRUSTED_
 # every module, not a list — a list silently omits new files and the app dies on import (v0.4.1)
 COPY *.py ./
 # app/ is not volume-mounted (docker-compose.yml mounts config, packs, out, backups, exports only),
-# so a package directory reaches the image only by being named here. `COPY *.py` does not see it,
-# and neither does it see the engine's fixtures. (The issues themselves are declared in packs/<id>/issue.yml, mounted.)
+# so a package directory, or a file that is no module, reaches the image only by being named here. `COPY *.py`
+# does not see the engine's fixtures, and it does not see layers.yml, the node's own layers.
+# (The issues themselves are declared in packs/<id>/issue.yml, mounted.)
 COPY issues ./issues
+COPY layers.yml ./
 COPY static ./static
 EXPOSE 8080
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8080"]

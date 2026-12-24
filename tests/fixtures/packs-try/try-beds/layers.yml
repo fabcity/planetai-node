@@ -1,0 +1,22 @@
+# An invented pack for the tests. Nothing here is a real place, station or figure.
+# The id and es strings are ASSISTANT-WRITTEN and have not been read by a native speaker.
+layers:
+  - key: garden-soil
+    name: { en: Garden soil, id: Tanah kebun, es: Suelo del huerto }
+    group: soil
+    colour: soil
+    order: 20
+    issue: garden-soil
+    drawing: { kind: hexagons }
+  - key: compost
+    name: { en: Compost, id: Kompos, es: Compost }
+    group: soil
+    colour: soil
+    order: 30
+    figure: { metric: compost_temp_c, unit: "°C", dp: 1 }
+    lines:
+      - { en: "The heap is at {value} °C.", id: "Tumpukan bersuhu {value} °C.", es: "El montón está a {value} °C." }
+      - { en: "Turn it by hand.", id: "Balik dengan tangan.", es: "Voltéalo a mano." }
+    time: { beat: P1D, grain: day }
+    whole: { metric: beds_covered, at_least: 0.95 }
+    drawing: { kind: rings }

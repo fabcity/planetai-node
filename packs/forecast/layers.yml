@@ -1,0 +1,25 @@
+# The sky layer: the modelled wind, drawn from its speed and direction.
+#
+# The id and es strings below are ASSISTANT-WRITTEN and have not been read by a native speaker.
+layers:
+  - key: sky
+    name: { en: Sky, id: Langit, es: Cielo }
+    group: sky
+    colour: sky
+    order: 10
+    figure:
+      metric: fc_wind_speed
+      sensor_id: ~               # two sources write it
+      unit: km/h
+      dp: 0
+      label: { en: "wind speed, modelled", id: "kecepatan angin, dari model", es: "velocidad del viento, modelada" }
+    lines:
+      - en: "A weather model puts the wind at {value} km/h."
+        id: "Model cuaca memperkirakan angin {value} km/jam."
+        es: "Un modelo del tiempo da un viento de {value} km/h."
+    time: { grain: hour }
+    drawing: { kind: streams, values: { speed: fc_wind_speed, direction: fc_wind_direction } }
+    reason:
+      en: No forecast has been read for this point yet.
+      id: Belum ada prakiraan yang dibaca untuk titik ini.
+      es: Todavía no se ha leído ningún pronóstico para este punto.

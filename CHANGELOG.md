@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+I have put the node's layers in one place, and for each one the node now says how old it is and whether you can use it.
+A pack can add its own. There is nothing to set in Set up. The page looks as before, only that the workbench and the
+Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
+one more feed for the board.
+
+- **24 Dec: `GET /layers` lists every layer the node holds.** Each one has a name in three languages, and where the node
+  has a figure for it you get the figure, its date and a verdict. Where it has none, the layer says why. It is open at
+  `SHARE_LEVEL=open` and needs a token at `off`. See [the API](docs/site/api.md#get-layers).
+- **24 Dec: a pack declares its layers in `layers.yml`.** See [a layer](docs/PACKS.md#a-layer).
+- **24 Dec: `GET /issues` gives each issue a `pack`, a `time` and a `usable`.** The last two are about the headline
+  figure. See [how old a figure is](docs/site/concepts.md#how-old-a-figure-is-and-whether-you-can-use-it).
+- **24 Dec: sensors say how often they speak.** The AirGradient, PurpleAir, Smart Citizen, Bali Air Dispatch and Predict
+  packs now store a cadence, and the place pack counts `green_ha`.
+- **24 Dec: a building the satellite sees is stored whole, in one row.** The `place` pack asks Google Open Buildings
+  for the footprints in four parts that meet at the node's point. A building on the line between two parts was stored
+  in pieces and counted once for each piece. It now goes into `place_buildings_sat` whole and is counted once, and so
+  does a building whose outline has several parts. The pack changes the table by itself. At the next monthly refresh
+  `sat_buildings` goes down a little and `osm_building_coverage` goes up a little, because those buildings are no
+  longer counted twice. See [the place pack](docs/site/packs-reference.md#place).
+- **24 Dec: `planetai run place verify` leaves the satellite's footprints as they are when Overpass does not answer.**
+  After a move, or with a new `PLACE_RADIUS_M`, it fetched them all the same, while the map in the node was still the
+  old one. It now tells you they were not fetched and asks you to run it again when Overpass answers.
+
 ## v0.94.0 — 2026-12-11 — A community node day to day
 
 Most of this release is about using a community node every day. Its bot opens a page inside Telegram where people pick

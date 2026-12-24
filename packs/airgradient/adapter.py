@@ -40,7 +40,7 @@ def airgradient(hc: httpx.Client, hosts: list[str], lat: float | None, lon: floa
         serial = str(d.get("serialno") or host.replace(".local", "")).lower()
         sid = f"ag-{serial}"
         sensors.append({"sensor_id": sid, "source": "airgradient", "name": f"AirGradient {d.get('model', '')} {serial}".strip(),
-                        "lat": lat, "lon": lon, "indoor": indoor, "local": True,
+                        "lat": lat, "lon": lon, "indoor": indoor, "local": True, "cadence": "PT5M",
                         "meta": {"host": host, "firmware": d.get("firmware"), "model": d.get("model"),
                                  "correction": "EPA 2021 applied to pm02 (Plantower)"}})
         for k, metric in AG_METRICS.items():

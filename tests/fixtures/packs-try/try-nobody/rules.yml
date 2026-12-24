@@ -1,0 +1,11 @@
+# An invented pack for the tests. Nothing here is a real place, station or figure.
+# The id and es strings are ASSISTANT-WRITTEN and have not been read by a native speaker.
+- id: phantom_warning
+  level: warn
+  cooldown_minutes: 1440
+  sql: |
+    SELECT sensor_id, round(value::numeric) AS n FROM readings WHERE metric = 'lamps_out' AND value > 3 AND ts > now() - interval '1 day'
+  message:
+    en: "{n} lamps are out."
+    id: "{n} lampu mati."
+    es: "{n} lámparas apagadas."

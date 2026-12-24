@@ -1,0 +1,17 @@
+# An invented pack for the tests. Nothing here is a real place, station or figure.
+# The id and es strings are ASSISTANT-WRITTEN and have not been read by a native speaker.
+layers:
+  - key: tide
+    name: { en: Tide, id: Pasang surut, es: Marea }
+    group: water
+    colour: sea
+    order: 40
+    figure: { metric: fc_try_tide_m, unit: m, dp: 1, label: { en: this hour, id: jam ini, es: esta hora } }
+    time: { beat: PT1H, grain: hour }
+    licence: { name: CC BY-NC 4.0, open: false }
+    drawing: { kind: contours, shape: contours, values: { height: fc_try_tide_m } }
+  - key: noise
+    name: { en: Surf noise, id: Suara ombak, es: Ruido de olas }
+    group: water
+    colour: sea
+    drawing: { kind: hexagons }

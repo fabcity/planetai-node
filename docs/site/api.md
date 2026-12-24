@@ -20,7 +20,7 @@ A request is trusted when it comes from loopback or carries a household token: `
 | `telegram` | Anyone whose request carries a valid, fresh Telegram signature, from anywhere. No token opens it and loopback does not either. |
 | `children` | `AGGREGATE_TOKEN`, which a parent gives its children. It opens `POST /aggregates`, `POST /events`, `POST /place/maps/received` and `POST /place/photos/received` and nothing else. |
 
-The `off` allowlist, the default, is `/`, `/ui`, `/workbench`, `/tester`, `/health`, `/llms.txt`, `/settings`, `/export`, `/presence`, `/nodes`, `/offers`, `/tg` and anything under `/static/` or `/tg/`. The `open` allowlist adds `/stats`, `/sensors`, `/observations`, `/alerts`, `/series`, `/sparks`, `/rho`, `/cells`, `/packs`, `/packs/all`, `/trust`, `/nearby`, `/forecast`, `/index/place`, `/energy`, `/smoke`, `/terrain/low`, `/earth`, `/earth/change.png`, `/earth/year.png`, `/earth/wall.png`, `/earth/frame.png`, `/report/latest`, `/readings`, `/reach`, `/shape`, `/effect`, `/history`, `/exports`, `/sources`, `/ask`, `/ask/status`, `/docs/search`, `/geo/cell`, `/learned/place`, `/wall`, `/weekly`, and anything under `/exports/`, `/issues`, `/sources/`, `/ground/` or `/tg/`. The pack routes among them (`/offers`, `/nearby`, `/forecast`, `/index/place`, `/energy`, `/supply`, `/smoke`, `/terrain/low` and the `/earth` paths) are put there by their pack's `pack.yaml` (`share:`). Any other value counts as `off`. The lists match the path whatever the method, so at `open` an anonymous `POST /readings` reaches the handler and gets 401. A path with no route also gets 403.
+The `off` allowlist, the default, is `/`, `/ui`, `/workbench`, `/tester`, `/health`, `/llms.txt`, `/settings`, `/export`, `/presence`, `/nodes`, `/offers`, `/tg` and anything under `/static/` or `/tg/`. The `open` allowlist adds `/stats`, `/sensors`, `/observations`, `/alerts`, `/series`, `/sparks`, `/rho`, `/cells`, `/packs`, `/packs/all`, `/trust`, `/nearby`, `/forecast`, `/index/place`, `/energy`, `/smoke`, `/terrain/low`, `/earth`, `/earth/change.png`, `/earth/year.png`, `/earth/wall.png`, `/earth/frame.png`, `/report/latest`, `/readings`, `/reach`, `/shape`, `/effect`, `/history`, `/exports`, `/sources`, `/ask`, `/ask/status`, `/docs/search`, `/geo/cell`, `/learned/place`, `/wall`, `/weekly`, `/layers`, and anything under `/exports/`, `/issues`, `/sources/`, `/ground/` or `/tg/`. The pack routes among them (`/offers`, `/nearby`, `/forecast`, `/index/place`, `/energy`, `/supply`, `/smoke`, `/terrain/low` and the `/earth` paths) are put there by their pack's `pack.yaml` (`share:`). Any other value counts as `off`. The lists match the path whatever the method, so at `open` an anonymous `POST /readings` reaches the handler and gets 401. A path with no route also gets 403.
 
 Tokens travel in the `Authorization` header only, never in a query string, and are compared in constant time. `ADMIN_TOKEN` is in `.env`, the other three in settings, and `planetai ui` prints them. An optional `X-Agent` header names the caller; `PUT /settings` writes it to the ledger.
 
@@ -261,6 +261,41 @@ Returns `{schema: "issues-v0", order, undeclared, dropped, headline, as_of, lead
 - `digest` holds a sentence per stage and locale, the ask pane's `prompts` and the `simple` paragraph.
 - `sections` are the readouts enabled packs declare under `sections:`, such as the shipped `fire` and `surface-heat`.
 - `events` is the alert events (see [Alerts](alerts.md)): the engine (`rules`, `shadow` or `events`), the button labels, the `open` events with `asking`, the `recent` ones and `sent_24h`.
+- Each issue also carries `pack`, the pack that declares it or null, and `time` and `usable`, both about its headline figure. `time` is `{at, from, to, grain, beat, status, this_hour, word}`, where `status` is `on_time`, `due`, `history`, `once` or `none`, and `usable` is `{word, dated, on_time, free, whole, agrees}`, as [the words](concepts.md#how-old-a-figure-is-and-whether-you-can-use-it) say. `from` and `to` are filled only for a yearly figure. `agrees` compares the sensors outside with the region's model over the last seven days, and is true when their correlation over the hours they share is at least 0.6. It is null under 48 shared hours, when either side never moves, and when the headline figure comes from neither of the two. A figure measured in a room is one of those, so it is `usable` only when its own week is whole.
+
+### GET /layers
+Access: open
+
+Every layer the node holds, with what it is, its figure, how old it is and whether you can use it. Packs declare their layers ([how](packs-reference.md#a-packs-layers)), and an issue no pack declared a layer for gets one too. At `SHARE_LEVEL=off` it answers only with a token or from this machine.
+
+Returns `{schema: "layers-v0", as_of, tz, kind, layers}`, where `kind` is `home` or `community`. The layers come by group (sky, air, plants, built, water, soil, ground), then by their order.
+
+```json
+{
+  "key": "well", "pack": "well", "issue": null,
+  "name": {"en": "Well", "id": "Sumur", "es": "Pozo"},
+  "group": "water", "colour": "water", "more": false,
+  "state": "live", "reason": null,
+  "figure": {"value": 1.8, "unit": "m", "dp": 1, "model": false,
+             "label": {"en": "water in the well", "id": "air di sumur", "es": "agua en el pozo"}},
+  "lines": [{"en": "The well holds 1.8 m of water.", "id": "Air di sumur setinggi 1.8 m.", "es": "El pozo tiene 1.8 m de agua."}],
+  "time": {"at": "2026-05-04T09:00:00+00:00", "from": null, "to": null, "grain": "hour", "beat": "PT1H",
+           "status": "on_time", "this_hour": true, "word": {"en": "today", "id": "hari ini", "es": "hoy"}},
+  "usable": {"word": "usable", "dated": true, "on_time": true, "free": true, "whole": true, "agrees": null},
+  "licence": {"name": "CC BY 4.0", "credit": "The people who keep the well"},
+  "drawing": {"kind": "rings", "shape": null, "href": null, "values": {"depth": 1.8}},
+  "could": null
+}
+```
+
+- `state` is `live`, `partial` or `absent`. An absent layer has no `figure` and no `lines`, and `reason` says why in three languages.
+- `partial`, on a layer tied to an issue, means the headline figure does not come from the room or the yard. On a layer with a figure of its own it means the figure does not come from a sensor (it is a model's, a portal's or the map's), or does not cover the node's whole ground, or is no longer on time.
+- `more` is true for the issues without a declared layer after the first six.
+- `time` and `usable` read as in `/issues`. A layer tied to an issue takes its figure, date and verdict from there, and where its file says something about `time`, `whole` or `licence`, the file wins, so the two can give different verdicts. `licence.open` in the file can close a figure the reading leaves open, and cannot open a closed one.
+- `licence.name` is what the layer's file names, or empty. `credit` is the pack's `attribution`.
+- `drawing.values` is null when no value has arrived, and `href` is the address of the shape's own frame on a node that can draw it, else null. `could` is null.
+
+Without the household's token no indoor sensor stands behind a layer's own figure. A layer tied to an issue says what `/issues` tells that reader, so on a community node it holds nothing from indoors, and in a house it can carry a room's figure, with the room's name swapped the same way. A layer's own figure never comes from a private channel.
 
 ### GET /issues/days
 Access: open

@@ -23,8 +23,10 @@ TEMPORAL = "GOOGLE/Research/open-buildings-temporal/v1"
 DDL = """
 CREATE TABLE IF NOT EXISTS place_buildings_sat (
   id BIGSERIAL PRIMARY KEY, source TEXT NOT NULL, confidence REAL, area_m2 REAL,
-  geom geometry(Polygon, 4326) NOT NULL, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  geom geometry(Geometry, 4326) NOT NULL, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- a building's outline can have several parts; until 24 Dec 2026 the column took one, and a running node still has it
+ALTER TABLE place_buildings_sat ALTER COLUMN geom TYPE geometry(Geometry, 4326);
 CREATE INDEX IF NOT EXISTS place_buildings_sat_geom ON place_buildings_sat USING GIST (geom);
 """
 
@@ -65,16 +67,15 @@ def footprints(ee, con, lat, lon, radius_m, min_confidence=0.65):
     """Open Buildings V3 footprints within the radius → place_buildings_sat. Returns (count, mean_confidence)."""
     circle, quads = _quadrants(ee, lat, lon, radius_m)
     fc = ee.FeatureCollection(V3).filterBounds(circle).filter(ee.Filter.gte("confidence", min_confidence))
-    rows = []
+    # Whole buildings: cut on the quadrant's sides, the pieces would point at the house. One on a side comes back from
+    # each quadrant it touches, with the same outline, so the outline is the key and the building is kept once.
+    seen = {}
     for q in quads:
-        feats = fc.filterBounds(q).map(lambda f: f.intersection(q, 1)).getInfo().get("features", [])
-        for f in feats:
+        for f in fc.filterBounds(q).getInfo().get("features", []):
             g = f.get("geometry") or {}
-            if g.get("type") == "Polygon":
-                rows.append(("open_buildings_v3", float(f["properties"].get("confidence") or 0), float(f["properties"].get("area_in_meters") or 0), json.dumps(g)))
-            elif g.get("type") == "MultiPolygon":
-                for poly in g["coordinates"]:
-                    rows.append(("open_buildings_v3", float(f["properties"].get("confidence") or 0), 0.0, json.dumps({"type": "Polygon", "coordinates": poly})))
+            if g.get("type") in ("Polygon", "MultiPolygon"):
+                seen[json.dumps(g)] = (float(f["properties"].get("confidence") or 0), float(f["properties"].get("area_in_meters") or 0))
+    rows = [("open_buildings_v3", conf, area, g) for g, (conf, area) in seen.items()]
     with con.cursor() as cur:
         cur.execute(DDL)
         cur.execute("DELETE FROM place_buildings_sat WHERE source='open_buildings_v3'")
