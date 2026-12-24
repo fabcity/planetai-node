@@ -1,0 +1,102 @@
+"""When a figure is on time, what its date reads as, and whether it can be used (app/usable.py).
+Run: PYTHONPATH=app python3 tests/test_usable.py
+"""
+import sys
+from datetime import datetime, timedelta, timezone
+
+sys.path.insert(0, "app")
+from usable import beat_seconds, span, this_hour, time_word, timing, verdict  # noqa: E402
+
+
+def utc(*a):
+    return datetime(*a, tzinfo=timezone.utc)
+
+
+now = utc(2026, 1, 2, 12, 0)
+
+
+def ago(minutes):
+    return now - timedelta(minutes=minutes)
+
+
+assert [beat_seconds(b) for b in ("PT1M", "PT5M", "PT15M", "PT1H", "PT3H")] == [60, 300, 900, 3600, 10800]
+assert [beat_seconds(b) for b in ("P1D", "P8D", "P30D", "P1Y", "P2W")] == [86400, 691200, 2592000, 31536000, 1209600]
+assert beat_seconds("P1M") == 30 * 86400 and beat_seconds("P1DT2H30M5S") == 95405
+for bad in (None, "once", "", "P", "PT", "P1DT", "5 minutes", "PT1.5H", "P-1D", "pt5m", 300):
+    assert beat_seconds(bad) is None, bad
+print("  ok - beat_seconds")
+
+FIVE = "PT5M"                                        # any beat under 20 minutes counts as 20
+assert timing(ago(60), FIVE, now) == "on_time"       # never less than an hour
+assert timing(ago(61), FIVE, now) == "due"
+assert timing(ago(120), FIVE, now) == "due"
+assert timing(ago(121), FIVE, now) == "history"
+assert timing(ago(60), None, now) == "on_time"       # no beat gets 20 minutes
+assert timing(ago(61), None, now) == "due"
+assert timing(ago(61), "when it rains", now) == "due"    # a beat nobody can read counts as none
+assert timing(ago(3 * 1440), "P1D", now) == "on_time"
+assert timing(ago(3 * 1440 + 1), "P1D", now) == "due"
+assert timing(ago(6 * 1440), "P1D", now) == "due"
+assert timing(ago(6 * 1440 + 1), "P1D", now) == "history"
+assert timing(ago(999999), "once", now) == "once"
+assert timing(None, "P1D", now) == "none"
+assert timing(None, "once", now) == "none"
+assert timing(ago(-4), FIVE, now) == "on_time"       # a clock a little ahead
+assert timing(ago(-10), FIVE, now) == "none"         # further ahead: no date anyone can trust
+assert timing(ago(-10), "once", now) == "none"
+assert timing(ago(61).replace(tzinfo=None), FIVE, now) == "due"    # no zone is read as UTC
+print("  ok - timing")
+
+assert this_hour(ago(60), now) and not this_hour(ago(61), now) and not this_hour(ago(-10), now)
+assert this_hour(ago(-4), now) and not this_hour(None, now)
+print("  ok - this_hour")
+
+assert span(utc(2025, 7, 1), "year", "Etc/UTC") == (utc(2025, 1, 1), utc(2026, 1, 1))
+assert span(utc(2025, 7, 1), "month", "Etc/UTC") == (None, None)
+assert span(None, "year", "Etc/UTC") == (None, None)
+first, after = span(utc(2025, 7, 1), "year", "Asia/Tokyo")    # midnight in the node's zone
+assert first.isoformat() == "2025-01-01T00:00:00+09:00" and after.isoformat() == "2026-01-01T00:00:00+09:00"
+print("  ok - span")
+
+
+def words(at, grain, tz="Etc/UTC", when=now):
+    w = time_word(at, grain, when, tz)
+    return w and (w["en"], w["id"], w["es"])
+
+
+assert set(time_word(ago(5), "day", now, "Etc/UTC")) == {"en", "id", "es"}
+for grain in ("hour", "day"):
+    assert words(ago(5), grain) == ("today", "hari ini", "hoy")
+    assert words(utc(2026, 1, 1, 9), grain) == ("1 Jan", "1 Jan", "1 ene")
+assert words(utc(2026, 8, 17), "day") == ("17 Aug", "17 Agu", "17 ago")
+assert words(utc(2025, 5, 3), "day") == ("3 May", "3 Mei", "3 may")
+assert words(utc(2026, 1, 15), "month") == ("Jan 2026", "Jan 2026", "ene 2026")
+assert words(utc(2025, 12, 1), "month") == ("Dec 2025", "Des 2025", "dic 2025")
+assert words(utc(2025, 7, 1), "year") == ("the year 2025", "tahun 2025", "el año 2025")
+assert words(utc(2020, 3, 1), "once") == ("read once", "dibaca sekali", "leído una vez")
+for grain in ("hour", "day", "month", "year", "once"):
+    assert words(None, grain) is None
+# 23:30 UTC on 1 Jan is already 2 Jan in Tokyo, the same day as `now` there
+late = utc(2026, 1, 1, 23, 30)
+assert words(late, "day") == ("1 Jan", "1 Jan", "1 ene")
+assert words(late, "day", "Asia/Tokyo") == ("today", "hari ini", "hoy")
+assert words(utc(2026, 1, 31, 23, 30), "month", "Asia/Tokyo")[0] == "Feb 2026"
+for unknown in ("Nowhere/Town", "", "../x", "Asia"):
+    assert words(late, "day", unknown) == ("1 Jan", "1 Jan", "1 ene"), unknown
+assert words(late.replace(tzinfo=None), "day", "Asia/Tokyo") == ("today", "hari ini", "hoy")
+print("  ok - time_word")
+
+assert verdict(ago(5), "on_time", True, True, None) == {
+    "word": "usable", "dated": True, "on_time": True, "free": True, "whole": True, "agrees": None}
+assert verdict(ago(5), "on_time", True, False, True)["word"] == "usable"      # a second source that agrees
+assert verdict(ago(5), "on_time", True, None, None)["word"] == "with_care"
+assert verdict(ago(5), "on_time", True, False, False)["word"] == "with_care"
+assert verdict(ago(5), "due", True, True, None)["word"] == "with_care"
+assert verdict(ago(5), "history", True, True, None)["word"] == "with_care"
+assert verdict(ago(5), "on_time", False, True, None)["word"] == "with_care"
+assert verdict(ago(5), "once", True, True, None)["word"] == "usable"          # fetched once has no beat
+assert verdict(None, "none", True, True, None) == {
+    "word": "not_yet", "dated": False, "on_time": False, "free": True, "whole": True, "agrees": None}
+assert verdict(ago(-10), "none", True, True, None)["word"] == "not_yet"       # a date nobody can trust
+assert verdict(None, "once", True, True, None)["word"] == "not_yet"
+print("  ok - verdict")
