@@ -521,7 +521,7 @@ One shape of the place, cut to the node's own cells: `buildings`, `green`, `road
 ### GET /frame/cell.svg
 Access: act
 
-The node's cells as a drawing to save, `cell.svg`: every shape the node holds except the satellite, in lines and areas, with the credits of the sources under it. It asks for the same token as `GET /frame/{shape}` and uses the same metres. The file holds no coordinate, no cell id, and no name of the node or the place. A shape the node does not have is left out and named under the drawing, and 404 comes when it has none at all.
+The node's cells as a drawing to save, `cell.svg`: every shape the node holds except the satellite, in lines and areas, with the credits of the sources under it. It asks for the same token as `GET /frame/{shape}` and uses the same metres. The node writes no coordinate in the file, no cell id, and no name of its own or of the place. The credits are printed as they were written, and the one for a height file of your own is the text in `TERRAIN_DEM_LICENCE`, which can name a place. A shape the node does not have is left out and named under the drawing, and 404 comes when it has none at all.
 
 ### GET /frame/cell.png
 Access: act

@@ -34,6 +34,7 @@ from xml.sax.saxutils import escape
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 import basemap
@@ -686,10 +687,26 @@ def _dashed(points: list, on: float, off: float):
 # ---------------------------------------------------------------- the routes: GET /frame/{shape} and the two files
 # The household's alone at every SHARE_LEVEL, as /place/cells is: on no allowlist in app/auth.py, and the router asks
 # for the admin or act token itself, because the backup token passes the middleware.
-router = APIRouter(dependencies=[Depends(cells._household)])
+_ALONE = {"Cache-Control": "no-store"}
+
+
+class _Alone(APIRoute):
+    """A route whose refusals are not kept by a browser either, the token's among them."""
+    def get_route_handler(self):
+        answer = super().get_route_handler()
+
+        async def alone(request):
+            try:
+                return await answer(request)
+            except HTTPException as e:
+                e.headers = {**(e.headers or {}), **_ALONE}
+                raise
+        return alone
+
+
+router = APIRouter(dependencies=[Depends(cells._household)], route_class=_Alone)
 log = logging.getLogger("planetai")
 _ONE = threading.Lock()         # a page at its full size takes a quarter of a gigabyte while it is drawn
-_ALONE = {"Cache-Control": "no-store"}
 
 
 def _made(shapes: tuple, draw) -> Response:

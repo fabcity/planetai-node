@@ -333,6 +333,9 @@ class Grid:
     def __init__(self, res, west, north):
         self.a, self.e, self.west, self.north = res, -res, west, north
 
+    def __mul__(self, at):
+        return self.west + at[0] * self.a, self.north - at[1] * self.a
+
     def __invert__(self):
         class Back:
             def __mul__(_, xy_):

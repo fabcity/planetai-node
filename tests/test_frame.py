@@ -612,6 +612,7 @@ def refused(path: str, status: int) -> str:
     """The plain sentence of an answer that hands nothing out."""
     got = ask.get(path, headers=KEY)
     assert got.status_code == status, (path, got.status_code)
+    assert got.headers.get("cache-control") == "no-store", (path, status, "may be kept")
     assert set(got.json()) == {"detail"} and not PLACE.search(got.text), path
     return got.json()["detail"]
 
@@ -622,7 +623,8 @@ for level_ in ("off", "open"):
     for path in [f"/frame/{s}" for s in frame.SHAPES + FILES]:
         assert ask.get(path).status_code in (401, 403), path
         assert ask.get(path, headers={"Authorization": "Bearer wrong"}).status_code in (401, 403), path
-        assert ask.get(path, headers={"Authorization": "Bearer backup-tok"}).status_code == 401, path
+        got = ask.get(path, headers={"Authorization": "Bearer backup-tok"})
+        assert got.status_code == 401 and got.headers.get("cache-control") == "no-store", path
 
 # nothing fetched yet: the sentence that says what to run
 TILES.unlink(missing_ok=True)

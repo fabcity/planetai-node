@@ -157,6 +157,11 @@ def read(cov: dict, at: tuple[float, float, int] | None = None):
     pixel size in metres, and the node's (row, col). Tiles are mosaicked by rasterio.merge with the window as
     bounds, so a square across a tile edge is one array; a missing neighbour tile reads 0, the sea. `at` is another
     (lat, lon, half-width) to read in place of the node's own square, inside it; the (row, col) is then that middle."""
+    return raster(cov, at)[:5]
+
+
+def raster(cov: dict, at: tuple[float, float, int] | None = None):
+    """What `read` answers, and after it the grid's own transform and CRS, which say where each pixel really is."""
     import numpy as np
     import rasterio
     from rasterio.merge import merge
@@ -198,7 +203,8 @@ def read(cov: dict, at: tuple[float, float, int] | None = None):
         dx, dy = abs(tr.a) * unit, abs(tr.e) * unit
     xs, ys = transform("EPSG:4326", crs, [lon], [lat])
     col, row = ~tr * (xs[0], ys[0])
-    return z, np.asarray(sea), dx, dy, (row, col)      # fractional: the point inside its pixel, for the 60 m circle
+    # (row, col) is fractional: the point inside its pixel, for the 60 m circle
+    return z, np.asarray(sea), dx, dy, (row, col), tr, crs
 
 
 # ---------------------------------------------------------------- the arithmetic, numpy and heapq only
@@ -522,11 +528,21 @@ def drawing_window() -> tuple[float, float, int] | None:
     return (mid[0], mid[1], radius - 600) if radius > 600 else None
 
 
+def placed(tr, crs, points) -> list[tuple[float, float]]:
+    """(lon, lat) of the centres of these (row, col) pixels, fractions of a pixel included. By the grid itself: it
+    keeps its own pixel size, so it ends a part of a pixel past the square asked for or short of it, and a grid in
+    metres is turned against north."""
+    from rasterio.warp import transform
+    xy = [tr * (c + 0.5, r + 0.5) for r, c in points]
+    return list(zip(*transform(crs, "EPSG:4326", [x for x, _ in xy], [y for _, y in xy])))
+
+
 def drawing(cov: dict, own: set[str]) -> dict | None:
     """Contour lines and streams as GeoJSON, for the square around the node's cells and 100 m more. The heights are
     read again in drawing_window(), and the water is routed over the whole of it, so a stream enters the square with
     the ground it has drained outside. `cells` names those the window covers wholly; None when it covers none."""
     import h3
+    from rasterio.warp import transform_bounds
     at = drawing_window()
     if not at:
         return None
@@ -536,26 +552,27 @@ def drawing(cov: dict, own: set[str]) -> dict | None:
                    if all(abs(a - lat) <= dlat and abs(o - lon) <= dlon for a, o in h3.cell_to_boundary(c)))
     if not cells:
         return None
-    z, sea, dx, dy, _ = read(cov, at)
+    z, sea, dx, dy, _, tr, crs = raster(cov, at)
     pts = [p for c in cells for p in h3.cell_to_boundary(c)]
     mlat, mlon = degrees(lat, 100)
     s_, n_ = min(p[0] for p in pts) - mlat, max(p[0] for p in pts) + mlat
     w_, e_ = min(p[1] for p in pts) - mlon, max(p[1] for p in pts) + mlon
-    rows = [r for r in range(z.shape[0]) if s_ <= pixel_latlon(z.shape, lat, lon, radius, r, 0)[0] <= n_]
-    cols = [c for c in range(z.shape[1]) if w_ <= pixel_latlon(z.shape, lat, lon, radius, 0, c)[1] <= e_]
+    x0, y0, x1, y1 = transform_bounds("EPSG:4326", crs, w_, s_, e_, n_)
+    (left, top), (right, foot) = ~tr * (x0, y1), ~tr * (x1, y0)
+    r0, r1 = max(0, math.ceil(top - 0.5)), min(z.shape[0], math.floor(foot - 0.5) + 1)      # the centres in the box
+    c0, c1 = max(0, math.ceil(left - 0.5)), min(z.shape[1], math.floor(right - 0.5) + 1)
     f = fill(z, sea)
     k, _ = steepest(f, dx, dy)
     acc = accumulate(f, sea, k)
-    r0, c0 = (rows[0], cols[0]) if rows and cols else (0, 0)
-    part = (slice(r0, r0 + len(rows)), slice(c0, c0 + len(cols)))
+    part = (slice(r0, max(r0, r1)), slice(c0, max(c0, c1)))
     land = z[part][~sea[part]]
     step = 5 if land.size and land.max() - land.min() > 60 else 2
 
     def feature(line, **props):
-        ll = [pixel_latlon(z.shape, lat, lon, radius, r0 + r, c0 + c) for r, c in line]
         return {"type": "Feature", "properties": props,
-                "geometry": {"type": "LineString", "coordinates": [[round(float(o), 6), round(float(a), 6)]
-                                                                   for a, o in ll]}}
+                "geometry": {"type": "LineString", "coordinates": [
+                    [round(float(o), 6), round(float(a), 6)]
+                    for o, a in placed(tr, crs, [(r0 + r, c0 + c) for r, c in line])]}}
 
     return {"cells": cells, "step_m": step,
             "contours": {"type": "FeatureCollection",

@@ -355,8 +355,11 @@ curl -fsS -H "Authorization: Bearer $(grep '^ADMIN_TOKEN=' ~/planetai/.env | cut
 The file has the outline of your cells and what the node holds inside them: buildings, green, roads, water, contour
 lines and streams, with the credits of the data under the drawing. Everything stops at the edge of the cells and is
 measured from the middle of your own cell. Your house has no mark of its own, it is drawn like any other building, but
-if it is the only building in the cell then whoever sees the file has found it. There are no coordinates in the file,
-no cell id, no street names, no name of the node or the place, and none of your readings.
+if it is the only building in the cell then whoever sees the file has found it. The node writes no coordinates in the
+file, no cell id, no street names, no name of its own or of the place, and none of your readings.
+
+The credits are printed as they were written. If the heights come from a file of your own, the credit under the drawing
+is the text you put in `TERRAIN_DEM_LICENCE`, and that can name a place or a person. Read it before you send a file.
 
 If the node has no buildings, green or roads for the whole of your own cell, it leaves them out and a line under the
 drawing says so. This happens to many houses that stand towards a corner of their cell, because the place pack fetches
