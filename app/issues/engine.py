@@ -42,6 +42,7 @@ from datetime import datetime, timedelta, timezone
 import actions as A
 import packs
 import placewords
+import usable
 
 from . import (CMP_WORDS, DAY_PARTS, DIGEST_WORDS, DISTANCES, HEADLINE_RULE, HERO_WORDS, JOIN_WORDS, LABEL_WORDS,
                LOCALES, NOUN_WORDS, PLAIN_WORDS, PROMPT_WORDS, REASON_WORDS, SIMPLE_WORDS, prompt_issue,
@@ -1378,6 +1379,125 @@ def _usual(d: dict, dist: str, cell: dict | None, rows: list[dict] | None) -> tu
                        "p90": mean(r.get("p90") for r in by.get(h, []))} for h in range(24)]}, None
 
 
+# Two reads a capture does not carry. Neither has the words Replay looks a table up by, so a replay refuses both, and
+# there `whole` and `agrees` stay None. Both are read once, for every issue.
+WEEK_SQL = (
+    # each sensor channel's hours of the last seven days, with what its sensor says of itself
+    "SELECT s.sensor_id, s.local, s.indoor, s.cadence, s.meta, r.metric, array_agg(r.bucket) AS hours, "
+    "EXISTS (SELECT 1 FROM readings o WHERE o.sensor_id = s.sensor_id AND o.ts < now() - interval '7 days') AS older "
+    "FROM sensors s JOIN readings_1h r USING (sensor_id) "
+    "WHERE s.kind = 'sensor' AND r.metric = ANY(%s) AND r.bucket > now() - interval '7 days' "
+    "GROUP BY s.sensor_id, r.metric")
+PAIRS_SQL = (
+    # hour by hour, the outdoor sensors together (no sensor_id) and each source that is not a sensor
+    "WITH here AS (SELECT r.bucket, r.metric, avg(r.mean) AS v FROM sensors s JOIN readings_1h r USING (sensor_id) "
+    "WHERE NOT s.indoor AND s.kind = 'sensor' AND r.metric = ANY(%s) AND r.bucket > now() - interval '7 days' "
+    "GROUP BY 1, 2) "
+    "SELECT NULL AS sensor_id, NULL AS local, false AS indoor, bucket, metric, v FROM here UNION ALL "
+    "SELECT s.sensor_id, s.local, s.indoor, date_trunc('hour', o.ts), o.metric, avg(o.value) "
+    "FROM sensors s JOIN readings o USING (sensor_id) "
+    "WHERE s.kind <> 'sensor' AND o.metric = ANY(%s) AND o.ts > now() - interval '7 days' "
+    "GROUP BY s.sensor_id, 4, 5")
+
+
+def _compared(d: dict) -> tuple[dict, dict] | None:
+    """The distance the sensors answer and the region's model, when an issue has both."""
+    dists = d.get("distances") or {}
+    region = dists.get("region") or {}
+    here = next((dists[x] for x in DISTANCES if (dists.get(x) or {}).get("from") == "stats"), None)
+    return (here, region) if here and region.get("from") == "observations" else None
+
+
+def _agrees(d: dict, stack: dict, pairs: list[dict] | None) -> bool | None:
+    """Whether the outdoor sensors and the region's model moved together over the week. The two sides are matched
+    metric by metric in the order the declaration lists them, and a function it names is applied to both."""
+    both, cell = _compared(d), stack.get("region")
+    if pairs is None or not both or not cell:
+        return None
+    here, region = both
+    theirs = set(cell["sensors"])
+    sides: tuple[dict, dict] = ({}, {})
+    for r in pairs:
+        if r.get("sensor_id") is None or r["sensor_id"] in theirs:
+            sides[r.get("sensor_id") is not None].setdefault(r["bucket"], {})[r["metric"]] = r.get("v")
+    fn = FUNCTIONS.get(here.get("function") or region.get("function"))
+
+    def value(spec, got):
+        xs = [got.get(m) for m in spec["metrics"]]
+        if any(x is None for x in xs):
+            return None
+        return fn(*(float(x) for x in xs)) if fn else float(xs[0])
+    return usable.agreement([{"here": value(here, got), "other": value(region, sides[1].get(hour, {}))}
+                             for hour, got in sides[0].items()])
+
+
+def _whole(spec: dict, cell: dict | None, week: list[dict] | None, hourly: list[dict]) -> bool | None:
+    """Whether the sensors behind a figure read all week: see usable.whole_week. None for anything but sensors."""
+    if not cell or spec.get("from") != "stats":
+        return None
+    ids, metrics = set(cell["sensors"]), spec["metrics"]
+    day: dict = {}
+    for r in hourly:
+        if r["sensor_id"] in ids and r["metric"] in metrics and r.get("min") is not None and r.get("max") is not None:
+            day.setdefault((r["sensor_id"], r["metric"]), []).append(r)
+    # frozen as trust/frozen counts it: a full day of hours, none of which moved, at something other than zero
+    frozen = sum(1 for rows in day.values()
+                 if len(rows) >= 24 and all(r["max"] == r["min"] for r in rows) and max(r["max"] for r in rows) != 0)
+    mine = [r for r in week or [] if r["sensor_id"] in ids and r["metric"] in metrics]
+    coverage = None
+    if any(r.get("older") for r in mine):      # nothing older than the week is a node too new to judge
+        hours: set = set()
+        for sid in ids:
+            per = {r["metric"]: set(r["hours"]) for r in mine if r["sensor_id"] == sid}
+            if all(m in per for m in metrics):
+                hours |= set.intersection(*(per[m] for m in metrics))
+        coverage = 100.0 * len(hours) / usable.WEEK_HOURS
+    return usable.whole_week(coverage, frozen, usable.COVERAGE_FLOOR)
+
+
+def _spoken_at(spec: dict, cell: dict, stats: list[dict], obs: list[dict]) -> datetime | None:
+    """The moment a figure speaks for. None when it cannot be read."""
+    src = spec.get("from")
+    if src == "stats":
+        got = [_ts(r.get("last_ts")) for r in stats
+               if r["sensor_id"] in cell["sensors"] and r.get("metric") in spec["metrics"]]
+    elif src == "observations":
+        got = [_ts(next((r.get("ts") for r in obs
+                         if r["sensor_id"] == spec["sensor_id"] and r["metric"] in spec["metrics"]), None))]
+    else:                                          # a year's figure, dated at the middle of its year
+        year = (cell.get("extra") or {}).get("year_b")
+        got = [datetime(int(year), 7, 1, tzinfo=timezone.utc) if year else None]
+    got = [t if t.tzinfo else t.replace(tzinfo=timezone.utc) for t in got if t is not None]
+    return max(got, default=None)
+
+
+def _facts(d: dict, stack: dict, headline: str | None, data: dict, week, pairs, now: datetime, tz: str) -> dict:
+    """An issue's `time` and `usable`, both about its headline figure. `headline` is None for an unwatched one."""
+    cell = stack.get(headline) if headline else None
+    spec = (d.get("distances") or {}).get(headline) or {}
+    at = beat = None
+    free = True
+    if cell:
+        at = _spoken_at(spec, cell, data["stats"], data["obs"])
+        behind = [r for r in data["obs"] + (week or []) if r["sensor_id"] in cell["sensors"]]
+        beats = [r["cadence"] for r in behind if usable.beat_seconds(r.get("cadence"))]
+        beat = min(beats, key=usable.beat_seconds, default=None)
+        if beat is None and any(r.get("cadence") == "once" for r in behind):
+            beat = "once"
+        if spec.get("from") == "earth":
+            beat = "P1Y"
+        free = not any((r.get("meta") or {}).get("licence") == "non-commercial" for r in behind)
+    status, grain = usable.timing(at, beat, now), usable.grain_of(beat)
+    start, end = usable.span(at, grain, tz)
+
+    def iso(t):
+        return t.isoformat() if t else None
+    return {"time": {"at": iso(at), "from": iso(start), "to": iso(end), "grain": grain, "beat": beat, "status": status,
+                     "this_hour": usable.this_hour(at, now), "word": usable.time_word(at, grain, now, tz)},
+            "usable": usable.verdict(at, status, free, _whole(spec, cell, week, data["hourly"]),
+                                     _agrees(d, stack, pairs))}
+
+
 def _read(cur) -> dict:
     """Five reads, once, for every issue. Nothing here is per-issue: an eighth issue costs no query."""
     return {
@@ -1626,6 +1746,13 @@ def compute(cur, settings, decl: dict, earth: dict | None = None, now: datetime 
     # The usual band (docs/SPEC_dashboard_figures.md §3.1): a replay hands it over as the capture carried it.
     usual_rows = None if usual is not None else _optional(cur, USUAL_SQL)
     silent_rows = silent if silent is not None else _optional(cur, SILENT_SQL, SILENT_DAYS)
+    sensed = sorted({m for d in decl.values() for s in (d.get("distances") or {}).values()
+                     if s and s.get("from") == "stats" for m in s["metrics"]})
+    week = _optional(cur, WEEK_SQL, sensed)
+    both = [b for b in (_compared(d) for d in decl.values()) if b]
+    pairs = _optional(cur, PAIRS_SQL, sorted({m for here, _ in both for m in here["metrics"]}),
+                      sorted({m for _, region in both for m in region["metrics"]}))
+    tz = getattr(clock, "key", "UTC")      # a capture's clock can be a bare offset, which has no name
     out = {}
     for key in declared + undeclared:
         d = dict(decl[key])
@@ -1649,7 +1776,9 @@ def compute(cur, settings, decl: dict, earth: dict | None = None, now: datetime 
                                        + _reason_text({"code": "not_watched"}, loc)[1:] + "."
                                   for loc in LOCALES},
                         "tagline": {loc: "" for loc in LOCALES},
-                        "hero": None, "usual": None, "usual_absent": "not_watched"}
+                        "hero": None, "usual": None, "usual_absent": "not_watched",
+                        "pack": d.get("pack"),
+                        **_facts(d, {}, None, data, week, pairs, now, tz)}
             continue
 
         compare = d.get("compare") or {"mode": "ratio", "margin": 1.5}
@@ -1701,6 +1830,7 @@ def compute(cur, settings, decl: dict, earth: dict | None = None, now: datetime 
         out[key]["hero"] = _hero(d, stack, headline, out[key]["sentence"], now, clock)
         out[key]["usual"], out[key]["usual_absent"] = (usual[key] if usual is not None and key in usual
                                                        else _usual(d, headline, stack.get(headline), usual_rows))
+        out[key].update(pack=d.get("pack"), **_facts(d, stack, headline, data, week, pairs, now, tz))
 
     lead = _lead(out, declared, events)
     if events is not None:

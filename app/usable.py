@@ -14,6 +14,9 @@ FLOOR = 20 * 60          # the shortest beat counted, so a quick sensor still ha
 ON_TIME, DUE = 3, 6      # how many beats old a figure may be
 AHEAD = 5 * 60           # seconds a clock may run ahead before the date is not trusted
 HOUR = 60 * 60
+WEEK_HOURS = 168
+COVERAGE_FLOOR = 60        # per cent of a week's hours, the floor trust/coverage_low in config/rules.yml speaks under
+AGREE_HOURS, AGREE = 48, 0.6   # shared hours needed, and the correlation that counts as agreeing
 
 # A month counts 30 days and a year 365.
 _BEAT = re.compile(r"P(?:([0-9]+)Y)?(?:([0-9]+)M)?(?:([0-9]+)W)?(?:([0-9]+)D)?"
@@ -44,7 +47,7 @@ def _utc(at: datetime) -> datetime:
 def _zone(tz: str) -> ZoneInfo:
     try:
         return ZoneInfo(tz or "UTC")
-    except Exception:  # noqa: BLE001 — an unknown zone name is UTC, as db.py
+    except Exception:  # noqa: BLE001 — an unknown zone name is UTC
         return ZoneInfo("UTC")
 
 
@@ -67,6 +70,14 @@ def timing(at: datetime | None, beat: str | None, now: datetime) -> str:
 
 def this_hour(at: datetime | None, now: datetime) -> bool:
     return at is not None and -AHEAD <= _age(at, now) <= HOUR
+
+
+def grain_of(beat: str | None) -> str:
+    """The grain a date is read at: hour, day, month, year or once. A beat nobody can read is read by the hour."""
+    if beat == "once":
+        return "once"
+    days = (beat_seconds(beat) or 0) / 86400
+    return "year" if days >= 365 else "month" if days >= 28 else "day" if days >= 1 else "hour"
 
 
 def time_word(at: datetime | None, grain: str, now: datetime, tz: str) -> dict | None:
@@ -109,3 +120,27 @@ def verdict(at: datetime | None, status: str, free: bool, whole: bool | None, ag
     else:
         word = "with_care"
     return {"word": word, "dated": dated, "on_time": on_time, "free": free, "whole": whole, "agrees": agrees}
+
+
+def whole_week(coverage: float | None, frozen: int, floor: float) -> bool | None:
+    """Whether the last week is all there: no channel frozen and `coverage`, in per cent, at or over `floor`.
+    None when there is no coverage to judge and nothing is frozen."""
+    if frozen:
+        return False
+    return None if coverage is None else coverage >= floor
+
+
+def agreement(rows: list[dict]) -> bool | None:
+    """Whether two series move together, from hourly pairs {here, other}. None under AGREE_HOURS shared hours, and
+    when one side never moves."""
+    pairs = [(float(r["here"]), float(r["other"])) for r in rows
+             if r.get("here") is not None and r.get("other") is not None]
+    if len(pairs) < AGREE_HOURS:
+        return None
+    xs, ys = zip(*pairs)
+    if min(xs) == max(xs) or min(ys) == max(ys):
+        return None
+    mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+    xy = sum((x - mx) * (y - my) for x, y in pairs)
+    spread = (sum((x - mx) ** 2 for x in xs) * sum((y - my) ** 2 for y in ys)) ** 0.5
+    return xy / spread >= AGREE - 1e-9      # the hair keeps an exact 0.6 from falling under it by rounding
