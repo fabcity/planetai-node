@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+I have put the node's layers in one place. It now says how old each one is and whether you can use it, and a pack can
+add its own. There is nothing to set in Set up, and the page looks as before, except that two technical tables now show
+how often some sensors speak. There is also one new row, the hectares of green around you.
+
+- **24 Dec: `GET /layers` lists every layer the node holds.** Each one has a name in three languages, its figure, its
+  date and a verdict. It is open at `SHARE_LEVEL=open` and needs a token at `off`. See [the API](docs/site/api.md#get-layers).
+- **24 Dec: a pack declares its layers in `layers.yml`.** See [a layer](docs/PACKS.md#a-layer).
+- **24 Dec: `GET /issues` gives each issue a `pack`, a `time` and a `usable`.** The last two are about the headline
+  figure. See [how old a figure is](docs/site/concepts.md#how-old-a-figure-is-and-whether-you-can-use-it).
+- **24 Dec: sensors say how often they speak.** The AirGradient, PurpleAir, Smart Citizen, Bali Air Dispatch and Predict
+  packs now store a cadence, and the place pack counts `green_ha`.
+
 ## v0.94.0 — 2026-12-11 — A community node day to day
 
 Most of this release is about using a community node every day. Its bot opens a page inside Telegram where people pick

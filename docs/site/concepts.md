@@ -248,6 +248,27 @@ carries a fixed `stale` label, and the doors' Wall says it only when its last po
 `refused` is a whole page: what a reader without a token sees at `SHARE_LEVEL=off`, with the node's own
 sentence explaining why. Provenance words are drawn in ink, in a square box, and never as a coloured pill.
 
+## How old a figure is, and whether you can use it
+
+Each issue's headline figure in `/issues`, and each figure in `/layers`, carries a date and a verdict. The node counts its age in beats, the time between
+two readings from that source (a sensor's cadence, five minutes for an AirGradient, a month for the map). A beat
+is never counted as less than 20 minutes, and a sensor that says no cadence is judged on those 20 minutes.
+
+- **this hour**: the reading is less than an hour old.
+- **on time**: the figure is no older than three beats. A figure fetched once, like the shape of the ground, stays on
+  time, and its date reads "read once".
+- **due again**: older than three beats, up to six.
+- **history**: older than that.
+- **usable**: it has a date, it is on time, it may be reused, and either it covers the node's whole ground or the
+  sensors outside agree with the region's model.
+- **usable with care** (`with_care`): it has a date, and one of the other conditions is missing.
+- **not yet** (`not_yet`): there is no date to trust, so nothing to use.
+
+Whole, for a figure from your sensors, means they read at least 60% of the last week's hours and none of them was
+stuck on one value for a day. A node with less than a week of readings does not judge the hours yet. The model
+comparison looks at the last seven days, needs 48 hours both sides read, and only applies to a figure from the sensors
+outside or from the model. A figure measured in a room is `usable` only when its own week is whole.
+
 ## Words
 
 The dashboard and these pages use the programme page's words for what a person reads. The wire keys and

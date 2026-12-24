@@ -75,6 +75,10 @@ _SHARE_OPEN = (_SHARE_OFF[0] | frozenset({
     # own crop, never by the earth square, which is centred on the house. The exact path only: no prefix opens
     # whatever is added under it later.
     "/wall",
+    # The node's layers (app/layers.py). A layer says the pack's public text and readings that are on this list
+    # already; it names no sensor, cell id or position, and without a token no private channel is read. The exact
+    # path only, like /wall.
+    "/layers",
     # The weekly sensor report on the Data door's Report tab (app/weekly.py). Without the admin token it answers the
     # outdoor sensors only, by their names, and the all-sensors median reads no private channel.
     "/weekly",

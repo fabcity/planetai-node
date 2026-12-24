@@ -198,7 +198,8 @@ the line, change the `>= 35` in `heat_stress_now` to near the 90th percentile of
 
 Reads the island's public air stations around the node from Bali Air Dispatch, one key-free archive of eight
 networks (Nafas, IQAir, PurpleAir, AQICN, OpenAQ, AirGradient, Smart Citizen, Airly). It stores them as other
-people's stations (`local=false`, at any distance), so the node can tell the lane from the island. It says
+people's stations (`local=false`, at any distance), so the node can tell the lane from the island. Each one is stored with the cadence
+`PT1H`. It says
 nothing itself: `nearby` and `season` read what it stores. Bali only.
 
 | | |
@@ -254,9 +255,10 @@ function, `verdicts()`, decides, and `nearby`'s scripts and `GET /nearby?audit=1
 
 Reads this node's own Smart Citizen kits from api.smartcitizen.me: the ones listed by id (`SC_DEVICES`), and the
 ones in the household's account (`SC_USER`) that published in the last three days, less `SC_EXCLUDE`. Every one is
-the house's own, so every one is stored `local`, indoor or outdoor from the kit's own `exposure`. And the kits and
+the house's own, so every one is stored `local`, indoor or outdoor from the kit's own `exposure`, with the cadence
+`PT5M`. And the kits and
 DIY nodes that publish straight to this node's broker (`device/sck/#`, set up with `planetai broker`), stored as
-`sck-<hash>` with source `smartcitizen-direct`, and passed on to smartcitizen.me for the tokens in `SC_FORWARD`.
+`sck-<hash>` with source `smartcitizen-direct` and the cadence `PT1M`, and passed on to smartcitizen.me for the tokens in `SC_FORWARD`.
 
 Some boxes carry two particle sensors, for example a DIY node with an HM-3301 and a SEN5X, and Smart Citizen calls
 both PM2.5. The node keeps both. The box's `pm25` is the first by sensor name from the API, and on the broker the
@@ -299,7 +301,7 @@ and the TVOC and NOx indexes are stored as the monitor gives them.
 | Needs | the monitors' own addresses on this node's network |
 | Rules and cells | none: `air-quality` and `heat` decide what the readings mean |
 
-The sensor ids are `ag-<serial>` and the source is `airgradient`. The monitors take the node's own coordinates, and
+The sensor ids are `ag-<serial>` and the source is `airgradient`, each with the cadence `PT5M`. The monitors take the node's own coordinates, and
 `SENSOR_INDOOR=1` marks them as indoors. This was a core adapter until v0.16 dropped it from the poll by accident,
 while the setting and the installer's `--airgradient` stayed; it reads again as a pack from 22 October 2026. On
 `planetai update`, a node that lists its packs in `PACKS_ENABLED` and has `AIRGRADIENT_HOSTS` set gets
@@ -321,7 +323,7 @@ converted from °F, not corrected, and pressure from hPa to kPa.
 | Needs | the sensors' own addresses on this node's network |
 | Rules and cells | none: `air-quality` and `heat` decide what the readings mean |
 
-The sensor ids are `pa-<sensor id>` and the source is `purpleair`. A sensor that reports its own coordinates keeps
+The sensor ids are `pa-<sensor id>` and the source is `purpleair`, each with the cadence `PT5M`. A sensor that reports its own coordinates keeps
 them; otherwise it takes the node's. Like `airgradient`, it was a core adapter that v0.16 dropped from the poll, and
 it reads again as a pack from 22 October 2026, added to a listed `PACKS_ENABLED` on update.
 
@@ -1531,7 +1533,7 @@ time it runs it does the same for each of the 28 days before, oldest first. One 
 next poll carries on, so the first run starts at the poll after `planetai models pull` and may take a few polls. After a
 failure it tries at most once an hour until today's forecast is stored, and it keeps 35 days. Besides those rows it writes
 one row per model in `models`, with the time of its last attempt, and the sensor `predict` (`kind='model'`, not
-local), whose meta holds tomorrow's line for Next days.
+local, cadence `P1D`), whose meta holds tomorrow's line for Next days.
 
 `GET /predict` reads those rows and works out the scores on each request; they are never stored. `predictions` and
 `models` are closed to `planetai_ro`, so no pack rule and no Grafana panel reads them, and neither is in the daily
@@ -1577,6 +1579,31 @@ files, `pack.yaml` and `rules.yml`, and no README.
 Cooking hours are fixed in the SQL, 20:00 to 23:59, and the pack cannot tell cooking from any other source of
 indoor smoke at that hour. The comment on its `kind: data` line explains the distinction for every pack: data
 means rules and cells only, and code means the folder ships `adapter.py`; the loader now counts any `.py` file.
+
+## A pack's layers
+
+A pack can list what it says about the ground in `layers.yml`, next to `pack.yaml`, and the node serves them at
+[`GET /layers`](api.md#get-layers). The file holds `layers:`, a list of up to four. How to write one, with a whole
+example, is in [docs/PACKS.md](../PACKS.md#a-layer).
+
+| field | needed | what it takes |
+|---|---|---|
+| `key` | yes | lower-case letters, digits and dashes; one layer per key on the node |
+| `name` | yes | `en`, `id` and `es` |
+| `group` | yes | `sky`, `air`, `plants`, `built`, `water`, `soil` or `ground`; also the order the groups are listed in |
+| `colour` | yes | `sky`, `satellite`, `heat`, `air`, `plants`, `built`, `energy`, `land`, `sea`, `water`, `soil` or `ground` |
+| `order` | no, 50 | 0 to 99, the place within the group |
+| `issue` | no | the key of one issue of the same pack; not together with `figure` |
+| `figure` | no | `metric`, and optionally `sensor_id`, `unit`, `dp` (0 to 6) and `label` (`en`, `id`, `es`) |
+| `lines` | no | up to two sentences in `en`, `id` and `es`; `{value}` is the figure |
+| `time` | no | `beat`: `PT5M`, `PT1H`, `P1D`, `P30D`, `P1Y` or `once`; `grain`: `hour`, `day`, `month`, `year` or `once` |
+| `whole` | no | `reaches`, when the pack's `footprint` covers the middle of every cell the node holds, or `{ metric, at_least }` |
+| `licence` | no | `name` and `open` |
+| `drawing` | yes | `kind`: `streams`, `hexagons`, `outlines`, `contours`, `picture` or `rings`; `shape`: `buildings`, `green`, `roads`, `water`, `contours`, `streams` or `picture`; `values`: `name: metric` |
+| `reason` | no | `en`, `id` and `es`: what the node says while it has no figure |
+
+Without `figure.sensor_id` the figure is the newest reading of that metric from any sensor. Without `time.beat` the
+node uses the sensor's cadence.
 
 ## Where this leads
 
