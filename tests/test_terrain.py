@@ -293,7 +293,108 @@ check(len(set(ids)) == len(ids), "nothing is duplicated")
 check(A.keep_ids([{"lat": -8.9, "lon": 115.2}], OLD) == ["lp4"], "a place far from every old one takes a fresh id, never a reused one")
 check(A.keep_ids([{"lat": -8.80 + 0.0027, "lon": 115.10}], OLD) == ["lp4"], "more than 150 m away is a new place")
 
+# ---------------------------------------------------------------- the drawing: contour lines and streams
+def height(zz, r, c):
+    """The height at a fractional (row, col) on a grid line, straight between the two pixel centres."""
+    r0, c0 = int(np.floor(r)), int(np.floor(c))
+    a = zz[r0, c0]
+    if r != r0:
+        return a + (r - r0) * (zz[r0 + 1, c0] - a)
+    return a + (c - c0) * (zz[r0, c0 + 1] - a) if c != c0 else a
+
+
+r_, c_ = np.mgrid[0:41, 0:41]
+round_hill = np.maximum(40.0 - np.hypot(r_ - 20, c_ - 20) * 3.0, 0.0)
+# a stepped pyramid: every level passes exactly through pixel centres
+stepped = 20.0 - np.maximum(np.abs(r_ - 20), np.abs(c_ - 20)) * 2.5
+for name, hill, levels in (("cone", round_hill, [5, 10, 15, 20, 25, 30, 35]), ("pyramid", stepped, None)):
+    got = A.contours(hill, np.zeros(hill.shape, dtype=bool), 5.0)
+    if levels:
+        check(sorted(q["m"] for q in got) == levels, f"{name}: one line a level, got {sorted(q['m'] for q in got)}")
+    else:
+        closed = [q["m"] for q in got if q["line"][0] == q["line"][-1]]
+        check({5.0, 10.0, 15.0} <= set(closed) and all(closed.count(m) == 1 for m in (5.0, 10.0, 15.0)),
+              f"{name}: a height exactly on a level does not break its line, got {closed}")
+    check(all(q["line"][0] == q["line"][-1] and len(q["line"]) > 3 for q in got if q["m"] > 0), f"{name}: every line closes")
+    check(all(abs(height(hill, r, c) - q["m"]) < 1e-9 for q in got for r, c in q["line"]), f"{name}: stands at its height")
+slope = np.tile(np.arange(10.0)[:, None], (1, 6))
+got = A.contours(slope, np.zeros(slope.shape, dtype=bool), 2.0)
+check(sorted(q["m"] for q in got) == [2, 4, 6, 8] and all(len(q["line"]) == 6 and q["line"][0] != q["line"][-1] for q in got),
+      "on a slope each line runs from edge to edge, one line, not one per pixel")
+check(A.contours(np.full((5, 5), 4.0), np.zeros((5, 5), dtype=bool), 2.0) == [], "flat ground has no line")
+half = np.zeros(round_hill.shape, dtype=bool); half[:, :22] = True
+got = A.contours(round_hill, half, 5.0)
+check(got and all(c >= 22 for q in got for r, c in q["line"]), "no contour through the sea")
+
+valley = surface([15], W=31)
+f = A.fill(valley, dry(31))
+k, _ = A.steepest(f, 20.0, 20.0)
+acc = A.accumulate(f, dry(31), k)
+got = A.streams(acc, k, dry(31), 400.0)
+check(len(got) == 1 and all(c == 15 for r, c in got[0]) and got[0][-1][0] == 39 and len(got[0]) > 30,
+      f"one stream, down the middle to the edge, got {len(got)}")
+sea_rows = np.zeros((40, 31), dtype=bool); sea_rows[30:, :] = True
+got = A.streams(acc, k, sea_rows, 400.0)
+check(len(got) == 1 and got[0][-1] == (29, 15), "it ends at the sea and nothing is drawn in it")
+check(A.streams(acc, k, dry(31), 400.0, least_ha=100.0) == [], "no ground to drain, no stream")
+# two heads that meet: the second ends on the point where it joins
+yk = np.full((6, 5), 6); yk[0, 1] = 7; yk[0, 3] = 5
+yacc = np.zeros((6, 5))
+for r, c in ((0, 1), (0, 3), (1, 2), (2, 2), (3, 2), (4, 2), (5, 2)):
+    yacc[r, c] = 100.0
+got = A.streams(yacc, yk, np.zeros((6, 5), dtype=bool), 900.0)
+steps = [(a, b) for line in got for a, b in zip(line, line[1:])]
+check(len(got) == 2 and len(steps) == len(set(steps)) == 6 and sorted(line[-1] for line in got) == [(1, 2), (5, 2)],
+      f"no doubled stretch, got {got}")
+
+# fetch.py writes the drawing beside its result, for the square round the node's cells, in the same run
+import contextlib
+import io
+import runpy
+
+was = {key: os.environ[key] for key in ("NODE_LAT", "NODE_LON")}
+os.environ.update(NODE_LAT="-21.53719", NODE_LON="80.26341")                 # made up, open sea
+lat2, lon2, radius2 = A.aoi()
+own = {h3.latlng_to_cell(lat2, lon2, 8)}
+rr, cc = np.mgrid[0:200, 0:200]
+low = 10.0 + rr * 0.3 + np.abs(cc - 100) * 0.2
+cov = {"kind": "glo30", "tiles": ["x"], "missing": [], "why": "public 30 m tile"}
+sys.modules["adapter"] = A
+A.require, A.node_cells = (lambda *m: None), (lambda: own)
+drawing = A.cache() / "drawing.json"
+
+
+def run(zz, cover):
+    A.coverage, A.read = (lambda: cover), (lambda c: (zz, np.zeros(zz.shape, dtype=bool), 50.0, 50.0, (100.5, 100.5)))
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said):
+        runpy.run_path("packs/terrain/fetch.py")
+    return said.getvalue()
+
+
+said = run(low, cov)
+d = json.loads(drawing.read_text())
+kept = json.loads(A.result_file().read_text())
+check(d["computed_at"] == kept["computed_at"] and d["cells"] == sorted(own), "the same run, for these cells")
+check(d["step_m"] == 2 and d["contours"]["features"] and d["streams"]["features"], "2 m on low ground, with streams")
+check(f"{len(d['contours']['features'])} contour lines every 2 m" in said
+      and f"{len(d['streams']['features'])} streams" in said, "the summary says how many lines")
+check(not any(t in said for t in ("21.5", "80.2", *own)), "and no place")
+pts = [p for key in ("contours", "streams") for q in d[key]["features"] for p in q["geometry"]["coordinates"]]
+bound = [p for c in own for p in h3.cell_to_boundary(c)]
+pad = 100 / 111320.0 * 1.2
+check(all(min(p[0] for p in bound) - pad <= la <= max(p[0] for p in bound) + pad
+          and min(p[1] for p in bound) - pad <= lo <= max(p[1] for p in bound) + pad for lo, la in pts),
+      "nothing past the square around the cells and 100 m")
+check(all(q["geometry"]["type"] == "LineString" and "m" in q["properties"] for q in d["contours"]["features"]),
+      "GeoJSON lines with their height")
+run(low * 8, cov)
+check(json.loads(drawing.read_text())["step_m"] == 5, "5 m where the square rises over 60 m")
+run(low, {**cov, "kind": "file", "path": "/made-up.tif"})
+check(not drawing.exists(), "a height file without a licence: no drawing, and the older one is removed")
+os.environ.update(was)
+
 if fails:
     print("\n".join(f"  ✗ {f}" for f in fails))
     sys.exit(1)
-print("  ✓ terrain: tiles, fill, accumulation, one rain source, low points, the contract")
+print("  ✓ terrain: tiles, fill, accumulation, one rain source, low points, the contract, the drawing")

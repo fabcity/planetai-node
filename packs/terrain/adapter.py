@@ -420,6 +420,126 @@ def keep_ids(new: list[dict], old: list[dict]) -> list[str]:
     return out  # type: ignore[return-value]
 
 
+# ---------------------------------------------------------------- the drawing: contour lines and streams
+
+def contours(z, sea, step: float) -> list[dict]:
+    """[{"m": height, "line": [(row, col), …]}] at every multiple of `step`, by marching squares over the pixel
+    centres. A pixel exactly on a level counts as above it, and the pieces are joined by the grid edge they cross,
+    not by where they land, so no height breaks a line. A line that reaches neither the window's edge nor the sea
+    ends where it began. No square with a sea corner is drawn in."""
+    import numpy as np
+    out: list[dict] = []
+    land = ~sea
+    if min(z.shape) < 2 or not land.any():
+        return out
+    dry = land[:-1, :-1] & land[:-1, 1:] & land[1:, :-1] & land[1:, 1:]
+    for n in range(math.floor(z[land].min() / step) + 1, math.floor(z[land].max() / step) + 1):
+        level = n * step
+        up = (z >= level).astype(int)
+        count = up[:-1, :-1] + up[:-1, 1:] + up[1:, :-1] + up[1:, 1:]
+        joins: dict[tuple, list] = {}
+        for r, c in np.argwhere(dry & (count > 0) & (count < 4)).tolist():
+            top, right, bottom, left = (0, r, c), (1, r, c + 1), (0, r + 1, c), (1, r, c)   # 0 along a row, 1 down
+            a, b, d, e = up[r, c], up[r, c + 1], up[r + 1, c + 1], up[r + 1, c]
+            crossed = [edge for edge, differ in ((top, a != b), (right, b != d), (bottom, e != d), (left, a != e))
+                       if differ]
+            if len(crossed) == 4:       # a saddle: the middle of the square says which two corners are joined
+                middle = z[r:r + 2, c:c + 2].mean() >= level
+                pairs = [(top, right), (bottom, left)] if middle == bool(a) else [(top, left), (right, bottom)]
+            else:
+                pairs = [tuple(crossed)]
+            for p, q in pairs:
+                joins.setdefault(p, []).append(q)
+                joins.setdefault(q, []).append(p)
+
+        def at(edge):
+            down, r, c = edge
+            r2, c2 = r + down, c + 1 - down
+            t = float((level - z[r, c]) / (z[r2, c2] - z[r, c]))
+            return (r + t * (r2 - r), c + t * (c2 - c))
+
+        # open lines first, from their ends; what is left is closed
+        for start in sorted(joins, key=lambda e: (len(joins[e]), e)):
+            if not joins[start]:
+                continue
+            walk = [start]
+            while joins[walk[-1]]:
+                here = walk[-1]
+                after = joins[here].pop()
+                joins[after].remove(here)
+                walk.append(after)
+            line: list = []
+            for p in map(at, walk):
+                if not line or p != line[-1]:
+                    line.append(p)
+            if len(line) > 1:
+                out.append({"m": level, "line": line})
+    return out
+
+
+def streams(acc, k, sea, px_m2: float, least_ha: float = 1.0) -> list[list[tuple[int, int]]]:
+    """Pixel paths along the flow directions, from where `least_ha` drains through down to the sea or the window's
+    edge. The longest are walked first, and one that meets a drawn one ends on the pixel where it joins."""
+    import numpy as np
+    H, W = acc.shape
+    wet = ~sea & (acc * px_m2 >= least_ha * 1e4)
+
+    def after(p):
+        a, b = N8[k[p]]
+        q = (p[0] + a, p[1] + b)
+        return q if 0 <= q[0] < H and 0 <= q[1] < W and not sea[q] else None
+
+    pixels = [tuple(p) for p in np.argwhere(wet).tolist()]
+    fed = {after(p) for p in pixels}
+    paths = []
+    for head in (p for p in pixels if p not in fed):
+        path, q = [head], after(head)
+        while q is not None and q not in path:
+            path.append(q)
+            q = after(q)
+        paths.append(path)
+    drawn: set = set()
+    out = []
+    for path in sorted(paths, key=len, reverse=True):
+        join = next((i for i, p in enumerate(path) if p in drawn), len(path) - 1)
+        drawn.update(path[:join + 1])
+        if join > 0:
+            out.append(path[:join + 1])
+    return out
+
+
+def drawing(z, sea, dx: float, dy: float, own: set[str]) -> dict:
+    """Contour lines and streams as GeoJSON, for the square around the node's cells and 100 m more. The water is
+    routed over the whole window, so a stream enters the square with the ground it has drained outside it."""
+    import h3
+    lat, lon, radius = aoi()
+    pts = [p for c in own for p in h3.cell_to_boundary(c)]
+    mlat, mlon = degrees(lat, 100)
+    s_, n_ = min(p[0] for p in pts) - mlat, max(p[0] for p in pts) + mlat
+    w_, e_ = min(p[1] for p in pts) - mlon, max(p[1] for p in pts) + mlon
+    rows = [r for r in range(z.shape[0]) if s_ <= pixel_latlon(z.shape, lat, lon, radius, r, 0)[0] <= n_]
+    cols = [c for c in range(z.shape[1]) if w_ <= pixel_latlon(z.shape, lat, lon, radius, 0, c)[1] <= e_]
+    f = fill(z, sea)
+    k, _ = steepest(f, dx, dy)
+    acc = accumulate(f, sea, k)
+    r0, c0 = (rows[0], cols[0]) if rows and cols else (0, 0)
+    part = (slice(r0, r0 + len(rows)), slice(c0, c0 + len(cols)))
+    land = z[part][~sea[part]]
+    step = 5 if land.size and land.max() - land.min() > 60 else 2
+
+    def feature(line, **props):
+        ll = [pixel_latlon(z.shape, lat, lon, radius, r0 + r, c0 + c) for r, c in line]
+        return {"type": "Feature", "properties": props,
+                "geometry": {"type": "LineString", "coordinates": [[round(float(o), 6), round(float(a), 6)]
+                                                                   for a, o in ll]}}
+
+    return {"step_m": step,
+            "contours": {"type": "FeatureCollection",
+                         "features": [feature(q["line"], m=q["m"]) for q in contours(z[part], sea[part], step)]},
+            "streams": {"type": "FeatureCollection",
+                        "features": [feature(p) for p in streams(acc[part], k[part], sea[part], dx * dy)]}}
+
+
 # ---------------------------------------------------------------- the rain
 
 RAIN_SQL = """SELECT sensor_id, sum(value), count(*), max(ts) FROM readings

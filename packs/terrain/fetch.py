@@ -46,6 +46,13 @@ out = {"lat": lat, "lon": lon, "radius_m": radius, "computed_at": datetime.now(t
        "low_cells": sorted(own)}
 A.cache().mkdir(parents=True, exist_ok=True)
 A.result_file().write_text(json.dumps(out, indent=1, sort_keys=True))
+# The lines a picture of the cells is drawn from, stamped with this run so an older one is never read beside it.
+lines_file = A.cache() / "drawing.json"
+drawn = A.drawing(z, sea, dx, dy, own) if out["publish"] else None
+if drawn:
+    lines_file.write_text(json.dumps({"computed_at": out["computed_at"], "cells": sorted(own), **drawn}))
+else:
+    lines_file.unlink(missing_ok=True)
 
 print(f"terrain · {cov['kind']} · {p['shape'][0]} x {p['shape'][1]} px of {p['pixel_m'][0]} x {p['pixel_m'][1]} m · "
       f"read {t1 - t0:.1f} s, computed {t2 - t1:.1f} s")
@@ -55,6 +62,9 @@ print(f"  this point: {p['height_m']:.1f} m high, {p['upslope_m2'] / 1e4:.2f} ha
       f"hollow {p['hollow_m']:.2f} m; the largest flow within {p['near_m']} m drains {p['upslope_near_m2'] / 1e4:.1f} ha")
 print(f"  low points: {len(low)} inside the node's {len(own)} cells" +
       "".join(f"; {q['id']} {q['upslope_ha']} ha, hollow {q['hollow_m']} m" for q in out["low_points"]))
+if drawn:
+    print(f"  drawing: {len(drawn['contours']['features'])} contour lines every {drawn['step_m']} m, "
+          f"{len(drawn['streams']['features'])} streams")
 if not out["publish"]:
     print("\n  Computed and kept, and not shown: TERRAIN_DEM_LICENCE is blank, so nothing says this DEM may be published.")
 print(f"\n  {out['attribution']}")
