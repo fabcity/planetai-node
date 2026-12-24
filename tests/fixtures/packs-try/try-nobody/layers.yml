@@ -1,0 +1,22 @@
+# An invented pack for the tests. Nothing here is a real place, station or figure.
+# The id and es strings are ASSISTANT-WRITTEN and have not been read by a native speaker.
+layers:
+  - key: lamps
+    name: { en: Lamps out, id: Lampu mati, es: Lámparas apagadas }
+    group: built
+    colour: energy
+    order: 70
+    figure: { metric: lamps_out, unit: lamps, dp: 0 }
+    drawing: { kind: hexagons }
+  - key: phantom
+    name: { en: Phantom, id: Bayangan, es: Fantasma }
+    group: built
+    colour: energy
+    issue: phantom
+    drawing: { kind: hexagons }
+  - key: benches
+    name: { en: Benches, id: Bangku, es: Bancos }
+    group: built
+    colour: built
+    order: 71
+    drawing: { kind: hexagons }

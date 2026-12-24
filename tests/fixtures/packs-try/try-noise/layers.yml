@@ -1,0 +1,12 @@
+# An invented pack for the tests. Nothing here is a real place, station or figure.
+# The id and es strings are ASSISTANT-WRITTEN and have not been read by a native speaker.
+layers:
+  - key: noise
+    name: { en: Noise, id: Bising, es: Ruido }
+    group: built
+    colour: built
+    order: 20
+    issue: noise
+    whole: reaches
+    licence: { name: Invented Open Licence, open: true }
+    drawing: { kind: picture }

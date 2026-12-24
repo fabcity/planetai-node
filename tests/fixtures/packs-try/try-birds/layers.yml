@@ -1,0 +1,12 @@
+# An invented pack for the tests. Nothing here is a real place, station or figure.
+# The id and es strings are ASSISTANT-WRITTEN and have not been read by a native speaker.
+layers:
+  - key: birds
+    name: { en: Birds heard, id: Burung terdengar, es: Aves oídas }
+    group: plants
+    colour: plants
+    order: 30
+    figure: { metric: bird_species, unit: species, dp: 0, label: { en: in the last day, id: sehari terakhir, es: en el último día } }
+    time: { beat: P1D, grain: day }
+    drawing: { kind: hexagons }
+    reason: { en: "Nobody has counted birds here yet.", id: "Belum ada yang menghitung burung di sini.", es: "Nadie ha contado aves aquí todavía." }

@@ -1,0 +1,44 @@
+# An invented pack for the tests. Nothing here is a real place, station or figure.
+# The id and es strings are ASSISTANT-WRITTEN and have not been read by a native speaker.
+key: noise
+name: { en: "Noise", id: "Bising", es: "Ruido" }
+kind: context
+metric: noise_db
+unit: "dB"
+dp: 0
+line: { value: 55, unit: dB, source: "an invented line for the tests" }
+packs:
+  domains: [noise]
+  rules: [try-noise/loud_evening]
+distances:
+  room: ~
+  yard: ~
+  ring: ~
+  region:
+    from: observations
+    sensor_id: try-noise-mast
+    metrics: [noise_db]
+sentences:
+  en:
+    state:
+      context: "An invented figure for this ground."
+      context_plain: "{n} {unit}. {cmp}"
+      none: "Nothing read yet."
+  id:
+    state:
+      context: "Angka rekaan untuk lahan ini."
+      context_plain: "{n} {unit}. {cmp}"
+      none: "Belum ada bacaan."
+  es:
+    state:
+      context: "Una cifra inventada para este terreno."
+      context_plain: "{n} {unit}. {cmp}"
+      none: "Aún no hay lecturas."
+where:
+  en: { region: around here }
+  id: { region: di sekitar sini }
+  es: { region: por aquí }
+empty:
+  en: "Nothing read yet."
+  id: "Belum ada bacaan."
+  es: "Aún no hay lecturas."

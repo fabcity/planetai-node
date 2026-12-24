@@ -262,6 +262,11 @@ Returns `{schema: "issues-v0", order, undeclared, dropped, headline, as_of, lead
 - `sections` are the readouts enabled packs declare under `sections:`, such as the shipped `fire` and `surface-heat`.
 - `events` is the alert events (see [Alerts](alerts.md)): the engine (`rules`, `shadow` or `events`), the button labels, the `open` events with `asking`, the `recent` ones and `sent_24h`.
 
+### GET /layers
+Access: open
+
+Every layer the node holds, with what it is, its figure, how old it is and whether you can use it. Packs declare their layers, and an issue no pack declared a layer for gets one too. Without the household's token you get the same shape, with no indoor sensor behind a layer's own figure and no private channel.
+
 ### GET /issues/days
 Access: open
 

@@ -1,0 +1,11 @@
+# An invented pack for the tests. Nothing here is a real place, station or figure.
+# The id and es strings are ASSISTANT-WRITTEN and have not been read by a native speaker.
+- id: loud_evening
+  level: info
+  cooldown_minutes: 1440
+  sql: |
+    SELECT sensor_id, name, round(mean_15m::numeric) AS db FROM stats WHERE metric = 'noise_db' AND mean_15m > 55
+  message:
+    en: "It is loud at {name}: {db} dB. Could the music end earlier tonight?"
+    id: "Bising di {name}: {db} dB. Bisakah musiknya selesai lebih awal malam ini?"
+    es: "Hay ruido en {name}: {db} dB. ¿Puede la música terminar antes esta noche?"

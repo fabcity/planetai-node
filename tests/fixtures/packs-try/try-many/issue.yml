@@ -1,0 +1,44 @@
+# An invented pack for the tests. Nothing here is a real place, station or figure.
+# The id and es strings are ASSISTANT-WRITTEN and have not been read by a native speaker.
+key: bell-01
+name: { en: "Bell 1", id: "Lonceng 1", es: "Campana 1" }
+kind: context
+metric: bell_1
+unit: "rings"
+dp: 0
+line: ~
+packs:
+  domains: [heat]
+  rules: []
+distances:
+  room: ~
+  yard: ~
+  ring: ~
+  region:
+    from: observations
+    sensor_id: try-many-tower
+    metrics: [bell_1]
+sentences:
+  en:
+    state:
+      context: "An invented figure for this ground."
+      context_plain: "{n} {unit}. {cmp}"
+      none: "Nothing read yet."
+  id:
+    state:
+      context: "Angka rekaan untuk lahan ini."
+      context_plain: "{n} {unit}. {cmp}"
+      none: "Belum ada bacaan."
+  es:
+    state:
+      context: "Una cifra inventada para este terreno."
+      context_plain: "{n} {unit}. {cmp}"
+      none: "Aún no hay lecturas."
+where:
+  en: { region: around here }
+  id: { region: di sekitar sini }
+  es: { region: por aquí }
+empty:
+  en: "Nothing read yet."
+  id: "Belum ada bacaan."
+  es: "Aún no hay lecturas."

@@ -1,0 +1,14 @@
+# The layers that belong to no pack. A pack declares its own in packs/<id>/layers.yml, the same way.
+#
+# The id and es strings below are ASSISTANT-WRITTEN and have not been read by a native speaker.
+layers:
+  - key: soil
+    name: { en: Soil, id: Tanah, es: Suelo }
+    group: soil
+    colour: soil
+    order: 10
+    drawing: { kind: hexagons }
+    reason:
+      en: No source this node reads says anything about the soil yet.
+      id: Belum ada sumber yang dibaca node ini yang menyebut apa pun tentang tanah.
+      es: Ninguna fuente que lee este nodo dice todavía nada sobre el suelo.
