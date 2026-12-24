@@ -69,7 +69,15 @@ for grain in ("hour", "day"):
     assert words(ago(5), grain) == ("today", "hari ini", "hoy")
     assert words(utc(2026, 1, 1, 9), grain) == ("1 Jan", "1 Jan", "1 ene")
 assert words(utc(2026, 8, 17), "day") == ("17 Aug", "17 Agu", "17 ago")
-assert words(utc(2025, 5, 3), "day") == ("3 May", "3 Mei", "3 may")
+assert words(utc(2026, 5, 3), "day") == ("3 May", "3 Mei", "3 may")
+# a day from another year says which one
+for grain in ("hour", "day"):
+    assert words(utc(2025, 1, 1, 9), grain) == ("1 Jan 2025", "1 Jan 2025", "1 ene 2025")
+    assert words(utc(2026, 1, 1, 9), grain) == ("1 Jan", "1 Jan", "1 ene")
+# the node's zone decides the year: 23:30 UTC on 31 Dec is already 1 Jan in Tokyo
+eve = utc(2025, 12, 31, 23, 30)
+assert words(eve, "day") == ("31 Dec 2025", "31 Des 2025", "31 dic 2025")
+assert words(eve, "day", "Asia/Tokyo") == ("1 Jan", "1 Jan", "1 ene")
 assert words(utc(2026, 1, 15), "month") == ("Jan 2026", "Jan 2026", "ene 2026")
 assert words(utc(2025, 12, 1), "month") == ("Dec 2025", "Des 2025", "dic 2025")
 assert words(utc(2025, 7, 1), "year") == ("the year 2025", "tahun 2025", "el año 2025")

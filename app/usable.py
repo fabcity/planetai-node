@@ -81,9 +81,11 @@ def time_word(at: datetime | None, grain: str, now: datetime, tz: str) -> dict |
         return {k: v.format(day.year) for k, v in _YEAR.items()}
     if grain == "month":
         return {k: f"{m[day.month - 1]} {day.year}" for k, m in _MONTHS.items()}
-    if day == _utc(now).astimezone(zone).date():
+    today = _utc(now).astimezone(zone).date()
+    if day == today:
         return dict(_TODAY)
-    return {k: f"{day.day} {m[day.month - 1]}" for k, m in _MONTHS.items()}
+    year = "" if day.year == today.year else f" {day.year}"     # so an old day is not read as this year's
+    return {k: f"{day.day} {m[day.month - 1]}{year}" for k, m in _MONTHS.items()}
 
 
 def span(at: datetime | None, grain: str, tz: str) -> tuple[datetime | None, datetime | None]:
