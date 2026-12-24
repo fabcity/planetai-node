@@ -9,6 +9,7 @@
 
 Run: PACKS_DIR=packs PYTHONPATH=app python3 tests/test_issues.py
 """
+import copy
 import logging
 import os
 import re
@@ -262,6 +263,249 @@ for _loc in I.LOCALES:
                          f"one place, two names, on one screen")
 if set(I.DISTANCES) != {"room", "yard", "ring", "region"}:
     fails.append(f"the API keys changed to {I.DISTANCES}: that is a wire break, not a wording change")
+
+# --- every issue says its pack, its time and whether it can be used -------------------------------
+import json  # noqa: E402
+import math  # noqa: E402
+from datetime import datetime, timedelta, timezone  # noqa: E402
+
+import usable as U  # noqa: E402
+from issues import engine  # noqa: E402
+
+
+class _Settings:
+    def __init__(self, **kw):
+        self.kw = kw
+
+    def get(self, k, d=None):
+        return self.kw.get(k, d)
+
+    def num(self, k, d=None):
+        return float(self.kw.get(k, d))
+
+
+os.environ.pop("NODE_TZ", None)
+OLD_WATCHED = {"state", "watched", "reason", "reason_text", "name", "kind", "metric", "unit", "dp", "about",
+               "headline", "stack", "line", "attribution", "trend", "moved", "open_asks", "asking", "series",
+               "buckets", "readouts", "provenance", "sentence", "title", "tagline", "hero", "usual", "usual_absent"}
+OLD_UNWATCHED = (OLD_WATCHED - {"metric", "about", "headline", "trend", "moved", "buckets"})
+NEW = {"pack", "time", "usable"}
+CELL = {"value", "n", "source", "provenance", "age_minutes", "sensors", "outliers"}
+TIME = {"at", "from", "to", "grain", "beat", "status", "this_hour", "word"}
+
+FIXTURES = sorted((ROOT / "app/issues/fixtures").glob("*.json"))
+seen = 0
+for f in FIXTURES:
+    snap = json.loads(f.read_text())
+    now = datetime.fromisoformat(snap["as_of"])
+    for declared in ("", "air"):             # "air" leaves the others unwatched
+        body = engine.replay(snap, _Settings(NODE_ISSUES=declared), DECL)
+        for key, it in body["issues"].items():
+            where = f"{f.stem} {key} (NODE_ISSUES={declared!r})"
+            seen += 1
+            assert it["pack"] == OWNER[key], (where, it.get("pack"))
+            assert set(it) == (OLD_WATCHED if it["watched"] else OLD_UNWATCHED) | NEW, (where, sorted(it))
+            for c in it["stack"].values():
+                assert c is None or set(c) - {"extra"} == CELL, (where, sorted(c))
+            t, u = it["time"], it["usable"]
+            assert set(t) == TIME, (where, sorted(t))
+            at = datetime.fromisoformat(t["at"]) if t["at"] else None
+            assert t["status"] == U.timing(at, t["beat"], now), where
+            assert t["grain"] == U.grain_of(t["beat"]), where
+            assert t["this_hour"] is U.this_hour(at, now), where
+            assert t["word"] == U.time_word(at, t["grain"], now, "UTC"), where
+            assert u == U.verdict(at, t["status"], u["free"], u["whole"], u["agrees"]), where
+            assert u["agrees"] is None and u["whole"] in (None, False), (where, u)     # a capture has no week
+            if not it["watched"]:
+                assert t == {"at": None, "from": None, "to": None, "grain": "hour", "beat": None, "status": "none",
+                             "this_hour": False, "word": None}, (where, t)
+                assert u == U.verdict(None, "none", True, None, None), where
+            elif it["stack"][it["headline"]] is None:
+                assert at is None and t["status"] == "none", where
+assert seen >= 8 * 6 * 2, seen
+assert any(i["time"]["at"] for i in body["issues"].values()), "no fixture dates any figure"
+assert engine.replay(json.loads(FIXTURES[0].read_text()), _Settings(), {"x": {**DECL["air"]}})["issues"]["x"]["pack"] \
+    == "air-quality"
+_bare = {k: v for k, v in DECL["air"].items() if k != "pack"}       # a file no pack ships
+assert engine.replay(json.loads(FIXTURES[0].read_text()), _Settings(), {"x": _bare})["issues"]["x"]["pack"] is None
+
+assert [U.grain_of(b) for b in (None, "soon", "PT5M", "PT23H", "P1D", "P27D", "P28D", "P30D", "P364D", "P1Y",
+                                "once")] \
+    == ["hour", "hour", "hour", "hour", "day", "day", "month", "month", "month", "year", "once"]
+
+
+def _pairs(n, here=lambda i: i % 7, other=lambda i: i % 7):
+    return [{"here": here(i), "other": other(i)} for i in range(n)]
+
+
+assert U.agreement(_pairs(47)) is None and U.agreement(_pairs(48)) is True
+assert U.agreement(_pairs(47) + [{"here": None, "other": 1.0}, {"here": 1.0, "other": None}]) is None
+_x = lambda i: 1 if i % 4 < 2 else -1                     # noqa: E731
+_z = lambda i: 1 if i % 2 == 0 else -1                    # noqa: E731
+# with _x and _z unrelated, 3x + 4z correlates with x at exactly 3/5
+assert U.agreement(_pairs(48, _x, lambda i: 3 * _x(i) + 4 * _z(i))) is True
+assert U.agreement(_pairs(48, _x, lambda i: 2.99 * _x(i) + 4 * _z(i))) is False
+assert U.agreement(_pairs(48, _x, lambda i: -_x(i))) is False
+assert U.agreement(_pairs(48, lambda i: 0.1, lambda i: i)) is None
+assert U.agreement(_pairs(48, lambda i: i, lambda i: 0.1)) is None
+assert U.whole_week(60.0, 0, 60) is True and U.whole_week(59.9, 0, 60) is False
+assert U.whole_week(100.0, 1, 60) is False and U.whole_week(None, 1, 60) is False
+assert U.whole_week(None, 0, 60) is None
+
+_rule = next(r for r in yaml.safe_load((ROOT / "config/rules.yml").read_text()) if r["id"] == "trust/coverage_low")
+assert re.findall(r"WHERE 100\.0 \* hours / (\d+) < (\d+)", _rule["sql"]) \
+    == [(str(U.WEEK_HOURS), str(U.COVERAGE_FLOOR))], "the floor here and the rule's have parted"
+print(f"  issues: {len(FIXTURES)} captures give every issue its pack, time and verdict, and keep their old keys")
+
+# --- the two reads a live node adds ---------------------------------------------------------------
+NOW = datetime(2026, 1, 9, 12, 30, tzinfo=timezone.utc)
+HOUR0 = NOW.replace(minute=0)
+WEEK = [HOUR0 - timedelta(hours=i) for i in range(168)]
+
+
+class _Live(engine.Replay):
+    """The snapshot's five tables, and the two reads a capture cannot answer."""
+
+    def __init__(self, snap, week, pairs):
+        super().__init__(snap)
+        self.extra = (("array_agg(r.bucket)", week), ("WITH here AS", pairs))
+
+    def execute(self, sql, args=()):
+        for needle, rows in self.extra:
+            if needle in sql:
+                self.rows = [dict(r) for r in rows]
+                return
+        super().execute(sql, args)
+
+
+def _live(metrics, model, minutes=2, licence=None, hours=168, older=True, here=None, there=None, flat=None,
+          cadence="PT5M", at="room"):
+    """One sensor in a room or a yard (`at`), or none for "region", a model point for the region, and a week of hourly
+    pairs from the outdoor sensors and the model. All made up."""
+    indoor = at == "room"
+    last = NOW - timedelta(minutes=minutes)
+    stats = [{"sensor_id": "room-1", "metric": m, "indoor": indoor, "local": True, "kind": "sensor", "name": "Sensor 1",
+              "lat": None, "lon": None, "silent_minutes": minutes, "last_ts": last, "mean_15m": v}
+             for m, v in zip(metrics, (28.0, 70.0))]
+    obs = [{"sensor_id": model, "metric": f"{m}_model", "value": v, "ts": NOW - timedelta(minutes=30),
+            "name": "A model", "kind": "model", "local": False, "cadence": "PT1H", "meta": None}
+           for m, v in zip(metrics, (29.0, 60.0))]
+    held = flat if callable(flat) else lambda i: flat         # one value for every hour, or one for each
+    hourly = [{"bucket": b, "sensor_id": "room-1", "metric": m, "indoor": indoor, "local": True, "kind": "sensor",
+               "mean": 10.0, "min": held(i) if flat is not None else 9.0, "max": held(i) if flat is not None else 11.0,
+               "n": 12} for i, b in enumerate(WEEK[:24]) for m in metrics]
+    meta = {"licence": licence} if licence else None
+    week = [{"sensor_id": "room-1", "local": True, "indoor": indoor, "metric": m, "hours": WEEK[:hours], "older": older,
+             "cadence": cadence, "meta": meta} for m in metrics]
+    week += [{"sensor_id": "room-2", "local": True, "indoor": True, "metric": m, "hours": WEEK, "older": True,
+              "cadence": "PT1M", "meta": None} for m in metrics]      # a sensor behind no figure here
+    here = here or {m: lambda i: 20 + i % 9 for m in metrics}
+    there = there or here
+    pairs = [{"sensor_id": s, "bucket": b, "metric": m + tail, "v": f[m](i)}
+             for i, b in enumerate(WEEK)
+             for s, tail, f in ((None, "", here), (model, "_model", there)) for m in metrics]
+    if at == "region":
+        stats, hourly, week = [], [], []
+    snap = {"stats": stats, "observations": obs, "alerts": [], "actions": [], "readings_1h": hourly}
+    return _Live(snap, week, pairs)
+
+
+def _one(key, cur, **settings):
+    return engine.compute(cur, _Settings(**settings), {key: DECL[key]}, now=NOW)["issues"][key]
+
+
+def _air(**kw):
+    return _one("air", _live(["pm25"], "cams-point", **kw))
+
+
+_AT = NOW - timedelta(minutes=2)
+_NO = {"pm25": lambda i: 20 - i % 9}                      # the model moves against the sensors
+it = _air()
+assert it["headline"] == "room" and it["time"]["at"] == _AT.isoformat(), it["time"]
+assert it["time"] == {"at": _AT.isoformat(), "from": None, "to": None, "grain": "hour", "beat": "PT5M",
+                      "status": "on_time", "this_hour": True,
+                      "word": {"en": "today", "id": "hari ini", "es": "hoy"}}, it["time"]
+# a room's figure: the outdoor sensors agreeing with the model says nothing about it
+assert it["usable"] == U.verdict(_AT, "on_time", True, True, None) and it["usable"]["word"] == "usable", it["usable"]
+assert _air(there=_NO)["usable"] == it["usable"]
+u = _air(licence="non-commercial")["usable"]
+assert u == U.verdict(_AT, "on_time", False, True, None) and u["word"] == "with_care", u
+assert _air(licence="CC-BY 4.0")["usable"]["free"] is True
+u = _air(hours=100)["usable"]                             # 100 of 168 hours is under the floor, 101 is not
+assert u == U.verdict(_AT, "on_time", True, False, None) and u["word"] == "with_care", ("a holed room", u)
+assert _air(hours=101)["usable"]["whole"] is True
+it = _air(minutes=90)
+assert it["time"]["status"] == "due" and it["usable"]["word"] == "with_care", (it["time"], it["usable"])
+assert it["usable"] == U.verdict(NOW - timedelta(minutes=90), "due", True, True, None)
+u = _air(older=False)["usable"]
+assert u["whole"] is None and u["word"] == "with_care", u
+u = _air(flat=4.0)["usable"]                              # a channel that did not move all day
+assert u["whole"] is False and u["agrees"] is None and u["word"] == "with_care", ("a stuck room", u)
+assert _air(flat=0.0)["usable"]["whole"] is True, "a floor of zero is not a freeze"
+u = _air(flat=lambda i: 9.0 + i % 3, cadence="PT1H")["usable"]     # one reading an hour: least and most are the same
+assert u["whole"] is True and u["word"] == "usable", ("a sensor that reads once an hour is not stuck", u)
+# an outdoor sensor's figure is one of the two things compared, so agreement counts for it
+it = _air(at="yard")
+assert it["headline"] == "yard" and it["usable"] == U.verdict(_AT, "on_time", True, True, True), it
+u = _air(at="yard", hours=100)["usable"]
+assert u == U.verdict(_AT, "on_time", True, False, True) and u["word"] == "usable", "agreement is enough on its own"
+u = _air(at="yard", hours=100, there=_NO)["usable"]
+assert u == U.verdict(_AT, "on_time", True, False, False) and u["word"] == "with_care", u
+# and so is the region's own model
+_MODELLED = NOW - timedelta(minutes=30)
+it = _air(at="region")
+assert it["headline"] == "region" and it["usable"] == U.verdict(_MODELLED, "on_time", True, None, True), it
+assert it["usable"]["word"] == "usable", it["usable"]
+u = _air(at="region", there=_NO)["usable"]
+assert u["agrees"] is False and u["word"] == "with_care", u
+assert _air(cadence=None)["time"]["beat"] is None
+_two = _live(["pm25"], "cams-point")     # a second room sensor, slower and read longer ago
+_two.snapshot["stats"].append({**_two.snapshot["stats"][0], "sensor_id": "room-3", "silent_minutes": 40,
+                               "last_ts": NOW - timedelta(minutes=40)})
+_two.extra = (("array_agg(r.bucket)", _two.extra[0][1] + [{**_two.extra[0][1][0], "sensor_id": "room-3",
+                                                          "cadence": "PT1H"}]), _two.extra[1])
+it = _one("air", _two)
+assert it["stack"]["room"]["sensors"] == ["room-1", "room-3"], it["stack"]["room"]
+assert (it["time"]["at"], it["time"]["beat"]) == (_AT.isoformat(), "PT5M"), "the newest reading, the shortest beat"
+it = engine.compute(_live(["pm25"], "cams-point"), _Settings(NODE_ISSUES="heat"),     # air is not watched here
+                    {k: DECL[k] for k in ("air", "heat")}, now=NOW)["issues"]["air"]
+assert not it["watched"] and it["time"]["at"] is None and it["usable"]["word"] == "not_yet", it
+# heat compares felt temperatures: with the temperature flat on both sides, only the function makes either side move
+_heat = {"temp": lambda i: 28.0, "humidity": lambda i: 50 + i % 30}
+it = _one("heat", _live(["temp", "humidity"], "om-point", here=_heat, at="yard"))
+assert it["headline"] == "yard" and it["usable"]["agrees"] is True, it["usable"]
+# each side is worked out by its own function: here one side reads two metrics, the other one already worked out
+_felt = lambda i: engine.apparent(28.0, 50 + i % 30)
+for lone in ("region", "yard"):
+    decl = copy.deepcopy(DECL["heat"])
+    for x in decl["distances"].values():
+        if (x.get("from") == "observations") == (lone == "region") and x.get("function"):
+            x["metrics"] = [x["metrics"][0]]
+            del x["function"]
+    cur = _live(["temp", "humidity"], "om-point", at="yard",
+                here={**_heat, "temp": _felt} if lone == "yard" else _heat,
+                there={**_heat, "temp": _felt} if lone == "region" else _heat)
+    it = engine.compute(cur, _Settings(), {"heat": decl}, now=NOW)["issues"]["heat"]
+    assert it["headline"] == "yard" and it["usable"]["agrees"] is True, (lone, it["usable"])
+# a sensor nothing was read about says nothing of its licence
+def _unread(at):
+    cur = _live(["pm25"], "cams-point", at=at)
+    cur.extra = cur.extra[1:]                      # the week is refused, as a failed read would be
+    return _one("air", cur)
+
+
+it = _unread("room")
+assert it["usable"] == U.verdict(_AT, "on_time", False, None, None) and it["usable"]["word"] == "with_care", it["usable"]
+assert _unread("region")["usable"]["free"] is True, "a model's row is in the observations"
+_half = _live(["pm25"], "cams-point")
+_half.snapshot["stats"].append({**_half.snapshot["stats"][0], "sensor_id": "room-3"})
+assert _one("air", _half)["usable"]["free"] is False, "one sensor of the two has no row"
+_earth = {"latest": {"share_over_threshold": 0.01, "threshold": 0.2, "year_a": 2024, "year_b": 2025,
+                     "computed_at": NOW.isoformat()}}
+it = engine.compute(_live(["pm25"], "cams-point"), _Settings(), {"land": DECL["land"]}, earth=_earth,
+                    now=NOW)["issues"]["land"]
+assert it["stack"][it["headline"]]["sensors"] == ["earth"] and it["usable"]["free"] is True, (it["headline"], it["usable"])
+print("  issues: a live node works out whole, free and agrees from two reads")
 
 print("\n".join(f"  x {f}" for f in fails) or
       f"  issues: {len(DECL)} declarations validate in {len(I.LOCALES)} locales; "

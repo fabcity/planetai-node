@@ -35,7 +35,7 @@ def purpleair(hc: httpx.Client, hosts: list[str], lat: float | None, lon: float 
         d = hc.get(f"http://{host}/json?live=true", timeout=10).json()
         sid = f"pa-{str(d.get('SensorId') or host).replace(':', '').lower()}"
         sensors.append({"sensor_id": sid, "source": "purpleair", "name": f"PurpleAir {d.get('Geo') or sid}",
-                        "lat": d.get("lat") or lat, "lon": d.get("lon") or lon, "indoor": indoor, "local": True,
+                        "lat": d.get("lat") or lat, "lon": d.get("lon") or lon, "indoor": indoor, "local": True, "cadence": "PT5M",
                         "meta": {"host": host, "hardware": d.get("hardwarediscovered"), "correction": "EPA 2021 on mean(cf_1 A,B)"}})
         chans = [float(d[k]) for k in ("pm2_5_cf_1", "pm2_5_cf_1_b") if d.get(k) is not None]
         if chans:

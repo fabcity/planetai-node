@@ -1,0 +1,32 @@
+# The water layer is the water issue's. The ground layer is the hollow at the node's point.
+#
+# The id and es strings below are ASSISTANT-WRITTEN and have not been read by a native speaker.
+layers:
+  - key: water
+    name: { en: Water, id: Air, es: Agua }
+    group: water
+    colour: water
+    order: 20
+    issue: water
+    drawing: { kind: streams, shape: streams }
+  - key: ground
+    name: { en: Ground, id: Bentuk tanah, es: Relieve }
+    group: ground
+    colour: ground
+    order: 10
+    figure:
+      metric: terrain_hollow_m
+      sensor_id: terrain-point
+      unit: m
+      dp: 1
+      label: { en: hollow, id: cekungan, es: hondonada }
+    lines:
+      - en: "A model of the surface puts the hollow at this point at {value} m deep."
+        id: "Model permukaan memperkirakan cekungan di titik ini sedalam {value} m."
+        es: "Un modelo de la superficie da a la hondonada de este punto {value} m de fondo."
+    time: { beat: once, grain: once }
+    drawing: { kind: contours, shape: contours }
+    reason:
+      en: The shape of the ground around this node has not been read yet.
+      id: Bentuk tanah di sekitar node ini belum dibaca.
+      es: Todavía no se ha leído la forma del terreno alrededor de este nodo.

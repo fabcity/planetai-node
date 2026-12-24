@@ -873,4 +873,32 @@ settings._cache["rows"].pop("PLACE_NAME", None) if _pdplace is None else setting
 level("off")
 print("place report pdf: served at open on a community node, 404 on a house, 403 at off, HEAD for this path only")
 
+# /layers: what a layer says is the pack's public text and readings already on the open list, so a household that
+# shares its readings shares this too, and one that does not refuses it.
+import issues.api  # noqa: E402
+
+
+class _EmptyCur:
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def cursor(self): return self
+    def execute(self, *a, **k): return None
+    def fetchall(self): return []
+
+
+_ldb, _lissues = main.db, issues.api.issues_now
+main.db = lambda: _EmptyCur()
+issues.api.issues_now = lambda request=None: {"issues": {}}
+level("off")
+assert lan.get("/layers").status_code == 403, "off: an unauthenticated /layers from the WiFi must be refused"
+assert lan.get("/layers", headers=ADMIN).status_code == 200, "off: the admin token still reads /layers"
+level("open")
+_ly = lan.get("/layers")
+assert _ly.status_code == 200 and _ly.json()["schema"] == "layers-v0", f"open: a stranger reads /layers: {_ly.status_code}"
+assert lan.get("/layers", headers=ADMIN).status_code == 200, "open: the admin token reads /layers"
+assert lan.get("/layers/x").status_code == 403, "/layers is one path, nothing under it is open"
+main.db, issues.api.issues_now = _ldb, _lissues
+level("off")
+print("layers: refused at off, answered at open, answered to a token at both")
+
 print("all share-level checks passed")

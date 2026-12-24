@@ -15,6 +15,7 @@ packs/<id>/
   adapter.py    a new source; code packs only
   hooks.py      on_readings, on_alert: what the pack does with what the node stores and sends; code packs only
   routes.py     a FastAPI `router`: the pack's own HTTP routes (GET /forecast, /nearby, /earth); official packs only
+  layers.yml    what the pack's layers are called, where their figures come from and how they are drawn (optional)
   channels.yml  what a pack's own metrics ARE — ambient, enclosure, index, etc.
   README.md     where the thresholds come from, what the pack assumes
 ```
@@ -251,6 +252,71 @@ and never replaces: a readout for the same sensor and metric as one already show
 names no declared issue, or lacks a unit or a label, is left out with a line in the log. A readout whose sensor has
 no row on the node shows nothing. A pack cannot change an issue's line, its distances, its hero or its sentences.
 `tests/test_pack_readouts.py` holds this.
+
+### A layer
+
+A node lists its layers at `GET /layers`, one for each thing it can say about its ground, with a name, a figure, how
+old the figure is and whether you can use it. A pack declares its own in `layers.yml`, next to `pack.yaml`. An issue
+with no declared layer gets one anyway, so you write the file when you want to say more than the issue does.
+
+```yaml
+# layers.yml of a pack called well, with `metrics: [well_depth_m, well_days]` in its pack.yaml
+layers:
+  - key: well
+    name: { en: Well, id: Sumur, es: Pozo }
+    group: water
+    colour: water
+    order: 30
+    figure:
+      metric: well_depth_m
+      sensor_id: well-probe
+      unit: m
+      dp: 1
+      label: { en: water in the well, id: air di sumur, es: agua en el pozo }
+    lines:
+      - en: "The well holds {value} m of water."
+        id: "Air di sumur setinggi {value} m."
+        es: "El pozo tiene {value} m de agua."
+    time: { beat: PT1H, grain: hour }
+    whole: { metric: well_days, at_least: 6 }
+    licence: { name: CC BY 4.0, open: true }
+    drawing: { kind: rings, values: { depth: well_depth_m } }
+    reason:
+      en: The probe in the well has not sent a reading yet.
+      id: Sensor di sumur belum mengirim data.
+      es: La sonda del pozo todavía no ha enviado una lectura.
+```
+
+What each field takes is in [the pack reference](site/packs-reference.md#a-packs-layers). The node holds a file
+to these rules:
+
+- `name`, the figure's `label`, each of the `lines` and `reason` are maps with exactly `en`, `id` and `es`. A missing,
+  empty or extra language leaves the layer out.
+- A layer gives `issue` or `figure`, never both. With `issue` it takes its figure, date and verdict from that issue
+  of your own pack, and the `time`, `whole` and `licence` in your file win when you give them, so `/layers` can say
+  `usable` where `/issues` says `with_care`. `licence.open` can only close. With neither `issue` nor `figure`, the
+  layer is listed as absent with its `reason`.
+- A pack may have four layers.
+- A drawing that needs more than one number names each one under `drawing.values`, as `name: metric`.
+- Every metric a layer names, in `figure`, `whole` or `drawing.values`, has to be in the pack's own `metrics`.
+- Name a `licence` only when every source behind the figure carries it. Leave it out and the pack's `attribution` still
+  gives the credit, and the node still reads from the sensor whether the figure is free to reuse. `open: false` closes a
+  figure the reading leaves open, and `open: true` never opens a closed one.
+
+A wrong layer is left out on its own, the rest of the file stays, and the node's log says which one and why. A field
+the node does not know is ignored, and the log says that too. A file that cannot be read loses only that pack's layers.
+
+The node reads its own `app/layers.yml` first, then the packs that ship, then the packs installed from outside, each
+group in order of folder name. The first to take a key keeps it. A pack's layers are listed while the node loads the
+pack.
+
+A figure is `usable` when it has a date, is on time, may be reused, and either it is whole or the sensors outside agree
+with the region's model. With a date and not all of that it is `with_care`, and with no date it is `not_yet`.
+A layer with a figure of its own is never compared with a model, so it needs `whole` to be `usable`. `agrees` compares
+the sensors outside with the region's model hour by hour over the last seven days, and it is true when their correlation
+over the hours they share is at least 0.6. It is null under 48 shared hours, when either side never moves, and when the
+headline figure comes from neither of the two, so a figure measured in a room is `usable` only when its own week is
+whole. [The words](site/concepts.md#how-old-a-figure-is-and-whether-you-can-use-it) say what on time means.
 
 ### Which node versions
 

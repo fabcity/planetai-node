@@ -248,6 +248,34 @@ carries a fixed `stale` label, and the doors' Wall says it only when its last po
 `refused` is a whole page: what a reader without a token sees at `SHARE_LEVEL=off`, with the node's own
 sentence explaining why. Provenance words are drawn in ink, in a square box, and never as a coloured pill.
 
+## How old a figure is, and whether you can use it
+
+Each issue's headline figure in `/issues`, and each figure in `/layers`, carries a date and a verdict. The node counts
+its age in beats, the time between two readings from that source (a sensor's cadence, five minutes for an AirGradient,
+a month for the map). A beat is never counted as less than 20 minutes, and a sensor that says no cadence is judged on
+those 20 minutes.
+
+- **this hour** (`this_hour`): the reading is no more than an hour old.
+- **on time** (`on_time`): the figure is no older than three beats.
+- **due again** (`due`): older than three beats, up to six.
+- **history** (`history`): older than that.
+- **read once** (`once`): a figure fetched a single time, like the shape of the ground. It counts as on time, and its
+  date reads "read once".
+- **no date** (`none`): the figure has no date, or one more than five minutes ahead of the node's clock.
+- **usable**: it has a date, it is on time, it may be reused, and either it is whole or the sensors outside agree with
+  the region's model.
+- **usable with care** (`with_care`): it has a date, and one of the other conditions is missing.
+- **not yet** (`not_yet`): there is no date to trust, so nothing to use.
+
+Whole, for a figure from sensors, means they read at least 60% of the last week's hours and none of them sat on one
+value other than zero through the last day. If the sensors behind the figure have less than a week of readings, the node
+does not judge the hours yet. For a layer with a figure of its own, its pack says what makes it whole.
+
+The sensors outside agree with the region's model when, hour by hour over the last seven days, the two have a
+correlation of at least 0.6 over the hours they share. There is no answer under 48 shared hours or when either side
+never moves. It is only looked at for a figure from the sensors outside or from the model, so a figure measured in a
+room is `usable` only when its own week is whole.
+
 ## Words
 
 The dashboard and these pages use the programme page's words for what a person reads. The wire keys and

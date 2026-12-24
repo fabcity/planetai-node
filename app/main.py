@@ -2102,6 +2102,8 @@ app.include_router(wild.router)
 app.include_router(autoupdate.router)  # POST /update, GET /update/status (app/autoupdate.py)
 import wall  # noqa: E402 — GET /wall: what the Wall's map draws, tokenless at SHARE_LEVEL=open (app/wall.py)
 app.include_router(wall.router)
+import layers  # noqa: E402 — GET /layers: every layer the node holds, open at SHARE_LEVEL=open (app/layers.py)
+app.include_router(layers.router)
 
 
 @app.get("/report/latest")

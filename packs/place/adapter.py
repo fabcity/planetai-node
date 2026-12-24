@@ -305,6 +305,7 @@ def fetch(hc):
         "poi_food": pois.get("food", 0), "poi_retail": pois.get("retail", 0) + pois.get("market", 0), "poi_education": pois.get("education", 0),
         "poi_health": pois.get("health", 0), "poi_worship": pois.get("worship", 0), "poi_lodging": pois.get("lodging", 0), "poi_services": pois.get("services", 0),
         "roads_km": m["roads_km"], "green_share": (m["green_area_m2"] or 0) / (area_km2 * 1e6),
+        "green_ha": (m["green_area_m2"] or 0) / 10_000,
         # to the nearest 100 m, from the cell's middle, and only when the fetch is sure to hold the nearest
         **{f"nearest_{k}_m": None if m[k] is None or m[k] > reach else round(m[k], -2) for k in ("school", "health", "market", "worship")},
     }

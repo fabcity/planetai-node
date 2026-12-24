@@ -196,7 +196,7 @@ def fetch(hc):
                 return [], []
             meta = _meta(cur, r["model_id"], today, tz)
         return [{"sensor_id": "predict", "source": "predict", "name": "Modelled here", "lat": None, "lon": None,
-                 "indoor": False, "local": False, "kind": "model", "meta": meta}], []
+                 "indoor": False, "local": False, "kind": "model", "cadence": "P1D", "meta": meta}], []
     except Exception as e:  # noqa: BLE001
         log.warning("predict: nightly run stopped (%s)", e)
         return [], []

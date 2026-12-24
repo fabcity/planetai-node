@@ -1,0 +1,11 @@
+# The energy layer: its figure, state and date are the energy issue's.
+#
+# The id and es strings below are ASSISTANT-WRITTEN and have not been read by a native speaker.
+layers:
+  - key: energy
+    name: { en: Energy, id: Energi, es: Energía }
+    group: built
+    colour: energy
+    order: 20
+    issue: energy
+    drawing: { kind: rings }

@@ -1,0 +1,11 @@
+# An invented pack for the tests. Nothing here is a real place, station or figure.
+# The id and es strings are ASSISTANT-WRITTEN and have not been read by a native speaker.
+id: try-birds
+name: Moth and bird count
+description: An invented pack the tests read.
+author: nobody, invented
+version: 0.0.1
+kind: data
+domain: species
+metrics: [bird_species]
+attribution: the invented Moth Watch

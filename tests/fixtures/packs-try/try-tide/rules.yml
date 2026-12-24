@@ -1,0 +1,12 @@
+# An invented pack for the tests. Nothing here is a real place, station or figure.
+# The id and es strings are ASSISTANT-WRITTEN and have not been read by a native speaker.
+- id: high_water
+  level: warn
+  cooldown_minutes: 720
+  sql: |
+    SELECT sensor_id, round(max(value)::numeric, 1) AS m FROM readings
+    WHERE metric = 'fc_try_tide_m' AND ts BETWEEN now() AND now() + interval '24 hours' GROUP BY sensor_id HAVING max(value) > 2
+  message:
+    en: "High water in the next day: {m} m."
+    id: "Air tinggi dalam sehari ke depan: {m} m."
+    es: "Marea alta en el próximo día: {m} m."

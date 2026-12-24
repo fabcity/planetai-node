@@ -67,6 +67,7 @@ def smartcitizen(hc: httpx.Client, device_ids: list[int]):
             "lat": loc.get("latitude"), "lon": loc.get("longitude"),
             "indoor": (loc.get("exposure") == "indoor"),
             "local": True,
+            "cadence": "PT5M",
             "meta": {"hardware": (d.get("hardware") or {}).get("name"), "state": d.get("state"),
                      "url": f"https://smartcitizen.me/kits/{did}"},
         })
