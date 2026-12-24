@@ -436,6 +436,10 @@ def sound(x) -> None:
     assert all(v is None or type(v) in (int, float) for v in (x["drawing"]["values"] or {}).values()), x
 
 
+import h3                                      # noqa: E402
+
+home = h3.latlng_to_cell(-33.0, -140.0, 8)     # open ocean, nobody's place
+
 failed = []
 for base in (FULL, TIED):
     for path in PATHS + ([("issue",)] if base is TIED else []):
@@ -452,7 +456,7 @@ for base in (FULL, TIED):
             try:
                 mine = pack_with(yaml.safe_dump({"layers": [layer]}), pid="t", issue=True)
                 out = built(declared(mine, other), {"issues": {"mine": one}}, readings, reaches={"t": True})
-                json.dumps(out, default=str)
+                json.dumps(out, allow_nan=False)
                 assert "good" in out, "the other pack's layer is gone"
                 if "swept" in out:
                     sound(out["swept"])
@@ -461,11 +465,77 @@ for base in (FULL, TIED):
 assert not failed, "%d wrong values get through: %s" % (len(failed), failed)
 print("  any field of any type: nothing raises, the other pack's layer stays, the answer keeps its types")
 
+# the same again for what a pack.yaml says, and for one name too many in a three-language map
+ODD = WRONG + [[["a"]], [{"a": 1}], {"a": 1}, float("nan"), float("inf"), 10 ** 400]
+
+
+def strict(out: dict) -> None:
+    """The route answers in strict JSON: no NaN, and nothing that JSON has no form for."""
+    json.dumps(out, allow_nan=False)
+
+
+def answered(mine: dict) -> dict:
+    """The whole way, for one pack with a declared issue, an undeclared one and a figure, beside a good pack."""
+    packs_ = [mine, other]
+    body = {"issues": {"mine": one, "loose": {**one, "pack": mine["id"]}}}
+    held = L.reaches(packs_, settings, home, {home})
+    return built(declared(*packs_), body, readings, manifests=packs_, reaches=held)
+
+
+failed = []
+for path in (("metrics",), ("metrics", 0), ("domain",), ("attribution",), ("id",), ("footprint",),
+             ("footprint", "setting"), ("footprint", "default"), ("footprint", "unit"), ("footprint", "shape")):
+    for wrong in ODD:
+        mine = pack_with(yaml.safe_dump({"layers": [{**FULL, "whole": "reaches"}]}))
+        mine.update(domain="air", footprint={"default": 5, "unit": "km"})
+        at = mine
+        for step in path[:-1]:
+            at = at[step]
+        at[path[-1]] = wrong
+        try:
+            out = answered(mine)
+            strict(out)
+            assert "good" in out, "the other pack's layer is gone"
+            for x in out.values():
+                sound(x)
+                assert text(x["licence"]["credit"]) and (x["pack"] is None or text(x["pack"])), x
+        except Exception as e:  # noqa: BLE001
+            failed.append((path, str(wrong)[:12], type(e).__name__))
+assert not failed, "%d odd manifests get through: %s" % (len(failed), failed)
+
+more = {**TRI, "fr": float("nan")}
+for field in ("name", "reason", "lines", "figure"):
+    value = [more] if field == "lines" else {**FULL["figure"], "label": more} if field == "figure" else more
+    out = built(declared(pack_with(yaml.safe_dump({"layers": [{**FULL, field: value}]})), other), {"issues": {}},
+                readings)
+    strict(out)
+    assert "good" in out and "swept" not in out, (field, sorted(out))
+for values in ({float("nan"): "m1"}, {1: "m1"}):
+    out = built(declared(pack_with(yaml.safe_dump({"layers": [{**FULL, "drawing": {"kind": "streams",
+                                                                              "values": values}}]})), other),
+                {"issues": {}}, readings)
+    strict(out)
+    assert "good" in out and "swept" not in out, (values, sorted(out))
+
+
+def loose(**said) -> dict:
+    """The layer of an issue nobody declared, from a pack whose pack.yaml says this."""
+    mine = {**pack_with("layers: []"), **said}
+    return answered(mine)["loose"]
+
+
+assert loose(domain="air")["group"] == "air" and loose(domain=["air"])["group"] == "built"
+assert loose()["licence"]["credit"] == "the makers" and loose(attribution=["x"])["licence"]["credit"] == ""
+assert "swept" in answered({**pack_with(yaml.safe_dump({"layers": [{k: v for k, v in FULL.items() if k != "drawing"}
+                                                    | {"drawing": {"kind": "streams"}}]})), "metrics": 5})
+for odd in (float("nan"), float("inf"), 10 ** 400, [5]):
+    fp = {"id": "t", "footprint": {"default": odd, "unit": "km"}}
+    assert L.reaches([fp], settings, home, {home}) == {"t": None}, odd
+print("  any pack.yaml and one name too many: nothing raises, and the answer is strict JSON")
+
 # --- which packs reach every cell ----------------------------------------------------------------
 import math                                    # noqa: E402
-import h3                                      # noqa: E402
 
-home = h3.latlng_to_cell(-33.0, -140.0, 8)     # open ocean, nobody's place
 near, far = sorted(h3.grid_ring(home, 1))[0], sorted(h3.grid_ring(home, 5))[0]
 man = [{"id": "wide", "footprint": {"default": 5, "unit": "km"}},
        {"id": "tight", "footprint": {"setting": "TIGHT_M", "default": 5000, "unit": "m", "shape": "square"}},

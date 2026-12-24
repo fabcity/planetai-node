@@ -55,7 +55,8 @@ def _warn_once(msg: str, *args) -> None:
 
 
 def _three(x) -> bool:
-    return isinstance(x, dict) and all(isinstance(x.get(loc), str) and x[loc].strip() for loc in LOCALES)
+    # one name too many is refused: it would go into the answer unread
+    return isinstance(x, dict) and set(x) == set(LOCALES) and all(isinstance(x.get(loc), str) and x[loc].strip() for loc in LOCALES)
 
 
 def _whole_number(x, top: int) -> bool:
@@ -84,7 +85,8 @@ def _problem(d: dict, issue_keys: set, metrics: set) -> str | None:
         return f"shape must be one of {', '.join(SHAPES)}"
     values = drawing.get("values")
     if values is not None and not (isinstance(values, dict)
-                                   and all(isinstance(v, str) and v in metrics for v in values.values())):
+                                   and all(isinstance(k, str) and isinstance(v, str) and v in metrics
+                                           for k, v in values.items())):
         return "values must map a name to one of this pack's metrics"
     issue, fig = d.get("issue"), d.get("figure")
     if issue is not None:
@@ -132,6 +134,17 @@ def _problem(d: dict, issue_keys: set, metrics: set) -> str | None:
     return None
 
 
+# A pack.yaml is read as it was written, so nothing here trusts the type of what it says.
+def _credit(manifest: dict | None) -> str:
+    said = (manifest or {}).get("attribution")
+    return said if isinstance(said, str) else ""
+
+
+def _metric_names(manifest: dict | None) -> set:
+    said = (manifest or {}).get("metrics")
+    return {m for m in said if isinstance(m, str)} if isinstance(said, list) else set()
+
+
 def _issue_keys(folder: Path) -> set:
     """The key of the issue a pack ships, as issues.load reads it."""
     f = folder / "issue.yml"
@@ -157,7 +170,7 @@ def load(manifests: list[dict]) -> list[dict]:
             if manifest is None:                  # part of the install, so its absence is a fault; a pack's is not
                 _warn_once("app/layers.yml is missing: the node's own layers are left out")
             continue
-        pid = manifest["id"] if manifest else None
+        pid = str(manifest["id"]) if manifest else None
         who = pid or "app"
         try:
             entries = packs.read_yaml(f)["layers"]
@@ -167,7 +180,7 @@ def load(manifests: list[dict]) -> list[dict]:
             _warn_once("pack %s: layers.yml not read (%s)", who, type(e).__name__)
             continue
         issue_keys = _issue_keys(f.parent) if manifest else set()
-        metrics = set((manifest or {}).get("metrics") or [])
+        metrics = _metric_names(manifest)
         good = 0
         for i, d in enumerate(entries):
             why = _problem(d, issue_keys, metrics) if isinstance(d, dict) else "it is not a mapping"
@@ -185,7 +198,7 @@ def load(manifests: list[dict]) -> list[dict]:
             good += 1
             taken.add(d["key"])
             out.append({**{k: v for k, v in d.items() if k in FIELDS}, "pack": pid,
-                        "credit": (manifest or {}).get("attribution") or ""})
+                        "credit": _credit(manifest)})
     return out
 
 
@@ -345,7 +358,7 @@ def build(declared: list[dict], issues: dict, latest: list[dict], now: datetime,
     issue with no declared layer), `reaches` which packs cover every cell the node holds."""
     newest, reaches = _newest(latest, now), reaches or {}
     body = (issues or {}).get("issues") or {}
-    about = {m.get("id"): m for m in manifests}
+    about = {str(m.get("id")): m for m in manifests}
     drawn = []                                    # (place in the order, whether no file declared it, the layer)
     for d in declared:
         layer = (_from_issue(d, body.get(d["issue"]) or {}, newest, now, tz, reaches) if d.get("issue")
@@ -356,12 +369,13 @@ def build(declared: list[dict], issues: dict, latest: list[dict], now: datetime,
     for key, issue in body.items():
         if key in covered:
             continue
-        pid = issue.get("pack")
+        pid = None if issue.get("pack") is None else str(issue["pack"])
         manifest = about.get(pid) or {}
-        group = DOMAIN_GROUP.get(manifest.get("domain"), "built")
+        domain = manifest.get("domain")
+        group = DOMAIN_GROUP.get(domain if isinstance(domain, str) else None, "built")
         mine = key if key not in taken else f"{pid or 'issue'}-{key}"
         d = {"key": mine, "pack": pid, "issue": key, "name": issue.get("name"), "group": group, "colour": group,
-             "drawing": {"kind": "hexagons"}, "credit": manifest.get("attribution") or ""}
+             "drawing": {"kind": "hexagons"}, "credit": _credit(manifest)}
         taken.add(mine)
         drawn.append(((GROUPS.index(group), 50, mine), True, _from_issue(d, issue, newest, now, tz, reaches)))
     undeclared = 0
@@ -381,24 +395,26 @@ def reaches(manifests: list[dict], settings_, home: str | None, held: set) -> di
     with no footprint and on a node with no place set."""
     out = {}
     for m in manifests:
-        fp = m.get("footprint")
-        out[m["id"]] = None
+        fp, pid = m.get("footprint"), str(m["id"])
+        out[pid] = None
         if not (isinstance(fp, dict) and home and held):
             continue
         import h3  # noqa: PLC0415
         try:
             v = settings_.num(fp["setting"], fp.get("default", 0)) if fp.get("setting") else fp.get("default", 0)
             metres = float(v) * (1000 if fp.get("unit") == "km" else 1)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not math.isfinite(metres):
             continue
         lat, lon = h3.cell_to_latlng(home)
         points = [h3.cell_to_latlng(c) for c in held]
         if fp.get("shape") == "square":                # half a side, the way the map draws it
             east = 111320 * math.cos(math.radians(lat))
-            out[m["id"]] = all(abs(a - lat) * 111320 <= metres and abs((o - lon + 180) % 360 - 180) * east <= metres
+            out[pid] = all(abs(a - lat) * 111320 <= metres and abs((o - lon + 180) % 360 - 180) * east <= metres
                                for a, o in points)
         else:
-            out[m["id"]] = all(h3.great_circle_distance((lat, lon), p, unit="m") <= metres for p in points)
+            out[pid] = all(h3.great_circle_distance((lat, lon), p, unit="m") <= metres for p in points)
     return out
 
 
