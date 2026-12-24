@@ -8,7 +8,6 @@ layers:
     colour: water
     order: 20
     issue: water
-    licence: { name: Copernicus DEM licence, open: true }
     drawing: { kind: streams, shape: streams }
   - key: ground
     name: { en: Ground, id: Bentuk tanah, es: Relieve }
@@ -26,7 +25,6 @@ layers:
         id: "Model permukaan memperkirakan cekungan di titik ini sedalam {value} m."
         es: "Un modelo de la superficie da a la hondonada de este punto {value} m de fondo."
     time: { beat: once, grain: once }
-    licence: { name: Copernicus DEM licence, open: true }
     drawing: { kind: contours, shape: contours }
     reason:
       en: The shape of the ground around this node has not been read yet.

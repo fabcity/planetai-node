@@ -610,6 +610,13 @@ for x in L.build(here, ticking, every, NOW, "home", manifests=mine)["layers"]:
     assert x["time"]["beat"] in L.BEATS and x["figure"] is not None, x
 print("  the packs here declare twelve layers, in order, with their own names, metrics and beats")
 
+# a licence a layer names is one the pack's own attribution states
+for d in here:
+    name = (d.get("licence") or {}).get("name")
+    if name:
+        assert name in (about[d["pack"]].get("attribution") or ""), (d["key"], "not in the pack's attribution", name)
+print("  a licence named on a layer is stated in that pack's attribution")
+
 # every sensor a pack writes says how often it reports
 silent, spoke = [], set()
 for f in sorted((ROOT / "packs").glob("*/*.py")):

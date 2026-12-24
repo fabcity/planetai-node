@@ -8,5 +8,4 @@ layers:
     colour: energy
     order: 20
     issue: energy
-    licence: { name: "ODbL, CC BY 4.0" }
     drawing: { kind: rings }

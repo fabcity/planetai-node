@@ -22,9 +22,9 @@ layers:
     licence: { name: CC BY 4.0, open: true }
     drawing: { kind: picture, shape: picture }
     reason:
-      en: No satellite pictures have been downloaded for this place yet.
-      id: Belum ada citra satelit yang diunduh untuk tempat ini.
-      es: Todavía no se han descargado imágenes de satélite de este lugar.
+      en: No comparison of satellite pictures is ready for this place yet.
+      id: Belum ada perbandingan citra satelit yang siap untuk tempat ini.
+      es: Todavía no hay ninguna comparación de imágenes de satélite lista para este lugar.
   # "Suelo" is the soil layer's name in Spanish, so this one is "Tierra".
   - key: land
     name: { en: Land, id: Lahan, es: Tierra }

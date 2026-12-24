@@ -8,5 +8,4 @@ layers:
     colour: air
     order: 10
     issue: air
-    licence: { name: CC BY 4.0, open: true }
     drawing: { kind: hexagons }

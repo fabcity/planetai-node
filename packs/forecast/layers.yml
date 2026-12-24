@@ -18,7 +18,6 @@ layers:
         id: "Model cuaca memperkirakan angin {value} km/jam."
         es: "Un modelo del tiempo da un viento de {value} km/h."
     time: { beat: PT1H, grain: hour }
-    licence: { name: CC BY 4.0, open: true }
     drawing: { kind: streams, values: { speed: fc_wind_speed, direction: fc_wind_direction } }
     reason:
       en: No forecast has been read for this point yet.
