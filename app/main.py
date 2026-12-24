@@ -95,9 +95,10 @@ def poll_once(hc: httpx.Client) -> None:
         for name, fn in sources.enabled(hc):
             try:
                 sensors, readings = fn()
-            except Exception as e:  # noqa: BLE001
-                errors.append(f"{name}: {str(e).splitlines()[0]}")
-                log.warning("source %s failed: %s", name, e)
+            except (Exception, SystemExit) as e:  # noqa: BLE001  a pack may leave with SystemExit, which ends a thread without a word
+                why = str(e) or type(e).__name__
+                errors.append(f"{name}: {why.splitlines()[0]}")
+                log.warning("source %s failed: %s", name, why)
                 continue
             sources.stamp_local(sensors, own_cells)
             with con.cursor() as cur:

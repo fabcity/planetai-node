@@ -93,6 +93,8 @@ def manifests() -> list[dict]:
     for d in _enabled():
         try:
             m = read_yaml(d / "pack.yaml") or {}
+            if not isinstance(m, dict):
+                raise TypeError(f"it holds a {type(m).__name__} where the pack's named keys should be")
         except Exception as e:  # noqa: BLE001
             log.warning("pack %s: bad pack.yaml (%s)", d.name, e); continue
         m["id"] = m.get("id", d.name)
@@ -272,9 +274,10 @@ def agent_scripts() -> list[str]:
 
 def _manifest(d: Path) -> dict:
     try:
-        return read_yaml(d / "pack.yaml") or {}
+        m = read_yaml(d / "pack.yaml")
     except Exception:  # noqa: BLE001 — a pack.yaml that does not parse is reported where manifests() reads it
         return {}
+    return m if isinstance(m, dict) else {}      # and so is one that parses to a list or a plain value
 
 
 def _official_on(d: Path) -> bool:
