@@ -1,8 +1,9 @@
 """The ring: which Bali Air Dispatch stations are this node's neighbours, and which are its own kit read twice.
 
 Run: PYTHONPATH=/tmp/stub:app python3 tests/test_nearby.py
-Against tests/data/bad_*_2026-09-07.json — the archive as it answered on 7 September 2026, saved whole, not
-numbers typed into a test. Every exclusion below fires on a real station; none of them needed a crafted case.
+Against tests/data/bad_*_2026-09-07.json — the archive as it answered on 7 September 2026, saved whole, with
+one edit: a station in node #1's own cell stands at that cell's centre, the rule in docs/design/fixtures/README.md.
+Every exclusion below fires on a real station; the proximity one is measured from the edited position.
 """
 import importlib.util
 import json
@@ -37,7 +38,7 @@ v = dict((r["station_id"], w) for r, w in B.verdicts(latest, LAT, LON, 15.0, POL
 assert v["sc-19236"].startswith("excluded: identity"), v["sc-19236"]
 assert v["sc-19898"].startswith("excluded: identity"), "a kit of ours 7 km away is still a kit we read twice"
 
-# ---- proximity. sc-19835 ("Bayu Kit") sits 10 m from the node and is NOT on the account the node polls, so
+# ---- proximity. sc-19835 ("Bayu Kit") stands on this suite's node point and is NOT on the account the node polls, so
 # identity misses it entirely. This is the rule that catches it, and it is why identity alone is not enough.
 assert v["sc-19835"].startswith("excluded: proximity"), v["sc-19835"]
 assert "sc-19835" not in POLLED, "the case only means something while this kit is not one we poll"
@@ -69,8 +70,8 @@ assert wide["aq--519205"] == "excluded: same device as iqs-kabupaten-badung-semp
 # collapsing them would delete real sensors, which is why the rule needs the name and not just the distance.
 assert not wide["sc-19762"].startswith("excluded: same device"), wide["sc-19762"]
 
-# ---- an external station is never `local`, at any distance. sc-19835 ("Bayu Kit") sits at node #1's exact
-# coordinates and stopped reporting on 16 August; whatever it is, the node must never count it as its own
+# ---- an external station is never `local`, at any distance. sc-19835 ("Bayu Kit") stands on this suite's
+# node point and stopped reporting on 16 August; whatever it is, the node must never count it as its own
 # measurement. Pinned where `local` is actually decided: stamp_local only ever narrows, so a row the adapter
 # did not claim cannot be widened into the house by being close.
 ring = {"station_id": "x-40m", "name": "forty metres away", "source": "IQAir",
