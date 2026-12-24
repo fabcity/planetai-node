@@ -354,13 +354,27 @@ curl -fsS -H "Authorization: Bearer $(grep '^ADMIN_TOKEN=' ~/planetai/.env | cut
 
 The file has the outline of your cells and what the node holds inside them: buildings, green, roads, water, contour
 lines and streams, with the credits of the data under the drawing. Everything stops at the edge of the cells and is
-measured from the middle of your own cell. Nothing marks your house, which is one building among the others. There are
-no coordinates in the file, no cell id, no street names, no name of the node or the place, and none of your readings.
+measured from the middle of your own cell. Your house has no mark of its own, it is drawn like any other building, but
+if it is the only building in the cell then whoever sees the file has found it. There are no coordinates in the file,
+no cell id, no street names, no name of the node or the place, and none of your readings.
+
+If the node has no buildings, green or roads for the whole of your own cell, it leaves them out and a line under the
+drawing says so. This happens to many houses that stand towards a corner of their cell, because the place pack fetches
+1,000 m around the house and that does not reach the opposite corner. 1,200 m is always enough:
+
+```bash
+planetai config set PLACE_RADIUS_M 1200 && planetai run place refresh
+```
+
+The counts and shares of the place pack follow that radius, so they will change too. Do it before you share a drawing
+without buildings, since somebody who knows how this works can guess that the house is near a corner.
 
 Somebody who knows these streets can still recognise them, a neighbour will, and a stranger with a good map can go
 looking for the same crossings. The hexagon also comes from a public grid where the exact outline changes a little from
-one region to the next, so measuring it tells the region you are in, to some tens of kilometres. Look at the file
-before you send it to anybody.
+one region to the next. Measuring one cell tells the region you are in, to some tens of kilometres. Several cells
+together tell much more, with three it is already a few kilometres and with seven it can be the very cells, and the SVG
+also shows which one is yours because everything in it is measured from there. Look at the file before you send it to
+anybody.
 
 `/place/geojson` is a different thing. It is the whole plan with its coordinates, it is not cut, and it stays closed to
 strangers at every sharing level.

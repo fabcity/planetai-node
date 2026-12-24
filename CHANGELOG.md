@@ -24,10 +24,11 @@ one more feed for the board.
 - **24 Dec: `planetai run place verify` leaves the satellite's footprints as they are when Overpass does not answer.**
   After a move, or with a new `PLACE_RADIUS_M`, it fetched them all the same, while the map in the node was still the
   old one. It now tells you they were not fetched and asks you to run it again when Overpass answers.
-- **25 Dec: you can save your cell as a picture or a drawing, and nothing in it marks your house.** Ask for
-  `/frame/cell.png` or `/frame/cell.svg` with the household's token. The file has the buildings, the green, the roads,
-  the water, the contour lines and the streams the node holds, cut at the edge of its own cells, and no coordinates or
-  names. A neighbour who knows the streets can still recognise it. The page has no button for it yet. See
+- **25 Dec: you can save your cell as a picture or a drawing.** Ask for `/frame/cell.png` or `/frame/cell.svg` with the
+  household's token. The file has the buildings, the green, the roads, the water, the contour lines and the streams the
+  node holds, cut at the edge of its own cells, with no coordinates, no names and no mark on your house. What the node
+  does not have is named under the drawing. A neighbour who knows the streets can still recognise it, and several cells
+  together tell more of where you are than one. The page has no button for it yet. See
   [Place](docs/site/place.md#save-your-cell-as-a-picture-or-a-drawing) and
   [the API](docs/site/api.md#get-frameshape).
 

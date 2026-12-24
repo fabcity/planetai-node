@@ -457,10 +457,20 @@ assert all(-north < float(t.attrib["y"]) <= view[1] + view[3] and float(t.attrib
 assert read(frame.svg(CUTS, other))[1] == words and frame.svg(CUTS, other) == frame.svg(CUTS, one), \
     "two houses in one cell, one file"
 
-_, words, points = read(frame.svg([], one))
-assert words == [] and len(points) == (len(one.outline[0]) - 1) * 2, "no cuts: the cell and its outline only"
-_, words, _ = read(frame.svg([made(one, "water", credit="nothing drawn")], one))
-assert words == [], "a source with nothing drawn is not named"
+empty = [made(one, s, credit="nothing drawn") for s in frame.SHAPES[:-1]]
+_, words, points = read(frame.svg(empty, one))
+assert words == [] and len(points) == (len(one.outline[0]) - 1) * 2, \
+    "looked for and nothing there: the cell and its outline only, and no source named"
+
+# a shape the node does not have is named, so that blank ground is not read as a place with no buildings
+ABSENT = "Not in this drawing: "
+for gone, named in ((("buildings", "green", "roads"), "buildings, green areas and roads."), (("contours",), "contour lines."),
+                    (("water", "streams"), "water and streams.")):
+    kept = [c for c in empty if c["shape"] not in gone]
+    assert " ".join(read(frame.svg(kept, one))[1]) == ABSENT + named, gone
+    assert frame._words(kept + [PICTURE], True)[-1] == ABSENT + named and frame._words(kept, False) == [ABSENT + named], \
+        "in the picture too, and the satellite is not on the list"
+assert ABSENT not in " ".join(read(frame.svg(empty, one))[1])
 
 # some cells have no shapes: which shapes, for how many, once for each number and in English
 seven = frame.frame((LAT, LON), sorted(h3.grid_disk(HOME, 1)))
@@ -472,7 +482,7 @@ assert said.count("Buildings and roads are drawn for 3 of the 7 cells.") == 1, s
 assert said.count("Green areas are drawn for 5 of the 7 cells.") == 1, said
 assert said.count(" are drawn for ") == 2 and "Somebody" not in said, said
 short = [made(seven, s, credit=OSM, reached=2) for s in ("buildings", "green", "roads")]
-said = " ".join(read(frame.svg(short, seven))[1])
+said = " ".join(read(frame.svg(short + [made(seven, s) for s in ("water", "contours", "streams")], seven))[1])
 assert said == "Buildings, green areas and roads are drawn for 2 of the 7 cells.", said
 assert "reached" not in short[0] and json.loads(json.dumps(short[0])) == short[0], "the number is not in the answer"
 
@@ -503,7 +513,7 @@ assert small.width == 400 and abs(small.height - im.height / 4) <= 2
 for shape_cut in CUTS:
     alone, bare = clean(frame.png([shape_cut], one, width=500)), clean(frame.png([], one, width=500))
     assert alone.crop((0, 0, 500, 400)).tobytes() != bare.crop((0, 0, 500, 400)).tobytes(), shape_cut["shape"]
-assert inked(words_strip(clean(frame.png([], one)), one)) == 0
+assert inked(words_strip(clean(frame.png(empty, one)), one)) == 0
 
 # enlarged, as `png` lays it, the picture still stops at the edge: a pixel and a half past each side is paper
 red_tiles([HOME])

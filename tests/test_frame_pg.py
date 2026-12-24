@@ -15,6 +15,7 @@ import sys
 import tempfile
 import time
 import types
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 url = os.getenv("RHO_PG_URL")
@@ -581,6 +582,10 @@ assert page[:8] == b"\x89PNG\r\n\x1a\n"
 for said in (json.dumps(roads), drawn):
     assert HOME not in said and beside not in said and "home" not in said, "no cell id and no name"
     assert not any(near(float(n), here) for n in re.findall(r"-?\d+\.\d+", said) for here in (LAT, LON, *MID))
+refetched(limit(far) - 4)
+said = " ".join("".join(t.itertext()) for t in ET.fromstring(read("/frame/cell.svg").text) if t.tag.endswith("text"))
+assert re.search("Not in this drawing: buildings, green areas(,| and) roads", said), \
+    "a fetch that ends short of the cell: the file says what it leaves out"
 wipe()
 missing = web.get("/frame/roads", headers=key)
 assert missing.status_code == 404 and missing.json() == {"detail": frame.missing("roads", pair)}

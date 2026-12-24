@@ -72,7 +72,8 @@ for _shape in ("contours", "streams"):
 PARTLY = {"en": "There are shapes for {n} of the {m} cells.",
           "id": "Bentuk hanya tersedia untuk {n} dari {m} sel.",
           "es": "Hay formas para {n} de las {m} celdas."}
-CALLED = {"green": "green areas"}       # in the words under a drawing, where the shape's own name does not read
+# in the words under a drawing, where the shape's own name does not read
+CALLED = {"green": "green areas", "contours": "contour lines"}
 FAILED = "This drawing could not be made. Try once more, and if it fails again run `planetai doctor`."
 # The footprints near the cells, the pieces of one building put together again: the same confidence and touching, the
 # hair's gap a cut may leave closed over.
@@ -522,8 +523,13 @@ def _png(im: Image.Image) -> bytes:
 
 
 def _words(cuts: list[dict], pictured: bool) -> list[str]:
-    """What a file says, one paragraph each: the credit of every source drawn, once, and which shapes are drawn for
-    only some of the cells. The picture's credit only where the picture is."""
+    """What a file says, one paragraph each: the credit of every source drawn, once, which shapes are drawn for only
+    some of the cells, and which are not in the file at all, so that blank ground is not read as ground with nothing on
+    it. The picture's credit only where the picture is."""
+    def named(shapes: list[str]) -> str:
+        names = [CALLED.get(s, s) for s in shapes]
+        return " and ".join(filter(None, (", ".join(names[:-1]), names[-1])))
+
     credits, short = {}, {}
     for c in cuts:
         if c["polygons"] or c["lines"] or (pictured and c["shape"] == "picture"):
@@ -532,9 +538,11 @@ def _words(cuts: list[dict], pictured: bool) -> list[str]:
                 if one:
                     credits[one] = True
         if c.reached is not None:
-            short.setdefault((c.reached, c["cells"]), []).append(CALLED.get(c["shape"], c["shape"]))
-    said = [f"{' and '.join(filter(None, (', '.join(names[:-1]), names[-1])))} are drawn for {n} of the {m} cells."
-            for (n, m), names in short.items()]
+            short.setdefault((c.reached, c["cells"]), []).append(c["shape"])
+    said = [f"{named(shapes)} are drawn for {n} of the {m} cells." for (n, m), shapes in short.items()]
+    absent = [s for s in SHAPES[:-1] if s not in {c["shape"] for c in cuts}]
+    if absent:
+        said.append(f"not in this drawing: {named(absent)}.")
     return list(credits) + [one[0].upper() + one[1:] for one in said]
 
 
