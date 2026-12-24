@@ -44,6 +44,51 @@ assert "cams-point" in _bo and "power-point" in _bo, "bootstrap counts as done o
 import db  # noqa: E402
 assert main.db is db.db and db._pool is None, "importing main opened the connection pool; it opens on first use"
 
+# A source that leaves with SystemExit, as a pack's own command does when a library is missing, costs that source only.
+# SystemExit is not an Exception, and Python ends a thread on it without a word: the poll thread stopped for good and
+# nothing said so. Run in a thread here, as the node runs it, with a source that stops before one that works.
+import sources  # noqa: E402
+
+_stored, _said = [], []
+
+
+class _PollCur:
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def execute(self, sql, params=None): _stored.append(params["sensor_id"])
+
+
+class _PollCon:
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def cursor(self): return _PollCur()
+
+
+def _leaves(*said):
+    def fetch(): raise SystemExit(*said)
+    return fetch
+
+
+_works = {"sensor_id": "after-1", "source": "after", "name": "After", "lat": None, "lon": None, "indoor": False, "local": False}
+_say = logging.Handler()
+_say.emit = lambda rec: _said.append(rec.getMessage())
+main.log.addHandler(_say)
+_enabled, _point = sources.enabled, {k: os.environ.pop(k, None) for k in ("NODE_LAT", "NODE_LON")}
+main.db = lambda: _PollCon()
+sources.enabled = lambda hc: [("no-library", _leaves("no-library: it needs a library\n  install it")), ("no-word", _leaves()),
+                              ("after", lambda: ([dict(_works)], []))]
+_t = threading.Thread(target=main.poll_once, args=(None,))
+_t.start()
+_t.join()
+main.log.removeHandler(_say)
+main.db, sources.enabled = db.db, _enabled
+os.environ.update({k: v for k, v in _point.items() if v is not None})
+assert _stored == ["after-1"], f"the source after one that left with SystemExit was not polled: {_stored}"
+assert main.state["polls"] == 1, "the poll did not finish"
+assert main.state["last_error"] == "no-library: no-library: it needs a library | no-word: SystemExit", main.state["last_error"]
+assert [m.split(":")[0] for m in _said if "failed" in m] == ["source no-library failed", "source no-word failed"], _said
+print("a source that leaves with SystemExit is named in the log and in the poll's errors, and the others still poll")
+
 # ---------------------------------------------------------------- the emitters
 # The five constants exist and are the strings the documents carry. Read off the module rather than
 # retyped, so a rename here fails rather than quietly producing a second vocabulary.

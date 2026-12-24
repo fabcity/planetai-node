@@ -15,6 +15,14 @@ one more feed for the board.
   figure. See [how old a figure is](docs/site/concepts.md#how-old-a-figure-is-and-whether-you-can-use-it).
 - **24 Dec: sensors say how often they speak.** The AirGradient, PurpleAir, Smart Citizen, Bali Air Dispatch and Predict
   packs now store a cadence, and the place pack counts `green_ha`.
+- **24 Dec: one pack that stops no longer stops the others.** The place pack needs a library that
+  `planetai packs install` brings. On a node without it, place could end the node's whole round of polling, so nothing
+  new came in from the public stations, the forecasts or the other packs, and the log did not say why. Now place still
+  files what it takes from the map, and the log says it skipped the satellite's buildings. Any other pack that stops
+  this way is named in the log and the rest keep going.
+- **24 Dec: a `pack.yaml` that is a list or a single word no longer empties the page or keeps the node from starting.**
+  The node leaves that pack out and names it in the log. Set up still needs the file mended or taken out. Until then it
+  does not open, and after a restart the other packs do not get what was saved for them there.
 
 ## v0.94.0 — 2026-12-11 — A community node day to day
 

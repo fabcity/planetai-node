@@ -273,8 +273,8 @@ def fetch(hc):
             # the satellite's buildings, if Earth Engine is configured; a missing key is logged once, never fatal
             try:
                 satellite_refresh(con, lat, lon, radius)
-            except Exception as e:  # noqa: BLE001
-                log.warning("place: Open Buildings skipped (%s: %s)", type(e).__name__, str(e)[:120])
+            except (Exception, SystemExit) as e:  # noqa: BLE001  init_ee leaves with SystemExit where earthengine-api is not installed
+                log.warning("place: Open Buildings skipped (%s: %s)", type(e).__name__, (str(e).splitlines() or [""])[0][:120])
         sat_n, sat_conf, yearly = 0, None, []
         with con.cursor() as cur:
             cur.execute("SELECT to_regclass('place_buildings_sat') IS NOT NULL")

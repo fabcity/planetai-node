@@ -9,6 +9,7 @@ import ast
 import logging
 import os
 import re
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -75,6 +76,32 @@ assert sorted(m["id"] for m in packs.manifests()) == ["_test", "old-ok"], packs.
 assert "_test/hello-1" in [r["id"] for r in packs.alerts()], "planetai test-alert's rule must run on a node with a pack list"
 os.environ.pop("PACKS_ENABLED")
 print("  a node with a pack list still runs planetai test-alert's rule, and only the packs on the list")
+
+# A pack.yaml can parse and still not be a manifest: a list, or a bare word. That pack is skipped with a warning, as
+# one that does not parse is, and the others stay. A pack the node ships is also read while the app is imported (its
+# `share:` and `switch:`), so there one such file kept the node from starting.
+def tried(fn):
+    try:
+        return fn()
+    except Exception as e:  # noqa: BLE001
+        return f"{type(e).__name__}: {e}"
+
+
+before = sorted(m["id"] for m in packs.manifests())
+for body in ("- id: odd\n- name: Odd\n", "odd\n", "7\n"):
+    d = tmp / "packs" / "odd"
+    d.mkdir(exist_ok=True)
+    (d / "pack.yaml").write_text(body)
+    (d / "adapter.py").write_text("def fetch(hc): return [], []\n")
+    logs.clear()
+    got = tried(packs.manifests)
+    assert isinstance(got, list) and sorted(m["id"] for m in got) == before, f"{body!r}: {got}"
+    assert len(logs) == 1 and logs[0].startswith("pack odd: bad pack.yaml"), f"{body!r}: {logs}"
+    for reads in (packs.shared_open, lambda: packs.adapters(None)):
+        got = tried(reads)
+        assert not isinstance(got, str), f"{body!r}: {got}"
+shutil.rmtree(tmp / "packs" / "odd")
+print("  a pack.yaml that is a list or a plain value costs that pack only, with one warning")
 
 # ---------------------------------------------------------------- guards
 ast.parse((ROOT / "app" / "requires.py").read_text(), feature_version=(3, 9))
