@@ -152,20 +152,23 @@ def require(*mods: str) -> None:
                          f"      planetai packs install\n      planetai restart\n\nThen run this again.")
 
 
-def read(cov: dict):
+def read(cov: dict, at: tuple[float, float, int] | None = None):
     """(z, transform-free geometry) for the square: z in metres as float64, `sea` True where nothing drains in,
     pixel size in metres, and the node's (row, col). Tiles are mosaicked by rasterio.merge with the window as
-    bounds, so a square across a tile edge is one array; a missing neighbour tile reads 0, the sea."""
+    bounds, so a square across a tile edge is one array; a missing neighbour tile reads 0, the sea. `at` is another
+    (lat, lon, half-width) to read in place of the node's own square, inside it; the (row, col) is then that middle."""
     import numpy as np
     import rasterio
     from rasterio.merge import merge
     from rasterio.warp import transform, transform_bounds
     os.environ.setdefault("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR")
     os.environ.setdefault("CPL_VSIL_CURL_ALLOWED_EXTENSIONS", ".tif")
-    lat, lon, radius = aoi()
+    lat, lon, radius = at or aoi()
     dlat, dlon = degrees(lat, radius)
-    srcs = ([cov["path"]] if cov["kind"] == "file" else
-            ["/vsicurl/" + tile_url(cov["kind"], n) for n in cov["tiles"]])
+    tiles = cov["tiles"]
+    if at and cov["kind"] != "file":       # merge takes its grid from the first tile: only those this square touches
+        tiles = [n for n in tiles if n in tiles_for(lat, lon, radius, BUCKETS[cov["kind"]][1])]
+    srcs = ([cov["path"]] if cov["kind"] == "file" else ["/vsicurl/" + tile_url(cov["kind"], n) for n in tiles])
     dss = [rasterio.open(s) for s in srcs]
     try:
         crs = dss[0].crs
@@ -508,12 +511,32 @@ def streams(acc, k, sea, px_m2: float, least_ha: float = 1.0) -> list[list[tuple
     return out
 
 
-def drawing(z, sea, dx: float, dy: float, own: set[str]) -> dict:
-    """Contour lines and streams as GeoJSON, for the square around the node's cells and 100 m more. The water is
-    routed over the whole window, so a stream enters the square with the ground it has drained outside it."""
+def drawing_window() -> tuple[float, float, int] | None:
+    """(lat, lon, half-width) of the square the lines are drawn from: round the middle of the node's cell, so that no
+    point of a line says where in the cell the house is, and 600 m narrower than the node's own square, so that it
+    lies inside it. None when the square is too small to leave one."""
     import h3
     lat, lon, radius = aoi()
-    pts = [p for c in own for p in h3.cell_to_boundary(c)]
+    mid = h3.cell_to_latlng(h3.latlng_to_cell(lat, lon, 8))
+    return (mid[0], mid[1], radius - 600) if radius > 600 else None
+
+
+def drawing(cov: dict, own: set[str]) -> dict | None:
+    """Contour lines and streams as GeoJSON, for the square around the node's cells and 100 m more. The heights are
+    read again in drawing_window(), and the water is routed over the whole of it, so a stream enters the square with
+    the ground it has drained outside. `cells` names those the window covers wholly; None when it covers none."""
+    import h3
+    at = drawing_window()
+    if not at:
+        return None
+    lat, lon, radius = at
+    dlat, dlon = degrees(lat, radius)
+    cells = sorted(c for c in own
+                   if all(abs(a - lat) <= dlat and abs(o - lon) <= dlon for a, o in h3.cell_to_boundary(c)))
+    if not cells:
+        return None
+    z, sea, dx, dy, _ = read(cov, at)
+    pts = [p for c in cells for p in h3.cell_to_boundary(c)]
     mlat, mlon = degrees(lat, 100)
     s_, n_ = min(p[0] for p in pts) - mlat, max(p[0] for p in pts) + mlat
     w_, e_ = min(p[1] for p in pts) - mlon, max(p[1] for p in pts) + mlon
@@ -533,7 +556,7 @@ def drawing(z, sea, dx: float, dy: float, own: set[str]) -> dict:
                 "geometry": {"type": "LineString", "coordinates": [[round(float(o), 6), round(float(a), 6)]
                                                                    for a, o in ll]}}
 
-    return {"step_m": step,
+    return {"cells": cells, "step_m": step,
             "contours": {"type": "FeatureCollection",
                          "features": [feature(q["line"], m=q["m"]) for q in contours(z[part], sea[part], step)]},
             "streams": {"type": "FeatureCollection",

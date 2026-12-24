@@ -48,9 +48,9 @@ A.cache().mkdir(parents=True, exist_ok=True)
 A.result_file().write_text(json.dumps(out, indent=1, sort_keys=True))
 # The lines a picture of the cells is drawn from, stamped with this run so an older one is never read beside it.
 lines_file = A.cache() / "drawing.json"
-drawn = A.drawing(z, sea, dx, dy, own) if out["publish"] else None
+drawn = A.drawing(cov, own) if out["publish"] else None
 if drawn:
-    lines_file.write_text(json.dumps({"computed_at": out["computed_at"], "cells": sorted(own), **drawn}))
+    lines_file.write_text(json.dumps({"computed_at": out["computed_at"], **drawn}))
 else:
     lines_file.unlink(missing_ok=True)
 

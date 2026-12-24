@@ -360,12 +360,13 @@ rr, cc = np.mgrid[0:200, 0:200]
 low = 10.0 + rr * 0.3 + np.abs(cc - 100) * 0.2
 cov = {"kind": "glo30", "tiles": ["x"], "missing": [], "why": "public 30 m tile"}
 sys.modules["adapter"] = A
+real_read = A.read
 A.require, A.node_cells = (lambda *m: None), (lambda: own)
 drawing = A.cache() / "drawing.json"
 
 
 def run(zz, cover):
-    A.coverage, A.read = (lambda: cover), (lambda c: (zz, np.zeros(zz.shape, dtype=bool), 50.0, 50.0, (100.5, 100.5)))
+    A.coverage, A.read = (lambda: cover), (lambda c, at=None: (zz, np.zeros(zz.shape, dtype=bool), 50.0, 50.0, (100.5, 100.5)))
     said = io.StringIO()
     with contextlib.redirect_stdout(said):
         runpy.run_path("packs/terrain/fetch.py")
@@ -392,6 +393,94 @@ run(low * 8, cov)
 check(json.loads(drawing.read_text())["step_m"] == 5, "5 m where the square rises over 60 m")
 run(low, {**cov, "kind": "file", "path": "/made-up.tif"})
 check(not drawing.exists(), "a height file without a licence: no drawing, and the older one is removed")
+os.environ.update(was)
+
+# the drawing does not know where in its cell the house stands: the real read(), over a stand-in for rasterio that
+# lays its grid on the bounds asked for, as rasterio.merge does, and takes each height from the place, not the pixel
+import types
+
+HOME = h3.latlng_to_cell(-21.53719, 80.26341, 8)
+MID = h3.cell_to_latlng(HOME)
+ASKED = []
+
+
+class Grid:
+    def __init__(self, res, west, north):
+        self.a, self.e, self.west, self.north = res, -res, west, north
+
+    def __invert__(self):
+        class Back:
+            def __mul__(_, xy):
+                return (xy[0] - self.west) / self.a, (self.north - xy[1]) / self.a
+        return Back()
+
+
+def merge(dss, bounds, nodata):
+    ASKED.append(bounds)
+    w, s_, e, n = bounds
+    res = 1 / 3600
+    lons = w + (np.arange(round((e - w) / res)) + 0.5) * res
+    lats = n - (np.arange(round((n - s_) / res)) + 0.5) * res
+    x, y = np.meshgrid((lons - MID[1]) * 103500.0, (lats - MID[0]) * 111195.0)
+    z = 300.0 + 0.04 * np.abs(x - 40) - 0.02 * y + 6.0 * np.sin(x / 170.0) * np.sin(y / 230.0)
+    return z[None], Grid(res, w, n)
+
+
+class Source:
+    crs, nodata = types.SimpleNamespace(is_geographic=True), None
+
+    def close(self):
+        pass
+
+
+fake = types.ModuleType("rasterio")
+fake.open = lambda path: Source()
+for name, attrs in (("merge", {"merge": merge}), ("warp", {"transform": lambda a, b, x, y: (x, y),
+                                                          "transform_bounds": lambda a, b, *bounds: bounds})):
+    sub = types.ModuleType(f"rasterio.{name}")
+    sub.__dict__.update(attrs)
+    setattr(fake, name, sub)
+    sys.modules[f"rasterio.{name}"] = sub
+sys.modules["rasterio"] = fake
+TILES = {"kind": "glo30", "tiles": [A.tile_name(*MID, 10)], "missing": [], "why": "public 30 m tile"}
+
+
+def house(east, north, cells=(HOME,), radius=None):
+    """fetch.py for a house `east`, `north` metres from the middle of the cell: (terrain.json, drawing.json)."""
+    os.environ.update(NODE_LAT=str(MID[0] + north / 111195.0), NODE_LON=str(MID[1] + east / 103500.0))
+    os.environ.pop("TERRAIN_RADIUS_M", None)
+    if radius:
+        os.environ["TERRAIN_RADIUS_M"] = str(radius)
+    A.require, A.node_cells = (lambda *m: None), (lambda: set(cells))
+    A.coverage, A.read = (lambda: TILES), real_read
+    with contextlib.redirect_stdout(io.StringIO()):
+        runpy.run_path("packs/terrain/fetch.py")
+    got = json.loads(drawing.read_text()) if drawing.exists() else None
+    return json.loads(A.result_file().read_text()), got
+
+
+was = {key: os.environ[key] for key in ("NODE_LAT", "NODE_LON")}
+first, one = house(170, 90)
+asked = ASKED[0]
+lat_, lon_, radius_ = A.aoi()
+dlat_, dlon_ = A.degrees(lat_, radius_)
+check(asked == (lon_ - dlon_, lat_ - dlat_, lon_ + dlon_, lat_ + dlat_),
+      "the node's own numbers still come from the square round the node")
+a, b = real_read(TILES), real_read(TILES, A.aoi())
+check(np.array_equal(a[0], b[0]) and a[2:] == b[2:] and A.compute(*a) == A.compute(*b) == first["point"],
+      "read() with no place is read() round the node")
+second, two = house(-210, -130)
+check(first["point"] != second["point"], "the two houses do read different squares")
+check(one["cells"] == two["cells"] == [HOME] and one["contours"]["features"] and one["streams"]["features"],
+      "a drawing with lines, for the cell")
+check({k: v for k, v in one.items() if k != "computed_at"} == {k: v for k, v in two.items() if k != "computed_at"},
+      "two houses in one cell, one drawing")
+away = sorted(set(h3.grid_disk(HOME, 3)) - set(h3.grid_disk(HOME, 2)))[0]
+_, got = house(170, 90, cells=(HOME, away), radius=2400)
+check(got and got["cells"] == [HOME], "a cell the window does not cover wholly is not listed")
+_, got = house(170, 90, radius=900)
+check(got is None, "a square too small to cover the cell: no drawing, and the older one is removed")
+os.environ.pop("TERRAIN_RADIUS_M", None)
 os.environ.update(was)
 
 if fails:

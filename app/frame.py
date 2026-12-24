@@ -6,6 +6,10 @@ are one frame, so a road across two of them is one road, and the empty middle of
 
 `cut` answers None when the source is not there or was never fetched (`missing` says what to run), and empty lists
 when it was fetched and nothing of it falls in the cells.
+
+The sources carry the house in them: the place pack fetches a circle round it, and stores the satellite's footprints
+cut along its parallel and its meridian. So the footprints are joined again here, and a cell takes part only when the
+fetch covers it wholly.
 """
 from __future__ import annotations
 
@@ -22,6 +26,8 @@ SHAPES = ("buildings", "green", "roads", "water", "contours", "streams", "pictur
 EARTH_M = 6371007.2
 HOUSE = 7                # more cells than this is a community: its shapes are thinned
 THIN_M = 2.0
+JOIN_DEG = 0.000009      # about 1 m: two pieces of one footprint are no farther apart than this
+STRAIGHT_M = 1.0         # a point this close to the line between its neighbours is not a corner
 OSM = "© OpenStreetMap contributors (ODbL)"
 FOOTPRINTS = "Google Open Buildings (CC BY 4.0)"
 NOTE = {"en": "Somebody who knows these streets can still recognise this drawing.",
@@ -36,8 +42,26 @@ MISSING = {
     "streams": "No streams are drawn for these cells yet: run `planetai run terrain fetch`.",
     "picture": "No satellite picture covers these cells yet: run `planetai run earth-engine basemap`.",
 }
-SATELLITE = """SELECT s.geom, 'sat' AS src FROM place_buildings_sat s, fr
-               WHERE s.source = 'open_buildings_v3' AND s.geom && fr.f"""
+for _shape in ("buildings", "green", "roads"):
+    MISSING[_shape] += " If that is done, PLACE_RADIUS_M may have to be raised to reach the whole of the node's cell."
+PARTLY = {"en": "There are shapes for {n} of the {m} cells.",
+          "id": "Bentuk hanya tersedia untuk {n} dari {m} sel.",
+          "es": "Hay formas para {n} de las {m} celdas."}
+# The footprints near the cells, the pieces of one building put together again: the same confidence and touching, the
+# hair's gap a cut may leave closed over.
+PIECES = """
+WITH fr AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(%(frame)s), 4326) AS f),
+near AS (SELECT s.confidence, ST_CollectionExtract(ST_MakeValid(s.geom), 3) AS g,
+                ST_ClusterDBSCAN(s.geom, %(join)s, 1) OVER (PARTITION BY s.confidence) AS n
+         FROM place_buildings_sat s, fr
+         WHERE s.source = 'open_buildings_v3' AND s.geom && ST_Expand(fr.f, 0.01))
+SELECT ST_AsGeoJSON(CASE WHEN count(*) = 1 THEN ST_Union(g) ELSE
+           ST_Buffer(ST_Buffer(ST_Union(g), %(out)s, 'join=mitre'), %(back)s, 'join=mitre') END, 12) AS g
+FROM near GROUP BY confidence, n
+"""
+SATELLITE = """SELECT s.geom, 'sat' AS src
+               FROM (SELECT ST_Normalize(ST_SetSRID(ST_GeomFromGeoJSON(g), 4326)) AS geom
+                     FROM unnest(%(footprints)s::text[]) g) s WHERE true"""
 UNMAPPED = """ AND NOT EXISTS (SELECT 1 FROM place_features p
                                WHERE p.kind = 'building' AND ST_DWithin(p.geom, s.geom, 0.00003))"""
 MAPPED = "SELECT geom, 'osm' AS src FROM place_features, fr WHERE kind = %(kind)s AND geom && fr.f"
@@ -86,9 +110,12 @@ class Frame:
                 ring.append(ring[0])
         self.geojson = json.dumps(h3.cells_to_geo(self.cells))
 
-    def point(self, lng: float, lat: float) -> list[int]:
+    def metres(self, lng: float, lat: float) -> tuple[float, float]:
         x, y = self._project(lng, lat)
-        return [round(x * EARTH_M), round(y * EARTH_M)]
+        return x * EARTH_M, y * EARTH_M
+
+    def point(self, lng: float, lat: float) -> list[int]:
+        return [round(v) for v in self.metres(lng, lat)]
 
     def __repr__(self) -> str:
         return f"Frame({len(self.cells)} cell{'' if len(self.cells) == 1 else 's'})"
@@ -136,19 +163,84 @@ def cut(cur, fr: Frame, shape: str) -> dict | None:
     seen = shape == "buildings" and _filled(cur, "place_buildings_sat")
     if not (mapped or seen):
         return None
-    sources = [MAPPED] if mapped else []
-    if seen:
-        sources.append(SATELLITE + (UNMAPPED if _exists(cur, "place_features") else ""))
-    lines = shape == "roads"
-    found, shapes = _run(cur, fr, LINES if lines else POLYGONS, " UNION ALL ".join(sources), 2 if lines else 3,
-                         kind={"buildings": "building", "roads": "road", "green": "green"}[shape])
+    tables = ["place_features"] * mapped + ["place_buildings_sat"] * seen
+    covered = set.intersection(*(_covered(cur, fr, t) for t in tables))
+    if fr.home not in covered:
+        return None
+    cells = [c for c in fr.cells if c in covered]
+    found, shapes, lines = set(), [], shape == "roads"
+    if cells:
+        sources, params = [MAPPED] if mapped else [], {"kind": {"buildings": "building", "roads": "road", "green": "green"}[shape]}
+        if seen:
+            sources.append(SATELLITE + (UNMAPPED if _exists(cur, "place_features") else ""))
+            params["footprints"] = _footprints(cur, fr)
+        found, shapes = _run(cur, fr, LINES if lines else POLYGONS, " UNION ALL ".join(sources), 2 if lines else 3,
+                             cells, **params)
     credits = ([OSM] if mapped else []) + ([FOOTPRINTS] if "sat" in found else [])
-    return _answer(fr, shape, [] if lines else shapes, shapes if lines else [], credits)
+    return _answer(fr, shape, [] if lines else shapes, shapes if lines else [], credits, len(cells))
 
 
-def _answer(fr: Frame, shape: str, polygons: list, lines: list, credits: list[str]) -> dict:
+def _answer(fr: Frame, shape: str, polygons: list, lines: list, credits: list[str], reached: int | None = None) -> dict:
+    """`reached` is how many of the cells held there are shapes for: fewer than all is said, so that blank ground is
+    not read as empty ground."""
+    note = dict(NOTE)
+    if reached is not None and reached < len(fr.cells):
+        note = {k: f"{v} {PARTLY[k].format(n=reached, m=len(fr.cells))}" for k, v in note.items()}
     return {"schema": "frame-v0", "shape": shape, "unit": "m", "cells": len(fr.cells), "outline": fr.outline,
-            "polygons": polygons, "lines": lines, "note": dict(NOTE), "credit": " · ".join(c for c in credits if c)}
+            "polygons": polygons, "lines": lines, "note": note, "credit": " · ".join(c for c in credits if c)}
+
+
+def _covered(cur, fr: Frame, table: str) -> set[str]:
+    """The cells the fetch behind `table`'s rows covers wholly, so that the end of its circle is in none of them. The
+    home cell when the circle holds it; any other when it would be covered from anywhere in the home cell, so that
+    which cells take part does not follow the house."""
+    import h3
+    if not _exists(cur, "place_runs"):
+        return set()
+    cur.execute(f"SELECT * FROM place_runs WHERE run_at <= (SELECT max(fetched_at) FROM {table}) "
+                "ORDER BY run_at DESC LIMIT 1")
+    run = cur.fetchone()
+    if not run or run.get("lat") is None or run.get("lon") is None:
+        return set()
+    lat, lon, round_cell = ground.centre(*h3.cell_to_latlng(fr.home))
+
+    def far(a, cell):
+        return max(h3.great_circle_distance(a, v, unit="m") for v in h3.cell_to_boundary(cell))
+
+    point, reach = (run["lat"], run["lon"]), run["radius_m"]
+    return {c for c in {fr.home, *fr.cells}
+            if far(point, c) <= reach and (c == fr.home or far((lat, lon), c) + round_cell <= reach)}
+
+
+def _footprints(cur, fr: Frame) -> list[str]:
+    """The satellite's footprints as whole buildings, GeoJSON, with no point left on a wall where a cut was."""
+    cur.execute(PIECES, {"frame": fr.geojson, "join": JOIN_DEG, "out": JOIN_DEG / 2, "back": -JOIN_DEG / 2})
+    out = []
+    for row in cur.fetchall():
+        g = json.loads(row["g"])
+        for rings in (g["coordinates"] if g["type"] == "MultiPolygon" else [g["coordinates"]]):
+            rings = [_cornered(fr, r) for r in rings if r]
+            if rings and len(rings[0]) > 3:
+                out.append(json.dumps({"type": "Polygon", "coordinates": [r for r in rings if len(r) > 3]}))
+    return out
+
+
+def _cornered(fr: Frame, ring: list) -> list:
+    """The ring with only its corners, the point it starts at judged like any other."""
+    pts = [(*fr.metres(*p), p) for p in ring[:-1]]
+
+    def off(i):
+        (ax, ay, _), (x, y, _), (bx, by, _) = pts[i - 1], pts[i], pts[(i + 1) % len(pts)]
+        dx, dy = bx - ax, by - ay
+        t = max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / ((dx * dx + dy * dy) or 1)))
+        return math.hypot(x - ax - t * dx, y - ay - t * dy)
+
+    while len(pts) > 3:
+        i = min(range(len(pts)), key=off)
+        if off(i) > STRAIGHT_M:
+            break
+        del pts[i]
+    return [p for _, _, p in pts + pts[:1]]
 
 
 def _exists(cur, table: str) -> bool:
@@ -164,12 +256,16 @@ def _filled(cur, table: str) -> bool:
     return cur.fetchone()["ok"]
 
 
-def _run(cur, fr: Frame, sql: str, source: str, kind_of: int, **params) -> tuple[set[str], list]:
-    """(the sources that left something, the rings or lines in metres). `kind_of` is PostGIS's: 2 lines, 3 areas."""
+def _run(cur, fr: Frame, sql: str, source: str, kind_of: int, within: list[str] | None = None,
+         **params) -> tuple[set[str], list]:
+    """(the sources that left something, the rings or lines in metres). `kind_of` is PostGIS's: 2 lines, 3 areas.
+    `within` cuts to some of the cells held, not all of them."""
+    import h3
     shape = "g"
     if len(fr.cells) > HOUSE:
         shape, params["thin"] = "ST_SimplifyPreserveTopology(g, %(thin)s)", THIN_M / 111320.0
-    cur.execute(sql.format(source=source, shape=shape), {"frame": fr.geojson, "type": kind_of, **params})
+    cut_to = json.dumps(h3.cells_to_geo(within)) if within else fr.geojson
+    cur.execute(sql.format(source=source, shape=shape), {"frame": cut_to, "type": kind_of, **params})
     found, out, least = set(), [], 3 if kind_of == 3 else 2
     for row in cur.fetchall():
         line: list = []
@@ -178,9 +274,18 @@ def _run(cur, fr: Frame, sql: str, source: str, kind_of: int, **params) -> tuple
             if not line or p != line[-1]:
                 line.append(p)
         if len({tuple(p) for p in line}) >= least:      # rounding can fold a small ring or line onto itself
-            out.append(line)
+            out.append(_from_least(line) if kind_of == 3 else line)
             found.add(row["src"])
-    return found, out
+    return found, sorted(out)       # sorted once rounded: the rows come in the order fetched, round the house
+
+
+def _from_least(ring: list) -> list:
+    """A closed ring told one way: anticlockwise, from its least point. Where the database starts it says nothing."""
+    pts = ring[:-1]
+    if sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:])) < 0:
+        pts.reverse()
+    i = pts.index(min(pts))
+    return pts[i:] + pts[:i + 1]
 
 
 def _water(fr: Frame) -> tuple[list, str] | None:

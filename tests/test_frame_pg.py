@@ -5,12 +5,16 @@ prints a coordinate or a cell id. Needs a Postgres with init.sql applied, at RHO
 One transaction, rolled back: nothing stays.
 Run: RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_frame_pg.py
 """
+import contextlib
+import io
 import json
 import math
 import os
+import runpy
 import sys
 import tempfile
 import time
+import types
 from pathlib import Path
 
 url = os.getenv("RHO_PG_URL")
@@ -90,7 +94,7 @@ def all_inside(fr, got):
 
 con = psycopg.connect(url, row_factory=dict_row)
 cur = con.cursor()
-cur.execute("DROP TABLE IF EXISTS place_features, place_buildings_sat")     # inside this transaction, rolled back
+cur.execute("DROP TABLE IF EXISTS place_features, place_buildings_sat, place_runs")     # in this transaction only
 fr = frame.frame((LAT, LON), [HOME])
 
 # ---------------------------------------------------------------- no table, then an empty one
@@ -99,6 +103,20 @@ for shape in ("buildings", "green", "roads"):
 cur.execute("SELECT 1 AS ok")
 assert cur.fetchone()["ok"] == 1, "the transaction is still usable"
 cur.execute(packs.module("place", on_only=False).DDL)
+
+
+def fetched(radius, at=(LAT, LON), later=False):
+    """What the place pack leaves of a fetch: how far it reached and from where."""
+    cur.execute("INSERT INTO place_runs (run_at, radius_m, n_features, source, lat, lon) VALUES "
+                "(now() + %s * interval '1 hour', %s, 0, 'overpass', %s, %s)", (int(later), radius, *at))
+
+
+def refetched(radius, at=(LAT, LON)):
+    cur.execute("DELETE FROM place_runs")
+    fetched(radius, at)
+
+
+fetched(10000)
 for shape in ("buildings", "green", "roads"):
     assert frame.cut(cur, fr, shape) is None, "an empty table was never fetched"
 
@@ -218,7 +236,7 @@ assert len(got["polygons"]) == 2 and got["credit"] == "Google Open Buildings (CC
 
 # ---------------------------------------------------------------- two cells, one road; a ring; nineteen cells
 beside = sorted(set(h3.grid_disk(HOME, 1)) - {HOME})[0]
-two = frame.frame((LAT, LON), [HOME, beside])
+two = two_ = frame.frame((LAT, LON), [HOME, beside])
 nx, ny = xy(*h3.cell_to_latlng(beside))
 add("road", line((0, 0), (nx, ny)))
 got = frame.cut(cur, two, "roads")
@@ -285,6 +303,206 @@ for shape in ("contours", "streams"):
     assert got["credit"] == "made-up heights" and got["polygons"] == []
     assert all(abs(n) < 700 for n in numbers(json.dumps(got["lines"])))
 
+# ---------------------------------------------------------------- the same cell, two houses in it, one answer
+def sat_row(ring, confidence=0.9):
+    cur.execute("INSERT INTO place_buildings_sat (source, confidence, area_m2, geom) VALUES "
+                "('open_buildings_v3', %s, 0, ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326))",
+                (confidence, json.dumps(poly([ll(*p) for p in ring]))))
+
+
+def rect(x0, y0, x1, y1):
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]
+
+
+def pieces(box_, at, gap=0.0):
+    """A footprint as the place pack stores it: cut along the parallel and the meridian through `at`."""
+    x0, y0, x1, y1 = box_
+    xs, ys = [x0, *([at[0]] if x0 < at[0] < x1 else []), x1], [y0, *([at[1]] if y0 < at[1] < y1 else []), y1]
+    return [rect(a + (gap / 2 if i else 0), c + (gap / 2 if j else 0), b - (gap / 2 if i + 2 < len(xs) else 0),
+                 d - (gap / 2 if j + 2 < len(ys) else 0))
+            for i, (a, b) in enumerate(zip(xs, xs[1:])) for j, (c, d) in enumerate(zip(ys, ys[1:]))]
+
+
+def wipe():
+    cur.execute("DELETE FROM place_features")
+    cur.execute("DELETE FROM place_buildings_sat")
+
+
+class Grid:
+    def __init__(self, res, west, north):
+        self.a, self.e, self.west, self.north = res, -res, west, north
+
+    def __invert__(self):
+        class Back:
+            def __mul__(_, xy_):
+                return (xy_[0] - self.west) / self.a, (self.north - xy_[1]) / self.a
+        return Back()
+
+
+def merge(dss, bounds, nodata):
+    """A stand-in for rasterio.merge: the grid is laid on the bounds asked for, each height comes from the place."""
+    import numpy as np
+    w, s_, e, n = bounds
+    res = 1 / 3600
+    lons = w + (np.arange(round((e - w) / res)) + 0.5) * res
+    lats = n - (np.arange(round((n - s_) / res)) + 0.5) * res
+    x, y = np.meshgrid((lons - MID[1]) * KX, (lats - MID[0]) * KY)
+    z = 300.0 + 0.04 * np.abs(x - 40) - 0.02 * y + 6.0 * np.sin(x / 170.0) * np.sin(y / 230.0)
+    return z[None], Grid(res, w, n)
+
+
+fake = types.ModuleType("rasterio")
+fake.open = lambda path: types.SimpleNamespace(crs=types.SimpleNamespace(is_geographic=True), nodata=None,
+                                               close=lambda: None)
+for name, attrs in (("merge", {"merge": merge}), ("warp", {"transform": lambda a, b_, x, y: (x, y),
+                                                          "transform_bounds": lambda a, b_, *bounds: bounds})):
+    sub_ = types.ModuleType(f"rasterio.{name}")
+    sub_.__dict__.update(attrs)
+    setattr(fake, name, sub_)
+    sys.modules[f"rasterio.{name}"] = sub_
+sys.modules["rasterio"] = fake
+sys.path.insert(0, "packs/terrain")
+import adapter as T                    # noqa: E402
+
+TILES = {"kind": "glo30", "tiles": [T.tile_name(*MID, 10)], "missing": [], "why": "public 30 m tile"}
+T.require, T.node_cells, T.coverage = (lambda *m: None), (lambda: {HOME}), (lambda: TILES)
+
+
+def everything(at):
+    """Every shape as a node in a house `at` (metres from the middle) holds and cuts it."""
+    lat, lon = ll(*at)[::-1]
+    os.environ.update(NODE_LAT=str(lat), NODE_LON=str(lon))
+    wipe()
+    refetched(5000, (lat, lon))
+    add("building", poly(box(0, -100, 12)))
+    add("green", poly(box(-60, 120, 90), box(-60, 120, 30)[::-1]))
+    add("road", line((-900, 10), (900, 40)))
+    for building in ((130, 60, 170, 100), (-215, -135, -185, -105), (200, -200, 220, -180)):
+        for ring in pieces(building, at):
+            sat_row(ring)
+    (out / "hydro" / "test-node" / "hydro.json").write_text(json.dumps({**RIVERS, "lat": lat, "lon": lon}))
+    with contextlib.redirect_stdout(io.StringIO()):
+        runpy.run_path("packs/terrain/fetch.py")
+    mine = frame.frame((lat, lon), [HOME])
+    return {shape: frame.cut(cur, mine, shape) for shape in ("buildings", "green", "roads", "water", "contours",
+                                                             "streams")}
+
+
+one, two = everything((150, 80)), everything((-200, -120))
+for shape in one:
+    assert one[shape]["polygons"] + one[shape]["lines"], f"{shape}: something to compare"
+    assert one[shape] == two[shape], f"{shape}: the answer depends on where in the cell the house is"
+os.environ.update(NODE_LAT=str(LAT), NODE_LON=str(LON))
+refetched(10000)
+
+# ---------------------------------------------------------------- footprints stored in pieces come out whole
+CORNERS = sorted([[-10, -10], [10, -10], [10, 10], [-10, 10]])
+
+
+def footprints(*rings):
+    wipe()
+    for ring in rings:
+        sat_row(ring)
+    return frame.cut(cur, fr, "buildings")["polygons"]
+
+
+def corners(ring):
+    return sorted(ring[:-1])
+
+
+for gap in (0.0, 0.8):
+    for at, n in (((3, -4), 4), ((3, 40), 2), ((40, -4), 2)):
+        cut_up = pieces((-10, -10, 10, 10), at, gap)
+        assert len(cut_up) == n
+        got = footprints(*cut_up)
+        assert len(got) == 1 and corners(got[0]) == CORNERS, f"{n} pieces, {gap} m apart: one ring, no point on a cut"
+got = footprints([(3, -10), (10, -10), (10, 10), (-10, 10), (-10, -10), (3, -10)])
+assert corners(got[0]) == CORNERS, "nor when the leftover point is where the ring starts"
+got = footprints(rect(-10, -10, 10, 10), rect(14, -10, 34, 10))
+assert len(got) == 2, "two buildings a few metres apart stay two"
+wipe()
+sat_row(rect(-10, -10, 10, 10), 0.7)
+sat_row(rect(10, -10, 30, 10), 0.8)
+assert len(frame.cut(cur, fr, "buildings")["polygons"]) == 2, "and two confidences are two buildings"
+wipe()
+for ring in pieces((-10, -10, 30, 10), (10, 40)):
+    sat_row(ring)
+add("building", poly(box(-4, 0, 5)))                                                     # mapped on the west half
+got = frame.cut(cur, fr, "buildings")
+assert len(got["polygons"]) == 1 and "Google" not in got["credit"], "a mapped building on one half removes the whole"
+
+# ---------------------------------------------------------------- only cells the fetch reached
+wipe()
+far = max(h3.great_circle_distance((LAT, LON), v, unit="m") for v in h3.cell_to_boundary(HOME))
+add("building", poly(box(0, 0, 10)))
+add("green", poly(box(0, 0, 3000)))
+add("road", line((0, 0), (nx, ny)))
+sat_row(rect(30, 30, 40, 40))
+whole = {shape: frame.cut(cur, fr, shape) for shape in ("buildings", "green", "roads")}
+refetched(int(far) - 5)
+for shape in whole:
+    assert frame.cut(cur, fr, shape) is None and frame.cut(cur, two_, shape) is None, "the home cell is not covered"
+    assert "PLACE_RADIUS_M" in frame.missing(shape) and "planetai run place refresh" in frame.missing(shape)
+refetched(int(far) + 5)
+MORE = {"en": "There are shapes for 1 of the 2 cells.", "id": "Bentuk hanya tersedia untuk 1 dari 2 sel.",
+        "es": "Hay formas para 1 de las 2 celdas."}
+for shape in whole:
+    got = frame.cut(cur, two_, shape)
+    for key in ("polygons", "lines"):
+        assert got[key] == whole[shape][key], f"{shape}: the home cell complete and nothing of the other"
+    assert got["note"] == {k: f"{frame.NOTE[k]} {v}" for k, v in MORE.items()}, "and the note says for how many"
+    assert got["cells"] == 2 and len(got["outline"]) == 2
+refetched(int(max(h3.great_circle_distance((LAT, LON), v, unit="m") for v in h3.cell_to_boundary(beside))) + 5)
+got = frame.cut(cur, two_, "roads")
+assert got["lines"] == whole["roads"]["lines"], "a neighbour in reach of this house but not of every house: left out"
+assert got["note"]["en"].endswith(MORE["en"])
+refetched(int(far) + 5)
+got = frame.cut(cur, six, "roads")
+assert got["lines"] == [] and got["note"]["en"].endswith("for 0 of the 6 cells."), "none of those held is covered"
+refetched(10000)
+got = frame.cut(cur, two_, "roads")
+assert got["note"] == frame.NOTE and max(abs(v_) for v_ in numbers(json.dumps(got["lines"]))) > 700
+cur.execute("DELETE FROM place_runs")
+assert frame.cut(cur, fr, "roads") is None, "no record of the fetch: not covered"
+cur.execute("INSERT INTO place_runs (run_at, radius_m, n_features, source) VALUES (now(), 10000, 0, 'overpass')")
+assert frame.cut(cur, fr, "roads") is None, "nor a record with no point"
+refetched(int(far) - 5)
+fetched(10000, later=True)
+assert frame.cut(cur, fr, "roads") is None, "a fetch after the rows were written is not theirs"
+cur.execute("DROP TABLE place_runs")
+assert frame.cut(cur, fr, "roads") is None
+cur.execute(packs.module("place", on_only=False).DDL)
+fetched(10000)
+
+# ---------------------------------------------------------------- the order the rows are in says nothing
+FILL = [("building", poly(box(x, 0, 8))) for x in (-90, 0, 90)] + [("road", line((-90, y), (90, y))) for y in (50, -50)]
+SATS = [ring for at in ((0, 100), (90, 100)) for ring in pieces((at[0] - 9, 91, at[0] + 9, 109), at)]
+
+
+def in_order(step):
+    wipe()
+    for kind, geom in FILL[::step]:
+        add(kind, geom)
+    for ring in SATS[::step]:
+        sat_row(ring)
+    return [frame.cut(cur, fr, shape) for shape in ("buildings", "roads")]
+
+
+def one_way(ring):
+    wipe()
+    add("building", poly([ll(*p) for p in ring]))
+    return frame.cut(cur, fr, "buildings")["polygons"]
+
+
+SQUARE = rect(-10, -10, 10, 10)
+assert one_way(SQUARE) == one_way(SQUARE[2:] + SQUARE[1:3]) == one_way(SQUARE[::-1]), \
+    "nor where a ring was stored from, or which way round"
+
+forward, backward = in_order(1), in_order(-1)
+assert len(forward[0]["polygons"]) == 5 and len(forward[1]["lines"]) == 2
+assert forward == backward, "rows in another order, the same answer"
+
 con.rollback()
 con.close()
-print("  ✓ frame on PostGIS: cut to the cells held, holes and a ring left empty, repaired shapes, satellite, water, contours")
+print("  ✓ frame on PostGIS: cut to the cells held, holes and a ring left empty, repaired shapes, satellite, water, contours, "
+      "one answer wherever the house is")
