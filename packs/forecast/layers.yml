@@ -17,7 +17,7 @@ layers:
       - en: "A weather model puts the wind at {value} km/h."
         id: "Model cuaca memperkirakan angin {value} km/jam."
         es: "Un modelo del tiempo da un viento de {value} km/h."
-    time: { beat: PT1H, grain: hour }
+    time: { grain: hour }
     drawing: { kind: streams, values: { speed: fc_wind_speed, direction: fc_wind_direction } }
     reason:
       en: No forecast has been read for this point yet.

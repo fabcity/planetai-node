@@ -9,6 +9,7 @@
 
 Run: PACKS_DIR=packs PYTHONPATH=app python3 tests/test_issues.py
 """
+import copy
 import logging
 import os
 import re
@@ -389,9 +390,10 @@ def _live(metrics, model, minutes=2, licence=None, hours=168, older=True, here=N
     obs = [{"sensor_id": model, "metric": f"{m}_model", "value": v, "ts": NOW - timedelta(minutes=30),
             "name": "A model", "kind": "model", "local": False, "cadence": "PT1H", "meta": None}
            for m, v in zip(metrics, (29.0, 60.0))]
+    held = flat if callable(flat) else lambda i: flat         # one value for every hour, or one for each
     hourly = [{"bucket": b, "sensor_id": "room-1", "metric": m, "indoor": indoor, "local": True, "kind": "sensor",
-               "mean": 10.0, "min": flat if flat is not None else 9.0, "max": flat if flat is not None else 11.0,
-               "n": 12} for b in WEEK[:24] for m in metrics]
+               "mean": 10.0, "min": held(i) if flat is not None else 9.0, "max": held(i) if flat is not None else 11.0,
+               "n": 12} for i, b in enumerate(WEEK[:24]) for m in metrics]
     meta = {"licence": licence} if licence else None
     week = [{"sensor_id": "room-1", "local": True, "indoor": indoor, "metric": m, "hours": WEEK[:hours], "older": older,
              "cadence": cadence, "meta": meta} for m in metrics]
@@ -440,6 +442,8 @@ assert u["whole"] is None and u["word"] == "with_care", u
 u = _air(flat=4.0)["usable"]                              # a channel that did not move all day
 assert u["whole"] is False and u["agrees"] is None and u["word"] == "with_care", ("a stuck room", u)
 assert _air(flat=0.0)["usable"]["whole"] is True, "a floor of zero is not a freeze"
+u = _air(flat=lambda i: 9.0 + i % 3, cadence="PT1H")["usable"]     # one reading an hour: least and most are the same
+assert u["whole"] is True and u["word"] == "usable", ("a sensor that reads once an hour is not stuck", u)
 # an outdoor sensor's figure is one of the two things compared, so agreement counts for it
 it = _air(at="yard")
 assert it["headline"] == "yard" and it["usable"] == U.verdict(_AT, "on_time", True, True, True), it
@@ -470,6 +474,19 @@ assert not it["watched"] and it["time"]["at"] is None and it["usable"]["word"] =
 _heat = {"temp": lambda i: 28.0, "humidity": lambda i: 50 + i % 30}
 it = _one("heat", _live(["temp", "humidity"], "om-point", here=_heat, at="yard"))
 assert it["headline"] == "yard" and it["usable"]["agrees"] is True, it["usable"]
+# each side is worked out by its own function: here one side reads two metrics, the other one already worked out
+_felt = lambda i: engine.apparent(28.0, 50 + i % 30)
+for lone in ("region", "yard"):
+    decl = copy.deepcopy(DECL["heat"])
+    for x in decl["distances"].values():
+        if (x.get("from") == "observations") == (lone == "region") and x.get("function"):
+            x["metrics"] = [x["metrics"][0]]
+            del x["function"]
+    cur = _live(["temp", "humidity"], "om-point", at="yard",
+                here={**_heat, "temp": _felt} if lone == "yard" else _heat,
+                there={**_heat, "temp": _felt} if lone == "region" else _heat)
+    it = engine.compute(cur, _Settings(), {"heat": decl}, now=NOW)["issues"]["heat"]
+    assert it["headline"] == "yard" and it["usable"]["agrees"] is True, (lone, it["usable"])
 # a sensor nothing was read about says nothing of its licence
 def _unread(at):
     cur = _live(["pm25"], "cams-point", at=at)

@@ -1411,7 +1411,7 @@ def _compared(d: dict) -> tuple[dict, dict] | None:
 
 def _agrees(d: dict, stack: dict, pairs: list[dict] | None) -> bool | None:
     """Whether the outdoor sensors and the region's model moved together over the week. The two sides are matched
-    metric by metric in the order the declaration lists them, and a function it names is applied to both."""
+    metric by metric in the order the declaration lists them, each worked out with the function it names, if any."""
     both, cell = _compared(d), stack.get("region")
     if pairs is None or not both or not cell:
         return None
@@ -1421,9 +1421,9 @@ def _agrees(d: dict, stack: dict, pairs: list[dict] | None) -> bool | None:
     for r in pairs:
         if r.get("sensor_id") is None or r["sensor_id"] in theirs:
             sides[r.get("sensor_id") is not None].setdefault(r["bucket"], {})[r["metric"]] = r.get("v")
-    fn = FUNCTIONS.get(here.get("function") or region.get("function"))
 
     def value(spec, got):
+        fn = FUNCTIONS.get(spec.get("function"))
         xs = [got.get(m) for m in spec["metrics"]]
         if any(x is None for x in xs):
             return None
@@ -1441,9 +1441,10 @@ def _whole(spec: dict, cell: dict | None, week: list[dict] | None, hourly: list[
     for r in hourly:
         if r["sensor_id"] in ids and r["metric"] in metrics and r.get("min") is not None and r.get("max") is not None:
             day.setdefault((r["sensor_id"], r["metric"]), []).append(r)
-    # frozen as trust/frozen counts it: a full day of hours, none of which moved, at something other than zero
+    # stuck: a full day of hours at one and the same value, other than zero. The hours are compared with each other,
+    # because a sensor that reads once an hour has the same least and most in every one of them
     frozen = sum(1 for rows in day.values()
-                 if len(rows) >= 24 and all(r["max"] == r["min"] for r in rows) and max(r["max"] for r in rows) != 0)
+                 if len(rows) >= 24 and max(r["max"] for r in rows) == min(r["min"] for r in rows) != 0)
     mine = [r for r in week or [] if r["sensor_id"] in ids and r["metric"] in metrics]
     coverage = None
     if any(r.get("older") for r in mine):      # nothing older than the week is a node too new to judge

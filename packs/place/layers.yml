@@ -17,7 +17,7 @@ layers:
       - en: "Green space on the map around this node: {value} ha."
         id: "Ruang hijau di peta sekitar node ini: {value} ha."
         es: "Zona verde en el mapa alrededor de este nodo: {value} ha."
-    time: { beat: P30D, grain: month }
+    time: { grain: month }
     whole: reaches
     licence: { name: ODbL, open: true }
     drawing: { kind: outlines, shape: green }
@@ -40,7 +40,7 @@ layers:
       - en: "Buildings on the map around this node: {value}."
         id: "Bangunan di peta sekitar node ini: {value}."
         es: "Edificios en el mapa alrededor de este nodo: {value}."
-    time: { beat: P30D, grain: month }
+    time: { grain: month }
     whole: reaches
     licence: { name: ODbL, open: true }
     drawing: { kind: outlines, shape: buildings }

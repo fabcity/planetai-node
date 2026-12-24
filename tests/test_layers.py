@@ -684,13 +684,17 @@ for d in here:
     if isinstance(d.get("whole"), dict):
         read.append(d["whole"]["metric"])
     assert {m for m in read if m} <= set(about[d["pack"]]["metrics"]), (d["key"], read)
-    if fig:
+    if d["pack"] in ("forecast", "place"):
+        # these two write their own cadence on each sensor, and a home can change how often the place pack looks
+        assert beat is None and d["time"]["grain"], (d["key"], "the pack's own cadence is the beat")
+    elif fig:
         assert beat in L.BEATS, (d["key"], "a figure of its own states how often it comes")
     elif beat:
         source = ROOT / "packs" / d["pack"] / "adapter.py"
         cadences = set(re.findall(r'"cadence":\s*"(\w+)"', source.read_text())) if source.is_file() else set()
         assert beat in cadences, (d["key"], beat, cadences)
-# the beat a file states is the layer's, whatever the sensor says; an issue's layer keeps the issue's
+# the beat a file states is the layer's, whatever the sensor says, and the sensor's own is used where it states none;
+# an issue's layer keeps the issue's
 ticking = {"issues": {d["issue"]: {**one, "pack": d["pack"]} for d in here if d.get("issue")}}
 every = [row(d["figure"]["metric"], 3.0, sensor=d["figure"].get("sensor_id") or "s1", cadence="PT3H")
          for d in here if d.get("figure")]
@@ -699,8 +703,20 @@ for x in L.build(here, ticking, every, NOW, "home", manifests=mine)["layers"]:
         assert x["state"] == "absent" and x["time"]["beat"] is None, x
         continue
     d = next(d for d in here if d["key"] == x["key"])
-    assert x["time"]["beat"] == (one["time"]["beat"] if d.get("issue") else d["time"]["beat"]), (x["key"], x["time"])
-    assert x["time"]["beat"] in L.BEATS and x["figure"] is not None, x
+    own = one["time"]["beat"] if d.get("issue") else d["time"].get("beat", "PT3H")
+    assert x["time"]["beat"] == own and x["figure"] is not None, (x["key"], x["time"])
+# a forecast six hours old is on time at three hours a look, and a place read 120 days ago at 90 days a look
+for key, cadence, ago, grain in (("sky", "PT3H", timedelta(hours=6), "hour"),
+                                 ("green", "P90D", timedelta(days=120), "month"),
+                                 ("built", "P90D", timedelta(days=120), "month"),
+                                 ("green", "P7D", timedelta(days=40), "month")):
+    d = next(d for d in here if d["key"] == key)
+    got = L.build([d], {"issues": {}}, [row(d["figure"]["metric"], 3.0, ago, sensor=d["figure"].get("sensor_id") or "s1",
+                                            cadence=cadence)], NOW, "home", manifests=mine)["layers"][0]["time"]
+    late = cadence == "P7D"
+    assert (got["beat"], got["grain"]) == (cadence, grain) and (got["status"] == "on_time") is not late, (key, got)
+council = [m for m in MANIFESTS if m["id"] == "try-council"]
+assert [x["id"] for x in I.pack_sections(council)] == ["try-motions", "try-turnout", "try-minutes"], council
 print("  the packs here declare twelve layers, in order, with their own names, metrics and beats")
 
 # a licence a layer names is one the pack's own attribution states

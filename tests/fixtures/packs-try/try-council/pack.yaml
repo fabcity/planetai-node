@@ -14,11 +14,20 @@ sections:
     stage: observe
     title: { en: "Open motions", id: "Usulan terbuka", es: "Mociones abiertas" }
     order: 80
+    readouts:
+      - { metric: motions_open, sensor_id: council-desk, unit: motions, dp: 0,
+          label: { en: open motions, id: usulan terbuka, es: mociones abiertas } }
   - id: try-turnout
     stage: observe
     title: { en: "Who turned up", id: "Siapa yang datang", es: "Quién vino" }
     order: 81
+    readouts:
+      - { metric: turnout_pct, sensor_id: council-desk, unit: "%", dp: 0,
+          label: { en: of the members came, id: anggota yang datang, es: de los socios vino } }
   - id: try-minutes
     stage: observe
     title: { en: "Minutes", id: "Notulen", es: "Actas" }
     order: 82
+    readouts:
+      - { metric: minutes_pages, sensor_id: council-desk, unit: pages, dp: 0,
+          label: { en: pages of minutes, id: halaman notulen, es: páginas de actas } }
