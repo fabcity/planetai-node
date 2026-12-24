@@ -1487,6 +1487,8 @@ def _facts(d: dict, stack: dict, headline: str | None, data: dict, week, pairs, 
         if spec.get("from") == "earth":
             beat = "P1Y"
         free = not any((r.get("meta") or {}).get("licence") == "non-commercial" for r in behind)
+    # agreement is about the sensors outside and the region's model: it says nothing of a figure measured in a room
+    compared = headline == "region" or (spec.get("from") == "stats" and spec["place"] != "room")
     status, grain = usable.timing(at, beat, now), usable.grain_of(beat)
     start, end = usable.span(at, grain, tz)
 
@@ -1495,7 +1497,7 @@ def _facts(d: dict, stack: dict, headline: str | None, data: dict, week, pairs, 
     return {"time": {"at": iso(at), "from": iso(start), "to": iso(end), "grain": grain, "beat": beat, "status": status,
                      "this_hour": usable.this_hour(at, now), "word": usable.time_word(at, grain, now, tz)},
             "usable": usable.verdict(at, status, free, _whole(spec, cell, week, data["hourly"]),
-                                     _agrees(d, stack, pairs))}
+                                     _agrees(d, stack, pairs) if compared else None)}
 
 
 def _read(cur) -> dict:
