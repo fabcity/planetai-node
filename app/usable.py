@@ -87,6 +87,8 @@ def time_word(at: datetime | None, grain: str, now: datetime, tz: str) -> dict |
     if grain == "once":
         return dict(_ONCE)
     zone = _zone(tz)
+    if -AHEAD <= _age(at, now) < 0:                   # a sensor's clock running ahead: the day has not turned yet
+        at = now
     day = _utc(at).astimezone(zone).date()
     if grain == "year":
         return {k: v.format(day.year) for k, v in _YEAR.items()}

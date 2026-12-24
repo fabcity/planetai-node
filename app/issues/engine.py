@@ -1384,7 +1384,8 @@ def _usual(d: dict, dist: str, cell: dict | None, rows: list[dict] | None) -> tu
 WEEK_SQL = (
     # each sensor channel's hours of the last seven days, with what its sensor says of itself
     "SELECT s.sensor_id, s.local, s.indoor, s.cadence, s.meta, r.metric, array_agg(r.bucket) AS hours, "
-    "EXISTS (SELECT 1 FROM readings o WHERE o.sensor_id = s.sensor_id AND o.ts < now() - interval '7 days') AS older "
+    "EXISTS (SELECT 1 FROM readings o WHERE o.sensor_id = s.sensor_id AND o.metric = r.metric "
+    "AND o.ts < now() - interval '7 days') AS older "
     "FROM sensors s JOIN readings_1h r USING (sensor_id) "
     "WHERE s.kind = 'sensor' AND r.metric = ANY(%s) AND r.bucket > now() - interval '7 days' "
     "GROUP BY s.sensor_id, r.metric")
@@ -1487,6 +1488,10 @@ def _facts(d: dict, stack: dict, headline: str | None, data: dict, week, pairs, 
         if spec.get("from") == "earth":
             beat = "P1Y"
         free = not any((r.get("meta") or {}).get("licence") == "non-commercial" for r in behind)
+        # a sensor nothing was read about may be on a licence that forbids reuse; the node's own satellite
+        # record is not a sensor and has no row
+        if spec.get("from") != "earth" and set(cell["sensors"]) - {r["sensor_id"] for r in behind}:
+            free = False
     # agreement is about the sensors outside and the region's model: it says nothing of a figure measured in a room
     compared = headline == "region" or (spec.get("from") == "stats" and spec["place"] != "room")
     status, grain = usable.timing(at, beat, now), usable.grain_of(beat)

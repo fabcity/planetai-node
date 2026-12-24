@@ -92,6 +92,13 @@ assert words(utc(2026, 1, 31, 23, 30), "month", "Asia/Tokyo")[0] == "Feb 2026"
 for unknown in ("Nowhere/Town", "", "../x", "Asia"):
     assert words(late, "day", unknown) == ("1 Jan", "1 Jan", "1 ene"), unknown
 assert words(late.replace(tzinfo=None), "day", "Asia/Tokyo") == ("today", "hari ini", "hoy")
+# a reading a few minutes ahead of the clock is read as now, and nothing further ahead is
+night = datetime(2026, 12, 31, 14, 57, tzinfo=timezone.utc)                       # 23:57 in Tokyo
+for grain in ("hour", "day"):
+    assert words(night + timedelta(minutes=3), grain, "Asia/Tokyo", night) == ("today", "hari ini", "hoy")
+    assert words(night + timedelta(minutes=10), grain, "Asia/Tokyo", night)[0] == "1 Jan 2027"
+assert words(night + timedelta(minutes=3), "month", "Asia/Tokyo", night)[0] == "Dec 2026"
+assert words(night + timedelta(minutes=3), "year", "Asia/Tokyo", night)[0] == "the year 2026"
 print("  ok - time_word")
 
 assert verdict(ago(5), "on_time", True, True, None) == {

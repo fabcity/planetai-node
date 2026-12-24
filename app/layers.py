@@ -59,6 +59,14 @@ def _three(x) -> bool:
     return isinstance(x, dict) and set(x) == set(LOCALES) and all(isinstance(x.get(loc), str) and x[loc].strip() for loc in LOCALES)
 
 
+def _named(x, other: str | int | None = None) -> str | int:
+    """A value out of a pack's file, as a log line may carry it: a text on one line and cut short. Anything
+    else is never written out, since a few lines of aliases can stand for gigabytes."""
+    if isinstance(x, str):
+        return repr(x[:60])[:60]
+    return type(x).__name__ if other is None else other
+
+
 def _whole_number(x, top: int) -> bool:
     return type(x) is int and 0 <= x <= top           # `true` is an int to Python and not a number here
 
@@ -95,7 +103,7 @@ def _problem(d: dict, issue_keys: set, metrics: set) -> str | None:
         if fig is not None:
             return "figure and issue are both given"
         if issue not in issue_keys:
-            return f"issue {issue!r} is not one this pack declares"
+            return f"issue {_named(issue)} is not one this pack declares"
     if fig is not None:
         if not isinstance(_map(fig).get("metric"), str):
             return "figure needs a metric"
@@ -156,13 +164,19 @@ def _issue_keys(folder: Path) -> set:
         return set()
 
 
+def _folder(manifest: dict) -> str:
+    """What the node calls a pack: its folder, as an issue's `pack` does. The id in pack.yaml is only
+    the pack's own claim, and two packs can make the same one."""
+    return Path(manifest["path"]).name
+
+
 def load(manifests: list[dict]) -> list[dict]:
     """The good layers of app/layers.yml and of every pack given, each with its "pack" (None for the node's own).
 
-    The node's packs are read before outside ones (a `.wild` file in the folder), each by id, and the first to take a
+    The node's packs are read before outside ones (a `.wild` file in the folder), each by folder name, and the first to take a
     key keeps it. A wrong layer is left out alone; a file that cannot be read loses its own layers only.
     """
-    order = sorted(manifests, key=lambda m: ((Path(m["path"]) / ".wild").is_file(), str(m.get("id"))))
+    order = sorted(manifests, key=lambda m: ((Path(m["path"]) / ".wild").is_file(), _folder(m)))
     sources = [(Path(__file__).with_name("layers.yml"), None)] + [(Path(m["path"]) / "layers.yml", m) for m in order]
     out, taken = [], set()
     for f, manifest in sources:
@@ -170,7 +184,7 @@ def load(manifests: list[dict]) -> list[dict]:
             if manifest is None:                  # part of the install, so its absence is a fault; a pack's is not
                 _warn_once("app/layers.yml is missing: the node's own layers are left out")
             continue
-        pid = str(manifest["id"]) if manifest else None
+        pid = _folder(manifest) if manifest else None
         who = pid or "app"
         try:
             entries = packs.read_yaml(f)["layers"]
@@ -190,11 +204,11 @@ def load(manifests: list[dict]) -> list[dict]:
                 why = "a pack may have four layers"
             if why:
                 name = d.get("key") if isinstance(d, dict) else None
-                _warn_once("pack %s layers.yml: layer %s left out: %s", who, str(name or i + 1), why)
+                _warn_once("pack %s layers.yml: layer %s left out: %s", who, _named(name or None, i + 1), why)
                 continue
             for field in d:
                 if field not in FIELDS:
-                    _warn_once("pack %s layers.yml: %s is not a field the node reads", who, str(field))
+                    _warn_once("pack %s layers.yml: %s is not a field the node reads", who, _named(field))
             good += 1
             taken.add(d["key"])
             out.append({**{k: v for k, v in d.items() if k in FIELDS}, "pack": pid,
@@ -215,9 +229,10 @@ def _metrics(declared: list[dict]) -> list[str]:
 def latest(cur, trusted: bool, declared: list[dict] | None = None) -> list[dict]:
     """The newest reading of each metric the layers name, from each sensor the reader may hear.
 
-    Never a private channel, a peer node or a facility, and never a reading more than a few minutes ahead of the
-    clock, so a forecast gives the hour it is in. Without a token, no indoor sensor. One index lookup per sensor and
-    metric. The private test sits outside it, so a private channel costs one row and not its whole history.
+    Never a private channel, a peer node or a facility. A sensor's reading may be a few minutes ahead of the node's
+    clock, since the sensor keeps its own. A forecast, a portal or a satellite reads up to now, so a forecast gives
+    the hour it is in. Without a token, no indoor sensor. One index lookup per sensor and metric. The private test
+    sits outside it, so a private channel costs one row and not its whole history.
     """
     metrics = _metrics(load(packs.manifests()) if declared is None else declared)
     if not metrics:
@@ -228,7 +243,8 @@ def latest(cur, trusted: bool, declared: list[dict] | None = None) -> list[dict]
         "COALESCE(s.meta->>'licence' = 'non-commercial', false) AS nc "
         "FROM sensors s CROSS JOIN unnest(%s::text[]) AS m(metric) "
         "CROSS JOIN LATERAL (SELECT x.sensor_id, x.metric, x.value, x.ts FROM readings x "
-        "WHERE x.sensor_id = s.sensor_id AND x.metric = m.metric AND x.ts <= now() + make_interval(secs => %s) "
+        "WHERE x.sensor_id = s.sensor_id AND x.metric = m.metric "
+        "AND x.ts <= now() + make_interval(secs => CASE WHEN COALESCE(s.kind, 'sensor') = 'sensor' THEN %s ELSE 0 END) "
         "ORDER BY x.ts DESC LIMIT 1) r "
         "WHERE COALESCE(s.kind, 'sensor') NOT IN ('peer', 'facility') " + indoor + f"AND {packs.public_sql('r')}",
         (metrics, usable.AHEAD))
@@ -238,8 +254,9 @@ def latest(cur, trusted: bool, declared: list[dict] | None = None) -> list[dict]
 def _newest(rows: list[dict], now: datetime) -> dict:
     """{(metric, sensor or None): row}. None is any sensor; of two at the same moment the first sensor id wins."""
     out: dict = {}
-    limit = now + timedelta(seconds=usable.AHEAD)
+    ahead = now + timedelta(seconds=usable.AHEAD)     # a sensor's own clock; nothing else is read past now
     for r in sorted(rows, key=lambda r: str(r["sensor_id"])):
+        limit = ahead if (r.get("kind") or "sensor") == "sensor" else now
         if r["value"] is None or not math.isfinite(r["value"]) or r["ts"] > limit:
             continue
         for k in ((r["metric"], None), (r["metric"], r["sensor_id"])):
@@ -358,7 +375,16 @@ def build(declared: list[dict], issues: dict, latest: list[dict], now: datetime,
     issue with no declared layer), `reaches` which packs cover every cell the node holds."""
     newest, reaches = _newest(latest, now), reaches or {}
     body = (issues or {}).get("issues") or {}
-    about = {str(m.get("id")): m for m in manifests}
+    about = {_folder(m): m for m in manifests}
+    own = []
+    for d in declared:
+        # a figure is credited to the pack that declares its layer, so a pack may only draw its own issue
+        if d.get("issue") in body and body[d["issue"]].get("pack") != d["pack"]:
+            _warn_once("pack %s layers.yml: layer %s left out: issue %s is another pack's",
+                       d["pack"] or "app", _named(d["key"]), _named(d["issue"]))
+        else:
+            own.append(d)
+    declared = own
     drawn = []                                    # (place in the order, whether no file declared it, the layer)
     for d in declared:
         layer = (_from_issue(d, body.get(d["issue"]) or {}, newest, now, tz, reaches) if d.get("issue")
@@ -373,7 +399,9 @@ def build(declared: list[dict], issues: dict, latest: list[dict], now: datetime,
         manifest = about.get(pid) or {}
         domain = manifest.get("domain")
         group = DOMAIN_GROUP.get(domain if isinstance(domain, str) else None, "built")
-        mine = key if key not in taken else f"{pid or 'issue'}-{key}"
+        mine, n = key, 1
+        while mine in taken:                        # a declared layer may have the longer name too
+            mine, n = f"{pid or 'issue'}-{key}" + (f"-{n}" if n > 1 else ""), n + 1
         d = {"key": mine, "pack": pid, "issue": key, "name": issue.get("name"), "group": group, "colour": group,
              "drawing": {"kind": "hexagons"}, "credit": _credit(manifest)}
         taken.add(mine)
@@ -395,7 +423,7 @@ def reaches(manifests: list[dict], settings_, home: str | None, held: set) -> di
     with no footprint and on a node with no place set."""
     out = {}
     for m in manifests:
-        fp, pid = m.get("footprint"), str(m["id"])
+        fp, pid = m.get("footprint"), _folder(m)
         out[pid] = None
         if not (isinstance(fp, dict) and home and held):
             continue

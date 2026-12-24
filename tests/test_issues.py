@@ -470,6 +470,24 @@ assert not it["watched"] and it["time"]["at"] is None and it["usable"]["word"] =
 _heat = {"temp": lambda i: 28.0, "humidity": lambda i: 50 + i % 30}
 it = _one("heat", _live(["temp", "humidity"], "om-point", here=_heat, at="yard"))
 assert it["headline"] == "yard" and it["usable"]["agrees"] is True, it["usable"]
+# a sensor nothing was read about says nothing of its licence
+def _unread(at):
+    cur = _live(["pm25"], "cams-point", at=at)
+    cur.extra = cur.extra[1:]                      # the week is refused, as a failed read would be
+    return _one("air", cur)
+
+
+it = _unread("room")
+assert it["usable"] == U.verdict(_AT, "on_time", False, None, None) and it["usable"]["word"] == "with_care", it["usable"]
+assert _unread("region")["usable"]["free"] is True, "a model's row is in the observations"
+_half = _live(["pm25"], "cams-point")
+_half.snapshot["stats"].append({**_half.snapshot["stats"][0], "sensor_id": "room-3"})
+assert _one("air", _half)["usable"]["free"] is False, "one sensor of the two has no row"
+_earth = {"latest": {"share_over_threshold": 0.01, "threshold": 0.2, "year_a": 2024, "year_b": 2025,
+                     "computed_at": NOW.isoformat()}}
+it = engine.compute(_live(["pm25"], "cams-point"), _Settings(), {"land": DECL["land"]}, earth=_earth,
+                    now=NOW)["issues"]["land"]
+assert it["stack"][it["headline"]]["sensors"] == ["earth"] and it["usable"]["free"] is True, (it["headline"], it["usable"])
 print("  issues: a live node works out whole, free and agrees from two reads")
 
 print("\n".join(f"  x {f}" for f in fails) or

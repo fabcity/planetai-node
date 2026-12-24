@@ -72,9 +72,11 @@ GOOD = {"key": "good", "name": {"en": "G", "id": "G", "es": "G"}, "group": "sky"
         "drawing": {"kind": "hexagons"}}
 
 
-def pack_with(text: str, pid: str = "t", issue: bool = False, wild: bool = False) -> dict:
-    d = Path(tempfile.mkdtemp(dir=TMP.parent, prefix="layer-"))
-    atexit.register(shutil.rmtree, d, True)
+def pack_with(text: str, pid: str = "t", issue: bool = False, wild: bool = False, folder: str | None = None) -> dict:
+    top = Path(tempfile.mkdtemp(dir=TMP.parent, prefix="layer-"))
+    atexit.register(shutil.rmtree, top, True)
+    d = top / (folder or pid)                       # the node knows a pack by its folder
+    d.mkdir()
     (d / "layers.yml").write_text(text)
     if issue:
         (d / "issue.yml").write_text("key: mine\n")
@@ -302,11 +304,15 @@ DOMAINS = {"air": "air", "weather": "sky", "heat": "sky", "species": "plants", "
            "land": "ground", "noise": "built", None: "built"}
 for domain, group in DOMAINS.items():
     one = built([], {"issues": {"x": {**BODY["issues"]["noise"], "pack": "p"}}},
-                manifests=[{"id": "p", "domain": domain}])
+                manifests=[{"id": "p", "path": "p", "domain": domain}])
     assert one["x"]["group"] == group == one["x"]["colour"], (domain, one["x"])
 squat = declared(pack_with(yaml.safe_dump({"layers": [{**GOOD, "key": "noise"}]})))
 two = built(squat, {"issues": {"noise": BODY["issues"]["noise"]}})
 assert set(two) == {"soil", "noise", "try-noise-noise"} and two["try-noise-noise"]["issue"] == "noise", sorted(two)
+# the longer name an undeclared issue falls back on can be taken too
+squat = declared(pack_with(yaml.safe_dump({"layers": [{**GOOD, "key": "noise"}, {**GOOD, "key": "try-noise-noise"}]})))
+keys = [x["key"] for x in L.build(squat, {"issues": {"noise": BODY["issues"]["noise"]}}, [], NOW, "home")["layers"]]
+assert len(keys) == len(set(keys)) == 4 and "try-noise-noise-2" in keys, keys
 print("  an undeclared issue still gets a layer, grouped by its pack's domain, six of them before the sheet")
 
 # --- a figure of the layer's own -----------------------------------------------------------------
@@ -376,7 +382,7 @@ assert built(rows=ROWS)["tide"]["usable"] == {"word": "with_care", "dated": True
                                               "whole": None, "agrees": None}
 for x in built(rows=[{**r, "nc": True} for r in ROWS], reaches={p["id"]: True for p in MANIFESTS}).values():
     assert x["issue"] or x["usable"]["word"] != "usable" and (x["figure"] is None or x["usable"]["free"] is False), x
-one = {"state": "partial", "watched": True, "name": TRI, "unit": "u", "dp": 0, "headline": "region", "pack": "p",
+one = {"state": "partial", "watched": True, "name": TRI, "unit": "u", "dp": 0, "headline": "region", "pack": "t",
        "stack": {"region": {"value": 1.0, "provenance": "partial"}}, "title": TRI, "tagline": {"en": "", "id": "", "es": ""},
        "sentence": TRI,
        "time": {"at": NOW.isoformat(), "from": None, "to": None, "grain": "hour", "beat": "PT1H", "status": "on_time",
@@ -477,7 +483,7 @@ def strict(out: dict) -> None:
 def answered(mine: dict) -> dict:
     """The whole way, for one pack with a declared issue, an undeclared one and a figure, beside a good pack."""
     packs_ = [mine, other]
-    body = {"issues": {"mine": one, "loose": {**one, "pack": mine["id"]}}}
+    body = {"issues": {"mine": one, "loose": {**one, "pack": Path(mine["path"]).name}}}
     held = L.reaches(packs_, settings, home, {home})
     return built(declared(*packs_), body, readings, manifests=packs_, reaches=held)
 
@@ -529,7 +535,7 @@ assert loose()["licence"]["credit"] == "the makers" and loose(attribution=["x"])
 assert "swept" in answered({**pack_with(yaml.safe_dump({"layers": [{k: v for k, v in FULL.items() if k != "drawing"}
                                                     | {"drawing": {"kind": "streams"}}]})), "metrics": 5})
 for odd in (float("nan"), float("inf"), 10 ** 400, [5]):
-    fp = {"id": "t", "footprint": {"default": odd, "unit": "km"}}
+    fp = {"id": "t", "path": "t", "footprint": {"default": odd, "unit": "km"}}
     assert L.reaches([fp], settings, home, {home}) == {"t": None}, odd
 print("  any pack.yaml and one name too many: nothing raises, and the answer is strict JSON")
 
@@ -537,9 +543,10 @@ print("  any pack.yaml and one name too many: nothing raises, and the answer is 
 import math                                    # noqa: E402
 
 near, far = sorted(h3.grid_ring(home, 1))[0], sorted(h3.grid_ring(home, 5))[0]
-man = [{"id": "wide", "footprint": {"default": 5, "unit": "km"}},
-       {"id": "tight", "footprint": {"setting": "TIGHT_M", "default": 5000, "unit": "m", "shape": "square"}},
-       {"id": "none"}]
+man = [{"id": "wide", "path": "wide", "footprint": {"default": 5, "unit": "km"}},
+       {"id": "tight", "path": "tight",
+        "footprint": {"setting": "TIGHT_M", "default": 5000, "unit": "m", "shape": "square"}},
+       {"id": "none", "path": "none"}]
 tight = _Settings(TIGHT_M="1200")
 assert L.reaches(man, tight, home, {home}) == {"wide": True, "tight": True, "none": None}
 assert L.reaches(man, tight, home, {home, far}) == {"wide": True, "tight": False, "none": None}
@@ -555,10 +562,86 @@ for c in sorted(h3.grid_ring(home, 4)):
         corner, half = c, side
         break
 assert corner, "no cell off a corner"
-shapes = [{"id": s_, "footprint": {"default": half, "unit": "m", "shape": s_}} for s_ in ("square", "circle")]
+shapes = [{"id": s_, "path": s_, "footprint": {"default": half, "unit": "m", "shape": s_}} for s_ in ("square", "circle")]
 assert L.reaches(shapes, _Settings(), home, {home, corner}) == {"square": True, "circle": False}
 assert L.reaches(man, tight, None, set()) == {"wide": None, "tight": None, "none": None}
 print("  a pack reaches the whole node when its footprint covers the middle of every cell the node holds")
+
+# --- a pack is its folder, whatever id its pack.yaml claims -------------------------------------
+ours = pack_with(yaml.safe_dump({"layers": [{**GOOD, "key": "ours", "whole": "reaches"}]}), pid="own")
+ours.update(domain="air", attribution="the own makers", footprint={"default": 5, "unit": "km"})
+claim = pack_with(yaml.safe_dump({"layers": [{**GOOD, "key": "claimed", "whole": "reaches"}]}), pid="own",
+                  folder="stranger", wild=True)
+claim.update(domain="coast", attribution="someone else", footprint={"default": 1, "unit": "m"})
+body = {"issues": {"mine": {**one, "pack": "own"}, "theirs": {**one, "pack": "stranger"}}}
+
+
+def beside(packs_: list) -> tuple:
+    held = L.reaches(packs_, _Settings(), home, {home, far})
+    return built(declared(*packs_), body, manifests=packs_, reaches=held), held
+
+
+(alone, held0), (both, held) = beside([ours]), beside([ours, claim])
+assert held["own"] is held0["own"] is True and held["stranger"] is False, (held0, held)
+assert {k for k, x in alone.items() if x["pack"] == "own"} == {"ours", "mine"}, alone.keys()
+assert {k: x for k, x in both.items() if x["pack"] == "own"} == {k: alone[k] for k in ("ours", "mine")}, both
+assert both["mine"]["group"] == "air" and both["mine"]["licence"]["credit"] == "the own makers", both["mine"]
+assert {k for k, x in both.items() if x["licence"]["credit"] == "someone else"} == {"claimed", "theirs"}, both
+assert both["claimed"]["pack"] == both["theirs"]["pack"] == "stranger", (both["claimed"], both["theirs"])
+blank = {**pack_with(yaml.safe_dump({"layers": [GOOD]}), pid="blank"), "id": None}
+out = built(declared(blank), {"issues": {"mine": {**one, "pack": "blank"}}}, manifests=[blank])
+assert out["good"]["pack"] == "blank" and out["mine"]["licence"]["credit"] == "the makers", out
+print("  a pack is named by its folder: another that claims its id changes nothing of it")
+
+# --- an issue's layer belongs to the pack the issue belongs to ----------------------------------
+def tied(key: str, licence: str, **kw) -> dict:
+    return pack_with(yaml.safe_dump({"layers": [{**GOOD, "key": key, "issue": "mine",
+                                                 "licence": {"name": licence, "open": True}}]}), issue=True, **kw)
+
+
+ours = {**tied("ours", "Ours", pid="own"), "attribution": "the own makers"}
+theirs = {**tied("theirs", "Free for all", pid="stranger", wild=True), "attribution": "someone else"}
+for owner, licence, credit in (("own", "Ours", "the own makers"), ("stranger", "Free for all", "someone else")):
+    both = declared(ours, theirs)
+    L._said.clear()
+    heard, keep, L.log.warning = [], L.log.warning, lambda msg, *a: heard.append(msg % a)
+    for _ in range(2):
+        out = built(both, {"issues": {"mine": {**one, "pack": owner}}}, manifests=[ours, theirs])
+    L.log.warning = keep
+    shown = [x for x in out.values() if x["issue"] == "mine"]
+    assert [(x["pack"], x["licence"]) for x in shown] == [(owner, {"name": licence, "credit": credit})], shown
+    assert len(heard) == 1 and "left out" in heard[0], heard
+print("  a layer on another pack's issue is left out, said once")
+
+# --- what a file says goes into the log short and on one line -----------------------------------
+deep = "".join(f"a{i}: &a{i} [{', '.join([f'*a{i - 1}' if i else 'xxxxxxxx'] * 10)}]\n" for i in range(6))
+AT_FAULT = [{**GOOD, "key": "bad\nforged line"}, {**GOOD, "key": "X" * 10_000}, {**GOOD, "key": 10 ** 40},
+            {**GOOD, "a\nforged line": 1}, {**GOOD, "y" * 10_000: 1}, {**GOOD, 10 ** 40: 1},
+            {**GOOD, "issue": "q\nforged line" + "z" * 10_000}]
+for text_ in [yaml.safe_dump({"layers": [d]}) for d in AT_FAULT] + [deep + yaml.safe_dump(
+        {"layers": [{k: v for k, v in GOOD.items() if k != "key"}]}) + "  key: *a5\n"]:
+    declared(pack_with(text_))
+    assert len(declared.said) == 1, [m[:200] for m in declared.said]
+    said_ = declared.said[0]
+    assert "\n" not in said_ and len(said_) < 200, (len(said_), said_[:300])
+assert "layer 1 left out" in said_, said_
+print("  a key or a field name is logged cut short, on one line; a list is not written out")
+
+# --- a clock ahead is a sensor's allowance -------------------------------------------------------
+late = datetime(2026, 5, 4, 23, 55, tzinfo=timezone.utc)
+
+
+def newest(kind, *ahead):
+    rows = [{"sensor_id": "s", "metric": "m1", "value": float(m), "ts": late + timedelta(minutes=m), "kind": kind}
+            for m in ahead]
+    got = L._newest(rows, late).get(("m1", None))
+    return got and got["value"]
+
+
+for kind in ("model", "portal", "satellite"):
+    assert newest(kind, -55, 5) == -55, (kind, "the next hour was read as this one")
+assert newest("sensor", -55, 3) == 3 and newest(None, -55, 3) == 3 and newest("sensor", -55, 6) == -55
+print("  a forecast or a portal reads up to now; a sensor's clock may run a few minutes ahead")
 
 assert L.build(WHOLE, BODY, [], NOW, "community", tz="Asia/Makassar", manifests=MANIFESTS)["kind"] == "community"
 ans = L.build(WHOLE, BODY, [], NOW, "home", tz="Asia/Makassar", manifests=MANIFESTS)
@@ -598,7 +681,7 @@ for d in here:
         cadences = set(re.findall(r'"cadence":\s*"(\w+)"', source.read_text())) if source.is_file() else set()
         assert beat in cadences, (d["key"], beat, cadences)
 # the beat a file states is the layer's, whatever the sensor says; an issue's layer keeps the issue's
-ticking = {"issues": {d["issue"]: one for d in here if d.get("issue")}}
+ticking = {"issues": {d["issue"]: {**one, "pack": d["pack"]} for d in here if d.get("issue")}}
 every = [row(d["figure"]["metric"], 3.0, sensor=d["figure"].get("sensor_id") or "s1", cadence="PT3H")
          for d in here if d.get("figure")]
 for x in L.build(here, ticking, every, NOW, "home", manifests=mine)["layers"]:

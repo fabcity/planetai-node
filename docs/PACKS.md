@@ -307,7 +307,8 @@ A wrong layer is left out on its own, the rest of the file stays, and the node's
 the node does not know is ignored, and the log says that too. A file that cannot be read loses only that pack's layers.
 
 The node reads its own `app/layers.yml` first, then the packs that ship, then the packs installed from outside, each
-group in order of id. The first to take a key keeps it. A pack's layers are listed while the node loads the pack.
+group in order of folder name. The first to take a key keeps it. A pack's layers are listed while the node loads the
+pack.
 
 A figure is `usable` when it has a date, is on time, may be reused, and either it is whole or the sensors outside agree
 with the region's model. With a date and not all of that it is `with_care`, and with no date it is `not_yet`.

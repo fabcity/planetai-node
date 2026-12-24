@@ -55,7 +55,8 @@ SENSORS = [(INDOOR, "zz-src", ROOM, "sensor", True, True, "PT1H", None),
             '{"licence": "non-commercial"}'),
            ("try-noise-mast", "zz-src", "zz mast", "sensor", False, True, "PT1H", None),
            ("zz-peer-node", "zz-src", "zz peer", "peer", False, False, "PT1H", None),
-           ("zz-some-facility", "zz-src", "zz facility", "facility", False, False, "PT1H", None)]
+           ("zz-some-facility", "zz-src", "zz facility", "facility", False, False, "PT1H", None),
+           ("zz-tide-cast", "zz-src", "zz tide cast", "model", False, False, "PT1H", None)]
 for sid, src, name, kind, indoor, local, cadence, meta in SENSORS:
     cur.execute("INSERT INTO sensors (sensor_id, source, name, lat, lon, kind, indoor, local, cadence, meta) "
                 "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb)",
@@ -83,6 +84,8 @@ read("zz-some-facility", "bird_species", 333, "-1 minute")
 read("zz-council-desk", "turnout_pct", 88.8)
 read("zz-council-desk", "minutes_pages", 17)
 read("zz-lamp-counter", "lamps_out", 6)
+read("zz-tide-cast", "fc_try_tide_m", 1.5, "57 minutes")
+read("zz-tide-cast", "fc_try_tide_m", 2.5, "-3 minutes")      # a forecast's next hour, a few minutes off
 
 NEVER = (INDOOR, CHILD, ROOM, "zzcellarroom", "zz-bird-post-7", "zz-council-desk", "zz-lamp-counter", "zz-private-src",
          home, near, "-33.0", "-140.0", "88.8", "555", "444", "333")
@@ -126,7 +129,8 @@ assert {r["sensor_id"] for r in rows}.isdisjoint({"zz-peer-node", "zz-some-facil
 assert not [r for r in rows if r["metric"] == "turnout_pct"], rows
 assert [r["nc"] for r in rows if r["metric"] == "lamps_out"] == [True], rows
 assert not [r for r in layers.latest(cur, False) if r["sensor_id"] in (INDOOR, CHILD)]
-print("  the newest reading: never private, a peer, a facility or more than a few minutes ahead")
+assert [r["value"] for r in rows if r["sensor_id"] == "zz-tide-cast"] == [1.5], "a forecast was read ahead of now"
+print("  the newest reading: never private, a peer or a facility; only a sensor may be a few minutes ahead")
 
 os.environ["NODE_KIND"] = "community"
 ans, by, _ = answer(False)
@@ -141,6 +145,12 @@ print("  reach: the pack's footprint against every cell the node holds")
 for h in range(1, 7 * 24, 5):
     for sid, v in ((INDOOR, 66.0), (CHILD, 67.0), ("try-beds-probe", 40.0)):
         read(sid, "compost_temp_c", v, f"{h} hours 30 minutes")
+# one channel of one sensor reaches back past the week
+read("try-beds-probe", "compost_temp_c", 39.0, "8 days")
+cur.execute(engine.WEEK_SQL, (["compost_temp_c", "bed_moisture_pct"],))
+older = {(r["sensor_id"], r["metric"]): r["older"] for r in cur.fetchall()}
+assert older[("try-beds-probe", "compost_temp_c")] is True and older[(INDOOR, "compost_temp_c")] is False, older
+assert older[("try-beds-probe", "bed_moisture_pct")] is False, ("older is the channel's own", older)
 main._INDOOR["at"] = 0.0
 ids, names = main._indoor_ids(), main._INDOOR["names"]
 assert {INDOOR, CHILD} <= ids, ids
