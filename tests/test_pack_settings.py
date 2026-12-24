@@ -115,4 +115,42 @@ with tempfile.TemporaryDirectory() as d:
 assert seen[0] == "1", f"the pack script read MAKE_ENABLED={seen[0]!r} from .env, not the 1 saved from Set up"
 assert seen[1:] == [[script, "--dry"], d, "__main__"], f"not run the way `python {script}` runs it: {seen[1:]}"
 
+# ---- a pack.yaml that is valid YAML and still not a set of named keys: a list, one word, a number
+# It costs that pack its own rows, the way a file that will not parse does. Set up opens, the other pack's key saves,
+# what was saved for it is there after a restart, and the log names the odd pack once for each time the packs are read.
+import shutil          # noqa: E402
+
+
+class Ear(logging.Handler):
+    said: list = []
+    def emit(self, record): Ear.said.append(record.getMessage())
+
+
+ear = Ear()
+settings.log.addHandler(ear); settings.log.propagate = False
+logging.disable(logging.INFO)
+with tempfile.TemporaryDirectory() as d:
+    shutil.copytree("packs/make", os.path.join(d, "make"))
+    os.mkdir(os.path.join(d, "odd"))
+    os.environ["PACKS_DIR"] = d
+    for i, body in enumerate(("id: [odd\n", "- id: odd\n- name: Odd\n", "odd\n", "7\n")):
+        open(os.path.join(d, "odd", "pack.yaml"), "w").write(body)
+        Ear.said.clear()
+        assert {r["pack"] for r in settings.pack_settings()} == {"make"}, body
+        assert len(Ear.said) == 1 and "odd" in Ear.said[0], (body, Ear.said)
+
+        km = str(30 + i)
+        r = node.put("/settings", json={"MAKE_RADIUS_KM": km}, headers=ADMIN)
+        assert r.status_code == 200 and r.json()["changed"] == ["MAKE_RADIUS_KM"], (body, r.text)
+        assert row("MAKE_RADIUS_KM")["value"] == km, body
+
+        os.environ["MAKE_RADIUS_KM"] = "50"          # a restart: the process starts from .env and has read no rows yet
+        settings._env_before.clear(); settings._cache.update(at=0, rows={})
+        settings.get("PACKS_ENABLED")
+        assert os.environ["MAKE_RADIUS_KM"] == km, f"{body!r} in one pack and the make pack lost the {km} km saved for it"
+    os.environ["PACKS_DIR"] = "packs"
+logging.disable(logging.WARNING)
+settings.log.removeHandler(ear); settings.log.propagate = True
+print("  a pack.yaml that is a list, a word or a number costs that pack its own rows and no other's")
+
 print("all pack settings tests pass")
