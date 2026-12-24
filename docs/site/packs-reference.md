@@ -1134,7 +1134,7 @@ cell says `partial`.
 - `planetai run place refresh`: force a fetch from Overpass, so edits to the map reach the node within minutes. With the
   `earth-engine` credentials in place it also counts the satellite's buildings again.
 - `planetai run place gaps`: the mapping briefing, with untyped buildings, empty categories, named places without hours and unnamed streets, written to `out/place-gaps.md` for a mapping afternoon at the lab.
-- `planetai run place verify`: PostGIS, OpenStreetMap, Earth Engine and Open Buildings, each step named; it names the mismatch after a move, and fails when the last year's count is more than three times off the footprints of the same circle.
+- `planetai run place verify`: PostGIS, OpenStreetMap, Earth Engine and Open Buildings, each step named; it names the mismatch after a move, and fails when the last year's count is more than three times off the footprints of the same circle. When Overpass does not answer, it leaves the footprints it has as they are and tells you to run it again.
 - `planetai run place basemap [--only vector|drone] [--dry-run]`: keeps a map of the place on the node's disk, in `out/ground/`, served at `GET /ground/*`: OpenStreetMap vector tiles cut from Protomaps' daily build, in three rings to zoom 15, with the label fonts, and any OpenAerialMap drone mosaic (CC BY 4.0) that crosses the drone ring. The rings are centred on the middle of the house's res-8 cell, and a set fetched before 18 November 2026 is centred again by fetching it again. Protomaps and OpenAerialMap learn the square once, and the script says so before it runs.
 
 `planetai run place satellite` also shows in the script list, because `satellite.py` is a non-adapter `.py`
@@ -1159,7 +1159,8 @@ A zero means unmapped, and every message and label says so: a circle with no sch
 nobody has mapped one. If the map is wrong about your place, fix the map, and never from Google Maps or Google
 imagery. With the `earth-engine` credentials in place, the monthly refresh also
 fetches Google Open Buildings V3 footprints (confidence at or above 0.65) and the Temporal dataset's yearly
-building count and mean height for 2016 to 2023; `GET /history?sensor_id=place-point&metric=sat_buildings_yearly`
+building count and mean height for 2016 to 2023. Every building that touches the circle is kept whole, in one row of
+`place_buildings_sat`. `GET /history?sensor_id=place-point&metric=sat_buildings_yearly`
 is the series, the buildings standing each year. Until 18 November 2026 the count was added up 64 times low, and a node
 that holds that series gets the right one at its next monthly refresh, or at once with `planetai run place refresh`. After a move it takes `planetai restart`, `planetai run place refresh` and a dashboard reload.
 
