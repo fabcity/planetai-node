@@ -14,8 +14,8 @@ from datetime import datetime, timezone
 
 import numpy as np
 
-os.environ.setdefault("NODE_LAT", "-8.8271")
-os.environ.setdefault("NODE_LON", "115.15709")
+os.environ.setdefault("NODE_LAT", "-8.8277")
+os.environ.setdefault("NODE_LON", "115.15418")
 os.environ.setdefault("NODE_NAME", "test-node")
 os.environ["PACK_OUT"] = tempfile.mkdtemp()
 os.environ.pop("TERRAIN_RADIUS_M", None)
@@ -31,10 +31,10 @@ def check(ok, msg):
 
 
 # ---------------------------------------------------------------- tiles
-check(A.tile_name(-8.8271, 115.15709, 10) == "Copernicus_DSM_COG_10_S09_00_E115_00_DEM", "node #1's tile name")
+check(A.tile_name(-8.8277, 115.15418, 10) == "Copernicus_DSM_COG_10_S09_00_E115_00_DEM", "node #1's tile name")
 check(A.tile_name(41.68, 44.03, 30) == "Copernicus_DSM_COG_30_N41_00_E044_00_DEM", "a 90 m tile name")
 check(A.tile_name(51.5, -0.1, 10) == "Copernicus_DSM_COG_10_N51_00_W001_00_DEM", "west of Greenwich floors to W001")
-check(len(A.tiles_for(-8.8271, 115.15709, 5000, 10)) == 1, "node #1's square is one tile")
+check(len(A.tiles_for(-8.8277, 115.15418, 5000, 10)) == 1, "node #1's square is one tile")
 check(len(A.tiles_for(0.01, 0.01, 5000, 10)) == 4, "a square on a tile corner touches four")
 
 # ---------------------------------------------------------------- fill

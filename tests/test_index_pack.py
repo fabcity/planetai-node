@@ -25,7 +25,7 @@ assert sum(1 for p in P if p["lat"] is not None) == 61
 
 # ---- nearest, by where the place is rather than by which list it is in.
 assert PL.nearest(41.39, 2.17, P)["slug"] == "barcelona"
-assert PL.nearest(-8.8271, 115.15709, P)["slug"] == "bali"        # node #1: 66 km from Bali's centre
+assert PL.nearest(-8.8277, 115.15418, P)["slug"] == "bali"        # node #1: 66 km from Bali's centre
 # Menorca is 240 km from Barcelona and has no place of its own: a suggestion that far would be a guess.
 assert PL.nearest(39.89, 4.26, P) is None
 # a place with no centre can never be the nearest, and a list of only those is None, not an error

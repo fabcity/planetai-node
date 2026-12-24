@@ -177,7 +177,7 @@ A phone or a DIY pod on the LAN posts raw readings. The sensor becomes a local s
 
 ```json
 {"sensor": {"sensor_id": "phone-abc", "source": "mobile", "name": "kitchen phone",
-            "lat": -8.827, "lon": 115.157, "indoor": true, "meta": {}},
+            "lat": -8.828, "lon": 115.154, "indoor": true, "meta": {}},
  "readings": [{"ts": "2026-10-20T08:30:00+00:00", "metric": "pm25", "value": 12.3}]}
 ```
 

@@ -19,13 +19,12 @@ five queries from five tables — `stats`, `observations`, `alerts`, `actions`, 
 missing any of them is refused out loud since v0.67. `tests/test_issues_engine.py` checks every file in that
 directory carries all five, so a fixture that cannot render cannot be committed there.
 
-Two of them:
+Two of the eight in `app/issues/fixtures/`:
 
 `node1-2026-09-06.json` — node #1 on 6 September 2026 at 14:08 UTC. Hand-assembled: its own `provenance`
 block says which parts were read from the API verbatim, which were transcribed off the capture's
-screenshot, and which had to be reconstructed. **It is still what the visual gate measures against**,
-because `tests/visual/gate.sh`'s `HEIGHT_SHIPPED` and `EMPTY_SHIPPED` numbers were measured from it and a
-baseline compared against a different node is not a baseline. Prompt 7 re-measures and moves them.
+screenshot, and which had to be reconstructed. `tests/test_issues_engine.py` and
+`tests/test_issues_geometry.py` read it. The visual gate measures `node1-2026-10-06-figures`.
 
 `node1-2026-09-21.json` — node #1 on 21 September 2026 at 13:56 WITA, running v0.67, and **the first
 snapshot `planetai snapshot` has ever produced that replays**. Fourteen endpoints, all five tables the

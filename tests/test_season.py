@@ -1,7 +1,8 @@
 """The record: the ring's last week against its own preceding two months.
 
 Replayed over tests/data/bad_ring_daily_2026-09-16.json — Bali Air Dispatch's daily record for the 16 stations
-within 15 km of node #1, as the archive published it on 16 September 2026, not numbers typed into a test. The
+within 15 km of node #1, as the archive published it on 16 September 2026, not numbers typed into a test. One
+station's position is edited, to the centre of its own cell (docs/design/fixtures/README.md); no reading is. The
 rules ship as Postgres and `make test` has no Postgres, so trustdb runs the rule text as it ships, in DuckDB,
 with now() replaced by the instant being replayed.
 

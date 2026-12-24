@@ -24,6 +24,17 @@ one more feed for the board.
 - **24 Dec: `planetai run place verify` leaves the satellite's footprints as they are when Overpass does not answer.**
   After a move, or with a new `PLACE_RADIUS_M`, it fetched them all the same, while the map in the node was still the
   old one. It now tells you they were not fetched and asks you to run it again when Overpass answers.
+- **24 Dec: one pack that stops no longer stops the others.** The place pack needs a library that
+  `planetai packs install` brings. On a node without it, place could end the node's whole round of polling, so nothing
+  new came in from the public stations, the forecasts or the other packs, and the log did not say why. Now place still
+  files what it takes from the map, and the log says it skipped the satellite's buildings. Any other pack that stops
+  this way is named in the log and the rest keep going.
+- **24 Dec: a `pack.yaml` that is a list or a single word no longer empties the page or keeps the node from starting.**
+  The node leaves that pack out and names it in the log. Set up still needs the file mended or taken out. Until then it
+  does not open, and after a restart the other packs do not get what was saved for them there.
+- **25 Dec: tests, their data and the docs use the middle of the node's cell.** Where one of them needs a place near
+  node 1, it takes the middle of its cell, and the ground drawing that ships with the page is redrawn from there. The
+  page and the node's code stay the same.
 - **25 Dec: you can save your cell as a picture or a drawing.** Ask for `/frame/cell.png` or `/frame/cell.svg` with the
   household's token. The file has the buildings, the green, the roads, the water, the contour lines and the streams the
   node holds, cut at the edge of its own cells, with no coordinates, no names and no mark on your house. What the node

@@ -38,19 +38,41 @@ Every gate is a bug that shipped.
 ## Looking at the page
 
 ```bash
-python3 tools/shots.py                 # docs/design/shots/<fixture>-<view>-<width>.jpg
+python3 tools/shots.py                 # docs/design/shots/<capture>-<door>-<width>.jpg
 ```
 
-Not a gate and not in `make test`: it needs Chromium, which a node does not have and a household
-should never be asked to install. It renders every fixture this node ships, in the Now view and on
-the wall, at four widths, and fails on a page error, a component that drew its guard box, a page
-that scrolls sideways, or a request the fixture path should not have made. Playwright comes from the
-sibling `planetai-design` checkout — `PLANETAI_DESIGN_REPO` points it elsewhere.
+This draws the page a node serves at `/`. It works offline, from a capture in `app/issues/fixtures/`, and makes
+thirteen pictures: the six doors (`now`, `place`, `node`, `data`, `wall`, `setup`) at 1440 and at 390, and the page a
+phone is sent to. It exits 1 if a page throws, scrolls sideways, comes out empty or asks another site for its code,
+and prints which picture and why.
 
-There is no node and no database behind it: the fixture is computed exactly as
-`GET /issues/fixtures/{name}` computes it, and every request is fulfilled from disk. That includes
-the refusals — `/static/{name}` takes a name, so the mono's nested path 404s here as it does on a
-node.
+Name one or more captures to draw those, or pass `--all`, which leaves out `node1-2026-09-06`: that node was too old
+to send its cell, and today's page needs it. To draw a node that is running, pass
+`--url http://127.0.0.1:8080 --token <admin token>`. Those pictures hold a house's readings, so keep them in the
+`shots/` folder in `docs/design/`, which git ignores.
+
+It needs Chromium, and Playwright from the `planetai-design` checkout beside this one. From a git worktree, set
+`PLANETAI_DESIGN_REPO` to where that checkout is. A node has no Chromium, so the command is not in `make test`. CI
+runs it in the `doors` part of `tests/visual/gate.sh`.
+
+`tools/preview.py` serves the capture with the node's own page route, static allowlist and settings. A capture holds
+the answers of some routes only, and the page draws the rest as it does when a node does not answer. The map on the
+Wall is the hand-built one in `tests/fixtures/wall-node1.json`, for captures whose name starts with `node1`. The
+classic layout (`?layout=classic`) has no pictures here; `tests/visual/measure.mjs` measures it.
+
+### A new capture
+
+You need one when the page reads something the committed captures do not carry. Take it from a node you can throw
+away:
+
+1. Install a node to test on, as in [Run a node from your clone](site/developing.md#run-a-node-from-your-clone), and
+   wait for `make health` to answer.
+2. On it, run `bin/planetai snapshot --out <file>`. The file holds the position you gave the node and the names of
+   the kits around it.
+3. Move and rename them as [Making one](design/fixtures/README.md#making-one) says. The snapshot command does not do
+   it, and this repository is public.
+4. Save the file as `app/issues/fixtures/<name>.json` and run `python3 tools/shots.py <name>`. It is a file under
+   `app/`, so the pull request needs a line in the changelog.
 
 ## Two habits
 

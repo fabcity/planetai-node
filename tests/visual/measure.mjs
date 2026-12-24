@@ -42,7 +42,6 @@
  *   node measure.mjs header               the header's shape against the node's own name and place
  *   node measure.mjs targets              T1-T7 per render, against the targets table
  *   node measure.mjs audit <job>...       T9: bytes per refresh, axe, named SVGs, motion
- *   node measure.mjs shots <job>...       JPEG, one device pixel: the fold and the whole page
  *   node measure.mjs analyse <table>      grid spacing rhythm lines align type headings order
  *                                         dist wall dom anatomy components stack
  *   node measure.mjs list                 the job table
@@ -567,7 +566,7 @@ async function serveNodeAPI(route, u) {
 const WIDTHS = [375, 390, 768, 1440];
 /* `historical` was missing. The page has had that view since the tab order changed (dashboard.js
  * VIEWS), and the overflow check below has always covered it — but the job table did not, so
- * `render`, `shots` and `targets` could not be pointed at it and nothing on it has ever been
+ * `render` and `targets` could not be pointed at it and nothing on it has ever been
  * measured. Prompt 4 is largely about that view. */
 const VIEWS = ['now', 'historical', 'network', 'setup', 'setup-unlocked', 'wall', 'arrange'];
 
@@ -1914,34 +1913,6 @@ function aTargets() {
     + 'order. T7 is cap height at 1920 dark.\n');
   console.log(tbl(['render', 'w', 'T1', 'T1b issues named', 'T2 empty lit/read', 'T2 screens', 'T3 kinds', 'T4 orphan nums',
     'T5 orphan comps', 'T6 diverge', 'T7 wall'], rows));
-}
-
-/* The renders themselves. A wireframe is what a measurement looks like; this is what a person
- * looks at, and the rule for this round is that nothing is claimed to render that was not seen in
- * one. JPEG at one device pixel, the same as every capture in the September review, so a shot from
- * this round can be set beside one from that one.
- *
- * `full` shoots the whole document; without it the shot is the first viewport, which is the thing
- * T1 and T2 are about.
- */
-async function shots(names) {
-  const all = jobs();
-  const want = names[0] === 'all' ? all : all.filter(j => names.includes(j.name));
-  if (!want.length) { console.error('no such job:', names.join(' ')); process.exit(2); }
-  for (const j0 of want) {
-    const job = tagged(j0);
-    let h;
-    try {
-      h = await open(job);
-      for (const full of [false, true]) {
-        const f = path.join(OUT, `${job.name}${full ? '_full' : '_fold'}.jpg`);
-        await h.page.screenshot({ path: f, fullPage: full, type: 'jpeg', quality: 82 });
-        console.log(`  ${path.basename(f)}  ${(fs.statSync(f).size / 1024).toFixed(0)} kB`);
-      }
-    } catch (e) {
-      console.error(`${job.name}  FAILED  ${e.message}`);
-    } finally { if (h) await h.browser.close(); }
-  }
 }
 
 /* T9 — weight, axe, named SVGs, and whether the page reads frozen.
@@ -4340,7 +4311,6 @@ else if (cmd === 'sheets') await sheets();
 else if (cmd === 'header') await header();
 else if (cmd === 'targets') aTargets();
 else if (cmd === 'audit') await audit(rest.length ? rest : ['all']);
-else if (cmd === 'shots') await shots(rest.length ? rest : ['all']);
 else if (cmd === 'analyse') { const f = A[rest[0]]; if (!f) { console.error('analyse: ' + Object.keys(A).join(' ')); process.exit(2); } f(); }
 else if (cmd === 'overflow') await overflow(rest);
 else if (cmd === 'list') jobs().forEach(j => console.log(j.name));
@@ -4350,5 +4320,5 @@ else if (cmd === 'wallwalk') await wallwalk();
 else if (cmd === 'placescreen') await placescreen();
 else if (cmd === 'report') await report();
 else if (cmd === 'weekly') await weekly();
-else { console.error('usage: measure.mjs render|shots|plates|plate-list|steps|stall|press|asking|extend|anchors|sheets|header|targets|audit|overflow|analyse|list|mobile|doors|wallwalk|placescreen|report|weekly');
+else { console.error('usage: measure.mjs render|plates|plate-list|steps|stall|press|asking|extend|anchors|sheets|header|targets|audit|overflow|analyse|list|mobile|doors|wallwalk|placescreen|report|weekly');
   process.exit(2); }

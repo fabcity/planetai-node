@@ -14,7 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "packs", "forecast"))
 import adapter as A  # noqa: E402
 
-LAT, LON = -8.8271, 115.15709
+LAT, LON = -8.8277, 115.15418
 ADM4 = "51.03.05.2002"
 
 

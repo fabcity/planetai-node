@@ -1,7 +1,7 @@
 {
   "point": {
-    "lat": -8.8271,
-    "lon": 115.15709
+    "lat": -8.8277,
+    "lon": 115.15418
   },
   "sources": [
     {
@@ -16,8 +16,8 @@
     {
       "sensor_id": "forecast-om",
       "name": "Open-Meteo forecast",
-      "lat": -8.8271,
-      "lon": 115.15709,
+      "lat": -8.8277,
+      "lon": 115.15418,
       "issued": null,
       "fetched": "2026-11-03T05:00:00+00:00",
       "km_from_node": 0.0,
@@ -26,8 +26,8 @@
     {
       "sensor_id": "forecast-cams",
       "name": "Open-Meteo CAMS air forecast",
-      "lat": -8.8271,
-      "lon": 115.15709,
+      "lat": -8.8277,
+      "lon": 115.15418,
       "issued": null,
       "fetched": "2026-11-03T05:00:00+00:00",
       "km_from_node": 0.0,

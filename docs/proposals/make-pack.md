@@ -148,7 +148,7 @@ facility's coordinates.
 ```json
 {
   "okh_id": "0e42a8e3-e6c7-4017-b8a3-f8117b69c839",
-  "location_coords": {"lat": -8.827, "lon": 115.157},
+  "location_coords": {"lat": -8.828, "lon": 115.154},
   "max_results": 10,
   "min_confidence": 0.5,
   "network_filter": {"include_mom": true, "country": "ID"}
@@ -303,7 +303,7 @@ Fab Lab Bali is **already in the network surface OHM matches against**, via Maps
 GET /v1/api/okw/spaces?include_mom=true&country=ID
   id        urn:mak:space/fab-lab-bali-badung
   name      Fab Lab Bali
-  lat/lon   -8.7931195, 115.1501316          → 3.86 km from node #1
+  lat/lon   -8.7931195, 115.1501316          → 3.87 km from node #1
   city      Badung        country  ID        source  mom
   processes 3d_printing, cnc_machining, electronics_assembly,
             laser_cutting, vinyl_cutting, cnc_milling
@@ -415,7 +415,7 @@ are its assertions.
 
 **The outgoing request is clean.**
 13. The captured request body's `location_coords.lat` and `.lon` each have **at most 3 decimal places** — asserted
-    on the serialised JSON, not on the float, because `round(-8.8271, 3)` serialises as `-8.827` and a formatting
+    on the serialised JSON, not on the float, because `round(-8.8277, 3)` serialises as `-8.828` and a formatting
     slip is exactly how five decimals come back.
 14. The body contains no sensor id, no reading, no alert text, no `NODE_NAME`, and `use_llm` is absent or false.
 15. The `User-Agent` header is `planetai-node` with no version and no node name — the F13 fix, asserted here so

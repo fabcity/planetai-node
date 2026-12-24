@@ -94,7 +94,7 @@ def resolve_outside(rows, lat, lon):
         return sum(r["v"] for r in near) / len(near), "nearest"
     return None, "model"
 
-N = (-8.8271, 115.15709)
+N = (-8.8277, 115.15418)
 far = [{"local": False, "indoor": False, "v": 3.0, "lat": -8.83, "lon": 115.09},     # Uluwatu, 7 km
        {"local": False, "indoor": False, "v": 4.0, "lat": -8.79, "lon": 115.17},     # 4 km
        {"local": False, "indoor": False, "v": 19.0, "lat": -8.82, "lon": 115.16},    # Fab Lab kit, 1 km

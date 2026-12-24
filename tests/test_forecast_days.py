@@ -166,7 +166,7 @@ air3 = build([step(3, 15, CAMS, fc_pm25=20)] + [step(3, 15, f"forecast-cams-n{i}
 assert air3["cells"] == 3 and air3["cells_over"] == 1, air3
 
 # ---- the whole answer, from rows as the database hands them back
-POINT = {"lat": -8.8271, "lon": 115.15709}
+POINT = {"lat": -8.8277, "lon": 115.15418}
 
 
 def synth(sid, i0=0, n=72, **fns):

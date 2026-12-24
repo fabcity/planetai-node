@@ -28,24 +28,24 @@
   .label  { fill: var(--ink); font-family: 'JetBrains Mono', ui-monospace, monospace; }
 </style>
 <g id="neighbours">
-  <path class="hair" d="M126.177,151.79L245.926,112.456L347.947,206.233L330.212,339.341L210.461,378.666L108.447,284.892Z" stroke-width="1" stroke-opacity="0.10"/>
-  <path class="hair" d="M210.461,378.666L330.212,339.341L432.233,433.119L414.496,566.22L294.744,605.536L192.73,511.761Z" stroke-width="1" stroke-opacity="0.10"/>
-  <path class="hair" d="M432.233,433.119L551.998,393.794L654.027,487.578L636.284,620.684L516.517,660L414.496,566.22Z" stroke-width="1" stroke-opacity="0.10"/>
-  <path class="hair" d="M569.739,260.682L689.516,221.348L791.553,315.135L773.805,448.253L654.027,487.578L551.998,393.794Z" stroke-width="1" stroke-opacity="0.10"/>
-  <path class="hair" d="M485.45,33.78L605.224,-5.562L707.261,88.224L689.516,221.348L569.739,260.682L467.71,166.9Z" stroke-width="1" stroke-opacity="0.10"/>
-  <path class="hair" d="M263.659,-20.658L383.42,-60L485.45,33.78L467.71,166.9L347.947,206.233L245.926,112.456Z" stroke-width="1" stroke-opacity="0.10"/>
+  <path class="hair" d="M126.178,151.788L245.927,112.455L347.948,206.233L330.212,339.34L210.461,378.664L108.448,284.89Z" stroke-width="1" stroke-opacity="0.10"/>
+  <path class="hair" d="M210.461,378.664L330.212,339.34L432.232,433.119L414.494,566.219L294.742,605.534L192.729,511.759Z" stroke-width="1" stroke-opacity="0.10"/>
+  <path class="hair" d="M432.232,433.119L551.997,393.795L654.025,487.579L636.281,620.685L516.515,660L414.494,566.219Z" stroke-width="1" stroke-opacity="0.10"/>
+  <path class="hair" d="M569.739,260.683L689.516,221.35L791.552,315.138L773.804,448.255L654.025,487.579L551.997,393.795Z" stroke-width="1" stroke-opacity="0.10"/>
+  <path class="hair" d="M485.452,33.781L605.227,-5.56L707.263,88.226L689.516,221.35L569.739,260.683L467.711,166.9Z" stroke-width="1" stroke-opacity="0.10"/>
+  <path class="hair" d="M263.662,-20.659L383.423,-60L485.452,33.781L467.711,166.9L347.948,206.233L245.927,112.455Z" stroke-width="1" stroke-opacity="0.10"/>
 </g>
 <g id="children">
-  <path class="hair" d="M403.712,278.837L440.464,248.584L486.724,269.759L496.231,321.189L459.478,351.441L413.219,330.265Z" stroke-width="0.75" stroke-opacity="0.07"/>
-  <path class="hair" d="M486.724,269.759L523.478,239.506L569.739,260.682L579.246,312.112L542.491,342.365L496.231,321.189Z" stroke-width="0.75" stroke-opacity="0.07"/>
-  <path class="hair" d="M376.469,360.516L413.219,330.265L459.478,351.441L468.985,402.869L432.233,433.119L385.976,411.943Z" stroke-width="0.75" stroke-opacity="0.07"/>
-  <path class="hair" d="M459.478,351.441L496.231,321.189L542.491,342.365L551.998,393.794L515.244,424.045L468.985,402.869Z" stroke-width="0.75" stroke-opacity="0.07"/>
-  <path class="hair" d="M347.947,206.233L384.698,175.979L430.957,197.154L440.464,248.584L403.712,278.837L357.454,257.661Z" stroke-width="0.75" stroke-opacity="0.07"/>
-  <path class="hair" d="M430.957,197.154L467.71,166.9L513.971,188.075L523.478,239.506L486.724,269.759L440.464,248.584Z" stroke-width="0.75" stroke-opacity="0.07"/>
-  <path class="hair" d="M320.705,287.914L357.454,257.661L403.712,278.837L413.219,330.265L376.469,360.516L330.212,339.341Z" stroke-width="0.75" stroke-opacity="0.07"/>
+  <path class="hair" d="M403.713,278.836L440.465,248.584L486.724,269.76L496.231,321.189L459.478,351.441L413.219,330.264Z" stroke-width="0.75" stroke-opacity="0.07"/>
+  <path class="hair" d="M486.724,269.76L523.478,239.506L569.739,260.683L579.246,312.113L542.491,342.366L496.231,321.189Z" stroke-width="0.75" stroke-opacity="0.07"/>
+  <path class="hair" d="M376.468,360.516L413.219,330.264L459.478,351.441L468.984,402.869L432.232,433.119L385.975,411.942Z" stroke-width="0.75" stroke-opacity="0.07"/>
+  <path class="hair" d="M459.478,351.441L496.231,321.189L542.491,342.366L551.997,393.795L515.243,424.046L468.984,402.869Z" stroke-width="0.75" stroke-opacity="0.07"/>
+  <path class="hair" d="M347.948,206.233L384.699,175.979L430.958,197.154L440.465,248.584L403.713,278.836L357.455,257.661Z" stroke-width="0.75" stroke-opacity="0.07"/>
+  <path class="hair" d="M430.958,197.154L467.711,166.9L513.972,188.076L523.478,239.506L486.724,269.76L440.465,248.584Z" stroke-width="0.75" stroke-opacity="0.07"/>
+  <path class="hair" d="M320.705,287.913L357.455,257.661L403.713,278.836L413.219,330.264L376.468,360.516L330.212,339.34Z" stroke-width="0.75" stroke-opacity="0.07"/>
 </g>
 <g id="cell">
-  <path class="lit" d="M347.947,206.233L467.71,166.9L569.739,260.682L551.998,393.794L432.233,433.119L330.212,339.341Z" fill-opacity="0.05" stroke-width="1.5" stroke-opacity="0.20"/>
+  <path class="lit" d="M347.948,206.233L467.711,166.9L569.739,260.683L551.997,393.795L432.232,433.119L330.212,339.34Z" fill-opacity="0.05" stroke-width="1.5" stroke-opacity="0.20"/>
 </g>
 <!-- This is node #1's cell in Kuta Selatan, and it is served only to a node that has no coordinates yet.
      Once NODE_LAT and NODE_LON are set, app/ground.py draws the node's own cell and captions it. This copy

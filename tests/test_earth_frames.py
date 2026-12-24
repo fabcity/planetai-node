@@ -217,7 +217,7 @@ for d in list(earth.glob("*")):
     d.rmdir()
 TILE = np.random.default_rng(3).integers(-127, 128, size=(64, 400, 400), dtype=np.int8)
 TILE2 = np.random.default_rng(4).integers(-127, 128, size=(64, 400, 400), dtype=np.int8)
-CLAT, CLON = h3.cell_to_latlng(h3.latlng_to_cell(-8.8271, 115.15709, 8))
+CLAT, CLON = h3.cell_to_latlng(h3.latlng_to_cell(-8.8277, 115.15418, 8))
 CR, CC, R = 200, 160, 1500                       # the cell's centre in the tile, and a 3 km square: 300 px a side
 
 

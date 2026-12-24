@@ -298,7 +298,7 @@ print("  the list carries counts and the palette; deleting a map needs its name 
 
 # ---------------------------------------------------------------- the downloads
 # The node's own point picks the UTM zone: 8.8 S, 115.2 E is zone 50 south (EPSG 32750), central meridian 117 E.
-os.environ.update(NODE_NAME="bayu-ungasan", NODE_LAT="-8.8271", NODE_LON="115.15709")
+os.environ.update(NODE_NAME="bayu-ungasan", NODE_LAT="-8.8277", NODE_LON="115.15418")
 DL = c.post("/place/maps", json={"name": "Rain & Garden / plan", "actor": "Tomas"}, headers=H).json()["map"]["id"]
 for kind, gtype, coords, props in (("area", "Polygon", [RING], {"label": "Rain garden", "colour": 3}),
                                    ("line", "LineString", [[115.171, -8.818], [115.172, -8.818]], {}),
@@ -433,7 +433,7 @@ assert push() == [("put", SH)] and row()["share_error"] is None, row()
 print("  a parent that refuses this node's token says to fix PARENT_TOKEN, not to wait")
 
 r = c.post(f"/place/maps/{SH}/marks", headers=H, json={"type": "Feature", "actor": "Tomas", "properties": {"kind": "marker"},
-           "geometry": {"type": "Point", "coordinates": [115.15709, -8.8271]}})          # the node's own point
+           "geometry": {"type": "Point", "coordinates": [115.15418, -8.8277]}})          # the node's own point
 assert r.status_code == 200 and r.json()["warn"] == HOUSE, r.text
 assert row()["held"] is True and push() == [], "a drawing on the house holds the map"
 m = next(x for x in c.get("/place/maps", headers=H).json()["maps"] if x["id"] == SH)
