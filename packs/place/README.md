@@ -38,17 +38,18 @@ which sensors sit downwind of the burning. The geometries are in the node's data
 ## The satellite's buildings
 
 With the earth-engine pack's credentials in place, the monthly refresh also fetches **Google Open Buildings** (CC BY):
-the V3 footprints within the radius (confidence ≥ 0.65) into `place_buildings_sat`, and the Temporal dataset's yearly
-building count and mean height, 2016–2023, into `place_yearly` and onto `place-point` as `sat_buildings_yearly` and
-`sat_height_m_yearly`, dated 1 July of each year. The node can then say how many buildings the satellite sees, how many
-the map has (`osm_building_coverage`), and how the count grew. `GET /history?sensor_id=place-point&metric=sat_buildings_yearly`
-is the series; the bot's `history` tool reads it.
+the V3 footprints (confidence ≥ 0.65) into `place_buildings_sat`, and the Temporal dataset's yearly building count and
+mean height, 2016–2023, into `place_yearly` and onto `place-point` as `sat_buildings_yearly` and `sat_height_m_yearly`,
+dated 1 July of each year. Every building that touches the circle is kept whole, in one row. The node can then say how
+many buildings the satellite sees, how many the map has (`osm_building_coverage`), and how the count grew.
+`GET /history?sensor_id=place-point&metric=sat_buildings_yearly` is the series; the bot's `history` tool reads it.
 
 The count band of the Temporal dataset sits on a 0.5 m grid, and a building is spread over its pixels as fractions
 that add up to one. Earth Engine serves the band at 4 m as the mean of the 64 pixels under each one, so the node
 multiplies every pixel by its area over 0.25 m² before it adds them. Google's example script on the dataset's catalog
 page does the same with one factor, (scale × 2)². `planetai run place refresh` counts again without waiting for the
-month, and `planetai run place verify` holds the last year against the footprints of the same circle.
+month, and `planetai run place verify` holds the last year against the footprints of the same circle. When Overpass
+does not answer, `verify` leaves the footprints it has as they are and tells you to run it again.
 
 ## Fixing the map
 

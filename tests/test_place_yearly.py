@@ -1,4 +1,4 @@
-"""The place pack's yearly building count (packs/place/satellite.py yearly, packs/place/adapter.py satellite_refresh).
+"""The place pack's satellite half: the footprints and the yearly count (packs/place/satellite.py, adapter.py satellite_refresh).
 
 Open Buildings Temporal keeps `building_fractional_count` as a fraction of a building on each 0.5 m pixel, and Earth
 Engine's pyramid for it is the mean. Google's own example, "How to compute building count for a given AOI", sums at a
@@ -11,6 +11,7 @@ at a scale of s metres a pixel is s metres tall and s × cos(latitude) wide. Not
 database."""
 import contextlib
 import io
+import json
 import math
 import os
 import runpy
@@ -77,6 +78,89 @@ for lat, lon in ((-8.82, 115.16), (-33.98, 18.60)):
         assert height == h, (year, height)
 print("  yearly: the count is the buildings in the circle, not a sixty-fourth of them, at either latitude")
 
+# The footprints are fetched a quadrant at a time, because Earth Engine hands over 5,000 features at once. The lines
+# between the quadrants cross at the house, so a building cut on them points at it, and is counted twice or four times.
+# This town is laid out in metres from a house in a made-up place, and it is cut only where the pack asks for a cut.
+HOUSE, KY = (10.0, 20.0), 111_320
+KX = KY * math.cos(math.radians(HOUSE[0]))
+
+
+def block(x0, y0, x1, y1):
+    return [[[HOUSE[1] + x / KX, HOUSE[0] + y / KY] for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0))]]
+
+
+class Area:
+    """A box in metres from the house, and the circle that bounds it, if one does."""
+    def __init__(self, box, r=None): self.box, self.r = box, r
+    def intersection(self, other, _error): return Area(self.box, other.r)
+    def touches(self, b):
+        x0, y0, x1, y1 = (max(b[0], self.box[0]), max(b[1], self.box[1]), min(b[2], self.box[2]), min(b[3], self.box[3]))
+        near = [min(max(0, a), b) for a, b in ((x0, x1), (y0, y1))]
+        return x0 <= x1 and y0 <= y1 and (self.r is None or math.hypot(*near) <= self.r)
+
+
+class Building:
+    def __init__(self, confidence, *boxes): self.confidence, self.boxes = confidence, boxes
+    def touches(self, area): return any(area.touches(b) for b in self.boxes)
+    def intersection(self, area, _error):
+        return Building(self.confidence, *((max(b[0], area.box[0]), max(b[1], area.box[1]), min(b[2], area.box[2]), min(b[3], area.box[3]))
+                                           for b in self.boxes if area.touches(b)))
+    def geometry(self):
+        rings = [block(*b) for b in self.boxes]
+        return {"type": "Polygon", "coordinates": rings[0]} if len(rings) == 1 else {"type": "MultiPolygon", "coordinates": rings}
+    def feature(self):
+        return {"type": "Feature", "geometry": self.geometry(), "properties": {"confidence": self.confidence, "area_in_meters": 100.0}}
+
+
+class Buildings(list):
+    def filterBounds(self, area): return Buildings(b for b in self if b.touches(area))
+    def filter(self, least): return Buildings(b for b in self if b.confidence >= least)
+    def map(self, f): return Buildings(f(b) for b in self)
+    def getInfo(self): return {"features": [b.feature() for b in self]}
+
+
+INSIDE = [Building(0.70, (40, 40, 50, 50)),                              # in one quadrant
+          Building(0.75, (40, 40.5, 50, 50.5)),                          # nearly the same outline, another building
+          Building(0.80, (200, -5, 210, 5)),                             # on the parallel of the house
+          Building(0.85, (-5, 300, 5, 310)),                             # on its meridian
+          Building(0.90, (-6, -4, 4, 6)),                                # on both: the house itself
+          Building(0.95, (RADIUS - 5, 20, RADIUS + 5, 30)),              # on the edge of the circle
+          Building(0.99, (-30, 500, -4, 510), (4, 500, 30, 510))]        # one building in two parts, across the meridian
+OUTSIDE = [Building(0.50, (60, 60, 70, 70)), Building(0.90, (RADIUS + 50, 0, RADIUS + 60, 10))]    # not sure enough; too far
+
+
+def corners(c):
+    """What the pack asks Earth Engine for in degrees, as metres from the house."""
+    return ((c[0] - HOUSE[1]) * KX, (c[1] - HOUSE[0]) * KY, (c[2] - HOUSE[1]) * KX, (c[3] - HOUSE[0]) * KY)
+
+
+town = types.SimpleNamespace(
+    Geometry=types.SimpleNamespace(Point=lambda xy: types.SimpleNamespace(buffer=lambda r: Area((-r, -r, r, r), r)), Rectangle=lambda c: Area(corners(c))),
+    FeatureCollection=lambda _id: Buildings(INSIDE + OUTSIDE), Filter=types.SimpleNamespace(gte=lambda prop, v: v))
+
+
+class Kept:
+    """A database that keeps the rows it is given."""
+    rows = None
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def cursor(self): return self
+    def commit(self): pass
+    def execute(self, sql, params=None): pass
+    def executemany(self, sql, rows): self.rows = list(rows)
+
+
+kept = Kept()
+count, mean = S.footprints(town, kept, *HOUSE, RADIUS)
+stored = [json.loads(r[3]) for r in kept.rows]
+for b in INSIDE:
+    assert stored.count(b.geometry()) == 1, f"the building of confidence {b.confidence} is stored whole {stored.count(b.geometry())} times"
+assert len(stored) == count == len(INSIDE), f"{len(INSIDE)} buildings, {len(stored)} rows and a count of {count}"
+sure = sum(b.confidence for b in INSIDE) / len(INSIDE)
+assert abs(mean - sure) < 1e-9 and abs(sum(r[1] for r in kept.rows) / len(kept.rows) - sure) < 1e-9, f"each building weighs once in the mean: {mean} for {sure}"
+assert {r[2] for r in kept.rows} == {100.0}, "and each keeps its own area"
+print("  footprints: a building on a line between two quadrants is stored whole, once, and counted once")
+
 # A recount has to reach the readings. The node keeps the first value it files (app/store.py overwrites only a
 # forecast still to come), and the series is dated 1 July of each year, so the low rows of a node that ran before the
 # fix would outlive every refresh. And `planetai run place refresh` is another process: a poll that read the old count
@@ -131,18 +215,29 @@ class Db:
     def commit(self): pass
 
 
-def refresh_says(satellite_refresh):
-    fakes = {"psycopg": types.SimpleNamespace(connect=lambda url: Db()), "httpx": types.SimpleNamespace(Client=lambda timeout: None),
-             "adapter": types.SimpleNamespace(DDL="", refresh=lambda con, hc, lat, lon, r: 3510, satellite_refresh=satellite_refresh)}
+def says(script, lat, lon, **fakes):
+    """What a command of the pack prints, run from its own file with `fakes` in the place of the modules it imports."""
     kept, out = {k: sys.modules.get(k) for k in fakes}, io.StringIO()
-    os.environ.update(DATABASE_URL="postgresql://nowhere", NODE_LAT="-8.82", NODE_LON="115.16")
+    os.environ.update(DATABASE_URL="postgresql://nowhere", NODE_LAT=str(lat), NODE_LON=str(lon))
     sys.modules.update(fakes)
     try:
         with contextlib.redirect_stdout(out):
-            runpy.run_path("packs/place/refresh.py")
+            runpy.run_path(f"packs/place/{script}.py")
     finally:
-        sys.modules.update({k: v for k, v in kept.items() if v is not None})
+        for k, v in kept.items():
+            if v is None:
+                del sys.modules[k]
+            else:
+                sys.modules[k] = v
     return out.getvalue()
+
+
+HTTPX = types.SimpleNamespace(Client=lambda timeout: None)
+
+
+def refresh_says(satellite_refresh):
+    return says("refresh", -8.82, 115.16, httpx=HTTPX, psycopg=types.SimpleNamespace(connect=lambda url: Db()),
+                adapter=types.SimpleNamespace(DDL="", refresh=lambda con, hc, lat, lon, r: 3510, satellite_refresh=satellite_refresh))
 
 
 def stops(e):
@@ -154,6 +249,39 @@ assert "3510 features stored, 8 years of Open Buildings recounted." in refresh_s
 assert "3510 features stored, Open Buildings skipped (TimeoutError: )." in refresh_says(stops(TimeoutError())), "an exception with no message"
 assert "3510 features stored, Open Buildings skipped (SystemExit: place: the satellite half needs earthengine-api)." in refresh_says(stops(SystemExit("place: the satellite half needs earthengine-api\n      planetai packs install")))
 print("  refresh: the poll and `planetai run place refresh` both recount, and the command says what it did when Earth Engine stops it")
+
+
+# `planetai run place verify` fetches too. When the map cannot be fetched, place_runs still holds the point and the
+# radius of the last fetch, so footprints fetched round the point of today would be stored beside another place's map.
+class Moved(Db):
+    """A node whose last fetch was round another point than the one in its settings now."""
+    def cursor(self): return self
+    def execute(self, sql, params=None):
+        self.row = ("3.4",) if "PostGIS_Version" in sql else (datetime(2026, 11, 1, tzinfo=timezone.utc), RADIUS, 10.0, 20.0)
+    def fetchone(self): return self.row
+
+
+def verify_says(refresh):
+    """(what it printed, what it asked the satellite for)"""
+    asked = []
+    sat = types.SimpleNamespace(init_ee=lambda: ee, footprints=lambda *a: asked.append("footprints") or (5994, 0.8),
+                                yearly=lambda *a: asked.append("yearly") or [(2023, 6000.0, 4.0)])
+    out = says("verify", 10.5, 20.5, httpx=HTTPX, psycopg=types.SimpleNamespace(connect=lambda url: Moved()), satellite=sat,
+               adapter=types.SimpleNamespace(metres=place.metres, moved=place.moved, refresh=refresh))
+    return out, asked
+
+
+out, asked = verify_says(lambda con, hc, lat, lon, r: 3510)
+assert asked == ["footprints", "yearly"] and "\u2713 5: Open Buildings V3: 5994 footprints" in out and "\u2713 6:" in out, out
+def no_map(con, hc, lat, lon, r): raise TimeoutError("Overpass is busy")   # noqa: E704
+
+
+out, asked = verify_says(no_map)
+assert "\u2717 3: OpenStreetMap via Overpass: Overpass is busy" in out, out
+assert "footprints" not in asked, f"the map was not fetched, and the footprints were fetched all the same: {asked}"
+assert "\u2713 4: Earth Engine credentials accepted" in out, f"the key is still checked: {out}"
+assert "\u2717 5: Open Buildings V3: not fetched" in out and "6:" not in out, f"and what was left out is said: {out}"
+print("  verify: with no map fetched it leaves the footprints as they are, and says so")
 
 
 # The four nearest_* figures are measured from the middle of the node's res-8 cell and kept to the nearest 100 m, so two
