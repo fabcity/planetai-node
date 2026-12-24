@@ -121,7 +121,7 @@ import shots as _shots  # noqa: E402
 from urllib.error import HTTPError  # noqa: E402
 from urllib.request import urlopen  # noqa: E402
 
-_env = dict(os.environ)
+_env, _default = dict(os.environ), _shots.preview.DEFAULT
 assert [f.stem for f in (ROOT / "app/issues/fixtures").glob("*.json") if not _shots.current(f.stem)] == ["node1-2026-09-06"], \
     "--all leaves out one capture, from a node that sent no cell; a new one must carry it"
 for _f in sorted((ROOT / "app/issues/fixtures").glob("*.json")):
@@ -135,6 +135,14 @@ for _f in sorted((ROOT / "app/issues/fixtures").glob("*.json")):
             # With no capture named it goes to the default one, and the layout asked for stays asked for.
             assert urlopen(f"{_base}/?{_q[1:]}").read() == main.ui(_layout).body, \
                 f"the pictures' server loses ?layout={_layout} on its way to a capture"
+        # The one font a node answers under a folder, and no other: the page asks for it, and a 404 there spoils a picture.
+        assert urlopen(f"{_base}/static/fonts/jetbrains-mono-latin.woff2").read() == _mono.content
+        assert c.get("/static/fonts/Figtree-VariableFont_wght.ttf").status_code == 404
+        try:
+            urlopen(f"{_base}/static/fonts/Figtree-VariableFont_wght.ttf")
+            raise AssertionError("the pictures' server answers a path the node refuses")
+        except HTTPError as _e:
+            assert _e.code == 404
         # The Wall's map is node #1's, moved to the capture's own last 24 hours. No other place is given it.
         try:
             _wall = json.load(urlopen(f"{_base}/wall"))
@@ -144,7 +152,7 @@ for _f in sorted((ROOT / "app/issues/fixtures").glob("*.json")):
             assert _f.stem.startswith("node1"), f"{_f.stem} is drawn with node #1's map"
             _late = datetime.fromisoformat(_snap["as_of"]) - datetime.fromisoformat(_wall["hours"]["buckets"][-1])
             assert timedelta(0) <= _late < timedelta(hours=1), f"{_f.stem}: the Wall's last hour is {_late} old"
-assert dict(os.environ) == _env, "a capture's settings outlived its pictures"
+assert dict(os.environ) == _env and _shots.preview.DEFAULT == _default, "a capture's settings outlived its pictures"
 print("doors: the screenshot tool serves the documents a node serves, and every capture replays")
 
 if not shutil.which("node"):

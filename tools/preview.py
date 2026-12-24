@@ -15,6 +15,7 @@ so that one is the hand-built body the tests use, moved to the capture's own las
 IT SERVES WHAT THE NODE SERVES AND NOT ONE PATH MORE. The page itself (the doors, `?layout=mobile`,
 `?layout=classic`) and `COMPANIONS` are `app/main.py`'s own rather than reimplemented, and
 `/static/<name>` takes a NAME — no slashes, no traversal, no falling through to the directory layout.
+One path with a folder in it answers, `MONO` below, because the node has a route for that one too.
 The measuring rig once fell through to the layout, served `/static/fonts/x.woff2`, and so hid for
 weeks that the mono had never loaded on a node. A preview that is more generous than the thing it
 previews reports a page that does not exist.
@@ -118,6 +119,7 @@ TYPES = {".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml",
          ".woff2": "font/woff2", ".txt": "text/plain"}
 MAIN = node_app()
 COMPANIONS = MAIN.COMPANIONS
+MONO = "fonts/jetbrains-mono-latin.woff2"         # the theme asks for the mono here: main.static_mono()
 DEFAULT = "node1-2026-10-06-figures"              # the capture a request that names none is answered from
 _cache: dict[str, dict] = {}
 
@@ -166,6 +168,8 @@ class H(BaseHTTPRequestHandler):
 
         if p.startswith("/static/"):
             name = p[len("/static/"):]
+            if name == MONO:
+                name = name.rpartition("/")[2]
             # A NAME, not a path — the node's own rule. This is the line the rig lost.
             hit = COMPANIONS.get(name) if "/" not in name else None
             if not hit or not Path(hit[0]).is_file():

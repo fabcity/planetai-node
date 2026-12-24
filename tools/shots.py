@@ -7,8 +7,8 @@
     python3 tools/shots.py --url http://127.0.0.1:8080 --token <admin>    a node that is running
 
 Each run draws the six doors (now, place, node, data, setup, wall) at 1440 and at 390, and the phone
-page a phone is sent to from `/`. It exits 1 if a page threw, scrolled sideways, came out empty or
-asked another site for its code, so it is a check as well as a set of pictures.
+page a phone is sent to from `/`. It exits 1 if a page threw, scrolled sideways, came out empty, asked
+another site for its code or was refused its own, so it is a check as well as a set of pictures.
 
 The capture is served by tools/preview.py, on a free port of this machine: the node's own page route,
 its own static allowlist, its own settings, and /issues replayed by the code in this checkout. What a
@@ -16,7 +16,8 @@ capture does not carry, the page draws its empty state for; the Wall's map is th
 tests use. Requests to any other site are stopped.
 
 With --url a second round is drawn with no token: at SHARE_LEVEL=off that is what a phone on the house
-WiFi gets, and the page is supposed to say so rather than go blank. Those pictures hold a real house's
+WiFi gets, and the page is supposed to say so rather than go blank. It also exits 1 if the node answers
+that round in a way the SHARE_LEVEL it reports does not allow. Those pictures hold a real house's
 readings: docs/design/shots/ is ignored by git, and they stay out of it.
 
 Not in `make lint` or `make test`: it needs Chromium, which no household is asked to install.
@@ -45,6 +46,7 @@ import preview  # noqa: E402
 # The visual rig calls the same checkout PAI_DESIGN_REPO, so either name is read here.
 DESIGN = Path(os.environ.get("PLANETAI_DESIGN_REPO") or os.environ.get("PAI_DESIGN_REPO")
               or ROOT.parent / "planetai-design").resolve()
+preview.PLAN = DESIGN / "data" / "place.geojson"
 
 
 def capture_env(name: str) -> dict[str, str]:
@@ -60,19 +62,21 @@ def capture_env(name: str) -> dict[str, str]:
 @contextlib.contextmanager
 def served(name: str, issues: str = ""):
     """The capture behind preview.py's own handler, for as long as the block runs. Yields its address."""
-    before = dict(os.environ)
-    os.environ.update(capture_env(name))
-    if issues:
-        os.environ["NODE_ISSUES"] = issues
-    preview.DEFAULT = name                       # the routes the page asks without ?fixture= answer from this one
-    preview._cache.pop(name, None)
-    server = ThreadingHTTPServer(("127.0.0.1", 0), preview.H)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    before, default = dict(os.environ), preview.DEFAULT
     try:
-        yield f"http://127.0.0.1:{server.server_port}"
+        os.environ.update(capture_env(name))
+        if issues:
+            os.environ["NODE_ISSUES"] = issues
+        preview.DEFAULT = name                   # the routes the page asks without ?fixture= answer from this one
+        preview._cache.pop(name, None)
+        with ThreadingHTTPServer(("127.0.0.1", 0), preview.H) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                yield f"http://127.0.0.1:{server.server_port}"
+            finally:
+                server.shutdown()
     finally:
-        server.shutdown()
-        server.server_close()
+        preview.DEFAULT = default
         os.environ.clear()
         os.environ.update(before)
 

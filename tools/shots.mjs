@@ -20,7 +20,7 @@ const OWN = new Set(['document', 'script', 'stylesheet', 'font']);
 
 /* software WebGL, so Place draws its map on a machine with no screen as it does on a laptop */
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
-let drawn = 0, bad = 0;
+let drawn = 0, bad = 0, share = '';
 
 function address(layout) {
   const q = new URLSearchParams();
@@ -35,6 +35,11 @@ async function open(width, token, layout, hash = '') {
   if (token) await ctx.addInitScript(t => localStorage.setItem('planetai_admin', t), token);
   const page = await ctx.newPage(), errors = [], outside = [];
   page.on('pageerror', e => errors.push(e.message));
+  /* the page's own code and type have to arrive */
+  page.on('response', r => {
+    const at = new URL(r.url());
+    if (at.origin === ORIGIN && r.status() >= 400 && OWN.has(r.request().resourceType())) errors.push(`${r.status()} ${at.pathname}`);
+  });
   /* a pack that is off answers 404, and the browser logs that by itself: not the page's error */
   page.on('console', m => { if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) errors.push(m.text()); });
   await ctx.route(u => u.origin !== ORIGIN, r => {
@@ -69,14 +74,15 @@ async function picture(tab, name, want, width) {
              sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
              height: document.documentElement.scrollHeight };
   }, want);
+  const file = `${CAPTURE || 'node'}-${name}-${width}.jpg`;
+  await page.screenshot({ path: `${OUT}/${file}`, fullPage: true, type: 'jpeg', quality: 80 });
+  /* counted after the picture is taken, so what the page throws meanwhile counts too */
   const wrong = [
     !seen.shown && 'NOT ON SCREEN', seen.shown && seen.words < 40 && 'EMPTY',
     seen.sideways > 1 && `SCROLLS SIDEWAYS by ${seen.sideways}px`,
     outside.length && `ASKED ${[...new Set(outside)].join(', ')}`,
     errors.length && `ERROR: ${errors[0].slice(0, 160)}`,
   ].filter(Boolean);
-  const file = `${CAPTURE || 'node'}-${name}-${width}.jpg`;
-  await page.screenshot({ path: `${OUT}/${file}`, fullPage: true, type: 'jpeg', quality: 80 });
   drawn++; if (wrong.length) bad++;
   console.log(`  ${wrong.length ? '✗' : '✓'} ${file.padEnd(48)} ${String(seen.height).padStart(6)}px tall  ${wrong.join('  ')}`);
   errors.length = 0; outside.length = 0;
@@ -115,10 +121,17 @@ async function refused() {
 mkdirSync(OUT, { recursive: true });
 await round(TOKEN);
 if (!CAPTURE && TOKEN) {
-  const share = await fetch(`${URL_}/issues`).then(r => r.status);
-  console.log(`\n  with no token (GET /issues answers ${share}):`);
-  await (share === 403 ? refused() : round('', '-notoken'));
+  /* The level the node says it is at decides which answer is right. At `off` a node running straight on this
+     machine still answers its own loopback address, and no other. */
+  const { runtime } = await fetch(`${URL_}/settings`).then(r => r.json());
+  const level = (runtime.find(row => row.key === 'SHARE_LEVEL')?.value || 'off').trim().toLowerCase();
+  const answer = await fetch(`${URL_}/issues`).then(r => r.status);
+  const own = ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(URL_).hostname);
+  const right = level === 'open' ? answer === 200 : answer === 403 || (own && answer === 200);
+  if (!right) share = `GET /issues with no token answers ${answer} at SHARE_LEVEL=${level}`;
+  console.log(`\n  ${right ? '✓' : '✗'} with no token, at SHARE_LEVEL=${level}, GET /issues answers ${answer}:`);
+  await (answer === 403 ? refused() : round('', '-notoken'));
 }
 await browser.close();
-console.log(`\n  ${drawn} pictures in ${OUT}, ${bad} with something wrong`);
-process.exit(bad || !drawn ? 1 : 0);
+console.log(`\n  ${drawn} pictures in ${OUT}, ${bad} with something wrong${share && `, and ${share}`}`);
+process.exit(bad || share || !drawn ? 1 : 0);
