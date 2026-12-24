@@ -48,7 +48,11 @@ A.cache().mkdir(parents=True, exist_ok=True)
 A.result_file().write_text(json.dumps(out, indent=1, sort_keys=True))
 # The lines a picture of the cells is drawn from, stamped with this run so an older one is never read beside it.
 lines_file = A.cache() / "drawing.json"
-drawn = A.drawing(cov, own) if out["publish"] else None
+try:
+    drawn = A.drawing(cov, own) if out["publish"] else None
+except Exception as e:                  # the class alone: the error's own words can hold a place
+    drawn = None
+    print(f"terrain · the contour lines and streams were not drawn ({type(e).__name__}); the numbers are kept")
 if drawn:
     lines_file.write_text(json.dumps({"computed_at": out["computed_at"], **drawn}))
 else:

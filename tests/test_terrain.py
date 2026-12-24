@@ -347,6 +347,14 @@ steps = [(a, b) for line in got for a, b in zip(line, line[1:])]
 check(len(got) == 2 and len(steps) == len(set(steps)) == 6 and sorted(line[-1] for line in got) == [(1, 2), (5, 2)],
       f"no doubled stretch, got {got}")
 
+# directions that go round in a ring: the path ends where it comes back on itself
+ring = np.full((3, 4), 4)                            # east
+ring[1, 2] = 3                                       # and back west
+rings = np.zeros((3, 4))
+rings[1, :3] = 100.0
+got = A.streams(rings, ring, np.zeros((3, 4), dtype=bool), 900.0)
+check(got == [[(1, 0), (1, 1), (1, 2)]], f"no point twice, got {got}")
+
 # fetch.py writes the drawing beside its result, for the square round the node's cells, in the same run
 import contextlib
 import io
@@ -391,6 +399,31 @@ check(all(q["geometry"]["type"] == "LineString" and "m" in q["properties"] for q
       "GeoJSON lines with their height")
 run(low * 8, cov)
 check(json.loads(drawing.read_text())["step_m"] == 5, "5 m where the square rises over 60 m")
+# the second read of the heights fails: the numbers are kept, the older drawing goes, and one line says so
+run(low, cov)
+first_read = lambda c, at=None: (low, np.zeros(low.shape, dtype=bool), 50.0, 50.0, (100.5, 100.5))
+
+
+def broken(c, at=None):
+    if at:
+        raise OSError("made-up words from inside the read, 21.5 80.2")
+    return first_read(c)
+
+
+A.read = broken
+said = io.StringIO()
+A.result_file().unlink()
+try:
+    with contextlib.redirect_stdout(said):
+        runpy.run_path("packs/terrain/fetch.py")
+except OSError:
+    check(False, "a second read that fails must not end the run")
+said = said.getvalue()
+check(A.result_file().exists() and not drawing.exists(), "the numbers are written and the older drawing is removed")
+told = [line for line in said.splitlines() if "not drawn" in line]
+check(len(told) == 1 and "OSError" in told[0], f"one line says the lines were not drawn, got {told}")
+check("made-up words" not in said and "21.5" not in said, "the error's own text is never printed")
+check("terrain · " in said and "low points:" in said and "Copernicus" in said, "and the summary still comes")
 run(low, {**cov, "kind": "file", "path": "/made-up.tif"})
 check(not drawing.exists(), "a height file without a licence: no drawing, and the older one is removed")
 os.environ.update(was)

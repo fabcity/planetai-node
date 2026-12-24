@@ -157,7 +157,7 @@ def on_edge(out_from, out_to, half=10):
     return poly([ll(mx + t * tx + o * ox, my + t * ty + o * oy) for t, o in pts])
 
 
-# ---------------------------------------------------------------- the brief's six
+# ------------- six buildings: inside, across the edge, outside, crossing itself, touching a corner, of no shape
 add("building", poly(box(0, 0, 10)))                                                     # inside
 add("building", on_edge(-10, 10))                                                        # across the edge
 add("building", on_edge(5, 25))                                                          # 5 m outside
@@ -368,8 +368,9 @@ TILES = {"kind": "glo30", "tiles": [T.tile_name(*MID, 10)], "missing": [], "why"
 T.require, T.node_cells, T.coverage = (lambda *m: None), (lambda: {HOME}), (lambda: TILES)
 
 
-def everything(at):
-    """Every shape as a node in a house `at` (metres from the middle) holds and cuts it."""
+def everything(at, held=(HOME,)):
+    """Every shape as a node in a house `at` (metres from the middle) holds and cuts it, for the cells `held`."""
+    T.node_cells = lambda: set(held)
     lat, lon = ll(*at)[::-1]
     os.environ.update(NODE_LAT=str(lat), NODE_LON=str(lon))
     wipe()
@@ -383,7 +384,7 @@ def everything(at):
     (out / "hydro" / "test-node" / "hydro.json").write_text(json.dumps({**RIVERS, "lat": lat, "lon": lon}))
     with contextlib.redirect_stdout(io.StringIO()):
         runpy.run_path("packs/terrain/fetch.py")
-    mine = frame.frame((lat, lon), [HOME])
+    mine = frame.frame((lat, lon), list(held))
     return {shape: frame.cut(cur, mine, shape) for shape in ("buildings", "green", "roads", "water", "contours",
                                                              "streams")}
 
@@ -392,6 +393,23 @@ one, two = everything((150, 80)), everything((-200, -120))
 for shape in one:
     assert one[shape]["polygons"] + one[shape]["lines"], f"{shape}: something to compare"
     assert one[shape] == two[shape], f"{shape}: the answer depends on where in the cell the house is"
+community = sorted(h3.grid_disk(HOME, 2))
+one, two = everything((150, 80), community), everything((-200, -120), community)
+for shape in one:
+    assert one[shape]["polygons"] + one[shape]["lines"] and one[shape]["cells"] == 19, f"{shape}: nineteen to compare"
+    assert one[shape] == two[shape], f"{shape}: a community's answer depends on where in the home cell the house is"
+
+# two houses of one cell, one beside a made-up river and one far from it: the rivers are the cell's, not the house's
+beside_it, far_off = (-200, -20), (250, 100)
+(out / "hydro" / "test-node" / "hydro.json").write_text(json.dumps(
+    {**RIVERS, "lat": ll(*beside_it)[1], "lon": ll(*beside_it)[0]}))
+rivers = []
+for at in (beside_it, far_off):
+    lat, lon = ll(*at)[::-1]
+    os.environ.update(NODE_LAT=str(lat), NODE_LON=str(lon))
+    assert h3.latlng_to_cell(lat, lon, 8) == HOME
+    rivers.append(frame.cut(cur, frame.frame((lat, lon), [HOME]), "water"))
+assert rivers[0] and rivers[0]["lines"] and rivers[0] == rivers[1], "one answer for both houses"
 os.environ.update(NODE_LAT=str(LAT), NODE_LON=str(LON))
 refetched(10000)
 
@@ -439,11 +457,16 @@ add("green", poly(box(0, 0, 3000)))
 add("road", line((0, 0), (nx, ny)))
 sat_row(rect(30, 30, 40, 40))
 whole = {shape: frame.cut(cur, fr, shape) for shape in ("buildings", "green", "roads")}
-refetched(int(far) - 5)
+def limit(metres_):
+    """The smallest fetch radius that reaches `metres_`: what is fetched ends a little short of what was asked."""
+    return int(metres_ / 0.98)
+
+
+refetched(limit(far) - 4)
 for shape in whole:
     assert frame.cut(cur, fr, shape) is None and frame.cut(cur, two_, shape) is None, "the home cell is not covered"
     assert "PLACE_RADIUS_M" in frame.missing(shape) and "planetai run place refresh" in frame.missing(shape)
-refetched(int(far) + 5)
+refetched(limit(far) + 4)
 MORE = {"en": "There are shapes for 1 of the 2 cells.", "id": "Bentuk hanya tersedia untuk 1 dari 2 sel.",
         "es": "Hay formas para 1 de las 2 celdas."}
 for shape in whole:
@@ -452,11 +475,11 @@ for shape in whole:
         assert got[key] == whole[shape][key], f"{shape}: the home cell complete and nothing of the other"
     assert got["note"] == {k: f"{frame.NOTE[k]} {v}" for k, v in MORE.items()}, "and the note says for how many"
     assert got["cells"] == 2 and len(got["outline"]) == 2
-refetched(int(max(h3.great_circle_distance((LAT, LON), v, unit="m") for v in h3.cell_to_boundary(beside))) + 5)
+refetched(limit(max(h3.great_circle_distance((LAT, LON), v, unit="m") for v in h3.cell_to_boundary(beside))) + 4)
 got = frame.cut(cur, two_, "roads")
 assert got["lines"] == whole["roads"]["lines"], "a neighbour in reach of this house but not of every house: left out"
 assert got["note"]["en"].endswith(MORE["en"])
-refetched(int(far) + 5)
+refetched(limit(far) + 4)
 got = frame.cut(cur, six, "roads")
 assert got["lines"] == [] and got["note"]["en"].endswith("for 0 of the 6 cells."), "none of those held is covered"
 refetched(10000)
@@ -501,6 +524,23 @@ assert one_way(SQUARE) == one_way(SQUARE[2:] + SQUARE[1:3]) == one_way(SQUARE[::
 forward, backward = in_order(1), in_order(-1)
 assert len(forward[0]["polygons"]) == 5 and len(forward[1]["lines"]) == 2
 assert forward == backward, "rows in another order, the same answer"
+
+# ---------------------------------------------------------------- a cell across the 180th meridian
+at = (-35.1234, 179.9999)                                                     # made up, open sea
+cell = h3.latlng_to_cell(*at, 8)
+lat, lon = h3.cell_to_latlng(cell)
+assert max(v[1] for v in h3.cell_to_boundary(cell)) - min(v[1] for v in h3.cell_to_boundary(cell)) > 180
+os.environ.update(NODE_LAT=str(lat), NODE_LON=str(lon))
+wipe()
+refetched(5000, (lat, lon))
+for lng in (lon, 50.0):                         # one in the cell, one far round the world on the same parallel
+    add("building", poly([[lng, lat], [lng + 0.0002, lat], [lng + 0.0002, lat + 0.0002], [lng, lat]]))
+round_the_world = frame.frame((lat, lon), [cell])
+try:
+    for shape in frame.SHAPES:
+        assert frame.cut(cur, round_the_world, shape) is None, f"{shape}: nothing is cut there"
+except ValueError:
+    raise AssertionError("the cut was made and only the last guard stopped it") from None
 
 con.rollback()
 con.close()

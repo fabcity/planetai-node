@@ -496,9 +496,10 @@ def streams(acc, k, sea, px_m2: float, least_ha: float = 1.0) -> list[list[tuple
     fed = {after(p) for p in pixels}
     paths = []
     for head in (p for p in pixels if p not in fed):
-        path, q = [head], after(head)
-        while q is not None and q not in path:
+        path, seen, q = [head], {head}, after(head)     # `seen` is the path again, to ask of without walking it
+        while q is not None and q not in seen:
             path.append(q)
+            seen.add(q)
             q = after(q)
         paths.append(path)
     drawn: set = set()

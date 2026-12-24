@@ -7,9 +7,10 @@ are one frame, so a road across two of them is one road, and the empty middle of
 `cut` answers None when the source is not there or was never fetched (`missing` says what to run), and empty lists
 when it was fetched and nothing of it falls in the cells.
 
-`svg` and `png` draw what `cut` answered and `picture` paints the satellite, over one extent: the box round the
-cells, a margin, and under it the sources' credits. None of the three holds anything outside the cells: the picture's
-pixels out there are painted over, not masked.
+`svg` and `png` draw what `cut` answered over the box round the cells, a margin, and under it the sources' credits.
+`picture` paints the satellite over that box alone, at one size for every place. None of the three holds anything
+outside the cells: the picture's pixels out there are painted over, not masked. For cells on both sides of the 180°
+meridian nothing is cut yet.
 
 The sources carry the house in them: the place pack fetches a circle round it, and stores the satellite's footprints
 cut along its parallel and its meridian. So the footprints are joined again here, and a cell takes part only when the
@@ -36,6 +37,9 @@ SHAPES = ("buildings", "green", "roads", "water", "contours", "streams", "pictur
 EARTH_M = 6371007.2
 HOUSE = 7                # more cells than this is a community: its shapes are thinned
 THIN_M = 2.0
+FETCH_REACH = 0.98          # what a fetch round a point brings ends up to 1 % and 4 m short of the radius asked
+SLACK_M = 2                 # how far past the box round the cells a cut point may round to
+PICTURE_PX = 1600           # the longer side of the satellite picture handed out, everywhere
 JOIN_DEG = 0.000009      # about 1 m: two pieces of one footprint are no farther apart than this
 STRAIGHT_M = 1.0         # a point this close to the line between its neighbours is not a corner
 OSM = "© OpenStreetMap contributors (ODbL)"
@@ -54,6 +58,9 @@ MISSING = {
 }
 for _shape in ("buildings", "green", "roads"):
     MISSING[_shape] += " If that is done, PLACE_RADIUS_M may have to be raised to reach the whole of the node's cell."
+for _shape in ("contours", "streams"):
+    MISSING[_shape] += (" If that is done, TERRAIN_RADIUS_M may have to be raised to reach the node's cells, and a height"
+                        " file of your own needs its licence set in TERRAIN_DEM_LICENCE.")
 PARTLY = {"en": "There are shapes for {n} of the {m} cells.",
           "id": "Bentuk hanya tersedia untuk {n} dari {m} sel.",
           "es": "Hay formas para {n} de las {m} celdas."}
@@ -134,6 +141,9 @@ class Frame:
             if ring[0] != ring[-1]:
                 ring.append(ring[0])
         self.geojson = json.dumps(h3.cells_to_geo(self.cells))
+        longitudes = [lng for c in self.cells for lng, _ in ground._ring(c)]
+        # Such cells come out of h3 as a shape that goes round the world, and so would a stored line that crosses there.
+        self.across = max(longitudes) - min(longitudes) > 180
 
     def metres(self, lng: float, lat: float) -> tuple[float, float]:
         x, y = self._project(lng, lat)
@@ -151,8 +161,10 @@ def frame(home: tuple[float, float], cells: list[str]) -> Frame:
     return Frame(home, cells)
 
 
-def missing(shape: str) -> str:
-    """What to say when `cut` answers None."""
+def missing(shape: str, fr: Frame | None = None) -> str:
+    """What to say when `cut` answers None; give the frame it was asked about, when there is one."""
+    if fr is not None and fr.across:
+        return "The node's cells lie on both sides of the 180° meridian, and nothing can be cut there yet."
     return MISSING[shape]
 
 
@@ -174,6 +186,8 @@ def inside(fr: Frame, x: float, y: float, slack: float = 1.0) -> bool:
 
 def cut(cur, fr: Frame, shape: str) -> dict | None:
     """One shape of SHAPES, cut to the cells. The picture's answer carries its credit and no lines: it is pixels."""
+    if fr.across:
+        return None
     if shape == "picture":
         kept = _picture(fr)
         return None if kept is None else _answer(fr, shape, [], [], [kept[0]])
@@ -232,7 +246,7 @@ def _covered(cur, fr: Frame, table: str) -> set[str]:
     def far(a, cell):
         return max(h3.great_circle_distance(a, v, unit="m") for v in h3.cell_to_boundary(cell))
 
-    point, reach = (run["lat"], run["lon"]), run["radius_m"]
+    point, reach = (run["lat"], run["lon"]), run["radius_m"] * FETCH_REACH
     return {c for c in {fr.home, *fr.cells}
             if far(point, c) <= reach and (c == fr.home or far((lat, lon), c) + round_cell <= reach)}
 
@@ -292,10 +306,15 @@ def _run(cur, fr: Frame, sql: str, source: str, kind_of: int, within: list[str] 
     cut_to = json.dumps(h3.cells_to_geo(within)) if within else fr.geojson
     cur.execute(sql.format(source=source, shape=shape), {"frame": cut_to, "type": kind_of, **params})
     found, out, least = set(), [], 3 if kind_of == 3 else 2
+    corners = [p for ring in fr.outline for p in ring]
+    west, south = (min(v) - SLACK_M for v in zip(*corners))
+    east, north = (max(v) + SLACK_M for v in zip(*corners))
     for row in cur.fetchall():
         line: list = []
         for lng, lat in json.loads(row["line"])["coordinates"]:
             p = fr.point(lng, lat)
+            if not (west <= p[0] <= east and south <= p[1] <= north):
+                raise ValueError("A shape reaches outside the node's cells, so nothing of it is handed out.")
             if not line or p != line[-1]:
                 line.append(p)
         if len({tuple(p) for p in line}) >= least:      # rounding can fold a small ring or line onto itself
@@ -338,16 +357,22 @@ def _drawn(fr: Frame, shape: str) -> tuple[list, str] | None:
         d = json.loads((terrain.cache() / "drawing.json").read_text())
     except (OSError, ValueError):
         return None
-    if d.get("computed_at") != r.get("computed_at") or not set(fr.cells) <= set(d.get("cells") or []):
+    try:
+        if d["computed_at"] != r.get("computed_at") or not set(fr.cells) <= set(d["cells"]):
+            return None
+        geoms = [f["geometry"] for f in d[shape]["features"]]
+    except (KeyError, TypeError):                 # it parses, but it is not what the pack writes
         return None
-    return [f["geometry"] for f in d[shape]["features"]], r.get("attribution") or ""
+    if not all(isinstance(g, dict) for g in geoms):
+        return None
+    return geoms, r.get("attribution") or ""
 
 
 def _picture(fr: Frame) -> tuple[str, int, list] | None:
     """(credit, zoom, tiles as (column, row from the south, bytes)) of the satellite kept over the cells, or None
     unless the finest tiles kept cover every one the cells touch."""
     path = basemap.ground_dir() / "imagery.mbtiles"
-    if not path.is_file():
+    if fr.across or not path.is_file():
         return None
     corners = [p for c in fr.cells for p in ground._ring(c)]
     try:
@@ -381,15 +406,21 @@ def _mercator(lng: float, lat: float, z: int) -> tuple[float, float]:
 
 
 def picture(fr: Frame) -> bytes | None:
-    """The satellite over the cells as a PNG, in the tiles' own pixels. Its edges are those of the box round
-    `fr.outline`, so it lies under the drawing as it is; what is outside the cells is paper. None when `cut` has no
-    picture."""
+    """The satellite over the cells as a PNG, PICTURE_PX on its longer side and the other in proportion to the
+    metres, whatever the size of a tile's pixel there. Its edges are those of the box round `fr.outline`, so it lies
+    under the drawing as it is; what is outside the cells is paper. None when `cut` has no picture."""
     kept = _picture(fr)
-    return None if kept is None else _png(_satellite(fr, kept))
+    if kept is None:
+        return None
+    xs, ys = zip(*(p for ring in fr.outline for p in ring))
+    wide, high = max(xs) - min(xs), max(ys) - min(ys)
+    # one size for every place: the tiles' own pixels against the metres would give away the latitude
+    scale = PICTURE_PX / max(wide, high)
+    return _png(_satellite(fr, kept, (round(wide * scale), round(high * scale))))
 
 
-def _satellite(fr: Frame, kept: tuple, size: tuple[int, int] | None = None) -> Image.Image:
-    """The box round the cells cut out of the tiles, at their own pixels or at `size`, in a new image that holds
+def _satellite(fr: Frame, kept: tuple, size: tuple[int, int]) -> Image.Image:
+    """The box round the cells cut out of the tiles at `size`, in a new image that holds
     nothing of the tile file but the pixels inside the cells."""
     _, z, tiles = kept
     left = min(c for c, _, _ in tiles)
@@ -399,7 +430,7 @@ def _satellite(fr: Frame, kept: tuple, size: tuple[int, int] | None = None) -> I
     for column, row, data in tiles:
         try:
             tile = Image.open(BytesIO(data)).convert("RGBA")
-        except OSError:
+        except (OSError, SyntaxError, ValueError):     # Pillow raises any of the three for a damaged file
             continue                                    # a tile that cannot be read stays paper
         mosaic.paste(tile, (256 * (column - left), 256 * (2 ** z - 1 - row - top)), tile)
 
@@ -411,9 +442,7 @@ def _satellite(fr: Frame, kept: tuple, size: tuple[int, int] | None = None) -> I
     box = (min(x for x, _ in at), min(y for _, y in at), max(x for x, _ in at), max(y for _, y in at))
     # first in the tiles' own pixels, so that no resampling can carry anything from outside in
     mosaic, kept_at = _painted(fr, mosaic, pixel)
-    if size:
-        mosaic = _grown(mosaic, kept_at)
-    size = size or (max(1, round(box[2] - box[0])), max(1, round(box[3] - box[1])))
+    mosaic = _grown(mosaic, kept_at)
     across, down = size[0] / (box[2] - box[0]), size[1] / (box[3] - box[1])
 
     def placed(lng: float, lat: float) -> tuple[float, float]:

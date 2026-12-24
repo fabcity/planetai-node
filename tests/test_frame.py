@@ -12,11 +12,13 @@ import sqlite3
 import sys
 import tempfile
 import time
+import struct
 import xml.etree.ElementTree as ET
+import zlib
 from io import BytesIO
 from pathlib import Path
 
-from PIL import Image, ImageDraw, PngImagePlugin
+from PIL import Image, ImageChops, ImageDraw, PngImagePlugin
 
 LAT, LON = -21.53719, 80.26341
 os.environ.update(NODE_LAT=str(LAT), NODE_LON=str(LON), NODE_NAME="test-node", PACK_OUT=tempfile.mkdtemp(),
@@ -103,6 +105,16 @@ assert frame._drawn(frame.frame((LAT, LON), sorted(h3.grid_disk(HOME, 1))), "con
     "a cell it was not drawn for"
 (TERRAIN / "drawing.json").write_text("{")
 assert frame._drawn(one, "contours") is None
+for said, body in (("a list", [DRAWN]), ("a shape short", {k: v for k, v in DRAWN.items() if k != "contours"}),
+                   ("a shape that is a list", {**DRAWN, "contours": [LINE]}),
+                   ("a feature without a geometry", {**DRAWN, "contours": {"features": [{"type": "Feature"}]}}),
+                   ("an empty geometry", {**DRAWN, "contours": {"features": [{**LINE, "geometry": None}]}}),
+                   ("cells that are a number", {**DRAWN, "cells": 1})):
+    (TERRAIN / "drawing.json").write_text(json.dumps(body))
+    try:
+        assert frame._drawn(one, "contours") is None, f"{said}: no data"
+    except (AttributeError, KeyError, TypeError) as e:
+        raise AssertionError(f"{said}: {type(e).__name__}, not no data") from None
 (TERRAIN / "drawing.json").unlink()
 assert frame._drawn(one, "contours") is None and frame.cut(None, one, "contours") is None
 put()
@@ -117,6 +129,9 @@ for shape, command in (("buildings", "planetai run place refresh"), ("green", "p
                        ("picture", "planetai run earth-engine basemap")):
     said = frame.missing(shape)
     assert command in said and said.endswith(".") and "\n" not in said, shape
+    assert frame.missing(shape, one) == said, "a frame elsewhere changes nothing"
+for shape in ("contours", "streams"):
+    assert "TERRAIN_RADIUS_M" in frame.missing(shape) and "TERRAIN_DEM_LICENCE" in frame.missing(shape), shape
 assert set(frame.SHAPES) == {"buildings", "green", "roads", "water", "contours", "streams", "picture"}
 
 # ---------------------------------------------------------------- the picture's tiles
@@ -150,6 +165,62 @@ tiles((MID[0] + 3, MID[1]))
 assert frame.cut(None, one, "picture") is None, "tiles elsewhere are no picture of here"
 TILES.write_bytes(b"not a database")
 assert frame.cut(None, one, "picture") is None
+
+# ---------------------------------------------------------------- cells on both sides of the 180th meridian
+ACROSS_AT = (-35.1234, 179.9999)                                  # made up, open sea
+ACROSS_CELL = h3.latlng_to_cell(*ACROSS_AT, 8)
+lngs = [lng for _, lng in h3.cell_to_boundary(ACROSS_CELL)]
+assert max(lngs) - min(lngs) > 180, "the made-up cell does cross"
+across_it = frame.frame(ACROSS_AT, [ACROSS_CELL])
+TILES.unlink(missing_ok=True)
+db = sqlite3.connect(TILES)
+db.executescript("CREATE TABLE metadata (name TEXT, value TEXT);"
+                 "CREATE TABLE tiles (zoom_level INTEGER, tile_column INTEGER, tile_row INTEGER, tile_data BLOB);")
+raw = BytesIO()
+Image.new("RGB", (256, 256), (255, 0, 0)).save(raw, "PNG")
+db.execute("INSERT INTO tiles VALUES (0, 0, 0, ?)", (raw.getvalue(),))      # one tile, the whole world
+db.commit()
+db.close()
+for shape in frame.SHAPES:
+    assert frame.cut(None, across_it, shape) is None, f"{shape}: nothing is cut there, and nothing is asked"
+    said = frame.missing(shape, across_it)
+    assert "180° meridian" in said and said.endswith(".") and "\n" not in said and "planetai run" not in said, shape
+assert frame.picture(across_it) is None
+drawn_there = ET.fromstring(frame.svg([], across_it))
+there = [(int(x), -int(y)) for el in drawn_there if el.tag.endswith("path")
+         for x, y in re.findall(r"(-?\d+),(-?\d+)", el.attrib["d"])]
+assert there and all(abs(x) < 700 and abs(y) < 700 for x, y in there), "the outline still, in its own metres"
+empty = Image.open(BytesIO(frame.png([], across_it)))
+assert empty.width == 1600 and any(sum(c) < 300 for _, c in empty.getcolors(empty.width * empty.height))
+
+# ---------------------------------------------------------------- the last guard on what is handed out
+
+
+class Rows:
+    """A cursor that answers one line, whatever it is asked."""
+
+    def __init__(self, pts):
+        east = 111195.0 * math.cos(math.radians(MID[0]))
+        self.line = json.dumps({"coordinates": [[MID[1] + x / east, MID[0] + y / 111195.0] for x, y in pts]})
+
+    def execute(self, *a):
+        pass
+
+    def fetchall(self):
+        return [{"src": "osm", "line": self.line}]
+
+
+xs = [x for r in one.outline for x, _ in r]
+ys = [y for r in one.outline for _, y in r]
+for x, y in ((max(xs) + 1, 0), (min(xs) - 1, 0), (0, max(ys) + 1), (0, min(ys) - 1)):
+    assert frame._run(Rows([(0, 0), (x, y)]), one, frame.LINES, frame.GIVEN, 2)[1], "a metre out is the rounding"
+for x, y in ((max(xs) + 6, 0), (min(xs) - 6, 0), (0, max(ys) + 6), (0, min(ys) - 6), (40000, 0)):
+    try:
+        frame._run(Rows([(0, 0), (x, y)]), one, frame.LINES, frame.GIVEN, 2)
+    except ValueError as e:
+        assert not re.search(r"\d", str(e)) and str(e).endswith("."), "a plain sentence, no number and no place"
+    else:
+        raise AssertionError("a point outside the box round the cells is not handed out")
 
 # ---------------------------------------------------------------- the picture, pixel by pixel
 RED, FIELD, PAPER = (255, 0, 0), (40, 90, 40), (249, 245, 242)
@@ -213,6 +284,20 @@ def red(im) -> int:
     return sum(n for n, (r, g, b) in im.convert("RGB").getcolors(im.width * im.height) if r - g > 60 and r - b > 60)
 
 
+def stray(im) -> int:
+    """Pixels that are not on the way from the paper to the field's own colour: anything else came from outside."""
+    def on_the_way(c):
+        t = (PAPER[1] - c[1]) / (PAPER[1] - FIELD[1])
+        return -0.01 <= t <= 1.01 and all(abs(p + t * (f - p) - v) <= 2 for p, f, v in zip(PAPER, FIELD, c))
+    return sum(n for n, c in im.convert("RGB").getcolors(im.width * im.height) if not on_the_way(c))
+
+
+def fields(im) -> tuple:
+    """The box round the pixels that are exactly the field's colour."""
+    r, g, b = ImageChops.difference(im.convert("RGB"), Image.new("RGB", im.size, FIELD)).split()
+    return ImageChops.lighter(ImageChops.lighter(r, g), b).point(lambda v: 0 if v else 255).getbbox()
+
+
 def clean(raw: bytes):
     """The file as an image, once it is shown to hold nothing beside its pixels."""
     im = Image.open(BytesIO(raw))
@@ -231,19 +316,23 @@ def metres_of(fr):
 two_cells = [HOME, sorted(set(h3.grid_disk(HOME, 1)) - {HOME})[0]]
 pair = frame.frame((LAT, LON), two_cells)
 ring6 = sorted(set(h3.grid_disk(HOME, 1)) - {HOME})
-for held, fr in (([HOME], one), (two_cells, pair), (ring6, six)):
+apart = [HOME, sorted(set(h3.grid_disk(HOME, 2)) - set(h3.grid_disk(HOME, 1)))[0]]
+south_at = (-54.53719, 80.26341)                                  # made up, open sea, the same tiles' zoom
+south = [h3.latlng_to_cell(*south_at, 8)]
+for held, fr in (([HOME], one), (south, frame.frame(south_at, south)), (two_cells, pair), (ring6, six),
+                 (apart, frame.frame((LAT, LON), apart))):
     red_tiles(held)
     im = clean(frame.picture(fr))
-    assert red(im) == 0, "what is outside the cells is painted over, not masked"
-    west, south, east, north = metres_of(fr)
-    assert abs(im.width / im.height - (east - west) / (north - south)) < 0.04, "the box round the outline, and no more"
+    assert red(im) == 0 and stray(im) == 0, "what is outside the cells is painted over, not masked"
+    west, low, east, north = metres_of(fr)
+    assert max(im.size) == 1600, "one size for every place: the tiles' own pixels would give the latitude away"
+    assert abs(im.width / im.height - (east - west) / (north - low)) < 0.005, "the box round the outline, and no more"
     assert im.getpixel((0, 0)) == PAPER, "the corner of the box is outside every cell"
-    # every side of the box is reached by a cell, so the cells' own pixels come within a few of it
-    field = im.point(lambda v: v).load()
-    seen = [(i, j) for i in range(im.width) for j in range(im.height) if field[i, j] == FIELD]
-    assert min(i for i, _ in seen) <= 6 and max(i for i, _ in seen) >= im.width - 7
-    assert min(j for _, j in seen) <= 6 and max(j for _, j in seen) >= im.height - 7
-assert im.getpixel((im.width // 2, im.height // 2)) == PAPER, "the cell in the middle of the ring is painted over too"
+    # every side of the box is reached by a cell, so the cells' own pixels come within a few of the tiles' of it
+    seen = fields(im)
+    assert seen[0] <= 60 and seen[2] >= im.width - 60 and seen[1] <= 60 and seen[3] >= im.height - 60
+    if fr is six:
+        assert im.getpixel((im.width // 2, im.height // 2)) == PAPER, "the middle of the ring is painted over too"
 
 # two cells side by side: no line of paper where they meet
 red_tiles(two_cells)
@@ -265,6 +354,49 @@ red_tiles([HOME], skip=1)
 assert frame.picture(one) is None and frame.cut(None, one, "picture") is None
 TILES.unlink()
 assert frame.picture(one) is None
+
+
+# a damaged tile is paper, and the rest of the picture is drawn
+def chunk(kind: bytes, body: bytes) -> bytes:
+    return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+
+def checksum(raw: bytes) -> bytes:
+    at = raw.index(b"IHDR") + 4 + 13
+    return raw[:at] + bytes([raw[at] ^ 255]) + raw[at + 1:]
+
+
+def short(raw: bytes) -> bytes:
+    return raw[:len(raw) // 2]
+
+
+def wrong_length(raw: bytes) -> bytes:
+    at = raw.index(b"IDAT") - 4
+    return raw[:at] + struct.pack(">I", 5) + raw[at + 4:]
+
+
+def short_chunk(raw: bytes) -> bytes:
+    return raw[:33] + chunk(b"pHYs", b"\0\0") + raw[33:]
+
+
+for damage in (checksum, short, wrong_length, short_chunk):
+    red_tiles([HOME], z=16)
+    whole = clean(frame.picture(one))
+    db = sqlite3.connect(TILES)
+    middle = mercator(MID[1], MID[0], 16)
+    where = (int(middle[0] // 256), 2 ** 16 - 1 - int(middle[1] // 256))
+    data = db.execute("SELECT tile_data FROM tiles WHERE tile_column = ? AND tile_row = ?", where).fetchone()[0]
+    db.execute("UPDATE tiles SET tile_data = ? WHERE tile_column = ? AND tile_row = ?", (damage(data), *where))
+    db.commit()
+    db.close()
+    try:
+        im = clean(frame.picture(one))
+    except (SyntaxError, ValueError) as e:
+        raise AssertionError(f"{damage.__name__}: {type(e).__name__} instead of a picture") from None
+    assert whole.getpixel((whole.width // 2, whole.height // 2)) == FIELD
+    assert im.getpixel((im.width // 2, im.height // 2)) == PAPER, f"{damage.__name__}: that tile is paper"
+    assert fields(im) and stray(im) == 0, f"{damage.__name__}: the rest is drawn"
+TILES.unlink()
 
 
 # ---------------------------------------------------------------- the two files
