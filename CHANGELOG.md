@@ -15,6 +15,15 @@ one more feed for the board.
   figure. See [how old a figure is](docs/site/concepts.md#how-old-a-figure-is-and-whether-you-can-use-it).
 - **24 Dec: sensors say how often they speak.** The AirGradient, PurpleAir, Smart Citizen, Bali Air Dispatch and Predict
   packs now store a cadence, and the place pack counts `green_ha`.
+- **24 Dec: a building the satellite sees is stored whole, in one row.** The `place` pack asks Google Open Buildings
+  for the footprints in four parts that meet at the node's point. A building on the line between two parts was stored
+  in pieces and counted once for each piece. It now goes into `place_buildings_sat` whole and is counted once, and so
+  does a building whose outline has several parts. The pack changes the table by itself. At the next monthly refresh
+  `sat_buildings` goes down a little and `osm_building_coverage` goes up a little, because those buildings are no
+  longer counted twice. See [the place pack](docs/site/packs-reference.md#place).
+- **24 Dec: `planetai run place verify` leaves the satellite's footprints as they are when Overpass does not answer.**
+  After a move, or with a new `PLACE_RADIUS_M`, it fetched them all the same, while the map in the node was still the
+  old one. It now tells you they were not fetched and asks you to run it again when Overpass answers.
 - **25 Dec: tests, their data and the docs use the middle of the node's cell.** Where one of them needs a place near
   node 1, it takes the middle of its cell, and the ground drawing that ships with the page is redrawn from there. The
   page and the node's code stay the same.

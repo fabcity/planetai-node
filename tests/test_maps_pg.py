@@ -820,6 +820,37 @@ ac.execute("DELETE FROM readings WHERE sensor_id = 'place-gis'")
 ac.execute("DELETE FROM sensors WHERE sensor_id = 'place-gis'")
 print("  the drawing count: nothing before the first drawing, then one private row a day; it never lifts an Index cell off one sensor")
 
+# ---------------------------------------------------------------- the place pack's satellite footprints
+# A building's outline can have several parts, and it is one building, so one row. The table of a node that ran before
+# 24 Dec 2026 took outlines of one part only: the next fetch has to widen it, and the fetch after that finds it wide.
+import json  # noqa: E402
+sys.path.insert(0, "packs/place")
+import satellite  # noqa: E402
+
+
+class Town:
+    """An Earth Engine that answers everything with the same two buildings, one of them in two parts."""
+    parts = [[[[x, 10], [x + 1, 10], [x + 1, 11], [x, 11], [x, 10]]] for x in (20, 22, 24)]
+    def __getattr__(self, _name): return self
+    def __call__(self, *_a): return self
+    def getInfo(self):
+        return {"features": [{"geometry": g, "properties": {"confidence": c, "area_in_meters": 90}} for g, c in (
+            ({"type": "Polygon", "coordinates": self.parts[0]}, 0.7), ({"type": "MultiPolygon", "coordinates": self.parts[1:]}, 0.9))]}
+
+
+with psycopg.connect(url) as pc:
+    pc.execute("DROP TABLE IF EXISTS place_buildings_sat")
+    pc.execute("""CREATE TABLE place_buildings_sat (id BIGSERIAL PRIMARY KEY, source TEXT NOT NULL, confidence REAL, area_m2 REAL,
+                  geom geometry(Polygon, 4326) NOT NULL, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now())""")
+    pc.execute("CREATE INDEX place_buildings_sat_geom ON place_buildings_sat USING GIST (geom)")
+    pc.commit = lambda: None                                              # the pack commits; this suite leaves nothing
+    for turn in ("on a table that takes one part", "on the table it widened"):
+        assert satellite.footprints(Town(), pc, 10.0, 20.0, 1000) == (2, 0.8), turn
+        got = pc.execute("SELECT ST_GeometryType(geom), ST_NumGeometries(geom), ST_SRID(geom), area_m2 FROM place_buildings_sat ORDER BY confidence").fetchall()
+        assert got == [("ST_Polygon", 1, 4326, 90.0), ("ST_MultiPolygon", 2, 4326, 90.0)], (turn, got)
+    pc.rollback()
+print("  satellite footprints: a building in two parts is one row, and a table made for one part is widened by the fetch")
+
 # ---------------------------------------------------------------- init.sql without PostGIS
 # A database where PostGIS cannot be created stops init.sql at its first statement, with the step that fixes it and
 # Postgres's own reason beside it. A role that may not create extensions is the faithful case: postgis is not trusted.
