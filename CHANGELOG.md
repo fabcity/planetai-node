@@ -11,7 +11,8 @@ one more feed for the board. There is also a new page you can try at its own add
   community node covers nineteen or more, a private one up to seven. GBIF is asked about the cell the node stands in and
   the six around it, and the help under **Name species with GBIF** and the docs now say so. The docs also sent you to
   Village to print the node's cells, which are drawn at Cell scale, with the token. See
-  [Place](docs/site/place.md#the-cells-it-covers).
+  [Place](docs/site/place.md#the-cells-it-covers). The help panel on Place says it too,
+  for the territory and for the species confirmed here.
 - **24 Dec: `GET /layers` lists every layer the node holds.** Each one has a name in three languages, and where the node
   has a figure for it you get the figure, its date and a verdict. Where it has none, the layer says why. It is open at
   `SHARE_LEVEL=open` and needs a token at `off`. See [the API](docs/site/api.md#get-layers).

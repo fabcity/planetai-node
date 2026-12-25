@@ -268,14 +268,16 @@ old line, so no sensor that counted before stops counting.
 
 ## The territory
 
-On a community node the map opens on the ground it covers, its seven resolution-7 cells, drawn as the 49
-resolution-8 cells inside them. Its own cell is filled in blue. A home that sends to it fills the cell it stands in,
+On a community node the map opens on its territory, the seven resolution-7 cells around it, drawn as the 49
+resolution-8 cells inside them. They differ from the cells it covers, which show at Cell scale. Its own cell is
+filled in blue. A home that sends to it fills the cell it stands in,
 never its point. A cell with a public station has a solid outline, and one with a radio the mesh gateway hears a
 dashed one. A cell where one of the node's own sensors was heard in the last 24 hours is a light blue, and every
 other cell is not read yet. When one cell holds more than one of these, the first in that order is drawn.
 
 Under the screen a line counts them, "The territory: 49 cells, 6 read", with one swatch for each kind of cell. A
-home or a station outside the seven is neither drawn nor listed there; the map's marks and Data › Sensors name it. A private node's map has none of this.
+home or a station outside those seven resolution-7 cells is neither drawn nor listed there; the map's marks and
+Data › Sensors name it. A private node's map has none of this.
 
 ## The tools
 
@@ -405,7 +407,8 @@ note and your name, and whether the image model on this node describes it. The i
 was taken, else in the node's cell; the node strips EXIF and GPS from the file and keeps it.
 
 **Species confirmed here** is the list under the species row: a table of what somebody here confirmed in an image,
-how often, where, and GBIF's open records by others in the node's seven cells, token only. Those seven are the cell it stands in and the six around it, also on a community node that covers more.
+how often, where, and GBIF's open records by others in the cell the node stands in and the six around it, token only.
+That count stays on those seven, however many cells the node covers.
 
 ## When the map is thin
 
