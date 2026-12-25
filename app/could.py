@@ -259,12 +259,19 @@ def _facts() -> dict:
         return reading.facts(cur)
 
 
-def _ideas() -> list[dict]:
-    """The ideas as they stand now, each with its words by language and the layer it is tied to."""
+def ideas_from(doc: dict, have: set) -> list[dict]:
+    """Six ideas from the node's own reading, or as many as the facts allow and never under four, each with its words
+    in English and Indonesian and the layer it is tied to."""
     import reading  # noqa: PLC0415
-    have = {layer["key"] for layer in _layers()}
-    return [{"id": a["id"], "layer": a["layer_key"], "title": {"en": a["title"]}, "why": {"en": a["why"]},
-             "first_step": {"en": a["first_step"]}} for a in reading.rules(_facts(), have=have)["avenues"]]
+    said = {lang: reading.rules(doc, have=have, least=6, lang=lang)["avenues"] for lang in ("en", "id")}
+    return [{"id": en["id"], "layer": en["layer_key"],
+             **{part: {"en": en[part], "id": other[part]} for part in ("title", "why", "first_step")}}
+            for en, other in zip(said["en"], said["id"])]
+
+
+def _ideas() -> list[dict]:
+    """The ideas as they stand now."""
+    return ideas_from(_facts(), {layer["key"] for layer in _layers()})
 
 
 def idea_hash(idea: dict) -> str:

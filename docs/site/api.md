@@ -388,7 +388,7 @@ Access: act
 
 The sentences about what could be done, for every layer, as they stand on this node: the pack's, with the household's changes and its own. Returns `{layers: [{key, name, pack, sentences}], ideas}`, where each sentence is `{id, say, when, own, changed, off, read, hash}`. `read` is the date somebody marked these words as read, or null, and `hash` is what [marking them](#post-couldread) takes. See [how a pack writes them](../PACKS.md#what-could-be-done).
 
-`ideas` are what could be started, up to six of them, worked out from what the node holds now: `{id, layer, title, why, first_step, read, hash}`, each tied to one layer. An idea counts as read while its title and first step stay the same, and the figures in `why` can move without undoing that. The list is empty when the node cannot work them out.
+`ideas` are what could be started, up to six of them, worked out from what the node holds now: `{id, layer, title, why, first_step, read, hash}`, each tied to one layer, with `title`, `why` and `first_step` in English and Indonesian. An idea counts as read while its title and first step stay the same, and the figures in `why` can move without undoing that. The list is empty when the node cannot work them out.
 
 ### PUT /could/{layer}/{sid}
 Access: admin

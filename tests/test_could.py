@@ -380,10 +380,12 @@ EMPTY = reading.shape(latest={}, hydro=None, energy=None, index=None, supply=Non
 C._facts = lambda: EMPTY                                     # only the database is stood in for
 r = client.get("/could", headers=ACT).json()
 ideas = r["ideas"]
-assert len(ideas) == 4 and all(i["read"] is None and i["layer"] and i["hash"] and i["title"]["en"] and i["first_step"]["en"] for i in ideas), ideas
+assert len(ideas) == 6 and all(i["read"] is None and i["layer"] and i["hash"] for i in ideas), ideas
+assert all(i[part][lang] for i in ideas for part in ("title", "why", "first_step") for lang in ("en", "id")), ideas
+assert all(i["title"]["id"] != i["title"]["en"] for i in ideas), "the Indonesian is its own words"
 assert client.get("/could").status_code == 401
 marked = client.post("/could/read", json={"seen": {f"ideas/{i['id']}": i["hash"] for i in ideas}}, headers=ADMIN)
-assert marked.status_code == 200 and marked.json() == {"read": 4}, marked.text
+assert marked.status_code == 200 and marked.json() == {"read": 6}, marked.text
 assert all(i["read"] == today for i in client.get("/could", headers=ACT).json()["ideas"])
 kept_now = yaml.safe_load(FILE.read_text(encoding="utf-8"))["read"]
 assert all(set(kept_now[f"ideas/{i['id']}"]) == {"on", "hash"} for i in ideas), "the date and no name"

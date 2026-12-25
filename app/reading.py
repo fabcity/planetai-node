@@ -24,6 +24,7 @@ from datetime import date, datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
 import cells
+from reading_id import ID
 
 log = logging.getLogger("planetai.reading")
 
@@ -254,27 +255,30 @@ def _tie(ident: str, have: set | None) -> str:
     return next((k for k in IDEA_LAYERS[ident] if have is None or k in have), "soil")
 
 
-def rules(doc: dict, have: set | None = None) -> dict:
+def rules(doc: dict, have: set | None = None, least: int = 4, lang: str = "en") -> dict:
     """The node's own reading of its place. Pure: the same facts give the same text.
 
     Each avenue carries an id of its own and, as `layer_key`, the layer of the page it is tied to: the first of its
     IDEA_LAYERS that `have` holds, or the first of all when `have` is not given.
 
     Every sentence carries its figure and says no more than the figure does, a rule whose facts are missing does not
-    fire, and an avenue that rests on a held figure cites it. Where fewer than four avenues fire, the gaps supply the
-    rest as things to map. The words are for any node anywhere: no place's own word for its council, no season."""
+    fire, and an avenue that rests on a held figure cites it. Where fewer than `least` avenues fire, the gaps supply the
+    rest as things to map. The words are for any node anywhere: no place's own word for its council, no season.
+
+    `lang` is "en" or "id". The rules and the figures are the same in both, and only the words change."""
     F = doc["facts"]
+    tr = (lambda s: s) if lang == "en" else (lambda s: ID.get(s, s))   # noqa: E731
     v = lambda k: F[k]["v"] if F.get(k) else None            # noqa: E731
     has = lambda *ks: all(F.get(k) is not None for k in ks)  # noqa: E731
     t = lambda k: say(k, v(k))                               # noqa: E731
-    near = lambda k: "within a kilometre" if v(k) == 0 else f"about {t(k)} km away"   # noqa: E731
-    within = "within a kilometre" if not has("place_radius_km") or v("place_radius_km") == 1 else f"within {t('place_radius_km')} km"
+    near = lambda k: tr("within a kilometre") if v(k) == 0 else tr("about {km} km away").format(km=t(k))   # noqa: E731
+    within = tr("within a kilometre") if not has("place_radius_km") or v("place_radius_km") == 1 else tr("within {km} km").format(km=t("place_radius_km"))
     thin = has("osm_coverage") and v("osm_coverage") < THIN
-    osm = lambda text: text[:-1] + ", as far as the public map goes." if thin else text   # noqa: E731
+    osm = lambda text: tr("{sentence}, as far as the public map goes.").format(sentence=text[:-1]) if thin else text   # noqa: E731
     count = lambda k, one, many: f"{t(k)} {one if v(k) == 1 else many}"   # noqa: E731
     lines: dict = {i: [] for i, _ in SECTIONS}
     found: list = []                                         # (figures it rests on, avenue)
-    lab = f"the lab {near('lab_km')}" if has("lab_km") else None
+    lab = tr("the lab {near}").format(near=near("lab_km")) if has("lab_km") else None
 
     def avenue(ident, rests, title, why, first, layer, action, signal):
         found.append((len(rests), {"id": ident, "layer_key": _tie(ident, have), "title": title, "why": why, "first_step": first, "layer": layer, "action": action, "signal": signal,
@@ -282,168 +286,201 @@ def rules(doc: dict, have: set | None = None) -> dict:
 
     # --- the region it belongs to
     if has("basin_km2", "bioregion_km2"):
-        ends = f" that ends in {t('basin_ends')}" if has("basin_ends") else ""
+        ends = tr(" that ends in {end}").format(end=tr(t("basin_ends"))) if has("basin_ends") else ""
         sea = has("basin_ends") and v("basin_ends") == "the sea"
-        lines["region"].append(f"Rain that falls here leaves by a basin of {t('basin_km2')} km²{ends}, inside a bioregion of {t('bioregion_km2')} km².")
-        avenue("walk-water", ("basin_km2", "bioregion_km2"), "Walk the water from here to the sea, and mark what enters it" if sea else "Walk the water downstream, and mark what enters it",
-               f"This place drains through a basin of {t('basin_km2')} km²{ends}. What leaves the ground here goes down it.",
-               "Follow the nearest river downstream for a morning with the neighbours, and photograph every drain and outfall on the way.",
+        lines["region"].append(tr("Rain that falls here leaves by a basin of {area} km²{ends}, inside a bioregion of {region} km².").format(
+            area=t("basin_km2"), ends=ends, region=t("bioregion_km2")))
+        avenue("walk-water", ("basin_km2", "bioregion_km2"),
+               tr("Walk the water from here to the sea, and mark what enters it") if sea else tr("Walk the water downstream, and mark what enters it"),
+               tr("This place drains through a basin of {area} km²{ends}. What leaves the ground here goes down it.").format(area=t("basin_km2"), ends=ends),
+               tr("Follow the nearest river downstream for a morning with the neighbours, and photograph every drain and outfall on the way."),
                "Bioregional strategies", "Map and research", "bioregional")
     if has("river_km"):
-        lines["region"].append("A river runs within a kilometre." if v("river_km") == 0 else f"The nearest river is about {t('river_km')} km away.")
+        lines["region"].append(tr("A river runs within a kilometre.") if v("river_km") == 0 else tr("The nearest river is about {km} km away.").format(km=t("river_km")))
     if has("grid", "fossil_low_pct", "fossil_high_pct"):
-        span = f"{t('fossil_low_pct')}%" if v("fossil_low_pct") == v("fossil_high_pct") else f"Between {t('fossil_low_pct')}% and {t('fossil_high_pct')}%"
-        lines["region"].append(f"{span} of the electricity here is made by burning fuel, on the {t('grid')} grid.")
+        span = f"{t('fossil_low_pct')}%" if v("fossil_low_pct") == v("fossil_high_pct") else tr("Between {low}% and {high}%").format(low=t("fossil_low_pct"), high=t("fossil_high_pct"))
+        lines["region"].append(tr("{span} of the electricity here is made by burning fuel, on the {grid} grid.").format(span=span, grid=t("grid")))
         if v("fossil_low_pct") >= 60:
-            avenue("share-panels", ("fossil_low_pct", "fossil_high_pct", "grid"), "Count the roofs that could carry panels, then share one array among neighbours",
-                   f"At least {t('fossil_low_pct')}% of the power on the {t('grid')} grid is made by burning fuel.",
-                   "List ten roofs on the street that face the sun, and ask who would share the cost of one array.",
+            avenue("share-panels", ("fossil_low_pct", "fossil_high_pct", "grid"), tr("Count the roofs that could carry panels, then share one array among neighbours"),
+                   tr("At least {share}% of the power on the {grid} grid is made by burning fuel.").format(share=t("fossil_low_pct"), grid=t("grid")),
+                   tr("List ten roofs on the street that face the sun, and ask who would share the cost of one array."),
                    "Infrastructure", "Experiment", "asset")
     if has("index_place", "index_label", "index_measured", "index_cells"):
-        lines["region"].append(f"{t('index_place')} is on the Fab City Index as {t('index_label')}, with {t('index_measured')} of {t('index_cells')} cells measured.")
+        lines["region"].append(tr("{place} is on the Fab City Index as {label}, with {measured} of {cells} cells measured.").format(
+            place=t("index_place"), label=t("index_label"), measured=t("index_measured"), cells=t("index_cells")))
         if v("index_measured") < v("index_cells"):
-            avenue("fill-a-cell", ("index_measured", "index_cells"), "Fill one cell of the city's Index from this node",
-                   f"{t('index_measured')} of the {t('index_cells')} cells of {t('index_place')} on the Fab City Index {'is' if v('index_measured') == 1 else 'are'} measured. "
-                   "A node that measures here can fill another.",
-                   f"Open index.fab.city, find a cell of {t('index_place')} with no source, and see whether this node already holds the figure.",
+            why = (tr("{measured} of the {cells} cells of {place} on the Fab City Index is measured. A node that measures here can fill another.") if v("index_measured") == 1
+                   else tr("{measured} of the {cells} cells of {place} on the Fab City Index are measured. A node that measures here can fill another."))
+            avenue("fill-a-cell", ("index_measured", "index_cells"), tr("Fill one cell of the city's Index from this node"),
+                   why.format(measured=t("index_measured"), cells=t("index_cells"), place=t("index_place")),
+                   tr("Open index.fab.city, find a cell of {place} with no source, and see whether this node already holds the figure.").format(place=t("index_place")),
                    "Global networks", "Map and research", "asset")
     if has("lab_km", "labs_near", "labs_radius_km"):
-        lines["region"].append(f"The nearest place to make or fix something is {near('lab_km')}, "
-                               + (f"the only one within {t('labs_radius_km')} km." if v("labs_near") == 1 else f"one of {t('labs_near')} within {t('labs_radius_km')} km."))
+        said = (tr("The nearest place to make or fix something is {near}, the only one within {km} km.") if v("labs_near") == 1
+                else tr("The nearest place to make or fix something is {near}, one of {n} within {km} km."))
+        lines["region"].append(said.format(near=near("lab_km"), n=t("labs_near"), km=t("labs_radius_km")))
     elif has("labs_near", "labs_radius_km") and v("labs_near") == 0:
-        lines["region"].append(f"No fab lab is listed within {t('labs_radius_km')} km.")
-        avenue("shared-bench", ("labs_near", "labs_radius_km"), "Start a shared bench before a lab", f"No fab lab is listed within {t('labs_radius_km')} km of here.",
-               "Put tools and a table in one room, one evening a week, and see who comes.", "Infrastructure", "Experiment", "socio-spatial")
+        lines["region"].append(tr("No fab lab is listed within {km} km.").format(km=t("labs_radius_km")))
+        avenue("shared-bench", ("labs_near", "labs_radius_km"), tr("Start a shared bench before a lab"),
+               tr("No fab lab is listed within {km} km of here.").format(km=t("labs_radius_km")),
+               tr("Put tools and a table in one room, one evening a week, and see who comes."), "Infrastructure", "Experiment", "socio-spatial")
 
     # --- what the land allows
     if has("green_share", "built_share"):
-        lines["land"].append(osm(f"{t('green_share')} of the ground {within} is green, and {t('built_share')} is built on."))
+        lines["land"].append(osm(tr("{green} of the ground {within} is green, and {built} is built on.").format(green=t("green_share"), within=within, built=t("built_share"))))
     if has("heat_delta_c"):
         hot = v("heat_delta_c") > 0.5
-        lines["land"].append(f"The surface here runs {t('heat_delta_c')} °C hotter than the land around it." if hot
-                             else "The surface here is no hotter than the land around it.")
+        lines["land"].append(tr("The surface here runs {deg} °C hotter than the land around it.").format(deg=t("heat_delta_c")) if hot
+                             else tr("The surface here is no hotter than the land around it."))
         if hot:
-            avenue("shade-and-soak", ("heat_delta_c",) + (("green_share",) if has("green_share") else ()), "Shade and soak the hardest ground",
-                   f"The surface runs {t('heat_delta_c')} °C hotter than the land around it" + (f", with {t('green_share')} of the ground green." if has("green_share") else "."),
-                   "Pick the hottest stretch of street, and plant or shade twenty metres of it before the next hot season.",
+            why = (tr("The surface runs {deg} °C hotter than the land around it, with {green} of the ground green.") if has("green_share")
+                   else tr("The surface runs {deg} °C hotter than the land around it."))
+            avenue("shade-and-soak", ("heat_delta_c",) + (("green_share",) if has("green_share") else ()), tr("Shade and soak the hardest ground"),
+                   why.format(deg=t("heat_delta_c"), green=t("green_share") if has("green_share") else ""),
+                   tr("Pick the hottest stretch of street, and plant or shade twenty metres of it before the next hot season."),
                    "Place-based interventions", "Experiment", "bioregional")
     if has("upslope_ha"):
         if v("upslope_ha") >= 1:
-            lines["land"].append(f"Water from {t('upslope_ha')} ha of higher ground passes this point.")
-            avenue("slow-water", ("upslope_ha",), "Slow the water where it gathers", f"Rain from {t('upslope_ha')} ha of higher ground runs past this point.",
-                   "After the next heavy rain, mark where water stands, and dig one soakaway there.", "Place-based interventions", "Experiment", "bioregional")
+            lines["land"].append(tr("Water from {ha} ha of higher ground passes this point.").format(ha=t("upslope_ha")))
+            avenue("slow-water", ("upslope_ha",), tr("Slow the water where it gathers"),
+                   tr("Rain from {ha} ha of higher ground runs past this point.").format(ha=t("upslope_ha")),
+                   tr("After the next heavy rain, mark where water stands, and dig one soakaway there."), "Place-based interventions", "Experiment", "bioregional")
         else:
-            lines["land"].append(f"Little water arrives from above: {t('upslope_ha')} ha of higher ground drains past this point.")
+            lines["land"].append(tr("Little water arrives from above: {ha} ha of higher ground drains past this point.").format(ha=t("upslope_ha")))
     if has("tree_share", "crop_share"):
-        lines["land"].append(f"{t('tree_share')} of the land is under trees, and {t('crop_share')} is farmed.")
+        lines["land"].append(tr("{trees} of the land is under trees, and {crops} is farmed.").format(trees=t("tree_share"), crops=t("crop_share")))
     if has("sat_buildings", "roads_km"):
-        lines["land"].append(f"The satellite counts {t('sat_buildings')} buildings {within}, along {t('roads_km')} km of road.")
+        lines["land"].append(tr("The satellite counts {n} buildings {within}, along {km} km of road.").format(n=t("sat_buildings"), within=within, km=t("roads_km")))
 
     # --- what people here need
     if has("air_days_over", "air_days"):
-        lines["needs"].append(f"On {t('air_days_over')} of the {t('air_days')} days the node measured, the air outside was over the WHO guideline for a day."
-                              if v("air_days_over") else f"On none of the {t('air_days')} days the node measured was the air outside over the WHO guideline for a day.")
+        said = (tr("On {over} of the {days} days the node measured, the air outside was over the WHO guideline for a day.") if v("air_days_over")
+                else tr("On none of the {days} days the node measured was the air outside over the WHO guideline for a day."))
+        lines["needs"].append(said.format(over=t("air_days_over"), days=t("air_days")))
         if v("air_days_over") * 10 >= v("air_days"):
-            avenue("build-sensors", ("air_days_over", "air_days"), "Build sensors with the neighbours, and agree what to do on a bad day",
-                   f"The air outside was over the WHO guideline on {t('air_days_over')} of the {t('air_days')} days the node measured.",
-                   "Hold one evening to assemble two kits, and write down who closes which window when the figure passes the guideline.",
+            avenue("build-sensors", ("air_days_over", "air_days"), tr("Build sensors with the neighbours, and agree what to do on a bad day"),
+                   tr("The air outside was over the WHO guideline on {over} of the {days} days the node measured.").format(over=t("air_days_over"), days=t("air_days")),
+                   tr("Hold one evening to assemble two kits, and write down who closes which window when the figure passes the guideline."),
                    "Learning", "Experiment", "socio-spatial")
     # the place pack looks no further than its radius: a distance when it found one, and a finding when it found none
-    for key, poi, what, short in (("clinic_km", "poi_health", "clinic or pharmacy", "clinic"), ("school_km", "poi_education", "school", "school")):
+    for key, poi, what, short, one in (("clinic_km", "poi_health", tr("clinic or pharmacy"), "clinic", tr("clinic")),
+                                       ("school_km", "poi_education", tr("school"), "school", tr("school"))):
         if has(key):
-            lines["needs"].append(osm(f"A {what} is drawn within a kilometre." if v(key) == 0 else f"The nearest {what} drawn is about {t(key)} km away."))
+            lines["needs"].append(osm(tr("A {what} is drawn within a kilometre.").format(what=what) if v(key) == 0
+                                      else tr("The nearest {what} drawn is about {km} km away.").format(what=what, km=t(key))))
         elif has(poi) and v(poi) == 0:
-            lines["needs"].append(osm(f"No {what} is drawn {within}."))
-            avenue("ask-" + short, (poi,) + (("osm_coverage",) if has("osm_coverage") else ()), f"Ask who walks to the {short}, and what would shorten the way",
-                   f"The public map shows {t(poi)} {what}s {within}" + (f", and it holds {t('osm_coverage')} of the buildings here." if has("osm_coverage") else "."),
-                   "Ask ten neighbours how they get there and what it costs them, and take the answers to the neighbourhood council.", "Communities", "Rethink", "socio-spatial")
+            lines["needs"].append(osm(tr("No {what} is drawn {within}.").format(what=what, within=within)))
+            many = tr("clinics or pharmacies") if short == "clinic" else tr("schools")
+            why = (tr("The public map shows {n} {what} {within}, and it holds {share} of the buildings here.") if has("osm_coverage")
+                   else tr("The public map shows {n} {what} {within}."))
+            avenue("ask-" + short, (poi,) + (("osm_coverage",) if has("osm_coverage") else ()),
+                   tr("Ask who walks to the {place}, and what would shorten the way").format(place=one),
+                   why.format(n=t(poi), what=many, within=within, share=t("osm_coverage") if has("osm_coverage") else ""),
+                   tr("Ask ten neighbours how they get there and what it costs them, and take the answers to the neighbourhood council."),
+                   "Communities", "Rethink", "socio-spatial")
     if has("market_km"):
-        lines["needs"].append(osm("A market is drawn within a kilometre." if v("market_km") == 0 else f"The nearest market drawn is about {t('market_km')} km away."))
+        lines["needs"].append(osm(tr("A market is drawn within a kilometre.") if v("market_km") == 0 else tr("The nearest market drawn is about {km} km away.").format(km=t("market_km"))))
     if has("supply_first", "supply_kind"):
         k, first = v("supply_kind"), t("supply_first")
-        water = {"truck": f"The water here comes by truck ({first}).", "bottled": f"The water here is bought bottled ({first}).",
-                 "rain": "The water here is rain kept from the roof.", "well": f"The water here comes from a well ({first}).",
-                 "spring": f"The water here comes from a spring ({first})."}.get(k)
+        said = {"truck": tr("The water here comes by truck ({who})."), "bottled": tr("The water here is bought bottled ({who})."),
+                "rain": tr("The water here is rain kept from the roof."), "well": tr("The water here comes from a well ({who})."),
+                "spring": tr("The water here comes from a spring ({who}).")}.get(k)
+        water = said.format(who=first) if said else None
         if k == "piped":
-            basin = {"same": ", in the same basin", "other": ", in another basin", "beyond": ", outside the basins this node holds"}.get(v("supply_basin"), "")
-            water = (f"The water here is piped by {first}" + (f", from works {near('supply_origin_km')}" if has("supply_origin_km") else "") + basin + ".")
+            basin = {"same": tr(", in the same basin"), "other": tr(", in another basin"), "beyond": tr(", outside the basins this node holds")}.get(v("supply_basin"), "")
+            works = tr(", from works {near}").format(near=near("supply_origin_km")) if has("supply_origin_km") else ""
+            water = tr("The water here is piped by {who}{works}{basin}.").format(who=first, works=works, basin=basin)
         if water:
             lines["needs"].append(water)
         if v("supply_holds") in ("fails at times", "fails often"):
-            fill = None if v("supply_second") == k else {"truck": "trucks", "well": "a well", "spring": "a spring", "bottled": "bottled water", "rain": "rain"}.get(v("supply_second"))
-            gap = f"It {v('supply_holds')}" + (f", and {fill} fill{'' if fill == 'trucks' else 's'} the gap" if fill else "") + "."
+            second = v("supply_second")
+            fill = None if second == k else {"truck": tr("trucks"), "well": tr("a well"), "spring": tr("a spring"), "bottled": tr("bottled water"), "rain": tr("rain")}.get(second)
+            holds = tr(v("supply_holds"))
+            if fill:
+                gap = (tr("It {holds}, and {fill} fill the gap.") if second == "truck" else tr("It {holds}, and {fill} fills the gap.")).format(holds=holds, fill=fill)
+            else:
+                gap = tr("It {holds}.").format(holds=holds)
             lines["needs"].append(gap)
-            avenue("dry-days", ("supply_first", "supply_kind", "supply_holds"), "Count the days the tap is dry", f"{water or ''} {gap}".strip(),
-                   "Keep a tally on one street for a month: each dry day, each truck bought and what it paid.", "Infrastructure", "Map and research", "asset")
+            avenue("dry-days", ("supply_first", "supply_kind", "supply_holds"), tr("Count the days the tap is dry"), f"{water or ''} {gap}".strip(),
+                   tr("Keep a tally on one street for a month: each dry day, each truck bought and what it paid."), "Infrastructure", "Map and research", "asset")
     if has("lab_km", "labs_near", "labs_radius_km"):
-        lines["needs"].append(f"What breaks here can be mended {near('lab_km')}.")
-        avenue("repair-evening", ("lab_km", "labs_near"), "Hold a repair evening", f"A place to make and fix things is {near('lab_km')}, "
-               + (f"the only one within {t('labs_radius_km')} km." if v("labs_near") == 1 else f"one of {t('labs_near')} within {t('labs_radius_km')} km."),
-               "Bring five broken things to one table, and see which can be mended with what is at hand.", "Learning", "Experiment", "asset")
+        lines["needs"].append(tr("What breaks here can be mended {near}.").format(near=near("lab_km")))
+        why = (tr("A place to make and fix things is {near}, the only one within {km} km.") if v("labs_near") == 1
+               else tr("A place to make and fix things is {near}, one of {n} within {km} km."))
+        avenue("repair-evening", ("lab_km", "labs_near"), tr("Hold a repair evening"), why.format(near=near("lab_km"), n=t("labs_near"), km=t("labs_radius_km")),
+               tr("Bring five broken things to one table, and see which can be mended with what is at hand."), "Learning", "Experiment", "asset")
 
     # --- how the place behaves
     if has("buildings_then", "buildings_then_year", "buildings_now", "buildings_now_year"):
         up = v("buildings_now") > v("buildings_then")
-        lines["system"].append(f"The satellite counted {t('buildings_now')} buildings here in {t('buildings_now_year')}, {'up from' if up else 'against'} "
-                               f"{t('buildings_then')} in {t('buildings_then_year')}."
-                               + (" More roofs, less soak, more heat: each feeds the next." if up and (has("green_share") or has("heat_delta_c")) else ""))
+        said = (tr("The satellite counted {now} buildings here in {now_year}, up from {then} in {then_year}.") if up
+                else tr("The satellite counted {now} buildings here in {now_year}, against {then} in {then_year}."))
+        counted = {"now": t("buildings_now"), "now_year": t("buildings_now_year"), "then": t("buildings_then"), "then_year": t("buildings_then_year")}
+        feeds = tr(" More roofs, less soak, more heat: each feeds the next.") if up and (has("green_share") or has("heat_delta_c")) else ""
+        lines["system"].append(said.format(**counted) + feeds)
         if up:
-            avenue("new-ground-rule", ("buildings_then", "buildings_then_year", "buildings_now", "buildings_now_year"), "Agree a rule for new ground",
-                   f"{t('buildings_then')} buildings in {t('buildings_then_year')}, {t('buildings_now')} in {t('buildings_now_year')}.",
-                   "Write one line the neighbourhood council can hold a builder to: what each new roof gives back in shade, or in ground that soaks.",
+            avenue("new-ground-rule", ("buildings_then", "buildings_then_year", "buildings_now", "buildings_now_year"), tr("Agree a rule for new ground"),
+                   tr("{then} buildings in {then_year}, {now} in {now_year}.").format(**counted),
+                   tr("Write one line the neighbourhood council can hold a builder to: what each new roof gives back in shade, or in ground that soaks."),
                    "Bioregional strategies", "Rethink", "bioregional")
     if has("osm_coverage"):
-        lines["system"].append(f"{t('osm_coverage')} of the buildings the satellite sees are on the public map." + (" What is not drawn is not planned for." if thin else ""))
+        lines["system"].append(tr("{share} of the buildings the satellite sees are on the public map.").format(share=t("osm_coverage"))
+                               + (tr(" What is not drawn is not planned for.") if thin else ""))
         if thin:
-            avenue("map-buildings", ("osm_coverage",), "Map the missing buildings and paths together", f"Only {t('osm_coverage')} of the buildings the satellite sees are on the public map.",
-                   "Spend two hours on openstreetmap.org with a neighbour, and draw the buildings of one street.", "Communities", "Map and research", "asset")
+            avenue("map-buildings", ("osm_coverage",), tr("Map the missing buildings and paths together"),
+                   tr("Only {share} of the buildings the satellite sees are on the public map.").format(share=t("osm_coverage")),
+                   tr("Spend two hours on openstreetmap.org with a neighbour, and draw the buildings of one street."), "Communities", "Map and research", "asset")
     if has("fossil_low_pct") and v("fossil_low_pct") >= 60:
-        lines["system"].append(f"At least {t('fossil_low_pct')}% of the power used here is made by burning fuel, so every hour of use here adds to it.")
+        lines["system"].append(tr("At least {share}% of the power used here is made by burning fuel, so every hour of use here adds to it.").format(share=t("fossil_low_pct")))
     if has("cells_held"):
-        lines["system"].append(("The node measures in none of its 7 cells." if v("cells_held") == 0 else f"The node measures in {t('cells_held')} of its 7 cells.")
-                               + (" What happens in the others reaches nobody." if v("cells_held") < 7 else ""))
+        said = (tr("The node measures in none of its 7 cells.") if v("cells_held") == 0
+                else tr("The node measures in {n} of its 7 cells.").format(n=t("cells_held")))
+        lines["system"].append(said + (tr(" What happens in the others reaches nobody.") if v("cells_held") < 7 else ""))
         if v("cells_held") < 3:
-            avenue("lend-a-kit", ("cells_held",), "Lend a kit to a neighbour in a cell nobody measures",
-                   "The node measures in none of its 7 cells." if v("cells_held") == 0 else f"The node measures in {t('cells_held')} of its 7 cells.",
-                   "Open Place at Cell scale, pick an open cell, and ask one family in it to keep a sensor for a month.", "Communities", "Experiment", "asset")
+            avenue("lend-a-kit", ("cells_held",), tr("Lend a kit to a neighbour in a cell nobody measures"), said,
+                   tr("Open Place at Cell scale, pick an open cell, and ask one family in it to keep a sensor for a month."), "Communities", "Experiment", "asset")
 
     # --- the life of the street
-    kinds = [(k, one, many) for k, one, many in (("poi_food", "to eat", "to eat"), ("poi_lodging", "to stay", "to stay"), ("poi_retail", "shop", "shops"),
-                                                 ("poi_services", "service", "services"), ("poi_education", "school", "schools"),
-                                                 ("poi_health", "clinic or pharmacy", "clinics or pharmacies"), ("poi_worship", "place of worship", "places of worship")) if has(k)]
+    kinds = [(k, one, many) for k, one, many in (("poi_food", tr("to eat"), tr("to eat")), ("poi_lodging", tr("to stay"), tr("to stay")),
+                                                 ("poi_retail", tr("shop"), tr("shops")), ("poi_services", tr("service"), tr("services")),
+                                                 ("poi_education", tr("school"), tr("schools")), ("poi_health", tr("clinic or pharmacy"), tr("clinics or pharmacies")),
+                                                 ("poi_worship", tr("place of worship"), tr("places of worship"))) if has(k)]
     if kinds:
         drawn = [(k, one, many) for k, one, many in kinds if v(k) > 0]
         if drawn:
-            lines["street"].append(osm(f"{len(drawn)} kind{'s' if len(drawn) > 1 else ''} of place {'are' if len(drawn) > 1 else 'is'} drawn {within}: "
-                                       + ", ".join(count(*d) for d in drawn) + "."))
+            said = tr("{n} kinds of place are drawn {within}: {list}.") if len(drawn) > 1 else tr("{n} kind of place is drawn {within}: {list}.")
+            lines["street"].append(osm(said.format(n=len(drawn), within=within, list=", ".join(count(*d) for d in drawn))))
         else:
-            lines["street"].append(osm(f"No shop, café or service is drawn {within}."))
+            lines["street"].append(osm(tr("No shop, café or service is drawn {within}.").format(within=within)))
         if has("poi_lodging", "poi_retail", "poi_services") and v("poi_lodging") > 0 and v("poi_lodging") >= v("poi_retail") + v("poi_services"):
-            lines["street"].append("More places house visitors than sell what people need from day to day.")
-            avenue("ground-floor", ("poi_lodging", "poi_retail", "poi_services"), "Give one ground floor a second use that serves the people who live here",
-                   f"{count('poi_lodging', 'place', 'places')} to stay {within}, against {count('poi_retail', 'shop', 'shops')} and {count('poi_services', 'service', 'services')}.",
-                   "Find one ground floor that is closed most of the day, and ask its owner for two mornings a week.",
+            lines["street"].append(tr("More places house visitors than sell what people need from day to day."))
+            avenue("ground-floor", ("poi_lodging", "poi_retail", "poi_services"), tr("Give one ground floor a second use that serves the people who live here"),
+                   tr("{stay} to stay {within}, against {shops} and {services}.").format(
+                       stay=count("poi_lodging", tr("place"), tr("places")), within=within,
+                       shops=count("poi_retail", tr("shop"), tr("shops")), services=count("poi_services", tr("service"), tr("services"))),
+                   tr("Find one ground floor that is closed most of the day, and ask its owner for two mornings a week."),
                    "Value-generating projects", "Experiment", "socio-spatial")
     if has("businesses_km2", "roads_km"):
-        lines["street"].append(osm(f"{t('businesses_km2')} businesses a square kilometre, along {t('roads_km')} km of road."))
+        lines["street"].append(osm(tr("{n} businesses a square kilometre, along {km} km of road.").format(n=t("businesses_km2"), km=t("roads_km"))))
         if v("businesses_km2") < 10:
-            avenue("open-space", ("businesses_km2", "roads_km"), "Open one shared space for a season, and see who comes",
-                   f"{t('businesses_km2')} businesses a square kilometre along {t('roads_km')} km of road leave few places to meet by chance.",
-                   "Ask the neighbourhood council for one unused ground floor or yard for three months, with a table, shade and a notice board.",
+            avenue("open-space", ("businesses_km2", "roads_km"), tr("Open one shared space for a season, and see who comes"),
+                   tr("{n} businesses a square kilometre along {km} km of road leave few places to meet by chance.").format(n=t("businesses_km2"), km=t("roads_km")),
+                   tr("Ask the neighbourhood council for one unused ground floor or yard for three months, with a table, shade and a notice board."),
                    "Place-based interventions", "Experiment", "socio-spatial")
     if has("commercial_share"):
-        lines["street"].append(osm(f"{t('commercial_share')} of the buildings are shops or workplaces." if v("commercial_share") > 0
-                                   else f"No building {within} is drawn as a shop or a workplace."))
+        lines["street"].append(osm(tr("{share} of the buildings are shops or workplaces.").format(share=t("commercial_share")) if v("commercial_share") > 0
+                                   else tr("No building {within} is drawn as a shop or a workplace.").format(within=within)))
 
-    blind = [{"what": what, "command": FILL[keys[0]], "facts": [k for k in keys if F.get(k) is None]} for what, keys, _ in GAPS if F.get(keys[0]) is None]
+    blind = [{"what": tr(what), "command": tr(FILL[keys[0]]), "facts": [k for k in keys if F.get(k) is None]} for what, keys, _ in GAPS if F.get(keys[0]) is None]
     avenues = [a for _, a in sorted(found, key=lambda x: -x[0])][:6]         # sorted is stable: the order above breaks a tie
     for what, keys, gap in GAPS:
-        if len(avenues) >= 4:
+        if len(avenues) >= least:
             break
         if gap and F.get(keys[0]) is None:
-            avenues.append({"id": gap[0], "layer_key": _tie(gap[0], have), "title": gap[1], "why": f"The node does not hold {what} yet.", "first_step": f"On the node: {FILL[keys[0]]}. Then open Place again.",
+            avenues.append({"id": gap[0], "layer_key": _tie(gap[0], have), "title": tr(gap[1]), "why": tr("The node does not hold {what} yet.").format(what=tr(what)),
+                            "first_step": tr("On the node: {fill}. Then open Place again.").format(fill=tr(FILL[keys[0]])),
                             "layer": gap[2], "action": "Map and research", "signal": gap[3], "with": None})
-    return {"sections": [{"id": i, "heading": h, "lines": lines[i] or [NOTHING]} for i, h in SECTIONS], "avenues": avenues, "blind": blind}
+    return {"sections": [{"id": i, "heading": tr(h), "lines": lines[i] or [tr(NOTHING)]} for i, h in SECTIONS], "avenues": avenues, "blind": blind}
 
 
 # ---------------------------------------------------------------- the fuller text: a model's, kept only if it holds
