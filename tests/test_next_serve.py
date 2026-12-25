@@ -1,0 +1,101 @@
+"""tools/next_serve.py: the new page's browser check needs a node to open, and this one is built from a capture and
+the packs asked for. It answers as the node answers: the same code, the same refusals, and what is posted is read
+back in the next answer.
+
+    python3 tests/test_next_serve.py
+"""
+import json
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def ask(base, path, body=None):
+    """(status, the answer): JSON where it is JSON."""
+    req = urllib.request.Request(base + path, data=None if body is None else json.dumps(body).encode(),
+                                 headers={"content-type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            code, raw = r.status, r.read()
+    except urllib.error.HTTPError as e:
+        code, raw = e.code, e.read()
+    try:
+        return code, json.loads(raw)
+    except ValueError:
+        return code, raw.decode()
+
+
+def served(kind, packs, look):
+    """Start one, wait for the line with its address, look at it, stop it."""
+    run = subprocess.Popen([sys.executable, str(ROOT / "tools/next_serve.py"), "--kind", kind, "--packs", packs,
+                            "--port", "0"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    try:
+        base = run.stdout.readline().strip()
+        assert base.startswith("http://127.0.0.1:"), (kind, packs, base)
+        return look(base.rstrip("/"))
+    finally:
+        run.terminate()
+        run.wait(timeout=20)
+
+
+def every(kind, packs):
+    def look(base):
+        code, page = ask(base, "/?layout=next")
+        assert code == 200 and "next-now.js" in page, (kind, packs, code)
+        for path in ("/health", "/layers", "/issues", "/alerts", "/actions", "/packs", "/static/next-core.js"):
+            assert ask(base, path)[0] == 200, (kind, packs, path)
+        layers = ask(base, "/layers")[1]
+        assert layers["schema"] == "layers-v0" and layers["kind"] == kind, (kind, packs, layers["kind"])
+        assert ask(base, "/ask/status")[0] == 404, "no model on this one, and the page says so"
+        hits = ask(base, "/docs/search?q=backup")[1]
+        assert hits, "the documentation answers without a model"
+        return {(x["key"], x["pack"]) for x in layers["layers"]}, {p["id"] for p in ask(base, "/packs")[1]}
+    return served(kind, packs, look)
+
+
+def answers(base):
+    """An answer posted is in the next /issues, and the node's own refusals are there."""
+    held = ask(base, "/issues")[1]["events"]["open"]
+    e = next(x for x in held if not x.get("answer"))
+    said = {"event_id": e["id"], "stage": "acted", "actor": "wayan"}
+    assert ask(base, "/actions", {**said, "event_id": 10 ** 6})[0] == 404, "no such event"
+    assert ask(base, "/actions", {**said, "stage": "perhaps"})[0] == 400, "not one of the three answers"
+    assert ask(base, "/actions", said) == (200, {"ok": True})
+    now = next(x for x in ask(base, "/issues")[1]["events"]["open"] if x["id"] == e["id"])
+    assert now["answer"]["stage"] == "acted" and now["answer"]["actor"] == "wayan", now["answer"]
+    assert not [x for i in ask(base, "/issues")[1]["issues"].values() for x in i.get("asking") or [] if x.get("event_id") == e["id"]], \
+        "somebody answered and the node still asks"
+
+    a = next(x for x in ask(base, "/alerts")[1] if x.get("buttons"))
+    press = {"alert_id": a["id"], "choice": a["buttons"][0][0]["value"], "actor": "wayan"}
+    assert ask(base, "/actions", {**press, "choice": "never"})[0] == 400, "not one of its buttons"
+    assert ask(base, "/actions", press) == (200, {"ok": True})
+    assert ask(base, "/actions", press) == (200, {"ok": True, "kept": True}), "pressed twice, kept once"
+    assert any(x["alert_id"] == a["id"] and x["choice"] == press["choice"] for x in ask(base, "/actions")[1])
+
+
+def nobody_answers(base):
+    assert ask(base, "/actions", {"event_id": 1, "stage": "acted", "actor": "wayan"})[0] == 409, \
+        "a community node takes no answer"
+
+
+with ThreadPoolExecutor(8) as pool:
+    sets = {(k, p): pool.submit(every, k, p) for k in ("home", "community") for p in ("own", "all", "none")}
+    more = [pool.submit(served, "home", "all", answers), pool.submit(served, "community", "own", nobody_answers)]
+    sets = {k: v.result() for k, v in sets.items()}
+    for m in more:
+        m.result()
+
+for kind in ("home", "community"):
+    (own, mine), (whole, them), (none, no) = (sets[(kind, p)] for p in ("own", "all", "none"))
+    assert mine and not no, "none is a node without a single pack"
+    assert them > mine and {"try-council", "try-noise"} <= them, sorted(them - mine)
+    assert own <= whole and {"try-council", "try-tide"} <= {p for _, p in whole - own}, "a pack nobody here wrote brings its own layer"
+    assert not any((p or "").startswith("try-") for _, p in none)
+
+print("next serve: PASS")

@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""A node to open the new page against, with no database: a capture, the packs asked for, and the node's own code.
+
+    python3 tools/next_serve.py --kind home --packs own --port 8092
+    open 'http://127.0.0.1:8092/?layout=next'
+
+`--packs own` is what this repository carries, `all` adds the invented ones the tests keep, each with a few readings,
+and `none` is a node without a pack. `--kind community` is the same capture without its indoor sensors. The routes
+are the preview's (tools/preview.py), and this adds what the new page asks beyond them: /layers, /packs, the
+documentation search and the answers a person sends, which last as long as the server does.
+
+The address is printed on the first line. It listens on this machine only, and every reader is this machine, so
+nothing here asks for a token.
+"""
+from __future__ import annotations
+
+import argparse
+import atexit
+import copy
+import json
+import os
+import shutil
+import signal
+import sys
+import tempfile
+from datetime import datetime, timedelta, timezone
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+ROOT = Path(__file__).resolve().parents[1]
+TRY = ROOT / "tests" / "fixtures" / "packs-try"
+
+args = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+args.add_argument("--kind", choices=("home", "community"), default="home")
+args.add_argument("--packs", choices=("own", "all", "none"), default="own")
+args.add_argument("--port", type=int, default=8092, help="0 takes a free one")
+args.add_argument("--capture", default="node1-2026-10-06-events", help="a name in app/issues/fixtures")
+args = args.parse_args()
+
+if args.packs != "own":                           # before preview: the node's code reads the folder once, on import
+    folder = Path(tempfile.mkdtemp(prefix="next-packs-"))
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    if args.packs == "all":
+        for pack in (*(ROOT / "packs").iterdir(), *TRY.iterdir()):
+            if pack.is_dir():
+                shutil.copytree(pack, folder / pack.name)
+                if pack.parent == TRY:
+                    (folder / pack.name / ".wild").touch()        # what `planetai pack add` leaves in one
+    os.environ["PACKS_DIR"] = str(folder)
+
+sys.path.insert(0, str(ROOT / "tools"))
+import preview  # noqa: E402
+
+import ask  # noqa: E402 — these are the node's own, and preview put app/ on the path
+import buttons  # noqa: E402
+import events_pg  # noqa: E402
+import layers  # noqa: E402
+import packs  # noqa: E402
+
+TZ = "Asia/Makassar"
+# what the invented packs would have measured: sensor, metric, value, cadence
+TRIED = (("try-beds-probe", "bed_moisture_pct", 41.0, "PT1H"), ("try-beds-probe", "bed_ph", 6.4, "PT1H"),
+         ("try-beds-probe", "compost_temp_c", 58.3, "PT1H"), ("council-desk", "motions_open", 4, "P1D"),
+         ("council-desk", "turnout_pct", 62, "P1Y"), ("council-desk", "minutes_pages", 118, "P1D"),
+         ("try-noise-1", "noise_db", 57.0, "PT5M"), ("try-lamps", "lamps_out", 3, "P1D"),
+         ("try-birds-1", "bird_species", 17, "P1D"))
+
+
+def captured() -> dict:
+    """The capture as this node would hold it: its kind, its packs' readings, and its issues worked out again."""
+    snap = json.loads((preview.FIXTURES / f"{args.capture}.json").read_text())
+    now = datetime.fromisoformat(snap["as_of"])
+    if args.kind == "community":
+        indoor = {s["sensor_id"] for s in snap["sensors"] if s.get("indoor")}
+        for name, rows in snap.items():
+            if isinstance(rows, list):
+                snap[name] = [r for r in rows if not (isinstance(r, dict) and r.get("sensor_id") in indoor)]
+        snap["alerts"], snap["actions"] = [], []
+        (snap["issues"].get("events") or {}).update(open=[], recent=[])
+    if args.packs == "all":
+        for sensor, metric, value, cadence in TRIED:
+            row = {"sensor_id": sensor, "name": sensor, "kind": "sensor", "scale": "local", "local": True,
+                   "cadence": cadence, "meta": {}}
+            if not any(s["sensor_id"] == sensor for s in snap["sensors"]):
+                snap["sensors"].append({**row, "source": "try", "lat": None, "lon": None, "indoor": False,
+                                        "custody": True})
+            snap["observations"].append({**row, "metric": metric, "value": value,
+                                         "ts": (now - timedelta(minutes=9)).isoformat()})
+        if args.kind == "home":
+            snap["alerts"].insert(0, {
+                "id": 990001, "ts": (now - timedelta(hours=2)).isoformat(), "rule_id": "try-noise/loud_evening",
+                "sensor_id": "try-noise-1", "level": "info", "acted_at": None,
+                "text": "It is loud at the yard: 57 dB. Could the music end earlier tonight?",
+                "buttons": [[{"value": "talked", "text": {"en": "We talked"}, "stage": "acted"},
+                             {"value": "later", "text": {"en": "Later"}, "stage": "acknowledged"}]]})
+    snap["issues"] = preview.engine.replay(snap, preview.settings, preview.load())
+    return snap
+
+
+SNAP = captured()
+preview.DEFAULT = args.capture
+STORED = preview.snapshot
+preview.snapshot = lambda name: SNAP if name == args.capture else STORED(name)
+
+
+def held() -> dict:
+    """GET /layers, over the readings of the capture in place of a database."""
+    rows = [{"sensor_id": o["sensor_id"], "metric": o["metric"], "value": o["value"], "kind": o.get("kind") or "sensor",
+             "ts": datetime.fromisoformat(o["ts"]), "cadence": o.get("cadence"),
+             "nc": (o.get("meta") or {}).get("licence") == "non-commercial"}
+            for o in SNAP["observations"] if o.get("value") is not None and o.get("ts")]
+    told = packs.manifests()
+    return json.loads(json.dumps(layers.build(layers.load(told), SNAP["issues"], rows, datetime.fromisoformat(SNAP["as_of"]),
+                                              args.kind, tz=TZ, manifests=told), default=str))
+
+
+def answered(body: dict) -> tuple[int, dict]:
+    """POST /actions with no database: the node's checks in the node's order, and what it keeps, in memory."""
+    now = datetime.now(timezone.utc).isoformat()
+    who = {"actor": str(body.get("actor") or "")[:80], "note": str(body.get("note") or "")[:500]}
+    if args.kind == "community":
+        return 409, {"detail": preview.MAIN.placewords.NO_ACT}
+    if body.get("event_id") is not None:
+        event = next((e for e in SNAP["issues"]["events"]["open"] if e["id"] == body["event_id"]), None)
+        if body.get("stage") not in events_pg.EVENT_STAGES:
+            return 400, {"detail": "an event's stage must be acknowledged, acted or dismissed"}
+        if event is None:
+            return 404, {"detail": "no such event"}
+        event["answer"] = {"stage": body["stage"], "ts": now, **who, "held_until": None}
+        for issue in SNAP["issues"]["issues"].values():
+            issue["asking"] = [a for a in issue.get("asking") or [] if a.get("event_id") != event["id"]]
+        return 200, {"ok": True}
+    alert = next((a for a in SNAP["alerts"] if a["id"] == body.get("alert_id")), None)
+    if alert is None:
+        return 404, {"detail": "no such alert"}
+    try:
+        stage = buttons.check_answer(alert.get("buttons"), body.get("choice"), datetime.now(timezone.utc),
+                                     datetime.now(timezone.utc))["stage"]
+    except ValueError as e:
+        return 400, {"detail": str(e)}
+    row = next((a for a in SNAP["actions"] if (a["alert_id"], a["actor"], a.get("choice"))
+                == (alert["id"], who["actor"], body["choice"])), None)
+    if row:
+        note = buttons.merge(row["note"], who["note"])
+        if note is None:
+            return 200, {"ok": True, "kept": True}
+        row["note"] = note
+        return 200, {"ok": True}
+    SNAP["actions"].insert(0, {"ts": now, "alert_id": alert["id"], "stage": stage, "choice": body["choice"], **who})
+    return 200, {"ok": True}
+
+
+class H(preview.H):
+    def do_GET(self):                             # noqa: N802
+        u = urlparse(self.path)
+        q = parse_qs(u.query)
+        if u.path == "/" and "fixture" not in q:  # the page asks this node, never a capture by its name
+            return self.send(200, preview.MAIN.ui((q.get("layout") or [""])[0]).body, "text/html")
+        if u.path == "/layers":
+            return self.send(200, held())
+        if u.path == "/packs":
+            return self.send(200, json.loads(json.dumps(packs.manifests(), default=str)))
+        if u.path == "/actions":
+            return self.send(200, copy.deepcopy(SNAP["actions"]))
+        if u.path == "/docs/search":
+            return self.send(200, ask.docs_search((q.get("q") or [""])[0]))
+        if u.path == "/ask/status":
+            return self.send(404, {"detail": "no model is set up"})
+        return super().do_GET()
+
+    def do_POST(self):                            # noqa: N802
+        try:
+            body = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}")
+        except ValueError:
+            return self.send(400, {"detail": "not JSON"})
+        if urlparse(self.path).path != "/actions":
+            return self.send(404, {"detail": f"this node takes no {self.path}"})
+        return self.send(*answered(body))
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))     # so the folder of packs goes with the server
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), H)
+    print(f"http://127.0.0.1:{server.server_address[1]}/", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass

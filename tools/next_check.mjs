@@ -1,0 +1,213 @@
+/* Opens the new page in a browser and reads it the way a person would.
+
+     PLAYWRIGHT_ENTRY=file:///…/node_modules/playwright/index.mjs node tools/next_check.mjs
+
+   A house and a community, each with this repository's packs, with every pack and with none, on paper and in the dark,
+   at a phone's, a laptop's and a wall's size. Every layer is opened. A page fails when it throws, asks an address
+   outside its node, runs off the side, breaks a word in two, or shows a number the node did not send.
+   One house is then used by keyboard alone up to an answered ask, with less motion, and on a machine in another time
+   zone. Last, the page is spoiled on purpose, once for each rule, and every spoiling has to be found.
+
+   PLAYWRIGHT_ENTRY names the browser, as in tools/shots.py. Without it nothing is checked, and the last line says so. */
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { fileURLToPath } from 'node:url';
+
+if (!process.env.PLAYWRIGHT_ENTRY) { console.log('next check: SKIPPED, PLAYWRIGHT_ENTRY names no browser'); process.exit(0); }
+const { chromium } = await import(process.env.PLAYWRIGHT_ENTRY);
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const SIZES = { phone: [375, 812], laptop: [1440, 900], wall: [1920, 1080] };
+const AT_ONCE = 6;                          // pages open at the same time
+const MARKS = ['00', '06', '12', '18'];     // the hours around the ring: the only numbers that are not a reading
+const HERE = 'Asia/Makassar', AWAY = 'America/Los_Angeles';
+
+/* ---- what the node sent, as the words and figures a reader may see ---- */
+const NUMBER = /\d{1,2}:\d{2}|\d+(?:,\d{3})*(?:\.\d+)?/g;
+const kept = new Map(), keep = (key, make) => { if (!kept.has(key)) kept.set(key, make()); return kept.get(key); };
+const print = (v, dp) => keep(`n${dp}`, () => new Intl.NumberFormat('en-US', dp == null ? { maximumFractionDigits: 6 } : { minimumFractionDigits: dp, maximumFractionDigits: dp })).format(v);
+const clock = zone => keep(`t${zone}`, () => new Intl.DateTimeFormat('en-GB', { timeZone: zone, year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }));
+function known(answers) {
+  const seen = new Set(), add = s => { for (const n of String(s).match(NUMBER) || []) seen.add(n); };
+  const zone = answers.layers.tz || HERE, subjects = answers.issues.issues;
+  const walk = (v, dp) => {
+    if (typeof v === 'number') { add(print(v, dp)); if (Number.isInteger(v)) add(print(v, 0)); }
+    else if (typeof v === 'string') {
+      add(v);
+      if (/^\d{4}-\d\d-\d\dT/.test(v)) {
+        const p = Object.fromEntries(clock(zone).formatToParts(new Date(v)).map(x => [x.type, x.value]));
+        add(`${p.hour}:${p.minute} ${p.hour}:00 ${p.day} ${p.year}`);
+      }
+    } else if (Array.isArray(v)) v.forEach(x => walk(x, dp));
+    else if (v) {
+      const own = Number.isInteger(v.dp) ? v.dp : (subjects[v.issue] || {}).dp ?? dp;    // an event is printed at its subject's decimals
+      for (const [k, x] of Object.entries(v)) { if (k === 'sensors' && Array.isArray(x)) add(x.length); walk(x, own); }
+    }
+  };
+  Object.values(answers).forEach(x => walk(x, null));
+  return seen;
+}
+/* The figure on a layer's key is that layer's own figure, not just any number the node sent. */
+const figures = layers => Object.fromEntries(layers.layers.filter(l => l.figure && l.figure.value != null).map(l => [l.key, print(l.figure.value, l.figure.dp)]));
+
+/* ---- what is on the page: runs in the browser ---- */
+function look() {
+  const out = { text: [], marks: [], broken: [], spill: [], keys: {}, dials: {}, hours: {} }, W = document.documentElement.clientWidth;
+  const shown = el => el.checkVisibility({ checkVisibilityCSS: true });
+  const range = document.createRange(), walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+    const el = t.parentElement;
+    if (!t.data.trim() || !el || el.closest('script, style, dialog:not([open])') || !shown(el)) continue;
+    if (el.closest('[data-mark]')) { out.marks.push(t.data.trim()); continue; }
+    out.text.push(t.data.trim());
+    for (const m of t.data.matchAll(/[\p{L}\p{N}.,]+/gu)) {        // a word is broken when it stands on two lines
+      if (m[0].length > 24) continue;                              // no column holds a name that long
+      range.setStart(t, m.index); range.setEnd(t, m.index + m[0].length);
+      if (new Set([...range.getClientRects()].filter(r => r.width).map(r => Math.round(r.top))).size > 1) out.broken.push(m[0]);
+    }
+  }
+  for (const el of document.body.querySelectorAll('*')) {
+    if (!shown(el) || el.closest('.nx-skip')) continue;
+    for (const a of ['aria-label', 'aria-valuetext', 'title', 'placeholder']) if (el.hasAttribute(a)) out.text.push(el.getAttribute(a));
+    const r = el.getBoundingClientRect(), name = `${el.tagName.toLowerCase()}.${el.getAttribute('class') || el.id}`;
+    if (r.width && (r.right > W + 1 || r.left < -1)) out.spill.push(name);
+    else if (!(el instanceof SVGElement) && el.clientWidth && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible') out.spill.push(name + ' hides words');
+  }
+  if (document.documentElement.scrollWidth > W + 1) out.spill.push('the page');
+  for (const key of document.querySelectorAll('.nx-key')) out.keys[key.dataset.layer] = key.innerText;
+  out.layer = (document.querySelector('.nx-key[aria-pressed="true"]') || { dataset: {} }).dataset.layer;
+  for (const dial of document.querySelectorAll('#nx-open button[data-dial]')) out.dials[dial.dataset.dial] = dial.querySelector('.nx-dface b').textContent;
+  for (const hour of document.querySelectorAll('#nx-open .nx-r[data-distance]')) out.hours[hour.dataset.distance] = hour.querySelector('b').textContent;
+  return out;
+}
+let dials = 0;
+const only = list => [...new Set(list)].slice(0, 5).join(', ');
+function faults(seen, { answers, may }) {
+  const said = [], strange = seen.text.flatMap(t => (t.match(NUMBER) || []).filter(n => !may.has(n)).map(n => `${n} in "${t.slice(0, 60)}"`));
+  if (strange.length) said.push(`a number the node did not send: ${only(strange)}`);
+  for (const [key, figure] of Object.entries(figures(answers.layers))) if (!((seen.keys[key] || '').match(NUMBER) || []).includes(figure.replace('-', ''))) said.push(`the ${key} key does not show ${figure}`);
+  /* The opened layer's dials and the hour under them are that subject's own values at each distance. */
+  const subject = answers.issues.issues[(answers.layers.layers.find(l => l.key === seen.layer) || {}).issue];
+  if (subject) {
+    for (const [d, text] of Object.entries(seen.dials)) { const v = print(subject.stack[d].value, subject.dp); if (text !== v) said.push(`the ${seen.layer} dial for ${d} shows ${text} and the node says ${v}`); }
+    for (const [d, text] of Object.entries(seen.hours)) { const v = subject.series[d].at(-1), want = v == null ? 'no reading' : print(v, subject.dp); if (text !== want) said.push(`the last ${seen.layer} hour for ${d} shows ${text} and the node says ${want}`); }
+    dials += Object.keys(seen.dials).length + Object.keys(seen.hours).length;
+  }
+  const marks = seen.marks.filter(m => !MARKS.includes(m));
+  if (marks.length) said.push(`a mark that is not in this script's list: ${only(marks)}`);
+  if (seen.broken.length) said.push(`a broken word: ${only(seen.broken)}`);
+  if (seen.spill.length) said.push(`off the side: ${only(seen.spill)}`);
+  return said;
+}
+
+/* ---- the nodes and the pages ---- */
+const servers = [], failed = [];
+const fail = (where, what) => failed.push(`${where}: ${what}`);
+async function serve(kind, packs) {
+  const p = spawn('python3', ['tools/next_serve.py', '--kind', kind, '--packs', packs, '--port', '0'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+  servers.push(p);
+  let errors = ''; p.stderr.on('data', d => { errors += d; });
+  const first = await Promise.race([once(p.stdout, 'data').then(d => String(d[0])), once(p, 'exit').then(() => { throw new Error(`next_serve.py stopped: ${errors.slice(-400)}`); })]);
+  const base = first.match(/http:\/\/[^\s/]+/)[0], answers = {};
+  await Promise.all(['health', 'layers', 'issues', 'alerts', 'actions', 'packs'].map(async k => { answers[k] = await (await fetch(`${base}/${k}`)).json(); }));
+  return { kind, packs, base, answers, may: known(answers) };
+}
+let outside = 0, opened = 0;
+async function open(browser, node, size, theme, more = {}) {
+  const [width, height] = SIZES[size], where = `${node.kind}, ${node.packs} packs, ${size}, ${theme}`;
+  const context = await browser.newContext({ viewport: { width, height }, timezoneId: HERE, ...more });
+  await context.route('**/*', r => { if (new URL(r.request().url()).origin === node.base) return r.continue(); outside += 1; fail(where, `asked ${new URL(r.request().url()).host}`); return r.abort(); });
+  await context.addInitScript(([t]) => { localStorage.setItem('planetai_theme', t); localStorage.setItem('planetai_act', 'a-made-up-word'); }, [theme]);
+  const page = await context.newPage();
+  page.on('pageerror', e => fail(where, `threw ${e.message}`));
+  page.on('console', m => { if (m.type() === 'error') fail(where, `console: ${m.text().slice(0, 160)}`); });
+  page.on('response', r => { if (r.status() >= 400) fail(where, `${r.status()} for ${new URL(r.url()).pathname}`); });
+  await page.goto(`${node.base}/?layout=next`);
+  await page.waitForSelector('.nx-key');
+  await page.evaluate(() => document.fonts.ready);
+  return { page, where, close: () => context.close() };
+}
+async function read(node, browser, size, theme) {
+  const { page, where, close } = await open(browser, node, size, theme), said = new Set();
+  const say = async () => faults(await page.evaluate(look), node).forEach(x => said.add(x));
+  await say();
+  for (const key of await page.evaluate(() => [...document.querySelectorAll('.nx-key')].map(k => k.dataset.layer))) {
+    const at = await page.evaluate(k => {
+      document.documentElement.style.scrollBehavior = 'auto';
+      const b = [...document.querySelectorAll('.nx-key')].find(x => x.dataset.layer === k);
+      b.scrollIntoView({ block: 'end' }); b.click();
+      return [document.querySelector('#nx-open').getBoundingClientRect().top, innerHeight];
+    }, key);
+    if (!(at[0] > -40 && at[0] < at[1] - 80)) said.add(`pressing ${key} opens it out of sight`);
+    await say(); opened += 1;
+  }
+  said.forEach(x => fail(where, x));
+  await close();
+}
+
+/* ---- by keyboard alone, from the bar to an answered ask ---- */
+async function keyboard(browser, node) {
+  const { page, close } = await open(browser, node, 'laptop', 'dark'), where = 'keyboard alone';
+  const on = () => page.evaluate(() => { const a = document.activeElement, d = a.dataset; return { tag: a.tagName, id: a.id, layer: d.layer, answer: d.answer, key: d.key || '', text: a.innerText || '' }; });
+  const to = async (what, test) => { for (let i = 0; i < 90; i++) { await page.keyboard.press('Tab'); if (test(await on())) return true; } fail(where, `Tab never reaches ${what}`); return false; };
+  const asks = Object.entries(node.answers.issues.issues).find(([, i]) => (i.asking || []).some(a => a.event_id != null));
+  const layer = node.answers.layers.layers.find(l => l.issue === asks[0]).key;
+  if (await to('the bar', a => a.tag === 'A' || a.tag === 'BUTTON') && await to('the asking layer', a => a.layer === layer)) {
+    await page.keyboard.press('Enter');
+    if (await to('an answer', a => a.answer === 'done')) {
+      await page.keyboard.press('Enter'); await page.keyboard.type('A neighbour'); await page.keyboard.press('Enter');
+      await page.waitForSelector('.nx-took', { timeout: 5000 }).catch(() => fail(where, 'the answer is not on the page'));
+      const a = await on();
+      if (!a.key.startsWith('took') || !a.text.includes('A neighbour')) fail(where, `after the answer the keyboard stands on ${a.tag} ${a.key}`);
+    }
+  }
+  await close();
+}
+async function motion(browser, node) {
+  const { page, close } = await open(browser, node, 'laptop', 'dark', { reducedMotion: 'reduce' });
+  const moving = await page.evaluate(() => [...document.querySelectorAll('*')].filter(e => { const s = getComputedStyle(e); return parseFloat(s.transitionDuration) > 0 || (s.animationName !== 'none' && parseFloat(s.animationDuration) > 0); }).length + document.getAnimations().length);
+  if (moving) fail('less motion', `${moving} things still move`);
+  await close();
+}
+async function zone(browser, node) {
+  const words = await Promise.all([HERE, AWAY].map(async timezoneId => { const o = await open(browser, node, 'laptop', 'dark', { timezoneId }), t = await o.page.evaluate(() => document.body.innerText); await o.close(); return t.split('\n'); }));
+  const other = words[0].findIndex((l, i) => l !== words[1][i]);
+  if (other >= 0) fail('another time zone', `"${words[0][other]}" became "${words[1][other]}"`);
+}
+/* ---- the check checks itself: each of these is a fault somebody could make ---- */
+async function spoil(browser, node) {
+  const { page, close } = await open(browser, node, 'phone', 'dark');
+  const key = Object.keys(figures(node.answers.layers))[0];
+  const ways = {
+    'a figure changed': [`document.querySelector('.nx-key[data-layer="${key}"]').innerHTML = '<b>98,765.4</b>'`, ['did not send', 'does not show']],
+    'a dial one off': [`{ const b = document.querySelector('.nx-dface b'); b.textContent = b.textContent.replace(/\\d$/, n => (Number(n) + 1) % 10); }`, ['dial for']],
+    'an hour one off': [`{ const b = document.querySelector('.nx-r[data-distance] b'); b.textContent = b.textContent.replace(/\\d$/, n => (Number(n) + 1) % 10); }`, ['hour for']],
+    'a new mark': [`document.querySelector('[data-mark]').textContent = '07'`, ['not in this script']],
+    'a word broken': [`document.querySelector('#nx-head').style.cssText = 'width: 2ch; word-break: break-all'`, ['broken word']],
+    'a wide box': [`document.querySelector('#nx-head').style.cssText = 'width: 900px'`, ['off the side']],
+  };
+  for (const [name, [change, want]] of Object.entries(ways)) {
+    await page.reload(); await page.waitForSelector('.nx-dface b');
+    await page.evaluate(change);
+    const said = faults(await page.evaluate(look), node).join(' ');
+    for (const w of want) if (!said.includes(w)) fail('the check itself', `${name} was not found`);
+  }
+  await close();
+}
+
+const from = Date.now(), browser = await chromium.launch();
+try {
+  const nodes = await Promise.all(['home', 'community'].flatMap(k => ['own', 'all', 'none'].map(p => serve(k, p))));
+  const home = nodes[0], answering = await serve('home', 'own');
+  const jobs = nodes.flatMap(n => Object.keys(SIZES).flatMap(s => ['dark', 'paper'].map(t => () => read(n, browser, s, t))));
+  jobs.push(() => keyboard(browser, answering), () => motion(browser, home), () => zone(browser, home), () => spoil(browser, home));
+  const count = jobs.length;
+  await Promise.all(Array.from({ length: AT_ONCE }, async () => { for (let job = jobs.shift(); job; job = jobs.shift()) await job().catch(e => fail('the check', e.message.split('\n')[0])); }));
+  if (outside) fail('outside the node', `${outside} requests`);
+  const lines = [...new Set(failed)];
+  lines.slice(0, 40).forEach(l => console.log('  ' + l));
+  console.log(lines.length ? `next check: FAIL, ${lines.length} faults` : `next check: PASS, ${count} jobs, ${opened} layers opened, ${dials} dials and hours compared, in ${Math.round((Date.now() - from) / 1000)} s, 0 requests outside the node`);
+  process.exitCode = lines.length ? 1 : 0;
+} finally {
+  await browser.close();
+  servers.forEach(p => p.kill('SIGTERM'));
+}
