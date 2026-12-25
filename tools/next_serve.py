@@ -57,6 +57,7 @@ import preview  # noqa: E402
 import ask  # noqa: E402 — these are the node's own, and preview put app/ on the path
 import buttons  # noqa: E402
 import events_pg  # noqa: E402
+import events_wire  # noqa: E402
 import frame  # noqa: E402
 import h3  # noqa: E402
 import layers  # noqa: E402
@@ -166,7 +167,7 @@ def answered(body: dict) -> tuple[int, dict]:
             return 400, {"detail": "an event's stage must be acknowledged, acted or dismissed"}
         if event is None:
             return 404, {"detail": "no such event"}
-        event["answer"] = {"stage": body["stage"], "ts": now, **who, "held_until": None}
+        event["answer"] = json.loads(json.dumps(events_wire._answer({"stage": body["stage"], "ts": now, **who}, event["kind"]), default=datetime.isoformat))
         for issue in SNAP["issues"]["issues"].values():
             issue["asking"] = [a for a in issue.get("asking") or [] if a.get("event_id") != event["id"]]
         return 200, {"ok": True}

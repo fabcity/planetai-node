@@ -133,13 +133,16 @@ function faults(seen, { answers, may }) {
 }
 
 /* ---- the nodes and the pages ---- */
-const servers = [], failed = [];
+const servers = [], failed = [], START = 60e3;
 const fail = (where, what) => failed.push(`${where}: ${what}`);
 async function serve(kind, packs) {
   const p = spawn('python3', ['tools/next_serve.py', '--kind', kind, '--packs', packs, '--port', '0'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
   servers.push(p);
   let errors = ''; p.stderr.on('data', d => { errors += d; });
-  const first = await Promise.race([once(p.stdout, 'data').then(d => String(d[0])), once(p, 'exit').then(() => { throw new Error(`next_serve.py stopped: ${errors.slice(-400)}`); })]);
+  const no = what => new Error(`next_serve.py ${what}: ${errors.slice(-400) || 'it said nothing'}`);
+  let late;
+  const first = await Promise.race([once(p.stdout, 'data').then(d => String(d[0])), once(p, 'exit').then(() => { throw no('stopped'); }),
+    new Promise((_, stop) => { late = setTimeout(() => stop(no(`gave no address in ${START / 1000} seconds`)), START); })]).finally(() => clearTimeout(late));
   const base = first.match(/http:\/\/[^\s/]+/)[0], answers = {};
   await Promise.all(['health', 'layers', 'issues', 'alerts', 'actions', 'packs'].map(async k => { answers[k] = await (await fetch(`${base}/${k}`)).json(); }));
   return { kind, packs, base, answers, may: known(answers) };
@@ -162,7 +165,7 @@ async function open(browser, node, size, theme, more = {}, trouble = false) {
 }
 async function read(node, browser, size, theme) {
   const { page, where, close } = await open(browser, node, size, theme), said = new Set(), went = new Set();
-  const say = async () => faults(await page.evaluate(look), node).forEach(x => said.add(x));
+  const say = async () => { const seen = await page.evaluate(look); faults(seen, node).forEach(x => said.add(x)); return seen; };
   await say();
   if (await page.evaluate(() => { const more = document.querySelector('.nx-key[data-more][aria-expanded="false"]'); if (more) more.click(); return !!more; })) await say();
   for (const key of await page.evaluate(() => [...document.querySelectorAll('.nx-key[data-layer]')].map(k => k.dataset.layer))) {
@@ -173,7 +176,8 @@ async function read(node, browser, size, theme) {
       return [document.querySelector('#nx-open').getBoundingClientRect().top, innerHeight];
     }, key);
     if (!(at[0] > -40 && at[0] < at[1] - 80)) said.add(`pressing ${key} opens it out of sight`);
-    await say(); opened += 1; went.add(key);
+    const { layer } = await say();
+    if (layer === key) { opened += 1; went.add(key); } else said.add(`pressing ${key} opens ${layer || 'nothing'}`);
   }
   const missed = node.answers.layers.layers.map(l => l.key).filter(k => !went.has(k));
   if (missed.length) said.add(`never opened: ${only(missed)}`);
@@ -277,6 +281,5 @@ try {
   console.log(lines.length ? `next check: FAIL, ${lines.length} faults` : `next check: PASS, ${count} jobs, ${opened} layers opened, ${dials} dials and hours compared, in ${Math.round((Date.now() - from) / 1000)} s, 0 requests outside the node`);
   process.exitCode = lines.length ? 1 : 0;
 } finally {
-  await browser.close();
-  servers.forEach(p => p.kill('SIGTERM'));
+  try { await browser.close(); } finally { servers.forEach(p => p.kill('SIGTERM')); }
 }

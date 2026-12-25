@@ -33,7 +33,7 @@ code { font: 500 .92em/1.4 var(--mono); }
 #nx-main, #nx-foot, .nx-note { max-width: 1328px; margin-inline: auto; }
 
 /* anything a script hides stays hidden, whatever its class says about display */
-#nx-state[hidden], #nx-why[hidden], #nx-unlocker[hidden], #nx-unlock[hidden], #nx-now[hidden],
+#nx-state[hidden], #nx-why[hidden], #nx-unlocker[hidden], #nx-unlock[hidden], #nx-asker[hidden], #nx-now[hidden],
 #nx-lead[hidden], #nx-open[hidden] { display: none; }
 
 .nx-skip { position: absolute; left: 16px; top: -60px; z-index: 5; padding: 10px 14px; background: var(--nx-ink); color: var(--nx-ground); }

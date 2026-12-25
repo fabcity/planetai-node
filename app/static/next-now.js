@@ -244,16 +244,16 @@ const NXNow = (() => {
         after: took(key, words) + (noting && noting.alert_id === a.id ? form('note', say(noting.ask), 'Send') + said(key) : rows.length ? keys(key, buttons) : said(key)) });
     }).join('');
   }
-  /* One answer: { key, body, done }. It waits for a name the first time somebody answers on this browser. */
+  /* One answer: { key, body, done }. `done` is told who answered and the hour of the answer the event had until then. It waits for a name the first time somebody answers on this browser. */
   async function answer(it) {
     if (sending || NX.state.viewOnly) return;
     fault = null;
     if (!actor()) { asked = it; typed = ''; draw(); focus('words'); return; }
     sending = true; draw();
-    const who = actor();
+    const who = actor(), was = stood(it.body.event_id);
     try {
       await NX.get('actions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...it.body, actor: who }) });
-      it.done(who); NX.load();
+      it.done(who, was); NX.load();
     } catch (e) {
       fault = { key: it.key, words: e.status === 401 || e.status === 403 ? LOCKED : !e.status ? SILENT : e.message || `The node refused it (${e.status}).` };
     }
@@ -392,7 +392,7 @@ const NXNow = (() => {
     else if ('idle' in d) NX.emit('layer', d.idle);
     else if ('dial' in d) { lit = lit === d.dial ? null : d.dial; draw(); }
     else if ('hour' in d) readHour(Number(d.hour));
-    else if ('answer' in d) answer({ key: 'event-' + d.event, body: { event_id: Number(d.event), stage: STAGE[d.answer], note: '' }, done: who => { taken[d.event] = { stage: STAGE[d.answer], actor: who, after: stood(d.event) }; } });
+    else if ('answer' in d) answer({ key: 'event-' + d.event, body: { event_id: Number(d.event), stage: STAGE[d.answer], note: '' }, done: (who, was) => { taken[d.event] = { stage: STAGE[d.answer], actor: who, after: was }; } });
     else if ('choice' in d) choose(Number(d.alert), d.choice, '');
     else {
       $('nx-stack').scrollIntoView();

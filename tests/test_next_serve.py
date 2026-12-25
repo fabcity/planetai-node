@@ -11,6 +11,7 @@ import sys
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,10 +32,10 @@ def ask(base, path, body=None):
         return code, raw.decode(errors="replace")
 
 
-def served(kind, packs, look, role=""):
+def served(kind, packs, look, role="", *also):
     """Start one, wait for the line with its address, look at it, stop it. `role` is a NODE_KIND this shell already had."""
     run = subprocess.Popen([sys.executable, str(ROOT / "tools/next_serve.py"), "--kind", kind, "--packs", packs,
-                            "--port", "0"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                            "--port", "0", *also], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
                            env={**os.environ, "NODE_KIND": role})
     try:
         base = run.stdout.readline().strip()
@@ -98,12 +99,27 @@ def nobody_answers(base):
         "a community node takes no answer"
 
 
+def not_now(base):
+    """"Not now" lasts as long as it does on the node, and a danger is not put off. The kinds that were asked."""
+    kinds = set()
+    for e in ask(base, "/issues")[1]["events"]["open"]:
+        assert ask(base, "/actions", {"event_id": e["id"], "stage": "acknowledged", "actor": "wayan"}) == (200, {"ok": True})
+        a = next(x for x in ask(base, "/issues")[1]["events"]["open"] if x["id"] == e["id"])["answer"]
+        until = a["held_until"] and (datetime.fromisoformat(a["held_until"]) - datetime.fromisoformat(a["ts"])).total_seconds()
+        assert until == (None if e["kind"] == "danger" else 3 * 3600), (e["kind"], a)
+        kinds.add(e["kind"])
+    return kinds
+
+
 with ThreadPoolExecutor(8) as pool:
     sets = {(k, p): pool.submit(every, k, p) for k in ("home", "community") for p in ("own", "all", "none")}
     more = [pool.submit(served, "home", "all", answers), pool.submit(served, "community", "own", nobody_answers)]
+    held = [pool.submit(served, "home", "own", not_now, "", "--capture", f"node1-2026-10-06-{c}") for c in ("events", "figures")]
     sets = {k: v.result() for k, v in sets.items()}
     for m in more:
         m.result()
+
+assert [h.result() for h in held] == [{"danger"}, {"sustained"}], "the two kinds were not both asked"
 
 for kind in ("home", "community"):
     (own, mine), (whole, them), (none, no) = (sets[(kind, p)] for p in ("own", "all", "none"))

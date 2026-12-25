@@ -123,6 +123,12 @@ r = node(NODE + TOKENS + """STORE.planetai_act = 'good'; await fire('DOMContentL
 ANSWERS.actions = []; E('nx-act').value = 'good'; E('nx-unlock').on.submit[0]({preventDefault() {}}); await wait(); console.log(JSON.stringify([a, e, b, seen()]))""")
 assert r[0][:3] == ["ready", False, True] and r[1] == 401 and r[2][:3] == ["ready", True, False], ("an answer refused for its token leaves the screen as if it could answer", r)
 assert r[3] == ["ready", False, True, ""], ("the token typed again is not tried", r)
+# a refusal is said as one, whatever else failed beside it, and a screen left without a token keeps no answers of the house
+r = node(NODE + TOKENS + "ANSWERS.layers = 500; ANSWERS.issues = 403; await NX.load(); console.log(JSON.stringify(NX.state.phase))")
+assert r == "refused", ("a refusal beside another failure is read as a silent node", r)
+r = node(NODE + TOKENS + """STORE.planetai_act = 'good'; ANSWERS.alerts = ONLY([{id: 1}]); ANSWERS.actions = ONLY([{id: 2}]); await NX.load(); const a = [NX.data.alerts, NX.data.actions].map(x => (x || []).length);
+for (const k of ['alerts', 'actions']) ANSWERS[k] = 401; ANSWERS.layers = 500; await NX.load(); console.log(JSON.stringify([a, NX.state.viewOnly, NX.data.alerts, NX.data.actions]))""")
+assert r == [[1, 1], True, None, None], ("a refused token leaves the answers of the house on the screen", r)
 print("  · a token the node refuses gives way to another, and a screen left without one can be unlocked again")
 
 # --- five states, each with its sentence -----------------------------------------------------------------------------
@@ -188,12 +194,25 @@ ASKED = """const field = document.getElementById('nx-q'), thread = document.getE
 thread.insertAdjacentHTML = () => {}; thread.lastElementChild = document.getElementById('said'); await fire('DOMContentLoaded'); CALLS.length = 0;
 const send = async () => { await document.getElementById('nx-qform').on.submit[0]({preventDefault() {}}); for (let i = 0; i < 40; i++) await null; };
 await send(); """
-SAID, ASKED = ASKED + "console.log(JSON.stringify(document.getElementById('said').innerHTML))", ASKED + "console.log(JSON.stringify([CALLS.map(c => c[0]), document.getElementById('nx-mode').textContent]))"
+SENT, SAID, ASKED = ASKED, ASKED + "console.log(JSON.stringify(document.getElementById('said').innerHTML))", ASKED + "console.log(JSON.stringify([CALLS.map(c => c[0]), document.getElementById('nx-mode').textContent]))"
 STATUS = {"model": "a-model", "rung": "local", "where": "here", "host": "box", "running": True, "why": None, "rungs": [], "leaves": False, "tools": [], "stored": False}
 r = node("ANSWERS = {'ask/status': " + json.dumps(STATUS) + ", 'docs/search': []}; " + ASKED)
 assert "ask" in r[0] and "answers" in r[1], ("a node with a model never asks it", r)
 r = node("ANSWERS = {'ask/status': 404, 'docs/search': []}; " + ASKED)
 assert "ask" not in r[0] and "docs/search" in r[0] and "No model" in r[1], ("a node with no model asks one", r)
+# a refusal is no word on the model: it is asked again, with a token too, and a question's own refused token gives way to the other
+r = node("ANSWERS = {'ask/status': o => o.headers.authorization ? " + json.dumps(STATUS) + " : 403, 'docs/search': []}; " + SENT + """const mode = () => document.getElementById('nx-mode').textContent, a = mode();
+document.getElementById('nx-act').value = 'good'; document.getElementById('nx-unlock').on.submit[0]({preventDefault() {}}); field.value = 'and now?'; await send(); console.log(JSON.stringify([a, mode(), CALLS.filter(c => c[0] === 'ask').length]))""")
+assert "No model" not in r[0] and "answers" in r[1] and r[2] == 1, ("a screen that was refused is told there is no model", r)
+r = node("STORE.planetai_admin = 'old'; STORE.planetai_act = 'good'; ANSWERS = {'ask/status': " + json.dumps(STATUS) + ", 'docs/search': [], ask: o => o.headers.authorization === 'Bearer good' ? [] : 401}; "
+         + SENT + "console.log(JSON.stringify(CALLS.filter(c => c[0] === 'ask').map(c => [c[1].headers.authorization, c[1].method, !!c[1].signal])))")
+assert r == [["Bearer old", "POST", False], ["Bearer good", "POST", False]], ("a question is sent once, with a token the node refuses, or is cut off while the model writes", r)
+# UI_ASK off is the keeper's switch for every ask: no key, and nothing sent
+OFF = "const SET = v => ({runtime: [{key: 'UI_ASK', value: v}]}); ANSWERS = {health: {}, layers: {layers: []}, issues: {issues: {}}, 'ask/status': " + json.dumps(STATUS) + ", 'docs/search': [], settings: SET('%s')}; "
+SHOWN = SENT + "console.log(JSON.stringify([!!document.getElementById('nx-asker').hidden, CALLS.map(c => c[0]).filter(p => /^(ask|docs)/.test(p))]))"
+assert node(OFF % "off" + SHOWN) == [True, []], ("the ask is switched off and the page still has it", node(OFF % "off" + SHOWN))
+assert node(OFF % "" + SHOWN)[0] is False, "the ask is on and the page has no key for it"
+print("  · a refusal is no word on the model, a question follows the token that works, and the keeper's switch takes the ask away")
 # what the model proposed stays on a card with a link the person presses, and the answer names its model and where that runs
 def streamed(*events):
     said = "".join(f"event: {name}\ndata: {json.dumps(data)}\n\n" for name, data in events)
@@ -315,6 +334,9 @@ r = stack(FRAMES + """(async () => { const two = [S('one', 'outlines', 'green'),
 assert r[0] == ["frame/green?sheet=1", "frame/buildings?sheet=1"], ("a shape is asked twice, or a missing one is asked again", r[0])
 assert r[1].startswith("M0 -1180L944 590") and r[2] == 1, ("the cell is not as large as the sheet takes, or a missing shape is not plain", r[1:])
 assert r[3] == ["frame/roads?sheet=1", "frame/roads?sheet=1"], ("a refused token is read as a shape the node lacks", r[3])
+r = stack(FRAMES + """NX.state.phase = 'recording'; const l = S('one', 'outlines', 'green'); NXStack.draw(EL, [l], null); const a = [...asked], b = EL.innerHTML.includes('nx-plate');
+NX.state.phase = 'ready'; NXStack.draw(EL, [l], null); console.log(JSON.stringify([a, b, asked.length]))""")
+assert r == [[], True, 1], ("a recording asks the node for its own ground", r)
 print("  · where the stored map does not reach, the cell alone, as large as the sheet takes")
 
 # how far the picture reaches comes in its header, and a node that does not say so has sent the cells' own
@@ -522,6 +544,10 @@ d.issues.events.open[0].answer = {stage: 'acted', actor: 'Ana', ts: '2026-10-06T
 assert "Not now" in r[0] and "17:00" in r[0] and "still open" in r[0].lower() and r[1] == ["done", "not_now", "doesnt_fit"], ("an event asked again cannot be answered", r[:2])
 assert r[2] == 1 and "The node has it." in r[3] and "17:00" not in r[3] and r[4] == [], ("the new answer is not the one said", r[2:5])
 assert "19:25" in r[5] and r[6] == ["done", "not_now", "doesnt_fit"], ("the node's word on whether it still asks is not followed", r[5:])
+# the minute's load can bring the new answer before the call that made it is back: from there on the node's word stands
+r = now(asked(answer="""() => { d.issues.events.open[0].answer = {stage: 'acknowledged', actor: 'Ana', ts: '2026-10-06T19:25:00+08:00', held_until: '2026-10-06T19:26:00+08:00'}; return {ok: true}; }""")
+        + "press({answer: 'not_now', event: '7'}); await wait(); show(d); console.log(JSON.stringify([posts().length, buttons()]))")
+assert r == [1, ["done", "not_now", "doesnt_fit"]], ("an event that asks again has no buttons, for an answer the node already gave back", r)
 for word, stage in (("done", "acted"), ("doesnt_fit", "dismissed")):
     r = now(asked() + f"press({{answer: '{word}', event: '7'}}); await wait(); console.log(JSON.stringify(posts()))")
     assert r[0][1]["stage"] == stage, r

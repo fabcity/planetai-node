@@ -78,7 +78,8 @@ const NX = (() => {
 
   /* ---- asking ---- */
   async function get(path, opt = {}) {
-    const patience = globalThis.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(PATIENCE) } : {};
+    const stream = opt.as === 'stream';   /* a model writes for longer than any other answer takes */
+    const patience = !stream && globalThis.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(PATIENCE) } : {};
     const sent = token(), r = await fetch('/' + path, { cache: 'no-store', ...patience, ...opt, headers: { ...auth(), ...opt.headers } });
     if (sent && (r.status === 401 || r.status === 403)) {
       refusedTokens.add(sent);
@@ -89,19 +90,22 @@ const NX = (() => {
       const no = await r.json().catch(() => null), why = no && (no.detail || no.error);   /* a route says `detail`, the gate before it says `error` */
       throw Object.assign(new Error(typeof why === 'string' ? why : ''), { status: r.status });
     }
+    if (stream) return r;
     if (opt.as !== 'picture') return r.json();
     return { pixels: await r.blob(), half: Number(r.headers.get('x-half')) || null };   /* metres from the middle to the square's edge, when it is the square */
   }
   const recording = () => new URLSearchParams(location.search).get('fixture');
 
+  const shut = e => e.status === 401 || e.status === 403;
   async function live() {
     const may = !!token(), soft = path => get(path).catch(() => null);
     const [health, layers, issues, alerts, actions] = await Promise.allSettled([get('health'), get('layers'), get('issues'),
       may ? soft('alerts?limit=500') : null, may ? soft('actions?limit=2000') : null]);
     if (health.status === 'fulfilled') data.health = health.value;
     state.viewOnly = !token();
-    const no = [layers, issues].find(a => a.status === 'rejected');
-    if (no) throw no.reason;
+    if (state.viewOnly) data.alerts = data.actions = null;
+    const no = [layers, issues].filter(a => a.status === 'rejected').map(a => a.reason);
+    if (no.length) throw no.find(shut) || no[0];
     Object.assign(data, { layers: layers.value, issues: issues.value, alerts: alerts.value, actions: actions.value });
     state.phase = 'ready';
   }
@@ -116,10 +120,9 @@ const NX = (() => {
       await (name ? recorded(name) : live());
       Object.assign(state, { why: '' }); fault = false;
     } catch (e) {
-      const shut = e.status === 401 || e.status === 403;
-      fault = !!e.status && !shut;
-      Object.assign(state, { phase: shut ? 'refused' : 'silent', why: shut || fault ? e.message : '' });
-      if (shut) Object.assign(data, { layers: null, issues: null, alerts: null, actions: null });   /* what it took back is not kept on a screen */
+      fault = !!e.status && !shut(e);
+      Object.assign(state, { phase: shut(e) ? 'refused' : 'silent', why: e.status ? e.message : '' });
+      if (shut(e)) Object.assign(data, { layers: null, issues: null, alerts: null, actions: null });   /* what it took back is not kept on a screen */
     }
     draw(); emit('data', data);
   }
@@ -186,10 +189,16 @@ const NX = (() => {
     const link = h => base ? `<a href="${esc(base + String(h.page || '').replace(/\.md$/, '/') + (h.anchor ? '#' + h.anchor : ''))}" target="_blank" rel="noopener">${esc(h.title || h.page)}</a>` : `<strong>${esc(h.title || h.page)}</strong>`;
     return `<ol class="nx-hits">${hits.slice(0, most).map(h => `<li>${link(h)}<p>${esc(h.snippet)}…</p></li>`).join('')}</ol>`;
   }
-  let model = null;
+  /* The keeper can take the ask off this node's pages (UI_ASK). A node that does not say keeps it. */
+  async function asking() {
+    const row = (((await get('settings').catch(() => null)) || {}).runtime || []).find(x => x.key === 'UI_ASK');
+    $('#nx-asker').hidden = !!row && String(row.value).trim() === 'off';
+  }
+  let model = null;   /* 404 is the node's word for no model; after any other failure it is asked again */
   async function mode() {
-    if (model === null) model = await get('ask/status').then(() => true, () => false);
-    $('#nx-mode').textContent = model ? 'The model set up for this node answers.' : 'No model is set up here, so this searches the docs.';
+    if (model === null) model = await get('ask/status').then(() => true, e => e.status === 404 ? false : null);
+    $('#nx-mode').textContent = model ? 'The model set up for this node answers.' : model === false ? 'No model is set up here, so this searches the docs.'
+      : 'The node did not say whether it has a model, so this searches the docs.';
     return model;
   }
   /* What the model proposed. The node ran none of it: the card says what it was and opens the place where a person does it. */
@@ -206,9 +215,9 @@ const NX = (() => {
     if (!await mode()) { out.innerHTML = await docs(q); return; }
     let cards = '';
     try {
-      const r = await fetch('/ask', { method: 'POST', headers: { 'content-type': 'application/json', ...auth() },
+      const r = await get('ask', { as: 'stream', method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ messages: [{ role: 'user', content: q }], view: 'now', mode: 'advanced', focus: null }) });
-      if (!r.ok || !r.body) throw new Error('refused');
+      if (!r.body) throw new Error('empty');
       const piece = r.body.getReader(), decode = new TextDecoder();
       let rest = '', text = '', by = null;
       for (;;) {
@@ -229,7 +238,7 @@ const NX = (() => {
   async function question(ev) {
     ev.preventDefault();
     const q = $('#nx-q').value.trim(), send = $('#nx-qsend');
-    if (!q || send.disabled) return;
+    if (!q || send.disabled || $('#nx-asker').hidden) return;
     $('#nx-thread').insertAdjacentHTML('beforeend', `<p class="nx-mine">${esc(q)}</p><div class="nx-said said">…</div>`);
     const out = $('#nx-thread').lastElementChild;
     $('#nx-q').value = ''; send.disabled = true;
@@ -277,9 +286,9 @@ const NX = (() => {
       const admin = $('#nx-admin').value.trim(), act = $('#nx-act').value.trim();
       if (admin) keep('planetai_admin', admin);
       if (act) keep('planetai_act', act);
-      if (admin || act) { refusedTokens.clear(); $('#nx-admin').value = $('#nx-act').value = ''; unlock(false); load(); }
+      if (admin || act) { refusedTokens.clear(); model = null; $('#nx-admin').value = $('#nx-act').value = ''; unlock(false); load(); }
     });
-    return wake();
+    return Promise.all([wake(), asking()]);
   });
 
   return { data, state, answers, asks, get, load, on, emit, say, caps, time, day, when, recent, readAt, labelOf, silent, num, esc, newest, sentence, theme, auth, events, docs };

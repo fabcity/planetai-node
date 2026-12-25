@@ -80,7 +80,7 @@ const NXStack = (() => {
      `half`, where what it keeps does not reach that far; each shape says so for itself. An answer that does not come
      leaves the sheet plain, and a shape the node says it does not have is not asked for again. */
   function framed(href, pixels) {
-    if (!/^\/(?!\/)/.test(href)) return null;
+    if (NX.state.phase === 'recording' || !/^\/(?!\/)/.test(href)) return null;
     if (!frames.has(href)) {
       frames.set(href, null);
       NX.get(href.slice(1) + '?sheet=1', pixels ? { as: 'picture' } : {})
