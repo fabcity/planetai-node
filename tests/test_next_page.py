@@ -308,6 +308,17 @@ assert r[3] == {"href": "blob:the-node/1", "x": "-944", "y": "-1180", "width": "
 assert str(r[5]).startswith("M0 -590L472 295"), ("the cell is not marked on the square picture at the picture's own scale", r[5])
 print("  · the satellite fills its sheet without waiting, and the cell's own picture lies under its outline")
 
+# a node with several cells answers with all of them and `half: null`: every cell whole on the sheet, the picture under them, one ask a sheet
+r = stack(FRAMES + """(async () => { const both = [S('one', 'outlines', 'green'), S('two', 'picture', 'picture')];
+  const TWO = [CELL[0], CELL[0].map(([x, y]) => [x, y - 1000])];
+  NXStack.draw(EL, both, null); ok['frame/green?sheet=1'][0]({half: null, cells: 2, outline: TWO, polygons: [[[0, 0], [100, 0], [100, 100]]], lines: []});
+  ok['frame/picture?sheet=1'][0]({pixels: {}, half: null}); await beat(); NXStack.draw(EL, both, null); await beat();
+  console.log(JSON.stringify([asked.map(a => a[0]), tag(/<path class="nx-cells"[^>]*>/).d, tag(/<image [^>]*>/)])); })()""")
+assert r[0] == ["frame/green?sheet=1", "frame/picture?sheet=1"], ("a sheet of several cells is asked for twice", r[0])
+assert r[1].count("M") == 2 and max(abs(float(n)) for n in re.findall(r"-?[\d.]+", r[1])) == 1180, ("a cell of the node is cut off at the sheet's edge", r[1])
+assert {k: r[2][k] for k in ("x", "y", "width", "height")} == {"x": "-378", "y": "-472", "width": "755", "height": "1652"}, ("the picture of the cells is not under their outline", r[2])
+print("  · a node with several cells has every one of them whole on its sheets")
+
 r = stack("""NXStack.draw(EL, [L('one', false), L('two', false)], null); press({layer: 'two'}); press(null);
 NXStack.draw(EL, [L('one', false), L('two', false)], 'two'); press({layer: 'one'}); console.log(JSON.stringify([PRESSED, EL.on.click.length]))""")
 assert r == [["two", "one"], 1], ("a press opens nothing, or opens twice after a redraw", r)
