@@ -1223,6 +1223,10 @@ const render = events => { vm.runInThisContext(`S = ${JSON.stringify({ issues: {
   return decide.render({ ISS, ORDER: ['heat', 'air'], S: { issues: { events }, health: {} }, LOC: 'en' }); };
 out.unc = render({ engine: 'events', open: [], uncovered_asks: [361, 356] });
 out.none = render({ engine: 'events', open: [], uncovered_asks: [] });
+/* An older alert, with what the engine knows of its reading: back under its line, not known, and a node too old to say. */
+const aged = came => { ISS.air.open_asks = [{ ...ask(400, 'dusty'), age_minutes: 4320, current: false, ...came }];
+  return render({ engine: 'events', open: [], uncovered_asks: [400] }); };
+out.aged = [{ came_back: true }, { came_back: false }, {}].map(aged);
 console.log(JSON.stringify(out));
 process.exit(0);
 })();""")
@@ -1235,6 +1239,9 @@ process.exit(0);
     assert _boot["unc"].count('id="decide-heat"') == 1 and 'id="decide-air"' not in _boot["unc"], \
         f"one Decide card per issue with an uncovered alert, none for a covered one: {_boot['unc']}"
     assert 'id="decide-none"' in _boot["none"] and "decide-heat" not in _boot["none"], _boot["none"]
+    assert all('id="decide-air"' in c for c in _boot["aged"]), _boot["aged"]
+    assert ["the reading has come back" in c for c in _boot["aged"]] == [True, False, False], \
+        f"Decide says a reading came back only when the engine says so: {_boot['aged']}"
 
 # THE LEAD AND DECIDE AGREE. On events or shadow the lead counts and picks only the alerts no event covers, which
 # is what Decide draws: counting all of open_asks said "2 alerts open · in Decide" over a Decide reading
