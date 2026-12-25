@@ -118,7 +118,7 @@ A pack's `cells.yml` computes the other Index cells the node has the data to fil
 | wild packs | hourly | unless `UPDATE_CHECK=off`, reads the list of wild packs from GitHub and tells the household once about a pack that is new on it |
 | workbench firmware | 6 hours | on a community node, unless `UPDATE_CHECK=off`, keeps a copy of the Bayu and Meshtastic firmware in `out/firmware/`, so the workbench flashes with no internet |
 | introduced species | hourly | only with the `eyes` pack on and `SPECIES_MATCH=on`: once a week reads the country's GRIIS checklist from GBIF |
-| others' records | hourly | only with the `eyes` pack on and `SPECIES_MATCH=on`: once a week counts GBIF's open records in each of the node's seven res-8 cells |
+| others' records | hourly | only with the `eyes` pack on and `SPECIES_MATCH=on`: once a week counts GBIF's open records in the res-8 cell the node stands in and in each of the six around it |
 | what the house learned | hourly | once a local day, in its first hour: what worked, what is usual, the alerts that may not fit, and the diary's entries |
 | subscribers' feeds | 2 min | only on a community node: turns the queued feed lines into one Telegram message per subscriber, holding all but a fire upwind in quiet hours and dropping a line held 12 hours |
 | weekly message | 10 min | only on a community node: on Mondays from 07:00 local, queues the weekly message once, for the subscribers who picked it |

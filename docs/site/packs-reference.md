@@ -1497,7 +1497,7 @@ The pictures a household takes of its own place, and what is in them: `POST`/`GE
 arrival (its location kept as a cell, never a point) and kept on its own disk. The image model on this house's own
 network describes it as findings in the flows classes, the model's until a person confirms one. With `SPECIES_MATCH` on,
 a finding's scientific name is asked of GBIF, and two weekly reads say whether this country lists it as introduced or
-invasive (GRIIS) and how many open records others have made in the node's seven cells.
+invasive (GRIIS) and how many open records others have made in the cell the node stands in and the six around it.
 
 | | |
 |---|---|

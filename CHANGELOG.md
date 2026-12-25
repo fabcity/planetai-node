@@ -7,6 +7,11 @@ A pack can add its own. There is nothing to set in Set up. The page looks as bef
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
 one more feed for the board. There is also a new page you can try at its own address, with only its Now working so far.
 
+- **26 Dec: the texts about the node's cells now say which cells they mean.** Some still said the node has seven. A
+  community node covers nineteen or more, a private one up to seven. GBIF is asked about the cell the node stands in and
+  the six around it, and the help under **Name species with GBIF** and the docs now say so. The docs also sent you to
+  Village to print the node's cells, which are drawn at Cell scale, with the token. See
+  [Place](docs/site/place.md#the-cells-it-covers).
 - **24 Dec: `GET /layers` lists every layer the node holds.** Each one has a name in three languages, and where the node
   has a figure for it you get the figure, its date and a verdict. Where it has none, the layer says why. It is open at
   `SHARE_LEVEL=open` and needs a token at `off`. See [the API](docs/site/api.md#get-layers).

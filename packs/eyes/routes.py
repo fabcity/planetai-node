@@ -2,7 +2,8 @@
 
 POST/GET /captures, PATCH/DELETE /captures/{id}, GET /captures/{id}/file, POST /captures/{id}/describe, GET /species,
 and two weekly reads, check_griis (this country's introduced and invasive species, GRIIS) and check_others (what open
-records GBIF holds in the node's seven cells), which the node's timers run while this pack is on (main._pack_job).
+records GBIF holds in the cell the node stands in and the six around it), which the node's timers run while this
+pack is on (main._pack_job).
 
 A pack since 24 Oct 2026; until then app/main.py, moved unchanged (docs/decisions/2026-10-21-core-and-packs.md:
 species is a category a node watches, like air or heat). The node mounts these routes from here (app/packs.py::routers)
@@ -135,10 +136,11 @@ def check_griis() -> None:
 
 
 # ---------------------------------------------------------------- what others recorded here (docs/SPEC_species.md §3)
-# GBIF's open occurrence records in the node's seven res-8 cells, counted per species, genus and family key, so a
-# matched finding can say "also recorded here by others, N times". Only CC0 and CC BY records: iNaturalist's CC BY-NC
-# ones are not open, and the node does not keep them. Counts only: no record, observer or point is kept. The request
-# carries the seven hexagons, which tells GBIF the area this node is in, about 2 km across. Weekly, with SPECIES_MATCH.
+# GBIF's open occurrence records in the res-8 cell the node stands in and the six around it (_seven), counted per
+# species, genus and family key, so a matched finding can say "also recorded here by others, N times". Only CC0 and
+# CC BY records: iNaturalist's CC BY-NC ones are not open, and the node does not keep them. Counts only: no record,
+# observer or point is kept. The request carries the seven hexagons, which tells GBIF the area this node is in, about
+# 2 km across. It is those seven however many cells the node covers. Weekly, with SPECIES_MATCH.
 OTHERS_EVERY = 7 * 86400
 OTHERS_LICENCES = ("CC0_1_0", "CC_BY_4_0")
 
@@ -631,7 +633,7 @@ def _taxa(findings: list, known: dict | None = None) -> list:
     g, o = state.get("griis"), (state.get("others") or {}).get("cells")
     for f in findings:   # every pass, so a saved finding takes up a checklist read since it was matched
         t = f.get("taxon")
-        if t and o is not None:   # what others recorded in the seven cells, under this name or the one it stands for
+        if t and o is not None:   # others' records in _seven(), under this name or the one it stands for
             t["others"] = sum(c.get(t.get("key")) or c.get(t.get("accepted")) or 0 for c in o.values())
         if not t or not g:
             continue

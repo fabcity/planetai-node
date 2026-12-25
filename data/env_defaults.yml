@@ -256,7 +256,7 @@ AUTO_UPDATE:
   help: "Install a new release by itself, 5 days after this node first saw it, between 04:00 and 05:00 local time, after a backup, and not within 2 hours of a warn or act alert. A failed version is not tried again. Needs UPDATE_CHECK on, and a node installed from the release download. off | on"
 SPECIES_MATCH:
   default: "off"
-  help: "Name the species in images with GBIF: a plant or animal's scientific name is asked of api.gbif.org, and nothing else, never the picture or where it was taken. GBIF's server sees this house's internet address. Weekly, it also reads this country's list of introduced and invasive species (GRIIS), which tells GBIF the country (from NODE_TZ), and counts the open records others made in the node's seven cells, which tells GBIF the area, about 2 km across. off | on"
+  help: "Name the species in images with GBIF: a plant or animal's scientific name is asked of api.gbif.org, and nothing else, never the picture or where it was taken. GBIF's server sees this house's internet address. Weekly, it also reads this country's list of introduced and invasive species (GRIIS), which tells GBIF the country (from NODE_TZ), and counts the open records others made in the cell the node stands in and the six around it, which tells GBIF the area, about 2 km across. off | on"
 STATIONS_SHOWN:
   default: "3"
   help: "How many of the neighbourhood's stations the dashboard lists, nearest first. 0 lists every one; this node's own hardware is always listed and is never counted here."
