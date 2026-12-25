@@ -15,7 +15,7 @@ packs/<id>/
   adapter.py    a new source; code packs only
   hooks.py      on_readings, on_alert: what the pack does with what the node stores and sends; code packs only
   routes.py     a FastAPI `router`: the pack's own HTTP routes (GET /forecast, /nearby, /earth); official packs only
-  layers.yml    what the pack's layers are called, where their figures come from and how they are drawn (optional)
+  layers.yml    what the pack's layers are called, where their figures come from, how they are drawn and what the pack's numbers say (optional)
   channels.yml  what a pack's own metrics ARE — ambient, enclosure, index, etc.
   README.md     where the thresholds come from, what the pack assumes
 ```

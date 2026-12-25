@@ -20,7 +20,7 @@ A request is trusted when it comes from loopback or carries a household token: `
 | `telegram` | Anyone whose request carries a valid, fresh Telegram signature, from anywhere. No token opens it and loopback does not either. |
 | `children` | `AGGREGATE_TOKEN`, which a parent gives its children. It opens `POST /aggregates`, `POST /events`, `POST /place/maps/received` and `POST /place/photos/received` and nothing else. |
 
-The `off` allowlist, the default, is `/`, `/ui`, `/workbench`, `/tester`, `/health`, `/llms.txt`, `/settings`, `/export`, `/presence`, `/nodes`, `/offers`, `/tg` and anything under `/static/` or `/tg/`. The `open` allowlist adds `/stats`, `/sensors`, `/observations`, `/alerts`, `/series`, `/sparks`, `/rho`, `/cells`, `/packs`, `/packs/all`, `/trust`, `/nearby`, `/forecast`, `/index/place`, `/energy`, `/smoke`, `/terrain/low`, `/earth`, `/earth/change.png`, `/earth/year.png`, `/earth/wall.png`, `/earth/frame.png`, `/report/latest`, `/readings`, `/reach`, `/shape`, `/effect`, `/history`, `/exports`, `/sources`, `/ask`, `/ask/status`, `/docs/search`, `/geo/cell`, `/learned/place`, `/wall`, `/weekly`, `/layers`, and anything under `/exports/`, `/issues`, `/sources/`, `/ground/` or `/tg/`. The pack routes among them (`/offers`, `/nearby`, `/forecast`, `/index/place`, `/energy`, `/supply`, `/smoke`, `/terrain/low` and the `/earth` paths) are put there by their pack's `pack.yaml` (`share:`). Any other value counts as `off`. The lists match the path whatever the method, so at `open` an anonymous `POST /readings` reaches the handler and gets 401. A path with no route also gets 403.
+The `off` allowlist, the default, is `/`, `/ui`, `/workbench`, `/tester`, `/health`, `/llms.txt`, `/settings`, `/export`, `/presence`, `/nodes`, `/offers`, `/tg` and anything under `/static/` or `/tg/`. The `open` allowlist adds `/stats`, `/sensors`, `/observations`, `/alerts`, `/series`, `/sparks`, `/rho`, `/cells`, `/packs`, `/packs/all`, `/trust`, `/nearby`, `/forecast`, `/index/place`, `/energy`, `/smoke`, `/terrain/low`, `/earth`, `/earth/change.png`, `/earth/year.png`, `/earth/wall.png`, `/earth/frame.png`, `/report/latest`, `/readings`, `/reach`, `/shape`, `/effect`, `/history`, `/exports`, `/sources`, `/ask`, `/ask/status`, `/docs/search`, `/geo/cell`, `/learned/place`, `/wall`, `/weekly`, `/layers`, `/insights`, and anything under `/exports/`, `/issues`, `/sources/`, `/ground/`, `/layers/` or `/tg/`. The pack routes among them (`/offers`, `/nearby`, `/forecast`, `/index/place`, `/energy`, `/supply`, `/smoke`, `/terrain/low` and the `/earth` paths) are put there by their pack's `pack.yaml` (`share:`). Any other value counts as `off`. The lists match the path whatever the method, so at `open` an anonymous `POST /readings` reaches the handler and gets 401. A path with no route also gets 403.
 
 Tokens travel in the `Authorization` header only, never in a query string, and are compared in constant time. `ADMIN_TOKEN` is in `.env`, the other three in settings, and `planetai ui` prints them. An optional `X-Agent` header names the caller; `PUT /settings` writes it to the ledger.
 
@@ -296,6 +296,72 @@ Returns `{schema: "layers-v0", as_of, tz, kind, layers}`, where `kind` is `home`
 - `drawing.values` is null when no value has arrived, and `href` is the address of the shape's own frame on a node that can draw it, else null. `could` is null.
 
 Without the household's token no indoor sensor stands behind a layer's own figure. A layer tied to an issue says what `/issues` tells that reader, so on a community node it holds nothing from indoors, and in a house it can carry a room's figure, with the room's name swapped the same way. A layer's own figure never comes from a private channel.
+
+### GET /layers/{key}/hours
+Access: open
+
+The last 24 hours of one layer, hour by hour, on the node's own clock. `key` is the layer's `key` in `/layers`. At `SHARE_LEVEL=off` it answers only with a token or from this machine.
+
+Returns `{key, unit, dp, model, line, hours, heard, of}`, and `why` when `hours` is empty:
+
+```json
+{
+  "key": "well", "unit": "m", "dp": 1, "model": false, "line": null,
+  "hours": [{"at": "2026-05-04T06:00:00+08:00", "value": 1.8, "over": false},
+            {"at": "2026-05-04T08:00:00+08:00", "value": 1.7, "over": false}],
+  "heard": 2, "of": 24
+}
+```
+
+- `hours` starts with the oldest and ends with the hour it is now. An hour nobody heard is missing from the list, like 07:00 above, so leave a gap there when you draw it.
+- `heard` counts the hours in the list. `of` is how many there could be: 24, or 0 for a layer read once a day or less.
+- `line` is the layer's line, or null. `over` says whether that hour was over it.
+- `why` is one sentence in English, Indonesian and Spanish. Either the layer is read once a day or less, or nobody heard it in the last 24 hours.
+
+A layer tied to an issue gives the hours of the distance its figure is shown at. Without the household's token it gives the nearest distance outside the house that has hours.
+
+A key the node does not know answers 404. A layer that only reads from inside the house gives a reader without the token the same 404.
+
+### GET /insights
+Access: open
+
+What the node's numbers say when they are read together, one sentence each, with the figure the sentence was made from. At `SHARE_LEVEL=off` it answers only with a token or from this machine.
+
+Returns `{schema: "insights-v0", as_of, insights}`. One of them, with its series cut short:
+
+```json
+{
+  "key": "over-the-line", "pack": null, "at": "ahead",
+  "figure": {"value": 14, "unit": "h", "dp": 0, "model": false},
+  "says": {"en": "Dust passed the line for 14 hours this week, 7 of them at night.",
+           "id": "Debu melewati batas selama 14 jam minggu ini, 7 di antaranya pada malam hari.",
+           "es": "El polvo pasó la línea durante 14 horas esta semana, 7 de ellas de noche."},
+  "from": {"since": "2026-04-27", "to": "2026-05-04", "status": "on_time",
+           "word": {"en": "this week", "id": "minggu ini", "es": "esta semana"}},
+  "opens": {"door": "data", "at": "week/air"},
+  "draw": {"shape": "over", "line": 15, "start": "2026-04-27T10:00:00+08:00",
+           "series": {"dust": [10.0, 18.0, null, 16.0]}}
+}
+```
+
+| `key` | what it says | what it needs |
+|---|---|---|
+| `over-the-line` | how many hours this week the dust outdoors was over the line, and how many of them at night | a line, and 100 hours heard in the week |
+| `street-against-house` | the street's hottest hour, and what the house read in that hour | 3 days heard in both, and the household's token |
+| `cooler-inside` | how much cooler or warmer the house was than the street in the afternoons | 3 afternoons heard in both, and the household's token |
+| `asks-answered` | how many of the last 30 days' asks were answered within a day | 3 asks |
+| `windows-worked` | how often the alert stayed quiet for two days after the windows were opened, over the last year | 3 times they were opened |
+| `roofs-missing` | how many roofs the satellite sees that are not on the map | a map of buildings on the node |
+| `dust-by-hour` | the dustiest hour of the day, over the whole record | 14 days |
+
+- An insight without enough behind it is left out, so the list can be empty.
+- `figure` holds `value`, `unit`, `dp` and `model`, which is true when a model worked the figure out. Some also carry `of`, the total that `value` is counted from.
+- `says` is the sentence in the three languages. `from` gives the days it covers, whether that data is on time, and a word for the period.
+- `opens` names the door and the place on the page where the numbers are.
+- `draw` holds the numbers the sentence was made from: a `shape`, its `series`, the `line` and the hour the series starts. An hour nobody heard is null there.
+- `pack` is the name of the pack that wrote the sentence, or null for the node's own. A pack's insight has no `draw`. How to write one is in [Packs](packs.md#what-your-numbers-say).
+
+`street-against-house` and `cooler-inside` read the rooms of a home, so a community node never has them. No insight holds a sensor's id or a position.
 
 ### GET /issues/days
 Access: open

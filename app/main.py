@@ -2111,6 +2111,10 @@ import frame  # noqa: E402 — GET /frame/{shape}, /frame/cell.svg and .png: the
 app.include_router(frame.router)
 import could                      # noqa: E402
 app.include_router(could.router)
+import hours  # noqa: E402 — GET /layers/{key}/hours: the last day of a layer, open at SHARE_LEVEL=open (app/hours.py)
+app.include_router(hours.router)
+import insights  # noqa: E402 — GET /insights: what the numbers say, open at SHARE_LEVEL=open (app/insights.py)
+app.include_router(insights.router)
 
 
 @app.get("/report/latest")

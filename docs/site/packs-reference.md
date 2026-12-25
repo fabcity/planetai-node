@@ -1622,6 +1622,19 @@ figure, its sentence is shown in place of your `reason`.
 The report written on demand ([`POST /report/write`](api.md#post-reportwrite)) gives every layer the node lists a sheet of
 its own, with these fields and the sentence from `could`, so a new pack shows up there with no change to the node.
 
+The same file can hold `insights:`, a list of up to four sentences the node adds to
+[`GET /insights`](api.md#get-insights). How to write one, with a whole example, is in
+[Packs](packs.md#what-your-numbers-say).
+
+| field | needed | what it takes |
+|---|---|---|
+| `key` | yes | lower-case letters, digits and hyphens; not one of the node's own |
+| `query` | yes | one `SELECT` or `WITH` giving a row with `value`, `at` and `n` |
+| `at_least` | yes | a whole number from 1; under it the node says nothing |
+| `figure` | yes | `unit`, `dp` (0 to 3), and `model: true` when a model worked it out |
+| `says` | yes | `en`, `id` and `es`; `{value}` and `{n}` are the only holes |
+| `beat` | no, `P1D` | how often new data comes: a duration like `PT1H` or `P30D`, or `once` |
+
 ## Where this leads
 
 A pack that reads an outside source names it in `sources:`, and that id has to be an entry in the network's

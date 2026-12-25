@@ -59,6 +59,27 @@ one more feed for the board.
   no button for it yet. See
   [Place](docs/site/place.md#save-your-cell-as-a-picture-or-a-drawing) and
   [the API](docs/site/api.md#get-frameshape).
+- **25 Dec: the low points sit where their heights were read.** The terrain pack spread the pixels evenly over the
+  square around the node, while the height data has a grid of its own, so a low point was kept about 7 m from its pixel
+  with the public heights, and sometimes more with a height file of yours. Now each one is placed by that grid, and so
+  are the pixels that count as inside your cells. Run `planetai run terrain fetch` once after you update, because until
+  then `planetai run terrain verify` can say that the kept low points do not match. In a trial on 48 places, with the
+  public 30 m heights and one cell each, half of the points moved less than 9 m, nine in ten less than 30 m and the
+  farthest 105 m. A point goes that far when a pixel at the edge of the cell now counts on the other side, and one near
+  it takes its place. These points keep their id and the days people confirmed there. In 6 of the 48 places one of the
+  five points gave way to another one farther off, which starts with a new id and no confirmed days. The numbers at your
+  own point stay as they were. `verify` also finds the low points now when their ids are out of order, which can happen
+  after a second fetch.
+- **25 Dec: a layer gives its last 24 hours.** `/layers/{key}/hours` answers with the hours the node heard, on its own
+  clock. An hour nobody heard is missing from the list, so a drawing can leave the gap where it was. A layer read once a
+  day or less says so in a sentence. If a layer only reads from inside the house, a reader without the token gets the
+  same answer as for a layer that does not exist. The page does not use it yet. See
+  [the API](docs/site/api.md#get-layerskeyhours).
+- **25 Dec: the node says what its numbers mean when they are read together.** `/insights` gives short sentences in
+  three languages, each with the figure it was made from. One counts the hours the dust passed the line this week,
+  another says whether the house stayed cooler than the street in the afternoons. A sentence without enough data behind
+  it is left out. A pack can add its own under `insights:` in `layers.yml`. The page does not show them yet. See
+  [the API](docs/site/api.md#get-insights) and [Packs](docs/site/packs.md#what-your-numbers-say).
 
 ## v0.94.0 — 2026-12-11 — A community node day to day
 
