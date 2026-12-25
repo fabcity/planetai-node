@@ -481,11 +481,14 @@ check(f"{len(d['contours']['features'])} contour lines every 2 m" in said
       and f"{len(d['streams']['features'])} streams" in said, "the summary says how many lines")
 check(not any(t in said for t in ("21.5", "80.2", *own)), "and no place")
 pts = [p for key in ("contours", "streams") for q in d[key]["features"] for p in q["geometry"]["coordinates"]]
+mid2 = h3.cell_to_latlng(*own)
 bound = [p for c in own for p in h3.cell_to_boundary(c)]
+bound += [(mid2[0] + a * 600 / 111195.0, mid2[1] + b * 600 / 103500.0) for a in (-1, 1) for b in (-1, 1)]
 pad = 100 / 111320.0 * 1.2
 check(all(min(p[0] for p in bound) - pad <= la <= max(p[0] for p in bound) + pad
           and min(p[1] for p in bound) - pad <= lo <= max(p[1] for p in bound) + pad for lo, la in pts),
-      "nothing past the square around the cells and 100 m")
+      "nothing past the square around the cells, or 600 m each way from the middle, and 100 m")
+check(d["half_m"] == 600, "and the file says it holds the square the node's own page is drawn on")
 check(all(q["geometry"]["type"] == "LineString" and "m" in q["properties"] for q in d["contours"]["features"]),
       "GeoJSON lines with their height")
 run(low * 8, cov)
@@ -556,6 +559,8 @@ check({k: v for k, v in one.items() if k != "computed_at"} == {k: v for k, v in 
 away = sorted(set(h3.grid_disk(HOME, 3)) - set(h3.grid_disk(HOME, 2)))[0]
 _, got = house(170, 90, cells=(HOME, away), radius=2400)
 check(got and got["cells"] == [HOME], "a cell the window does not cover wholly is not listed")
+_, got = house(170, 90, radius=1250)
+check(got and got["cells"] == [HOME] and got["half_m"] is None, "a window that ends short of the square says so")
 _, got = house(170, 90, radius=900)
 check(got is None, "a square too small to cover the cell: no drawing, and the older one is removed")
 
@@ -575,10 +580,12 @@ for crs, res, cover in ((DEGREES, 1 / 3600, TILES), (METRES, 23.0, FILE)):
         for q in got["contours"]["features"]:
             at_ = metres_from_mid(*zip(*q["geometry"]["coordinates"]))
             off += list(np.abs(at_[way] - (q["properties"]["m"] - 300.0) / 0.05))
-            ends.append((at_[1 - way].min(), at_[1 - way].max()))
+            if abs(q["properties"]["m"] - 300.0) / 0.05 <= 600:      # one farther out may leave by the window's side
+                ends.append((at_[1 - way].min(), at_[1 - way].max()))
         check(off and max(off) < 0.5, f"{name}: a line is {max(off, default=0):.1f} m from where the ground has its height")
         across = corners[1 - way]
         check(ends and all(a <= across.min() and b >= across.max() for a, b in ends), f"{name}: and it crosses the cell")
+        check(got["half_m"] == 600 and all(a <= -600 and b >= 600 for a, b in ends), f"{name}: and the whole square")
 os.environ.pop("TERRAIN_RADIUS_M", None)
 os.environ.update(was)
 

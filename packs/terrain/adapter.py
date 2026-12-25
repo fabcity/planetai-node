@@ -41,6 +41,7 @@ ATTRIBUTION = ("produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and 
 EPS = 1e-4            # metres a filled flat falls per cell, so that it still drains
 LOW_MAX, LOW_APART_M, LOW_MIN_HA, LOW_CHANNEL_M = 5, 150, 0.5, 500     # low points: how many, spacing, least ground, one channel
 NEAR_M = 60           # the "flow passing near" radius: about two GLO-30 pixels, past the error of a typed address
+SQUARE_M = 600         # the lines also fill the square this far each way from the cell's middle: the node's own page
 SOURCES = ("forecast-bmkg", "forecast-om")      # one only, in this order: the official forecast first (as app/ask.py)
 _state = {"warned": False, "line_warned": False}
 
@@ -534,7 +535,9 @@ def placed(tr, crs, points) -> list[tuple[float, float]]:
 def drawing(cov: dict, own: set[str]) -> dict | None:
     """Contour lines and streams as GeoJSON, for the square around the node's cells and 100 m more. The heights are
     read again in drawing_window(), and the water is routed over the whole of it, so a stream enters the square with
-    the ground it has drained outside. `cells` names those the window covers wholly; None when it covers none."""
+    the ground it has drained outside. `cells` names those the window covers wholly; None when it covers none.
+    `half_m` is SQUARE_M when the lines also fill the square that far each way from the middle of the home cell, and
+    None when the window ends too near for it."""
     import h3
     from rasterio.warp import transform_bounds
     at = drawing_window()
@@ -548,6 +551,10 @@ def drawing(cov: dict, own: set[str]) -> dict | None:
         return None
     z, sea, dx, dy, _, tr, crs = raster(cov, at)
     pts = [p for c in cells for p in h3.cell_to_boundary(c)]
+    half = SQUARE_M if radius >= SQUARE_M + 100 else None
+    if half:
+        up, side = degrees(lat, half)
+        pts += [(lat - up, lon - side), (lat + up, lon + side)]
     mlat, mlon = degrees(lat, 100)
     s_, n_ = min(p[0] for p in pts) - mlat, max(p[0] for p in pts) + mlat
     w_, e_ = min(p[1] for p in pts) - mlon, max(p[1] for p in pts) + mlon
@@ -568,7 +575,7 @@ def drawing(cov: dict, own: set[str]) -> dict | None:
                     [round(float(o), 6), round(float(a), 6)]
                     for o, a in placed(tr, crs, [(r0 + r, c0 + c) for r, c in line])]}}
 
-    return {"cells": cells, "step_m": step,
+    return {"cells": cells, "half_m": half, "step_m": step,
             "contours": {"type": "FeatureCollection",
                          "features": [feature(q["line"], m=q["m"]) for q in contours(z[part], sea[part], step)]},
             "streams": {"type": "FeatureCollection",
