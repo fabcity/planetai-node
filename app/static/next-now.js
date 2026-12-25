@@ -55,19 +55,20 @@ const NXNow = (() => {
       + `<span class="nx-dsub">${esc(issue.unit)}</span> <span class="nx-dsub">${esc(by)}</span></button>`;
   }
 
-  /* ---- the day: the hours the node served, on a clock with midnight at the top. The newest hour never joins the oldest. ---- */
-  const days = issue => distances(issue).filter(d => some((issue.series || {})[d]));
-  const index = issue => { const i = (issue.buckets || []).indexOf(hour); return i < 0 ? (issue.buckets || []).length - 1 : i; };
-  function clock(issue) {
-    const b = issue.buckets || [], end = Number(time(b[b.length - 1]).slice(0, 2)) || 0;
-    return i => (end - (b.length - 1 - i)) * 15;
-  }
+  /* ---- the day: the hours the node served, on a clock with midnight at the top. The newest hour never joins the oldest.
+     An hour nobody read is not in the answer, so each hour is placed by its own time, and where hours are missing the answer
+     reaches back past a day: `oldest` is the first one still inside it. ---- */
+  const oldest = issue => { const b = issue.buckets || [], end = Date.parse(b[b.length - 1]); return Math.max(0, b.findIndex(x => end - Date.parse(x) < 864e5)); };
+  const days = issue => distances(issue).filter(d => some(((issue.series || {})[d] || []).slice(oldest(issue))));
+  const index = issue => { const i = (issue.buckets || []).indexOf(hour); return i < oldest(issue) ? (issue.buckets || []).length - 1 : i; };
+  const clock = issue => i => (Number(time(issue.buckets[i]).slice(0, 2)) || 0) * 15;
   function track(issue, d, s) {
+    const b = issue.buckets, from = oldest(issue), joins = i => i > from && i < b.length && Date.parse(b[i]) - Date.parse(b[i - 1]) === 36e5;
     const at = clock(issue), v = issue.series[d], on = lit === d ? ' lit' : '', where = i => turn(120, 120, 40 + 52 * s.at(v[i]), at(i));
     let path = '', alone = '';
     v.forEach((x, i) => {
-      if (x == null) return;
-      const before = i > 0 && v[i - 1] != null, after = i < v.length - 1 && v[i + 1] != null;
+      if (x == null || i < from) return;
+      const before = joins(i) && v[i - 1] != null, after = joins(i + 1) && v[i + 1] != null;
       if (before) path += `L${where(i)}`; else if (after) path += `M${where(i)}`; else alone += spot('nx-lone' + on, where(i), 3, ` data-distance="${esc(d)}"`);
     });
     return (path ? `<path class="nx-day${on}" data-distance="${esc(d)}" d="${path}"/>` : '') + alone;
@@ -84,9 +85,9 @@ const NXNow = (() => {
     const at = clock(issue);
     return `<div class="nx-hours"><svg class="nx-ring" viewBox="0 0 240 240" aria-hidden="true" focusable="false"><circle class="nx-wire" cx="120" cy="120" r="40"/><circle class="nx-wire" cx="120" cy="120" r="92"/>`
       + ['00', '06', '12', '18'].map(mark).join('') + (issue.line && !s.flat ? `<circle class="nx-limit" cx="120" cy="120" r="${(40 + 52 * s.at(issue.line.value)).toFixed(1)}"/>` : '')
-      + all.map(d => track(issue, d, s)).join('') + hand(issue) + b.map((_, i) => cell(at, i)).join('') + '</svg>'
+      + all.map(d => track(issue, d, s)).join('') + hand(issue) + b.map((_, i) => (i < oldest(issue) ? '' : cell(at, i))).join('') + '</svg>'
       + `<div class="nx-hside"><h3>The last day, hour by hour</h3><p class="nx-read">${readout(issue)}</p>`
-      + `<input type="range" id="nx-hour" data-key="hour" min="0" max="${b.length - 1}" step="1" value="${index(issue)}" aria-label="Hour" aria-valuetext="${esc(spoken(issue))}">`
+      + `<input type="range" id="nx-hour" data-key="hour" min="${oldest(issue)}" max="${b.length - 1}" step="1" value="${index(issue)}" aria-label="Hour" aria-valuetext="${esc(spoken(issue))}">`
       + '<p class="nx-small">Press an hour on the ring, or slide. A gap is an hour without a reading.</p></div></div>';
   }
   /* The hand moves without drawing the slider again, or it would leave the finger that holds it. */
@@ -175,7 +176,7 @@ const NXNow = (() => {
       + (l.state === 'absent' ? `<p>${esc(say(l.reason))}</p>` : '') + event + packAsks(l.pack)
       + (issue && !event && l.state !== 'absent' && issue.reason_text ? `<p class="nx-small">${esc(say(issue.reason_text))}</p>` : '')
       + lines.map(x => `<p>${esc(x)}</p>`).join('') + (issue && read(issue) ? face(l, issue) : '') + (issue ? outs(issue.readouts) : '')
-      + (!issue && l.figure ? outs([{ ...l.figure, label: say(l.figure.label) || l.name, provenance: l.figure.model ? 'model' : 'live' }]) : '')
+      + (!issue && l.figure ? outs([{ ...l.figure, label: NX.labelOf(l) || l.name, provenance: l.figure.model ? 'model' : 'live' }]) : '')
       + (credit.credit || credit.name ? `<p class="nx-small">${esc([credit.credit, credit.name].filter(Boolean).join(', '))}</p>` : '');
   }
 

@@ -24,7 +24,7 @@ const HERE = 'Asia/Makassar', AWAY = 'America/Los_Angeles';
 /* ---- what the node sent, as the words and figures a reader may see ---- */
 const NUMBER = /\d{1,2}:\d{2}|\d+(?:,\d{3})*(?:\.\d+)?/g;
 const kept = new Map(), keep = (key, make) => { if (!kept.has(key)) kept.set(key, make()); return kept.get(key); };
-const print = (v, dp) => keep(`n${dp}`, () => new Intl.NumberFormat('en-US', dp == null ? { maximumFractionDigits: 6 } : { minimumFractionDigits: dp, maximumFractionDigits: dp })).format(v);
+const print = (v, dp) => keep(`n${dp}`, () => new Intl.NumberFormat('en-US', dp == null ? { maximumFractionDigits: 6 } : { minimumFractionDigits: dp, maximumFractionDigits: dp })).format(v).replace(/^-(?=[0.,]*$)/, '');    // the page writes no minus before a zero
 const clock = zone => keep(`t${zone}`, () => new Intl.DateTimeFormat('en-GB', { timeZone: zone, year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }));
 function known(answers) {
   const seen = new Set(), add = s => { for (const n of String(s).match(NUMBER) || []) seen.add(n); };
@@ -73,7 +73,7 @@ function look() {
     else if (!(el instanceof SVGElement) && el.clientWidth && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible') out.spill.push(name + ' hides words');
   }
   if (document.documentElement.scrollWidth > W + 1) out.spill.push('the page');
-  for (const key of document.querySelectorAll('.nx-key')) out.keys[key.dataset.layer] = key.innerText;
+  for (const key of document.querySelectorAll('.nx-key[data-layer]')) out.keys[key.dataset.layer] = (key.querySelector('.nx-kf b') || { textContent: '' }).textContent;
   out.layer = (document.querySelector('.nx-key[aria-pressed="true"]') || { dataset: {} }).dataset.layer;
   for (const dial of document.querySelectorAll('#nx-open button[data-dial]')) out.dials[dial.dataset.dial] = dial.querySelector('.nx-dface b').textContent;
   for (const hour of document.querySelectorAll('#nx-open .nx-r[data-distance]')) out.hours[hour.dataset.distance] = hour.querySelector('b').textContent;
@@ -84,7 +84,7 @@ const only = list => [...new Set(list)].slice(0, 5).join(', ');
 function faults(seen, { answers, may }) {
   const said = [], strange = seen.text.flatMap(t => (t.match(NUMBER) || []).filter(n => !may.has(n)).map(n => `${n} in "${t.slice(0, 60)}"`));
   if (strange.length) said.push(`a number the node did not send: ${only(strange)}`);
-  for (const [key, figure] of Object.entries(figures(answers.layers))) if (!((seen.keys[key] || '').match(NUMBER) || []).includes(figure.replace('-', ''))) said.push(`the ${key} key does not show ${figure}`);
+  for (const [key, figure] of Object.entries(figures(answers.layers))) if (key in seen.keys && seen.keys[key] !== figure) said.push(`the ${key} key does not show ${figure}`);
   /* The opened layer's dials and the hour under them are that subject's own values at each distance. */
   const subject = answers.issues.issues[(answers.layers.layers.find(l => l.key === seen.layer) || {}).issue];
   if (subject) {
@@ -116,6 +116,7 @@ async function open(browser, node, size, theme, more = {}, trouble = false) {
   const [width, height] = SIZES[size], where = `${node.kind}, ${node.packs} packs, ${size}, ${theme}`;
   const context = await browser.newContext({ viewport: { width, height }, timezoneId: HERE, ...more });
   await context.route('**/*', r => { if (new URL(r.request().url()).origin === node.base) return r.continue(); outside += 1; fail(where, `asked ${new URL(r.request().url()).host}`); return r.abort(); });
+  if (node.folded) await context.route('**/layers*', r => r.fulfill({ json: node.answers.layers }));
   await context.addInitScript(([t]) => { localStorage.setItem('planetai_theme', t); localStorage.setItem('planetai_act', 'a-made-up-word'); }, [theme]);
   const page = await context.newPage();
   page.on('pageerror', e => fail(where, `threw ${e.message}`));
@@ -127,10 +128,11 @@ async function open(browser, node, size, theme, more = {}, trouble = false) {
   return { page, where, close: () => context.close() };
 }
 async function read(node, browser, size, theme) {
-  const { page, where, close } = await open(browser, node, size, theme), said = new Set();
+  const { page, where, close } = await open(browser, node, size, theme), said = new Set(), went = new Set();
   const say = async () => faults(await page.evaluate(look), node).forEach(x => said.add(x));
   await say();
-  for (const key of await page.evaluate(() => [...document.querySelectorAll('.nx-key')].map(k => k.dataset.layer))) {
+  if (await page.evaluate(() => { const more = document.querySelector('.nx-key[data-more][aria-expanded="false"]'); if (more) more.click(); return !!more; })) await say();
+  for (const key of await page.evaluate(() => [...document.querySelectorAll('.nx-key[data-layer]')].map(k => k.dataset.layer))) {
     const at = await page.evaluate(k => {
       document.documentElement.style.scrollBehavior = 'auto';
       const b = [...document.querySelectorAll('.nx-key')].find(x => x.dataset.layer === k);
@@ -138,8 +140,10 @@ async function read(node, browser, size, theme) {
       return [document.querySelector('#nx-open').getBoundingClientRect().top, innerHeight];
     }, key);
     if (!(at[0] > -40 && at[0] < at[1] - 80)) said.add(`pressing ${key} opens it out of sight`);
-    await say(); opened += 1;
+    await say(); opened += 1; went.add(key);
   }
+  const missed = node.answers.layers.layers.map(l => l.key).filter(k => !went.has(k));
+  if (missed.length) said.add(`never opened: ${only(missed)}`);
   said.forEach(x => fail(where, x));
   await close();
 }
@@ -201,6 +205,7 @@ async function spoil(browser, node) {
   const key = Object.keys(figures(node.answers.layers))[0];
   const ways = {
     'a figure changed': [`document.querySelector('.nx-key[data-layer="${key}"]').innerHTML = '<b>98,765.4</b>'`, ['did not send', 'does not show']],
+    'a figure below zero': [`{ const b = document.querySelector('.nx-key[data-layer="${key}"] .nx-kf b'); b.textContent = '-' + b.textContent; }`, ['does not show']],
     'a dial one off': [`{ const b = document.querySelector('.nx-dface b'); b.textContent = b.textContent.replace(/\\d$/, n => (Number(n) + 1) % 10); }`, ['dial for']],
     'an hour one off': [`{ const b = document.querySelector('.nx-r[data-distance] b'); b.textContent = b.textContent.replace(/\\d$/, n => (Number(n) + 1) % 10); }`, ['hour for']],
     'a new mark': [`document.querySelector('[data-mark]').textContent = '07'`, ['not in this script']],
@@ -222,6 +227,9 @@ try {
   const home = nodes[0], answering = await serve('home', 'own');
   const jobs = nodes.flatMap(n => Object.keys(SIZES).flatMap(s => ['dark', 'paper'].map(t => () => read(n, browser, s, t))));
   jobs.push(() => keyboard(browser, answering), () => motion(browser, home), () => trouble(browser, home), () => zone(browser, home), () => spoil(browser, home));
+  /* No pack here fills the list, so nothing waits behind "more" on these nodes. This one is the first with its last two layers folded away. */
+  const all = home.answers.layers.layers, folded = { ...home, packs: 'folded', folded: true, answers: { ...home.answers, layers: { ...home.answers.layers, layers: all.map((l, i) => ({ ...l, more: i >= all.length - 2 })) } } };
+  jobs.push(() => read(folded, browser, 'phone', 'dark'), () => read(folded, browser, 'laptop', 'paper'));
   const count = jobs.length;
   await Promise.all(Array.from({ length: AT_ONCE }, async () => { for (let job = jobs.shift(); job; job = jobs.shift()) await job().catch(e => fail('the check', e.message.split('\n')[0])); }));
   if (outside) fail('outside the node', `${outside} requests`);

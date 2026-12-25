@@ -37,6 +37,7 @@ args.add_argument("--packs", choices=("own", "all", "none"), default="own")
 args.add_argument("--port", type=int, default=8092, help="0 takes a free one")
 args.add_argument("--capture", default="node1-2026-10-06-events", help="a name in app/issues/fixtures")
 args = args.parse_args()
+os.environ["NODE_KIND"] = args.kind               # before preview too: the node's code asks here what it is for
 
 if args.packs != "own":                           # before preview: the node's code reads the folder once, on import
     folder = Path(tempfile.mkdtemp(prefix="next-packs-"))
@@ -71,6 +72,7 @@ def captured() -> dict:
     """The capture as this node would hold it: its kind, its packs' readings, and its issues worked out again."""
     snap = json.loads((preview.FIXTURES / f"{args.capture}.json").read_text())
     now = datetime.fromisoformat(snap["as_of"])
+    snap["health"]["kind"] = args.kind
     if args.kind == "community":
         indoor = {s["sensor_id"] for s in snap["sensors"] if s.get("indoor")}
         for name, rows in snap.items():
@@ -88,12 +90,12 @@ def captured() -> dict:
             snap["observations"].append({**row, "metric": metric, "value": value,
                                          "ts": (now - timedelta(minutes=9)).isoformat()})
         if args.kind == "home":
-            snap["alerts"].insert(0, {
-                "id": 990001, "ts": (now - timedelta(hours=2)).isoformat(), "rule_id": "try-noise/loud_evening",
-                "sensor_id": "try-noise-1", "level": "info", "acted_at": None,
-                "text": "It is loud at the yard: 57 dB. Could the music end earlier tonight?",
-                "buttons": [[{"value": "talked", "text": {"en": "We talked"}, "stage": "acted"},
-                             {"value": "later", "text": {"en": "Later"}, "stage": "acknowledged"}]]})
+            asked = {"rule_id": "try-noise/loud_evening", "sensor_id": "try-noise-1", "level": "info", "acted_at": None,
+                     "text": "It is loud at the yard: 57 dB. Could the music end earlier tonight?",
+                     "buttons": [[{"value": "talked", "text": {"en": "We talked"}, "stage": "acted"},
+                                  {"value": "later", "text": {"en": "Later"}, "stage": "acknowledged"}]]}
+            snap["alerts"].insert(0, {**asked, "id": 990001, "ts": (now - timedelta(hours=2)).isoformat()})
+            snap["alerts"].append({**asked, "id": 990000, "ts": (now - timedelta(days=4)).isoformat()})
     snap["issues"] = preview.engine.replay(snap, preview.settings, preview.load())
     return snap
 
@@ -135,10 +137,12 @@ def answered(body: dict) -> tuple[int, dict]:
     if alert is None:
         return 404, {"detail": "no such alert"}
     try:
-        stage = buttons.check_answer(alert.get("buttons"), body.get("choice"), datetime.now(timezone.utc),
-                                     datetime.now(timezone.utc))["stage"]
+        stage = buttons.check_answer(alert.get("buttons"), body.get("choice"), datetime.fromisoformat(alert["ts"]),
+                                     datetime.fromisoformat(SNAP["as_of"]))["stage"]
     except ValueError as e:
         return 400, {"detail": str(e)}
+    except TimeoutError as e:
+        return 409, {"detail": str(e)}
     row = next((a for a in SNAP["actions"] if (a["alert_id"], a["actor"], a.get("choice"))
                 == (alert["id"], who["actor"], body["choice"])), None)
     if row:

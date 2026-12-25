@@ -56,6 +56,11 @@ const NX = (() => {
   const when = iso => (day(iso) === day(silent() ? new Date().toISOString() : (data.layers || {}).as_of) ? time(iso) : `${day(iso)}, ${time(iso)}`);
   /* When a layer was read. "This hour" and the node's other words count from its last answer, so a silent node's layers say the hour itself. */
   const recent = l => !silent() && !!(l.time || {}).this_hour;
+  /* A pack may name its figure by when it was read. Those words are said only while they are true; the layer's own time says the rest. */
+  const labelOf = l => {
+    const label = (l.figure || {}).label, en = String((label || {}).en || label || '').trim().toLowerCase();
+    return (en === 'this hour' && !recent(l)) || (en === 'in the last day' && silent()) ? '' : say(label);
+  };
   const readAt = l => { const t = l.time || {}; return recent(l) ? 'this hour' : silent() && t.at ? when(t.at) : say(t.word); };
 
   /* ---- what packs ask: an alert with buttons waits three days, a row with an answer is closed, and "not now" closes them all.
@@ -171,7 +176,7 @@ const NX = (() => {
   }
   let model = null;
   async function mode() {
-    if (model === null) model = await get('ask/status').then(s => !!s.ok, () => false);
+    if (model === null) model = await get('ask/status').then(() => true, () => false);
     $('#nx-mode').textContent = model ? 'The model set up for this node answers.' : 'No model is set up here, so this searches the docs.';
     return model;
   }
@@ -247,5 +252,5 @@ const NX = (() => {
     return wake();
   });
 
-  return { data, state, answers, asks, get, load, on, emit, say, time, day, when, recent, readAt, silent, num, esc, newest, sentence, theme, auth, events, docs };
+  return { data, state, answers, asks, get, load, on, emit, say, time, day, when, recent, readAt, labelOf, silent, num, esc, newest, sentence, theme, auth, events, docs };
 })();

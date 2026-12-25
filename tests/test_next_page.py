@@ -181,6 +181,16 @@ r = node("""ANSWERS = {'docs/search': [{page: 'wiki/air.md', anchor: 'the-line',
 console.log(JSON.stringify([await NX.docs('is my air ok? & more'), CALLS[0][2]]))""")
 assert 'href="https://docs.example/wiki/air/#the-line"' in r[0] and "&lt;b&gt;Air" in r[0] and r[1].endswith("is%20my%20air%20ok%3F%20%26%20more"), r
 assert node("ANSWERS = {'docs/search': []}; console.log(JSON.stringify(await NX.docs('zzz')))").count("<a") == 0
+# /ask/status answers with the model it would ask, and with 404 where none is set up (app/ask.py)
+ASKED = """const field = document.getElementById('nx-q'), thread = document.getElementById('nx-thread'); field.value = 'is it loud?';
+thread.insertAdjacentHTML = () => {}; thread.lastElementChild = document.getElementById('said'); await fire('DOMContentLoaded'); CALLS.length = 0;
+const send = async () => { await document.getElementById('nx-qform').on.submit[0]({preventDefault() {}}); for (let i = 0; i < 40; i++) await null; };
+await send(); console.log(JSON.stringify([CALLS.map(c => c[0]), document.getElementById('nx-mode').textContent]))"""
+STATUS = {"model": "a-model", "rung": "local", "where": "here", "host": "box", "running": True, "why": None, "rungs": [], "leaves": False, "tools": [], "stored": False}
+r = node("ANSWERS = {'ask/status': " + json.dumps(STATUS) + ", 'docs/search': []}; " + ASKED)
+assert "ask" in r[0] and "answers" in r[1], ("a node with a model never asks it", r)
+r = node("ANSWERS = {'ask/status': 404, 'docs/search': []}; " + ASKED)
+assert "ask" not in r[0] and "docs/search" in r[0] and "No model" in r[1], ("a node with no model asks one", r)
 print("  · a question is answered from the node's model or its docs, with markup as text")
 
 # --- the stack: a sheet and a key for each layer ------------------------------------------------------------------------
@@ -216,6 +226,14 @@ assert all(w in r[0] for w in ("one", "7.8", "ppm", "live", "the year 2025", "ho
 assert "this hour" in r[1] and "a model" in r[2], r
 assert "Nobody has sent a reading." in r[3] and "not read" in r[3] and not re.search(r"\d", r[3]) and "null" not in r[3] and "undefined" not in r[3], r[3]
 assert "<b>x" not in r[4] and "&lt;b&gt;x&lt;/b&gt;" in r[4] and "<i>" not in r[4] and "<s>" not in r[4], "markup in a name is markup on the page"
+# a pack may call its figure "this hour". Beside a figure of another hour that is not true, and a name that is no hour stays
+r = stack("""const kl = (o, label) => { NXStack.draw(EL, [L('one', false, {...o, figure: {value: 1, unit: 'm', dp: 0, label}})], null); return /class="nx-kl">([^<]*)</.exec(EL.innerHTML)[1]; };
+const NOW = {time: {this_hour: true, at: '2026-10-06T11:00:00Z', word: {en: 'today'}}}, OLD = {time: {this_hour: false, at: '2026-10-05T11:00:00Z', word: {en: 'yesterday'}}};
+const hour = {en: 'this hour', es: 'esta hora'}, day = {en: 'in the last day'}, name = {en: 'wind speed, modelled'}, all = o => [hour, day, name].map(l => kl(o, l)), a = [all(NOW), all(OLD)];
+NX.data.health = {locale: 'es'}; a.push(kl(NOW, hour), kl(OLD, hour)); NX.data.health = {locale: 'en'}; NX.state.phase = 'silent'; a.push(all(NOW)); console.log(JSON.stringify(a))""")
+assert r[0] == ["this hour", "in the last day", "wind speed, modelled"] and r[2] == "esta hora", ("a label is not said as its pack wrote it", r)
+assert r[1] == ["", "in the last day", "wind speed, modelled"] and r[3] == "", ("a figure of yesterday is called this hour", r)
+assert r[4] == ["", "", "wind speed, modelled"], ("a silent node's figure is called this hour", r)
 print("  · a key says the name, the figure, the state in a word and the time; an absent layer says why")
 
 r = stack("""console.log(JSON.stringify(['streams', 'hexagons', 'outlines', 'contours', 'picture', 'rings', 'spiral', undefined].map(kind => {
@@ -315,6 +333,28 @@ assert "Mon 5 Oct, 23:00" in r[6] and "house 23.0" in r[6] and "street no readin
 assert r[9].startswith("00:00") and "house 24.0" in r[9], r[9]
 r = now(f"show({D(series={'room': [None] * 5 + [21] + [None] * 18, 'yard': None, 'ring': None, 'region': None})}); console.log(JSON.stringify([/class=\"nx-lone\"/.test(out()), /NaN|undefined/.test(out())]))")
 assert r == [True, False], ("one hour alone is not a dot", r)
+# the figure of an opened layer that has no issue carries the same words as its key
+ALONE = """const alone = (hour, silent) => { const d = """ + D() + """, l = d.layers.layers.find(x => x.key === 'other'); NX.state.phase = silent ? 'silent' : 'live';
+Object.assign(l, {issue: null, state: 'live', figure: {value: 3, unit: 'm', dp: 0, model: false, label: {en: 'this hour'}}, time: {this_hour: hour, at: '2026-10-06T11:00:00Z', word: {en: 'today'}}});
+show(d); NX.emit('layer', 'other'); const m = /<dt>([^<]*)</.exec(out()); return m && m[1]; };
+"""
+r = now(ALONE + "console.log(JSON.stringify([alone(true, false), alone(false, false), alone(true, true)]))")
+assert r[0] == "this hour" and r[1] == r[2] and r[1] and "hour" not in r[1], ("an opened layer's old figure is called this hour", r)
+# an hour nobody read at any distance is not in the answer at all: each hour still stands at its own place on the clock
+SKIP = HOURS[:10] + HOURS[11:]                                                    # no 06:00
+FULL = [f"2026-10-05T{h:02d}:00:00+08:00" for h in range(17, 24)] + [f"2026-10-06T{h:02d}:00:00+08:00" for h in list(range(3)) + list(range(6, 20))]
+PLACE = """const deg = p => { const [x, y] = p.split(' ').map(Number); return Math.round((Math.atan2(x - 120, 120 - y) * 180 / Math.PI + 360) % 360); }, svg = () => out().slice(out().indexOf('nx-ring'));
+const hand = () => deg(/class="nx-hand" d="M([^L]+)L/.exec(svg())[1]), cells = () => Object.fromEntries([...svg().matchAll(/data-hour="(\\d+)" d="M([^L]+)L/g)].map(m => [m[1], (deg(m[2]) + 8) % 360]));
+const lines = () => [...svg().matchAll(/data-distance="room" d="([^"]*)"/g)].map(m => [...m[1].matchAll(/([ML])([\\d. -]+)/g)].map(x => x[1] + deg(x[2])))[0];
+"""
+def ringed(b):
+    return D(buckets=b, series={"room": [20 + i for i in range(len(b))], "yard": None, "ring": None, "region": None})
+r = now(PLACE + f"show({ringed(SKIP)}); const c = cells(), a = [c[0], c[9], c[10], c[22], lines()]; press({{hour: '9'}}); console.log(JSON.stringify([...a, hand(), text(out())]))")
+assert all(abs(x - y) <= 1 for x, y in zip(r[:4], (300, 75, 105, 285))) and abs(r[5] - 75) <= 1 and "05:00" in r[6], ("an hour stands at another hour's place on the clock", r[:4], r[5])
+assert [x[0] for x in r[4]] == ["M"] + ["L"] * 9 + ["M"] + ["L"] * 12, ("the line runs across an hour that is not in the answer", r[4])
+# the node was away for three hours, so its last 24 hours reach back past a day: only one day fits on a clock
+r = now(PLACE + f"show({ringed(FULL)}); console.log(JSON.stringify([Object.keys(cells()).length, new Set(Object.values(cells())).size, lines().length, /id=\"nx-hour\"[^>]*min=\"(\\d+)\"/.exec(out())[1]]))")
+assert r[0] == r[1] == r[2] == 21 and r[3] == "3", ("two days lie over each other on the ring", r)
 print("  · the ring draws the served hours in the node's zone, a gap stays a gap, and an hour pressed is read")
 
 r = now(f"""const d = {D()}; show(d); const a = text(out()); d.layers.layers[1].time = {{this_hour: false, word: {{en: 'yesterday'}}}}; show(d); console.log(JSON.stringify([a, text(out())]))""")

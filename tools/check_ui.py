@@ -284,7 +284,11 @@ def check(page):
                 fault("script does not parse: " + r.stderr.strip().splitlines()[-1][:120], f)
 
     did.append("ids")
-    used = set(re.findall(r"\$\('#([a-zA-Z0-9_-]+)'\)", js)) | set(re.findall(r"getElementById\('([^']+)'\)", js))
+    # A file whose own `$` is getElementById names an element without the #. The rules below read `$('#id')`, so
+    # its calls are put in those words first.
+    js_ids = "\n".join(re.sub(r"(?<![\w$.])\$\('([a-zA-Z0-9_-]+)'\)", r"$('#\1')", t)
+                       if re.search(r"\$\s*=\s*\(?(\w+)\)?\s*=>\s*document\.getElementById\(\1\)", t) else t for _, t in JS)
+    used = set(re.findall(r"\$\('#([a-zA-Z0-9_-]+)'\)", js_ids)) | set(re.findall(r"getElementById\('([^']+)'\)", js_ids))
     have = set(re.findall(r'\bid="([a-zA-Z0-9_-]+)"', h))
     for i in sorted(used - have):
         fault(f"script references #{i}, which is not in the markup")
@@ -292,6 +296,11 @@ def check(page):
     did.append("routes")
     # `fetch('/x')`, and `get('/x')` — snapshot()'s own helper, which is how most of them are called
     _called = set(re.findall(r"(?:api|fetch|get)\('(/[a-z_/.-]+)", js))
+    # the new page's own helper adds the slash: `get('layers')`, `NX.get('actions', …)`
+    _bare = set(re.findall(r"(?<![\w.])(?:NX\.)?get\('([a-z_][a-z_/.-]*)", js))
+    _called |= {"/" + p for p in _bare if not p.startswith("static/")}
+    for p in sorted(x for x in _bare if x.startswith("static/") and x[len("static/"):] not in served):
+        fault(f"page asks for {p}, which app/main.py's COMPANIONS allowlist does not serve")
     _called |= set(re.findall(r"[\"'`](/(?:earth|layers|issues|actions|settings|packs|health|alerts|rho|report|ask|docs)[a-z_/.-]*)", js))
     for p in sorted({x.rstrip("/") or "/" for x in _called}):
         if p not in routes:
@@ -322,10 +331,10 @@ def check(page):
     # shipped twice: an empty orange act strip on every node with nothing to act on (.actstrip sets display:grid),
     # and a broken-image box with its alt text on every node that had not fetched satellite data yet (#earth-img
     # sets display:block). Both times the script had set .hidden correctly and the CSS quietly ignored it.
-    ids = dict(re.findall(r"const\s+(\w+)\s*=\s*\$\('#([a-zA-Z0-9_-]+)'\)", js))
-    ids.update(dict(re.findall(r"(\w+)\s*=\s*\$\('#([a-zA-Z0-9_-]+)'\)", js)))
+    ids = dict(re.findall(r"const\s+(\w+)\s*=\s*\$\('#([a-zA-Z0-9_-]+)'\)", js_ids))
+    ids.update(dict(re.findall(r"(\w+)\s*=\s*\$\('#([a-zA-Z0-9_-]+)'\)", js_ids)))
     hidden_ids = {ids[v] for v in re.findall(r"(\w+)\.hidden\s*=", js) if v in ids}
-    hidden_ids |= set(re.findall(r"\$\('#([a-zA-Z0-9_-]+)'\)\.hidden\s*=", js))
+    hidden_ids |= set(re.findall(r"\$\('#([a-zA-Z0-9_-]+)'\)\.hidden\s*=", js_ids))
     # …and the way the renderer actually writes it. The rule was blind to `getElementById('x').hidden =`,
     # which is every hide in dashboard.js, so it passed a stylesheet that gave #arrbar `display:flex` and
     # un-hid the Arrange bar on every view — the exact failure this check exists for, shipped past it.

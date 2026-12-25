@@ -37,7 +37,7 @@ const NXStack = (() => {
     const when = NX.readAt(l);
     return `<button type="button" class="nx-key" data-layer="${esc(l.key)}" aria-pressed="${on}">`
       + `<span class="nx-krow"><span class="nx-kn">${esc(say(l.name))}</span> <span class="nx-ks" data-state="${esc(l.state)}">${esc(word(l))}</span></span> `
-      + (l.figure ? `<span class="nx-krow">${figure(l.figure)} <span class="nx-kt"${NX.recent(l) ? ' data-now' : ''}>${esc(when)}</span></span> <span class="nx-kl">${esc(say(l.figure.label))}</span> `
+      + (l.figure ? `<span class="nx-krow">${figure(l.figure)} <span class="nx-kt"${NX.recent(l) ? ' data-now' : ''}>${esc(when)}</span></span> <span class="nx-kl">${esc(NX.labelOf(l))}</span> `
         : `<span class="nx-kl">${esc(say(l.reason))}</span> `)
       + asking(l) + '</button>';
   }

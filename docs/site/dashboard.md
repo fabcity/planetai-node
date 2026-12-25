@@ -411,10 +411,11 @@ Press a sheet or its key and the layer opens:
   goes today, `POST /actions`. A screen with no token still shows what went over its line, but it cannot answer, and it
   does not get the packs' own questions. If the node refuses the token a screen has, the page says so and you can type
   another one.
-- **Four dials.** The same reading at the house, the street, the ring and the region. A dial with nothing to read says
-  so. A community node has no house, so it shows three. Press one to light its cells and its line in the day.
-- **The day.** The last hours as a ring. Move the slider under it, with a finger, the mouse or the arrow keys, and it reads
-  each hour at every distance.
+- **Four dials.** The same reading at the house, the street, the ring and the region, on a layer that has readings by
+  distance. A dial with nothing to read says so. A community node shows three, and the house joins them only when the page
+  gets an indoor reading. Press one to light its cells and its line in the day.
+- **The day.** On those same layers, the last day as a ring. Move the slider under it, with a finger, the mouse or the arrow
+  keys, and it reads each hour at every distance.
 - **Where it comes from.** The source, its licence and when the figure is from.
 
 Every figure comes from the node, from [`/layers`](api.md#get-layers) and `/issues`, and the page only draws it. It

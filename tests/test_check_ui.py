@@ -299,15 +299,36 @@ assert ran["next.html"] - ran["index.html"] == {"colours are variables", "no pac
 shutil.rmtree(tmp, ignore_errors=True)
 print("  · the new page passes, and the script says which rules ran on it")
 
-next_broken("a script that does not parse", {"next-core.js": add("const = 1;")}, r"does not parse")
+if shutil.which("node"):
+    next_broken("a script that does not parse", {"next-core.js": add("const = 1;")}, r"does not parse")
+else:
+    print("  · next: a script that does not parse: skipped, there is no Node.js here to parse it with")
 next_broken("an id that is not in the page", {"next-core.js": add("$('#nowhere');")},
+            r"references #nowhere, which is not in the markup", first="next.html")
+# next-now.js names an element by its bare id, because its `$` is getElementById
+next_broken("an id that is not in the page, named without the #", {"next-now.js": add("$('nowhere');")},
             r"references #nowhere, which is not in the markup", first="next.html")
 next_broken("a route the node does not have", {"next-core.js": add("fetch('/layer');")},
             r"calls /layer, which app/main\.py does not define", first="next.html")
+next_broken("a route the node does not have, asked for the way the page asks",
+            {"next-core.js": lambda t: t.replace("get('layers')", "get('layer')")},
+            r"calls /layer, which app/main\.py does not define", first="next.html")
+next_broken("a route the node does not have, asked for from another file",
+            {"next-now.js": lambda t: t.replace("NX.get('actions'", "NX.get('action'")},
+            r"calls /action, which app/main\.py does not define", first="next.html")
+next_broken("a file asked for that the node does not serve",
+            {"next-core.js": lambda t: t.replace("get('static/learn.json')", "get('static/lern.json')")},
+            r"asks for static/lern\.json, which app/main\.py's COMPANIONS allowlist does not serve", first="next.html")
 next_broken("a hidden part that a display rule brings back",
             {"next.html": body('<div class="brk" id="brk" hidden></div>'), "next.css": add(".brk{display:grid}"),
              "next-core.js": add("$('#brk').hidden = true;")},
             r"hides #brk, but \.brk sets display:", first="next.css")
+for how, script in {"named without the #": "$('brk').hidden = true;",
+                    "named without the #, by way of a variable": "const brk = $('brk'); brk.hidden = true;"}.items():
+    next_broken(f"a hidden part that a display rule brings back, {how}",
+                {"next.html": body('<div class="brk" id="brk" hidden></div>'), "next.css": add(".brk{display:grid}"),
+                 "next-now.js": add(script)},
+                r"hides #brk, but \.brk sets display:", first="next.css")
 next_broken("a hexagon as wallpaper", {"next.css": add(
     ".big{width:300px;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}")}, r"six-sided clip-path")
 next_broken("a website colour", {"next.css": add(":root{--x:#7AC943}")}, r"#7AC943.*web-green")

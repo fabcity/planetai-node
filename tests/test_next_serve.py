@@ -5,6 +5,7 @@ back in the next answer.
     python3 tests/test_next_serve.py
 """
 import json
+import os
 import subprocess
 import sys
 import urllib.error
@@ -30,10 +31,11 @@ def ask(base, path, body=None):
         return code, raw.decode()
 
 
-def served(kind, packs, look):
-    """Start one, wait for the line with its address, look at it, stop it."""
+def served(kind, packs, look, role=""):
+    """Start one, wait for the line with its address, look at it, stop it. `role` is a NODE_KIND this shell already had."""
     run = subprocess.Popen([sys.executable, str(ROOT / "tools/next_serve.py"), "--kind", kind, "--packs", packs,
-                            "--port", "0"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+                            "--port", "0"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                           env={**os.environ, "NODE_KIND": role})
     try:
         base = run.stdout.readline().strip()
         assert base.startswith("http://127.0.0.1:"), (kind, packs, base)
@@ -51,11 +53,12 @@ def every(kind, packs):
             assert ask(base, path)[0] == 200, (kind, packs, path)
         layers = ask(base, "/layers")[1]
         assert layers["schema"] == "layers-v0" and layers["kind"] == kind, (kind, packs, layers["kind"])
+        assert ask(base, "/health")[1]["kind"] == kind, (kind, packs, "the node's own answer says another role")
         assert ask(base, "/ask/status")[0] == 404, "no model on this one, and the page says so"
         hits = ask(base, "/docs/search?q=backup")[1]
         assert hits, "the documentation answers without a model"
         return {(x["key"], x["pack"]) for x in layers["layers"]}, {p["id"] for p in ask(base, "/packs")[1]}
-    return served(kind, packs, look)
+    return served(kind, packs, look, "community" if kind == "home" else "home")   # the role asked for wins
 
 
 def answers(base):
@@ -71,9 +74,11 @@ def answers(base):
     assert not [x for i in ask(base, "/issues")[1]["issues"].values() for x in i.get("asking") or [] if x.get("event_id") == e["id"]], \
         "somebody answered and the node still asks"
 
-    a = next(x for x in ask(base, "/alerts")[1] if x.get("buttons"))
+    a, old = (x for x in ask(base, "/alerts")[1] if x.get("buttons"))
     press = {"alert_id": a["id"], "choice": a["buttons"][0][0]["value"], "actor": "wayan"}
     assert ask(base, "/actions", {**press, "choice": "never"})[0] == 400, "not one of its buttons"
+    assert ask(base, "/actions", {**press, "alert_id": old["id"]}) == (409, {"detail": "this question has closed"}), \
+        "a question of four days ago takes no answer"
     assert ask(base, "/actions", press) == (200, {"ok": True})
     assert ask(base, "/actions", press) == (200, {"ok": True, "kept": True}), "pressed twice, kept once"
     assert any(x["alert_id"] == a["id"] and x["choice"] == press["choice"] for x in ask(base, "/actions")[1])
