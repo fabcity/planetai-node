@@ -5,7 +5,7 @@
 I have put the node's layers in one place, and for each one the node now says how old it is and whether you can use it.
 A pack can add its own. There is nothing to set in Set up. The page looks as before, only that the workbench and the
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
-one more feed for the board.
+one more feed for the board. There is also a new page you can try at its own address, with only its Now working so far.
 
 - **25 Dec: the node writes a full report of your place when you ask.** It goes layer by layer, with the figure, the map
   and what could be done for each. It is sent to nobody and no copy is kept. In a house it can be written without the
@@ -43,6 +43,10 @@ one more feed for the board.
 - **25 Dec: tests, their data and the docs use the middle of the node's cell.** Where one of them needs a place near
   node 1, it takes the middle of its cell, and the ground drawing that ships with the page is redrawn from there. The
   page and the node's code stay the same.
+- **25 Dec: a new page to try, at `/?layout=next`.** Only its Now works: every layer as a sheet you can press, with its
+  figure, its day and what it asks of you. The other doors open today's page, and the page everybody uses is
+  the same as before. Set up › This screen has a link to it. See
+  [the new page](docs/site/dashboard.md#the-new-page-to-try).
 - **25 Dec: the place pack fetches the shapes up to 1,500 m around you, and your figures keep the circle they had.**
   Buildings, green, roads, water and the satellite's footprints now come from 1,500 m around the node. Every figure
   still counts inside `PLACE_RADIUS_M`, 1,000 m unless you changed it, so history, charts and reports carry on as
