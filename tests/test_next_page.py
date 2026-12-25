@@ -256,6 +256,21 @@ answer({outline: [[[0, 500], [400, -200], [-400, -200], [0, 500]]], polygons: [[
 assert r == [["frame/green"], [True, False], [True, True]], ("a frame is asked twice or from elsewhere, or its shapes are not drawn", r)
 print("  · a sheet draws the node's own shapes from the frame it serves")
 
+# the satellite is pixels: it waits for an outline, lies under the box round it, and a shape the node lacks is asked for once
+r = stack("""const asked = []; let ok = {}; globalThis.URL.createObjectURL = () => 'blob:the-node/1';
+NX.get = (path, opt = {}) => { asked.push([path, opt.as || '']); return new Promise((yes, no) => { ok[path] = [yes, no]; }); };
+const L3 = [['one', 'picture', 'picture'], ['two', 'outlines', 'buildings'], ['three', 'outlines', 'green']].map(([key, kind, shape]) => L(key, false, {drawing: {kind, shape, href: '/frame/' + shape}}));
+const beat = async () => { for (let i = 0; i < 10; i++) await null; }, picture = () => (/<image [^>]*>/.exec(EL.innerHTML) || [''])[0];
+(async () => { NXStack.draw(EL, L3, null); ok['frame/picture'][0]({}); ok['frame/green'][1](Object.assign(new Error('no such shape'), {status: 404})); await beat();
+  const early = [picture(), (EL.innerHTML.match(/class="nx-hex"/g) || []).length];
+  ok['frame/buildings'][0]({outline: [[[0, 500], [400, -250], [-400, -250], [0, 500]]], polygons: [[[0, 0], [100, 0], [100, 100]]], lines: []}); await beat(); NXStack.draw(EL, L3, null);
+  const at = Object.fromEntries([...picture().matchAll(/ (href|x|y|width|height)="([^"]*)"/g)].map(m => [m[1], m[2]]));
+  console.log(JSON.stringify([asked, early, at, /<clipPath id="nx-cut"><path[^>]* d="M/.test(EL.innerHTML)])); })()""")
+assert r[0] == [["frame/picture", "picture"], ["frame/buildings", ""], ["frame/green", ""]], ("a shape the node does not have is asked for again", r[0])
+assert r[1] == ["", 3], ("the picture is drawn with no outline to lie under", r[1])
+assert r[2] == {"href": "blob:the-node/1", "x": "-755", "y": "-944", "width": "1510", "height": "1416"} and r[3], ("the picture is not under its outline", r[2:])
+print("  · the satellite lies under the outline of the node's cells, cut to it")
+
 r = stack("""NXStack.draw(EL, [L('one', false), L('two', false)], null); press({layer: 'two'}); press(null);
 NXStack.draw(EL, [L('one', false), L('two', false)], 'two'); press({layer: 'one'}); console.log(JSON.stringify([PRESSED, EL.on.click.length]))""")
 assert r == [["two", "one"], 1], ("a press opens nothing, or opens twice after a redraw", r)

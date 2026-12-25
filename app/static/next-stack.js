@@ -41,29 +41,43 @@ const NXStack = (() => {
     outlines: (f, k) => paths('nx-areas', f.polygons, 'Z', k) + paths('nx-lines', f.lines, '', k),     /* roads are lines */
     contours: (f, k) => paths('nx-lines', f.lines, '', k),
     rings: (f, k) => paths('nx-lines', f.lines, '', k),
-    picture: () => '',                                       /* a picture is pixels, with no place on the plane told */
   };
   /* The cells' own reach sets the scale, so every sheet of one node is the same ground. */
+  const reach = outline => list(outline).flatMap(south).flat().reduce((m, v) => Math.max(m, Math.abs(v)), 0);
   const shapes = (frame, k) => {
-    const far = list(frame.outline).flatMap(south).flat().reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+    const far = reach(frame.outline);
     if (!far) return '';
     const scale = HALF * .8 / far, inside = SHAPES[k](frame, scale);
     return inside && lay(paths('nx-cells', frame.outline, 'Z', scale) + inside);
   };
-  /* Asked once, from the node only. An answer that does not come leaves the sheet plain. */
-  function framed(href) {
+  /* The satellite comes as pixels whose edges are the box round the node's cells. It lies under the outline another
+     shape came with, cut to it, and waits for one. */
+  const pictured = ({ src }) => {
+    const { outline } = [...frames.values()].find(f => f && reach(f.outline)) || {};
+    if (!outline) return '';
+    const scale = HALF * .8 / reach(outline), at = outline.flatMap(south).map(p => p.map(v => v * scale));
+    const [x, y] = [0, 1].map(i => at.reduce(([a, b], p) => [Math.min(a, p[i]), Math.max(b, p[i])], [Infinity, -Infinity]));
+    return lay(`<clipPath id="nx-cut">${paths('', outline, 'Z', scale)}</clipPath><image href="${esc(src)}" x="${x[0].toFixed(0)}" y="${y[0].toFixed(0)}" `
+      + `width="${(x[1] - x[0]).toFixed(0)}" height="${(y[1] - y[0]).toFixed(0)}" preserveAspectRatio="none" clip-path="url(#nx-cut)"/>` + paths('nx-cells', outline, 'Z', scale));
+  };
+  /* Asked once, from the node only. An answer that does not come leaves the sheet plain, and a shape the node says it
+     does not have is not asked for again. */
+  function framed(href, pixels) {
     if (!/^\/(?!\/)/.test(href)) return null;
     if (!frames.has(href)) {
       frames.set(href, null);
-      NX.get(href.slice(1)).then(frame => { frames.set(href, frame); draw(drawn.el, drawn.layers, drawn.chosen, drawn.lit); }, () => frames.delete(href));
+      NX.get(href.slice(1), pixels ? { as: 'picture' } : {}).then(got => {
+        frames.set(href, pixels ? { src: URL.createObjectURL(got) } : got);
+        draw(drawn.el, drawn.layers, drawn.chosen, drawn.lit);
+      }).catch(e => { if (e.status !== 404) frames.delete(href); });
     }
     return frames.get(href);
   }
 
   const kind = l => { const k = (l.drawing || {}).kind; return KINDS.includes(k) ? k : 'hexagons'; };
   const onSheet = (l, lit) => {
-    const href = l.figure && (l.drawing || {}).href, frame = href && kind(l) !== 'picture' ? framed(href) : null;
-    return (frame && shapes(frame, kind(l))) || plain(l, lit);
+    const href = l.figure && (l.drawing || {}).href, k = kind(l), frame = href && framed(href, k === 'picture');
+    return (frame && (k === 'picture' ? pictured(frame) : shapes(frame, k))) || plain(l, lit);
   };
   const sheet = (attr, inside, k = '') => `<svg class="nx-sheet" viewBox="${-A} ${-B} ${2 * A} ${2 * B}" aria-hidden="true" focusable="false"${k ? ` data-kind="${k}"` : ''}>`
     + `<path class="nx-plate" ${attr} d="${SHEET}"/>${inside}<path class="nx-edge" d="${SHEET}"/></svg>`;

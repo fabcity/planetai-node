@@ -89,7 +89,7 @@ const NX = (() => {
       const no = await r.json().catch(() => null), why = no && (no.detail || no.error);   /* a route says `detail`, the gate before it says `error` */
       throw Object.assign(new Error(typeof why === 'string' ? why : ''), { status: r.status });
     }
-    return r.json();
+    return opt.as === 'picture' ? r.blob() : r.json();
   }
   const recording = () => new URLSearchParams(location.search).get('fixture');
 
