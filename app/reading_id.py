@@ -157,8 +157,8 @@ ID = {
         "Habiskan dua jam di openstreetmap.org bersama tetangga, dan gambar bangunan di satu ruas jalan.",
     "At least {share}% of the power used here is made by burning fuel, so every hour of use here adds to it.":
         "Sedikitnya {share}% listrik yang dipakai di sini dibuat dengan membakar bahan bakar, jadi setiap jam pemakaian ikut menambahnya.",
-    "The node measures in none of its 7 cells.": "Node ini belum mengukur di satu pun dari 7 selnya.",
-    "The node measures in {n} of its 7 cells.": "Node ini mengukur di {n} dari 7 selnya.",
+    "The node measures in none of its {m} cells.": "Node ini belum mengukur di satu pun dari {m} selnya.",
+    "The node measures in {n} of its {m} cells.": "Node ini mengukur di {n} dari {m} selnya.",
     " What happens in the others reaches nobody.": " Apa yang terjadi di sel lain tidak sampai ke siapa pun.",
     "Lend a kit to a neighbour in a cell nobody measures": "Pinjamkan satu kit kepada tetangga di sel yang belum diukur siapa pun",
     "Open Place at Cell scale, pick an open cell, and ask one family in it to keep a sensor for a month.":
@@ -208,7 +208,7 @@ ID = {
     "how hot the ground gets": "seberapa panas permukaan tanahnya",
     "trees and farmed land from the satellite": "pohon dan lahan pertanian dari satelit",
     "where the water comes from": "asal airnya",
-    "which of its seven cells the node holds": "sel mana dari tujuh selnya yang dipegang node ini",
+    "which of its cells the node holds": "sel mana yang dipegang node ini",
     "Find where this place's water goes": "Cari tahu ke mana air tempat ini mengalir",
     "Find where the power comes from": "Cari tahu dari mana listriknya berasal",
     "Count what stands here": "Hitung apa saja yang ada di sini",

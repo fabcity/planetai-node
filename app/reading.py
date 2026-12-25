@@ -64,7 +64,7 @@ FORM = {**{k: f for k, f in READ.values()},
         "river_km": "n", "basin_km2": "n", "bioregion_km2": "n", "basin_ends": "s",
         "grid": "s", "fossil_low_pct": "n", "fossil_high_pct": "n",
         "index_place": "s", "index_label": "s", "index_measured": "n", "index_cells": "n",
-        "labs_near": "n", "labs_radius_km": "n", "lab_km": "n", "air_days_over": "n", "air_days": "n", "cells_held": "n",
+        "labs_near": "n", "labs_radius_km": "n", "lab_km": "n", "air_days_over": "n", "air_days": "n", "cells_held": "n", "cells_total": "n",
         "supply_first": "s", "supply_kind": "s", "supply_holds": "s", "supply_origin_km": "n", "supply_basin": "s", "supply_second": "s"}
 SUPPLY = ("supply_first", "supply_kind", "supply_holds", "supply_origin_km", "supply_basin", "supply_second")
 SHARES = frozenset(k for k, f in FORM.items() if f == "share")
@@ -84,7 +84,7 @@ FILL = {**{k: _PLACE for k, _ in READ.values()}, "place_radius_km": _PLACE, **di
         "labs_near": "set MAKE_ENABLED=1, then planetai restart", "labs_radius_km": "set MAKE_ENABLED=1, then planetai restart",
         "lab_km": "set MAKE_ENABLED=1, then planetai restart",
         "air_days_over": "an outdoor sensor of your own, measuring for 30 days", "air_days": "an outdoor sensor of your own, measuring for 30 days",
-        "cells_held": "planetai update", **dict.fromkeys(SUPPLY, "planetai config set SUPPLY_SOURCES")}
+        "cells_held": "planetai update", "cells_total": "planetai update", **dict.fromkeys(SUPPLY, "planetai config set SUPPLY_SOURCES")}
 # which pack a fact comes from, for the report's sources page: a held figure owes its pack's credit
 PACK_OF = {**{k: "place" for k, _ in READ.values()}, "place_radius_km": "place", **dict.fromkeys(SAT, "place"),
            "heat_delta_c": "surface-heat", "upslope_ha": "terrain", "tree_share": "earth-engine", "crop_share": "earth-engine",
@@ -114,7 +114,7 @@ def _d(x) -> dict:
 
 
 def shape(latest: dict, hydro: dict | None, energy: dict | None, index: dict | None, supply: dict | None, labs: list | None, air: tuple | None,
-          held: int | None, yearly: list, today: date, labs_radius_km: float = 50, radius_m: float = 1000) -> dict:
+          held: int | None, yearly: list, today: date, labs_radius_km: float = 50, radius_m: float = 1000, cells_total: int | None = None) -> dict:
     """The facts document, from what the node read. Pure: the I/O is facts(), below.
 
     `latest` is metric -> (value, "YYYY-MM-DD"); `labs` the labs' distances in km, or None with the make pack off;
@@ -193,6 +193,7 @@ def shape(latest: dict, hydro: dict | None, energy: dict | None, index: dict | N
         if len(ok) > 1:
             put("supply_second", ok[1].get("kind"))
     put("cells_held", held)
+    put("cells_total", cells_total)
     return {"at": day, "facts": F, "fill": {k: FILL[k] for k, v in F.items() if v is None}}
 
 
@@ -234,7 +235,7 @@ GAPS = (
     ("how hot the ground gets", ("heat_delta_c",), None),
     ("trees and farmed land from the satellite", ("tree_share", "crop_share"), None),
     ("where the water comes from", SUPPLY, ("water-source", "Say where this place's water comes from", "Infrastructure", "asset")),
-    ("which of its seven cells the node holds", ("cells_held",), None),
+    ("which of its cells the node holds", ("cells_held", "cells_total"), None),
 )
 
 
@@ -432,10 +433,10 @@ def rules(doc: dict, have: set | None = None, least: int = 4, lang: str = "en") 
                    tr("Spend two hours on openstreetmap.org with a neighbour, and draw the buildings of one street."), "Communities", "Map and research", "asset")
     if has("fossil_low_pct") and v("fossil_low_pct") >= 60:
         lines["system"].append(tr("At least {share}% of the power used here is made by burning fuel, so every hour of use here adds to it.").format(share=t("fossil_low_pct")))
-    if has("cells_held"):
-        said = (tr("The node measures in none of its 7 cells.") if v("cells_held") == 0
-                else tr("The node measures in {n} of its 7 cells.").format(n=t("cells_held")))
-        lines["system"].append(said + (tr(" What happens in the others reaches nobody.") if v("cells_held") < 7 else ""))
+    if has("cells_held") and has("cells_total"):          # a private node's seven, a community node's nineteen or more
+        said = (tr("The node measures in none of its {m} cells.").format(m=t("cells_total")) if v("cells_held") == 0
+                else tr("The node measures in {n} of its {m} cells.").format(n=t("cells_held"), m=t("cells_total")))
+        lines["system"].append(said + (tr(" What happens in the others reaches nobody.") if v("cells_held") < v("cells_total") else ""))
         if v("cells_held") < 3:
             avenue("lend-a-kit", ("cells_held",), tr("Lend a kit to a neighbour in a cell nobody measures"), said,
                    tr("Open Place at Cell scale, pick an open cell, and ask one family in it to keep a sensor for a month."), "Communities", "Experiment", "asset")
@@ -642,7 +643,7 @@ SENSORS = ("place-point", "ee-point", "surface-cell", "terrain-point")   # the p
 
 
 def _held(cur) -> tuple:
-    """What the packs and the cells hold, read in process: (hydro, energy, the Index place, supply, held cells). A pack that is
+    """What the packs and the cells hold, read in process: (hydro, energy, the Index place, supply, held cells, the node's cells in all). A pack that is
     off gives None, which is a gap. A read that fails is logged and gives None too, so one pack cannot stop the page."""
     import packs  # noqa: PLC0415 — the loader reads PACKS_DIR at import
 
@@ -657,9 +658,9 @@ def _held(cur) -> tuple:
         m = packs.module(pack, name)
         return read(pack, lambda: getattr(m, call)()) if m else None
 
+    mine = read("cells", lambda: cells._body(cur, cells._home())) or {}
     return (of("hydro", "adapter", "result"), of("energy", "adapter", "result"), of("index", "routes", "index_place"),
-            of("supply", "adapter", "result"),
-            read("cells", lambda: cells._body(cur, cells._home())["held"]))
+            of("supply", "adapter", "result"), mine.get("held"), mine.get("of"))
 
 
 def facts(cur, held=None, today: date | None = None) -> dict:
@@ -685,9 +686,10 @@ def facts(cur, held=None, today: date | None = None) -> dict:
                         AND s.local AND NOT s.indoor AND s.kind = 'sensor' AND {pub}
                       GROUP BY date_trunc('day', r.bucket) HAVING count(DISTINCT r.bucket) >= 18) d""", (WHO_DAY,))
     a = cur.fetchone() or {}
-    hydro, energy, index, supply, cells_held = (held or _held)(cur)
+    hydro, energy, index, supply, cells_held, cells_total = (held or _held)(cur)
     return shape(latest, hydro, energy, index, supply, labs, (a.get("over") or 0, a.get("days") or 0), cells_held, yearly, today or date.today(),
-                 labs_radius_km=float(os.getenv("MAKE_RADIUS_KM", "50") or 50), radius_m=float(os.getenv("PLACE_RADIUS_M", "1000") or 1000))
+                 labs_radius_km=float(os.getenv("MAKE_RADIUS_KM", "50") or 50), radius_m=float(os.getenv("PLACE_RADIUS_M", "1000") or 1000),
+                 cells_total=cells_total)
 
 
 # ---------------------------------------------------------------- the routes: GET and POST /place/reading

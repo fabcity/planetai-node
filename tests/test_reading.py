@@ -41,7 +41,7 @@ YEARLY = [(2016, 3105.0), (2019, 4410.0), (2023, 5994.0)]
 
 
 def n1(**over):
-    a = dict(latest=N1, hydro=HYDRO, energy=ENERGY, index=INDEX, supply=None, labs=[3.4, 21.0], labs_radius_km=50, air=(12, 45), held=2, yearly=YEARLY, today=TODAY)
+    a = dict(latest=N1, hydro=HYDRO, energy=ENERGY, index=INDEX, supply=None, labs=[3.4, 21.0], labs_radius_km=50, air=(12, 45), held=2, cells_total=7, yearly=YEARLY, today=TODAY)
     a.update(over)
     return reading.shape(**a)
 
@@ -149,6 +149,13 @@ check("the sea" not in json.dumps(closed) and "the coast" not in json.dumps(clos
 gram = json.dumps(reading.rules(n1(labs=[3.4], held=0, index={**INDEX, "score": {**INDEX["score"], "cells_measured": 5}})))
 check("the only one within 50 km" in gram and "one of 1" not in gram and "in none of its 7 cells" in gram and "0 of its 7" not in gram
       and "5 of the 20 cells of Bali on the Fab City Index are measured" in gram, "one lab, no held cell and five measured cells each read as a sentence")
+# A private node has seven cells, a community node nineteen or more: the sentence counts the node's own.
+for held, say_it, others in ((0, "measures in none of its 19 cells.", True), (12, "measures in 12 of its 19 cells.", True),
+                             (19, "measures in 19 of its 19 cells.", False)):
+    d19 = n1(held=held)
+    d19["facts"]["cells_total"] = {"v": 19, "at": "2026-11-17"}
+    said = " ".join({x["id"]: x for x in reading.rules(d19)["sections"]}["system"]["lines"])
+    check(say_it in said and ("reaches nobody" in said) is others, f"a community node holding {held} of 19 cells: {said}")
 nolab = reading.rules(none_near)
 check("No fab lab is listed within 30 km." in " ".join({x["id"]: x for x in nolab["sections"]}["region"]["lines"]) and not any("make and fix" in b["what"] for b in nolab["blind"]),
       "the make pack on with no lab in its radius says so, within that radius, and is no gap")
@@ -409,7 +416,7 @@ class Con:
 cur = Cur()
 src_reading = open("app/reading.py").read()
 reading._db = lambda: Con(cur)
-reading._held = lambda c: (HYDRO, ENERGY, INDEX, None, 2)        # what the packs and the cells hold, read in process on a node
+reading._held = lambda c: (HYDRO, ENERGY, INDEX, None, 2, 7)        # what the packs and the cells hold, read in process on a node
 started, asked = [], []
 reading._spawn = lambda fn, *a: started.append((fn, a))
 reading._rungs = lambda: [online, home, small]

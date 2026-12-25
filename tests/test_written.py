@@ -127,14 +127,14 @@ def built(issues, kind, rows=None):
     return out
 
 
-def figures_doc(cells=3, held=3, **over):
+def figures_doc(cells=3, held=3, cells_total=7, **over):
     a = dict(latest={"buildings": (2459.0, "2026-10-01"), "sat_buildings": (5994.0, "2026-10-01"),
                      "green_share": (0.341, "2026-10-01"), "built_share": (0.076, "2026-10-01"), "roads_km": (58.48, "2026-10-01"),
                      "businesses_per_km2": (6.048, "2026-10-01"), "poi_food": (10.0, "2026-10-01"), "poi_retail": (3.0, "2026-10-01"),
                      "nearest_health_m": (948.3, "2026-10-01"), "lst_delta": (0.58, "2026-10-01")},
              hydro={"nearest": {"dist_m": 3555}, "basin": {"level12": {"up_area": 318.6, "endo": 0}, "level4": {"sub_area": 140534.8}}},
              energy={"grid": "somewhere", "share": {"low": 0.84, "high": 0.99}}, index=None, supply=None, labs=[3.4],
-             labs_radius_km=50, air=(12, 45), held=held, yearly=[(2016, 3105.0), (2023, 5994.0)], today=NOW.date())
+             labs_radius_km=50, air=(12, 45), held=held, cells_total=cells_total, yearly=[(2016, 3105.0), (2023, 5994.0)], today=NOW.date())
     a.update(over)
     doc = reading.shape(**a)
     doc["where"] = {"cells": cells}
@@ -276,6 +276,10 @@ check(any("13" in s and "11" in s for s in behaviour), f"a community gets the to
 check(sum("all the cells" in f["name"] for f in com["figures"]) == 2 and CELL not in dumped(com), "under their own names, and no cell id")
 check(not any("all the cells" in f["name"] for f in report(kind="home", doc=totals)["figures"]), "a house report has no community totals")
 check("\n  Air across all the cells this node holds: " in com["text"], "a layer's name opens its sentence, never sits capitalised inside it")
+for lang, line in (("en", "measures in 12 of its 19 cells."), ("id", "mengukur di 12 dari 19 selnya.")):
+    wide = report("community", lang, doc=figures_doc(held=12, cells_total=19))
+    check(line in wide["text"], f"a community node counts its own cells, not a house's seven ({lang})")
+    check({12.0, 19.0} <= {float(f["value"]) for f in wide["figures"]}, f"both counts are among the figures ({lang})")
 print("  every number in the text is among the figures, and each is the one /layers has")
 
 # ---------------------------------------------------------------- rooms
