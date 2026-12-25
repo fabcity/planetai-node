@@ -35,6 +35,12 @@ one more feed for the board.
 - **25 Dec: tests, their data and the docs use the middle of the node's cell.** Where one of them needs a place near
   node 1, it takes the middle of its cell, and the ground drawing that ships with the page is redrawn from there. The
   page and the node's code stay the same.
+- **25 Dec: an old open alert no longer says its reading came back when the node cannot tell.** The page looked only at
+  the indoor reading, so on a node with nothing indoors every open alert older than two hours said "the reading came
+  back on its own", even with the street air still over the line. It now says that only when the sensor that raised the
+  alert is back under its rule's line. Any other old alert reads "asked at 12:34; the alert is still open", also in
+  Indonesian and Spanish. In `GET /issues` each of `open_asks` has a new `came_back`. See
+  [alerts](docs/site/alerts.md#conditions-that-are-not-events).
 
 ## v0.94.0 — 2026-12-11 — A community node day to day
 
