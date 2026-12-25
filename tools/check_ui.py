@@ -22,6 +22,7 @@ STATIC = pathlib.Path("app/static")
 # after it is several files, so each message about it starts with the file's name.
 PAGES = [
     {"html": "index.html", "js": ["dashboard.js"], "css": ["dashboard.css"]},
+    {"html": "next.html", "js": ["next-core.js"], "css": ["next.css"]},
 ]
 OLDER = "index.html"
 errs = []

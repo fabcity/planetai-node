@@ -1,0 +1,227 @@
+/* The new page's core: it asks the node, keeps the answers, says how the asking went and runs the bar.
+   Read in the head, so paper or dark is set before anything is drawn. The figures and the words about a reading are
+   the node's; this file picks the language and the clock they are read in. Everything else hangs on NX.on('data'). */
+'use strict';
+const NX = (() => {
+  const $ = s => document.querySelector(s);
+  const EVERY = 5 * 60 * 1000, PATIENCE = 20 * 1000;
+  const held = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+  const keep = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* a private window keeps nothing */ } };
+
+  /* The token stays where today's page keeps it, so a screen unlocked there is unlocked here. */
+  const token = () => held('planetai_admin') || held('planetai_act');
+  const auth = () => (token() ? { authorization: 'Bearer ' + token() } : {});
+
+  const data = { health: null, layers: null, issues: null, alerts: null, actions: null };
+  const state = { phase: 'loading', viewOnly: true, why: '' };
+  let fault = false;                                       /* silent, but it did answer: with an error of its own */
+
+  const heard = {};
+  const on = (name, fn) => { (heard[name] = heard[name] || []).push(fn); };
+  const emit = (name, value) => (heard[name] || []).forEach(fn => fn(value));
+
+  /* ---- words, hours and figures ---- */
+  const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const say = t => {
+    if (!t || typeof t === 'string') return t || '';
+    return t[(data.health || {}).locale] || t.en || Object.values(t)[0] || '';
+  };
+  const num = (v, dp) => {
+    if (v == null || !Number.isFinite(Number(v))) return '';
+    const digits = dp == null ? { maximumFractionDigits: 6 } : { minimumFractionDigits: dp, maximumFractionDigits: dp };
+    return new Intl.NumberFormat('en-US', digits).format(v).replace(/^-(?=[0.,]*$)/, '');
+  };
+  /* An hour is the node's. Without a zone the reading keeps the clock it was written with. */
+  const clock = (at, zone) => {
+    const words = new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    return Object.fromEntries(words.formatToParts(at).map(p => [p.type, p.value]));
+  };
+  const parts = iso => {
+    if (!iso || Number.isNaN(Date.parse(iso))) return null;
+    const zone = (data.health || {}).tz;
+    if (zone) { try { return clock(new Date(iso), zone); } catch (e) { /* a zone this browser does not know */ } }
+    return clock(new Date(String(iso).replace(/(Z|[+-]\d\d:?\d\d)$/, '') + 'Z'), 'UTC');
+  };
+  const time = iso => { const p = parts(iso); return p ? `${p.hour}:${p.minute}` : ''; };
+  const day = iso => { const p = parts(iso); return p ? `${p.weekday} ${p.day} ${p.month}` : ''; };
+  /* The newest reading any layer has. A layer that looks ahead gives an hour still to come, and that is no reading. */
+  const newest = () => {
+    const { layers, as_of } = data.layers || {}, end = as_of ? Date.parse(as_of) : Infinity;
+    return (layers || []).map(l => (l.time || {}).at).filter(at => at && Date.parse(at) <= end)
+      .sort((a, b) => Date.parse(b) - Date.parse(a))[0] || null;
+  };
+  const when = iso => (day(iso) === day((data.layers || {}).as_of) ? time(iso) : `${day(iso)}, ${time(iso)}`);
+
+  /* ---- asking ---- */
+  async function get(path, opt = {}) {
+    const patience = globalThis.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(PATIENCE) } : {};
+    const r = await fetch('/' + path, { cache: 'no-store', ...patience, ...opt, headers: { ...auth(), ...opt.headers } });
+    if (!r.ok) {
+      const why = (await r.json().catch(() => ({}))).detail;
+      throw Object.assign(new Error(typeof why === 'string' ? why : ''), { status: r.status });
+    }
+    return r.json();
+  }
+  const recording = () => new URLSearchParams(location.search).get('fixture');
+
+  async function live() {
+    const may = !!token(), soft = path => get(path).catch(() => null);
+    const [health, layers, issues, alerts, actions] = await Promise.allSettled([get('health'), get('layers'), get('issues'),
+      may ? soft('alerts?limit=500') : null, may ? soft('actions?limit=2000') : null]);
+    if (health.status === 'fulfilled') data.health = health.value;
+    state.viewOnly = !may;
+    const no = [layers, issues].find(a => a.status === 'rejected');
+    if (no) throw no.reason;
+    Object.assign(data, { layers: layers.value, issues: issues.value, alerts: alerts.value, actions: actions.value });
+    state.phase = 'ready';
+  }
+  async function recorded(name) {
+    const snap = await get('issues/fixtures/' + encodeURIComponent(name));
+    for (const k of Object.keys(data)) data[k] = snap[k] ?? null;
+    Object.assign(state, { phase: 'recording', viewOnly: true });
+  }
+  async function ask() {
+    const name = recording();
+    try {
+      await (name ? recorded(name) : live());
+      Object.assign(state, { why: '' }); fault = false;
+    } catch (e) {
+      const shut = e.status === 401 || e.status === 403;
+      fault = !!e.status && !shut;
+      Object.assign(state, { phase: shut ? 'refused' : 'silent', why: shut || fault ? e.message : '' });
+      if (shut) Object.assign(data, { layers: null, issues: null, alerts: null, actions: null });   /* what it took back is not kept on a screen */
+    }
+    draw(); emit('data', data);
+  }
+  let going = null;
+  const load = () => (going = going || ask().finally(() => { going = null; }));
+
+  /* ---- how the asking went, in one sentence ---- */
+  const sentence = () => ({
+    loading: () => 'Asking the node for its readings.',
+    silent: () => {
+      const last = newest(), what = fault ? 'The node answered with a fault' : 'The node did not answer';
+      if (last) return `${what}, so these are its figures from ${when(last)}.`;
+      return fault ? `${what}. This page asks again in a few minutes.` : `${what}. Check that this screen is on the same network as the node.`;
+    },
+    refused: () => `${(data.health || {}).node || 'This node'} keeps its readings private.`,
+    recording: () => `A recording from ${day((data.layers || {}).as_of)}. Nothing on this page is live.`,
+    ready: () => (state.viewOnly ? 'This screen can read the node and cannot answer it.' : ''),
+  })[state.phase]();
+
+  function draw() {
+    const h = data.health || {}, at = newest(), line = sentence();
+    if (h.node) { $('#nx-node').textContent = h.node; document.title = h.node + ' · now'; }
+    $('#nx-city').textContent = h.city || '';
+    $('#nx-age').textContent = at ? 'as of ' + when(at) : '';
+    $('#nx-say').textContent = line; $('#nx-state').hidden = !line; $('#nx-state').dataset.phase = state.phase;
+    $('#nx-why').textContent = state.why; $('#nx-why').hidden = !state.why;
+    const can = state.phase === 'refused' || state.phase === 'ready' && state.viewOnly;
+    $('#nx-unlocker').hidden = !can;
+    if (!can) unlock(false);
+    $('#nx-now').hidden = !data.layers;
+  }
+  function unlock(open) { $('#nx-unlock').hidden = !open; $('#nx-unlocker').setAttribute('aria-expanded', open); }
+
+  /* ---- paper or dark ---- */
+  function theme(name) {
+    keep('planetai_theme', name);
+    document.documentElement.dataset.theme = name;
+    for (const b of document.querySelectorAll('[data-register]')) b.setAttribute('aria-pressed', b.dataset.register === name);
+  }
+  document.documentElement.dataset.theme = held('planetai_theme') || 'dark';
+
+  /* ---- a question: the model set up for this node, or its docs ---- */
+  /* A stream arrives in pieces, so a block still open at the end waits for the next piece. */
+  const events = text => {
+    const blocks = text.split('\n\n'), rest = blocks.pop();
+    return { rest, done: blocks.map(b => ({ event: (/^event: (.+)$/m.exec(b) || [])[1], data: JSON.parse((/^data: (.+)$/m.exec(b) || [])[1] || 'null') })) };
+  };
+  async function docs(q, most = 5) {
+    let hits;
+    try { hits = await get('docs/search?q=' + encodeURIComponent(q.slice(0, 200))); } catch (e) { return '<p>The node did not answer. Try again in a moment.</p>'; }
+    if (!hits.length) return '<p>Nothing in the docs has those words. They are written in English.</p>';
+    const base = (data.health || {}).docs;
+    const link = h => base ? `<a href="${esc(base + String(h.page || '').replace(/\.md$/, '/') + (h.anchor ? '#' + h.anchor : ''))}" target="_blank" rel="noopener">${esc(h.title || h.page)}</a>` : `<strong>${esc(h.title || h.page)}</strong>`;
+    return `<ol class="nx-hits">${hits.slice(0, most).map(h => `<li>${link(h)}<p>${esc(h.snippet)}…</p></li>`).join('')}</ol>`;
+  }
+  let model = null;
+  async function mode() {
+    if (model === null) model = await get('ask/status').then(s => !!s.ok, () => false);
+    $('#nx-mode').textContent = model ? 'The model set up for this node answers.' : 'No model is set up here, so this searches the docs.';
+    return model;
+  }
+  async function answer(q, out) {
+    if (!await mode()) { out.innerHTML = await docs(q); return; }
+    try {
+      const r = await fetch('/ask', { method: 'POST', headers: { 'content-type': 'application/json', ...auth() },
+        body: JSON.stringify({ messages: [{ role: 'user', content: q }], view: 'now', mode: 'advanced', focus: null }) });
+      if (!r.ok || !r.body) throw new Error('refused');
+      const piece = r.body.getReader(), decode = new TextDecoder();
+      let rest = '', text = '';
+      for (;;) {
+        const { value, done } = await piece.read(); if (done) break;
+        const got = events(rest + decode.decode(value, { stream: true })); rest = got.rest;
+        for (const e of got.done) {
+          if (e.event === 'token') { text += e.data.text; out.textContent = text; }
+          else if (e.event === 'retry') text = '';
+          else if (e.event === 'error') throw new Error('stopped');
+        }
+      }
+      if (!text) throw new Error('empty');
+    } catch (e) { out.innerHTML = '<p>The model did not answer. This is what the docs say.</p>' + await docs(q); }
+  }
+  async function question(ev) {
+    ev.preventDefault();
+    const q = $('#nx-q').value.trim(), send = $('#nx-qsend');
+    if (!q || send.disabled) return;
+    $('#nx-thread').insertAdjacentHTML('beforeend', `<p class="nx-mine">${esc(q)}</p><div class="nx-said said">…</div>`);
+    const out = $('#nx-thread').lastElementChild;
+    $('#nx-q').value = ''; send.disabled = true;
+    try { await answer(q, out); } finally { send.disabled = false; out.scrollIntoView({ block: 'nearest' }); $('#nx-q').focus(); }
+  }
+
+  /* ---- the words of the page, from the docs ---- */
+  let marks = null;
+  const plain = t => String(t || '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[`*]/g, '');
+  async function words() {
+    if (!marks) {
+      try { const book = await get('static/learn.json'); marks = book.order.map(k => book.marks[k]).filter(Boolean); }
+      catch (e) { $('#nx-list').innerHTML = '<p>The node did not answer. Try again in a moment.</p>'; return; }
+    }
+    const find = $('#nx-find').value.trim().toLowerCase();
+    const some = marks.filter(m => !find || (m.title + ' ' + m.quote).toLowerCase().includes(find));
+    $('#nx-list').innerHTML = some.length ? some.map(m => `<details><summary>${esc(m.title)}</summary><p>${esc(plain(m.quote))}</p>${m.more ? `<p>${esc(plain(m.more))}</p>` : ''}<p><a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.page_title)}</a></p></details>`).join('')
+      : '<p>No word here has those letters.</p>';
+  }
+
+  /* ---- when it asks, and what the bar does ---- */
+  let beat = 0;
+  function wake() {
+    clearInterval(beat);
+    if (document.hidden) return null;
+    beat = setInterval(load, EVERY);
+    return load();
+  }
+  document.addEventListener('visibilitychange', wake);
+  document.addEventListener('DOMContentLoaded', () => {
+    theme(document.documentElement.dataset.theme);
+    for (const b of document.querySelectorAll('[data-register]')) b.addEventListener('click', () => theme(b.dataset.register));
+    $('#nx-asker').addEventListener('click', () => { $('#nx-ask').showModal(); $('#nx-q').focus(); mode(); });
+    $('#nx-qform').addEventListener('submit', question);
+    $('#nx-q').addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229) question(ev); });
+    $('#nx-worder').addEventListener('click', () => { $('#nx-words').showModal(); words(); });
+    $('#nx-find').addEventListener('input', words);
+    $('#nx-unlocker').addEventListener('click', () => { unlock($('#nx-unlock').hidden); if (!$('#nx-unlock').hidden) $('#nx-admin').focus(); });
+    $('#nx-unlock').addEventListener('submit', ev => {
+      ev.preventDefault();
+      const admin = $('#nx-admin').value.trim(), act = $('#nx-act').value.trim();
+      if (admin) keep('planetai_admin', admin);
+      if (act) keep('planetai_act', act);
+      if (admin || act) { $('#nx-admin').value = $('#nx-act').value = ''; unlock(false); load(); }
+    });
+    return wake();
+  });
+
+  return { data, state, get, load, on, emit, say, time, day, when, num, esc, newest, sentence, theme, auth, events, docs };
+})();

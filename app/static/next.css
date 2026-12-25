@@ -1,0 +1,92 @@
+/* The new page. Colour has four jobs here and each keeps to one: ink changes the screen, cyan leaves for another page,
+   a layer's own colour belongs to that layer, and amber is what is chosen or live. A filled key with a lower edge can
+   be pressed; a flat word is a reading. Every colour is a variable of the two blocks below, paper and then dark. */
+:root {
+  --nx-ground: #F9F5F2; --nx-card: #FFFFFF; --nx-ink: #171717; --nx-mute: #5F5A54; --nx-hair: #E6E1DB; --nx-wire: #D9D4CE; --nx-wire-on: #8A8580; --nx-raise: #F1ECE6;
+  --nx-key: #EFE9E2; --nx-key-on: #E3DBD1; --nx-key-edge: #8A8580;
+  --nx-amber: #B45309; --nx-cyan: #0369A1; --nx-red: #C8102E; --nx-lamp: #F59E0B;
+  --layer-sky: #0F766E; --layer-satellite: var(--satellite-only); --layer-heat: #8A6D00; --layer-air: #6D28D9; --layer-plants: #3F7A0C; --layer-built: #171717;
+  --layer-energy: #B45309; --layer-land: #7A5A2A; --layer-sea: #1F5F8B; --layer-water: #0369A1; --layer-soil: #8A4B1F; --layer-ground: #6B4F1D;
+  --nx-display: var(--fc-font-display); --nx-text: var(--fc-font-body); --nx-t: .15s cubic-bezier(.2, .7, .2, 1);
+}
+[data-theme="dark"] {
+  --nx-ground: #0E0E10; --nx-card: #141416; --nx-ink: #F4F4F5; --nx-mute: #A1A1AA; --nx-hair: #232326; --nx-wire: #323236; --nx-wire-on: #52525B; --nx-raise: #1A1A1E;
+  --nx-key: #1D1D22; --nx-key-on: #2C2C34; --nx-key-edge: #6B6B75;
+  --nx-amber: #F59E0B; --nx-cyan: #38BDF8; --nx-red: #F0445A; --nx-lamp: #F59E0B;
+  --layer-sky: #7EE0C3; --layer-satellite: var(--satellite-only); --layer-heat: #F2C14E; --layer-air: #A78BFA; --layer-plants: #8BC34A; --layer-built: #F4F4F5;
+  --layer-energy: #F28C28; --layer-land: #D9B382; --layer-sea: #5AA9E6; --layer-water: #5BC8F5; --layer-soil: #C08457; --layer-ground: #C9995A;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { background: var(--nx-ground); -webkit-text-size-adjust: 100%; }
+body { margin: 0; padding: 0 clamp(16px, 2.4vw, 40px) 56px; background: var(--nx-ground); color: var(--nx-ink); font: 400 16px/1.5 var(--nx-text); overflow-wrap: break-word; }
+h1, h2, h3, p, ol, ul, dl, dd, figure { margin: 0; padding: 0; }
+h1, h2, h3 { font-family: var(--nx-display); font-weight: 600; line-height: 1.12; text-wrap: balance; }
+a { color: var(--nx-cyan); text-underline-offset: 3px; }
+button, input, textarea { font: inherit; color: inherit; }
+code { font: 500 .92em/1.4 var(--mono); }
+:focus-visible { outline: 2px solid var(--nx-amber); outline-offset: 2px; }
+#nx-main:focus { outline: none; }
+
+/* anything a script hides stays hidden, whatever its class says about display */
+#nx-state[hidden], #nx-why[hidden], #nx-unlocker[hidden], #nx-unlock[hidden], #nx-now[hidden] { display: none; }
+
+.nx-skip { position: absolute; left: 16px; top: -60px; z-index: 5; padding: 10px 14px; background: var(--nx-ink); color: var(--nx-ground); }
+.nx-skip:focus { top: 8px; }
+
+/* ---- the bar ---- */
+.nx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 14px 0 12px; border-bottom: 1px solid var(--nx-hair); }
+.nx-name { min-width: 0; font: 600 17px/1.2 var(--nx-display); }
+.nx-name span { margin-left: 4px; font: 400 13px/1.2 var(--nx-text); color: var(--nx-mute); }
+.nx-doors { display: flex; flex-wrap: wrap; gap: 4px; }
+.nx-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
+.nx-registers { display: flex; gap: 2px; }
+.nx-door, .nx-tool { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 12px; border: 0; border-bottom: 2px solid var(--nx-key-edge); border-radius: 7px;
+  background: var(--nx-key); color: var(--nx-ink); font: 500 13px/1 var(--mono); text-decoration: none; cursor: pointer; transition: background var(--nx-t), transform var(--nx-t); }
+.nx-door:hover, .nx-tool:hover { background: var(--nx-key-on); }
+.nx-door:active, .nx-tool:active { transform: translateY(1px); border-bottom-width: 1px; }
+.nx-tool:disabled { opacity: .5; cursor: default; }
+.nx-door { color: var(--nx-cyan); }
+.nx-door[aria-current] { background: var(--nx-ink); color: var(--nx-ground); border-bottom-color: var(--nx-lamp); }
+.nx-door[aria-current]::before { content: ""; width: 7px; height: 7px; margin-right: 7px; background: var(--nx-lamp); }
+a.nx-tool { color: var(--nx-cyan); }
+.nx-tool[aria-pressed="true"] { background: var(--nx-ink); color: var(--nx-ground); border-bottom-color: var(--nx-lamp); }
+.nx-age { margin-right: 8px; font: 500 13px/1.2 var(--mono); color: var(--nx-mute); }
+.nx-note { padding: 8px 0 0; font-size: 14px; color: var(--nx-mute); }
+
+/* ---- how the asking went ---- */
+.nx-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 14px 0 0; padding: 10px 14px; border-left: 3px solid var(--nx-wire-on); background: var(--nx-raise); font-size: 15px; }
+.nx-state[data-phase="silent"], .nx-state[data-phase="refused"] { border-left-color: var(--nx-red); }
+.nx-state[data-phase="recording"] { border-left-style: dashed; }
+.nx-why { flex-basis: 100%; font: 400 13px/1.5 var(--mono); color: var(--nx-mute); }
+.nx-unlock { display: grid; flex-basis: 100%; gap: 6px; max-width: 560px; padding: 6px 0; }
+.nx-unlock label { margin-top: 6px; font-size: 14px; }
+.nx-unlock button { justify-self: start; margin-top: 8px; }
+input, textarea { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid var(--nx-wire-on); border-radius: 6px; background: var(--nx-card); }
+
+/* ---- the question and the words ---- */
+.nx-panel { width: min(640px, calc(100vw - 24px)); max-height: 86dvh; padding: 20px; border: 1px solid var(--nx-wire); border-radius: 12px; background: var(--nx-card); color: var(--nx-ink); overflow: auto; }
+.nx-panel::backdrop { background: var(--nx-ground); opacity: .78; }
+.nx-panel h2 { font-size: 24px; }
+.nx-panel label { display: block; margin: 14px 0 6px; font-size: 14px; }
+.nx-shut { float: right; }
+.nx-quiet { margin-top: 4px; font-size: 14px; color: var(--nx-mute); }
+#nx-qsend { margin-top: 8px; }
+.nx-thread { display: grid; gap: 10px; margin-top: 12px; }
+.nx-mine { justify-self: end; max-width: 88%; padding: 8px 12px; border-radius: 10px; background: var(--nx-raise); }
+.nx-said { white-space: pre-line; }
+.nx-hits { display: grid; gap: 12px; padding-left: 20px; white-space: normal; }
+.nx-hits p, #nx-list p { font-size: 15px; color: var(--nx-mute); }
+#nx-list { margin-top: 12px; }
+#nx-list details { border-top: 1px solid var(--nx-hair); }
+#nx-list summary { padding: 11px 0; font-weight: 500; cursor: pointer; }
+#nx-list details p { padding-bottom: 10px; }
+
+@media (max-width: 720px) {
+  .nx-doors { order: 3; flex-basis: 100%; }
+  .nx-door { flex: 1 1 auto; padding: 0 8px; }
+  .nx-tools { margin-left: 0; order: 2; }
+  .nx-age { flex-basis: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }

@@ -2308,7 +2308,8 @@ STATIC = Path(__file__).parent / "static"
 def ui(layout: str = ""):
     """The dashboard: one HTML file, no build step, reads the same API everything else does. The five doors
     layout is the default (doors.html, docs/decisions/2026-10-07-doors.md); `?layout=classic` serves the legacy
-    dashboard instead; `?layout=mobile` serves the phone page (one column: Now, the walk out from the house, Node; `?layout=walk` is the same page). All three share
+    dashboard instead; `?layout=mobile` serves the phone page (one column: Now, the walk out from the house, Node; `?layout=walk` is the same page); `?layout=next` serves the page that
+    is being built beside this one, with Now working and the other doors opening this one. All of them share
     the same shell route, so the same share rule, and all read the same routes with the same token.
 
     Sent with `cache-control: no-cache`. Without any cache header a browser is free to reuse this document for as
@@ -2320,6 +2321,8 @@ def ui(layout: str = ""):
         f = STATIC / "index.html"
     elif layout in ("mobile", "walk"):     # the walk was its own page for a day; it is the phone page's middle now
         f = STATIC / "mobile.html"
+    elif layout == "next":                 # nothing remembers it: `/` stays the page everybody uses
+        f = STATIC / "next.html"
     else:
         f = STATIC / "doors.html"
     body = f.read_text() if f.exists() else "<h1>planetai-node</h1><p>GUI not shipped in this build.</p>"
@@ -2474,6 +2477,8 @@ COMPANIONS = {
     # line and reports it rather than failing on it.
     "dashboard.js": (STATIC / "dashboard.js", "application/javascript"),
     "dashboard.css": (STATIC / "dashboard.css", "text/css"),
+    "next.css": (STATIC / "next.css", "text/css"),
+    "next-core.js": (STATIC / "next-core.js", "application/javascript"),
     # The drawing library (docs/SPEC_dashboard_figures.md §4.1): Observable Plot and the d3 it is built on, vendored
     # for the same reason as the fonts. ISC; the licences are in app/static/licences/. data/vendor.sha256 pins both.
     "d3.min.js": (STATIC / "d3.min.js", "application/javascript"),

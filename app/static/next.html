@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PLANETAI node</title>
+<link rel="stylesheet" href="static/tokens.css">
+<link rel="stylesheet" href="static/planetai-theme.css">
+<link rel="stylesheet" href="static/next.css">
+<!-- read here and not at the end: it sets paper or dark before anything is drawn -->
+<script src="static/next-core.js"></script>
+</head>
+<body>
+<a class="nx-skip" href="#nx-main">Skip to the readings</a>
+<header class="nx-bar">
+  <p class="nx-name"><strong id="nx-node">This node</strong> <span id="nx-city"></span></p>
+  <nav class="nx-doors" id="nx-doors" aria-label="The node's pages">
+    <a class="nx-door" aria-current="page" href="/?layout=next">now</a>
+    <a class="nx-door" href="/#place">place</a>
+    <a class="nx-door" href="/#place">map</a>
+    <a class="nx-door" href="/#node">node</a>
+    <a class="nx-door" href="/#data">data</a>
+    <a class="nx-door" href="/#wall">wall</a>
+  </nav>
+  <div class="nx-tools">
+    <p class="nx-age" id="nx-age"></p>
+    <a class="nx-tool" href="/#setup">set up</a>
+    <button type="button" class="nx-tool" id="nx-asker" aria-haspopup="dialog">ask</button>
+    <button type="button" class="nx-tool" id="nx-worder" aria-haspopup="dialog">? words</button>
+    <div class="nx-registers" role="group" aria-label="Paper or dark">
+      <button type="button" class="nx-tool" data-register="light" aria-pressed="false">paper</button>
+      <button type="button" class="nx-tool" data-register="dark" aria-pressed="true">dark</button>
+    </div>
+  </div>
+</header>
+<p class="nx-note">Only Now is new here. The other doors open today's page. <a href="/">Leave this one</a></p>
+<main id="nx-main" tabindex="-1">
+  <div class="nx-state" id="nx-state">
+    <p id="nx-say" role="status">Asking the node for its readings.</p>
+    <p class="nx-why" id="nx-why" hidden></p>
+    <button type="button" class="nx-tool" id="nx-unlocker" aria-expanded="false" aria-controls="nx-unlock" hidden>unlock this screen</button>
+    <form id="nx-unlock" class="nx-unlock" hidden>
+      <p>Whoever runs the node has both words. <code>planetai ui</code>, typed on the node, prints the admin one. They stay in this browser.</p>
+      <label for="nx-admin">Admin token, to read and to answer</label>
+      <input id="nx-admin" type="password" autocomplete="off">
+      <label for="nx-act">Reply token, only to answer</label>
+      <input id="nx-act" type="password" autocomplete="off">
+      <button type="submit" class="nx-tool">keep it here</button>
+    </form>
+  </div>
+  <section class="nx-now" id="nx-now" aria-labelledby="nx-head" hidden>
+    <h1 id="nx-head">Now</h1>
+  </section>
+</main>
+<dialog class="nx-panel" id="nx-ask" aria-labelledby="nx-asktitle">
+  <form method="dialog" class="nx-shut"><button class="nx-tool" aria-label="Close the question box">close</button></form>
+  <h2 id="nx-asktitle">Ask the node</h2>
+  <p class="nx-quiet" id="nx-mode"></p>
+  <div class="nx-thread" id="nx-thread" aria-live="polite"></div>
+  <form id="nx-qform">
+    <label for="nx-q">Your question</label>
+    <textarea id="nx-q" rows="2" maxlength="2000"></textarea>
+    <button type="submit" class="nx-tool" id="nx-qsend">ask</button>
+  </form>
+</dialog>
+<dialog class="nx-panel" id="nx-words" aria-labelledby="nx-wordstitle">
+  <form method="dialog" class="nx-shut"><button class="nx-tool" aria-label="Close the words">close</button></form>
+  <h2 id="nx-wordstitle">What the words mean</h2>
+  <label for="nx-find">Find a word</label>
+  <input id="nx-find" type="search" autocomplete="off">
+  <div id="nx-list"></div>
+</dialog>
+</body>
+</html>

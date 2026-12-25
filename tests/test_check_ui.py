@@ -249,40 +249,10 @@ broken("a doors part whose learn mark is not in learn.json",
 # The same rules read the new page's files, and each one is broken again there: a rule that reads one page and is
 # believed to read two is a gate nobody has watched fail. Every message about the new page starts with the name of
 # the file it is about, because the page is several files.
-SAMPLE = {
-    "next.html": """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Node</title>
-<link rel="stylesheet" href="static/tokens.css"><link rel="stylesheet" href="static/planetai-theme.css">
-<link rel="stylesheet" href="static/next.css"></head>
-<body><main class="page" id="door"><p class="say" id="say" hidden></p></main>
-<script src="static/next-core.js"></script></body></html>
-""",
-    "next.css": """:root{--layer-air:#4F7F96}
-.page{min-height:100vh;color:var(--ink)}
-.say{display:grid;border-radius:8px}
-#say[hidden]{display:none}
-""",
-    "next-core.js": """const $ = q => document.querySelector(q);
-const say = $('#say');
-async function load() { const r = await fetch('/layers'); say.hidden = r.ok; }
-load();
-""",
-}
-ENTRY = '{"html": "next.html", "js": ["next-core.js"], "css": ["next.css"]},'
-
-
 def next_tree():
     """tree(), with the new page in it, and the script that reads it."""
     tmp = tree()
     script = (ROOT / "tools" / "check_ui.py").read_text()
-    if "next.html" not in script:
-        assert "PAGES = [\n" in script, "tools/check_ui.py lists no PAGES, so it reads one page"
-        script = script.replace("PAGES = [\n", "PAGES = [\n    " + ENTRY + "\n", 1)
-        main = tmp / "app" / "main.py"
-        main.write_text(main.read_text().replace(
-            "COMPANIONS = {", 'COMPANIONS = {"next.css": ("a", "b"), "next-core.js": ("a", "b"),', 1))
-        for name, text in SAMPLE.items():
-            (tmp / "app" / "static" / name).write_text(text)
     (tmp / "check_ui.py").write_text(script)
     return tmp
 
@@ -409,7 +379,7 @@ print("  · next: a file nobody lists, and a listed file that is missing: caught
 # the drawing language.
 tmp = next_tree()
 for f, text in (("next.css", ":root{--y:#336699}\n[data-theme=\"dark\"]{--y:rgb(1 2 3)}\n.x{color:currentColor;background:transparent}"),
-                ("next-core.js", "const ns = 'http://www.w3.org/2000/svg'; $('#say'); const e = '&#8217;'; const z = Math.max(1, 2);"
+                ("next-core.js", "const ns = 'http://www.w3.org/2000/svg'; $('#nx-say'); const e = '&#8217;'; const z = Math.max(1, 2);"
                                  "\n// https://example.org is a comment, and so is #336699")):
     p = tmp / "app" / "static" / f
     p.write_text(p.read_text() + "\n" + text + "\n")
