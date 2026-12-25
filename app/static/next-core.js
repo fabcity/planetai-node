@@ -52,6 +52,19 @@ const NX = (() => {
   };
   const when = iso => (day(iso) === day((data.layers || {}).as_of) ? time(iso) : `${day(iso)}, ${time(iso)}`);
 
+  /* ---- what packs ask: an alert with buttons waits three days, a row with an answer is closed, and "not now" closes them all.
+     `answers` holds what this page sent, until a load brings it back. ---- */
+  const answers = [];
+  const asks = pack => { // of one pack, or of every pack when none is named; a layer of no pack (null) has none
+    const { kind, as_of } = data.layers || {}, now = Date.parse(as_of) || Date.now(), said = [...(data.actions || []), ...answers];
+    if (kind === 'community') return [];
+    return (data.alerts || []).filter(a => (a.buttons || []).length && now - Date.parse(a.ts) <= 72 * 36e5 && (pack === undefined || String(a.rule_id).split('/')[0] === pack)).map(a => {
+      const all = a.buttons.flat(), hits = said.filter((x, i) => x.alert_id === a.id && x.choice && said.findIndex(y => y.alert_id === a.id && y.choice === x.choice) === i);
+      const hit = b => hits.some(x => x.choice === b.value), held = all.some(b => b.stage === 'acknowledged' && hit(b));
+      return { alert: a, rows: held ? [] : a.buttons.filter(r => !r.some(hit)), answers: hits.map(x => ({ ...x, button: all.find(b => b.value === x.choice) || null })) };
+    });
+  };
+
   /* ---- asking ---- */
   async function get(path, opt = {}) {
     const patience = globalThis.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(PATIENCE) } : {};
@@ -223,5 +236,5 @@ const NX = (() => {
     return wake();
   });
 
-  return { data, state, get, load, on, emit, say, time, day, when, num, esc, newest, sentence, theme, auth, events, docs };
+  return { data, state, answers, asks, get, load, on, emit, say, time, day, when, num, esc, newest, sentence, theme, auth, events, docs };
 })();

@@ -2480,6 +2480,7 @@ COMPANIONS = {
     "next.css": (STATIC / "next.css", "text/css"),
     "next-core.js": (STATIC / "next-core.js", "application/javascript"),
     "next-stack.js": (STATIC / "next-stack.js", "application/javascript"),
+    "next-now.js": (STATIC / "next-now.js", "application/javascript"),
     # The drawing library (docs/SPEC_dashboard_figures.md §4.1): Observable Plot and the d3 it is built on, vendored
     # for the same reason as the fonts. ISC; the licences are in app/static/licences/. data/vendor.sha256 pins both.
     "d3.min.js": (STATIC / "d3.min.js", "application/javascript"),

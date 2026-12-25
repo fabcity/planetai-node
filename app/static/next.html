@@ -8,8 +8,9 @@
 <link rel="stylesheet" href="static/planetai-theme.css">
 <link rel="stylesheet" href="static/next.css">
 <!-- read here and not at the end: it sets paper or dark before anything is drawn -->
-<script src="static/next-core.js"></script>
-<script src="static/next-stack.js"></script>
+<script defer src="static/next-core.js"></script>
+<script defer src="static/next-stack.js"></script>
+<script defer src="static/next-now.js"></script>
 </head>
 <body>
 <a class="nx-skip" href="#nx-main">Skip to the readings</a>
@@ -50,7 +51,14 @@
     </form>
   </div>
   <section class="nx-now" id="nx-now" aria-labelledby="nx-head" hidden>
+    <p class="nx-kick" id="nx-kick"></p>
     <h1 id="nx-head">Now</h1>
+    <p class="nx-lead" id="nx-lead" hidden></p>
+    <div class="nx-two">
+      <div class="nx-stack nx-screen" id="nx-stack"></div>
+      <article class="nx-open" id="nx-open" tabindex="-1" aria-label="The opened layer" hidden></article>
+    </div>
+    <div id="nx-packs"></div>
   </section>
 </main>
 <dialog class="nx-panel" id="nx-ask" aria-labelledby="nx-asktitle">
