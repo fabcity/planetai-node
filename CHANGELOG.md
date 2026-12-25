@@ -40,6 +40,9 @@ one more feed for the board. There is also a new page you can try at its own add
   figure, its day and what it asks of you. The other doors open today's page, and the page everybody uses is
   the same as before. Set up › This screen has a link to it. See
   [the new page](docs/site/dashboard.md#the-new-page-to-try).
+- **26 Dec: the short links on the new page are easier to press on a phone.** "Leave this one" and the links
+  to today's page were too thin for a finger. Each one now takes a press at least 44 px high, and the page looks the
+  same.
 - **25 Dec: the place pack fetches the shapes up to 1,500 m around you, and your figures keep the circle they had.**
   Buildings, green, roads, water and the satellite's footprints now come from 1,500 m around the node. Every figure
   still counts inside `PLACE_RADIUS_M`, 1,000 m unless you changed it, so history, charts and reports carry on as
