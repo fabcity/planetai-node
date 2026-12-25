@@ -262,15 +262,6 @@ zs = surface([15], W=31); zs[sea_rows] = 0.0
 vs = picks(zs, sea_rows, box(31, r0=0, r1=40))
 check(vs and all(not sea_rows[p["row"], p["col"]] for p in vs), "sea is never a point")
 
-# cells_mask: the pixels whose centres lie in the node's cells, and only those
-import h3
-cell = h3.latlng_to_cell(lat, lon, 8)
-m = A.cells_mask((334, 334), lat, lon, 5000, {cell})
-check(m.shape == (334, 334) and m[167, 167] and not m[0, 0], "the node's own pixel is in, the corner is not")
-inside = int(m.sum()) * (10000 / 334) ** 2
-check(0.6 * h3.cell_area(cell, "m^2") < inside < 1.4 * h3.cell_area(cell, "m^2"), f"the mask covers about one cell, {inside:.0f} m²")
-check(A.cells_mask((334, 334), lat, lon, 5000, set()).sum() == 0, "no cells, no mask")
-
 # compute() is unchanged: its keys and values equal the kept fixture
 rng = np.random.default_rng(7)
 zf = np.cumsum(rng.normal(0, 0.4, (40, 40)), axis=0) + np.cumsum(rng.normal(0, 0.4, (40, 40)), axis=1) + 30
@@ -360,12 +351,14 @@ check(got == [[(1, 0), (1, 1), (1, 2)]], f"no point twice, got {got}")
 # does, so the grid ends a part of a pixel past them or short of them. Each height is taken from the place, never from
 # the pixel. The grid is in degrees, or in metres and turned against north
 
+import h3
+
 HOME = h3.latlng_to_cell(-21.53719, 80.26341, 8)
 MID = h3.cell_to_latlng(HOME)
 DEGREES = types.SimpleNamespace(is_geographic=True)
 METRES = types.SimpleNamespace(is_geographic=False, linear_units_factor=("metre", 1.0))
 TURN = math.radians(1.2)
-ASKED = []
+ASKED, PLACES = [], []
 
 
 def rolling(x, y):
@@ -420,6 +413,7 @@ def merge(dss, bounds, nodata, dtype=None):
     x, y = np.meshgrid(w + (np.arange(round((e - w) / res)) + 0.5) * res,
                        n - (np.arange(round((n - s_) / res)) + 0.5) * res)
     lon, lat = warp(Source.crs, "EPSG:4326", x.ravel(), y.ravel())
+    PLACES.append(np.column_stack((lat, lon)).reshape(*x.shape, 2))
     return Source.height(*metres_from_mid(lon, lat)).reshape(x.shape)[None], Grid(res, res, w, n)
 
 
@@ -431,6 +425,17 @@ for name, attrs in (("merge", {"merge": merge}), ("warp", {"transform": warp, "t
     setattr(fake, name, sub)
     sys.modules[f"rasterio.{name}"] = sub
 sys.modules["rasterio"] = fake
+
+# cells_mask: the pixels whose centres lie in the node's cells, and only those
+cell = h3.latlng_to_cell(lat, lon, 8)
+dlat, dlon = A.degrees(lat, 5000)
+square = Grid(2 * dlon / 334, 2 * dlat / 334, lon - dlon, lat + dlat), DEGREES
+m = A.cells_mask((334, 334), *square, {cell})
+check(m.shape == (334, 334) and m[167, 167] and not m[0, 0], "the node's own pixel is in, the corner is not")
+inside = int(m.sum()) * (10000 / 334) ** 2
+check(0.6 * h3.cell_area(cell, "m^2") < inside < 1.4 * h3.cell_area(cell, "m^2"), f"the mask covers about one cell, {inside:.0f} m²")
+check(A.cells_mask((334, 334), *square, set()).sum() == 0, "no cells, no mask")
+check(A.cells_mask((334, 334), *square, {HOME}).sum() == 0, "a cell outside the square has no pixels")
 
 # fetch.py writes the drawing beside its result, for the square round the node's cells, in the same run
 import contextlib
@@ -575,6 +580,66 @@ for crs, res, cover in ((DEGREES, 1 / 3600, TILES), (METRES, 23.0, FILE)):
         across = corners[1 - way]
         check(ends and all(a <= across.min() and b >= across.max() for a, b in ends), f"{name}: and it crosses the cell")
 os.environ.pop("TERRAIN_RADIUS_M", None)
+os.environ.update(was)
+
+# the low points, and the pixels counted as the node's cells, lie where their heights were read, whatever the grid: for
+# a node with a claimed cell near the edge of a window that is no whole number of pixels
+cells = {HOME, away}
+os.environ.update(NODE_LAT=str(MID[0]), NODE_LON=str(MID[1]))
+os.environ.pop("DATABASE_URL", None)
+fake.__version__ = "made up"
+Source.height = staticmethod(rolling)
+A.node_cells, A.raster, real_low_points, seen = (lambda: cells), real_raster, A.low_points, []
+
+
+def low_points(acc, depth, k, sea, inside, dx, dy):
+    seen.append((inside, real_low_points(acc, depth, k, sea, inside, dx, dy)))
+    return seen[-1][1]
+
+
+def verified():
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said):
+        try:
+            runpy.run_path("packs/terrain/verify.py")
+        except SystemExit:
+            pass
+    return said.getvalue()
+
+
+A.low_points = low_points
+for crs, res, cover, radius in ((DEGREES, 1 / 3600, TILES, 3070), (METRES, 23.0, FILE, 3050)):
+    name = "degrees" if crs is DEGREES else "metres"
+    Source.crs, Source.res, A.coverage = crs, res, lambda: cover
+    os.environ.update(TERRAIN_RADIUS_M=str(radius), TERRAIN_DEM_PATH=cover.get("path", ""))
+    ASKED.clear(), PLACES.clear(), seen.clear()
+    A.result_file().unlink()
+    with contextlib.redirect_stdout(io.StringIO()):
+        runpy.run_path("packs/terrain/fetch.py")
+    w, s_, e, n = ASKED[0]
+    check(all(0.3 < (side / res) % 1 < 0.7 for side in (e - w, n - s_)), f"{name}: the window rounds unevenly")
+    place, (inside, picked) = PLACES[0], seen[0]
+    true = np.array([[h3.latlng_to_cell(la, lo, 8) in cells for la, lo in row] for row in place])
+    check(true.any() and np.array_equal(inside, true),
+          f"{name}: {int((inside != true).sum())} of {int(true.sum())} pixels of the cells are taken from another place")
+    kept = json.loads(A.result_file().read_text())["low_points"]
+    where = [place[q["row"], q["col"]] for q in picked]
+    off = [A.metres(q["lat"], q["lon"], *p) for q, p in zip(kept, where)]
+    check(len(kept) > 2 and [(q["lat"], q["lon"]) for q in kept] == [(round(la, 4), round(lo, 4)) for la, lo in where],
+          f"{name}: a low point is kept {max(off, default=0):.1f} m from the place its height was read")
+    check("✓ 5: " in verified(), f"{name}: verify finds the low points fetch kept")
+    # a point keeps its id through a later fetch, so the ids need not follow the order of the ground they drain
+    result = json.loads(A.result_file().read_text())
+    one, two = result["low_points"][:2]
+    one["id"], two["id"] = two["id"], one["id"]
+    A.result_file().write_text(json.dumps(result))
+    check("✓ 5: " in verified(), f"{name}: and finds them when their ids are in another order")
+    one["lat"] = round(one["lat"] + 2e-4, 4)
+    A.result_file().write_text(json.dumps(result))
+    check("✗ 5: " in verified(), f"{name}: and says so when a kept point is not where the grid puts it")
+A.low_points = real_low_points
+for key in ("TERRAIN_RADIUS_M", "TERRAIN_DEM_PATH"):
+    os.environ.pop(key, None)
 os.environ.update(was)
 
 if fails:

@@ -5,13 +5,13 @@ Place is the ground around the node as a small GIS, built like a layer cake: the
 bottom, and between them a map drawn from data the node keeps on its own disk and geometry it computes itself. It is
 one of the five doors on the [dashboard](dashboard.md). Nothing from inside the house is listed or drawn here.
 
-These packs feed the ground. The `place` pack fetches everything within 1,200 m of the node from OpenStreetMap into
-PostGIS, which is enough to hold the node's own cell whole. Every month it summarises what stands inside
-`PLACE_RADIUS_M` (1,000 m): buildings and the ground they cover, shops, schools, clinics, kilometres of road, the share
-of green, the walk to the nearest of each. With credentials, `earth-engine` adds Google Open Buildings
-footprints and the yearly building count since 2016; `earth` adds the AlphaEarth year compare, `terrain` the
-Copernicus DEM, and `surface-heat` the ground's heat from Landsat and MODIS. The `hydro` pack adds the rivers and
-basins, the `energy` pack the power grid, the `supply` pack where the water comes from, and the `index` pack the city's row on the Fab City Index.
+These packs feed the ground. The `place` pack fetches everything within 1,500 m of the node from OpenStreetMap into
+PostGIS. Every month it summarises what stands inside `PLACE_RADIUS_M` (1,000 m): buildings and the ground they cover,
+shops, schools, clinics, kilometres of road, the share of green, the walk to the nearest of each. With credentials,
+`earth-engine` adds Google Open Buildings footprints and the yearly building count since 2016; `earth` adds the
+AlphaEarth year compare, `terrain` the Copernicus DEM, and `surface-heat` the ground's heat from Landsat and MODIS. The
+`hydro` pack adds the rivers and basins, the `energy` pack the power grid, the `supply` pack where the water comes
+from, and the `index` pack the city's row on the Fab City Index.
 
 ## Turn it on
 
@@ -26,7 +26,7 @@ planetai run place verify                 # PostGIS, OpenStreetMap, Earth Engine
 planetai run place basemap                # the street map, kept on the node's disk
 ```
 
-The first poll fetches the 1,200 m from the Overpass API; later polls recompute from what is stored, and every
+The first poll fetches the 1,500 m from the Overpass API; later polls recompute from what is stored, and every
 `PLACE_REFRESH_DAYS` (30) it fetches again. `planetai run place refresh` forces one, and counts the satellite's buildings again as well. Every command and
 setting is in [the place pack](packs-reference.md#place).
 
@@ -363,15 +363,14 @@ The credits are printed as they were written. If the heights come from a file of
 is the text you put in `TERRAIN_DEM_LICENCE`, and that can name a place or a person. Read it before you send a file.
 
 If the node has no buildings, green or roads for the whole of your own cell, it leaves them out and a line under the
-drawing says so. This happens to many houses that stand towards a corner of their cell, because the place pack fetches
-1,000 m around the house and that does not reach the opposite corner. 1,200 m is always enough:
+drawing says so. The place pack fetches them up to 1,500 m around the node. A node that fetched them before this update
+has to fetch once more. It does that by itself the next time it reads the place, or you can ask for it now:
 
 ```bash
-planetai config set PLACE_RADIUS_M 1200 && planetai run place refresh
+planetai run place refresh
 ```
 
-The counts and shares of the place pack follow that radius, so they will change too. Do it before you share a drawing
-without buildings, since somebody who knows how this works can guess that the house is near a corner.
+Do it before you share a drawing without buildings.
 
 Somebody who knows these streets can still recognise them, a neighbour will, and a stranger with a good map can go
 looking for the same crossings. The hexagon also comes from a public grid where the exact outline changes a little from

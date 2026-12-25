@@ -52,11 +52,11 @@ street.
 `fetch` also keeps up to five low points in `terrain.json` (`low_points`, with `low_cells`, the node's own cells, read from the node's database without writing; the home cell alone if it
 cannot be reached):
 the places inside those cells where the most ground drains, largest first, each at least 150 m from the others, and
-never two on one channel within 500 m. Each has its position, the hectares draining through it and its hollow depth;
-an empty list means no ground in the cells drains half a hectare. Run `fetch` again when the node moves, the radius
-changes, the DEM changes or the cells the node claims change. A low point keeps its id (`lp1`, `lp2`, and so on) when
-`fetch` runs again: a new point within 150 m of an old one takes the old one's id, and the others take an id that no
-earlier file used, so what people said about `lp2` stays with that place.
+never two on one channel within 500 m. Each has its position (the middle of its pixel in the grid of the height data),
+the hectares draining through it and its hollow depth; an empty list means no ground in the cells drains half a hectare.
+Run `fetch` again when the node moves, the radius changes, the DEM changes or the cells the node claims change. A low
+point keeps its id (`lp1`, `lp2`, and so on) when `fetch` runs again: a new point within 150 m of an old one takes the
+old one's id, and the others take an id that no earlier file used, so what people said about `lp2` stays with that place.
 
 `water_24h_m3` = next-24-hour rain × upslope area, **as if none of it soaked in**. It is an upper bound, and the
 sentence says so. The rain is `fc_rain` from the forecast pack, summed over rows timestamped in the next 24 hours,

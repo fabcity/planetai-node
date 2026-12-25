@@ -9,13 +9,12 @@ nearest school, clinic, market and place of worship. One `Economic|Community` ce
 message a month.
 
 **Setup.** Nothing to configure. `PACKS_ALLOW_CODE=1` (it is a code pack), `planetai packs install`, `planetai restart`. The
-first poll fetches everything within 1,200 m from the Overpass API and stores the geometries in PostGIS, which the
+first poll fetches everything within 1,500 m from the Overpass API and stores the geometries in PostGIS, which the
 node's database image now includes. Later polls recompute from what is stored; every `PLACE_REFRESH_DAYS` (30) it
 fetches again. `planetai run place refresh` forces a fetch.
 
-Every figure counts what is inside `PLACE_RADIUS_M` (1000). The shapes go to 1,200 m so that the node's own cell is
-always whole, and the ones past `PLACE_RADIUS_M` are stored with `counted` false. With `PLACE_RADIUS_M` above 1,200 the
-pack uses it for both.
+Every figure counts what is inside `PLACE_RADIUS_M` (1000). The shapes go to 1,500 m, and the ones past `PLACE_RADIUS_M`
+are stored with `counted` false. With `PLACE_RADIUS_M` above 1,500 the pack uses it for both.
 
 ## Node #1, September 2026
 
