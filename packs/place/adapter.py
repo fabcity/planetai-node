@@ -302,13 +302,24 @@ def _satellite_of(cell: str) -> list[tuple] | None:
     return S.cell_footprints(ee, h3.cell_to_boundary(cell))
 
 
+def _why(e: Exception) -> str:
+    """What failed, short enough to keep on the cell's row."""
+    return f"{type(e).__name__}: {(str(e).splitlines() or [''])[0]}"[:200]
+
+
 def fetch_cell(con, hc, cell: str) -> None:
-    """One cell's shapes: the map's, and the satellite's footprints where Earth Engine is set. Written in one
-    transaction once both are in. When a fetch fails the cell keeps what it held, node_cells says what failed, and it
-    is tried again an hour later."""
+    """One cell's shapes: the map's, and the satellite's footprints where Earth Engine is set, written in one
+    transaction. When the map's fetch fails the cell keeps what it held, node_cells says what failed, and it is tried
+    again an hour later. The satellite only adds to the map: when it does not answer, the map is still written, the old
+    footprints stay, node_cells says what did not come, and the monthly refresh asks again."""
     try:
         rows = [row for el in _ask(hc, cell_query(cell)) if (row := _row(el))]
-        seen = _satellite_of(cell)
+        seen, missed = None, None
+        try:
+            seen = _satellite_of(cell)
+        except Exception as e:  # noqa: BLE001
+            missed = _why(e)
+            log.warning("place: the cell has the map only (%s)", missed)
         with con.transaction(), con.cursor() as cur:
             cur.execute("SELECT 1 FROM node_cells WHERE cell = %s FOR UPDATE", (cell,))
             if cur.fetchone() is None:
@@ -322,10 +333,10 @@ def fetch_cell(con, hc, cell: str) -> None:
                 cur.executemany("""INSERT INTO place_cell_buildings_sat (cell, source, confidence, area_m2, geom)
                                    VALUES (%s,%s,%s,%s, ST_SetSRID(ST_GeomFromGeoJSON(%s),4326))""",
                                 [(cell, *row) for row in seen])
-            cur.execute("UPDATE node_cells SET fetched_at = now(), tried_at = now(), error = NULL WHERE cell = %s", (cell,))
+            cur.execute("UPDATE node_cells SET fetched_at = now(), tried_at = now(), error = %s WHERE cell = %s", (missed, cell))
     except Exception as e:  # noqa: BLE001
         con.rollback()
-        why = f"{type(e).__name__}: {(str(e).splitlines() or [''])[0]}"[:200]
+        why = _why(e)
         with con.cursor() as cur:
             cur.execute("UPDATE node_cells SET tried_at = now(), error = %s WHERE cell = %s", (why, cell))
         con.commit()

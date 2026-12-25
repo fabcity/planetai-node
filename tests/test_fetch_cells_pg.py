@@ -316,6 +316,26 @@ def a_cell_taken_away_loses_its_rows_and_added_again_is_fetched_again():
     assert poll() == [TOUCH] and rows(TOUCH)
 
 
+@check
+def a_node_at_the_edge_of_its_cell_still_holds_every_cell_it_covers():
+    global LAT, LON
+    was = (LAT, LON)
+    (lat, lon), (vlat, vlon) = h3.cell_to_latlng(HOME), h3.cell_to_boundary(HOME)[0]
+    LAT, LON = lat + 0.95 * (vlat - lat), lon + 0.95 * (vlon - lon)
+    os.environ.update(NODE_LAT=str(LAT), NODE_LON=str(LON))
+    try:
+        assert h3.latlng_to_cell(LAT, LON, 8) == HOME
+        fresh("community")
+        for _ in range(20):
+            poll()
+        assert any(h3.great_circle_distance((LAT, LON), h3.cell_to_latlng(c), unit="m") > A.SHAPES_M for c in NINETEEN)
+        without = [c for n, c in enumerate(sorted(NINETEEN)) if 100 + n not in [osm // 10 for osm, _ in rows(c)]]   # stored as id and type
+        assert not without, f"{len(without)} cells without the building at their own middle"
+    finally:
+        LAT, LON = was
+        os.environ.update(NODE_LAT=str(LAT), NODE_LON=str(LON))
+
+
 class Ground:
     """A region Earth Engine is asked about: a test on one point."""
 
@@ -327,37 +347,39 @@ class Ground:
 
 
 class Footprints:
-    def __init__(self, held, broken):
-        self.held, self.broken = held, broken
+    def __init__(self, held, broken, cap):
+        self.held, self.broken, self.cap = held, broken, cap
 
     def filterBounds(self, area):
-        return Footprints([f for f in self.held if any(area.holds(p) for p in f[0])], self.broken)
+        return Footprints([f for f in self.held if any(area.holds(p) for p in f[0])], self.broken, self.cap)
 
     def filter(self, keep):
-        return Footprints([f for f in self.held if keep(f)], self.broken)
+        return Footprints([f for f in self.held if keep(f)], self.broken, self.cap)
 
     def getInfo(self):
         if self.broken:
             raise RuntimeError("Earth Engine is out")
+        if len(self.held) > self.cap:                    # Earth Engine gives no answer past its limit
+            raise RuntimeError("Collection query aborted: too many elements")
         return {"features": [{"properties": {"confidence": conf, "area_in_meters": 100.0},
                               "geometry": {"type": "Polygon", "coordinates": [[[lon, lat] for lat, lon in ring]]}}
                              for ring, conf in self.held]}
 
 
-def earth_engine(broken=False):
-    held = [(ring, 0.9) for ring in BUILDINGS.values()] + [(square(*h3.cell_to_latlng(TOUCH), 3.0), 0.2)]
-    boundary = lambda b: h3.latlng_to_cell(  # noqa: E731
-        sum(p[1] for p in b[:-1]) / (len(b) - 1), sum(p[0] for p in b[:-1]) / (len(b) - 1), 8)
+def within(ring, point):
+    """Is (lat, lon) inside a ring of [lon, lat] corners."""
+    lat, lon = point
+    crossed = [x1 + (lat - y1) * (x2 - x1) / (y2 - y1) for (x1, y1), (x2, y2) in zip(ring, ring[1:]) if (y1 > lat) != (y2 > lat)]
+    return sum(lon < x for x in crossed) % 2 == 1
 
-    def polygon(coords):
-        cell = boundary(coords[0] + coords[0][:1])
-        return Ground(lambda p: h3.latlng_to_cell(*p, 8) == cell)
 
+def earth_engine(broken=False, buildings=None, cap=5000):
+    held = [(ring, 0.9) for ring in buildings or BUILDINGS.values()] + [(square(*h3.cell_to_latlng(TOUCH), 3.0), 0.2)]
     return SimpleNamespace(
-        Geometry=SimpleNamespace(Polygon=polygon,
+        Geometry=SimpleNamespace(Polygon=lambda coords: Ground(lambda p: within(coords[0], p)),
                                  Rectangle=lambda b: Ground(lambda p: b[1] <= p[0] <= b[3] and b[0] <= p[1] <= b[2])),
         Filter=SimpleNamespace(gte=lambda name, least: lambda f: f[1] >= least),
-        FeatureCollection=lambda _name: Footprints(held, broken))
+        FeatureCollection=lambda _name: Footprints(held, broken, cap))
 
 
 @check
@@ -380,6 +402,33 @@ def satellite_footprints_only_where_earth_engine_is_set():
     poll()
     assert len(run("SELECT 1 FROM place_cell_buildings_sat")) == len(got), "the old footprints stay"
     assert "Earth Engine is out" in state(TOUCH)[2]
+
+
+@check
+def a_cell_gets_its_map_when_the_satellite_is_out():
+    fresh("private", [TOUCH])
+    broken = earth_engine(broken=True)
+    S.init_ee = lambda: broken
+    for _ in range(3):
+        poll()
+    fetched, _, why = state(TOUCH)
+    assert fetched and rows(TOUCH), "the map is in"
+    assert "Earth Engine is out" in why, why
+    assert poll() == [], "it waits for the monthly refresh, as the place's own circle does"
+
+
+@check
+def a_dense_cell_is_asked_in_halves_and_a_building_on_the_cut_comes_once():
+    lat, lon = h3.cell_to_latlng(TOUCH)
+    corners = h3.cell_to_boundary(TOUCH)
+    towards = lambda i: square(lat + (corners[i][0] - lat) / 2, lon + (corners[i][1] - lon) / 2)  # noqa: E731
+    fresh("private", [TOUCH])
+    ee = earth_engine(buildings=[square(lat, lon), towards(1), towards(4)], cap=2)
+    S.init_ee = lambda: ee
+    for _ in range(3):
+        poll()
+    assert state(TOUCH)[2] is None, state(TOUCH)[2]
+    assert run("SELECT count(*) FROM place_cell_buildings_sat WHERE cell = %s", (TOUCH,), one=True) == 3
 
 
 @check

@@ -248,7 +248,9 @@ most, one cell at a time or by a limit you draw ([Maps and cells](api.md#maps-an
 nineteen. Its cells stay joined in one piece, and a person chooses them, never an agent.
 
 The node fetches the map of each cell one at a time, nearest first, one a poll, so nineteen take about an hour and a half
-at the default five minutes a poll. The page works while they come.
+at the default five minutes a poll. The page works while they come. A cell that fails is tried again an
+hour later. If only the satellite doesn't answer, the cell still gets its map, and its satellite buildings come with the
+next monthly refresh.
 
 At Cell scale, with the token, the Node cell row draws the cells. Home and the held cells have a solid line, a claimed
 cell a dashed one, and an open one, which only a private node has, a grey dotted one. Press a cell and the line under
