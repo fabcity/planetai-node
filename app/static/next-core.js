@@ -89,7 +89,8 @@ const NX = (() => {
       const no = await r.json().catch(() => null), why = no && (no.detail || no.error);   /* a route says `detail`, the gate before it says `error` */
       throw Object.assign(new Error(typeof why === 'string' ? why : ''), { status: r.status });
     }
-    return opt.as === 'picture' ? r.blob() : r.json();
+    if (opt.as !== 'picture') return r.json();
+    return { pixels: await r.blob(), half: Number(r.headers.get('x-half')) || null };   /* metres from the middle to the square's edge, when it is the square */
   }
   const recording = () => new URLSearchParams(location.search).get('fixture');
 

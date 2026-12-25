@@ -54,6 +54,8 @@ print(f"  · the node serves every file of the page ({len(refs)})")
 shown = re.sub(r"<!--.*?-->|<head>.*?</head>|<span class=.nx-ix.*?</span>|<[^>]+>", " ", HTML, flags=re.S)
 assert not re.search(r"\d", shown), f"next.html carries a figure of its own: {re.search(r'.{0,30}[0-9].{0,30}', shown, re.S).group()!r}"
 CSS = (STATIC / "next.css").read_text()
+screen = re.search(r"^\[data-theme=\"dark\"\], \.nx-screen \{(.*?)^\}", CSS, re.S | re.M).group(1)
+assert "--satellite-only: #FF931E;" in screen, "on paper, the satellite is drawn on a dark screen in the orange meant for paper"
 drawn = "".join(p.read_text() for p in sorted(STATIC.glob("next-*.js")))
 worn = {c for said in re.findall(r'class="([^"]*)"', HTML + drawn) for c in re.findall(r"(?<![\w${.-])nx-[\w-]+", re.sub(r"\$\{[^}]*\}", " ", said))}
 worn |= set(re.findall(r"spot\('(nx-[\w-]+)'", drawn))
@@ -246,30 +248,65 @@ console.log(JSON.stringify([[null, 'ring', 'yard'].map(lit), /nx-hex|nx-mid/.tes
 assert r == [[[], ["ring"], []], False, ["true", "false"]], ("a sheet lights a distance nobody measured, an empty sheet is not empty, or the open layer is not the pressed one", r)
 print("  · six kinds of sheet, each with one plain hexagon where it has a figure and no shape the node did not send")
 
-# a shape the node serves is drawn from its frame: asked once, from the node, and the plain sheet until it answers
-r = stack("""const asked = []; let answer; NX.get = path => { asked.push(path); return new Promise(ok => { answer = ok; }); };
-const l = L('one', false, {drawing: {kind: 'outlines', shape: 'green', href: '/frame/green'}}), has = () => ['nx-hex', 'nx-areas'].map(c => EL.innerHTML.includes(c));
-NXStack.draw(EL, [l], null); const a = has(); NXStack.draw(EL, [l], null);
-NXStack.draw(EL, [l, L('two', false, {drawing: {kind: 'outlines', href: '//elsewhere/x'}})], null);
-answer({outline: [[[0, 500], [400, -200], [-400, -200], [0, 500]]], polygons: [[[0, 0], [100, 0], [100, 100]]], lines: []});
-(async () => { for (let i = 0; i < 10; i++) await null; console.log(JSON.stringify([asked, a, has()])); })()""")
-assert r == [["frame/green"], [True, False], [True, True]], ("a frame is asked twice or from elsewhere, or its shapes are not drawn", r)
-print("  · a sheet draws the node's own shapes from the frame it serves")
+# a sheet drawn as hexagons carries one even grid to its edges, with the node's own cell marked and nothing else lit
+r = stack("""const grid = (kind, over = {}) => { NXStack.draw(EL, [L('one', false, {drawing: {kind, href: null}, ...over})], null); const h = EL.innerHTML, d = (/class="nx-tiles" d="([^"]*)"/.exec(h) || [])[1] || '';
+  const at = [...d.matchAll(/(-?\\d+) (-?\\d+)/g)].map(m => [+m[1], +m[2]]);
+  return [(h.match(/class="nx-tiles"/g) || []).length, (h.match(/class="nx-hex"/g) || []).length, (d.match(/M/g) || []).length > 30, [0, 1].every(i => at.some(p => p[i] < -1000) && at.some(p => p[i] > 1000)) && at.flat().every(v => Math.abs(v) <= 1180)]; };
+console.log(JSON.stringify([...['hexagons', 'rings', 'picture', 'outlines'].map(k => grid(k)), ...['hexagons', 'picture'].map(k => grid(k, {figure: null}))]))""")
+assert r[:2] == [[1, 1, True, True]] * 2, ("no even grid to the sheet's edges, or not one cell marked on it", r)
+assert r[2:4] == [[0, 1, False, False]] * 2, ("a grid where the layer is not drawn as hexagons", r)
+assert r[4:] == [[1, 0, True, True], [0, 0, False, False]], ("a cell marked on a layer with no figure, or its even grid missing", r)
+chart = open("app/static/next-now.js").read()
+for c in ("nx-tiles", "nx-hex", "nx-areas", "nx-lines", "nx-window"):
+    assert f'"{c}' not in chart, ("a sheet and the hour chart style each other", c)
+print("  · one even grid of hexagons to the sheet's edges, the node's own cell marked and nothing else")
 
-# the satellite is pixels: it waits for an outline, lies under the box round it, and a shape the node lacks is asked for once
-r = stack("""const asked = []; let ok = {}; globalThis.URL.createObjectURL = () => 'blob:the-node/1';
+# a shape the node serves is drawn from its frame: asked once, from the node, and the plain sheet until it answers
+FRAMES = """const asked = [], ok = {}; globalThis.URL.createObjectURL = () => 'blob:the-node/1';
 NX.get = (path, opt = {}) => { asked.push([path, opt.as || '']); return new Promise((yes, no) => { ok[path] = [yes, no]; }); };
-const L3 = [['one', 'picture', 'picture'], ['two', 'outlines', 'buildings'], ['three', 'outlines', 'green']].map(([key, kind, shape]) => L(key, false, {drawing: {kind, shape, href: '/frame/' + shape}}));
-const beat = async () => { for (let i = 0; i < 10; i++) await null; }, picture = () => (/<image [^>]*>/.exec(EL.innerHTML) || [''])[0];
-(async () => { NXStack.draw(EL, L3, null); ok['frame/picture'][0]({}); ok['frame/green'][1](Object.assign(new Error('no such shape'), {status: 404})); await beat();
-  const early = [picture(), (EL.innerHTML.match(/class="nx-hex"/g) || []).length];
-  ok['frame/buildings'][0]({outline: [[[0, 500], [400, -250], [-400, -250], [0, 500]]], polygons: [[[0, 0], [100, 0], [100, 100]]], lines: []}); await beat(); NXStack.draw(EL, L3, null);
-  const at = Object.fromEntries([...picture().matchAll(/ (href|x|y|width|height)="([^"]*)"/g)].map(m => [m[1], m[2]]));
-  console.log(JSON.stringify([asked, early, at, /<clipPath id="nx-cut"><path[^>]* d="M/.test(EL.innerHTML)])); })()""")
-assert r[0] == [["frame/picture", "picture"], ["frame/buildings", ""], ["frame/green", ""]], ("a shape the node does not have is asked for again", r[0])
-assert r[1] == ["", 3], ("the picture is drawn with no outline to lie under", r[1])
-assert r[2] == {"href": "blob:the-node/1", "x": "-755", "y": "-944", "width": "1510", "height": "1416"} and r[3], ("the picture is not under its outline", r[2:])
-print("  · the satellite lies under the outline of the node's cells, cut to it")
+const beat = async () => { for (let i = 0; i < 12; i++) await null; }, no = status => Object.assign(new Error('no'), {status});
+const S = (key, kind, shape) => L(key, false, {drawing: {kind, shape, href: '/frame/' + shape}}), CELL = [[[0, 500], [400, -250], [-400, -250], [0, 500]]];
+const tag = re => { const t = (re.exec(EL.innerHTML) || [''])[0]; return Object.fromEntries([...t.matchAll(/ (href|x|y|width|height|d)="([^"]*)"/g)].map(m => [m[1], m[2]])); };
+"""
+r = stack(FRAMES + """(async () => { const l = S('one', 'outlines', 'green'), has = () => ['nx-hex', 'nx-areas'].map(c => EL.innerHTML.includes(c));
+  NXStack.draw(EL, [l], null); const a = has(); NXStack.draw(EL, [l], null); NXStack.draw(EL, [l, L('two', false, {drawing: {kind: 'outlines', href: '//elsewhere/x'}})], null);
+  ok['frame/green?sheet=1'][0]({half: 1000, outline: CELL, polygons: [[[1000, 1000], [900, 1000], [900, 900]]], lines: []}); await beat();
+  console.log(JSON.stringify([asked, a, has(), tag(/<path class="nx-areas"[^>]*>/).d, tag(/<path class="nx-cells"[^>]*>/).d, tag(/<svg class="nx-window"[^>]*>/), EL.innerHTML.indexOf('nx-areas') < EL.innerHTML.indexOf('nx-cells')])); })()""")
+assert r[:3] == [[["frame/green?sheet=1", ""]], [True, False], [True, True]], ("a frame is asked twice or from elsewhere, or its shapes are not drawn", r)
+assert r[3].startswith("M1180 -1180L"), ("the corner of the node's square is not the corner of the sheet", r[3])
+assert r[4].startswith("M0 -590L472 295") and r[6], ("the cell's outline is off the square's scale, or under the drawing", r[4:])
+assert r[5] == {"x": "-1180", "y": "-1180", "width": "2360", "height": "2360"}, ("the drawing is not cut at the sheet's edges", r[5])
+print("  · a sheet draws the square of ground the node serves out to its own edges, the cell's outline over it")
+
+# where the node's stored map does not reach the square it says so with no `half`: the cell alone, as large as the sheet takes; a shape it lacks is asked no more
+r = stack(FRAMES + """(async () => { const two = [S('one', 'outlines', 'green'), S('two', 'outlines', 'buildings')];
+  NXStack.draw(EL, two, null); ok['frame/green?sheet=1'][0]({half: null, outline: CELL, polygons: [[[0, 0], [100, 0], [100, 100]]], lines: []}); ok['frame/buildings?sheet=1'][1](no(404)); await beat(); NXStack.draw(EL, two, null);
+  const first = [asked.map(a => a[0]), tag(/<path class="nx-cells"[^>]*>/).d, (EL.innerHTML.match(/nx-hex/g) || []).length];
+  asked.length = 0; NXStack.draw(EL, [S('one', 'outlines', 'roads')], null); ok['frame/roads?sheet=1'][1](no(403)); await beat(); NXStack.draw(EL, [S('one', 'outlines', 'roads')], null);
+  console.log(JSON.stringify([...first, asked.map(a => a[0])])); })()""")
+assert r[0] == ["frame/green?sheet=1", "frame/buildings?sheet=1"], ("a shape is asked twice, or a missing one is asked again", r[0])
+assert r[1].startswith("M0 -1180L944 590") and r[2] == 1, ("the cell is not as large as the sheet takes, or a missing shape is not plain", r[1:])
+assert r[3] == ["frame/roads?sheet=1", "frame/roads?sheet=1"], ("a refused token is read as a shape the node lacks", r[3])
+print("  · where the stored map does not reach, the cell alone, as large as the sheet takes")
+
+# how far the picture reaches comes in its header, and a node that does not say so has sent the cells' own
+r = node(NODE + """const sent = half => { globalThis.fetch = async () => ({ ok: true, status: 200, headers: new Headers(half), blob: async () => 'the pixels' }); return NX.get('frame/picture?sheet=1', {as: 'picture'}); };
+  console.log(JSON.stringify([await sent({'X-Half': '600'}), await sent({})]))""")
+assert r == [{"pixels": "the pixels", "half": 600}, {"pixels": "the pixels", "half": None}], ("the picture's reach is not read from its header", r)
+
+# the satellite is pixels: the square's fill the sheet at once, and the cell's own lie under its outline when one is known
+r = stack(FRAMES + """(async () => { const pic = S('one', 'picture', 'picture'), both = [pic, S('two', 'outlines', 'buildings')], image = () => tag(/<image [^>]*>/);
+  NXStack.draw(EL, both, null); ok['frame/picture?sheet=1'][0]({pixels: {}, half: 1000}); await beat(); const square = [asked.map(a => a.join(' ')), image()];
+  NXStack.draw(EL, [S('one', 'picture', 'small')], null); ok['frame/small?sheet=1'][0]({pixels: {}, half: null}); await beat(); const early = image();
+  NXStack.draw(EL, [S('one', 'picture', 'small'), both[1]], null); ok['frame/buildings?sheet=1'][0]({half: null, outline: CELL, polygons: [[[0, 0], [100, 0], [100, 100]]], lines: []}); await beat();
+  const own = [image(), /<clipPath id="nx-own"><path[^>]* d="M/.test(EL.innerHTML)]; NXStack.draw(EL, [pic], null);
+  console.log(JSON.stringify([...square, early, ...own, EL.innerHTML.indexOf('<image') < EL.innerHTML.indexOf('nx-cells') && tag(/<path class="nx-cells"[^>]*>/).d])); })()""")
+assert r[0] == ["frame/picture?sheet=1 picture", "frame/buildings?sheet=1 "], ("the picture is not asked for as the square, once", r[0])
+assert r[1] == {"href": "blob:the-node/1", "x": "-1180", "y": "-1180", "width": "2360", "height": "2360"}, ("the picture waits for another shape, or does not fill the sheet", r[1])
+assert r[2] == {}, ("a picture of the cell is drawn with no outline to lie under", r[2])
+assert r[3] == {"href": "blob:the-node/1", "x": "-944", "y": "-1180", "width": "1888", "height": "1770"} and r[4], ("the cell's picture is not under its outline", r[3:])
+assert str(r[5]).startswith("M0 -590L472 295"), ("the cell is not marked on the square picture at the picture's own scale", r[5])
+print("  · the satellite fills its sheet without waiting, and the cell's own picture lies under its outline")
 
 r = stack("""NXStack.draw(EL, [L('one', false), L('two', false)], null); press({layer: 'two'}); press(null);
 NXStack.draw(EL, [L('one', false), L('two', false)], 'two'); press({layer: 'one'}); console.log(JSON.stringify([PRESSED, EL.on.click.length]))""")

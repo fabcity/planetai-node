@@ -15,8 +15,10 @@
   --nx-amber: #F59E0B; --nx-cyan: #38BDF8; --nx-red: #F0445A; --nx-lamp: #F59E0B;
   --layer-sky: #7EE0C3; --layer-satellite: var(--satellite-only); --layer-heat: #F2C14E; --layer-air: #A78BFA; --layer-plants: #8BC34A; --layer-built: #F4F4F5;
   --layer-energy: #F28C28; --layer-land: #D9B382; --layer-sea: #5AA9E6; --layer-water: #5BC8F5; --layer-soil: #C08457; --layer-ground: #C9995A;
+  --satellite-only: #FF931E;
   color-scheme: dark;
 }
+.nx-screen { --nx-ground: #0A0A0C; }
 
 * { box-sizing: border-box; }
 html { background: var(--nx-ground); -webkit-text-size-adjust: 100%; }
@@ -301,12 +303,15 @@ button.nx-dial[aria-pressed="true"] { border-color: var(--nx-amber); box-shadow:
 .nx-plate { fill: var(--nx-ground); pointer-events: all; cursor: pointer; }
 .nx-edge { fill: var(--h); fill-opacity: .05; stroke: var(--h); stroke-width: 1.25; stroke-opacity: .7; pointer-events: none; transition: fill-opacity var(--nx-t), stroke-width var(--nx-t); }
 .nx-lay.gone .nx-edge { fill-opacity: 0; stroke-opacity: .6; stroke-dasharray: 3 3; }
-.nx-hex { fill: var(--h); fill-opacity: .3; stroke: var(--h); stroke-width: 1.5; }
+.nx-tiles { fill: none; stroke: var(--nx-ink); stroke-opacity: .3; stroke-width: .75; }
+.nx-hex { fill: var(--h); fill-opacity: .2; stroke: var(--h); stroke-width: 1.6; }
 .nx-hex.lit { fill-opacity: .65; }
 .nx-mid { fill: var(--nx-ink); }
 .nx-cells { fill: none; stroke: var(--nx-ink); stroke-opacity: .35; stroke-width: 1; }
-.nx-areas { fill: var(--h); fill-opacity: .3; stroke: var(--h); stroke-width: 1; }
+.nx-areas { fill: var(--h); fill-opacity: .32; stroke: var(--h); stroke-width: .75; }
+.nx-window[data-shape="buildings"] .nx-areas { fill-opacity: 1; stroke: none; }
 .nx-lines { fill: none; stroke: var(--h); stroke-width: 1; }
+.nx-window[data-shape="streams"] .nx-lines { stroke-width: 1.6; }
 .nx-rise { position: absolute; left: calc(var(--ox) + 8px); top: 17px; width: calc(var(--a) * 2); height: 100%; overflow: visible; pointer-events: none; }
 .nx-side { stroke: var(--nx-ink); stroke-opacity: .35; stroke-dasharray: 2 4; }
 .nx-plumb { stroke: var(--nx-mute); stroke-dasharray: 2 4; }

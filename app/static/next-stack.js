@@ -1,7 +1,8 @@
 /* The layers on Now, one lying over the other: a sheet for each layer the node holds and, beside it, the key that
    says what it reads. Both open the layer. Everything written here comes from /layers and /issues; the script
-   places it and works nothing out. A sheet with a figure carries one plain hexagon, or the node's own shapes where
-   the node serves them. A sheet without a figure is dashed and empty. */
+   places it and works nothing out. A sheet with a figure carries the node's own shapes
+   where the node serves them, cut to the sheet's edges, or else its own cell. A sheet without a figure is dashed and
+   marks no cell. A layer of hexagons has an even grid under either. */
 const NXStack = (() => {
   const { esc, say, num, caps } = NX;
   const KINDS = ['streams', 'hexagons', 'outlines', 'contours', 'picture', 'rings'];
@@ -17,18 +18,27 @@ const NXStack = (() => {
   const mark = r => 'M' + [0, 1, 2, 3, 4, 5].map(i => `${(r * Math.sin(i * Math.PI / 3)).toFixed(1)} ${(-r * Math.cos(i * Math.PI / 3)).toFixed(1)}`).join('L') + 'Z';
   const lay = inside => `<g transform="${FLAT}">${inside}</g>`;
   const SHEET = `M0 ${-B}L${A} 0L0 ${B}L${-A} 0Z`;
-  const PLAIN = line([0, 1, 2, 3, 4, 5].map(i => [860 * Math.sin(i * Math.PI / 3), -860 * Math.cos(i * Math.PI / 3)])) + 'Z';
+  const hexagon = (r, x = 0, y = 0, turn = 0) => line([0, 1, 2, 3, 4, 5].map(i => i * Math.PI / 3 + turn).map(a => [x + r * Math.sin(a), y - r * Math.cos(a)])) + 'Z';
+  /* The grid a sheet of hexagons carries: whole ones only, seven of them to the ground of the node's own cell. */
+  const SMALL = 189, WIDE = SMALL * Math.sqrt(3), STEPS = [-4, -3, -2, -1, 0, 1, 2, 3, 4];
+  const GRID = STEPS.flatMap(j => STEPS.map(i => [(i + (j % 2 ? .5 : 0)) * WIDE, j * SMALL * 1.5]))
+    .filter(([x, y]) => Math.abs(x) + WIDE / 2 < HALF && Math.abs(y) + SMALL < HALF).map(([x, y]) => hexagon(SMALL, x, y)).join('');
+  const OWN = hexagon(SMALL * Math.sqrt(7), 0, 0, Math.atan(Math.sqrt(3) / 5));
 
   const issueOf = l => ((((NX.data.issues || {}).issues || {})[l.issue]) || null);
-  /* The one hexagon. It lights when the distance held up in the opened layer is one this layer has a figure for. */
+  /* The sheet before the node has sent a drawing of it: an even grid where the layer is one of hexagons, and the node's own
+     cell in the middle once there is a figure. The cell lights when the distance held up in the opened layer is one this
+     layer has a figure for. */
   const plain = (l, lit) => {
-    if (!l.figure) return '';
+    const grid = ['hexagons', 'rings'].includes(kind(l)) ? `<path class="nx-tiles" d="${GRID}"/>` : '';
+    if (!l.figure) return grid && lay(grid);
     const on = DISTANCES.includes(lit) && ((issueOf(l) || {}).stack || {})[lit];
-    return lay(`<path class="nx-hex${on ? ' lit' : ''}"${on ? ` data-distance="${lit}"` : ''} d="${PLAIN}"/>`);
+    return lay(grid + `<path class="nx-hex${on ? ' lit' : ''}"${on ? ` data-distance="${lit}"` : ''} d="${OWN}"/>`);
   };
 
-  /* ---- the node's own shapes. A frame holds metres from the middle of the node's own cell, east then north: the
-     cells' `outline`, and `polygons` and `lines` cut to them. One function for what each kind of sheet shows. ---- */
+  /* ---- the node's own shapes. A frame holds metres from the middle of the node's own cell, east then north: the cells'
+     `outline`, the `polygons` and `lines`, and `half`, how far the square of ground it was cut to runs from that middle.
+     One function for what each kind of sheet shows. ---- */
   const list = v => (Array.isArray(v) ? v : []);
   const south = points => list(points).map(p => [Number(p[0]), -Number(p[1])]).filter(p => p.every(Number.isFinite));
   const paths = (cls, lines, end, k) => `<path class="${cls}" d="${list(lines).map(points => {
@@ -42,34 +52,41 @@ const NXStack = (() => {
     contours: (f, k) => paths('nx-lines', f.lines, '', k),
     rings: (f, k) => paths('nx-lines', f.lines, '', k),
   };
-  /* The cells' own reach sets the scale, so every sheet of one node is the same ground. */
+  /* The square's edges are the sheet's. A frame with no square holds the cells alone, drawn as large as the sheet takes. */
   const reach = outline => list(outline).flatMap(south).flat().reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  const scaleOf = f => HALF / (f.half > 0 ? f.half : reach(f.outline));
+  const BOX = `x="${-HALF}" y="${-HALF}" width="${2 * HALF}" height="${2 * HALF}"`;
+  const trimmed = (inside, shape = '') => `<svg class="nx-window" ${BOX} viewBox="${-HALF} ${-HALF} ${2 * HALF} ${2 * HALF}"${shape ? ` data-shape="${esc(shape)}"` : ''}>${inside}</svg>`;
   const shapes = (frame, k) => {
-    const far = reach(frame.outline);
-    if (!far) return '';
-    const scale = HALF * .8 / far, inside = SHAPES[k](frame, scale);
-    return inside && lay(paths('nx-cells', frame.outline, 'Z', scale) + inside);
+    if (!reach(frame.outline)) return '';
+    const scale = scaleOf(frame), inside = SHAPES[k](frame, scale);
+    return inside && lay(trimmed(inside + paths('nx-cells', frame.outline, 'Z', scale), frame.shape));
   };
-  /* The satellite comes as pixels whose edges are the box round the node's cells. It lies under the outline another
-     shape came with, cut to it, and waits for one. */
-  const pictured = ({ src }) => {
-    const { outline } = [...frames.values()].find(f => f && reach(f.outline)) || {};
-    if (!outline) return '';
-    const scale = HALF * .8 / reach(outline), at = outline.flatMap(south).map(p => p.map(v => v * scale));
+  /* The satellite comes as pixels, and with them the reach of the square. The square's fill the sheet, with the cells'
+     outline over them once another shape has brought it. The cells' own pixels have the box round that outline for edges,
+     so they wait for it and are cut to it. */
+  const pictured = ({ src, half }) => {
+    const found = [...frames.values()].find(f => f && reach(f.outline));
+    const image = (box, cut = '') => `<image href="${esc(src)}" ${box} preserveAspectRatio="none"${cut}/>`;
+    if (half > 0) return lay(trimmed(image(BOX) + (found ? paths('nx-cells', found.outline, 'Z', HALF / half) : '')));
+    if (!found) return '';
+    const { outline } = found, scale = HALF / reach(outline), at = outline.flatMap(south).map(p => p.map(v => v * scale));
     const [x, y] = [0, 1].map(i => at.reduce(([a, b], p) => [Math.min(a, p[i]), Math.max(b, p[i])], [Infinity, -Infinity]));
-    return lay(`<clipPath id="nx-cut">${paths('', outline, 'Z', scale)}</clipPath><image href="${esc(src)}" x="${x[0].toFixed(0)}" y="${y[0].toFixed(0)}" `
-      + `width="${(x[1] - x[0]).toFixed(0)}" height="${(y[1] - y[0]).toFixed(0)}" preserveAspectRatio="none" clip-path="url(#nx-cut)"/>` + paths('nx-cells', outline, 'Z', scale));
+    return lay(`<clipPath id="nx-own">${paths('', outline, 'Z', scale)}</clipPath>`
+      + image(`x="${x[0].toFixed(0)}" y="${y[0].toFixed(0)}" width="${(x[1] - x[0]).toFixed(0)}" height="${(y[1] - y[0]).toFixed(0)}"`, ' clip-path="url(#nx-own)"')
+      + paths('nx-cells', outline, 'Z', scale));
   };
-  /* Asked once, from the node only. An answer that does not come leaves the sheet plain, and a shape the node says it
-     does not have is not asked for again. */
+  /* Asked once, from the node only: the square of ground the sheet covers. The node answers with the cells alone, and no
+     `half`, where what it keeps does not reach that far; each shape says so for itself. An answer that does not come
+     leaves the sheet plain, and a shape the node says it does not have is not asked for again. */
   function framed(href, pixels) {
     if (!/^\/(?!\/)/.test(href)) return null;
     if (!frames.has(href)) {
       frames.set(href, null);
-      NX.get(href.slice(1), pixels ? { as: 'picture' } : {}).then(got => {
-        frames.set(href, pixels ? { src: URL.createObjectURL(got) } : got);
-        draw(drawn.el, drawn.layers, drawn.chosen, drawn.lit);
-      }).catch(e => { if (e.status !== 404) frames.delete(href); });
+      NX.get(href.slice(1) + '?sheet=1', pixels ? { as: 'picture' } : {})
+        .then(got => (pixels ? { src: URL.createObjectURL(got.pixels), half: got.half } : got))
+        .then(got => { frames.set(href, got); draw(drawn.el, drawn.layers, drawn.chosen, drawn.lit); })
+        .catch(e => { if (e.status !== 404) frames.delete(href); });
     }
     return frames.get(href);
   }
