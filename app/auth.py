@@ -77,12 +77,17 @@ _SHARE_OPEN = (_SHARE_OFF[0] | frozenset({
     "/wall",
     # The node's layers (app/layers.py). A layer says the pack's public text and readings that are on this list
     # already; it names no sensor, cell id or position, and without a token no private channel is read. The exact
-    # path only, like /wall.
+    # path only, like /wall. One route lies under it, by prefix because its address holds a key: the last day of a
+    # layer (app/hours.py), where a layer that reads inside the house is the same 404 as a key nobody has.
     "/layers",
+    # What the numbers say (app/insights.py): sentences made from /series, /effect and /rho as a stranger gets them,
+    # and from packs' queries that see public readings outside only. It names no sensor and no position, and the two
+    # sentences that read the inside of the house are left out without a word. The exact path only.
+    "/insights",
     # The weekly sensor report on the Data door's Report tab (app/weekly.py). Without the admin token it answers the
     # outdoor sensors only, by their names, and the all-sensors median reads no private channel.
     "/weekly",
-}), ("/static/", "/exports/", "/issues", "/sources/", "/ground/", "/tg/"))
+}), ("/static/", "/exports/", "/issues", "/sources/", "/ground/", "/tg/", "/layers/"))
 # A pack's own routes add themselves (pack.yaml `share:`, packs.shared_open()), the forecast and nearby packs first.
 import packs as _packs  # noqa: E402
 _SHARE_OFF = (_SHARE_OFF[0] | frozenset(_packs.shared("off")), _SHARE_OFF[1])     # /offers: the things pack

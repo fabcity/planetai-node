@@ -52,6 +52,16 @@ one more feed for the board.
   no button for it yet. See
   [Place](docs/site/place.md#save-your-cell-as-a-picture-or-a-drawing) and
   [the API](docs/site/api.md#get-frameshape).
+- **25 Dec: a layer gives its last 24 hours.** `/layers/{key}/hours` answers with the hours the node heard, on its own
+  clock. An hour nobody heard is missing from the list, so a drawing can leave the gap where it was. A layer read once a
+  day or less says so in a sentence. If a layer only reads from inside the house, a reader without the token gets the
+  same answer as for a layer that does not exist. The page does not use it yet. See
+  [the API](docs/site/api.md#get-layerskeyhours).
+- **25 Dec: the node says what its numbers mean when they are read together.** `/insights` gives short sentences in
+  three languages, each with the figure it was made from. One counts the hours the dust passed the line this week,
+  another says whether the house stayed cooler than the street in the afternoons. A sentence without enough data behind
+  it is left out. A pack can add its own under `insights:` in `layers.yml`. The page does not show them yet. See
+  [the API](docs/site/api.md#get-insights) and [Packs](docs/site/packs.md#what-your-numbers-say).
 
 ## v0.94.0 — 2026-12-11 — A community node day to day
 
