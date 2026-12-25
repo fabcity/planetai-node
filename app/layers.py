@@ -464,7 +464,14 @@ def layers(request: Request = None):
     body = issues_now(request)
     trusted = request is not None and bool(getattr(request.state, "share_trusted", False))
     manifests = packs.manifests()
-    declared = load(manifests)
+    return answer(body, trusted, load(manifests), manifests)[0]
+
+
+def answer(issues: dict, trusted: bool, declared: list[dict], manifests: list) -> tuple[dict, set[str]]:
+    """GET /layers' answer from what /issues answered, and the cells the node holds. A reader who is not trusted
+    hears no indoor sensor."""
+    import main                                    # noqa: PLC0415 — main imports the routers
+    import placewords                              # noqa: PLC0415
     lat, lon = float(settings.get("NODE_LAT", 0) or 0), float(settings.get("NODE_LON", 0) or 0)
     home, held = None, set()
     with main.db() as con, con.cursor() as cur:
@@ -473,6 +480,6 @@ def layers(request: Request = None):
             cur.execute("SELECT cell FROM node_cells")          # cells.load would write; this only reads
             home = cells.home(lat, lon)
             held = cells.own(home, {r["cell"] for r in cur.fetchall()})
-    return build(declared, body, rows, datetime.now(timezone.utc), "home" if placewords.is_house() else "community",
+    return build(declared, issues, rows, datetime.now(timezone.utc), "home" if placewords.is_house() else "community",
                  tz=os.getenv("NODE_TZ", "").strip() or "UTC", manifests=manifests,
-                 reaches=reaches(manifests, settings, home, held))
+                 reaches=reaches(manifests, settings, home, held)), held

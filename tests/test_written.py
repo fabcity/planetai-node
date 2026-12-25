@@ -192,6 +192,9 @@ for kind, lang, rooms in BOTH:
     check(len(r["ideas"]) == 6 and all(i["title"] and i["why"] and i["first_step"] and i["layer"] for i in r["ideas"]), f"{tag}: six ideas, each tied to a layer")
     check([h["key"] for h in r["hours"]] == ["air", "heat"] and all(len(h["values"]) == 24 and h["title"] and h["unit"] for h in r["hours"]), f"{tag}: the day hour by hour")
     check(r["title"] and r["now"] and r["last24"] and r["do"]["text"] and r["where"]["text"] and r["missing"], f"{tag}: no part is empty")
+    where_from = {"en": ("house", "street"), "id": ("rumah", "jalan")}[lang][0 if rooms and kind == "home" else 1]
+    if lang in ("en", "id") and kind == "home":
+        check(all(where_from in h["title"] for h in r["hours"]), f"{tag}: the day hour by hour says whose readings it shows ({[h['title'] for h in r['hours']]})")
     check((r["ask"] is None) == (kind == "community"), f"{tag}: only a house is asked to ask")
     check(r["text"] == written.plain(r), f"{tag}: the text is the same report again")
     at = [r["text"].find(written.heading(p, lang)) for p in written.PARTS]
@@ -261,6 +264,7 @@ behaviour = next(a for a in com["around"] if a["id"] == "behaviour")["text"]
 check(any("13" in s and "11" in s for s in behaviour), f"a community gets the totals over its cells: {behaviour}")
 check(sum("all the cells" in f["name"] for f in com["figures"]) == 2 and CELL not in dumped(com), "under their own names, and no cell id")
 check(not any("all the cells" in f["name"] for f in report(kind="home", doc=totals)["figures"]), "a house report has no community totals")
+check("\n  Air across all the cells this node holds: " in com["text"], "a layer's name opens its sentence, never sits capitalised inside it")
 print("  every number in the text is among the figures, and each is the one /layers has")
 
 # ---------------------------------------------------------------- rooms

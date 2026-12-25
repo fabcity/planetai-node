@@ -2089,6 +2089,8 @@ import placepdf  # noqa: E402
 app.include_router(placepdf.router)  # GET and HEAD /place/report.pdf: the printed report (app/placepdf.py)
 import area  # noqa: E402
 app.include_router(area.router)  # POST /area: the area pull, own, peers and open sources (app/area.py)
+import written  # noqa: E402
+app.include_router(written.router)  # POST /report/write: the report written on demand (app/written.py)
 import maps  # noqa: E402 — /place/maps, /place/marks: the household's drawings (app/maps.py)
 app.include_router(maps.router)
 app.include_router(maps.received)  # POST /place/maps/received: a child's shared map, on AGGREGATE_TOKEN

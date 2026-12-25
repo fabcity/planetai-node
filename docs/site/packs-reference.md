@@ -1612,6 +1612,9 @@ from the node itself. Without `time.beat` the node uses the sensor's cadence.
 On a layer with `issue`, your `lines` are ignored and the issue's title and tagline are shown. While the issue has no
 figure, its sentence is shown in place of your `reason`.
 
+The report written on demand ([`POST /report/write`](api.md#post-reportwrite)) gives every layer the node lists a sheet of
+its own, with these fields and the sentence from `could`, so a new pack shows up there with no change to the node.
+
 ## Where this leads
 
 A pack that reads an outside source names it in `sources:`, and that id has to be an entry in the network's

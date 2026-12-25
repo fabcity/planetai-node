@@ -44,9 +44,15 @@ def issues_now(request: Request = None):
     Who answered is the household's (Tomas, 14 Oct 2026): a screen without a token reads every answer's stage and
     time, never the name and never the words left with it (`nameless`).
     """
+    return now_in(request)
+
+
+def now_in(request: Request = None, lang: str | None = None, indoor: bool = True):
+    """`issues_now`'s answer with the alert events read in `lang` rather than the node's own language, and with
+    `indoor=False` computed as if the node had no indoor sensor. The report written on demand asks for both."""
     import main                    # noqa: PLC0415 — main imports this module at the bottom of itself
     with main.db() as con, con.cursor() as cur:
-        if main._stranger_on_community(request):
+        if main._stranger_on_community(request) or not indoor:
             cur = _NoIndoor(cur, main._indoor_ids(), main._INDOOR["names"])
         # `mesh_state` and `MQTT_HOST` are `app/main.py`'s own module-level names, already used by its
         # `/health` route — reading them here costs no query and no network call (Ruling P3: /issues
@@ -63,7 +69,7 @@ def issues_now(request: Request = None):
         now = datetime.now(timezone.utc)
         try:
             with con.transaction():
-                events = events_wire.live(cur, load(), main.settings.get("ALERT_LOCALE", "en") or "en", now)
+                events = events_wire.live(cur, load(), lang or main.settings.get("ALERT_LOCALE", "en") or "en", now)
         except Exception as e:  # noqa: BLE001
             log.warning("issues: the events block did not read (%s: %s)", type(e).__name__, str(e)[:120])
             events = {"engine": events_wire.engine_of(main.settings.get("ALERT_ENGINE", "rules")),

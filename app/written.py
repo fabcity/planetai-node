@@ -4,16 +4,24 @@ One report for each kind of node. A home node writes about a house and can name 
 a community node writes about a place and never names one. The node works out every figure and sentence here and a
 page only draws them. `write` is pure: it is handed what the node has read and gives back the report, and `plain` gives
 the same report as text. The answer carries no coordinate, no cell id and no sensor id.
+
+`POST /report/write`, at the bottom, reads what `write` is handed. It sends nothing and keeps no copy.
 """
 
 import copy
+import logging
+import os
 import re
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Request
+
 import could
 import reading
 from issues import LABEL_WORDS
+
+log = logging.getLogger("written")
 
 PARTS = ("title", "where", "now", "do", "layers", "around", "hours", "ideas", "missing", "figures")
 OLD_DAYS = 400                  # a figure older than this is said to be old
@@ -108,8 +116,8 @@ W = {
 
     "area_latest": _w("{name} now, all the cells", "{name} sekarang, semua sel"),
     "area_mean": _w("{name} over the last 24 hours, all the cells", "{name} dalam 24 jam terakhir, semua sel"),
-    "area_line": _w("Across all the cells this node holds, {name} is {latest} now and {mean} on average over the last 24 hours.",
-                    "Di semua sel yang dipegang node ini, {name} {latest} sekarang dan rata-rata {mean} dalam 24 jam terakhir."),
+    "area_line": _w("{name} across all the cells this node holds: {latest} now, {mean} on average over the last 24 hours.",
+                    "{name} di semua sel yang dipegang node ini: {latest} sekarang, rata-rata {mean} dalam 24 jam terakhir."),
 
     "h_hours_none": _w("The node has no hourly reading to draw yet.", "Node ini belum punya bacaan per jam untuk digambar."),
     "hours_row": _w("{title} ({unit}): {values}", "{title} ({unit}): {values}"),
@@ -575,7 +583,7 @@ class _Writer:
             issue = self.issues[key]
             if (issue.get("line") or {}).get("value") is None:
                 continue
-            _, values = self.series(issue, *(("room", "yard", "ring") if self.rooms else ("yard", "ring")))
+            where, values = self.series(issue, *(("room", "yard", "ring") if self.rooms else ("yard", "ring")))
             if not values:
                 continue
             dp, unit, name = issue.get("dp") or 0, issue.get("unit") or "", self.name_of(issue)
@@ -583,7 +591,7 @@ class _Writer:
             for v in values:
                 if v is not None:
                     self.figures.add(self.say("hour_figure", name=name), v, unit, self.stamp)
-            out.append({"key": key, "title": name, "unit": unit, "values": values})
+            out.append({"key": key, "title": f"{name} · {LABEL_WORDS[self.lang][where]}", "unit": unit, "values": values})
         return out or [{"key": "none", "title": self.say("h_hours"), "unit": "", "values": [],
                         "reason": self.say("h_hours_none")}]
 
@@ -682,3 +690,95 @@ def plain(report: dict) -> str:
         rows.append(f"{f['name']}: {f['value']:g}{' ' + f['unit'] if f['unit'] else ''}")
     part("figures", rows + report["credits"])
     return "\n".join(out).strip() + "\n"
+
+
+# ---------------------------------------------------------------- POST /report/write
+# The household's alone at every SHARE_LEVEL: on no share list in app/auth.py, and its own token check.
+router = APIRouter()
+
+
+def _household(request: Request, authorization: str = Header("")):
+    from auth import ACT_TOKEN, _bearer_ok, _is_local  # noqa: PLC0415
+    if not (_is_local(request) or _bearer_ok(authorization, os.getenv("ADMIN_TOKEN", "").strip(), ACT_TOKEN())):
+        raise HTTPException(401, "The report needs the household's token.")
+
+
+def _cuts(con, cur, held: set[str]) -> dict:
+    """The shapes of the place cut to the cells held, on a node that has the module that cuts them. A shape that
+    cannot be cut is left out, and the report goes on without it."""
+    try:
+        import frame  # noqa: PLC0415
+    except ImportError:
+        return {}
+    import settings  # noqa: PLC0415
+    if not held:
+        return {}
+    out = {}
+    try:
+        home = (float(settings.get("NODE_LAT", 0) or 0), float(settings.get("NODE_LON", 0) or 0))
+        fr = frame.frame(home, sorted(held))
+    except Exception as e:  # noqa: BLE001
+        log.warning("report: the place could not be framed (%s)", type(e).__name__)
+        return {}
+    for shape in frame.SHAPES:
+        try:
+            with con.transaction():                       # one shape that fails costs that shape and no other
+                got = frame.cut(cur, fr, shape)
+        except Exception as e:  # noqa: BLE001
+            log.warning("report: the %s of the place could not be cut (%s)", shape, type(e).__name__)
+            continue
+        if got is not None:
+            out[shape] = got
+    return out
+
+
+def _area(cur, held: set[str]) -> dict:
+    """What a community's own sensors read over its cells in the last day: outdoor sensors, no private channel."""
+    import area  # noqa: PLC0415
+    import packs  # noqa: PLC0415
+    cur.execute("SELECT sensor_id, kind, custody, lat, lon FROM sensors WHERE custody AND NOT COALESCE(indoor, false)")
+    sensors = [dict(r) for r in cur.fetchall()]
+    cur.execute(f"{area._READINGS} AND {packs.public_sql('r')}", ([s["sensor_id"] for s in sensors],))
+    got = area.own(sensors, [dict(r) for r in cur.fetchall()], held, held)
+    got.pop("cells", None)                                # cell ids stay here
+    return got
+
+
+@router.post("/report/write", dependencies=[Depends(_household)])
+def report_write(request: Request, body: dict | None = Body(None)):
+    """The report of this place, written now from what the node holds. Nothing is sent and no copy is kept.
+
+    Body, every key optional: {"rooms": true, "lang": "en" | "id", "kind": "home" | "community"}. A node writes the
+    report of its own kind and no other. Without the rooms nothing is read from an indoor sensor."""
+    import layers as layers_mod  # noqa: PLC0415
+    import main  # noqa: PLC0415 — main imports the routers
+    import packs  # noqa: PLC0415
+    import placewords  # noqa: PLC0415
+    import settings  # noqa: PLC0415
+    from issues.api import nameless, now_in  # noqa: PLC0415
+
+    body = body or {}
+    kind = "home" if placewords.is_house() else "community"
+    if body.get("kind") not in (None, kind):
+        raise HTTPException(409, f"This node writes a {'house' if kind == 'home' else 'community'}'s report, and no other.")
+    lang = body.get("lang") or settings.get("ALERT_LOCALE", "en")
+    lang = lang if lang in ("en", "id") else "en"
+    rooms = kind == "home" and body.get("rooms", True) is True
+
+    manifests = packs.manifests()
+    declared = layers_mod.load(manifests)
+    issues = nameless(now_in(request, lang=lang, indoor=rooms))        # who answered an alert stays out of it
+    found, held = layers_mod.answer(issues, rooms, declared, manifests)
+    sentences = {x["key"]: x.get("could") for x in declared}
+    for layer in found["layers"]:
+        layer["could"] = copy.deepcopy(sentences.get(layer["key"]))
+
+    with main.db() as con, con.transaction(), con.cursor() as cur:
+        doc = reading.facts(cur)
+        doc["where"] = {"cells": len(held)}
+        doc["credits"] = reading.credits(doc, manifests)
+    with main.db() as con, con.cursor() as cur:       # apart from the reading: a pack read that failed stays there
+        if kind == "community":
+            doc["area"] = _area(cur, held)
+        cuts = _cuts(con, cur, held)
+    return write(kind, lang, rooms, found, issues, doc, cuts, could.load(), datetime.now(timezone.utc))
