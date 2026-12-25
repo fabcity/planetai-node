@@ -92,6 +92,15 @@ one more feed for the board. There is also a new page you can try at its own add
   This is for a node with one cell. With more, or when the node doesn't hold the ground for the whole square, you get
   the cut to the cells as before. For contours and streams, run `planetai run terrain fetch` once more. The files you
   save are still cut to the cells. See [the API](docs/site/api.md#get-frameshape).
+- **25 Dec: a community node covers nineteen cells.** The one it stands in and the two rings round it. If yours holds
+  fewer, it takes the rest when it starts after the update, nobody has to press anything, and it writes one line in
+  the ledger. It fetches their maps one a poll, nearest first, about an hour and a half at the default five minutes,
+  and the figures that come from the map move as they arrive. A sensor of yours in one of the new cells now counts as
+  the node's own. You can add more, up to 500, through the API for now. On a community node a person chooses the
+  cells, an agent can look but can't add or take one away. A home or a business keeps its own cell and up to six you
+  claim, and the node now fetches the maps of the ones you claim too. The page still says "the seven" in places, that
+  comes separately. See [the cells it covers](docs/site/place.md#the-cells-it-covers) and
+  [the API](docs/site/api.md#post-placecells).
 
 ## v0.94.0 — 2026-12-11 — A community node day to day
 

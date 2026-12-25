@@ -567,17 +567,27 @@ Circles round the node, `?km=` up to eight distances (default `2,5,15`). Returns
 ### GET /place/cells
 Access: act
 
-The node's seven resolution-8 cells, the one it stands in and the six touching it, each `home`, `held`, `claimed` or `open`. Returns `{home, res, cells: [{cell, state, ring}], held, of, community_ready}`. `ring` is a `cells_ll` row, the id and then the corners as latitude, longitude. `held` counts home and the held cells, `of` is 7, and `community_ready` is true when four or more are held. A claimed cell is `held` while one of the node's own sensors has a reading in it from the last 24 hours, worked out on every read and never stored. The first time a node reads its cells it claims, as `adopted`, each neighbour where one of its `local` sensors stood within 500 m of it. On no allowlist, so at every `SHARE_LEVEL` only loopback, `ACT_TOKEN` and `ADMIN_TOKEN` are answered, and `BACKUP_TOKEN` gets 401 `The node's cells need the household's token.` 404 when the node has no place yet.
+The resolution-8 cells the node covers, each `home`, `held`, `claimed` or `open`. A private node answers seven, the one it stands in and the six touching it, `open` where it has not taken one. A community node answers every cell it covers, its own first and then nearest first. It covers nineteen at least, the cell it stands in and the two rings round it, and 500 at most; one that holds fewer takes the rest when it starts, as `start`, with one line in the ledger. Returns `{home, res, cells: [{cell, state, ring}], held, of, community_ready}`. `ring` is a `cells_ll` row, the id and then the corners as latitude, longitude. `held` counts home and the held cells, `of` is how many cells are in the list, and `community_ready` is true when nineteen or more are held. A community node adds `grown: [{at, count, added, removed}]`, oldest first: how it came to its cells, step by step. What it covered before the ledger started counting its cells is the first step, with `at` null; a node that starts fresh as a community node has no such step. A claimed cell is `held` while one of the node's own sensors has a reading in it from the last 24 hours, worked out on every read and never stored. The first time a node reads its cells it claims, as `adopted`, each neighbour where one of its `local` sensors stood within 500 m of it. The place pack fetches the map of each cell of a node that covers more than one, one a poll, nearest first, so a community node's nineteen take about an hour and a half at the default five minutes a poll. On no allowlist, so at every `SHARE_LEVEL` only loopback, `ACT_TOKEN` and `ADMIN_TOKEN` are answered, and `BACKUP_TOKEN` gets 401 `The node's cells need the household's token.` 404 when the node has no place yet.
+
+### POST /place/cells/look
+Access: act
+
+What a change would add, and nothing is changed. Send `{"polygon": GeoJSON, "rule": "middle"|"touch"}`, where `middle` (the default) takes the cells whose middle is inside the limit and `touch` every cell it meets, or `{"cells": [id]}`. Returns `{add, already, refused: [{cell, why}], seen}`. `add` also names cells claimed before that come back once the new ones join them. `seen` goes back with the change. 403 on a private node that sends a limit. 400 with a sentence for a body that sends both or neither, an unknown rule, a limit with fewer than three corners or one that crosses itself, or more than 500 cells.
+
+### POST /place/cells
+Access: act
+
+Adds and takes away together, or changes nothing: `{"add": [id], "remove": [id], "seen": from the look}`, with `?actor=<who>`. Returns `{added, removed, seen}`, and sending the two lists the other way round undoes it. One `place` row in `actions` with `choice` `cells:changed` names the cells and who. A private node takes only the six cells that touch its own (403 for any other). A community node takes any cell joined to the ones it has, and never goes below nineteen. A cell named in `remove` is dropped even if it was not counted, so it does not come back later. On a community node a request with `X-Agent` is answered 403: an agent can ask for the look, a person chooses. 409 with `{detail, added, removed, seen}` when the cells changed since `seen`. 400 with a sentence for the cell the node stands in, a removal that would cut the area in two, more than 500 cells, or a `seen` the node cannot read.
 
 ### POST /place/cells/{cell}/claim
 Access: act
 
-Claims one of the six cells touching the node's, `?actor=<who>`, and returns the same body as `GET /place/cells`. The claim is the `keeper`'s, or `agent:<name>` with `X-Agent`, and it is a `place` row in `actions` with `choice` `claimed`; `X-Agent` wins over `?actor=`. A sensor in the cell counts as `local` from its next poll. 400 for the node's own cell or one that does not touch it, 409 when the cell is already the node's.
+Claims one cell, `?actor=<who>`, and returns the same body as `GET /place/cells`. On a private node it is one of the six touching its own; the claim is the `keeper`'s, or `agent:<name>` with `X-Agent`, and it is a `place` row in `actions` with `choice` `claimed`; `X-Agent` wins over `?actor=`. On a community node it is any cell joined to its cells, and `X-Agent` gets 403. A sensor in the cell counts as `local` from its next poll. 400 for the node's own cell or one out of reach, 409 when the cell is already the node's.
 
 ### DELETE /place/cells/{cell}/claim
 Access: act
 
-Releases a claimed or held cell, `?actor=<who>`, with a `place` row in `actions` whose `choice` is `released`, and returns the same body as `GET /place/cells`. Its sensors stop counting as `local` at their next poll. 400 for the node's own cell, 404 when the cell is not claimed.
+Releases a claimed or held cell, `?actor=<who>`, and returns the same body as `GET /place/cells`. A private node files a `place` row in `actions` with `choice` `released`. A community node follows the rules of `POST /place/cells`: not below nineteen, the area in one piece, and no `X-Agent`. Its sensors stop counting as `local` at their next poll. The place pack deletes its map at its next pass over the cells' maps, which may be later than that. 400 for the node's own cell, 404 when the cell is not claimed.
 
 ### GET /frame/{shape}
 Access: act
@@ -1149,7 +1159,7 @@ Each document that travels between nodes names its format in `schema`: `issues-v
 | Telegram | Each alert at or above `ALERT_LEVEL`, each report, once per newer release, and `getMe` once a day for the bot's name | The message, with `TELEGRAM_BOT_TOKEN` |
 | `planetai.fab.city/node0/get/VERSION` | Hourly, unless `UPDATE_CHECK=off` | Nothing about the house |
 | GitHub's `registry.json` | Hourly, unless `UPDATE_CHECK=off` | Nothing about the house |
-| GBIF | With `SPECIES_MATCH=on` and the eyes pack on: each new scientific name, and weekly the country's checklist and the record counts for the seven cells; and each area pulled on Place, at most once a day per area | A name, a country, seven cells, an area's outline |
+| GBIF | With `SPECIES_MATCH=on` and the eyes pack on: each new scientific name, and weekly the country's checklist and the record counts for the cell the node stands in and the six around it; and each area pulled on Place, at most once a day per area | A name, a country, seven cells, an area's outline |
 | Open-Meteo | With `FORECAST_OPENMETEO=1` and the forecast pack on, each area pulled on Place, at most once an hour per area | The area's centre |
 | `POST {RETICULUM_URL}/send` | Each act-level alert | The alert text |
 | MQTT | Each act-level alert (`MESH_ALERTS=1`), Home Assistant discovery (`HA_DISCOVERY=1`) | The alert's first line, discovery and state topics |

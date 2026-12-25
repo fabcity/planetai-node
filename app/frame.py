@@ -82,20 +82,30 @@ FAILED = "This drawing could not be made. Try once more, and if it fails again r
 # hair's gap a cut may leave closed over.
 PIECES = """
 WITH fr AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON(%(frame)s), 4326) AS f),
+held AS ({footprints}),
 near AS (SELECT s.confidence, ST_CollectionExtract(ST_MakeValid(s.geom), 3) AS g,
                 ST_ClusterDBSCAN(s.geom, %(join)s, 1) OVER (PARTITION BY s.confidence) AS n
-         FROM place_buildings_sat s, fr
-         WHERE s.source = 'open_buildings_v3' AND s.geom && ST_Expand(fr.f, 0.01))
+         FROM held s)
 SELECT ST_AsGeoJSON(CASE WHEN count(*) = 1 THEN ST_Union(g) ELSE
            ST_Buffer(ST_Buffer(ST_Union(g), %(out)s, 'join=mitre'), %(back)s, 'join=mitre') END, 12) AS g
 FROM near GROUP BY confidence, n
 """
+HELD = "SELECT s.confidence, s.geom FROM {table} s, fr WHERE s.source = 'open_buildings_v3' AND s.geom && ST_Expand(fr.f, 0.01)"
+# the place pack keeps the circle round the node in one table and each cell the node covers in another
+MAP_TABLES = ("place_features", "place_cell_features")
+SEEN_TABLES = ("place_buildings_sat", "place_cell_buildings_sat")
 SATELLITE = """SELECT s.geom, 'sat' AS src
                FROM (SELECT ST_Normalize(ST_SetSRID(ST_GeomFromGeoJSON(g), 4326)) AS geom
                      FROM unnest(%(footprints)s::text[]) g) s WHERE true"""
-UNMAPPED = """ AND NOT EXISTS (SELECT 1 FROM place_features p
-                               WHERE p.kind = 'building' AND ST_DWithin(p.geom, s.geom, 0.00003))"""
-MAPPED = "SELECT geom, 'osm' AS src FROM place_features, fr WHERE kind = %(kind)s AND geom && fr.f"
+UNMAPPED = """ AND NOT EXISTS (SELECT 1 FROM {table} p
+                               WHERE p.kind = 'building' AND ST_DWithin(p.geom, s.geom, 0.00003){newest})"""
+# one thing on the map is its type and its id, whichever fetches brought it, and the newest of them says what it is
+MAPPED = ("SELECT geom, 'osm' AS src FROM (SELECT DISTINCT ON (osm_type, osm_id) geom, kind FROM ({rows}) a "
+          "ORDER BY osm_type, osm_id, fetched_at DESC) m WHERE kind = %(kind)s")
+ROWS = "SELECT m.osm_type, m.osm_id, m.kind, m.geom, m.fetched_at FROM {table} m, fr WHERE m.geom && fr.f{newest}"
+# a row is stale once any table holds a newer one for the same thing, wherever that newer shape lies
+NEWEST = (" AND NOT EXISTS (SELECT 1 FROM {table} q WHERE q.osm_id = {row}.osm_id AND q.osm_type = {row}.osm_type "
+          "AND q.fetched_at > {row}.fetched_at)")
 GIVEN = "SELECT ST_SetSRID(ST_GeomFromGeoJSON(g), 4326) AS geom, 'file' AS src FROM unnest(%(geoms)s::text[]) g"
 # A bad shape is repaired before it is cut, and only what still has an area (or a length) afterwards is kept.
 CUT = """
@@ -227,21 +237,30 @@ def cut(cur, fr: Frame, shape: str) -> dict | None:
         geoms, credit = got
         _, lines = _run(cur, fr, LINES, GIVEN, 2, geoms=[json.dumps(g) for g in geoms])
         return _answer(fr, shape, [], lines, [credit])
-    mapped = _filled(cur, "place_features")
-    seen = shape == "buildings" and _filled(cur, "place_buildings_sat")
+    # a cell's own fetch ends at its outline, so it fills no square: that is cut from the circle's tables alone
+    maps, sats = (MAP_TABLES[:1], SEEN_TABLES[:1]) if fr.half else (MAP_TABLES, SEEN_TABLES)
+    mapped = [t for t in maps if _filled(cur, t)]
+    seen = [t for t in sats if _filled(cur, t)] if shape == "buildings" else []
     if not (mapped or seen):
         return None
-    tables = ["place_features"] * mapped + ["place_buildings_sat"] * seen
-    covered = set.intersection(*(_covered(cur, fr, t) for t in tables))
+    # a cell is covered when the circle's fetch holds it wholly, or when its own fetch came in whole
+    round_node = [t for t in (MAP_TABLES[0], SEEN_TABLES[0]) if t in mapped + seen]
+    covered = set.intersection(*(_covered(cur, fr, t) for t in round_node)) if round_node else set()
+    if not fr.half:
+        covered |= _fetched(cur, fr)
     if fr.home not in covered:
         return None
     cells = None if fr.half else [c for c in fr.cells if c in covered]
     found, shapes, lines = set(), [], shape == "roads"
     if fr.half or cells:
-        sources, params = [MAPPED] if mapped else [], {"kind": {"buildings": "building", "roads": "road", "green": "green"}[shape]}
+        sources, params = [], {"kind": {"buildings": "building", "roads": "road", "green": "green"}[shape]}
+        if mapped:
+            newest = "".join(NEWEST.format(table=t, row="m") for t in mapped)
+            sources.append(MAPPED.format(rows=" UNION ALL ".join(ROWS.format(table=t, newest=newest) for t in mapped)))
         if seen:
-            sources.append(SATELLITE + (UNMAPPED if _exists(cur, "place_features") else ""))
-            params["footprints"] = _footprints(cur, fr)
+            newest = "".join(NEWEST.format(table=t, row="p") for t in mapped)
+            sources.append(SATELLITE + "".join(UNMAPPED.format(table=t, newest=newest) for t in maps if _exists(cur, t)))
+            params["footprints"] = _footprints(cur, fr, seen)
         found, shapes = _run(cur, fr, LINES if lines else POLYGONS, " UNION ALL ".join(sources), 2 if lines else 3,
                              cells, **params)
     credits = ([OSM] if mapped else []) + ([FOOTPRINTS] if "sat" in found else [])
@@ -309,9 +328,19 @@ def _covered(cur, fr: Frame, table: str) -> set[str]:
             if far(point, c) <= reach and (c == fr.home or far((lat, lon), c) + round_cell <= reach)}
 
 
-def _footprints(cur, fr: Frame) -> list[str]:
+def _fetched(cur, fr: Frame) -> set[str]:
+    """The cells whose own map the node holds in whole (node_cells.fetched_at, written by the place pack)."""
+    cur.execute("SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('node_cells') AND attname = 'fetched_at') AS ok")
+    if not cur.fetchone()["ok"]:
+        return set()
+    cur.execute("SELECT cell FROM node_cells WHERE cell = ANY(%s) AND fetched_at IS NOT NULL", (list(fr.cells),))
+    return {r["cell"] for r in cur.fetchall()}
+
+
+def _footprints(cur, fr: Frame, tables: list[str]) -> list[str]:
     """The satellite's footprints as whole buildings, GeoJSON, with no point left on a wall where a cut was."""
-    cur.execute(PIECES, {"frame": fr.geojson, "join": JOIN_DEG, "out": JOIN_DEG / 2, "back": -JOIN_DEG / 2})
+    held = " UNION ".join(HELD.format(table=t) for t in tables)    # UNION: two fetches bring the same footprint once
+    cur.execute(PIECES.format(footprints=held), {"frame": fr.geojson, "join": JOIN_DEG, "out": JOIN_DEG / 2, "back": -JOIN_DEG / 2})
     out = []
     for row in cur.fetchall():
         g = json.loads(row["g"])
@@ -768,6 +797,7 @@ def _made(shapes: tuple, draw, half: int | None = None) -> Response:
     try:
         home_cell, home = cells._home(), (float(os.environ["NODE_LAT"]), float(os.environ["NODE_LON"]))
         with cells._db() as con, con.transaction(), con.cursor() as cur:
+            cur.execute("SET LOCAL jit = off")    # compiling these queries takes longer than running them
             held = sorted(cells.load(cur, home_cell))
             for side in (half, None) if half and len(held) == 1 else (None,):
                 fr = frame(home, held, side)

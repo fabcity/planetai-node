@@ -132,8 +132,10 @@ local = TestClient(main.app, client=("127.0.0.1", 51000))
 ADMIN, ACT, BACKUP = ({"Authorization": f"Bearer {t}"} for t in ("admin-tok", "act-tok", "backup-tok"))
 
 # the database, faked: q for the SELECTs, a capturing cursor for the INSERT … RETURNING *
-DUPROWS, LISTROWS = [], []
+DUPROWS, LISTROWS, NODE_CELLS = [], [], []
 def qstub(sql, *a):
+    if "FROM node_cells" in sql:
+        return [{"cell": c} for c in NODE_CELLS]
     if "WHERE sha256" in sql:
         return list(DUPROWS)
     if "FROM captures WHERE id" in sql:
@@ -543,6 +545,23 @@ fs = E._taxa(E._findings([{"class": "plant", "name": "a", "scientific": "Lantana
 assert [f["taxon"]["others"] for f in fs] == [9, 35, 14, 0], [f["taxon"].get("others") for f in fs]
 main.hc = hc0; main.state.pop("others")
 settings._cache["rows"]["SPECIES_MATCH"] = "off"
+# ---- a community node covers more than the seven: a picture from any of its cells is its own ground, and open
+# records are still asked for the seven only
+import h3 as _h3c
+home8 = _h3c.latlng_to_cell(float(HERE["lat"]), float(HERE["lon"]), 8)    # not home10's parent: that can be the next one
+seven, two_rings = set(_h3c.grid_disk(home8, 1)), set(_h3c.grid_disk(home8, 2))
+NODE_CELLS[:] = two_rings
+q_now, db.q = db.q, qstub
+assert E._node_cells()[0] == seven, "a private node counts the seven, whatever rows it has"
+os.environ["NODE_KIND"] = "community"
+assert E._node_cells()[0] == two_rings, f"a community node counts every cell it covers: {len(E._node_cells()[0])}"
+settings._cache["rows"]["SPECIES_MATCH"] = "on"
+hc0, main.hc, OCC[:] = main.hc, FakeOcc(), []
+E.check_others()
+assert len(OCC) == 7, f"nineteen cells still ask for seven: {len(OCC)}"
+main.hc = hc0; main.state.pop("others")
+settings._cache["rows"]["SPECIES_MATCH"] = "off"
+os.environ.pop("NODE_KIND"); NODE_CELLS.clear(); db.q = q_now
 print("others: the seven cells' open GBIF records, counted per species, genus and family, weekly with the yes; none kept but counts")
 # ---- the species confirmed here (SPEC_species §4): from confirmed findings, behind the images' token, per cell
 import h3 as _h3
