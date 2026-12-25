@@ -12,6 +12,9 @@ when it was fetched and nothing of it falls in the cells.
 outside the cells: the picture's pixels out there are painted over, not masked. For cells on both sides of the 180°
 meridian nothing is cut yet.
 
+The node's own page draws on a whole sheet, so a frame made with `half` cuts to a square round the middle of the home
+cell in place of the cells. The household reads it on the page and nothing is saved from it: `svg` and `png` refuse it.
+
 The sources carry the house in them. The place pack fetches a circle round it, so a cell takes part only when the
 fetch covers it wholly. Up to December 2026 it also stored the satellite's footprints cut along the house's parallel
 and meridian, and a node holds those until its next monthly fetch, so the pieces are joined again here.
@@ -48,6 +51,7 @@ HOUSE = 7                # more cells than this is a community: its shapes are t
 THIN_M = 2.0
 FETCH_REACH = 0.98          # what a fetch round a point brings ends up to 1 % and 4 m short of the radius asked
 SLACK_M = 2                 # how far past the box round the cells a cut point may round to
+SHEET_M = 600               # half the side of the square the node's own page draws on: it holds any one cell whole
 PICTURE_PX = 1600           # the longer side of the satellite picture handed out, everywhere
 JOIN_DEG = 0.000009      # about 1 m: two pieces of one footprint are no farther apart than this
 STRAIGHT_M = 1.0         # a point this close to the line between its neighbours is not a corner
@@ -139,22 +143,34 @@ WASH = 0.4               # how far the picture is washed towards the paper, so t
 
 
 class Frame:
-    """The cells a node holds, ready to cut with. Its repr says how many and nothing of where."""
+    """The cells a node holds, ready to cut with. Its repr says how many and nothing of where. With `half` the cut is
+    to the square that many metres each way from the middle of the home cell, and `outline` is still the cells."""
 
-    def __init__(self, home: tuple[float, float], cells: list[str]):
+    def __init__(self, home: tuple[float, float], cells: list[str], half: int | None = None):
         import h3
         middle = ground.middle(*home)
         self._project = ground._projector(*middle)
         self.home = h3.latlng_to_cell(*middle, 8)
         self.cells = sorted(set(cells))
+        self.half = half
         self.outline = [[self.point(lng, lat) for lng, lat in ground._ring(c)] for c in self.cells]
         for ring in self.outline:
             if ring[0] != ring[-1]:
                 ring.append(ring[0])
         self.geojson = json.dumps(h3.cells_to_geo(self.cells))
-        longitudes = [lng for c in self.cells for lng, _ in ground._ring(c)]
+        self.corners = [p for c in self.cells for p in ground._ring(c)]         # of what is cut to, (lng, lat)
+        longitudes = [lng for lng, _ in self.corners]
         # Such cells come out of h3 as a shape that goes round the world, and so would a stored line that crosses there.
         self.across = max(longitudes) - min(longitudes) > 180
+        xs, ys = zip(*(p for ring in self.outline for p in ring))
+        self.box = (min(xs), min(ys), max(xs), max(ys))                         # round what is cut to, in metres
+        if half:
+            up = math.degrees(half / EARTH_M)
+            side = up / math.cos(math.radians(middle[0]))
+            self.corners = [(middle[1] + x * side, middle[0] + y * up) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            self.geojson = json.dumps({"type": "Polygon", "coordinates": [self.corners + self.corners[:1]]})
+            self.across = self.across or max(abs(lng) for lng, _ in self.corners) > 180
+            self.box = (-half, -half, half, half)
 
     def metres(self, lng: float, lat: float) -> tuple[float, float]:
         x, y = self._project(lng, lat)
@@ -167,9 +183,10 @@ class Frame:
         return f"Frame({len(self.cells)} cell{'' if len(self.cells) == 1 else 's'})"
 
 
-def frame(home: tuple[float, float], cells: list[str]) -> Frame:
-    """`home` is the node's point, used only to find its cell; `cells` as app/cells.py gives them."""
-    return Frame(home, cells)
+def frame(home: tuple[float, float], cells: list[str], half: int | None = None) -> Frame:
+    """`home` is the node's point, used only to find its cell; `cells` as app/cells.py gives them. `half` is for the
+    node's own page alone: the square of SHEET_M, never for anything that is saved."""
+    return Frame(home, cells, half)
 
 
 def missing(shape: str, fr: Frame | None = None) -> str:
@@ -196,7 +213,8 @@ def inside(fr: Frame, x: float, y: float, slack: float = 1.0) -> bool:
 
 
 def cut(cur, fr: Frame, shape: str) -> dict | None:
-    """One shape of SHAPES, cut to the cells. The picture's answer carries its credit and no lines: it is pixels."""
+    """One shape of SHAPES, cut to the cells, or to the square when the frame has one: then None also when what the
+    node keeps ends inside it. The picture's answer carries its credit and no lines: it is pixels."""
     if fr.across:
         return None
     if shape == "picture":
@@ -217,9 +235,9 @@ def cut(cur, fr: Frame, shape: str) -> dict | None:
     covered = set.intersection(*(_covered(cur, fr, t) for t in tables))
     if fr.home not in covered:
         return None
-    cells = [c for c in fr.cells if c in covered]
+    cells = None if fr.half else [c for c in fr.cells if c in covered]
     found, shapes, lines = set(), [], shape == "roads"
-    if cells:
+    if fr.half or cells:
         sources, params = [MAPPED] if mapped else [], {"kind": {"buildings": "building", "roads": "road", "green": "green"}[shape]}
         if seen:
             sources.append(SATELLITE + (UNMAPPED if _exists(cur, "place_features") else ""))
@@ -227,7 +245,8 @@ def cut(cur, fr: Frame, shape: str) -> dict | None:
         found, shapes = _run(cur, fr, LINES if lines else POLYGONS, " UNION ALL ".join(sources), 2 if lines else 3,
                              cells, **params)
     credits = ([OSM] if mapped else []) + ([FOOTPRINTS] if "sat" in found else [])
-    return _answer(fr, shape, [] if lines else shapes, shapes if lines else [], credits, len(cells))
+    return _answer(fr, shape, [] if lines else shapes, shapes if lines else [], credits,
+                   None if fr.half else len(cells))
 
 
 class _Cut(dict):
@@ -245,15 +264,25 @@ def _answer(fr: Frame, shape: str, polygons: list, lines: list, credits: list[st
         note = {k: f"{v} {PARTLY[k].format(n=reached, m=len(fr.cells))}" for k, v in note.items()}
     ans = _Cut(schema="frame-v0", shape=shape, unit="m", cells=len(fr.cells), outline=fr.outline,
                polygons=polygons, lines=lines, note=note, credit=" · ".join(c for c in credits if c))
+    if fr.half:
+        ans["half"] = fr.half
     if partly:
         ans.reached = reached
     return ans
 
 
+def _to_fill(fr: Frame) -> float:
+    """How many metres a circle has to reach to hold the whole square from any point of the home cell."""
+    import h3
+    lat, lon, round_cell = ground.centre(*h3.cell_to_latlng(fr.home))
+    return max(h3.great_circle_distance((lat, lon), (y, x), unit="m") for x, y in fr.corners) + round_cell
+
+
 def _covered(cur, fr: Frame, table: str) -> set[str]:
     """The cells the fetch behind `table`'s rows covers wholly, so that the end of its circle is in none of them. The
     home cell when the circle holds it; any other when it would be covered from anywhere in the home cell, so that
-    which cells take part does not follow the house."""
+    which cells take part does not follow the house. For the square, the home cell alone, and only when the circle
+    holds the whole square and would from anywhere in that cell."""
     import h3
     if not _exists(cur, "place_runs"):
         return set()
@@ -264,10 +293,16 @@ def _covered(cur, fr: Frame, table: str) -> set[str]:
         return set()
     lat, lon, round_cell = ground.centre(*h3.cell_to_latlng(fr.home))
 
+    def farthest(a, points):
+        return max(h3.great_circle_distance(a, v, unit="m") for v in points)
+
     def far(a, cell):
-        return max(h3.great_circle_distance(a, v, unit="m") for v in h3.cell_to_boundary(cell))
+        return farthest(a, h3.cell_to_boundary(cell))
 
     point, reach = (run["lat"], run["lon"]), run["radius_m"] * FETCH_REACH
+    if fr.half:
+        held = max(farthest(point, [(y, x) for x, y in fr.corners]), _to_fill(fr)) <= reach
+        return {fr.home} if held else set()
     return {c for c in {fr.home, *fr.cells}
             if far(point, c) <= reach and (c == fr.home or far((lat, lon), c) + round_cell <= reach)}
 
@@ -322,20 +357,18 @@ def _run(cur, fr: Frame, sql: str, source: str, kind_of: int, within: list[str] 
     `within` cuts to some of the cells held, not all of them."""
     import h3
     shape = "g"
-    if len(fr.cells) > HOUSE:
+    if len(fr.cells) > HOUSE and not fr.half:
         shape, params["thin"] = "ST_SimplifyPreserveTopology(g, %(thin)s)", THIN_M / 111320.0
     cut_to = json.dumps(h3.cells_to_geo(within)) if within else fr.geojson
     cur.execute(sql.format(source=source, shape=shape), {"frame": cut_to, "type": kind_of, **params})
     found, out, least = set(), [], 3 if kind_of == 3 else 2
-    corners = [p for ring in fr.outline for p in ring]
-    west, south = (min(v) - SLACK_M for v in zip(*corners))
-    east, north = (max(v) + SLACK_M for v in zip(*corners))
+    west, south, east, north = (v + out_by for v, out_by in zip(fr.box, (-SLACK_M, -SLACK_M, SLACK_M, SLACK_M)))
     for row in cur.fetchall():
         line: list = []
         for lng, lat in json.loads(row["line"])["coordinates"]:
             p = fr.point(lng, lat)
             if not (west <= p[0] <= east and south <= p[1] <= north):
-                raise ValueError("A shape reaches outside the node's cells, so nothing of it is handed out.")
+                raise ValueError("A shape reaches outside what it was cut to, so nothing of it is handed out.")
             if not line or p != line[-1]:
                 line.append(p)
         if len({tuple(p) for p in line}) >= least:      # rounding can fold a small ring or line onto itself
@@ -355,19 +388,28 @@ def _from_least(ring: list) -> list:
 
 def _water(fr: Frame) -> tuple[list, str] | None:
     """The hydro pack's river lines and its credit. They must have been fetched round this node's cell: the pack's
-    own nearness rule would make their presence depend on where in the cell the house is."""
+    own nearness rule would make their presence depend on where in the cell the house is. For the square, only when
+    they were asked for far enough out to fill it from anywhere in the cell."""
     import h3
     hydro = packs.module("hydro")
     r = hydro.result(near=False) if hydro else None
     if not r or h3.latlng_to_cell(r["lat"], r["lon"], 8) != fr.home:
         return None
+    if fr.half and r["radius_km"] * 1000 < _to_fill(fr):
+        return None
     geoms = [f.get("geometry") for f in (r.get("rivers") or {}).get("features") or []]
     return [g for g in geoms if g and len(g.get("coordinates") or []) > 1], r.get("attribution") or ""
 
 
+def _number(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
 def _drawn(fr: Frame, shape: str) -> tuple[list, str] | None:
     """The terrain pack's contours or streams and its credit, only when its result may be published, the drawing is
-    from the same run, and it was drawn for every cell held."""
+    from the same run, and it was drawn for every cell held. For the square, when the pack drew that much of the
+    ground round this home cell: a claimed cell it could not draw is no matter there."""
+    import h3
     terrain = packs.module("terrain")
     r = terrain.result() if terrain else None
     if not r or not r.get("publish"):
@@ -379,7 +421,14 @@ def _drawn(fr: Frame, shape: str) -> tuple[list, str] | None:
     except (OSError, ValueError):
         return None
     try:
-        if d["computed_at"] != r.get("computed_at") or not set(fr.cells) <= set(d["cells"]):
+        if d["computed_at"] != r.get("computed_at"):
+            return None
+        if fr.half:
+            if fr.home not in d["cells"] or h3.latlng_to_cell(r["lat"], r["lon"], 8) != fr.home:
+                return None
+            if not _number(d.get("half_m")) or d["half_m"] < fr.half:         # an older drawing does not say
+                return None
+        elif not set(fr.cells) <= set(d["cells"]):
             return None
         geoms = [f["geometry"] for f in d[shape]["features"]]
     except (KeyError, TypeError):                 # it parses, but it is not what the pack writes
@@ -391,11 +440,10 @@ def _drawn(fr: Frame, shape: str) -> tuple[list, str] | None:
 
 def _picture(fr: Frame) -> tuple[str, int, list] | None:
     """(credit, zoom, tiles as (column, row from the south, bytes)) of the satellite kept over the cells, or None
-    unless the finest tiles kept cover every one the cells touch."""
+    unless the finest tiles kept cover every one the cells, or the square, touch."""
     path = basemap.ground_dir() / "imagery.mbtiles"
     if fr.across or not path.is_file():
         return None
-    corners = [p for c in fr.cells for p in ground._ring(c)]
     try:
         db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
         try:
@@ -403,7 +451,7 @@ def _picture(fr: Frame) -> tuple[str, int, list] | None:
             if z is None:
                 return None
             n = 2 ** z
-            at = [_mercator(lng, lat, z) for lng, lat in corners]
+            at = [_mercator(lng, lat, z) for lng, lat in fr.corners]
             xs = [int(x // 256) for x, _ in at]
             rows = [n - 1 - int(y // 256) for _, y in at]
             want = (max(xs) - min(xs) + 1) * (max(rows) - min(rows) + 1)
@@ -429,12 +477,12 @@ def _mercator(lng: float, lat: float, z: int) -> tuple[float, float]:
 def picture(fr: Frame) -> bytes | None:
     """The satellite over the cells as a PNG, PICTURE_PX on its longer side and the other in proportion to the
     metres, whatever the size of a tile's pixel there. Its edges are those of the box round `fr.outline`, so it lies
-    under the drawing as it is; what is outside the cells is paper. None when `cut` has no picture."""
+    under the drawing as it is; what is outside the cells is paper. The square's is drawn to its edges, with nothing
+    painted over. None when `cut` has no picture."""
     kept = _picture(fr)
     if kept is None:
         return None
-    xs, ys = zip(*(p for ring in fr.outline for p in ring))
-    wide, high = max(xs) - min(xs), max(ys) - min(ys)
+    wide, high = fr.box[2] - fr.box[0], fr.box[3] - fr.box[1]
     # one size for every place: the tiles' own pixels against the metres would give away the latitude
     scale = PICTURE_PX / max(wide, high)
     return _png(_satellite(fr, kept, (round(wide * scale), round(high * scale))))
@@ -442,7 +490,7 @@ def picture(fr: Frame) -> bytes | None:
 
 def _satellite(fr: Frame, kept: tuple, size: tuple[int, int]) -> Image.Image:
     """The box round the cells cut out of the tiles at `size`, in a new image that holds
-    nothing of the tile file but the pixels inside the cells."""
+    nothing of the tile file but the pixels inside the cells, or in the square."""
     _, z, tiles = kept
     left = min(c for c, _, _ in tiles)
     top = 2 ** z - 1 - max(r for _, r, _ in tiles)
@@ -459,8 +507,10 @@ def _satellite(fr: Frame, kept: tuple, size: tuple[int, int]) -> Image.Image:
         x, y = _mercator(lng, lat, z)
         return x - 256 * left, y - 256 * top
 
-    at = [pixel(*p) for c in fr.cells for p in ground._ring(c)]
+    at = [pixel(*p) for p in fr.corners]
     box = (min(x for x, _ in at), min(y for _, y in at), max(x for x, _ in at), max(y for _, y in at))
+    if fr.half:
+        return mosaic.resize(size, Image.Resampling.BILINEAR, box=box)
     # first in the tiles' own pixels, so that no resampling can carry anything from outside in
     mosaic, kept_at = _painted(fr, mosaic, pixel)
     mosaic = _grown(mosaic, kept_at)
@@ -571,7 +621,9 @@ def _font(size: int) -> ImageFont.FreeTypeFont:
 
 def _page(fr: Frame, cuts: list[dict], pictured: bool) -> dict:
     """The one extent of both files, in the metres of the cuts with y southward: the box round the cells, a margin,
-    and under it the words."""
+    and under it the words. Both files are made to be saved, so neither is ever drawn from the square."""
+    if fr.half or any("half" in c for c in cuts):
+        raise ValueError("The square is for the node's own page, and no file is made from it.")
     xs, ys = [x for ring in fr.outline for x, _ in ring], [-y for ring in fr.outline for _, y in ring]
     box = (min(xs), min(ys), max(xs), max(ys))
     unit = max(box[2] - box[0], box[3] - box[1]) / 1000
@@ -707,13 +759,19 @@ log = logging.getLogger("planetai")
 _ONE = threading.Lock()         # a page at its full size takes a quarter of a gigabyte while it is drawn
 
 
-def _made(shapes: tuple, draw) -> Response:
-    """Cut these shapes, let the database go, and draw. `draw(cuts, frame)` answers None for nothing to hand out."""
+def _made(shapes: tuple, draw, half: int | None = None) -> Response:
+    """Cut these shapes, let the database go, and draw. `draw(cuts, frame)` answers None for nothing to hand out.
+    With `half` they are cut to the square, and to the cells when what the node keeps does not fill it. A node that
+    holds several cells is always answered with all of them: the square is round the home cell alone."""
     try:
         home_cell, home = cells._home(), (float(os.environ["NODE_LAT"]), float(os.environ["NODE_LON"]))
         with cells._db() as con, con.transaction(), con.cursor() as cur:
-            fr = frame(home, sorted(cells.load(cur, home_cell)))
-            cuts = [c for c in (cut(cur, fr, shape) for shape in shapes) if c is not None]
+            held = sorted(cells.load(cur, home_cell))
+            for side in (half, None) if half and len(held) == 1 else (None,):
+                fr = frame(home, held, side)
+                cuts = [c for c in (cut(cur, fr, shape) for shape in shapes) if c is not None]
+                if cuts:
+                    break
         answer = draw(cuts, fr) if cuts else None
     except HTTPException:
         raise
@@ -745,17 +803,21 @@ def cell_png():
 
 
 @router.get("/frame/{shape}")
-def one_shape(shape: str):
+def one_shape(shape: str, sheet: str = ""):
     """One shape cut to the node's cells, in metres (frame-v0). The satellite answers as a PNG, its credit in the
-    header X-Credit, percent-encoded."""
+    header X-Credit, percent-encoded. With sheet=1, which the node's own page asks for, it is cut to the square of
+    SHEET_M each way round the middle of the home cell, and `half` (X-Half for the picture) says so: null, or no
+    header, when this is the cut to the cells: the node holds more than one, or what it keeps does not fill the
+    square."""
     if shape not in SHAPES:
         raise HTTPException(404, f"There is no such shape. The shapes are {', '.join(SHAPES)}.")
+    asked = sheet == "1"
 
     def draw(cuts, fr):
         if shape != "picture":
-            return JSONResponse(cuts[0], headers=_ALONE)
+            return JSONResponse(cuts[0] | {"half": fr.half} if asked else cuts[0], headers=_ALONE)
         with _ONE:
             body = picture(fr)
-        return body and Response(body, media_type="image/png",
-                                 headers=_ALONE | {"X-Credit": quote(cuts[0]["credit"])})
-    return _made((shape,), draw)
+        said = {"X-Credit": quote(cuts[0]["credit"])} | ({"X-Half": str(fr.half)} if fr.half else {})
+        return body and Response(body, media_type="image/png", headers=_ALONE | said)
+    return _made((shape,), draw, SHEET_M if asked else None)
