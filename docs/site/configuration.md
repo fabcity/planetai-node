@@ -109,6 +109,9 @@ from the code's default, both are given.
 
 ## The dashboard
 
+The new page at `/?layout=next` has no setting. You open it by its address, and `/` stays the page you have. See
+[the new page](dashboard.md#the-new-page-to-try).
+
 | Setting | Default | Values | Meaning | Kind |
 |---|---|---|---|---|
 | `UI_MODE` | `advanced` | `simple`, `advanced`, `learn` | What the page opens as. `simple` answers what a person in the house asks; `advanced` shows every section; `learn` adds a question mark at each part that quotes this documentation. A reader can switch from the header, and only their browser remembers it. | runtime · public |

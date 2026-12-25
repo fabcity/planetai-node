@@ -351,7 +351,9 @@ function sScreen(unlocked) {
     + `<div><button type="submit" class="sbtn primary">Unlock this screen</button></div></form>`
     + (unlocked ? `<div class="srow"><div class="sl"><label>A phone</label><p class="help">Scan this with the phone's camera. It opens the phone page `
       + `holding the reply token, so it can answer the node; it cannot change a setting. Anyone who scans it can answer, so show it to the household only.</p></div>`
-      + `<div class="sc" id="sqr"><button type="button" class="sbtn" id="sqrb">Show the code</button></div></div>` : '');
+      + `<div class="sc" id="sqr"><button type="button" class="sbtn" id="sqrb">Show the code</button></div></div>` : '')
+    + `<div class="srow"><div class="sl"><label>The new page</label><p class="help">Only its Now works so far. The other doors open this page.</p></div>`
+    + `<div class="sc"><a href="/?layout=next">Try the new page</a></div></div>`;
 }
 /* the phone's unlock, drawn here only: GET /settings/phone answers the admin token, and the code is made in this page */
 async function sQR() {

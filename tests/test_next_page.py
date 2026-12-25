@@ -1,0 +1,670 @@
+#!/usr/bin/env python3
+"""The page at /?layout=next: what the node serves at that address and what it still serves at the others, and the
+page's own functions, run in node. The numbers and the words are the node's; these tests hand the page answers and
+read what it does with them. The drawing itself is checked in a browser, tools/next_check.mjs."""
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+from datetime import datetime
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+os.chdir(ROOT)
+sys.path.insert(0, str(ROOT / "app"))
+os.environ.setdefault("DATABASE_URL", "postgresql://test@127.0.0.1:1/test")     # no database is read here
+os.environ.setdefault("PACKS_DIR", str(ROOT / "packs"))
+STATIC = ROOT / "app" / "static"
+HTML = (STATIC / "next.html").read_text()
+STUB = (ROOT / "tests" / "nx_stub.js").read_text()
+
+
+def node(steps, *files, tz=None, before=""):
+    """Run `steps` after the stub and the page's scripts. The last line it prints is JSON."""
+    prog = STUB + before + "\nuse(" + ", ".join(json.dumps(f) for f in files or ("next-core.js",)) + ");\n(async () => {" + steps + "})().catch(e => { console.error(e); process.exit(1); });"
+    env = {**os.environ, **({"TZ": tz} if tz else {})}
+    r = subprocess.run(["node", "-"], input=prog, capture_output=True, text=True, env=env, check=False, timeout=60)
+    assert r.returncode == 0, r.stderr[-1500:]
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+# --- what the node answers at each address -----------------------------------------------------------------------
+import main                                                                      # noqa: E402
+from fastapi.testclient import TestClient                                        # noqa: E402
+
+from issues.schema import DISTANCES                                              # noqa: E402
+
+c = TestClient(main.app)
+assert c.get("/", params={"layout": "next"}).text == HTML, "/?layout=next does not answer the new page"
+for q, f in (({}, "doors.html"), ({"layout": "doors"}, "doors.html"), ({"layout": "classic"}, "index.html"),
+             ({"layout": "mobile"}, "mobile.html"), ({"layout": "nxt"}, "doors.html")):
+    assert c.get("/", params=q).text == (STATIC / f).read_text(), f"{q or '/'} does not answer {f} as it did"
+print("  · /?layout=next answers the new page, and every other address the page it had")
+
+refs = sorted(set(re.findall(r'(?:src|href)="static/([^"#?]+)', HTML)))
+assert {"tokens.css", "planetai-theme.css", "next.css", "next-core.js"} <= set(refs), refs
+for name in refs + sorted(f.name for f in STATIC.glob("next-*.js")) + ["learn.json"]:
+    r = c.get(f"/static/{name}")
+    assert r.status_code == 200, f"/static/{name} answers {r.status_code}"
+    want = {"js": "javascript", "css": "css", "json": "json"}[name.rsplit(".", 1)[-1]]
+    assert want in r.headers["content-type"], (name, r.headers["content-type"])
+print(f"  · the node serves every file of the page ({len(refs)})")
+
+shown = re.sub(r"<!--.*?-->|<head>.*?</head>|<span class=.nx-ix.*?</span>|<[^>]+>", " ", HTML, flags=re.S)
+assert not re.search(r"\d", shown), f"next.html carries a figure of its own: {re.search(r'.{0,30}[0-9].{0,30}', shown, re.S).group()!r}"
+CSS = (STATIC / "next.css").read_text()
+screen = re.search(r"^\[data-theme=\"dark\"\], \.nx-screen \{(.*?)^\}", CSS, re.S | re.M).group(1)
+assert "--satellite-only: #FF931E;" in screen, "on paper, the satellite is drawn on a dark screen in the orange meant for paper"
+drawn = "".join(p.read_text() for p in sorted(STATIC.glob("next-*.js")))
+worn = {c for said in re.findall(r'class="([^"]*)"', HTML + drawn) for c in re.findall(r"(?<![\w${.-])nx-[\w-]+", re.sub(r"\$\{[^}]*\}", " ", said))}
+worn |= set(re.findall(r"spot\('(nx-[\w-]+)'", drawn))
+bare = sorted(c for c in worn if not re.search(rf"\.{c}(?![\w-])", CSS))
+assert not bare, f"printed with no rule of their own: {bare}"
+told = set(re.findall(r'data-distance="(\w+)"', CSS))
+assert told and told <= set(DISTANCES), f"next.css draws a distance the node does not send: {sorted(told - set(DISTANCES))}"
+early = [s for s in re.findall(r"<script[^>]*>", HTML[:HTML.index("<body")]) if " defer" not in s]
+assert not early, f"read before the page is there, and it asks for elements as it is read: {early}"
+assert "planetai_layout" not in HTML + "".join(f.read_text() for f in STATIC.glob("next-*.js")), "the new page rewrites which page this browser opens"
+print("  · the frame carries no figure, and the page leaves the browser's own choice of page alone")
+
+nav = re.search(r'<nav[^>]*id="nx-doors".*?</nav>', HTML, re.S).group()
+doors = re.findall(r'<a [^>]*href="([^"]+)"[^>]*>([^<]+)</a>', nav)
+assert doors == [("/?layout=next", "now"), ("/#place", "place"), ("/#place", "map"), ("/#node", "node"), ("/#data", "data"), ("/#wall", "wall")], doors
+assert nav.count("aria-current") == 1 and "aria-current" in nav.split("</a>")[0], "the open door is not the marked one"
+assert re.search(r"(?i)open today.s page", shown), "nothing says where the other five doors go"
+print("  · six doors: Now is this page, the other five open today's page and one line says so")
+
+# --- the node's hour, whatever hour this machine keeps -----------------------------------------------------------
+hours = """NX.data.health = {tz: 'Asia/Makassar', locale: 'en'};
+console.log(JSON.stringify([NX.time('2026-10-06T11:22:40Z'), NX.time('2026-10-06T11:22:40+00:00'), NX.time('2026-10-06T19:22:40+08:00'), NX.day('2026-10-06T20:30:00Z'), NX.time(null), NX.time('soon')]))"""
+for tz in ("America/New_York", "Asia/Makassar", "Pacific/Auckland"):
+    assert node(hours, tz=tz) == ["19:22", "19:22", "19:22", "Wed 7 Oct", "", ""], (tz, node(hours, tz=tz))
+assert node("console.log(JSON.stringify(NX.time('2026-10-06T19:22:40+08:00')))", tz="America/New_York") == "19:22", "without a zone the reading keeps its own clock"
+print("  · a time is the node's, on a machine in New York or Auckland")
+
+# --- the node's words and its figures -----------------------------------------------------------------------------
+assert node("""const t = {en: 'Heat', id: 'Panas', es: 'Calor'}, out = [];
+for (const l of ['en', 'id', 'es', 'pt']) { NX.data.health = {locale: l}; out.push(NX.say(t)); }
+out.push(NX.say({id: 'Panas'}), NX.say('plain'), NX.say(null), NX.say({}));
+console.log(JSON.stringify(out))""") == ["Heat", "Panas", "Calor", "Heat", "Panas", "plain", "", ""]
+assert node("""console.log(JSON.stringify([[31.22521, 1], [7.794444, 0], [-0.04, 0], [1234567.891, 2], [0, 0], [null, 1], [1.7, null]].map(([v, d]) => NX.num(v, d))))""") \
+    == ["31.2", "8", "0", "1,234,567.89", "0", "", "1.7"], "a figure is not printed at the node's decimals"
+assert node("console.log(JSON.stringify(NX.esc(`<b title=\"x\">a & 'b'</b>`)))") == "&lt;b title=&quot;x&quot;&gt;a &amp; &#39;b&#39;&lt;/b&gt;"
+print("  · the node's three languages, its decimals, and markup in a name printed as text")
+
+# --- asking the node ------------------------------------------------------------------------------------------------
+CLOCK = """const RealDate = Date; const clock = iso => { const at = RealDate.parse(iso); globalThis.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [at])); } static now() { return at; } }; };\n"""
+NODE = """ANSWERS = {health: {node: 'north-node', city: 'bali', tz: 'Asia/Makassar', locale: 'en'}, layers: {schema: 'layers-v0', kind: 'home', as_of: '2026-10-06T11:22:40Z', layers: [{key: 'a', time: {at: '2026-10-06T11:19:33Z'}}, {key: 'b', time: {at: '2026-10-06T09:00:00Z'}}, {key: 'c', time: {at: null}}, {key: 'd', time: {at: '2026-10-07T00:00:00Z'}}, {key: 'e'}]}, issues: {headline: null, issues: {}, as_of: '2026-10-06T11:22:40Z'}, alerts: [], actions: []};
+"""
+r = node(NODE + """let n = 0; NX.on('data', () => n++);
+await Promise.all([NX.load(), NX.load(), NX.load()]); const one = ['layers', 'issues', 'alerts', 'actions'].map(asked);
+await NX.load(); console.log(JSON.stringify({one, two: asked('layers'), n, phase: NX.state.phase, view: NX.state.viewOnly, newest: NX.newest(), keys: Object.keys(NX.data).sort()}))""")
+assert r["one"] == [1, 1, 0, 0], f"asked at the same moment three times, or asked for what a screen without a token is refused: {r['one']}"
+assert r["two"] == 2 and r["n"] == 2 and r["phase"] == "ready" and r["view"] is True, r
+assert r["newest"] == "2026-10-06T11:19:33Z", "the bar's hour is not the newest reading's"
+assert r["keys"] == ["actions", "alerts", "health", "issues", "layers"], r["keys"]
+print("  · three loads at the same moment ask once, and a screen without a token asks for no alert")
+
+for name in ("planetai_admin", "planetai_act"):
+    r = node(NODE + f"STORE.{name} = 'abc'; await NX.load(); console.log(JSON.stringify([asked('alerts'), asked('actions'), CALLS.filter(c => c[0] !== 'reload').map(c => (c[1].headers || {{}}).authorization), NX.state.viewOnly]))")
+    assert r[0] == r[1] == 1 and set(r[2]) == {"Bearer abc"} and r[3] is False, (name, r)
+r = node(NODE + "STORE.planetai_act = 'abc'; ANSWERS.alerts = 403; ANSWERS.actions = 'down'; await NX.load(); console.log(JSON.stringify([NX.state.phase, NX.data.alerts, NX.data.actions]))")
+assert r == ["ready", None, None], f"a refused alert takes the whole page down: {r}"
+print("  · today's page's token is sent as it is there, and an alert the node refuses leaves the readings up")
+
+# a token the node refuses is not used again: another one takes its place, or the screen says so and offers the way to correct it
+TOKENS = """const E = id => document.getElementById(id), wait = async () => { for (let i = 0; i < 60; i++) await null; }; const GOOD = o => o.headers.authorization === 'Bearer good', ONLY = v => o => GOOD(o) ? v : 403; const seen = () => [NX.state.phase, NX.state.viewOnly, E('nx-unlocker').hidden, NX.sentence()]; ANSWERS.alerts = ONLY([]); ANSWERS.actions = ONLY([]); """
+r = node(NODE + TOKENS + "STORE.planetai_admin = 'old'; STORE.planetai_act = 'good'; await NX.load(); const n = CALLS.length; await NX.load(); console.log(JSON.stringify([...seen(), NX.data.alerts, NX.data.actions, CALLS.slice(n).map(c => c[1].headers.authorization)]))")
+assert r[:6] == ["ready", False, True, "", [], []] and set(r[6]) == {"Bearer good"}, ("an old admin token shuts out the good one beside it", r)
+r = node(NODE + TOKENS + "STORE.planetai_act = 'old'; await NX.load(); console.log(JSON.stringify(seen()))")
+assert r[:3] == ["ready", True, False] and "token" in r[3], ("a token the node refuses leaves no way to correct it", r)
+r = node(NODE + TOKENS + """STORE.planetai_act = 'good'; await fire('DOMContentLoaded'); const a = seen(); ANSWERS.actions = 401; const e = await NX.get('actions', {method: 'POST'}).catch(x => x.status); const b = seen();
+ANSWERS.actions = []; E('nx-act').value = 'good'; E('nx-unlock').on.submit[0]({preventDefault() {}}); await wait(); console.log(JSON.stringify([a, e, b, seen()]))""")
+assert r[0][:3] == ["ready", False, True] and r[1] == 401 and r[2][:3] == ["ready", True, False], ("an answer refused for its token leaves the screen as if it could answer", r)
+assert r[3] == ["ready", False, True, ""], ("the token typed again is not tried", r)
+# a refusal is said as one, whatever else failed beside it, and a screen left without a token keeps no answers of the house
+r = node(NODE + TOKENS + "ANSWERS.layers = 500; ANSWERS.issues = 403; await NX.load(); console.log(JSON.stringify(NX.state.phase))")
+assert r == "refused", ("a refusal beside another failure is read as a silent node", r)
+r = node(NODE + TOKENS + """STORE.planetai_act = 'good'; ANSWERS.alerts = ONLY([{id: 1}]); ANSWERS.actions = ONLY([{id: 2}]); await NX.load(); const a = [NX.data.alerts, NX.data.actions].map(x => (x || []).length);
+for (const k of ['alerts', 'actions']) ANSWERS[k] = 401; ANSWERS.layers = 500; await NX.load(); console.log(JSON.stringify([a, NX.state.viewOnly, NX.data.alerts, NX.data.actions]))""")
+assert r == [[1, 1], True, None, None], ("a refused token leaves the answers of the house on the screen", r)
+# a token typed while the node is still answering the screen without one is used as soon as that answer is in
+r = node(NODE + TOKENS + """const mine = v => o => (o.headers || {}).authorization === 'Bearer good' ? v : 403; for (const k of ['layers', 'issues']) ANSWERS[k] = mine(ANSWERS[k]);
+const go = globalThis.fetch; let answer; const slow = new Promise(yes => { answer = yes; }); globalThis.fetch = async (url, opt = {}) => { if (!(opt.headers || {}).authorization && String(url).includes('layers')) await slow; return go(url, opt); };
+fire('DOMContentLoaded'); await wait(); E('nx-act').value = 'good'; E('nx-unlock').on.submit[0]({preventDefault() {}}); await wait(); answer(); await wait(); await wait();
+console.log(JSON.stringify([...seen(), !!NX.data.layers]))""")
+assert r == ["ready", False, True, "", True], ("a token typed while the first answer was on its way is not used", r)
+print("  · a token the node refuses gives way to another, and a screen left without one can be unlocked again")
+
+# --- five states, each with its sentence -----------------------------------------------------------------------------
+said = {}
+said["loading"] = node("console.log(JSON.stringify([NX.state.phase, NX.sentence()]))")
+r = node(NODE + "await NX.load(); const L = NX.data.layers; ANSWERS = {'*': 'down'}; await NX.load(); console.log(JSON.stringify([NX.state.phase, NX.sentence(), NX.data.layers === L]))")
+assert r[2] is True and "19:19" in r[1], f"a node that stops answering loses its last figures, or their hour: {r}"
+said["silent"] = r[:2]
+r = node("ANSWERS = {'*': 'down'}; await NX.load(); console.log(JSON.stringify([NX.state.phase, NX.sentence()]))")
+assert r[0] == "silent" and "network" in r[1], r
+said["refused"] = node(NODE + "ANSWERS.layers = 403; ANSWERS.issues = 403; ANSWERS.body = {error: 'this node is set to SHARE_LEVEL=off, so /layers answers only this machine'}; await NX.load(); console.log(JSON.stringify([NX.state.phase, NX.sentence(), NX.state.why]))")
+assert "north-node" in said["refused"][1] and "SHARE_LEVEL=off" in said["refused"][2], said["refused"]
+r = node(NODE + "location.search = '?layout=next&fixture=a-day'; ANSWERS = {'issues/fixtures/a-day': {as_of: '2026-10-06T11:22:40Z', health: ANSWERS.health, layers: ANSWERS.layers, issues: ANSWERS.issues, alerts: [], actions: []}}; await NX.load(); console.log(JSON.stringify([NX.state.phase, NX.sentence(), CALLS.map(c => c[0]), NX.state.viewOnly]))")
+assert r[2] == ["issues/fixtures/a-day"] and r[3] is True and "6 Oct" in r[1], f"a recording asks the node for something live, or does not say its day: {r}"
+said["recording"] = r[:2]
+# what a house was asked and what it answered show on a recording to a screen with a token, as they do on today's page
+r = [node(NODE + key + "location.search = '?layout=next&fixture=a-day'; ANSWERS = {'issues/fixtures/a-day': {...ANSWERS, alerts: [{id: 1}], actions: [{id: 2}]}}; await NX.load(); console.log(JSON.stringify([NX.state.phase, NX.data.alerts, NX.data.actions]))")
+     for key in ("", "STORE.planetai_act = 'good'; ")]
+assert r == [["recording", None, None], ["recording", [{"id": 1}], [{"id": 2}]]], ("a recording shows a house's alerts and answers to a screen without a token", r)
+said["view only"] = node(NODE + "await NX.load(); console.log(JSON.stringify([NX.state.phase, NX.sentence()]))")
+r = node(NODE + "STORE.planetai_act = 'abc'; await NX.load(); console.log(JSON.stringify([NX.state.phase, NX.sentence()]))")
+assert r == ["ready", ""], f"a screen with nothing to say says something: {r}"
+assert [said[k][0] for k in said] == ["loading", "silent", "refused", "recording", "ready"], said
+assert all(s[1].strip() for s in said.values()) and len({s[1] for s in said.values()}) == 5, said
+r = node(NODE + "await NX.load(); ANSWERS.layers = 500; await NX.load(); console.log(JSON.stringify([NX.state.phase, NX.sentence(), NX.data.layers !== null]))")
+assert r[0] == "silent" and "did not answer" not in r[1] and r[2], f"a node that answers with a fault is said to be away: {r}"
+r = node(NODE + "ANSWERS.layers = 401; await NX.load(); const a = NX.state.phase; ANSWERS.layers = {schema: 'layers-v0', kind: 'home', layers: []}; await NX.load(); console.log(JSON.stringify([a, NX.state.phase, NX.state.why]))")
+assert r == ["refused", "ready", ""], f"a node that opens again is still refused: {r}"
+# a node silent since yesterday: its figures say the day, because the page's own clock moved on
+r = node(NODE + "const E = id => document.getElementById(id); await NX.load(); const a = E('nx-age').textContent; clock('2026-10-07T13:00:00Z'); ANSWERS = {'*': 'down'}; await NX.load(); console.log(JSON.stringify([a, E('nx-age').textContent, NX.sentence()]))", before=CLOCK)
+assert "OCT" not in r[0].upper() and "6 OCT" in r[1] and "6 Oct" in r[2], ("figures from yesterday are shown with an hour and no day", r)
+print("  · loading, silent, refused, a recording, view only: five states and five sentences")
+
+# --- when it asks ----------------------------------------------------------------------------------------------------
+r = node(NODE + """await fire('DOMContentLoaded'); const t = [...TIMERS.values()].map(x => x.ms), a = asked('layers');
+document.hidden = true; await fire('visibilitychange'); const off = TIMERS.size, b = asked('layers');
+document.hidden = false; await fire('visibilitychange'); await NX.load(); console.log(JSON.stringify([t, a, off, b, TIMERS.size, asked('layers') > b]))""")
+assert r == [[300000], 1, 0, 1, 1, True], f"every five minutes, never while hidden, and again when it comes back: {r}"
+print("  · it asks every five minutes, stops while nobody looks and asks when they come back")
+
+theme = "console.log(JSON.stringify([document.documentElement.dataset.theme, STORE.planetai_theme ?? null]))"
+assert node(theme) == ["dark", None], "a screen nobody chose for is dark, and nothing is written down for it"
+assert node(theme, before="STORE.planetai_theme = 'light';") == ["light", "light"]
+assert node("NX.theme('light'); NX.theme('dark');" + theme) == ["dark", "dark"], "the choice is not kept where today's page keeps it"
+print("  · paper or dark is the reader's last choice, dark until they choose")
+
+# --- a recording, from the node itself ----------------------------------------------------------------------------------
+from issues import api                                                           # noqa: E402
+
+snap = api.fixture("node1-2026-10-06-figures")
+assert snap["layers"]["schema"] == "layers-v0" and snap["layers"]["kind"] == "home" and len(snap["layers"]["layers"]) > 5, "a recording has no layers"
+assert datetime.fromisoformat(snap["layers"]["as_of"]) == datetime.fromisoformat(snap["as_of"]), "a recording's layers are read at another hour"
+live = {x["key"] for x in snap["layers"]["layers"] if x["state"] != "absent"}
+assert live, "every layer of a recording is absent"
+print(f"  · the node's own recording comes with its layers, {len(live)} of them with a figure")
+
+# --- a question, and the words of the page ------------------------------------------------------------------------------
+r = node("""const a = NX.events('event: token\\ndata: "Hel"\\n\\nevent: token\\ndata: "lo"\\n\\nevent: err'), b = NX.events('');
+console.log(JSON.stringify([a, b]))""")
+assert r == [{"done": [{"event": "token", "data": "Hel"}, {"event": "token", "data": "lo"}], "rest": "event: err"}, {"done": [], "rest": ""}], r
+r = node("""ANSWERS = {'docs/search': [{page: 'wiki/air.md', anchor: 'the-line', title: '<b>Air</b>', snippet: 'A line.'}]}; NX.data.health = {docs: 'https://docs.example/'};
+console.log(JSON.stringify([await NX.docs('is my air ok? & more'), CALLS[0][2]]))""")
+assert 'href="https://docs.example/wiki/air/#the-line"' in r[0] and "&lt;b&gt;Air" in r[0] and r[1].endswith("is%20my%20air%20ok%3F%20%26%20more"), r
+assert node("ANSWERS = {'docs/search': []}; console.log(JSON.stringify(await NX.docs('zzz')))").count("<a") == 0
+# /ask/status answers with the model it would ask, and with 404 where none is set up (app/ask.py)
+ASKED = """const field = document.getElementById('nx-q'), thread = document.getElementById('nx-thread'); field.value = 'is it loud?';
+thread.insertAdjacentHTML = () => {}; thread.lastElementChild = document.getElementById('said'); await fire('DOMContentLoaded'); CALLS.length = 0;
+const send = async () => { await document.getElementById('nx-qform').on.submit[0]({preventDefault() {}}); for (let i = 0; i < 40; i++) await null; };
+await send(); """
+SENT, SAID, ASKED = ASKED, ASKED + "console.log(JSON.stringify(document.getElementById('said').innerHTML))", ASKED + "console.log(JSON.stringify([CALLS.map(c => c[0]), document.getElementById('nx-mode').textContent]))"
+STATUS = {"model": "a-model", "rung": "local", "where": "here", "host": "box", "running": True, "why": None, "rungs": [], "leaves": False, "tools": [], "stored": False}
+r = node("ANSWERS = {'ask/status': " + json.dumps(STATUS) + ", 'docs/search': []}; " + ASKED)
+assert "ask" in r[0] and "answers" in r[1], ("a node with a model never asks it", r)
+r = node("ANSWERS = {'ask/status': 404, 'docs/search': []}; " + ASKED)
+assert "ask" not in r[0] and "docs/search" in r[0] and "No model" in r[1], ("a node with no model asks one", r)
+# a refusal is no word on the model: it is asked again, with a token too, and a question's own refused token gives way to the other
+r = node("ANSWERS = {'ask/status': o => o.headers.authorization ? " + json.dumps(STATUS) + " : 403, 'docs/search': []}; " + SENT + """const mode = () => document.getElementById('nx-mode').textContent, a = mode();
+document.getElementById('nx-act').value = 'good'; document.getElementById('nx-unlock').on.submit[0]({preventDefault() {}}); field.value = 'and now?'; await send(); console.log(JSON.stringify([a, mode(), CALLS.filter(c => c[0] === 'ask').length]))""")
+assert "No model" not in r[0] and "answers" in r[1] and r[2] == 1, ("a screen that was refused is told there is no model", r)
+r = node("STORE.planetai_admin = 'old'; STORE.planetai_act = 'good'; ANSWERS = {'ask/status': " + json.dumps(STATUS) + ", 'docs/search': [], ask: o => o.headers.authorization === 'Bearer good' ? [] : 401}; "
+         + SENT + "console.log(JSON.stringify(CALLS.filter(c => c[0] === 'ask').map(c => [c[1].headers.authorization, c[1].method, !!c[1].signal])))")
+assert r == [["Bearer old", "POST", False], ["Bearer good", "POST", False]], ("a question is sent once, with a token the node refuses, or is cut off while the model writes", r)
+# UI_ASK off is the keeper's switch for every ask: no key, and nothing sent
+OFF = "const SET = v => ({runtime: [{key: 'UI_ASK', value: v}]}); ANSWERS = {health: {}, layers: {layers: []}, issues: {issues: {}}, 'ask/status': " + json.dumps(STATUS) + ", 'docs/search': [], settings: SET('%s')}; "
+SHOWN = SENT + "console.log(JSON.stringify([!!document.getElementById('nx-asker').hidden, CALLS.map(c => c[0]).filter(p => /^(ask|docs)/.test(p))]))"
+assert node(OFF % "off" + SHOWN) == [True, []], ("the ask is switched off and the page still has it", node(OFF % "off" + SHOWN))
+assert node(OFF % "" + SHOWN)[0] is False, "the ask is on and the page has no key for it"
+# the key arrives hidden and shows when the node has said: nothing is sent before, and a failed or masked read is no word on it
+assert re.search(r'<button[^>]*id="nx-asker"[^>]*\shidden>', HTML), "the ask is offered before the node has said it is on"
+WAIT = OFF % "on" + """const key = document.getElementById('nx-asker'), pane = document.getElementById('nx-ask'), ticks = async () => { for (let i = 0; i < 80; i++) await null; };
+const sent = () => CALLS.filter(c => /^(ask|docs)/.test(c[0])).length, ask = async () => { document.getElementById('nx-q').value = 'is it loud?'; document.getElementById('nx-qform').on.submit[0]({preventDefault() {}}); await ticks(); };
+const thread = document.getElementById('nx-thread'); thread.insertAdjacentHTML = () => {}; thread.lastElementChild = document.getElementById('said'); key.hidden = true;
+const round = async () => { for (const t of [...TIMERS.values()]) t.f(); await ticks(); }; """
+r = node(WAIT + """let tell; ANSWERS.settings = () => new Promise(r => { tell = r; }); fire('DOMContentLoaded'); await ticks(); await ask();
+const a = [key.hidden, sent()]; tell(SET('on')); await ticks(); await ask(); console.log(JSON.stringify([a, key.hidden, sent() > 0]))""")
+assert r == [[True, 0], False, True], ("a question is taken while the node has not said whether the ask is on", r)
+for no in ("'down'", "SET('•••• set')"):
+    r = node(WAIT + f"ANSWERS.settings = {no}; await fire('DOMContentLoaded'); await ask(); const a = [key.hidden, sent()]; ANSWERS.settings = SET('on'); await round(); console.log(JSON.stringify([a, key.hidden]))")
+    assert r == [[True, 0], False], ("a read that says nothing about the ask is taken for a word on it, or is not asked again", no, r)
+r = node(WAIT + """await fire('DOMContentLoaded'); const a = key.hidden; pane.showModal(); ANSWERS.settings = 'down'; await round(); const b = [key.hidden, pane.open];
+ANSWERS.settings = SET('off'); await round(); await ask(); console.log(JSON.stringify([a, b, key.hidden, pane.open, sent()]))""")
+assert r == [False, [False, True], True, False, 0], ("the ask is switched off and an open page keeps it", r)
+r = node(WAIT + """ANSWERS.settings = SET('•••• set'); await fire('DOMContentLoaded'); ANSWERS.settings = SET('on'); document.getElementById('nx-act').value = 'good';
+document.getElementById('nx-unlock').on.submit[0]({preventDefault() {}}); await ticks(); console.log(JSON.stringify(key.hidden))""")
+assert r is False, "a screen that was unlocked waits for the next round before it has the ask"
+print("  · a refusal is no word on the model, a question follows the token that works, and the keeper's switch takes the ask away")
+# what the model proposed stays on a card with a link the person presses, and the answer names its model and where that runs
+def streamed(*events):
+    said = "".join(f"event: {name}\ndata: {json.dumps(data)}\n\n" for name, data in events)
+    return node("ANSWERS = {'ask/status': " + json.dumps(STATUS) + ", 'docs/search': [], ask: {stream: " + json.dumps([said[:30], said[30:]]) + "}}; " + SAID)
+WHO = {"rung": "local", "model": "<i>small-model</i>", "host": "box", "where": "this machine", "leaves": False}
+WORDS = ("token", {"text": "A <b>quiet</b>"}), ("token", {"text": " day."})
+r = streamed(*WORDS, ("done", WHO))
+assert "A &lt;b&gt;quiet&lt;/b&gt; day." in r and "&lt;i&gt;small-model&lt;/i&gt;" in r and "runs on this machine" in r and "<a" not in r, ("an answer does not say which model wrote it and where", r)
+assert "runs on box, on your network" in streamed(*WORDS, ("done", {**WHO, "where": "your network"})), "a model on the network is not named as one"
+assert "runs online at box" in streamed(*WORDS, ("done", {**WHO, "where": "online", "leaves": True})), "a model that runs online is not named as one"
+SET = {"tool": "settings_set", "args": {"changes": {"A_KEY": "on"}}, "setting": "A_KEY", "current": "off", "proposed": "on", "choices": ["on", "off"], "group": "Map",
+       "leaves": {"en": "It asks <a server>."}, "undo": {"en": "Set A_KEY back to off."}}
+r = streamed(*WORDS, ("proposal", SET), ("done", WHO))
+assert 'href="/#setup"' in r and all(w in r for w in ("A_KEY", "off", "on", "It asks &lt;a server&gt;.", "Set A_KEY back to off.")), ("a setting the model proposed is lost", r)
+assert "Now: off. Proposed: on." in r, ("a card does not say what the setting is and what it would be", r)
+r = streamed(*WORDS, ("proposal", {**SET, "current": None, "proposed": None}), ("done", WHO))
+assert "Now: blank. It can be on, off." in r and "Proposed" not in r, ("a value the node would refuse is shown as one to set", r)
+for tool, args, href in (("act", {"alert_id": 12}, "/"), ("place_report", {"register": "paper"}, "/?layout=doors#place/report"), ("run_<b>", {}, "/#setup")):
+    r = streamed(*WORDS, ("proposal", {"tool": tool, "args": args, "setting": None}), ("done", WHO))
+    assert f'href="{href}"' in r and "<b>" not in r.replace("<b>quiet", ""), ("a proposal has nothing to press", tool, r)
+r = streamed(("proposal", SET), ("done", WHO))
+assert 'href="/#setup"' in r and "small-model" in r and "did not answer" not in r, ("a proposal with no words beside it is lost", r)
+assert "did not answer" in streamed(("done", WHO)) and "small-model" not in streamed(("done", WHO)), "an empty answer is signed by a model"
+r = streamed(("token", {"text": "Half"}), ("proposal", SET), ("retry", {}), *WORDS, ("done", WHO))
+assert "Half" not in r and "A_KEY" in r, ("the words of a model that stopped stay, or its proposal is lost", r)
+r = streamed(("proposal", SET), ("error", {"message": "no model answered"}))
+assert "did not answer" in r and "A_KEY" in r, ("a proposal is lost when the model stops after it", r)
+print("  · a question is answered from the node's model or its docs, with markup as text, and says which model it was")
+
+# --- the stack: a sheet and a key for each layer ------------------------------------------------------------------------
+STACK = """const EL = new El(), PRESSED = []; NX.on('layer', k => PRESSED.push(k)); NX.data.health = {locale: 'en'};
+const press = d => EL.on.click[0]({target: {closest: () => (d ? {dataset: d} : null)}});
+const L = (key, more, o = {}) => ({key, name: {en: key}, colour: 'air', more, state: 'live', reason: null, lines: [], issue: null,
+  figure: {value: 7.7944, unit: 'ppm', dp: 1, model: false, label: {en: 'house'}}, drawing: {kind: 'hexagons', href: null},
+  time: {this_hour: false, word: {en: 'the year 2025'}}, ...o});
+const rows = () => EL.innerHTML.split('<li ').slice(1);
+"""
+
+
+def stack(steps):
+    return node(STACK + steps, "next-core.js", "next-stack.js")
+
+
+r = stack("""NX.data.issues = {issues: {}, events: {open: []}}; const S = """ + json.dumps(snap["layers"]["layers"]) + """;
+NXStack.draw(EL, S, null); console.log(JSON.stringify([rows().length, rows().map(x => [...x.matchAll(/data-layer="([^"]+)"/g)].map(m => m[1]))]))""")
+want = [x["key"] for x in snap["layers"]["layers"] if not x["more"]]
+assert r[1][:len(want)] == [[k, k] for k in want], ("a layer has not one sheet and one key, in the node's order", r)
+r = stack("NXStack.draw(EL, [L('one', false), L('two', true), L('three', false), L('four', true)], null); const a = rows();"
+          "press({more: ''}); const b = rows(); press({more: ''}); console.log(JSON.stringify([a, b, rows().length]))")
+assert len(r[0]) == 3 and 'data-more' in r[0][2] and "two" in r[0][2] and "four" in r[0][2] and 'aria-expanded="false"' in r[0][2], r[0]
+assert len(r[1]) == 5 and 'aria-expanded="true"' in r[1][2] and 'data-layer="two"' in r[1][3] and 'data-layer="four"' in r[1][4] and r[2] == 3, "the sheet called more does not open its list"
+print("  · one sheet and one key for each layer, in the node's order, and the rest behind one sheet that opens")
+
+r = stack("""const out = l => { NXStack.draw(EL, [l], null); return EL.innerHTML; }, text = h => h.replace(/<svg[\\s\\S]*?<\\/svg>/g, '').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ');
+console.log(JSON.stringify([text(out(L('one', false))), text(out(L('one', false, {time: {this_hour: true, word: {en: 'today'}}}))),
+  text(out(L('one', false, {state: 'partial', figure: {value: 1.2, unit: '%', dp: 0, model: true, label: null}}))),
+  text(out(L('gone', false, {state: 'absent', figure: null, reason: {en: 'Nobody has sent a reading.'}, time: {word: null}}))),
+  out(L('one', false, {name: {en: '<b>x</b>'}, figure: {value: 1, unit: '<i>', dp: 0, label: {en: '<s>'}}}))]))""")
+assert all(w in r[0] for w in ("ONE", "7.8", "ppm", "LIVE", "the year 2025", "house")) and "this hour" not in r[0], r[0]
+assert "this hour" in r[1] and "MODEL" in r[2], r
+assert "Nobody has sent a reading." in r[3] and "NOT READ" in r[3] and not re.search(r"\d", r[3]) and "null" not in r[3] and "undefined" not in r[3], r[3]
+assert "<b>x" not in r[4] and "&lt;b&gt;x&lt;/b&gt;" in r[4] and "<i>" not in r[4] and "<s>" not in r[4], "markup in a name is markup on the page"
+# a pack may call its figure "this hour". Beside a figure of another hour that is not true, and a name that is no hour stays
+r = stack("""const kl = (o, label) => { NXStack.draw(EL, [L('one', false, {...o, figure: {value: 1, unit: 'm', dp: 0, label}})], null); return /class="nx-kl">([^<]*)</.exec(EL.innerHTML)[1]; };
+const NOW = {time: {this_hour: true, at: '2026-10-06T11:00:00Z', word: {en: 'today'}}}, OLD = {time: {this_hour: false, at: '2026-10-05T11:00:00Z', word: {en: 'yesterday'}}};
+const hour = {en: 'this hour', es: 'esta hora'}, day = {en: 'in the last day'}, name = {en: 'wind speed, modelled'}, all = o => [hour, day, name].map(l => kl(o, l)), a = [all(NOW), all(OLD)];
+NX.data.health = {locale: 'es'}; a.push(kl(NOW, hour), kl(OLD, hour)); NX.data.health = {locale: 'en'}; NX.state.phase = 'silent'; a.push(all(NOW)); console.log(JSON.stringify(a))""")
+assert r[0] == ["this hour", "in the last day", "wind speed, modelled"] and r[2] == "esta hora", ("a label is not said as its pack wrote it", r)
+assert r[1] == ["", "in the last day", "wind speed, modelled"] and r[3] == "", ("a figure of yesterday is called this hour", r)
+assert r[4] == ["", "", "wind speed, modelled"], ("a silent node's figure is called this hour", r)
+print("  · a key says the name, the figure, the state in a word and the time; an absent layer says why")
+
+r = stack("""console.log(JSON.stringify(['streams', 'hexagons', 'outlines', 'contours', 'picture', 'rings', 'spiral', undefined].map(kind => {
+  NXStack.draw(EL, [L('one', false, {drawing: {kind, href: null}})], null); return [/data-kind="(\\w+)"/.exec(EL.innerHTML)[1], (EL.innerHTML.match(/class="nx-hex"/g) || []).length]; })))""")
+assert r == [[k, 1] for k in ("streams", "hexagons", "outlines", "contours", "picture", "rings", "hexagons", "hexagons")], r
+r = stack("""NX.data.issues = {issues: {k: {stack: {room: {value: 1}, yard: null, ring: {value: 2}, region: null}}}};
+const on = lit => { NXStack.draw(EL, [L('one', false, {issue: 'k'}), L('two', false, {figure: null, state: 'absent'})], 'one', lit); return rows(); };
+const lit = d => [...on(d)[0].matchAll(/data-distance="(\\w+)"/g)].map(m => m[1]), x = on(null);
+console.log(JSON.stringify([[null, 'ring', 'yard'].map(lit), /nx-hex|nx-mid/.test(x[1]), x.map(h => /aria-pressed="(\\w+)"/.exec(h)[1])]))""")
+assert r == [[[], ["ring"], []], False, ["true", "false"]], ("a sheet lights a distance nobody measured, an empty sheet is not empty, or the open layer is not the pressed one", r)
+print("  · six kinds of sheet, each with one plain hexagon where it has a figure and no shape the node did not send")
+
+# a sheet drawn as hexagons carries one even grid to its edges, with the node's own cell marked and nothing else lit
+r = stack("""const grid = (kind, over = {}) => { NXStack.draw(EL, [L('one', false, {drawing: {kind, href: null}, ...over})], null); const h = EL.innerHTML, d = (/class="nx-tiles" d="([^"]*)"/.exec(h) || [])[1] || '';
+  const at = [...d.matchAll(/(-?\\d+) (-?\\d+)/g)].map(m => [+m[1], +m[2]]);
+  return [(h.match(/class="nx-tiles"/g) || []).length, (h.match(/class="nx-hex"/g) || []).length, (d.match(/M/g) || []).length > 30, [0, 1].every(i => at.some(p => p[i] < -1000) && at.some(p => p[i] > 1000)) && at.flat().every(v => Math.abs(v) <= 1180)]; };
+console.log(JSON.stringify([...['hexagons', 'rings', 'picture', 'outlines'].map(k => grid(k)), ...['hexagons', 'picture'].map(k => grid(k, {figure: null}))]))""")
+assert r[:2] == [[1, 1, True, True]] * 2, ("no even grid to the sheet's edges, or not one cell marked on it", r)
+assert r[2:4] == [[0, 1, False, False]] * 2, ("a grid where the layer is not drawn as hexagons", r)
+assert r[4:] == [[1, 0, True, True], [0, 0, False, False]], ("a cell marked on a layer with no figure, or its even grid missing", r)
+chart = open("app/static/next-now.js").read()
+for c in ("nx-tiles", "nx-hex", "nx-areas", "nx-lines", "nx-window"):
+    assert f'"{c}' not in chart, ("a sheet and the hour chart style each other", c)
+print("  · one even grid of hexagons to the sheet's edges, the node's own cell marked and nothing else")
+
+# a shape the node serves is drawn from its frame: asked once, from the node, and the plain sheet until it answers
+FRAMES = """const asked = [], ok = {}; globalThis.URL.createObjectURL = () => 'blob:the-node/1';
+NX.get = (path, opt = {}) => { asked.push([path, opt.as || '']); return new Promise((yes, no) => { ok[path] = [yes, no]; }); };
+const beat = async () => { for (let i = 0; i < 12; i++) await null; }, no = status => Object.assign(new Error('no'), {status});
+const S = (key, kind, shape) => L(key, false, {drawing: {kind, shape, href: '/frame/' + shape}}), CELL = [[[0, 500], [400, -250], [-400, -250], [0, 500]]];
+const tag = re => { const t = (re.exec(EL.innerHTML) || [''])[0]; return Object.fromEntries([...t.matchAll(/ (href|x|y|width|height|d)="([^"]*)"/g)].map(m => [m[1], m[2]])); };
+"""
+r = stack(FRAMES + """(async () => { const l = S('one', 'outlines', 'green'), has = () => ['nx-hex', 'nx-areas'].map(c => EL.innerHTML.includes(c));
+  NXStack.draw(EL, [l], null); const a = has(); NXStack.draw(EL, [l], null); NXStack.draw(EL, [l, L('two', false, {drawing: {kind: 'outlines', href: '//elsewhere/x'}})], null);
+  ok['frame/green?sheet=1'][0]({half: 1000, outline: CELL, polygons: [[[1000, 1000], [900, 1000], [900, 900]]], lines: []}); await beat();
+  console.log(JSON.stringify([asked, a, has(), tag(/<path class="nx-areas"[^>]*>/).d, tag(/<path class="nx-cells"[^>]*>/).d, tag(/<svg class="nx-window"[^>]*>/), EL.innerHTML.indexOf('nx-areas') < EL.innerHTML.indexOf('nx-cells')])); })()""")
+assert r[:3] == [[["frame/green?sheet=1", ""]], [True, False], [True, True]], ("a frame is asked twice or from elsewhere, or its shapes are not drawn", r)
+assert r[3].startswith("M1180 -1180L"), ("the corner of the node's square is not the corner of the sheet", r[3])
+assert r[4].startswith("M0 -590L472 295") and r[6], ("the cell's outline is off the square's scale, or under the drawing", r[4:])
+assert r[5] == {"x": "-1180", "y": "-1180", "width": "2360", "height": "2360"}, ("the drawing is not cut at the sheet's edges", r[5])
+print("  · a sheet draws the square of ground the node serves out to its own edges, the cell's outline over it")
+
+# where the node's stored map does not reach the square it says so with no `half`: the cell alone, as large as the sheet takes; a shape it lacks is asked no more
+r = stack(FRAMES + """(async () => { const two = [S('one', 'outlines', 'green'), S('two', 'outlines', 'buildings')];
+  NXStack.draw(EL, two, null); ok['frame/green?sheet=1'][0]({half: null, outline: CELL, polygons: [[[0, 0], [100, 0], [100, 100]]], lines: []}); ok['frame/buildings?sheet=1'][1](no(404)); await beat(); NXStack.draw(EL, two, null);
+  const first = [asked.map(a => a[0]), tag(/<path class="nx-cells"[^>]*>/).d, (EL.innerHTML.match(/nx-hex/g) || []).length];
+  asked.length = 0; NXStack.draw(EL, [S('one', 'outlines', 'roads')], null); ok['frame/roads?sheet=1'][1](no(403)); await beat(); NXStack.draw(EL, [S('one', 'outlines', 'roads')], null);
+  console.log(JSON.stringify([...first, asked.map(a => a[0])])); })()""")
+assert r[0] == ["frame/green?sheet=1", "frame/buildings?sheet=1"], ("a shape is asked twice, or a missing one is asked again", r[0])
+assert r[1].startswith("M0 -1180L944 590") and r[2] == 1, ("the cell is not as large as the sheet takes, or a missing shape is not plain", r[1:])
+assert r[3] == ["frame/roads?sheet=1", "frame/roads?sheet=1"], ("a refused token is read as a shape the node lacks", r[3])
+r = stack(FRAMES + """const l = S('one', 'outlines', 'green'), none = []; location.search = '?layout=next&fixture=a-day';
+for (const phase of ['recording', 'silent']) { NX.state.phase = phase; NXStack.draw(EL, [l], null); none.push(asked.length); } const b = EL.innerHTML.includes('nx-plate');
+location.search = '?layout=next'; NX.state.phase = 'ready'; NXStack.draw(EL, [l], null); console.log(JSON.stringify([none, b, asked.length]))""")
+assert r == [[0, 0], True, 1], ("a recording asks the node for its own ground, once it is up or after the node went silent", r)
+print("  · where the stored map does not reach, the cell alone, as large as the sheet takes")
+
+# what an unlocked screen was sent goes when the screen may see less, what was still on its way with it, and what is open to it is asked again
+r = stack(FRAMES + """(async () => { const gone = [], G = 'frame/green?sheet=1', P = 'frame/picture?sheet=1', square = {half: 1000, outline: CELL, polygons: [[[0, 0], [100, 0], [100, 100]]], lines: []}; globalThis.URL.revokeObjectURL = src => gone.push(src);
+  const two = [S('one', 'outlines', 'green'), S('two', 'picture', 'picture')], shown = () => [EL.innerHTML.includes('nx-areas'), EL.innerHTML.includes('blob:')], turn = (phase, viewOnly) => { Object.assign(NX.state, {phase, viewOnly}); NX.emit('data'); NXStack.draw(EL, two, null); };
+  turn('ready', false); ok[G][0](square); ok[P][0]({pixels: 'p', half: 1000}); await beat(); const out = [shown()]; turn('silent', false); turn('ready', false); out.push(shown(), asked.length);
+  turn('ready', true); out.push(shown(), asked.length, [...gone]); const late = ok[G]; turn('refused', true); late[0](square); await beat(); out.push(shown());
+  turn('ready', true); ok[G][0](square); await beat(); out.push(shown()); console.log(JSON.stringify(out)); })()""")
+assert r[:3] == [[True, True], [True, True], 2], ("a drawing is dropped or asked again while the screen may still see it", r)
+assert r[3:6] == [[False, False], 4, ["blob:the-node/1"]], ("a screen that was locked keeps the drawings it had while it was open", r)
+assert r[6:] == [[False, False], [True, False]], ("a drawing asked before the refusal is drawn after it, or one still open to the screen is not asked again", r)
+print("  · a screen that may see less gives back the drawings it was sent")
+
+# how far the picture reaches comes in its header, and a node that does not say so has sent the cells' own
+r = node(NODE + """const sent = half => { globalThis.fetch = async () => ({ ok: true, status: 200, headers: new Headers(half), blob: async () => 'the pixels' }); return NX.get('frame/picture?sheet=1', {as: 'picture'}); };
+  console.log(JSON.stringify([await sent({'X-Half': '600'}), await sent({})]))""")
+assert r == [{"pixels": "the pixels", "half": 600}, {"pixels": "the pixels", "half": None}], ("the picture's reach is not read from its header", r)
+
+# the satellite is pixels: the square's fill the sheet at once, and the cell's own lie under its outline when one is known
+r = stack(FRAMES + """(async () => { const pic = S('one', 'picture', 'picture'), both = [pic, S('two', 'outlines', 'buildings')], image = () => tag(/<image [^>]*>/);
+  NXStack.draw(EL, both, null); ok['frame/picture?sheet=1'][0]({pixels: {}, half: 1000}); await beat(); const square = [asked.map(a => a.join(' ')), image()];
+  NXStack.draw(EL, [S('one', 'picture', 'small')], null); ok['frame/small?sheet=1'][0]({pixels: {}, half: null}); await beat(); const early = image();
+  NXStack.draw(EL, [S('one', 'picture', 'small'), both[1]], null); ok['frame/buildings?sheet=1'][0]({half: null, outline: CELL, polygons: [[[0, 0], [100, 0], [100, 100]]], lines: []}); await beat();
+  const own = [image(), /<clipPath id="nx-own"><path[^>]* d="M/.test(EL.innerHTML)]; NXStack.draw(EL, [pic], null);
+  console.log(JSON.stringify([...square, early, ...own, EL.innerHTML.indexOf('<image') < EL.innerHTML.indexOf('nx-cells') && tag(/<path class="nx-cells"[^>]*>/).d])); })()""")
+assert r[0] == ["frame/picture?sheet=1 picture", "frame/buildings?sheet=1 "], ("the picture is not asked for as the square, once", r[0])
+assert r[1] == {"href": "blob:the-node/1", "x": "-1180", "y": "-1180", "width": "2360", "height": "2360"}, ("the picture waits for another shape, or does not fill the sheet", r[1])
+assert r[2] == {}, ("a picture of the cell is drawn with no outline to lie under", r[2])
+assert r[3] == {"href": "blob:the-node/1", "x": "-944", "y": "-1180", "width": "1888", "height": "1770"} and r[4], ("the cell's picture is not under its outline", r[3:])
+assert str(r[5]).startswith("M0 -590L472 295"), ("the cell is not marked on the square picture at the picture's own scale", r[5])
+print("  · the satellite fills its sheet without waiting, and the cell's own picture lies under its outline")
+
+# a node with several cells answers with all of them and `half: null`: every cell whole on the sheet, the picture under them, one ask a sheet
+r = stack(FRAMES + """(async () => { const both = [S('one', 'outlines', 'green'), S('two', 'picture', 'picture')];
+  const TWO = [CELL[0], CELL[0].map(([x, y]) => [x, y - 1000])];
+  NXStack.draw(EL, both, null); ok['frame/green?sheet=1'][0]({half: null, cells: 2, outline: TWO, polygons: [[[0, 0], [100, 0], [100, 100]]], lines: []});
+  ok['frame/picture?sheet=1'][0]({pixels: {}, half: null}); await beat(); NXStack.draw(EL, both, null); await beat();
+  console.log(JSON.stringify([asked.map(a => a[0]), tag(/<path class="nx-cells"[^>]*>/).d, tag(/<image [^>]*>/)])); })()""")
+assert r[0] == ["frame/green?sheet=1", "frame/picture?sheet=1"], ("a sheet of several cells is asked for twice", r[0])
+assert r[1].count("M") == 2 and max(abs(float(n)) for n in re.findall(r"-?[\d.]+", r[1])) == 1180, ("a cell of the node is cut off at the sheet's edge", r[1])
+assert {k: r[2][k] for k in ("x", "y", "width", "height")} == {"x": "-378", "y": "-472", "width": "755", "height": "1652"}, ("the picture of the cells is not under their outline", r[2])
+print("  · a node with several cells has every one of them whole on its sheets")
+
+# some cells with no shapes: the key says for how many there are, in the node's words and the page's language, and nothing where every cell has them
+for tongue, words in (("en", "There are shapes for 1 of the 2 &lt;cells&gt;."), ("es", "Hay formas para 1 de las 2 celdas.")):
+    r = stack(FRAMES + f"""(async () => {{ const both = [S('one', 'outlines', 'roads'), S('two', 'outlines', 'green')]; NX.data.health = {{...NX.data.health, locale: '{tongue}'}};
+      const cut = {{half: null, cells: 2, outline: [CELL[0], CELL[0].map(([x, y]) => [x, y - 1000])], polygons: [[[0, 0], [100, 0], [100, 100]]], lines: [], note: {{en: 'KNOWN'}}}};
+      const keys = () => EL.innerHTML.split('<button').slice(1);
+      NXStack.draw(EL, both, null); const before = keys();
+      ok['frame/roads?sheet=1'][0]({{...cut, partly: {{en: 'There are shapes for 1 of the 2 <cells>.', es: 'Hay formas para 1 de las 2 celdas.'}}}});
+      ok['frame/green?sheet=1'][0](cut); await beat(); console.log(JSON.stringify([before, keys(), EL.innerHTML])); }})()""")
+    assert r[1][0].count(words) == 1 and r[2].count(words) == 1, (tongue, "the drawing does not say that it covers some of the cells", r[1][0])
+    assert words not in r[0][0] and r[1][1] == r[0][1], (tongue, "a drawing of every cell has words it does not need", r[1][1])
+    assert "KNOWN" not in r[2], (tongue, "the rest of the note is on the page")
+print("  · a drawing that covers some of the node's cells says for how many, and one that covers them all says nothing")
+
+r = stack("""NXStack.draw(EL, [L('one', false), L('two', false)], null); press({layer: 'two'}); press(null);
+NXStack.draw(EL, [L('one', false), L('two', false)], 'two'); press({layer: 'one'}); console.log(JSON.stringify([PRESSED, EL.on.click.length]))""")
+assert r == [["two", "one"], 1], ("a press opens nothing, or opens twice after a redraw", r)
+r = stack("""const ask = (asking, open) => { NX.data.issues = {issues: {k: {stack: {}, asking}}, events: {open}}; NXStack.draw(EL, [L('one', false, {issue: 'k'})], null); return (/data-ask="(\\w+)"/.exec(EL.innerHTML) || [])[1] || ''; };
+console.log(JSON.stringify([ask([{event_id: 1}], [{id: 1, issue: 'k', answer: null}]), ask([], [{id: 1, issue: 'k', answer: {stage: 'acted'}}]), ask([], [])]))""")
+assert r == ["open", "answered", ""], r
+print("  · a press names the layer once, and a key says when an ask waits")
+
+# --- Now: one sentence, one layer opened ------------------------------------------------------------------------------
+NOWS = """const E = id => document.getElementById(id), text = h => String(h).replace(/<svg[\\s\\S]*?<\\/svg>/g, '').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ');
+const at = (id, d) => E(id).on.click[0]({target: {closest: () => (d ? {dataset: d} : null)}}), press = d => at('nx-open', d), out = () => E('nx-open').innerHTML;
+const send = (name, value) => E('nx-open').on.submit[0]({preventDefault() {}, target: {dataset: {form: name}, elements: {words: {value}}}});
+const wait = async () => { for (let i = 0; i < 40; i++) await null; }, posts = () => CALLS.filter(c => c[1] && c[1].method === 'POST').map(c => [c[0], JSON.parse(c[1].body)]);
+const show = d => { Object.assign(NX.data, {health: {locale: 'en', tz: 'Asia/Makassar', city: 'Somewhere'}, alerts: null, actions: null}, d); NX.emit('data', NX.data); };
+"""
+
+
+def now(steps, tz=None):
+    return node(NOWS + steps, "next-core.js", "next-stack.js", "next-now.js", tz=tz)
+
+
+HOURS = [f"2026-10-05T{h:02d}:00:00+08:00" for h in range(20, 24)] + [f"2026-10-06T{h:02d}:00:00+08:00" for h in range(20)]
+
+
+def held(**over):
+    """An invented node with three layers: one with an issue read at three of the four distances, one without an issue
+    and one nobody reads. `over` changes the issue."""
+    issue = {"state": "act", "name": {"en": "Hum"}, "title": {"en": "It hums"}, "tagline": {"en": "Louder than most days."}, "sentence": {"en": "A sentence."},
+             "reason_text": {"en": "over its line"}, "unit": "hu", "dp": 1, "line": {"value": 40, "unit": "hu", "source": "the invented office"},
+             "stack": {"room": {"value": 31.24, "provenance": "live", "sensors": ["a", "b"]}, "yard": {"value": 36, "provenance": "live", "sensors": ["c"]}, "ring": None,
+                       "region": {"value": 28.5, "provenance": "model", "sensors": []}},
+             "series": {"room": [20 + i for i in range(24)], "yard": [None if i in (3, 4) else 30 for i in range(24)], "ring": [None] * 24, "region": None}, "buckets": HOURS,
+             "readouts": [{"value": 6.52, "dp": 1, "unit": "pH", "label": {"en": "acidity"}, "provenance": "live"}, {"value": 12, "dp": 0, "unit": "s", "label": {"en": "period"}, "provenance": "model"}],
+             "asking": [], "pack": "pack-a", **over}
+    layer = lambda key, **o: {"key": key, "pack": "pack-b", "issue": None, "name": {"en": key.title()}, "group": {}, "colour": "sea", "more": False, "state": "live", "reason": None, "lines": [], "licence": None,
+                              "figure": {"value": 5, "unit": "m", "dp": 0, "model": False, "label": {}}, "time": {"this_hour": False, "word": {"en": "the year 2025"}}, "drawing": {"kind": "rings", "href": None}, "could": None, **o}
+    layers = [layer("other", lines=[{"en": "Somebody counted it."}], licence={"name": "CC BY 4.0", "credit": "the invented survey"}),
+              layer("hum", issue="hum", pack="pack-a", colour="heat", time={"this_hour": True, "word": {"en": "today"}}, lines=[{"en": "It hums"}, {"en": "A third line."}]),
+              layer("gone", state="absent", figure=None, reason={"en": "Nobody has sent a reading."}, time={"this_hour": False, "word": None})]
+    return {"layers": {"as_of": "2026-10-06T19:20:00+08:00", "tz": "Asia/Makassar", "kind": "home", "layers": layers},
+            "issues": {"headline": "hum", "lead": {"issue": "hum", "by": "figure"}, "as_of": "2026-10-06T19:20:00+08:00", "distances": ["room", "yard", "ring", "region"],
+                       "labels": {"en": {"room": "house", "yard": "street", "ring": "ring", "region": "region"}}, "issues": {"hum": issue},
+                       "events": {"buttons": {"done": {"en": "Done"}, "not_now": {"en": "Not now"}, "doesnt_fit": {"en": "Doesn't fit"}}, "open": [], "recent": [], "cleared_today": 0}, "sections": []}}
+
+
+def D(**over):
+    return json.dumps(held(**over))
+
+
+r = now(f"show({json.dumps({'layers': snap['layers'], 'issues': snap['issues']})}); console.log(JSON.stringify(['nx-kick', 'nx-head', 'nx-lead'].map(i => E(i).textContent).concat(E('nx-open').dataset.colour, out())))")
+lead = snap["issues"]["issues"][snap["issues"]["lead"]["issue"]]
+assert r[1] == lead["title"]["en"] and r[2] == (lead["tagline"] or lead["sentence"])["en"], ("the sentence on top is not the leading issue's", r[1:3])
+assert "19:" in r[0] and "SOMEWHERE" in r[0] and r[3] == "heat", r[0]
+r = now(f"""show({D()}); const a = [E('nx-head').textContent, E('nx-lead').textContent, text(out())]; const none = {D()}; none.issues.lead = none.issues.headline = null; none.issues.issues = {{}}; none.layers.layers[1].issue = null; show(none);
+console.log(JSON.stringify([...a, E('nx-head').textContent, E('nx-lead').hidden]))""")
+assert r[:2] == ["It hums", "Louder than most days."] and "A third line." in r[2] and "It hums" not in r[2], ("the opened layer says the sentence on top again", r)
+assert r[3:] == ["Now", True], ("with nothing leading the page still says a sentence", r[3:])
+print("  · the sentence on top is the leading issue's, and its layer stands open")
+
+r = now(f"""show({D()}); const dials = () => [...out().matchAll(/<(\\w+)[^>]*class="nx-dial[^"]*"[^>]*?(?:data-dial="(\\w+)")?[^>]*>([\\s\\S]*?)<\\/\\1>/g)].map(m => [m[1], text(m[3])]);
+console.log(JSON.stringify([dials(), (out().match(/class="nx-knob"/g) || []).length, (out().match(/class="nx-tick"/g) || []).length]))""")
+assert [d[1].split()[0] for d in r[0]] == ["HOUSE", "STREET", "RING", "REGION"], r[0]
+assert "31.2" in r[0][0][1] and "2 sensors" in r[0][0][1] and "36.0" in r[0][1][1] and "a model" in r[0][3][1] and r[0][0][0] == "button", r[0]
+assert r[0][2][0] != "button" and "no reading here" in r[0][2][1] and not re.search(r"\d", r[0][2][1]) and r[1:] == [3, 3], ("an empty dial has a figure, a knob or no reason", r)
+r = now(f"""const d = {D(series={'room': None, 'yard': None, 'ring': None, 'region': None}, line=None, stack={'room': None, 'yard': None, 'ring': None, 'region': {'value': 3, 'provenance': 'live', 'sensors': ['x']}})}; show(d);
+console.log(JSON.stringify([text(out()), /nx-knob|nx-tick/.test(out()), /nx-chart/.test(out())]))""")
+assert r[0].count("no reading here") == 3 and "1 sensor" in r[0] and r[1:] == [False, False], ("a single figure got a scale, or an issue without hours a chart", r)
+r = now(f"""const d = {D()}; show(d); at('nx-now', null); NX.emit('layer', 'other'); const a = out(); NX.emit('layer', 'gone'); console.log(JSON.stringify([a, out(), E('nx-open').dataset.colour, PRESSED = 0]))""".replace(", PRESSED = 0", "").replace("at('nx-now', null); ", ""))
+assert "nx-dial" not in r[0] and "nx-chart" not in r[0] and all(w in r[0] for w in ("Somebody counted it.", "the year 2025", "the invented survey", "CC BY 4.0")) and "this hour" not in r[0], r[0]
+assert "Nobody has sent a reading." in r[1] and "nx-dial" not in r[1] and "null" not in r[1] and "undefined" not in r[1], r[1]
+r = now(f"const d = {D()}; d.issues.issues.hum.series.ring[2] = 33; show(d); console.log(JSON.stringify(text(out())))")
+assert "RING silent now" in r, ("a distance that read today and is silent now does not say so", r)
+print("  · four dials from the issue's figures, an empty one with its reason, and none for a layer without an issue")
+r = now(f"""show({D()}); const uses = () => [...new Set([...out().matchAll(/nx-in-sign" href="([^"]+)"/g)].map(m => m[1]))]; const a = uses();
+E('nx-signs').innerHTML = '<symbol id="nx-in-hum"></symbol>'; show({D()}); console.log(JSON.stringify([a, uses()]))""")
+assert r == [["static/signs.svg#sign-hum"], ["#nx-in-hum"]], ("a dial holds the page's drawing of what it measures, or the node's sign where the page has none", r)
+print("  · a dial shows what it measures, and the node's own sign where the page has no drawing for it")
+
+# one hour far above the rest: the day keeps its shape, the spike is cut at the top of the plot with its own figure on it
+SPIKE = {"room": [20 + i % 5 for i in range(9)] + [900] + [20 + i % 5 for i in range(14)], "yard": [22] * 24, "ring": [None] * 24, "region": None}
+DAY = """const day = () => { const o = out(), m = o.match(/nx-day[^"]*" data-distance="room" d="([^"]+)"/), y = m[1].split(/[ML]/).filter(Boolean).map(p => Number(p.split(' ')[1]));
+return { ys: y, over: [...o.matchAll(/<text class="nx-over"[^>]*>([^<]*)</g)].map(m => m[1]), ticks: [...o.matchAll(/<text class="nx-ax nx-ay" data-mark[^>]*>([^<]*)</g)].map(m => Number(m[1])).filter(Number.isFinite), end: [...new Set([...o.matchAll(/<text class="nx-end"[^>]*text-anchor="end">([^<]*)</g)].map(m => m[1]))], words: text(o) }; };"""
+r = now(f"""{DAY} show({D(series=SPIKE)}); const a = day(); show({D()}); const b = day(); show({D(series={**SPIKE, 'room': [20] * 23 + [900]}, stack={'room': {'value': 900, 'provenance': 'live', 'sensors': ['x']}, 'yard': None, 'ring': None, 'region': None})}); console.log(JSON.stringify([a, b, day()]))""")
+rest = [y for i, y in enumerate(r[0]["ys"]) if i != 9]
+assert max(rest) - min(rest) > 20 and r[0]["ys"][9] == 20 and max(r[0]["ticks"]) < 100, ("one spike flattens the day", r[0])
+assert r[0]["over"] == ["900.0"] and "far above the rest" in r[0]["words"] and "900.0" not in r[0]["end"], ("the spike is cut and nothing says so", r[0])
+assert r[1]["over"] == [] and "far above the rest" not in r[1]["words"], ("a plain day says its top is cut", r[1])
+assert r[2]["over"] == [] and max(r[2]["ticks"]) >= 500, ("the figure of now was taken for a spike and cut", r[2])
+print("  · one hour far above the rest does not flatten the day: it is cut at the top, with its own figure")
+
+r = now(f"""show({D()}); press({{dial: 'yard'}}); const lit = () => [E('nx-stack').innerHTML, out()].map(h => [...h.matchAll(/class="(?:nx-hex|nx-day) lit" data-distance="(\\w+)"/g)].map(m => m[1])), on = () => [...out().matchAll(/data-dial="(\\w+)" aria-pressed="true"/g)].map(m => m[1]);
+const a = [lit(), on()]; show({D()}); const b = [lit(), on()]; press({{dial: 'yard'}}); const c = [lit(), on()]; press({{dial: 'yard'}}); NX.emit('layer', 'other'); console.log(JSON.stringify([a, b, c, lit()]))""")
+assert r[0] == [[["yard"], ["yard"]], ["yard"]] == r[1] and r[2] == [[[], []], []] and r[3] == [[], []], ("a dial does not light its cells and its line", r)
+print("  · a dial lights its cells on the sheet and its line on the chart, and a new answer keeps it lit")
+
+r = now(f"""show({D()}); const line = d => new RegExp(`data-distance="${{d}}" d="([^"]*)"`).exec(out().slice(out().indexOf('nx-chart'))), read = () => text(/<p class="nx-read"[\\s\\S]*?<\\/p>/.exec(out())[0]).trim();
+const a = [(line('yard')[1].match(/M/g) || []).length, (line('room')[1].match(/M/g) || []).length, (line('room')[1].match(/L/g) || []).length, line('ring'), (out().match(/data-hour="/g) || []).length, read()];
+press({{hour: '3'}}); a.push(read()); show({D()}); a.push(read(), /aria-valuetext="([^"]*)"/.exec(out())[1]); E('nx-open').on.input[0]({{target: {{id: 'nx-hour', value: '4', dataset: {{}}}}}}); a.push(read()); console.log(JSON.stringify(a))""", tz="America/Lima")
+assert r[0] == 2 and r[1] == 1 and r[2] == 23 and r[3] is None and r[4] == 24, ("the gap was closed, the day joined its own start, or a distance nobody reads got a line", r)
+assert r[5].startswith("19:00") and "house 43.0" in r[5] and "street 30.0" in r[5] and "ring" not in r[5], r[5]
+assert "Mon 5 Oct, 23:00" in r[6] and "house 23.0" in r[6] and "street no reading" in r[6] and r[7] == r[6] and "23:00" in r[8] and "no reading" in r[8], r[6:9]
+assert r[9].startswith("00:00") and "house 24.0" in r[9], r[9]
+r = now(f"show({D(series={'room': [None] * 5 + [21] + [None] * 18, 'yard': None, 'ring': None, 'region': None})}); console.log(JSON.stringify([/class=\"nx-lone\"/.test(out()), /NaN|undefined/.test(out())]))")
+assert r == [True, False], ("one hour alone is not a dot", r)
+# the figure of an opened layer that has no issue carries the same words as its key
+ALONE = """const alone = (hour, silent) => { const d = """ + D() + """, l = d.layers.layers.find(x => x.key === 'other'); NX.state.phase = silent ? 'silent' : 'live';
+Object.assign(l, {issue: null, state: 'live', figure: {value: 3, unit: 'm', dp: 0, model: false, label: {en: 'this hour'}}, time: {this_hour: hour, at: '2026-10-06T11:00:00Z', word: {en: 'today'}}});
+show(d); NX.emit('layer', 'other'); const m = /<dt>([^<]*)</.exec(out()); return m && m[1]; };
+"""
+r = now(ALONE + "console.log(JSON.stringify([alone(true, false), alone(false, false), alone(true, true)]))")
+assert r[0] == "this hour" and r[1] == r[2] and r[1] and "hour" not in r[1], ("an opened layer's old figure is called this hour", r)
+# an hour nobody read at any distance is not in the answer at all: each hour still stands at its own place along the day
+SKIP = HOURS[:10] + HOURS[11:]                                                    # no 06:00
+FULL = [f"2026-10-05T{h:02d}:00:00+08:00" for h in range(17, 24)] + [f"2026-10-06T{h:02d}:00:00+08:00" for h in list(range(3)) + list(range(6, 20))]
+PLACE = """const hr = x => Math.round((Number(x) - 40) / 423 * 23), svg = () => out().slice(out().indexOf('nx-chart'));
+const hand = () => hr(/class="nx-hand" d="M([\\d.]+) /.exec(svg())[1]), cells = () => Object.fromEntries([...svg().matchAll(/data-hour="(\\d+)" x="([\\d.]+)"[^>]*? width="([\\d.]+)"/g)].map(m => [m[1], hr(Number(m[2]) + m[3] / 2)]));
+const lines = () => [...svg().matchAll(/class="nx-day[^"]*" data-distance="room" d="([^"]*)"/g)].map(m => [...m[1].matchAll(/([ML])([\\d.]+) /g)].map(x => x[1] + hr(x[2])))[0];
+"""
+def charted(b):
+    return D(buckets=b, series={"room": [20 + i for i in range(len(b))], "yard": None, "ring": None, "region": None})
+# the last hour's words stand under the last hour, whatever the time the page was asked, and the two scales are told apart
+r = now(PLACE + f"show({charted(SKIP)}); console.log(JSON.stringify([/class=\"nx-ax nx-now-t\"[^>]*>([^<]*)</.exec(svg())[1], [...svg().matchAll(/<text class=\"(nx-ax[^\"]*)\"[^>]*? x=\"([\\d.]+)\"[^>]*>([^<]*)</g)].map(m => [m[1], Number(m[2]), m[3]])]))")
+assert r[0] == "19:00", ("the last hour of the day is named after another time", r[0])
+side = [c for c, x, words in r[1] if x < 40 and words[:1].isdigit()]
+assert len(side) > 1 and set(side) == {"nx-ax nx-ay"} and not [c for c, x, _ in r[1] if x >= 40 and "nx-ay" in c], ("a figure up the side has the class of an hour", r[1])
+r = now(PLACE + f"show({charted(SKIP)}); const c = cells(), a = [c[0], c[9], c[10], c[22], lines()]; press({{hour: '9'}}); console.log(JSON.stringify([...a, hand(), text(out())]))")
+assert r[:4] == [0, 9, 11, 23] and r[5] == 9 and "05:00" in r[6], ("an hour stands at another hour's place along the day", r[:4], r[5])
+assert r[4] == ["M0"] + [f"L{i}" for i in range(1, 10)] + ["M11"] + [f"L{i}" for i in range(12, 24)], ("the line runs across an hour that is not in the answer", r[4])
+# the node was away for three hours, so its last 24 hours reach back past a day: only one day is drawn
+r = now(PLACE + f"show({charted(FULL)}); console.log(JSON.stringify([Object.keys(cells()).length, new Set(Object.values(cells())).size, lines().length, /id=\"nx-hour\"[^>]*min=\"(\\d+)\"/.exec(out())[1], Math.min(...Object.values(cells()))]))")
+assert r[0] == r[1] == r[2] == 21 and r[3] == "3" and r[4] >= 0, ("two days lie over each other on the chart", r)
+# a limit a rounding error away from a day that did not move: the scale still has its steps
+r = now(f"show({D(line={'value': 1000.0000000000001, 'unit': 'hu', 'source': 'the invented office'}, series={'room': [1000] * 24, 'yard': None, 'ring': None, 'region': None}, stack={'room': {'value': 1000, 'provenance': 'live', 'sensors': ['a']}, 'yard': None, 'ring': None, 'region': None})}); console.log(JSON.stringify((out().match(/class=\"nx-grid\"/g) || []).length))")
+assert 1 < r < 12, ("a day that did not move has no scale up its side", r)
+# figures so large that the next round one is past what a number can hold: the page draws the day without a scale, and goes on
+r = now(f"show({D(line={'value': 1.5e308, 'unit': 'hu', 'source': 'the invented office'}, series={'room': [1.5e308] * 24, 'yard': None, 'ring': None, 'region': None}, stack={'room': {'value': 1.5e308, 'provenance': 'live', 'sensors': ['a']}, 'yard': None, 'ring': None, 'region': None})}); console.log(JSON.stringify([(out().match(/class=\"nx-grid\"/g) || []).length, out().includes('nx-plot') || out().includes('<svg'), out().includes('NaN')]))")
+assert r == [0, True, False], ("a figure at the edge of what a number holds", r)
+print("  · the chart draws the served hours in the node's zone, a gap stays a gap, and an hour pressed is read")
+
+r = now(f"""const d = {D()}; show(d); const a = text(out()); d.layers.layers[1].time = {{this_hour: false, word: {{en: 'yesterday'}}}}; show(d); console.log(JSON.stringify([a, text(out())]))""")
+assert "this hour" in r[0] and "this hour" not in r[1] and "yesterday" in r[1], r
+r = now(f"""const d = {D()}; d.layers.layers.forEach(l => {{ l.time = {{at: '2026-10-06T11:00:00Z', this_hour: true, word: {{en: 'today'}}}}; l.state = 'live'; }}); show(d); const all = () => out() + E('nx-stack').innerHTML; const a = all();
+NX.state.phase = 'silent'; show(d); const b = all(); console.log(JSON.stringify([text(a), a.includes('data-now'), text(b), b.includes('data-now')]))""")
+assert "this hour" in r[0] and " LIVE " in r[0] and r[1], r[0][:300]
+assert "this hour" not in r[2] and " live " not in r[2].lower() and "today" not in r[2] and "19:00" in r[2] and not r[3], ("a node that went silent still says this hour, or live", r[2][:300], r[3])
+assert all(w in r[0] for w in ("acidity", "6.5", "pH", "period", "12", "a model")), ("the readouts of the issue are not in its panel", r[0])
+r = now(f"""const d = {D(line={'value': 500, 'unit': 'hu', 'source': 'the invented office'})}; show(d); console.log(JSON.stringify(text(out())))""")
+assert "500" in r and "lowest" not in r and "highest" not in r, ("a scale that reaches the limit is called the day's highest reading", r[-500:])
+r = now("""const d = """ + D() + """; d.issues.sections = [
+ {id: 's1', pack: 'council', stage: 'observe', title: {en: 'Open motions'}, note: {en: 'Counted on Mondays.'}, expected: 1, readouts: [{value: 4, dp: 0, unit: 'motions', label: {en: 'open motions'}, provenance: 'live'}]},
+ {id: 's2', pack: 'council', stage: 'observe', title: {en: '<b>Minutes</b>'}, expected: 1, readouts: []}, {id: 's3', pack: 'council', stage: 'measure', title: {en: 'Elsewhere'}, expected: 1, readouts: []}];
+ANSWERS = {packs: [{id: 'council', name: 'Banyan council'}]}; show(d); const a = text(E('nx-packs').innerHTML); await wait(); const b = E('nx-packs').innerHTML; show(d); await wait();
+const n = CALLS.filter(c => c[0] === 'packs').length; ANSWERS = {packs: 403}; console.log(JSON.stringify([a, text(b), n, b.includes('<b>Min')]))""")
+assert "council" in r[0] and r[1].count("Banyan council") == 1 and all(w in r[1] for w in ("Open motions", "4", "motions", "Counted on Mondays.", "Minutes", "No reading yet")) and "Elsewhere" not in r[1], r
+assert r[2] == 1 and not r[3], ("the names of the packs are asked for more than once, or markup in a title is markup", r)
+r = now("const d = " + D() + """; d.issues.sections = [{id: 's1', pack: 'council', stage: 'observe', title: {en: 'Open motions'}, expected: 1, readouts: []}]; ANSWERS = {packs: [{id: 'council', name: 'Banyan council'}]}; const n = [];
+for (const [search, phase] of [['?layout=next&fixture=a-day', 'recording'], ['?layout=next&fixture=a-day', 'silent'], ['?layout=next', 'ready']]) { location.search = search; NX.state.phase = phase; show(d); await wait(); n.push(CALLS.filter(c => c[0] === 'packs').length); }
+console.log(JSON.stringify(n))""")
+assert r == [0, 0, 1], ("a recording asks the node for the names of its packs, once it is up or after the node went silent", r)
+print("  · 'this hour' only when the node says it, readouts in the panel, and a pack's sections under its name")
+
+# --- an ask is answered by a person ---------------------------------------------------------------------------------------
+EVENT = {"id": 7, "issue": "hum", "kind": "danger", "level": "act", "opened_at": "2026-10-06T13:05:00+08:00", "cleared_at": None, "peak": 44, "line": 40, "action": {"id": "x", "text": {"en": "Close the lid."}}, "message": None, "answer": None}
+
+
+def asked(actor="Ana", view="false", answer="{ok: true}"):
+    store = f"STORE.planetai_actor = '{actor}'; " if actor else ""
+    return store + f"""const d = {D(asking=[{'event_id': 7, 'since': EVENT['opened_at'], 'says': {'en': 'It hums.'}, 'how': {'en': 'Answer it.'}}])}; d.issues.events.open = [{json.dumps(EVENT)}];
+NX.state.viewOnly = {view}; ANSWERS = {{actions: {answer}}}; let LOADS = 0; NX.load = async () => {{ LOADS++; }}; show(d); const buttons = () => [...out().matchAll(/data-answer="(\\w+)"/g)].map(m => m[1]);
+"""
+
+
+r = now(asked() + """const a = [text(out()), buttons()]; press({answer: 'not_now', event: '7'}); await wait(); const b = [posts(), LOADS, text(out()), buttons()];
+d.issues.issues.hum.asking = []; d.issues.events.open[0].answer = {stage: 'acknowledged', actor: 'Ana', ts: '2026-10-06T19:25:00+08:00', held_until: '2026-10-06T22:25:00+08:00'}; show(d); console.log(JSON.stringify([...a, ...b, text(out()), buttons()]))""")
+assert "Close the lid." in r[0] and "dangerous" in r[0].lower() and "13:05" in r[0] and r[1] == ["done", "not_now", "doesnt_fit"], r[:2]
+assert r[2] == [["actions", {"event_id": 7, "stage": "acknowledged", "actor": "Ana", "note": ""}]] and r[3] == 1, ("the answer is not the call today's page makes", r[2:4])
+assert "Ana" in r[4] and "Not now" in r[4] and r[5] == [], ("after the answer the page does not say who took it", r[4:6])
+assert "Not now" in r[6] and "Ana" in r[6] and "19:25" in r[6] and "22:25" in r[6] and r[7] == [], r[6:]
+# the hold ran out and it is still high: the node asks again, so the page does, under the answer that stood
+AGAIN = """d.issues.events.open[0].answer = {stage: 'acknowledged', actor: 'Ana', ts: '2026-10-06T14:00:00+08:00', held_until: '2026-10-06T17:00:00+08:00'}; show(d); """
+r = now(asked() + AGAIN + """const a = [text(out()), buttons()]; press({answer: 'done', event: '7'}); await wait(); const b = [posts().length, text(out()), buttons()];
+d.issues.events.open[0].answer = {stage: 'acted', actor: 'Ana', ts: '2026-10-06T19:25:00+08:00'}; show(d); console.log(JSON.stringify([...a, ...b, text(out()), buttons()]))""")
+assert "Not now" in r[0] and "17:00" in r[0] and "still open" in r[0].lower() and r[1] == ["done", "not_now", "doesnt_fit"], ("an event asked again cannot be answered", r[:2])
+assert r[2] == 1 and "The node has it." in r[3] and "17:00" not in r[3] and r[4] == [], ("the new answer is not the one said", r[2:5])
+assert "19:25" in r[5] and r[6] == ["done", "not_now", "doesnt_fit"], ("the node's word on whether it still asks is not followed", r[5:])
+# the minute's load can bring the new answer before the call that made it is back: from there on the node's word stands
+r = now(asked(answer="""() => { d.issues.events.open[0].answer = {stage: 'acknowledged', actor: 'Ana', ts: '2026-10-06T19:25:00+08:00', held_until: '2026-10-06T19:26:00+08:00'}; return {ok: true}; }""")
+        + "press({answer: 'not_now', event: '7'}); await wait(); show(d); console.log(JSON.stringify([posts().length, buttons()]))")
+assert r == [1, ["done", "not_now", "doesnt_fit"]], ("an event that asks again has no buttons, for an answer the node already gave back", r)
+for word, stage in (("done", "acted"), ("doesnt_fit", "dismissed")):
+    r = now(asked() + f"press({{answer: '{word}', event: '7'}}); await wait(); console.log(JSON.stringify(posts()))")
+    assert r[0][1]["stage"] == stage, r
+r = now(asked(actor=None) + """press({answer: 'done', event: '7'}); await wait(); const a = [posts().length, out().includes('data-form="name"')]; send('name', '  '); await wait(); a.push(posts().length);
+send('name', ' Ana '); await wait(); console.log(JSON.stringify([...a, posts(), STORE.planetai_actor]))""")
+assert r[:3] == [0, True, 0] and r[3][0][1]["actor"] == "Ana" and r[4] == "Ana", ("an answer went without a name", r)
+r = now(asked(view="true") + "press({answer: 'done', event: '7'}); await wait(); console.log(JSON.stringify([text(out()), buttons(), posts().length]))")
+assert r[1] == [] and r[2] == 0 and "cannot answer" in r[0] and "Close the lid." in r[0], ("a screen that may not answer has buttons, or does not say so", r)
+for answer, words in (("401", "cannot answer"), ("409", "too old"), ("'down'", "did not answer")):
+    r = now(asked(answer=answer) + "ANSWERS.detail = 'this ask is too old'; press({answer: 'done', event: '7'}); await wait(); console.log(JSON.stringify([text(out()), buttons().length, LOADS]))")
+    assert words in r[0] and r[1] == 3 and "Ana" not in r[0].split(words)[0][-20:], ("a refusal is not said, or it took the buttons away", answer, r)
+r = now(asked() + "press({answer: 'done', event: '7'}); press({answer: 'done', event: '7'}); await wait(); console.log(JSON.stringify(posts().length))")
+assert r == 1, "pressing twice answers twice"
+# the answer goes and the form with it: the keyboard stands on the sentence that says who took it, or on the refusal
+KEYS = """let ON = null; E('nx-open').querySelectorAll = () => [...out().matchAll(/data-key="([^"]+)"/g)].map(m => ({dataset: {key: m[1]}, focus() { ON = m[1]; }})); """
+for answer, key in (("{ok: true}", "took-event-7"), ("409", "fault-event-7")):
+    r = now(asked(actor=None, answer=answer) + KEYS + "press({answer: 'done', event: '7'}); send('name', 'Ana'); await wait(); console.log(JSON.stringify([ON, out().includes(`data-key=\"${ON}\"`)]))")
+    assert r == [key, True], ("after an answer the keyboard is nowhere", r)
+# an event is answered and another ask of the same subject still waits: both are said, the answered one first
+STILL = """d.issues.issues.hum.asking = [{alert_id: 91, since: '2026-10-06T09:03:00+08:00', says: {en: 'asked at 09:03, and still true'}, how: {en: 'Reply on Telegram.'}}]; """
+r = now(asked() + STILL + """d.issues.events.open[0].answer = {stage: 'acted', actor: 'Ana', ts: '2026-10-06T19:25:00+08:00'}; show(d); console.log(JSON.stringify([text(out()), buttons()]))""")
+assert "Close the lid." in r[0] and "by Ana" in r[0] and "still true" in r[0].split("by Ana")[1] and r[1] == [], ("another ask took the place of the answer", r)
+print("  · an ask is answered by a person with today's own call, a refusal is said, and a read-only screen has no buttons")
+
+ALERT = {"id": 31, "ts": "2026-10-06T18:00:00+08:00", "rule_id": "pack-a/loud", "level": "act", "text": "Somebody is loud.",
+         "buttons": [[{"text": {"en": "I heard it"}, "value": "heard", "stage": "acted"}, {"text": {"en": "Not mine"}, "value": "no", "stage": "dismissed", "ask": {"en": "Why not?"}}]]}
+STEP = f"STORE.planetai_actor = 'Ana'; const d = {D()}; NX.state.viewOnly = false; ANSWERS = {{actions: {{ok: true}}}}; NX.load = async () => {{}}; d.actions = []; const choices = h => [...h.matchAll(/data-choice=\"(\\w+)\"/g)].map(m => m[1]);\n"
+r = now(STEP + f"""d.alerts = [{json.dumps(ALERT)}, {{...{json.dumps(ALERT)}, id: 32, ts: '2026-10-01T18:00:00+08:00'}}, {{...{json.dumps(ALERT)}, id: 33, buttons: null}}]; show(d);
+const a = [text(out()), choices(out()), /data-ask="(\\w+)"/.exec(E('nx-stack').innerHTML)[1]]; press({{choice: 'no', alert: '31'}}); await wait(); a.push(posts()[0], text(out()), choices(out()));
+send('note', 'It was the neighbour'); await wait(); a.push(posts()[1], out().includes('data-form="note"')); d.alerts[0].rule_id = 'pack-z/x'; d.actions = []; show(d); a.push(choices(out()), choices(E('nx-packs').innerHTML)); console.log(JSON.stringify(a))""")
+assert "Somebody is loud." in r[0] and r[1] == ["heard", "no"] and r[2] == "open", ("a pack's ask is not in its layer, or an old one still asks", r[:3])
+assert r[3] == ["actions", {"alert_id": 31, "choice": "no", "actor": "Ana", "note": ""}] and "Why not?" in r[4] and r[5] == [], r[3:6]
+assert r[6] == ["actions", {"alert_id": 31, "choice": "no", "actor": "Ana", "note": "It was the neighbour"}] and r[7] is False, r[6:8]
+assert r[8] == [] and r[9] == [], ("an ask of a pack without a layer stayed in another pack's layer", r[8:])
+r = now(STEP + f"d.alerts = [{{...{json.dumps(ALERT)}, rule_id: 'pack-z/x'}}]; show(d); console.log(JSON.stringify([choices(out()), choices(E('nx-packs').innerHTML)]))")
+assert r == [[], ["heard", "no"]], ("a pack with no layer has nowhere to ask", r)
+r = now(STEP + f"d.alerts = [{{...{json.dumps(ALERT)}, rule_id: 'pack-z/x'}}]; d.layers.layers.forEach(l => {{ l.pack = null; }}); show(d); console.log(JSON.stringify([choices(out()), E('nx-stack').innerHTML.includes('data-ask=\"open\"')]))")
+assert r == [[], False], ("a layer of no pack took another pack's ask", r)
+print("  · a pack's own ask stands in that pack's layer, or under its name below, and its note goes with the same choice")
+
+r = now(f"""const d = {D()}; show(d); NX.emit('layer', 'other'); show(d); const a = E('nx-open').dataset.colour; NARROW = true; NX.emit('layer', 'hum'); const f = E('nx-open').focused || 0; press({{back: ''}}); console.log(JSON.stringify([a, f]))""")
+assert r == ["sea", 1], ("a new answer closed the layer the reader had open, or a phone was not taken to it", r)
+r = now(asked(actor=None) + "press({answer: 'done', event: '7'}); E('nx-open').on.input[0]({target: {id: 'nx-words1', name: 'words', value: 'An', dataset: {}}}); show(d); console.log(JSON.stringify(out().includes('value=\"An\"')))")
+assert r is True, "a new answer from the node took the words somebody was typing"
+print("  · a new answer keeps the opened layer and the words somebody is typing")
+
+# the way in: today's page has one link to this address, in Set up, whether or not the screen is unlocked
+setup = (STATIC / "doors-setup.js").read_text()
+screen = setup[setup.index("function sScreen("):setup.index("/* the phone's unlock")]
+for unlocked in ("true", "false"):
+    prog = "const DOORS_TOKEN = () => '', esc = String, D = {};\n" + screen + f"process.stdout.write(sScreen({unlocked}));"
+    r = subprocess.run(["node", "-"], input=prog, capture_output=True, text=True, check=False)
+    assert r.returncode == 0, r.stderr[-800:]
+    assert r.stdout.count('<a href="/?layout=next">Try the new page</a>') == 1, ("Set up has no way to the new page", unlocked)
+print("  · Set up, This screen, links to the new page")
+
+print("next page: PASS")

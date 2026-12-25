@@ -275,13 +275,15 @@ def _answer(fr: Frame, shape: str, polygons: list, lines: list, credits: list[st
     note = dict(NOTE)
     partly = reached is not None and reached < len(fr.cells)
     if partly:
-        note = {k: f"{v} {PARTLY[k].format(n=reached, m=len(fr.cells))}" for k, v in note.items()}
+        said = {k: v.format(n=reached, m=len(fr.cells)) for k, v in PARTLY.items()}
+        note = {k: f"{v} {said[k]}" for k, v in note.items()}
     ans = _Cut(schema="frame-v0", shape=shape, unit="m", cells=len(fr.cells), outline=fr.outline,
                polygons=polygons, lines=lines, note=note, credit=" · ".join(c for c in credits if c))
     if fr.half:
         ans["half"] = fr.half
     if partly:
         ans.reached = reached
+        ans["partly"] = said
     return ans
 
 

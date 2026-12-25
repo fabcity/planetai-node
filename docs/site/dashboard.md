@@ -6,15 +6,16 @@ there, whether that worked, and what the machine itself is doing. The node compu
 sentence, number and state word on it comes from the node's routes. A number the page worked out for itself would be
 a bug.
 
-The address `/` opens one of three pages:
+The address `/` opens one of four pages:
 
 | address | what it opens |
 |---|---|
 | `/` | the five doors, Now, Place, Node, Data and Wall, with Set up behind the gear. The default |
 | `/?layout=mobile` | the phone page, one column. A phone opening `/` is moved here on its own, see [The phone page](#the-phone-page) |
 | `/?layout=classic` | the classic dashboard, with its ladder, its three modes and its six views, see [The classic dashboard](#the-classic-dashboard) |
+| `/?layout=next` | the new page, to try. Only its Now works so far, see [The new page, to try](#the-new-page-to-try) |
 
-All three read the same routes with the same token, kept in the browser as `planetai_admin` (the admin token) or
+All four read the same routes with the same token, kept in the browser as `planetai_admin` (the admin token) or
 `planetai_act` (the reply token, for closing a loop, which can answer the node and change nothing). Every file the pages load,
 scripts, stylesheets, fonts and the vendored map and drawing libraries, is served by name from `GET /static/{name}`,
 so the dashboard draws on a network with no route out.
@@ -288,7 +289,7 @@ which settings it holds.
 | **System** | tuning numbers, how the classic ground is drawn (`UI_GROUND`), the layout Arrange writes, whether [Grafana](grafana.md) is running and how to open it, and what is read once at start |
 | **Rooms** | the household's word for where each of its sensors is, which every alert, the report and every page then use. Never on the Wall; a screen without the token reads "Room A" and "Sensor 1", see [Sharing](sharing.md#rooms-and-sensor-names-stay-in-the-house) |
 | **Machine** | the machine under the node (`GET /machine`) and how long its disk lasts (`GET /storage`) |
-| **This screen** | the two token fields and **Unlock this screen**. With the admin token, **Show the code** under "A phone" draws a QR code that opens the phone page holding the token for closing a loop |
+| **This screen** | the two token fields and **Unlock this screen**. With the admin token, **Show the code** under "A phone" draws a QR code that opens the phone page holding the token for closing a loop. **Try the new page** opens [the new page](#the-new-page-to-try) |
 | **Updates** | the version running, the latest release, and how to update. **Automatic updates** is the switch for `AUTO_UPDATE` (it is drawn only in Updates): it is greyed out on a git checkout and while `UPDATE_CHECK` is off, and it needs the admin token to change. When it is on, the line under it says which release is next and from what day. **Last update** shows the version, the date, who started it (by itself, or Update now) and whether it was done, failed or not installed (the host refused it, or the download did not arrive). **Update now** shows when a newer release is out on a node installed from the release download, needs the admin token, and installs at once, without the 5 days or the hour. It says what the host is doing while it runs, and the page reloads when the node is back |
 
 A save sends only the fields you edited. A value saved here is live within 20 seconds and wins over `.env`; a blank
@@ -393,6 +394,39 @@ included: `/ground/*` is public data (OpenStreetMap, OpenAerialMap, Sentinel-2) 
 answers without what it says relative to the node (`is_node`, `cells_from_node`, `ring_polar`, `children_polar`). At
 `off` it walks only on an unlocked phone. The phone page reads the node again when it is shown again and what it drew
 is more than five minutes old.
+
+## The new page, to try
+
+There is a new page at `/?layout=next`, and so far only its Now works. The page at `/` is the same as before. To open the
+new one, add `/?layout=next` to your node's address, or press **Try the new page** in Set up › This screen. **Leave this
+one**, at the foot, takes you back to `/`, and your browser does not remember the visit.
+
+Now begins with one sentence about how the place is at this moment. Under it every layer your node can hold is a sheet
+in a stack, and beside the stack each layer has a key with its name, its figure, when that figure is from and how it
+stands: live, a model, partial or not read. A layer with nothing to show says why. When a drawing has shapes for some of
+your cells only, the key says for how many.
+
+Press a sheet or its key and the layer opens:
+
+- **What it asks of you.** If a pack has a question open, it is here with its buttons, and your answer goes where it
+  goes today, `POST /actions`. A screen with no token still shows what went over its line, but it cannot answer, and it
+  does not get the packs' own questions. If the node refuses the token a screen has, the page says so and you can type
+  another one.
+- **Four dials.** The same reading at the house, the street, the ring and the region, on a layer that has readings by
+  distance. A dial with nothing to read says so. A community node shows three, and the house joins them only when the page
+  gets an indoor reading. Press one to light its cells and its line in the day.
+- **The day.** On those same layers, the last day as a chart with one line for each distance, and a gap where an hour has no
+  reading. Move the slider under it, with a finger, the mouse or the arrow keys, and it reads each hour at every distance.
+  If one hour is far above the rest, the chart cuts it at the top and writes its figure there.
+- **Where it comes from.** The source, its licence and when the figure is from.
+
+Every figure comes from the node, from [`/layers`](api.md#get-layers) and `/issues`, and the page only draws it. It
+works on a network with no internet, on paper and dark, on a phone and on a wall screen. If the node stops answering, the
+page keeps its last figures and says which day and hour they are from.
+
+The other five doors (place, map, node, data and wall) open today's page at the matching place.
+On a phone the node door opens the phone page at its Node section, or the full dashboard at its
+Node view when this browser remembers **Full dashboard**. The days ahead are not here yet.
 
 ## Times, languages and fixtures
 

@@ -491,6 +491,7 @@ for shape in whole:
     for key in ("polygons", "lines"):
         assert got[key] == whole[shape][key], f"{shape}: the home cell complete and nothing of the other"
     assert got["note"] == {k: f"{frame.NOTE[k]} {v}" for k, v in MORE.items()}, "and the note says for how many"
+    assert got["partly"] == MORE and "partly" not in whole[shape], "and by itself, where some cells have none"
     assert got["cells"] == 2 and len(got["outline"]) == 2
 refetched(limit(max(h3.great_circle_distance((LAT, LON), v, unit="m") for v in h3.cell_to_boundary(beside))) + 4)
 got = frame.cut(cur, two_, "roads")
