@@ -35,6 +35,15 @@ one more feed for the board.
 - **25 Dec: tests, their data and the docs use the middle of the node's cell.** Where one of them needs a place near
   node 1, it takes the middle of its cell, and the ground drawing that ships with the page is redrawn from there. The
   page and the node's code stay the same.
+- **25 Dec: you can save your cell as a picture or a drawing.** Ask for `/frame/cell.png` or `/frame/cell.svg` with the
+  household's token. The file has the buildings, the green, the roads, the water, the contour lines and the streams the
+  node holds, cut at the edge of its own cells, with no coordinates and no mark on your house. The credits under the
+  drawing are printed as they were written, so if you use a height file of your own, read its credit before you send
+  anything, because it can name a place. What the node does not have is named there too. A neighbour who knows the
+  streets can still recognise the drawing, and several cells together tell more of where you are than one. The page has
+  no button for it yet. See
+  [Place](docs/site/place.md#save-your-cell-as-a-picture-or-a-drawing) and
+  [the API](docs/site/api.md#get-frameshape).
 
 ## v0.94.0 — 2026-12-11 — A community node day to day
 
