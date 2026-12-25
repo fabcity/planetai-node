@@ -5,7 +5,10 @@ with no type, the named places with no opening hours, the roads with no name. Pr
 Fix the map with StreetComplete, Every Door or iD at openstreetmap.org; never from Google imagery or Google Maps.
 """
 import os
+import sys
 import psycopg
+sys.path.insert(0, os.path.dirname(__file__))
+import adapter as A
 
 lat, lon = float(os.environ["NODE_LAT"]), float(os.environ["NODE_LON"])
 radius = int(os.getenv("PLACE_RADIUS_M", "1000"))
@@ -20,25 +23,26 @@ with psycopg.connect(os.environ["DATABASE_URL"]) as con, con.cursor() as cur:
     cur.execute("SELECT to_regclass('place_features') IS NOT NULL")
     if not cur.fetchone()[0]:
         raise SystemExit("no place data yet: enable the place pack and let it poll once (or: planetai run place refresh)")
-    cur.execute("SELECT count(*) FROM place_features WHERE kind='building'"); osm_b = cur.fetchone()[0]; say(f"{osm_b:,} buildings on the map")
+    cur.execute(A.DDL); con.commit()       # `counted` below: what is within the radius, of the shapes that reach further
+    cur.execute("SELECT count(*) FROM place_features WHERE counted AND kind='building'"); osm_b = cur.fetchone()[0]; say(f"{osm_b:,} buildings on the map")
     cur.execute("SELECT to_regclass('place_buildings_sat') IS NOT NULL"); has_sat = cur.fetchone()[0]
     sat_b, sat_conf = 0, 0.0
     if has_sat:
-        cur.execute("SELECT count(*), coalesce(avg(confidence),0) FROM place_buildings_sat WHERE source='open_buildings_v3'"); sat_b, sat_conf = cur.fetchone(); say(f"{sat_b:,} satellite footprints")
+        cur.execute("SELECT count(*), coalesce(avg(confidence),0) FROM place_buildings_sat WHERE counted AND source='open_buildings_v3'"); sat_b, sat_conf = cur.fetchone(); say(f"{sat_b:,} satellite footprints")
     # satellite buildings with no OSM building within 3 m: the ones to draw
     unmapped = 0
     if sat_b:
         say("comparing the two (indexed; a few seconds)")
         # geometry, not geography: geography casts skip the spatial index and this becomes millions of distance calculations
-        cur.execute("""SELECT count(*) FROM place_buildings_sat s WHERE source='open_buildings_v3' AND NOT EXISTS (
-                         SELECT 1 FROM place_features f WHERE f.kind='building' AND ST_DWithin(f.geom, s.geom, 0.00003))""")
+        cur.execute("""SELECT count(*) FROM place_buildings_sat s WHERE s.counted AND source='open_buildings_v3' AND NOT EXISTS (
+                         SELECT 1 FROM place_features f WHERE f.counted AND f.kind='building' AND ST_DWithin(f.geom, s.geom, 0.00003))""")
         unmapped = cur.fetchone()[0]; say(f"{unmapped:,} footprints with nothing drawn near them")
-    cur.execute("SELECT count(*) FROM place_features WHERE kind='building' AND coalesce(tags->>'building','yes')='yes'"); untyped = cur.fetchone()[0]
-    cur.execute("SELECT category, count(*) FROM place_features WHERE kind='poi' GROUP BY category"); by_cat = dict(cur.fetchall())
-    cur.execute("SELECT count(*) FROM place_features WHERE kind='poi' AND name IS NOT NULL AND NOT (tags ? 'opening_hours')"); no_hours = cur.fetchone()[0]
-    cur.execute("SELECT count(*) FROM place_features WHERE kind='poi' AND name IS NULL"); unnamed_poi = cur.fetchone()[0]
-    cur.execute("SELECT count(*) FROM place_features WHERE kind='road' AND name IS NULL AND tags->>'highway' IN ('residential','tertiary','secondary','primary','unclassified')"); unnamed_roads = cur.fetchone()[0]
-    cur.execute("SELECT name FROM place_features WHERE kind='poi' AND name IS NOT NULL AND NOT (tags ? 'opening_hours') ORDER BY name LIMIT 15"); sample = [r[0] for r in cur.fetchall()]
+    cur.execute("SELECT count(*) FROM place_features WHERE counted AND kind='building' AND coalesce(tags->>'building','yes')='yes'"); untyped = cur.fetchone()[0]
+    cur.execute("SELECT category, count(*) FROM place_features WHERE counted AND kind='poi' GROUP BY category"); by_cat = dict(cur.fetchall())
+    cur.execute("SELECT count(*) FROM place_features WHERE counted AND kind='poi' AND name IS NOT NULL AND NOT (tags ? 'opening_hours')"); no_hours = cur.fetchone()[0]
+    cur.execute("SELECT count(*) FROM place_features WHERE counted AND kind='poi' AND name IS NULL"); unnamed_poi = cur.fetchone()[0]
+    cur.execute("SELECT count(*) FROM place_features WHERE counted AND kind='road' AND name IS NULL AND tags->>'highway' IN ('residential','tertiary','secondary','primary','unclassified')"); unnamed_roads = cur.fetchone()[0]
+    cur.execute("SELECT name FROM place_features WHERE counted AND kind='poi' AND name IS NOT NULL AND NOT (tags ? 'opening_hours') ORDER BY name LIMIT 15"); sample = [r[0] for r in cur.fetchall()]
 
 expected = ["food", "market", "retail", "education", "health", "worship", "services", "lodging"]
 zero = [c for c in expected if not by_cat.get(c)]

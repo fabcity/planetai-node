@@ -90,13 +90,14 @@ def block(x0, y0, x1, y1):
 
 
 class Area:
-    """A box in metres from the house, and the circle that bounds it, if one does."""
-    def __init__(self, box, r=None): self.box, self.r = box, r
+    """A box in metres from the house, the circle that bounds it, if one does, and the circle cut out of it."""
+    def __init__(self, box, r=None, hole=0): self.box, self.r, self.hole = box, r, hole
     def intersection(self, other, _error): return Area(self.box, other.r)
+    def difference(self, other, _error): return Area(self.box, self.r, other.r)
     def touches(self, b):
         x0, y0, x1, y1 = (max(b[0], self.box[0]), max(b[1], self.box[1]), min(b[2], self.box[2]), min(b[3], self.box[3]))
-        near = [min(max(0, a), b) for a, b in ((x0, x1), (y0, y1))]
-        return x0 <= x1 and y0 <= y1 and (self.r is None or math.hypot(*near) <= self.r)
+        near, far = [min(max(0, a), b) for a, b in ((x0, x1), (y0, y1))], [max(-a, b) for a, b in ((x0, x1), (y0, y1))]
+        return x0 <= x1 and y0 <= y1 and (self.r is None or math.hypot(*near) <= self.r) and math.hypot(*far) >= self.hole
 
 
 class Building:
@@ -126,7 +127,12 @@ INSIDE = [Building(0.70, (40, 40, 50, 50)),                              # in on
           Building(0.90, (-6, -4, 4, 6)),                                # on both: the house itself
           Building(0.95, (RADIUS - 5, 20, RADIUS + 5, 30)),              # on the edge of the circle
           Building(0.99, (-30, 500, -4, 510), (4, 500, 30, 510))]        # one building in two parts, across the meridian
-OUTSIDE = [Building(0.50, (60, 60, 70, 70)), Building(0.90, (RADIUS + 50, 0, RADIUS + 60, 10))]    # not sure enough; too far
+# drawn and not counted: in one quadrant, across the parallel of the house, and on the edge of the wider circle
+SHAPES = RADIUS + 200
+BETWEEN = [Building(0.72, (RADIUS + 50, 20, RADIUS + 60, 30)), Building(0.82, (-RADIUS - 90, -5, -RADIUS - 80, 5)),
+           Building(0.92, (20, SHAPES - 5, 30, SHAPES + 5))]
+OUTSIDE = [Building(0.50, (60, 60, 70, 70)), Building(0.50, (RADIUS + 50, 60, RADIUS + 60, 70)),       # not sure enough
+           Building(0.90, (SHAPES + 50, 0, SHAPES + 60, 10))]                                          # too far
 
 
 def corners(c):
@@ -136,7 +142,7 @@ def corners(c):
 
 town = types.SimpleNamespace(
     Geometry=types.SimpleNamespace(Point=lambda xy: types.SimpleNamespace(buffer=lambda r: Area((-r, -r, r, r), r)), Rectangle=lambda c: Area(corners(c))),
-    FeatureCollection=lambda _id: Buildings(INSIDE + OUTSIDE), Filter=types.SimpleNamespace(gte=lambda prop, v: v))
+    FeatureCollection=lambda _id: Buildings(INSIDE + BETWEEN + OUTSIDE), Filter=types.SimpleNamespace(gte=lambda prop, v: v))
 
 
 class Kept:
@@ -151,15 +157,18 @@ class Kept:
 
 
 kept = Kept()
-count, mean = S.footprints(town, kept, *HOUSE, RADIUS)
-stored = [json.loads(r[3]) for r in kept.rows]
-for b in INSIDE:
-    assert stored.count(b.geometry()) == 1, f"the building of confidence {b.confidence} is stored whole {stored.count(b.geometry())} times"
-assert len(stored) == count == len(INSIDE), f"{len(INSIDE)} buildings, {len(stored)} rows and a count of {count}"
 sure = sum(b.confidence for b in INSIDE) / len(INSIDE)
-assert abs(mean - sure) < 1e-9 and abs(sum(r[1] for r in kept.rows) / len(kept.rows) - sure) < 1e-9, f"each building weighs once in the mean: {mean} for {sure}"
-assert {r[2] for r in kept.rows} == {100.0}, "and each keeps its own area"
-print("  footprints: a building on a line between two quadrants is stored whole, once, and counted once")
+for shapes, beyond in ((SHAPES, BETWEEN), (RADIUS, [])):       # a wider circle for the shapes, and one circle for both
+    count, mean = S.footprints(town, kept, *HOUSE, RADIUS, shapes)
+    stored = [json.loads(r[3]) for r in kept.rows]
+    for b in INSIDE + beyond:
+        assert stored.count(b.geometry()) == 1, f"the building of confidence {b.confidence} is stored whole {stored.count(b.geometry())} times"
+    assert len(stored) == len(INSIDE + beyond) and count == len(INSIDE), f"{len(INSIDE)} buildings to count and {len(beyond)} to draw, {len(stored)} rows and a count of {count}"
+    counted = [r for r in kept.rows if r[4]]
+    assert sorted(r[1] for r in counted) == sorted(b.confidence for b in INSIDE), "the rows say which are counted: all that touch the counting circle, its edge included"
+    assert abs(mean - sure) < 1e-9 and abs(sum(r[1] for r in counted) / len(counted) - sure) < 1e-9, f"each building weighs once in the mean: {mean} for {sure}"
+    assert {r[2] for r in kept.rows} == {100.0}, "and each keeps its own area"
+print("  footprints: a building on a line between two quadrants is stored whole, once, and counted once; past the counting circle it is stored and not counted")
 
 # A recount has to reach the readings. The node keeps the first value it files (app/store.py overwrites only a
 # forecast still to come), and the series is dated 1 July of each year, so the low rows of a node that ran before the
@@ -180,11 +189,11 @@ class Con:
     def commit(self): Con.commits += 1
 
 
-sys.modules["satellite"] = types.SimpleNamespace(init_ee=lambda: ee, footprints=lambda ee, con, lat, lon, r: ran.append(("footprints", r)) or (5994, 0.8),
+sys.modules["satellite"] = types.SimpleNamespace(init_ee=lambda: ee, footprints=lambda ee, con, lat, lon, r, shapes: ran.append(("footprints", r, shapes)) or (5994, 0.8),
                                                 yearly=lambda ee, lat, lon, r: [(2016, 5530.0, 4.1), (2023, 8172.0, None)])
 assert place.satellite_refresh(Con(), -8.82, 115.16, RADIUS) == 2
+assert ran.pop(0) == ("footprints", RADIUS, 1200), "the footprints first, the series is read against them; counted to the radius, drawn to 1200 m"
 sql = [s for s, _ in ran]
-assert sql[0] == "footprints", "the footprints first: the series is read against them"
 ups = [(s, p) for s, p in ran if s.startswith("INSERT INTO place_yearly")]
 assert [p for _, p in ups] == [(2016, 5530.0, 4.1), (2023, 8172.0, None)] and all("ON CONFLICT (year) DO UPDATE SET buildings=EXCLUDED.buildings" in s for s, _ in ups), ups
 gone = [i for i, s in enumerate(sql) if s.startswith("DELETE FROM readings")]
@@ -237,7 +246,7 @@ HTTPX = types.SimpleNamespace(Client=lambda timeout: None)
 
 def refresh_says(satellite_refresh):
     return says("refresh", -8.82, 115.16, httpx=HTTPX, psycopg=types.SimpleNamespace(connect=lambda url: Db()),
-                adapter=types.SimpleNamespace(DDL="", refresh=lambda con, hc, lat, lon, r: 3510, satellite_refresh=satellite_refresh))
+                adapter=types.SimpleNamespace(DDL="", refresh=lambda con, hc, lat, lon, r: 3510, satellite_refresh=satellite_refresh, shapes_radius=place.shapes_radius))
 
 
 def stops(e):
@@ -245,9 +254,9 @@ def stops(e):
     return f
 
 
-assert "3510 features stored, 8 years of Open Buildings recounted." in refresh_says(lambda con, lat, lon, r: 8)
-assert "3510 features stored, Open Buildings skipped (TimeoutError: )." in refresh_says(stops(TimeoutError())), "an exception with no message"
-assert "3510 features stored, Open Buildings skipped (SystemExit: place: the satellite half needs earthengine-api)." in refresh_says(stops(SystemExit("place: the satellite half needs earthengine-api\n      planetai packs install")))
+assert "3510 features within 1000 m, the shapes to 1200 m, 8 years of Open Buildings recounted." in refresh_says(lambda con, lat, lon, r: 8)
+assert "3510 features within 1000 m, the shapes to 1200 m, Open Buildings skipped (TimeoutError: )." in refresh_says(stops(TimeoutError())), "an exception with no message"
+assert "3510 features within 1000 m, the shapes to 1200 m, Open Buildings skipped (SystemExit: place: the satellite half needs earthengine-api)." in refresh_says(stops(SystemExit("place: the satellite half needs earthengine-api\n      planetai packs install")))
 print("  refresh: the poll and `planetai run place refresh` both recount, and the command says what it did when Earth Engine stops it")
 
 
@@ -267,7 +276,7 @@ def verify_says(refresh):
     sat = types.SimpleNamespace(init_ee=lambda: ee, footprints=lambda *a: asked.append("footprints") or (5994, 0.8),
                                 yearly=lambda *a: asked.append("yearly") or [(2023, 6000.0, 4.0)])
     out = says("verify", 10.5, 20.5, httpx=HTTPX, psycopg=types.SimpleNamespace(connect=lambda url: Moved()), satellite=sat,
-               adapter=types.SimpleNamespace(metres=place.metres, moved=place.moved, refresh=refresh))
+               adapter=types.SimpleNamespace(DDL="", metres=place.metres, moved=place.moved, refresh=refresh, shapes_radius=place.shapes_radius))
     return out, asked
 
 
@@ -305,7 +314,7 @@ class PlaceCur:
     def __exit__(self, *a): return False
     def execute(self, sql, params=None):
         if "place_runs ORDER BY" in sql and "radius_m" in sql:     # a recent run here: no refresh
-            self.row = (datetime.now(timezone.utc), 1000, float(os.environ["NODE_LAT"]), float(os.environ["NODE_LON"]))
+            self.row = (datetime.now(timezone.utc), 1200, float(os.environ["NODE_LAT"]), float(os.environ["NODE_LON"]), 1000)
         elif "to_regclass" in sql:
             self.row = (False,)
         elif sql is place.METRICS_SQL:

@@ -12,4 +12,4 @@ with psycopg.connect(os.environ["DATABASE_URL"]) as con:
         sat = f"{A.satellite_refresh(con, lat, lon, radius)} years of Open Buildings recounted"
     except (Exception, SystemExit) as e:  # noqa: BLE001  init_ee leaves with SystemExit where earthengine-api is not installed
         sat = f"Open Buildings skipped ({type(e).__name__}: {(str(e).splitlines() or [""])[0][:120]})"
-print(f"place: {n} features stored, {sat}. The next poll turns the features into readings.")
+print(f"place: {n} features within {radius} m, the shapes to {A.shapes_radius(radius)} m, {sat}. The next poll turns the features into readings.")
