@@ -374,8 +374,11 @@ got = round_the_cell()
 assert got[0] is None and got[2] == W["river"] is not None, ("a run with no centre may be from another cell", got)
 ANSWERS["place_runs"] = [{"radius_m": 2000, "lat": LAT, "lon": LON}]         # centred on one point of the cell
 assert round_the_cell()[0]["mapped_radius_m"] == 1400
+# the shapes are fetched further than the pack counts, and the Wall stays inside what it counts
+ANSWERS["place_runs"] = [{"radius_m": 1200, "counted_m": 1000, "lat": LAT, "lon": LON}]
+assert round_the_cell()[0]["mapped_radius_m"] == 400
 ANSWERS["place_runs"] = [{"radius_m": 1000, "lat": LAT, "lon": LON}]
-print("  roofs: the radius the place pack fetched less the cell; none without a run or from another cell; the roofs"
+print("  roofs: the radius the place pack counted less the cell; none without a run or from another cell; the roofs"
       " and the water the same wherever the house is in its cell")
 
 # ---- a station pack whose settings do not read: its stations are withheld, never held to the defaults

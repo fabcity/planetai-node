@@ -5,9 +5,10 @@ Place is the ground around the node as a small GIS, built like a layer cake: the
 bottom, and between them a map drawn from data the node keeps on its own disk and geometry it computes itself. It is
 one of the five doors on the [dashboard](dashboard.md). Nothing from inside the house is listed or drawn here.
 
-These packs feed the ground. The `place` pack fetches everything within `PLACE_RADIUS_M` (1,000 m) from OpenStreetMap
-into PostGIS and summarises it monthly: buildings and the ground they cover, shops, schools, clinics, kilometres of road,
-the share of green, the walk to the nearest of each. With credentials, `earth-engine` adds Google Open Buildings
+These packs feed the ground. The `place` pack fetches everything within 1,200 m of the node from OpenStreetMap into
+PostGIS, which is enough to hold the node's own cell whole. Every month it summarises what stands inside
+`PLACE_RADIUS_M` (1,000 m): buildings and the ground they cover, shops, schools, clinics, kilometres of road, the share
+of green, the walk to the nearest of each. With credentials, `earth-engine` adds Google Open Buildings
 footprints and the yearly building count since 2016; `earth` adds the AlphaEarth year compare, `terrain` the
 Copernicus DEM, and `surface-heat` the ground's heat from Landsat and MODIS. The `hydro` pack adds the rivers and
 basins, the `energy` pack the power grid, the `supply` pack where the water comes from, and the `index` pack the city's row on the Fab City Index.
@@ -25,7 +26,7 @@ planetai run place verify                 # PostGIS, OpenStreetMap, Earth Engine
 planetai run place basemap                # the street map, kept on the node's disk
 ```
 
-The first poll fetches the kilometre from the Overpass API; later polls recompute from what is stored, and every
+The first poll fetches the 1,200 m from the Overpass API; later polls recompute from what is stored, and every
 `PLACE_REFRESH_DAYS` (30) it fetches again. `planetai run place refresh` forces one, and counts the satellite's buildings again as well. Every command and
 setting is in [the place pack](packs-reference.md#place).
 

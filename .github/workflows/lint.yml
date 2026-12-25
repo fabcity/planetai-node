@@ -61,6 +61,7 @@ jobs:
           RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_smoke_pg.py   # smoke days: wind by the hour, the table, windows of days
           RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_smoke_arriving_pg.py   # smoke arriving: the stations it reads, the wind, once an hour
           RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_layers_pg.py   # layers: what a reader without a token is never given
+          RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_place_radius_pg.py   # the shapes go to 1200 m and every figure stays in its own circle; invented ground, dropped at the end
           RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_frame_pg.py   # frame: nothing outside the cells held is in an answer
           docker rm -f pg
       # Was one suite of twenty-five. tests/all runs all of them, keeps going, and counts.

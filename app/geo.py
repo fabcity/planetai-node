@@ -41,21 +41,28 @@ def place_geojson(kinds: str = "building,poi,green,road,sat", tolerance: float =
     try:
         with db() as con, con.cursor() as cur:
             one = lambda: next(iter(cur.fetchone().values()))        # rows are dicts in this app; take the single column  # noqa: E731
+            # The pack stores shapes past PLACE_RADIUS_M and this map stops there: only what the pack counts. A node
+            # that has updated and not polled yet has no such column, and everything it holds is inside.
+            def counted(t: str) -> str:
+                cur.execute("SELECT count(*) > 0 AS ok FROM pg_attribute WHERE attrelid = to_regclass(%s) AND attname = 'counted' AND NOT attisdropped", (t,))
+                return "counted" if one() else "TRUE"
             for t in ("place_features", "place_buildings_sat", "place_runs"):
                 cur.execute(f"SELECT to_regclass('{t}') IS NOT NULL AS ok"); diag["tables"][t] = bool(one())
                 if diag["tables"][t]:
-                    cur.execute(f"SELECT count(*) AS n FROM {t}"); diag["rows"][t] = one()
+                    cur.execute(f"SELECT count(*) AS n FROM {t} WHERE {counted(t)}"); diag["rows"][t] = one()
+            mapped = counted("place_features")
             if diag["tables"]["place_features"] and want - {"sat"}:
-                cur.execute("""SELECT kind, category, name, tags->>'building' AS btype, tags->>'highway' AS hw,
+                cur.execute(f"""SELECT kind, category, name, tags->>'building' AS btype, tags->>'highway' AS hw,
                                       ST_AsGeoJSON(ST_SimplifyPreserveTopology(geom, %s), 6) AS g
-                               FROM place_features WHERE kind = ANY(%s)""", (tolerance, list(want - {"sat"})))
+                               FROM place_features WHERE {mapped} AND kind = ANY(%s)""", (tolerance, list(want - {"sat"})))
                 for r in cur.fetchall():
                     feats.append({"type": "Feature", "properties": {"kind": r["kind"], "category": r["category"], "name": r["name"], "building": r["btype"], "highway": r["hw"]}, "geometry": json.loads(r["g"])})
             if diag["tables"]["place_buildings_sat"] and "sat" in want:
                 # only the satellite footprints with no mapped building within 3 m: the gap, drawn
-                cur.execute("""SELECT ST_AsGeoJSON(ST_SimplifyPreserveTopology(s.geom, %s), 6) AS g, s.confidence FROM place_buildings_sat s
+                cur.execute(f"""SELECT ST_AsGeoJSON(ST_SimplifyPreserveTopology(s.geom, %s), 6) AS g, s.confidence
+                               FROM (SELECT * FROM place_buildings_sat WHERE {counted("place_buildings_sat")}) s
                                WHERE s.source='open_buildings_v3' AND NOT EXISTS (
-                                 SELECT 1 FROM place_features f WHERE f.kind='building' AND ST_DWithin(f.geom, s.geom, 0.00003))""", (tolerance,))   # geometry: uses the GiST index
+                                 SELECT 1 FROM (SELECT * FROM place_features WHERE {mapped}) f WHERE f.kind='building' AND ST_DWithin(f.geom, s.geom, 0.00003))""", (tolerance,))   # geometry: uses the GiST index
                 for r in cur.fetchall():
                     feats.append({"type": "Feature", "properties": {"kind": "sat", "confidence": r["confidence"]}, "geometry": json.loads(r["g"])})
     except Exception as e:  # noqa: BLE001

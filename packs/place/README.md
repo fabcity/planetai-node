@@ -9,9 +9,13 @@ nearest school, clinic, market and place of worship. One `Economic|Community` ce
 message a month.
 
 **Setup.** Nothing to configure. `PACKS_ALLOW_CODE=1` (it is a code pack), `planetai packs install`, `planetai restart`. The
-first poll fetches everything within `PLACE_RADIUS_M` (1000) from the Overpass API and stores the geometries in
-PostGIS, which the node's database image now includes. Later polls recompute from what is stored; every
-`PLACE_REFRESH_DAYS` (30) it fetches again. `planetai run place refresh` forces a fetch.
+first poll fetches everything within 1,200 m from the Overpass API and stores the geometries in PostGIS, which the
+node's database image now includes. Later polls recompute from what is stored; every `PLACE_REFRESH_DAYS` (30) it
+fetches again. `planetai run place refresh` forces a fetch.
+
+Every figure counts what is inside `PLACE_RADIUS_M` (1000). The shapes go to 1,200 m so that the node's own cell is
+always whole, and the ones past `PLACE_RADIUS_M` are stored with `counted` false. With `PLACE_RADIUS_M` above 1,200 the
+pack uses it for both.
 
 ## Node #1, September 2026
 
@@ -37,11 +41,12 @@ which sensors sit downwind of the burning. The geometries are in the node's data
 
 ## The satellite's buildings
 
-With the earth-engine pack's credentials in place, the monthly refresh also fetches **Google Open Buildings** (CC BY):
-the V3 footprints (confidence ≥ 0.65) into `place_buildings_sat`, and the Temporal dataset's yearly building count and
-mean height, 2016–2023, into `place_yearly` and onto `place-point` as `sat_buildings_yearly` and `sat_height_m_yearly`,
-dated 1 July of each year. Every building that touches the circle is kept whole, in one row. The node can then say how
-many buildings the satellite sees, how many the map has (`osm_building_coverage`), and how the count grew.
+With the earth-engine pack's credentials in place, the monthly refresh also fetches **Google Open Buildings** (CC
+BY): the V3 footprints (confidence ≥ 0.65) into `place_buildings_sat`, and the Temporal dataset's yearly building
+count and mean height, 2016–2023, into `place_yearly` and onto `place-point` as `sat_buildings_yearly` and
+`sat_height_m_yearly`, dated 1 July of each year. Every building that touches the circle is kept whole, in one row.
+The footprints go as far as the map's shapes do, and the counts stay inside `PLACE_RADIUS_M`. The node can then say
+how many buildings the satellite sees, how many the map has (`osm_building_coverage`), and how the count grew.
 `GET /history?sensor_id=place-point&metric=sat_buildings_yearly` is the series; the bot's `history` tool reads it.
 
 The count band of the Temporal dataset sits on a 0.5 m grid, and a building is spread over its pixels as fractions
