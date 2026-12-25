@@ -680,6 +680,13 @@ def read(path):
 
 alone = read("/frame/roads").json()
 assert alone == frame.cut(cur, fr, "roads") and alone["cells"] == 1, "a node that never claimed a cell has its own"
+# the page asks for the square and falls back, shape by shape
+assert read("/frame/roads?sheet=1").json() == frame.cut(cur, wide, "roads")
+assert read("/frame/roads?sheet=1").json()["half"] == HALF and "half" not in alone
+refetched(limit(need) - 4)
+assert read("/frame/roads?sheet=1").json() == {**alone, "half": None}, "a fetch that ends short of it: the cut to the cell"
+assert read("/frame/water?sheet=1").json()["half"] == HALF, "each shape falls back by itself"
+refetched(10000)
 cur.execute("INSERT INTO node_cells (cell, claimed_by) VALUES (%s, 'keeper') ON CONFLICT (cell) DO NOTHING", (beside,))
 pair = frame.frame((LAT, LON), [HOME, beside])
 roads = read("/frame/roads").json()
@@ -691,17 +698,11 @@ assert page[:8] == b"\x89PNG\r\n\x1a\n"
 for said in (json.dumps(roads), drawn):
     assert HOME not in said and beside not in said and "home" not in said, "no cell id and no name"
     assert not any(near(float(n), here) for n in re.findall(r"-?\d+\.\d+", said) for here in (LAT, LON, *MID))
-# the page asks for the square and falls back, shape by shape; the two files never hold it
-round_home = frame.frame((LAT, LON), [HOME, beside], HALF)
-assert read("/frame/roads?sheet=1").json() == frame.cut(cur, round_home, "roads")
-assert read("/frame/roads?sheet=1").json()["half"] == HALF
+# with a claimed cell the page gets all the cells whatever it asks, and the two files never hold the square
+for shape in ("roads", "water"):
+    assert read(f"/frame/{shape}?sheet=1").json() == {**read(f"/frame/{shape}").json(), "half": None}, shape
 for path in ("/frame/cell.svg", "/frame/cell.png"):
     assert read(path + "?sheet=1").content == read(path).content, f"{path} is cut to the cells whatever is asked"
-refetched(limit(need) - 4)
-short = read("/frame/roads?sheet=1").json()
-assert short == {**frame.cut(cur, pair, "roads"), "half": None}, "a fetch that ends short of the square: the cut to the cells"
-assert all_inside(pair, short) and "half" not in read("/frame/roads").json()
-assert read("/frame/water?sheet=1").json()["half"] == HALF, "each shape falls back by itself"
 refetched(limit(far) - 4)
 said = " ".join("".join(t.itertext()) for t in ET.fromstring(read("/frame/cell.svg").text) if t.tag.endswith("text"))
 assert re.search("Not in this drawing: buildings, green areas(,| and) roads", said), \

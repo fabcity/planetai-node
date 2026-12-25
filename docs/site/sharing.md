@@ -120,8 +120,8 @@ read-only `BACKUP_TOKEN` cannot read a picture. The row keeps the exact point, a
 GPS. No capture goes into `/export`, `/exports`, `/aggregates`, `/readings` or a parent push.
 
 `/frame/` draws the node's own cells for the household, and it refuses the `BACKUP_TOKEN` too. What is in the file and
-what is left out is in [Place](place.md#save-your-cell-as-a-picture-or-a-drawing). The node's own page can also ask for
-the ground around the cell, 600 m each way from its middle, with the same token. The files you save are
+what is left out is in [Place](place.md#save-your-cell-as-a-picture-or-a-drawing). On a node with one cell its own page can
+also ask for the ground around it, 600 m each way from the middle, with the same token. The files you save are
 always cut to the cells.
 
 > **Careful.** `GET /actions` and `/place/geojson` have no token check of their own. Any of the three household

@@ -761,12 +761,13 @@ _ONE = threading.Lock()         # a page at its full size takes a quarter of a g
 
 def _made(shapes: tuple, draw, half: int | None = None) -> Response:
     """Cut these shapes, let the database go, and draw. `draw(cuts, frame)` answers None for nothing to hand out.
-    With `half` they are cut to the square, and to the cells when what the node keeps does not fill it."""
+    With `half` they are cut to the square, and to the cells when what the node keeps does not fill it. A node that
+    holds several cells is always answered with all of them: the square is round the home cell alone."""
     try:
         home_cell, home = cells._home(), (float(os.environ["NODE_LAT"]), float(os.environ["NODE_LON"]))
         with cells._db() as con, con.transaction(), con.cursor() as cur:
             held = sorted(cells.load(cur, home_cell))
-            for side in (half, None) if half else (None,):
+            for side in (half, None) if half and len(held) == 1 else (None,):
                 fr = frame(home, held, side)
                 cuts = [c for c in (cut(cur, fr, shape) for shape in shapes) if c is not None]
                 if cuts:
@@ -806,7 +807,8 @@ def one_shape(shape: str, sheet: str = ""):
     """One shape cut to the node's cells, in metres (frame-v0). The satellite answers as a PNG, its credit in the
     header X-Credit, percent-encoded. With sheet=1, which the node's own page asks for, it is cut to the square of
     SHEET_M each way round the middle of the home cell, and `half` (X-Half for the picture) says so: null, or no
-    header, when what the node keeps does not fill the square and this is the cut to the cells."""
+    header, when this is the cut to the cells: the node holds more than one, or what it keeps does not fill the
+    square."""
     if shape not in SHAPES:
         raise HTTPException(404, f"There is no such shape. The shapes are {', '.join(SHAPES)}.")
     asked = sheet == "1"

@@ -407,6 +407,10 @@ assert wide.outline == one.outline and wide.cells == one.cells, "the cell is sti
 assert wide.geojson == frame.frame((LAT * 0.5 + corner[0] * 0.5, LON * 0.5 + corner[1] * 0.5), [HOME], HALF).geojson, \
     "round the middle of the cell, wherever the house is"
 assert wide.geojson == frame.frame((LAT, LON), two_cells, HALF).geojson, "and round the home cell alone"
+# how far the shapes have to be fetched: 1,500 m fills the square of any cell on earth, 1,200 m of none
+needs = [frame._to_fill(frame.frame(h3.cell_to_latlng(c), [c], HALF)) / frame.FETCH_REACH
+         for top in h3.get_res0_cells() for c in (h3.cell_to_center_child(k, 8) for k in h3.cell_to_children(top, 2))]
+assert 1200 < min(needs) and 1400 < max(needs) < 1500
 assert frame.frame((10.0, 179.998), [h3.latlng_to_cell(10.0, 179.998, 8)], HALF).across, \
     "a square over the 180th meridian is not drawn"
 for x, y in ((601, 0), (-601, 0), (0, 601), (0, -601)):
@@ -719,6 +723,14 @@ assert got.content == frame.picture(one) and "x-half" not in got.headers
 red_tiles([HOME], z=18)
 got = ask.get("/frame/picture?sheet=1", headers=KEY)
 assert got.content == frame.picture(one) and "x-half" not in got.headers, "the cell's picture, and it says so"
+# a node that holds several cells is always answered with all of them, never with a square round one
+real_load, cells.load = cells.load, lambda cur, home_cell: set(two_cells)
+red_tiles(two_cells, z=16, over=wide.corners)
+got = ask.get("/frame/picture?sheet=1", headers=KEY)
+assert got.content == frame.picture(pair) and "x-half" not in got.headers, "all the cells, and no square"
+real, frame.cut = frame.cut, lambda cur, fr, shape: bigger if fr.half else CUTS[1]
+assert ask.get("/frame/roads?sheet=1", headers=KEY).json() == {**CUTS[1], "half": None}
+frame.cut, cells.load = real, real_load
 TILES.unlink()
 for shape in frame.SHAPES:
     assert refused(f"/frame/{shape}?sheet=1", 404) == frame.missing(shape)
