@@ -10,6 +10,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -114,14 +115,16 @@ def not_now(base):
 
 
 # The signal to stop, sent from the inside of the lock that starts a request's thread: an exception raised there leaves
-# the lock as a RuntimeError, and a server takes that for one request that went wrong and goes on.
+# the lock as a RuntimeError, and a server takes that for one request that went wrong and goes on. It is sent from the
+# server's own thread as that starts, or from the thread of the first request that waits on that lock.
 HALFWAY = """
 import os, runpy, signal, sys, threading, time
 from http.server import ThreadingHTTPServer
-release, process, asked = threading.Condition._release_save, ThreadingHTTPServer.process_request, []
-def process_request(self, *a):
+release, when, asked = threading.Condition._release_save, sys.argv.pop(1), []
+first = getattr(ThreadingHTTPServer, when)
+def begun(self, *a):
     asked.append(1)
-    return process(self, *a)
+    return first(self, *a)
 def _release_save(self):
     held = release(self)
     if asked and asked[0]:
@@ -129,26 +132,28 @@ def _release_save(self):
         os.kill(os.getpid(), signal.SIGTERM)
         time.sleep(.3)
     return held
-ThreadingHTTPServer.process_request, threading.Condition._release_save = process_request, _release_save
+setattr(ThreadingHTTPServer, when, begun)
+threading.Condition._release_save = _release_save
 sys.argv = sys.argv[1:]
 runpy.run_path(sys.argv[0], run_name="__main__")
 """
 
 
-def stops_halfway():
+def stops_halfway(when):
     """What it was in the middle of does not matter: told to stop it stops, and its folder of packs goes with it."""
     with tempfile.TemporaryDirectory() as tmp:
-        run = subprocess.Popen([sys.executable, "-c", HALFWAY, str(ROOT / "tools/next_serve.py"), "--packs", "none", "--port", "0"],
+        run = subprocess.Popen([sys.executable, "-c", HALFWAY, when, str(ROOT / "tools/next_serve.py"), "--packs", "none", "--port", "0"],
                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env={**os.environ, "TMPDIR": tmp})
         try:
             base = run.stdout.readline().strip().rstrip("/")
-            for _ in range(200):            # not every request waits on that lock
+            end = time.monotonic() + 20
+            while time.monotonic() < end:   # not every request waits on that lock, and it may answer a few more before it goes
                 try:
                     ask(base, "/layers")
                 except (OSError, http.client.HTTPException):    # nobody there any more, or gone in the middle of an answer
                     break
             else:
-                raise AssertionError("told to stop in the middle of a request, it went on answering")
+                raise AssertionError("told to stop, it went on answering")
             assert run.wait(timeout=20) == 0, run.returncode
             assert not os.listdir(tmp), "it left its folder of packs behind"
         finally:
@@ -158,7 +163,7 @@ def stops_halfway():
 with ThreadPoolExecutor(8) as pool:
     sets = {(k, p): pool.submit(every, k, p) for k in ("home", "community") for p in ("own", "all", "none")}
     more = [pool.submit(served, "home", "all", answers), pool.submit(served, "community", "own", nobody_answers),
-            pool.submit(stops_halfway)]
+            pool.submit(stops_halfway, "server_bind"), pool.submit(stops_halfway, "process_request")]
     held = [pool.submit(served, "home", "own", not_now, "", "--capture", f"node1-2026-10-06-{c}") for c in ("events", "figures")]
     sets = {k: v.result() for k, v in sets.items()}
     for m in more:
