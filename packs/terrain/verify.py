@@ -37,7 +37,7 @@ step(3, bool(r), "the kept result is around this point" if r else
      "nothing kept for this point and radius: planetai run terrain fetch")
 
 if r and cov["kind"] != "none":
-    z, sea, dx, dy, rc = A.read(cov)
+    z, sea, dx, dy, rc, tr, crs = A.raster(cov)
     f = A.fill(z, sea)
     _, drop = A.steepest(f, dx, dy)
     n = A.stuck(f, sea, drop)
@@ -49,9 +49,10 @@ if r and cov["kind"] != "none":
         if "low_points" not in r:
             raise LookupError("terrain.json is from before low points; re-run the fetch: planetai run terrain fetch")
         own = A.node_cells()
-        low = A.lows(z, sea, dx, dy, own)
-        lat, lon, radius = A.aoi()
-        ll = [A.pixel_latlon(z.shape, lat, lon, radius, q["row"], q["col"]) for q in low]
+        low = A.lows(z, sea, dx, dy, tr, crs, own)
+        for q, kept_id in zip(low, A.keep_ids(low, r["low_points"])):     # as fetch gives them, not by their rank
+            q["id"] = kept_id
+        ll = [(q["lat"], q["lon"]) for q in low]
         gaps = [A.metres(*a, *b) for i, a in enumerate(ll) for b in ll[i + 1:]]
         wet = [q["id"] for q in low if sea[q["row"], q["col"]]]
         outside = [q["id"] for q, (la, lo) in zip(low, ll) if h3.latlng_to_cell(la, lo, 8) not in own]

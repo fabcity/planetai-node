@@ -892,11 +892,21 @@ issues.api.issues_now = lambda request=None: {"issues": {}}
 level("off")
 assert lan.get("/layers").status_code == 403, "off: an unauthenticated /layers from the WiFi must be refused"
 assert lan.get("/layers", headers=ADMIN).status_code == 200, "off: the admin token still reads /layers"
+for _p in ("/insights", "/layers/x/hours"):
+    assert lan.get(_p).status_code == 403, f"off: an unauthenticated {_p} from the WiFi must be refused"
 level("open")
 _ly = lan.get("/layers")
 assert _ly.status_code == 200 and _ly.json()["schema"] == "layers-v0", f"open: a stranger reads /layers: {_ly.status_code}"
 assert lan.get("/layers", headers=ADMIN).status_code == 200, "open: the admin token reads /layers"
-assert lan.get("/layers/x").status_code == 403, "/layers is one path, nothing under it is open"
+# one route lies under /layers, the hours of a layer: to a stranger a key nobody has is a 404, and so is one that reads
+# the inside of the house (tests/test_hours_pg.py)
+assert lan.get("/layers/x").status_code == 404, "open: nothing else lies under /layers"
+import insights  # noqa: E402
+_facts, insights.facts = insights.facts, lambda *a, **k: {}        # what it says is tests/test_insights_pg.py
+_in = lan.get("/insights")
+assert _in.status_code == 200 and _in.json()["schema"] == "insights-v0", f"open: a stranger reads /insights: {_in.status_code}"
+assert lan.get("/insights/x").status_code == 403, "/insights is one path, nothing under it is open"
+insights.facts = _facts
 main.db, issues.api.issues_now = _ldb, _lissues
 level("off")
 print("layers: refused at off, answered at open, answered to a token at both")
