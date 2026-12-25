@@ -5,8 +5,8 @@
    A house and a community, each with this repository's packs, with every pack and with none, on paper and in the dark,
    at a phone's, a laptop's and a wall's size. Every layer is opened. A page fails when it throws, asks an address
    outside its node, runs off the side, breaks a word in two, or shows a number the node did not send.
-   One house is then used by keyboard alone up to an answered ask, with less motion, and on a machine in another time
-   zone. Last, the page is spoiled on purpose, once for each rule, and every spoiling has to be found.
+   One house is then used by keyboard alone up to an answered ask, with less motion, on a machine in another time zone,
+   and while its node is silent, private or turns the token down. Last, the page is spoiled on purpose, once for each rule, and every spoiling has to be found.
 
    PLAYWRIGHT_ENTRY names the browser, as in tools/shots.py. Without it nothing is checked, and the last line says so. */
 import { spawn } from 'node:child_process';
@@ -112,15 +112,15 @@ async function serve(kind, packs) {
   return { kind, packs, base, answers, may: known(answers) };
 }
 let outside = 0, opened = 0;
-async function open(browser, node, size, theme, more = {}) {
+async function open(browser, node, size, theme, more = {}, trouble = false) {
   const [width, height] = SIZES[size], where = `${node.kind}, ${node.packs} packs, ${size}, ${theme}`;
   const context = await browser.newContext({ viewport: { width, height }, timezoneId: HERE, ...more });
   await context.route('**/*', r => { if (new URL(r.request().url()).origin === node.base) return r.continue(); outside += 1; fail(where, `asked ${new URL(r.request().url()).host}`); return r.abort(); });
   await context.addInitScript(([t]) => { localStorage.setItem('planetai_theme', t); localStorage.setItem('planetai_act', 'a-made-up-word'); }, [theme]);
   const page = await context.newPage();
   page.on('pageerror', e => fail(where, `threw ${e.message}`));
-  page.on('console', m => { if (m.type() === 'error') fail(where, `console: ${m.text().slice(0, 160)}`); });
-  page.on('response', r => { if (r.status() >= 400) fail(where, `${r.status()} for ${new URL(r.url()).pathname}`); });
+  if (!trouble) page.on('console', m => { if (m.type() === 'error') fail(where, `console: ${m.text().slice(0, 160)}`); });
+  if (!trouble) page.on('response', r => { if (r.status() >= 400) fail(where, `${r.status()} for ${new URL(r.url()).pathname}`); });
   await page.goto(`${node.base}/?layout=next`);
   await page.waitForSelector('.nx-key');
   await page.evaluate(() => document.fonts.ready);
@@ -168,6 +168,28 @@ async function motion(browser, node) {
   if (moving) fail('less motion', `${moving} things still move`);
   await close();
 }
+/* A node that stops answering, one that keeps its readings private, and one that turns down the token this screen has. */
+async function trouble(browser, node) {
+  const no = (status, error) => r => r.fulfill({ status, json: { error } });
+  const states = {
+    'a silent node': ['**/*', r => r.abort(), ['did not answer', 'last read'], ['this hour']],
+    'a private node': ['**/layers*', no(403, 'this node is set to SHARE_LEVEL=off'), ['SHARE_LEVEL=off'], ['this hour']],
+    'a token turned down': [/\/(alerts|actions)/, no(401, 'no'), ['did not accept the token', 'this hour'], []],
+  };
+  for (const [name, [path, answer, want, never]] of Object.entries(states)) {
+    const { page, close } = await open(browser, node, 'phone', 'dark', {}, true);
+    await page.route(path, answer);
+    const now = await page.evaluate('NX.load().then(() => new Promise(r => setTimeout(r, 50))).then(() => ({ text: document.body.innerText, wide: document.documentElement.scrollWidth > innerWidth, buttons: [...document.querySelectorAll("#nx-open [data-answer]")].filter(b => b.getClientRects().length).length }))');
+    for (const w of want) if (!now.text.includes(w)) fail(name, `the page does not say "${w}"`);
+    for (const w of never) if (now.text.includes(w)) fail(name, `the page still says "${w}"`);
+    if (now.wide) fail(name, 'something runs off the side');
+    if (name !== 'a silent node') {
+      if (now.buttons) fail(name, 'the page still offers an answer it cannot send');
+      await page.click('#nx-unlocker'); await page.waitForSelector('#nx-act', { state: 'visible' });
+    }
+    await close();
+  }
+}
 async function zone(browser, node) {
   const words = await Promise.all([HERE, AWAY].map(async timezoneId => { const o = await open(browser, node, 'laptop', 'dark', { timezoneId }), t = await o.page.evaluate(() => document.body.innerText); await o.close(); return t.split('\n'); }));
   const other = words[0].findIndex((l, i) => l !== words[1][i]);
@@ -199,7 +221,7 @@ try {
   const nodes = await Promise.all(['home', 'community'].flatMap(k => ['own', 'all', 'none'].map(p => serve(k, p))));
   const home = nodes[0], answering = await serve('home', 'own');
   const jobs = nodes.flatMap(n => Object.keys(SIZES).flatMap(s => ['dark', 'paper'].map(t => () => read(n, browser, s, t))));
-  jobs.push(() => keyboard(browser, answering), () => motion(browser, home), () => zone(browser, home), () => spoil(browser, home));
+  jobs.push(() => keyboard(browser, answering), () => motion(browser, home), () => trouble(browser, home), () => zone(browser, home), () => spoil(browser, home));
   const count = jobs.length;
   await Promise.all(Array.from({ length: AT_ONCE }, async () => { for (let job = jobs.shift(); job; job = jobs.shift()) await job().catch(e => fail('the check', e.message.split('\n')[0])); }));
   if (outside) fail('outside the node', `${outside} requests`);

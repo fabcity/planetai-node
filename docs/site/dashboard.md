@@ -408,15 +408,18 @@ stands: live, a model, partial or not read. A layer with nothing to show says wh
 Press a sheet or its key and the layer opens:
 
 - **What it asks of you.** If a pack has a question open, it is here with its buttons, and your answer goes where it
-  goes today, `POST /actions`. A screen with no token reads the question and cannot answer it.
+  goes today, `POST /actions`. A screen with no token still shows what went over its line, but it cannot answer, and it
+  does not get the packs' own questions. If the node refuses the token a screen has, the page says so and you can type
+  another one.
 - **Four dials.** The same reading at the house, the street, the ring and the region. A dial with nothing to read says
   so. A community node has no house, so it shows three. Press one to light its cells and its line in the day.
 - **The day.** The last hours as a ring. Move the slider under it, with a finger, the mouse or the arrow keys, and it reads
   each hour at every distance.
-- **Where it comes from.** The source, its licence, how old the figure is and whether you can use it.
+- **Where it comes from.** The source, its licence and when the figure is from.
 
 Every figure comes from the node, from [`/layers`](api.md#get-layers) and `/issues`, and the page only draws it. It
-works on a network with no internet, on paper and dark, on a phone and on a wall screen.
+works on a network with no internet, on paper and dark, on a phone and on a wall screen. If the node stops answering, the
+page keeps its last figures and says which day and hour they are from.
 
 The other five doors (place, map, node, data and wall) open today's page at the matching place. The days ahead are not
 here yet.

@@ -31,13 +31,13 @@ const NXStack = (() => {
     if (((issue || {}).asking || []).length || NX.asks(l.pack).some(a => a.rows.length)) return '<span class="nx-kask" data-ask="open">an ask is open</span>';
     return issue && events.some(e => e.issue === l.issue && e.answer) ? '<span class="nx-kask" data-ask="answered">an ask, answered</span>' : '';
   };
-  const word = l => (l.figure && l.figure.model ? 'a model' : WORDS[l.state] || l.state);
+  const word = l => (l.figure && l.figure.model ? 'a model' : NX.silent() && l.state === 'live' ? 'last read' : WORDS[l.state] || l.state);
   const figure = f => `<span class="nx-kf"><b>${esc(num(f.value, f.dp))}</b> ${esc(f.unit)}</span>`;
   function key(l, on) {
-    const t = l.time || {}, when = t.this_hour ? 'this hour' : say(t.word);
+    const when = NX.readAt(l);
     return `<button type="button" class="nx-key" data-layer="${esc(l.key)}" aria-pressed="${on}">`
       + `<span class="nx-krow"><span class="nx-kn">${esc(say(l.name))}</span> <span class="nx-ks" data-state="${esc(l.state)}">${esc(word(l))}</span></span> `
-      + (l.figure ? `<span class="nx-krow">${figure(l.figure)} <span class="nx-kt"${t.this_hour ? ' data-now' : ''}>${esc(when)}</span></span> <span class="nx-kl">${esc(say(l.figure.label))}</span> `
+      + (l.figure ? `<span class="nx-krow">${figure(l.figure)} <span class="nx-kt"${NX.recent(l) ? ' data-now' : ''}>${esc(when)}</span></span> <span class="nx-kl">${esc(say(l.figure.label))}</span> `
         : `<span class="nx-kl">${esc(say(l.reason))}</span> `)
       + asking(l) + '</button>';
   }

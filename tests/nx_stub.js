@@ -23,13 +23,14 @@ globalThis.scrollY = 0; globalThis.scrollTo = () => {};
 globalThis.setInterval = (f, ms) => { TIMERS.set(++TID, { f, ms }); return TID; };
 globalThis.clearInterval = id => { TIMERS.delete(id); };
 const fire = async (n, x = {}) => { for (const f of EV[n] || []) await f(x); };
-/* answers: path (without its query) -> a value, a status number, or 'down' for a node that is not there */
+/* answers: path (without its query) -> a value, a status number, 'down' for a node that is not there, or a function of the request.
+   A refusal carries `body` as the node sends it, or a `detail`. */
 let ANSWERS = {};
 globalThis.fetch = async (url, opt = {}) => {
   const path = String(url).replace(/\?.*$/, '').replace(/^\//, ''); CALLS.push([path, opt, String(url)]);
-  await null; const a = ANSWERS[path];
+  await null; const a = typeof ANSWERS[path] === 'function' ? ANSWERS[path](opt) : ANSWERS[path];
   if (a === 'down' || a === undefined && ANSWERS['*'] === 'down') throw new TypeError('Failed to fetch');
-  if (typeof a === 'number') return { ok: false, status: a, json: async () => ({ detail: ANSWERS.detail || 'no' }), text: async () => '' };
+  if (typeof a === 'number') return { ok: false, status: a, json: async () => ANSWERS.body || { detail: ANSWERS.detail || 'no' }, text: async () => '' };
   return { ok: a !== undefined, status: a === undefined ? 404 : 200, json: async () => a, text: async () => JSON.stringify(a) };
 };
 const asked = p => CALLS.filter(c => c[0] === p).length;

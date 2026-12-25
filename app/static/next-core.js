@@ -9,7 +9,8 @@ const NX = (() => {
   const keep = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* a private window keeps nothing */ } };
 
   /* The token stays where today's page keeps it, so a screen unlocked there is unlocked here. */
-  const token = () => held('planetai_admin') || held('planetai_act');
+  const refusedTokens = new Set();   /* not sent again until somebody types one: another tab may still hold a good one */
+  const token = () => ['planetai_admin', 'planetai_act'].map(held).find(t => t && !refusedTokens.has(t)) || '';
   const auth = () => (token() ? { authorization: 'Bearer ' + token() } : {});
 
   const data = { health: null, layers: null, issues: null, alerts: null, actions: null };
@@ -50,7 +51,12 @@ const NX = (() => {
     return (layers || []).map(l => (l.time || {}).at).filter(at => at && Date.parse(at) <= end)
       .sort((a, b) => Date.parse(b) - Date.parse(a))[0] || null;
   };
-  const when = iso => (day(iso) === day((data.layers || {}).as_of) ? time(iso) : `${day(iso)}, ${time(iso)}`);
+  /* Today is the node's day while it answers. When it stops, its last answer grows old and today is this screen's. */
+  const silent = () => state.phase === 'silent';
+  const when = iso => (day(iso) === day(silent() ? new Date().toISOString() : (data.layers || {}).as_of) ? time(iso) : `${day(iso)}, ${time(iso)}`);
+  /* When a layer was read. "This hour" and the node's other words count from its last answer, so a silent node's layers say the hour itself. */
+  const recent = l => !silent() && !!(l.time || {}).this_hour;
+  const readAt = l => { const t = l.time || {}; return recent(l) ? 'this hour' : silent() && t.at ? when(t.at) : say(t.word); };
 
   /* ---- what packs ask: an alert with buttons waits three days, a row with an answer is closed, and "not now" closes them all.
      `answers` holds what this page sent, until a load brings it back. ---- */
@@ -68,9 +74,14 @@ const NX = (() => {
   /* ---- asking ---- */
   async function get(path, opt = {}) {
     const patience = globalThis.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(PATIENCE) } : {};
-    const r = await fetch('/' + path, { cache: 'no-store', ...patience, ...opt, headers: { ...auth(), ...opt.headers } });
+    const sent = token(), r = await fetch('/' + path, { cache: 'no-store', ...patience, ...opt, headers: { ...auth(), ...opt.headers } });
+    if (sent && (r.status === 401 || r.status === 403)) {
+      refusedTokens.add(sent);
+      if (token()) return get(path, opt);
+      state.viewOnly = true; draw();
+    }
     if (!r.ok) {
-      const why = (await r.json().catch(() => ({}))).detail;
+      const no = await r.json().catch(() => null), why = no && (no.detail || no.error);   /* a route says `detail`, the gate before it says `error` */
       throw Object.assign(new Error(typeof why === 'string' ? why : ''), { status: r.status });
     }
     return r.json();
@@ -82,7 +93,7 @@ const NX = (() => {
     const [health, layers, issues, alerts, actions] = await Promise.allSettled([get('health'), get('layers'), get('issues'),
       may ? soft('alerts?limit=500') : null, may ? soft('actions?limit=2000') : null]);
     if (health.status === 'fulfilled') data.health = health.value;
-    state.viewOnly = !may;
+    state.viewOnly = !token();
     const no = [layers, issues].find(a => a.status === 'rejected');
     if (no) throw no.reason;
     Object.assign(data, { layers: layers.value, issues: issues.value, alerts: alerts.value, actions: actions.value });
@@ -119,7 +130,7 @@ const NX = (() => {
     },
     refused: () => `${(data.health || {}).node || 'This node'} keeps its readings private.`,
     recording: () => `A recording from ${day((data.layers || {}).as_of)}. Nothing on this page is live.`,
-    ready: () => (state.viewOnly ? 'This screen can read the node and cannot answer it.' : ''),
+    ready: () => (!state.viewOnly ? '' : refusedTokens.size ? 'The node did not accept the token this screen has, so it can read the node and cannot answer it.' : 'This screen can read the node and cannot answer it.'),
   })[state.phase]();
 
   function draw() {
@@ -231,10 +242,10 @@ const NX = (() => {
       const admin = $('#nx-admin').value.trim(), act = $('#nx-act').value.trim();
       if (admin) keep('planetai_admin', admin);
       if (act) keep('planetai_act', act);
-      if (admin || act) { $('#nx-admin').value = $('#nx-act').value = ''; unlock(false); load(); }
+      if (admin || act) { refusedTokens.clear(); $('#nx-admin').value = $('#nx-act').value = ''; unlock(false); load(); }
     });
     return wake();
   });
 
-  return { data, state, answers, asks, get, load, on, emit, say, time, day, when, num, esc, newest, sentence, theme, auth, events, docs };
+  return { data, state, answers, asks, get, load, on, emit, say, time, day, when, recent, readAt, silent, num, esc, newest, sentence, theme, auth, events, docs };
 })();

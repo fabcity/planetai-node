@@ -12,6 +12,7 @@ const NXNow = (() => {
   let sending = false, fault = null, asked = null, noting = null, typed = '';   /* an answer on its way, and the words being typed */
   let names = null, naming = false;                         /* what the packs call themselves */
   const taken = {}, mine = new Set();                       /* answers the node took from this page */
+  const stood = id => { const e = ((body().events || {}).open || []).find(x => x.id === Number(id)); return e && e.answer ? e.answer.ts : null; };   /* the hour of the answer an event has */
 
   /* ---- what the node says ---- */
   const body = () => NX.data.issues || {};
@@ -29,7 +30,7 @@ const NXNow = (() => {
     return (all.find(l => key && l.issue === key) || all.find(l => l.figure) || all[0] || {}).key || null;
   }
 
-  /* ---- one scale for the dials and the day: from the lowest to the highest figure the node serves for them ---- */
+  /* ---- one scale for the dials and the day: wide enough for every figure the node serves for them, and for the limit ---- */
   function scale(issue) {
     let low = Infinity, high = -Infinity;
     const take = v => { if (v == null || !Number.isFinite(Number(v))) return; if (v < low) low = v; if (v > high) high = v; };
@@ -114,14 +115,15 @@ const NXNow = (() => {
     const events = body().events || {}, open = events.open || [], asking = issue.asking || [], ask = asking.find(x => x.event_id != null);
     const e = open.find(x => (ask ? x.id === ask.event_id : x.issue === key));
     if (!e) return plain(asking[0]);
-    const word = stage => say((events.buttons || {})[Object.keys(STAGE).find(k => STAGE[k] === stage)]) || stage, a = e.answer, t = taken[e.id];
-    const state = a || t ? 'answered, watching until it clears' : e.cleared_at ? `cleared ${when(e.cleared_at)}` : 'still open';
-    const answer = a ? `${word(a.stage)}, by ${a.actor || 'somebody'} at ${when(a.ts)}${a.held_until ? `, held until ${when(a.held_until)}` : ''}.`
-      : t ? `${word(t.stage)}, by ${t.actor}. ${t.stage === 'acknowledged' ? 'The node holds this for three hours, unless it reaches danger.' : 'The node has it.'}` : '';
+    const word = stage => say((events.buttons || {})[Object.keys(STAGE).find(k => STAGE[k] === stage)]) || stage, a = e.answer, asks = !!ask && !e.cleared_at;
+    const sent = taken[e.id], t = sent && sent.after === stood(e.id) ? sent : null;   /* what this page sent, until a load brings it back */
+    const state = t || a && !asks ? 'answered, watching until it clears' : e.cleared_at ? `cleared ${when(e.cleared_at)}` : 'still open';
+    const answer = t ? `${word(t.stage)}, by ${t.actor}. ${t.stage === 'acknowledged' ? 'The node holds this for three hours, unless it reaches danger.' : 'The node has it.'}`
+      : a ? `${word(a.stage)}, by ${a.actor || 'somebody'} at ${when(a.ts)}${a.held_until ? `, held until ${when(a.held_until)}` : ''}.` : '';
     const buttons = Object.keys(STAGE).filter(k => (events.buttons || {})[k]).map(k => button(say(events.buttons[k]), `data-answer="${k}" data-event="${esc(e.id)}"`, 'answer-' + k)).join('');
     return `<section class="nx-ask"><p class="nx-small">${esc(KIND[e.kind] || e.kind)} since ${esc(when(e.opened_at))}, ${esc(state)}${e.peak == null ? '' : `, peak ${esc(num(e.peak, issue.dp))} ${esc(issue.unit)}`}</p>`
       + `<p class="nx-q">${esc(e.action ? say(e.action.text) : 'The node asked for nothing specific.')}</p>`
-      + (answer ? took('event-' + e.id, answer) : ask && !e.cleared_at ? keys('event-' + e.id, buttons) : '') + '</section>' + (ask ? '' : plain(asking[0]));
+      + took('event-' + e.id, answer) + (asks && !t ? keys('event-' + e.id, buttons) : '') + '</section>' + (ask ? '' : plain(asking[0]));
   }
   function packAsks(pack) {
     return NX.asks(pack).filter(x => x.rows.length || mine.has(x.alert.id)).map(({ alert: a, rows, answers }) => {
@@ -160,16 +162,16 @@ const NXNow = (() => {
   const outs = list => (list && list.length ? `<dl class="nx-outs">${list.map(r => `<div><dt>${esc(say(r.label))}</dt> <dd>${r.value == null ? 'no reading' : `<b>${esc(num(r.value, r.dp))}</b> ${esc(r.unit)}`}${r.provenance === 'model' ? ' <small>a model</small>' : ''}</dd></div> `).join('')}</dl>` : '');
   function face(l, issue) {
     const s = scale(issue), line = issue.line, u = issue.unit || '', n = v => `${num(v, issue.dp)} ${u}`.trim();
-    const words = [s.flat ? '' : `Every dial runs between ${n(s.low)} and ${n(s.high)}, the lowest and the highest here in a day.`,
+    const words = [s.flat ? '' : `The dials share one scale, from ${n(s.low)} to ${n(s.high)}.`,
       line ? `The red mark is the line, ${n(line.value)}: ${say(line.source)}.` : 'There is no limit for this, so the node reports it and never asks you to act.'].filter(Boolean).join(' ');
     return `<div class="nx-face nx-screen" data-colour="${esc(l.colour)}"><div class="nx-four">${distances(issue).map(d => dial(issue, d, s)).join('')}</div><p class="nx-small">${esc(words)}</p>${ring(issue, s)}</div>`;
   }
   function opened(l) {
-    const issue = issueOf(l), t = l.time || {}, top = lead().issue === issue && issue ? [issue.title, issue.tagline || issue.sentence].map(say) : [];
-    const event = issue ? eventAsk(issue, l.issue) : '', at = t.this_hour ? 'this hour' : say(t.word), credit = l.licence || {};
+    const issue = issueOf(l), top = lead().issue === issue && issue ? [issue.title, issue.tagline || issue.sentence].map(say) : [];
+    const event = issue ? eventAsk(issue, l.issue) : '', at = NX.readAt(l), credit = l.licence || {};
     const lines = (l.lines || []).map(say).filter(x => x && !top.includes(x));
     return '<p class="nx-back"><button type="button" class="nx-tool" data-back data-key="back">← the layers</button></p>'
-      + `<header class="nx-ohead"><h2>${esc(say(l.name))}</h2> ${issue && l.state !== 'absent' ? `<span class="nx-ostate" data-state="${esc(issue.state)}">${esc(STATE[issue.state] || issue.state)}</span> ` : ''}${at ? `<span class="nx-otime"${t.this_hour ? ' data-now' : ''}>${esc(at)}</span>` : ''}</header>`
+      + `<header class="nx-ohead"><h2>${esc(say(l.name))}</h2> ${issue && l.state !== 'absent' ? `<span class="nx-ostate" data-state="${esc(issue.state)}">${esc(STATE[issue.state] || issue.state)}</span> ` : ''}${at ? `<span class="nx-otime"${NX.recent(l) ? ' data-now' : ''}>${esc(at)}</span>` : ''}</header>`
       + (l.state === 'absent' ? `<p>${esc(say(l.reason))}</p>` : '') + event + packAsks(l.pack)
       + (issue && !event && l.state !== 'absent' && issue.reason_text ? `<p class="nx-small">${esc(say(issue.reason_text))}</p>` : '')
       + lines.map(x => `<p>${esc(x)}</p>`).join('') + (issue && read(issue) ? face(l, issue) : '') + (issue ? outs(issue.readouts) : '')
@@ -228,7 +230,7 @@ const NXNow = (() => {
     if (!d) return;
     if ('dial' in d) { lit = lit === d.dial ? null : d.dial; draw(); }
     else if ('hour' in d) readHour(Number(d.hour));
-    else if ('answer' in d) answer({ key: 'event-' + d.event, body: { event_id: Number(d.event), stage: STAGE[d.answer], note: '' }, done: who => { taken[d.event] = { stage: STAGE[d.answer], actor: who }; } });
+    else if ('answer' in d) answer({ key: 'event-' + d.event, body: { event_id: Number(d.event), stage: STAGE[d.answer], note: '' }, done: who => { taken[d.event] = { stage: STAGE[d.answer], actor: who, after: stood(d.event) }; } });
     else if ('choice' in d) choose(Number(d.alert), d.choice, '');
     else {
       $('nx-stack').scrollIntoView();
