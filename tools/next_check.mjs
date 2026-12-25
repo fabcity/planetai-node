@@ -95,7 +95,7 @@ function spanOf(subject) {
 }
 /* A figure that is only a scale is still held to something: a dial's two ends are the ends of that span, its middle one is
    the line, a figure up the side of the day is a round step over the same span, and under the day stand hours of the clock. */
-function scaleFaults(marks, subject, may) {
+function scaleFaults(marks, subject, zone) {
   const dp = subject && subject.dp, { low, high, step } = spanOf(subject), line = subject && subject.line ? print(subject.line.value, dp) : null;
   const round = text => { const v = Number(text.replace(/,/g, '')); return Math.abs(v / step - Math.round(v / step)) < 1e-6 && v > low - step && v < high + 2 * step; };
   const fits = ([kind, text]) => {
@@ -103,8 +103,9 @@ function scaleFaults(marks, subject, may) {
     if (!subject) return false;
     if (kind === 'nx-end') return text === print(low, dp) || text === print(high, dp);
     if (kind === 'nx-at') return text === line;
-    if (kind.includes('nx-now-t')) return may.has(text);
-    return kind === 'nx-ax' && (/^([01]\d|2[0-3])$/.test(text) || text === 'asks' || round(text));
+    if (kind === 'nx-ax nx-now-t') return text === clock(zone).format(new Date(subject.buckets.at(-1))).slice(-5);
+    if (kind === 'nx-ax nx-ay') return round(text);
+    return kind === 'nx-ax' && (/^([01]\d|2[0-3])$/.test(text) || text === 'asks');
   };
   return marks.filter(m => !fits(m)).map(m => m[1]);
 }
@@ -124,7 +125,7 @@ function faults(seen, { answers, may }) {
     if (peak > top && !seen.overs.includes(print(peak, subject.dp))) said.push(`an hour cut with no figure: ${print(peak, subject.dp)}`);
     if (peak <= top && seen.overs.length) said.push(`an hour cut with no need: ${only(seen.overs)}`);
   }
-  const marks = scaleFaults(seen.marks, subject, may);
+  const marks = scaleFaults(seen.marks, subject, answers.layers.tz || HERE);
   if (marks.length) said.push(`a scale figure that fits no scale: ${only(marks)}`);
   if (seen.broken.length) said.push(`a broken word: ${only(seen.broken)}`);
   if (seen.spill.length) said.push(`off the side: ${only(seen.spill)}`);
@@ -243,6 +244,9 @@ async function spoil(browser, node) {
     'a dial one off': [`{ const b = document.querySelector('.nx-fig b'); b.textContent = b.textContent.replace(/\\d$/, n => (Number(n) + 1) % 10); }`, ['dial for']],
     'an hour one off': [`{ const b = document.querySelector('.nx-r[data-distance] b'); b.textContent = b.textContent.replace(/\\d$/, n => (Number(n) + 1) % 10); }`, ['hour for']],
     'a new mark': [`document.querySelector('[data-mark]').textContent = '-7'`, ['fits no scale']],
+    'the last hour under another time': [`document.querySelector('.nx-now-t').textContent = '${clock(node.answers.layers.tz || HERE).format(new Date(node.answers.layers.as_of)).slice(-5)}'`, ['fits no scale']],
+    'an hour up the side': [`document.querySelector('.nx-ay').textContent = '07'`, ['fits no scale']],
+    'a figure among the hours': [`document.querySelector('.nx-ax:not(.nx-ay):not(.nx-now-t)').textContent = '30'`, ['fits no scale']],
     'a cut hour without its figure': [`document.querySelector('.nx-over').remove()`, ['cut with no figure']],
     'a word broken': [`document.querySelector('#nx-head').style.cssText = 'width: 2ch; word-break: break-all'`, ['broken word']],
     'a wide box': [`document.querySelector('#nx-head').style.cssText = 'width: 900px'`, ['off the side']],

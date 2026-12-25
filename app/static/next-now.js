@@ -157,13 +157,13 @@ const NXNow = (() => {
     const x = across(issue), a = axis(s), y = a.y, over = overs(issue, all, x, a.top), filled = shown(issue, all), line = issue.line, asks = asksOf(issue, key);
     const end = b.length - 1, start = Date.parse(b[end]) - SPAN, half = (X1 - X0) / 46;
     const grid = a.ticks.map(v => `<path class="nx-grid" d="M${X0} ${y(v).toFixed(1)}L${X1} ${y(v).toFixed(1)}"/>`
-      + (line && Math.abs(y(v) - y(line.value)) < 14 ? '' : `<text class="nx-ax" data-mark x="${X0 - 8}" y="${y(v).toFixed(1)}" dy=".35em" text-anchor="end">${esc(num(v, a.places))}</text>`)).join('');
+      + (line && Math.abs(y(v) - y(line.value)) < 14 ? '' : `<text class="nx-ax nx-ay" data-mark x="${X0 - 8}" y="${y(v).toFixed(1)}" dy=".35em">${esc(num(v, a.places))}</text>`)).join('');
     let foot = '';
     for (let h = 0; h < 24; h++) {
       const at = X0 + (X1 - X0) * h / 23, iso = new Date(start + h * 36e5).toISOString(), named = h % every === 0 && h < 22;
       foot += `<path class="nx-xt" d="M${at.toFixed(1)} ${FLOOR}v${named ? 6 : 3}"/>` + (named ? `<text class="nx-ax" data-mark x="${at.toFixed(1)}" y="${FLOOR + 20}" text-anchor="middle">${esc(time(iso).slice(0, 2))}</text>` : '');
     }
-    foot += `<text class="nx-ax nx-now-t" data-mark x="${X1}" y="${FLOOR + 20}" text-anchor="middle">${esc(time(NX.data.layers.as_of))}</text>`;
+    foot += `<text class="nx-ax nx-now-t" data-mark x="${X1}" y="${FLOOR + 20}" text-anchor="middle">${esc(time(b[end]))}</text>`;
     const red = line ? `<path class="nx-limit" d="M${X0 - 4} ${y(line.value).toFixed(1)}L${X1} ${y(line.value).toFixed(1)}"/><text class="nx-at" data-mark x="${X0 - 8}" y="${y(line.value).toFixed(1)}" dy=".35em" text-anchor="end">${esc(num(line.value, issue.dp))}</text>` : '';
     return `<div class="nx-hours"><svg class="nx-chart" viewBox="0 0 ${X1 + 114} ${asks.length ? 326 : 290}" role="img" aria-label="The last day, one line for each distance. The hour slider below reads it.">`
       + grid + `<path class="nx-base" d="M${X0} ${FLOOR}L${X1} ${FLOOR}"/>` + track(issue, filled, x, y, filled) + all.filter(d => d !== filled).map(d => track(issue, d, x, y)).join('')

@@ -81,6 +81,9 @@ input, textarea { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px 
 .nx-thread { display: grid; gap: 10px; margin-top: 12px; }
 .nx-mine { justify-self: end; max-width: 88%; padding: 8px 12px; background: var(--nx-raise); }
 .nx-said { white-space: pre-line; }
+.nx-by { margin-top: 8px; font-size: 14px; color: var(--nx-mute); }
+.nx-plan { margin-top: 10px; padding: 12px; border: 1px solid var(--nx-wire); white-space: normal; }
+.nx-plan p + p { margin-top: 6px; }
 .nx-hits { display: grid; gap: 12px; padding-left: 20px; white-space: normal; }
 .nx-hits p, #nx-list p { font-size: 15px; color: var(--nx-mute); }
 #nx-list { margin-top: 12px; }
@@ -167,6 +170,7 @@ button.nx-dial[aria-pressed="true"] { border-color: var(--nx-amber); box-shadow:
 .nx-chart .nx-at { fill: var(--nx-red); font-weight: 700; }
 .nx-chart .nx-now-t { fill: var(--nx-amber); font-weight: 700; }
 .nx-chart .nx-ax { fill: var(--nx-mute); }
+.nx-chart .nx-ay { text-anchor: end; }
 .nx-grid { fill: none; stroke: var(--nx-hair); stroke-width: 1; }
 .nx-base, .nx-xt { fill: none; stroke: var(--nx-mute); stroke-width: 1; }
 .nx-area { fill: var(--h); fill-opacity: .16; }

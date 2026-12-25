@@ -192,25 +192,39 @@ const NX = (() => {
     $('#nx-mode').textContent = model ? 'The model set up for this node answers.' : 'No model is set up here, so this searches the docs.';
     return model;
   }
+  /* What the model proposed. The node ran none of it: the card says what it was and opens the place where a person does it. */
+  function card(p) {
+    const id = (p.args || {}).alert_id;
+    const [head, words, href, go] = p.tool === 'act' ? ['Say what you did' + (id == null ? '' : ` about alert ${id}`), 'The node keeps it in your own words.', '/', "Open today's page"]
+      : p.tool === 'place_report' ? ['The place report', 'It opens on Place, to print or save as PDF.', '/?layout=doors#place/report', 'Open the report']
+      : p.setting ? [`Change ${p.setting}`, [`Now: ${p.current || 'blank'}.`, p.proposed != null ? `Proposed: ${p.proposed}.` : (p.choices || []).length ? `It can be ${p.choices.join(', ')}.` : '', say(p.leaves), say(p.undo)].filter(Boolean).join(' '), '/#setup', 'Open Set up']
+      : [p.tool, 'The model asked for this and the page did not run it.', '/#setup', 'Open Set up'];
+    return `<div class="nx-plan"><p><strong>${esc(head)}</strong></p><p>${esc(words)}</p><p><a href="${esc(href)}">${esc(go)}</a></p></div>`;
+  }
+  const ran = d => d.where === 'online' ? `runs online at ${d.host}` : d.where === 'your network' ? `runs on ${d.host}, on your network` : 'runs on this machine';
   async function answer(q, out) {
     if (!await mode()) { out.innerHTML = await docs(q); return; }
+    let cards = '';
     try {
       const r = await fetch('/ask', { method: 'POST', headers: { 'content-type': 'application/json', ...auth() },
         body: JSON.stringify({ messages: [{ role: 'user', content: q }], view: 'now', mode: 'advanced', focus: null }) });
       if (!r.ok || !r.body) throw new Error('refused');
       const piece = r.body.getReader(), decode = new TextDecoder();
-      let rest = '', text = '';
+      let rest = '', text = '', by = null;
       for (;;) {
         const { value, done } = await piece.read(); if (done) break;
         const got = events(rest + decode.decode(value, { stream: true })); rest = got.rest;
         for (const e of got.done) {
           if (e.event === 'token') { text += e.data.text; out.textContent = text; }
           else if (e.event === 'retry') text = '';
+          else if (e.event === 'proposal') cards += card(e.data);
+          else if (e.event === 'done') by = e.data;
           else if (e.event === 'error') throw new Error('stopped');
         }
       }
-      if (!text) throw new Error('empty');
-    } catch (e) { out.innerHTML = '<p>The model did not answer. This is what the docs say.</p>' + await docs(q); }
+      if (!text && !cards) throw new Error('empty');
+      out.innerHTML = esc(text) + cards + (by ? `<p class="nx-by">${esc(by.model)}, ${esc(ran(by))}</p>` : '');
+    } catch (e) { out.innerHTML = '<p>The model did not answer. This is what the docs say.</p>' + await docs(q) + cards; }
   }
   async function question(ev) {
     ev.preventDefault();

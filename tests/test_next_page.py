@@ -187,13 +187,41 @@ assert node("ANSWERS = {'docs/search': []}; console.log(JSON.stringify(await NX.
 ASKED = """const field = document.getElementById('nx-q'), thread = document.getElementById('nx-thread'); field.value = 'is it loud?';
 thread.insertAdjacentHTML = () => {}; thread.lastElementChild = document.getElementById('said'); await fire('DOMContentLoaded'); CALLS.length = 0;
 const send = async () => { await document.getElementById('nx-qform').on.submit[0]({preventDefault() {}}); for (let i = 0; i < 40; i++) await null; };
-await send(); console.log(JSON.stringify([CALLS.map(c => c[0]), document.getElementById('nx-mode').textContent]))"""
+await send(); """
+SAID, ASKED = ASKED + "console.log(JSON.stringify(document.getElementById('said').innerHTML))", ASKED + "console.log(JSON.stringify([CALLS.map(c => c[0]), document.getElementById('nx-mode').textContent]))"
 STATUS = {"model": "a-model", "rung": "local", "where": "here", "host": "box", "running": True, "why": None, "rungs": [], "leaves": False, "tools": [], "stored": False}
 r = node("ANSWERS = {'ask/status': " + json.dumps(STATUS) + ", 'docs/search': []}; " + ASKED)
 assert "ask" in r[0] and "answers" in r[1], ("a node with a model never asks it", r)
 r = node("ANSWERS = {'ask/status': 404, 'docs/search': []}; " + ASKED)
 assert "ask" not in r[0] and "docs/search" in r[0] and "No model" in r[1], ("a node with no model asks one", r)
-print("  · a question is answered from the node's model or its docs, with markup as text")
+# what the model proposed stays on a card with a link the person presses, and the answer names its model and where that runs
+def streamed(*events):
+    said = "".join(f"event: {name}\ndata: {json.dumps(data)}\n\n" for name, data in events)
+    return node("ANSWERS = {'ask/status': " + json.dumps(STATUS) + ", 'docs/search': [], ask: {stream: " + json.dumps([said[:30], said[30:]]) + "}}; " + SAID)
+WHO = {"rung": "local", "model": "<i>small-model</i>", "host": "box", "where": "this machine", "leaves": False}
+WORDS = ("token", {"text": "A <b>quiet</b>"}), ("token", {"text": " day."})
+r = streamed(*WORDS, ("done", WHO))
+assert "A &lt;b&gt;quiet&lt;/b&gt; day." in r and "&lt;i&gt;small-model&lt;/i&gt;" in r and "runs on this machine" in r and "<a" not in r, ("an answer does not say which model wrote it and where", r)
+assert "runs on box, on your network" in streamed(*WORDS, ("done", {**WHO, "where": "your network"})), "a model on the network is not named as one"
+assert "runs online at box" in streamed(*WORDS, ("done", {**WHO, "where": "online", "leaves": True})), "a model that runs online is not named as one"
+SET = {"tool": "settings_set", "args": {"changes": {"A_KEY": "on"}}, "setting": "A_KEY", "current": "off", "proposed": "on", "choices": ["on", "off"], "group": "Map",
+       "leaves": {"en": "It asks <a server>."}, "undo": {"en": "Set A_KEY back to off."}}
+r = streamed(*WORDS, ("proposal", SET), ("done", WHO))
+assert 'href="/#setup"' in r and all(w in r for w in ("A_KEY", "off", "on", "It asks &lt;a server&gt;.", "Set A_KEY back to off.")), ("a setting the model proposed is lost", r)
+assert "Now: off. Proposed: on." in r, ("a card does not say what the setting is and what it would be", r)
+r = streamed(*WORDS, ("proposal", {**SET, "current": None, "proposed": None}), ("done", WHO))
+assert "Now: blank. It can be on, off." in r and "Proposed" not in r, ("a value the node would refuse is shown as one to set", r)
+for tool, args, href in (("act", {"alert_id": 12}, "/"), ("place_report", {"register": "paper"}, "/?layout=doors#place/report"), ("run_<b>", {}, "/#setup")):
+    r = streamed(*WORDS, ("proposal", {"tool": tool, "args": args, "setting": None}), ("done", WHO))
+    assert f'href="{href}"' in r and "<b>" not in r.replace("<b>quiet", ""), ("a proposal has nothing to press", tool, r)
+r = streamed(("proposal", SET), ("done", WHO))
+assert 'href="/#setup"' in r and "small-model" in r and "did not answer" not in r, ("a proposal with no words beside it is lost", r)
+assert "did not answer" in streamed(("done", WHO)) and "small-model" not in streamed(("done", WHO)), "an empty answer is signed by a model"
+r = streamed(("token", {"text": "Half"}), ("proposal", SET), ("retry", {}), *WORDS, ("done", WHO))
+assert "Half" not in r and "A_KEY" in r, ("the words of a model that stopped stay, or its proposal is lost", r)
+r = streamed(("proposal", SET), ("error", {"message": "no model answered"}))
+assert "did not answer" in r and "A_KEY" in r, ("a proposal is lost when the model stops after it", r)
+print("  · a question is answered from the node's model or its docs, with markup as text, and says which model it was")
 
 # --- the stack: a sheet and a key for each layer ------------------------------------------------------------------------
 STACK = """const EL = new El(), PRESSED = []; NX.on('layer', k => PRESSED.push(k)); NX.data.health = {locale: 'en'};
@@ -400,7 +428,7 @@ print("  · a dial shows what it measures, and the node's own sign where the pag
 # one hour far above the rest: the day keeps its shape, the spike is cut at the top of the plot with its own figure on it
 SPIKE = {"room": [20 + i % 5 for i in range(9)] + [900] + [20 + i % 5 for i in range(14)], "yard": [22] * 24, "ring": [None] * 24, "region": None}
 DAY = """const day = () => { const o = out(), m = o.match(/nx-day[^"]*" data-distance="room" d="([^"]+)"/), y = m[1].split(/[ML]/).filter(Boolean).map(p => Number(p.split(' ')[1]));
-return { ys: y, over: [...o.matchAll(/<text class="nx-over"[^>]*>([^<]*)</g)].map(m => m[1]), ticks: [...o.matchAll(/<text class="nx-ax" data-mark[^>]*text-anchor="end">([^<]*)</g)].map(m => Number(m[1])).filter(Number.isFinite), end: [...new Set([...o.matchAll(/<text class="nx-end"[^>]*text-anchor="end">([^<]*)</g)].map(m => m[1]))], words: text(o) }; };"""
+return { ys: y, over: [...o.matchAll(/<text class="nx-over"[^>]*>([^<]*)</g)].map(m => m[1]), ticks: [...o.matchAll(/<text class="nx-ax nx-ay" data-mark[^>]*>([^<]*)</g)].map(m => Number(m[1])).filter(Number.isFinite), end: [...new Set([...o.matchAll(/<text class="nx-end"[^>]*text-anchor="end">([^<]*)</g)].map(m => m[1]))], words: text(o) }; };"""
 r = now(f"""{DAY} show({D(series=SPIKE)}); const a = day(); show({D()}); const b = day(); show({D(series={**SPIKE, 'room': [20] * 23 + [900]}, stack={'room': {'value': 900, 'provenance': 'live', 'sensors': ['x']}, 'yard': None, 'ring': None, 'region': None})}); console.log(JSON.stringify([a, b, day()]))""")
 rest = [y for i, y in enumerate(r[0]["ys"]) if i != 9]
 assert max(rest) - min(rest) > 20 and r[0]["ys"][9] == 20 and max(r[0]["ticks"]) < 100, ("one spike flattens the day", r[0])
@@ -439,6 +467,11 @@ const lines = () => [...svg().matchAll(/class="nx-day[^"]*" data-distance="room"
 """
 def charted(b):
     return D(buckets=b, series={"room": [20 + i for i in range(len(b))], "yard": None, "ring": None, "region": None})
+# the last hour's words stand under the last hour, whatever the time the page was asked, and the two scales are told apart
+r = now(PLACE + f"show({charted(SKIP)}); console.log(JSON.stringify([/class=\"nx-ax nx-now-t\"[^>]*>([^<]*)</.exec(svg())[1], [...svg().matchAll(/<text class=\"(nx-ax[^\"]*)\"[^>]*? x=\"([\\d.]+)\"[^>]*>([^<]*)</g)].map(m => [m[1], Number(m[2]), m[3]])]))")
+assert r[0] == "19:00", ("the last hour of the day is named after another time", r[0])
+side = [c for c, x, words in r[1] if x < 40 and words[:1].isdigit()]
+assert len(side) > 1 and set(side) == {"nx-ax nx-ay"} and not [c for c, x, _ in r[1] if x >= 40 and "nx-ay" in c], ("a figure up the side has the class of an hour", r[1])
 r = now(PLACE + f"show({charted(SKIP)}); const c = cells(), a = [c[0], c[9], c[10], c[22], lines()]; press({{hour: '9'}}); console.log(JSON.stringify([...a, hand(), text(out())]))")
 assert r[:4] == [0, 9, 11, 23] and r[5] == 9 and "05:00" in r[6], ("an hour stands at another hour's place along the day", r[:4], r[5])
 assert r[4] == ["M0"] + [f"L{i}" for i in range(1, 10)] + ["M11"] + [f"L{i}" for i in range(12, 24)], ("the line runs across an hour that is not in the answer", r[4])
