@@ -40,12 +40,12 @@ one more feed for the board. There is also a new page you can try at its own add
   figure, its day and what it asks of you. The other doors open today's page, and the page everybody uses is
   the same as before. Set up › This screen has a link to it. See
   [the new page](docs/site/dashboard.md#the-new-page-to-try).
-- **25 Dec: the place pack fetches the shapes up to 1,200 m around you, and your figures keep the circle they had.**
-  Buildings, green, roads, water and the satellite's footprints now come from 1,200 m around the node, enough to hold
-  its own cell whole. Every figure still counts inside `PLACE_RADIUS_M`, 1,000 m unless you changed it, so history,
-  charts and reports carry on as before. A running node fetches once more by itself at its next poll. That fetch
-  brings the map as it is that day, so a figure can move a little if somebody edited the map since the last one, like
-  after any monthly refresh. If your `PLACE_RADIUS_M` is above 1,200 m the node keeps it for the shapes too. See
+- **25 Dec: the place pack fetches the shapes up to 1,500 m around you, and your figures keep the circle they had.**
+  Buildings, green, roads, water and the satellite's footprints now come from 1,500 m around the node. Every figure
+  still counts inside `PLACE_RADIUS_M`, 1,000 m unless you changed it, so history, charts and reports carry on as
+  before. A running node fetches once more by itself at its next poll. That fetch brings the map as it is that day, so
+  a figure can move a little if somebody edited the map since the last one, like after any monthly refresh. If your
+  `PLACE_RADIUS_M` is above 1,500 m the node keeps it for the shapes too. See
   [the place pack](docs/site/packs-reference.md#place).
 - **25 Dec: you can save your cell as a picture or a drawing.** Ask for `/frame/cell.png` or `/frame/cell.svg` with the
   household's token. The file has the buildings, the green, the roads, the water, the contour lines and the streams the

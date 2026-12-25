@@ -845,7 +845,7 @@ with psycopg.connect(url) as pc:
     pc.execute("CREATE INDEX place_buildings_sat_geom ON place_buildings_sat USING GIST (geom)")
     pc.commit = lambda: None                                              # the pack commits; this suite leaves nothing
     for turn in ("on a table that takes one part", "on the table it widened"):
-        assert satellite.footprints(Town(), pc, 10.0, 20.0, 1000, 1200) == (2, 0.8), turn
+        assert satellite.footprints(Town(), pc, 10.0, 20.0, 1000, 1500) == (2, 0.8), turn
         got = pc.execute("SELECT ST_GeometryType(geom), ST_NumGeometries(geom), ST_SRID(geom), area_m2 FROM place_buildings_sat ORDER BY confidence").fetchall()
         assert got == [("ST_Polygon", 1, 4326, 90.0), ("ST_MultiPolygon", 2, 4326, 90.0)], (turn, got)
     pc.rollback()
