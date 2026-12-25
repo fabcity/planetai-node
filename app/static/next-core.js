@@ -112,6 +112,7 @@ const NX = (() => {
   async function recorded(name) {
     const snap = await get('issues/fixtures/' + encodeURIComponent(name));
     for (const k of Object.keys(data)) data[k] = snap[k] ?? null;
+    if (!token()) data.alerts = data.actions = null;
     Object.assign(state, { phase: 'recording', viewOnly: true });
   }
   async function ask() {
@@ -266,6 +267,8 @@ const NX = (() => {
   /* ---- when it asks, and what the bar does ---- */
   let beat = 0;
   const round = () => Promise.all([load(), asking()]);
+  /* with a token just typed: what is on its way was asked without it, so the page asks again once that is in */
+  const again = () => (going ? going.then(() => { refusedTokens.clear(); return round(); }) : round());
   function wake() {
     clearInterval(beat);
     if (document.hidden) return null;
@@ -291,10 +294,10 @@ const NX = (() => {
       const admin = $('#nx-admin').value.trim(), act = $('#nx-act').value.trim();
       if (admin) keep('planetai_admin', admin);
       if (act) keep('planetai_act', act);
-      if (admin || act) { refusedTokens.clear(); model = null; $('#nx-admin').value = $('#nx-act').value = ''; unlock(false); round(); }
+      if (admin || act) { refusedTokens.clear(); model = null; $('#nx-admin').value = $('#nx-act').value = ''; unlock(false); again(); }
     });
     return wake();
   });
 
-  return { data, state, answers, asks, get, load, on, emit, say, caps, time, day, when, recent, readAt, labelOf, silent, num, esc, newest, sentence, theme, auth, events, docs };
+  return { data, state, answers, asks, get, load, recording, on, emit, say, caps, time, day, when, recent, readAt, labelOf, silent, num, esc, newest, sentence, theme, auth, events, docs };
 })();

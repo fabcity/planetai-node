@@ -24,7 +24,7 @@ def node(steps, *files, tz=None, before=""):
     """Run `steps` after the stub and the page's scripts. The last line it prints is JSON."""
     prog = STUB + before + "\nuse(" + ", ".join(json.dumps(f) for f in files or ("next-core.js",)) + ");\n(async () => {" + steps + "})().catch(e => { console.error(e); process.exit(1); });"
     env = {**os.environ, **({"TZ": tz} if tz else {})}
-    r = subprocess.run(["node", "-"], input=prog, capture_output=True, text=True, env=env, check=False)
+    r = subprocess.run(["node", "-"], input=prog, capture_output=True, text=True, env=env, check=False, timeout=60)
     assert r.returncode == 0, r.stderr[-1500:]
     return json.loads(r.stdout.strip().splitlines()[-1])
 
@@ -129,6 +129,12 @@ assert r == "refused", ("a refusal beside another failure is read as a silent no
 r = node(NODE + TOKENS + """STORE.planetai_act = 'good'; ANSWERS.alerts = ONLY([{id: 1}]); ANSWERS.actions = ONLY([{id: 2}]); await NX.load(); const a = [NX.data.alerts, NX.data.actions].map(x => (x || []).length);
 for (const k of ['alerts', 'actions']) ANSWERS[k] = 401; ANSWERS.layers = 500; await NX.load(); console.log(JSON.stringify([a, NX.state.viewOnly, NX.data.alerts, NX.data.actions]))""")
 assert r == [[1, 1], True, None, None], ("a refused token leaves the answers of the house on the screen", r)
+# a token typed while the node is still answering the screen without one is used as soon as that answer is in
+r = node(NODE + TOKENS + """const mine = v => o => (o.headers || {}).authorization === 'Bearer good' ? v : 403; for (const k of ['layers', 'issues']) ANSWERS[k] = mine(ANSWERS[k]);
+const go = globalThis.fetch; let answer; const slow = new Promise(yes => { answer = yes; }); globalThis.fetch = async (url, opt = {}) => { if (!(opt.headers || {}).authorization && String(url).includes('layers')) await slow; return go(url, opt); };
+fire('DOMContentLoaded'); await wait(); E('nx-act').value = 'good'; E('nx-unlock').on.submit[0]({preventDefault() {}}); await wait(); answer(); await wait(); await wait();
+console.log(JSON.stringify([...seen(), !!NX.data.layers]))""")
+assert r == ["ready", False, True, "", True], ("a token typed while the first answer was on its way is not used", r)
 print("  · a token the node refuses gives way to another, and a screen left without one can be unlocked again")
 
 # --- five states, each with its sentence -----------------------------------------------------------------------------
@@ -144,6 +150,10 @@ assert "north-node" in said["refused"][1] and "SHARE_LEVEL=off" in said["refused
 r = node(NODE + "location.search = '?layout=next&fixture=a-day'; ANSWERS = {'issues/fixtures/a-day': {as_of: '2026-10-06T11:22:40Z', health: ANSWERS.health, layers: ANSWERS.layers, issues: ANSWERS.issues, alerts: [], actions: []}}; await NX.load(); console.log(JSON.stringify([NX.state.phase, NX.sentence(), CALLS.map(c => c[0]), NX.state.viewOnly]))")
 assert r[2] == ["issues/fixtures/a-day"] and r[3] is True and "6 Oct" in r[1], f"a recording asks the node for something live, or does not say its day: {r}"
 said["recording"] = r[:2]
+# what a house was asked and what it answered show on a recording to a screen with a token, as they do on today's page
+r = [node(NODE + key + "location.search = '?layout=next&fixture=a-day'; ANSWERS = {'issues/fixtures/a-day': {...ANSWERS, alerts: [{id: 1}], actions: [{id: 2}]}}; await NX.load(); console.log(JSON.stringify([NX.state.phase, NX.data.alerts, NX.data.actions]))")
+     for key in ("", "STORE.planetai_act = 'good'; ")]
+assert r == [["recording", None, None], ["recording", [{"id": 1}], [{"id": 2}]]], ("a recording shows a house's alerts and answers to a screen without a token", r)
 said["view only"] = node(NODE + "await NX.load(); console.log(JSON.stringify([NX.state.phase, NX.sentence()]))")
 r = node(NODE + "STORE.planetai_act = 'abc'; await NX.load(); console.log(JSON.stringify([NX.state.phase, NX.sentence()]))")
 assert r == ["ready", ""], f"a screen with nothing to say says something: {r}"
@@ -352,10 +362,22 @@ r = stack(FRAMES + """(async () => { const two = [S('one', 'outlines', 'green'),
 assert r[0] == ["frame/green?sheet=1", "frame/buildings?sheet=1"], ("a shape is asked twice, or a missing one is asked again", r[0])
 assert r[1].startswith("M0 -1180L944 590") and r[2] == 1, ("the cell is not as large as the sheet takes, or a missing shape is not plain", r[1:])
 assert r[3] == ["frame/roads?sheet=1", "frame/roads?sheet=1"], ("a refused token is read as a shape the node lacks", r[3])
-r = stack(FRAMES + """NX.state.phase = 'recording'; const l = S('one', 'outlines', 'green'); NXStack.draw(EL, [l], null); const a = [...asked], b = EL.innerHTML.includes('nx-plate');
-NX.state.phase = 'ready'; NXStack.draw(EL, [l], null); console.log(JSON.stringify([a, b, asked.length]))""")
-assert r == [[], True, 1], ("a recording asks the node for its own ground", r)
+r = stack(FRAMES + """const l = S('one', 'outlines', 'green'), none = []; location.search = '?layout=next&fixture=a-day';
+for (const phase of ['recording', 'silent']) { NX.state.phase = phase; NXStack.draw(EL, [l], null); none.push(asked.length); } const b = EL.innerHTML.includes('nx-plate');
+location.search = '?layout=next'; NX.state.phase = 'ready'; NXStack.draw(EL, [l], null); console.log(JSON.stringify([none, b, asked.length]))""")
+assert r == [[0, 0], True, 1], ("a recording asks the node for its own ground, once it is up or after the node went silent", r)
 print("  · where the stored map does not reach, the cell alone, as large as the sheet takes")
+
+# what an unlocked screen was sent goes when the screen may see less, what was still on its way with it, and what is open to it is asked again
+r = stack(FRAMES + """(async () => { const gone = [], G = 'frame/green?sheet=1', P = 'frame/picture?sheet=1', square = {half: 1000, outline: CELL, polygons: [[[0, 0], [100, 0], [100, 100]]], lines: []}; globalThis.URL.revokeObjectURL = src => gone.push(src);
+  const two = [S('one', 'outlines', 'green'), S('two', 'picture', 'picture')], shown = () => [EL.innerHTML.includes('nx-areas'), EL.innerHTML.includes('blob:')], turn = (phase, viewOnly) => { Object.assign(NX.state, {phase, viewOnly}); NX.emit('data'); NXStack.draw(EL, two, null); };
+  turn('ready', false); ok[G][0](square); ok[P][0]({pixels: 'p', half: 1000}); await beat(); const out = [shown()]; turn('silent', false); turn('ready', false); out.push(shown(), asked.length);
+  turn('ready', true); out.push(shown(), asked.length, [...gone]); const late = ok[G]; turn('refused', true); late[0](square); await beat(); out.push(shown());
+  turn('ready', true); ok[G][0](square); await beat(); out.push(shown()); console.log(JSON.stringify(out)); })()""")
+assert r[:3] == [[True, True], [True, True], 2], ("a drawing is dropped or asked again while the screen may still see it", r)
+assert r[3:6] == [[False, False], 4, ["blob:the-node/1"]], ("a screen that was locked keeps the drawings it had while it was open", r)
+assert r[6:] == [[False, False], [True, False]], ("a drawing asked before the refusal is drawn after it, or one still open to the screen is not asked again", r)
+print("  · a screen that may see less gives back the drawings it was sent")
 
 # how far the picture reaches comes in its header, and a node that does not say so has sent the cells' own
 r = node(NODE + """const sent = half => { globalThis.fetch = async () => ({ ok: true, status: 200, headers: new Headers(half), blob: async () => 'the pixels' }); return NX.get('frame/picture?sheet=1', {as: 'picture'}); };
@@ -518,6 +540,9 @@ assert r[4] == ["M0"] + [f"L{i}" for i in range(1, 10)] + ["M11"] + [f"L{i}" for
 # the node was away for three hours, so its last 24 hours reach back past a day: only one day is drawn
 r = now(PLACE + f"show({charted(FULL)}); console.log(JSON.stringify([Object.keys(cells()).length, new Set(Object.values(cells())).size, lines().length, /id=\"nx-hour\"[^>]*min=\"(\\d+)\"/.exec(out())[1], Math.min(...Object.values(cells()))]))")
 assert r[0] == r[1] == r[2] == 21 and r[3] == "3" and r[4] >= 0, ("two days lie over each other on the chart", r)
+# a limit a rounding error away from a day that did not move: the scale still has its steps
+r = now(f"show({D(line={'value': 1000.0000000000001, 'unit': 'hu', 'source': 'the invented office'}, series={'room': [1000] * 24, 'yard': None, 'ring': None, 'region': None}, stack={'room': {'value': 1000, 'provenance': 'live', 'sensors': ['a']}, 'yard': None, 'ring': None, 'region': None})}); console.log(JSON.stringify((out().match(/class=\"nx-grid\"/g) || []).length))")
+assert 1 < r < 12, ("a day that did not move has no scale up its side", r)
 print("  · the chart draws the served hours in the node's zone, a gap stays a gap, and an hour pressed is read")
 
 r = now(f"""const d = {D()}; show(d); const a = text(out()); d.layers.layers[1].time = {{this_hour: false, word: {{en: 'yesterday'}}}}; show(d); console.log(JSON.stringify([a, text(out())]))""")
@@ -536,6 +561,10 @@ ANSWERS = {packs: [{id: 'council', name: 'Banyan council'}]}; show(d); const a =
 const n = CALLS.filter(c => c[0] === 'packs').length; ANSWERS = {packs: 403}; console.log(JSON.stringify([a, text(b), n, b.includes('<b>Min')]))""")
 assert "council" in r[0] and r[1].count("Banyan council") == 1 and all(w in r[1] for w in ("Open motions", "4", "motions", "Counted on Mondays.", "Minutes", "No reading yet")) and "Elsewhere" not in r[1], r
 assert r[2] == 1 and not r[3], ("the names of the packs are asked for more than once, or markup in a title is markup", r)
+r = now("const d = " + D() + """; d.issues.sections = [{id: 's1', pack: 'council', stage: 'observe', title: {en: 'Open motions'}, expected: 1, readouts: []}]; ANSWERS = {packs: [{id: 'council', name: 'Banyan council'}]}; const n = [];
+for (const [search, phase] of [['?layout=next&fixture=a-day', 'recording'], ['?layout=next&fixture=a-day', 'silent'], ['?layout=next', 'ready']]) { location.search = search; NX.state.phase = phase; show(d); await wait(); n.push(CALLS.filter(c => c[0] === 'packs').length); }
+console.log(JSON.stringify(n))""")
+assert r == [0, 0, 1], ("a recording asks the node for the names of its packs, once it is up or after the node went silent", r)
 print("  · 'this hour' only when the node says it, readouts in the panel, and a pack's sections under its name")
 
 # --- an ask is answered by a person ---------------------------------------------------------------------------------------

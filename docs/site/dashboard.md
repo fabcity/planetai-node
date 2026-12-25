@@ -423,8 +423,9 @@ Every figure comes from the node, from [`/layers`](api.md#get-layers) and `/issu
 works on a network with no internet, on paper and dark, on a phone and on a wall screen. If the node stops answering, the
 page keeps its last figures and says which day and hour they are from.
 
-The other five doors (place, map, node, data and wall) open today's page at the matching place. On a phone the node door
-opens the phone page at its Node section. The days ahead are not here yet.
+The other five doors (place, map, node, data and wall) open today's page at the matching place.
+On a phone the node door opens the phone page at its Node section, or the full dashboard at its
+Node view when this browser remembers **Full dashboard**. The days ahead are not here yet.
 
 ## Times, languages and fixtures
 

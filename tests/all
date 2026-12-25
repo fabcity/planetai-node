@@ -46,7 +46,8 @@ mkdir -p /tmp/stub && printf 'class Client: pass\n' > /tmp/stub/httpx.py
 # they skip.
 # test_layers_pg, test_frame_pg: on a real Postgres, at RHO_PG_URL.
 # test_place_radius_pg: on a real Postgres with PostGIS, at RHO_PG_URL.
-EXPECTED_SKIPS=" test_tgday_pg test_cut test_cut_pg test_rho_pg test_views_pg test_maps_pg test_grafana test_predict_pg test_calibrate_pg test_water_pg test_storm_rule test_smoke_arriving_pg test_ground test_nearby test_season test_measures test_shipped test_custody test_issues_geometry test_kinded_rules test_replay test_captures test_private test_feed_rules test_warn_forecast test_warn_coast test_warn_fire test_radio test_radio_gateway test_tg test_tg_page test_smoke_pg test_layers_pg test_place_radius_pg test_frame_pg "
+# test_check_ui: the check that a script parses needs Node.js.
+EXPECTED_SKIPS=" test_tgday_pg test_cut test_cut_pg test_rho_pg test_views_pg test_maps_pg test_grafana test_predict_pg test_calibrate_pg test_water_pg test_storm_rule test_smoke_arriving_pg test_ground test_nearby test_season test_measures test_shipped test_custody test_issues_geometry test_kinded_rules test_replay test_captures test_private test_feed_rules test_warn_forecast test_warn_coast test_warn_fire test_radio test_radio_gateway test_tg test_tg_page test_smoke_pg test_layers_pg test_place_radius_pg test_frame_pg test_check_ui "
 
 pass=0; fail=0; skips=0; undeclared=0
 failed_names=""; skip_lines=""

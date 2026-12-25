@@ -84,7 +84,8 @@ const NXNow = (() => {
   const across = issue => { const b = issue.buckets, end = Date.parse(b[b.length - 1]); return t => X0 + (X1 - X0) * (Date.parse(t) - end + SPAN) / SPAN; };
   /* round figures under and over everything served, for the lines across the plot */
   function axis(s) {
-    const range = s.high - s.low || Math.abs(s.high) || 1, ten = 10 ** Math.floor(Math.log10(range / 3)), step = ten * [1, 2, 5, 10].find(k => ten * k >= range / 3);
+    /* figures a rounding error apart are one figure: a step that small would not move the scale */
+    const span = s.high - s.low, range = span > 1e-9 * Math.max(Math.abs(s.high), Math.abs(s.low)) ? span : Math.abs(s.high) || 1, ten = 10 ** Math.floor(Math.log10(range / 3)), step = ten * [1, 2, 5, 10].find(k => ten * k >= range / 3);
     const low = Math.floor(s.low / step) * step, high = Math.ceil(s.high / step) * step, top = high > low ? high : low + step, places = step < 1 ? Math.ceil(-Math.log10(step)) : 0;
     const ticks = [];
     for (let v = low; v <= top + step / 2; v += step) ticks.push(v);
@@ -304,7 +305,7 @@ const NXNow = (() => {
   /* ---- what packs show on Now, under the name each gives itself ---- */
   const called = id => ((names || []).find(p => p.id === id) || {}).name || id;
   function learnNames() {
-    if (names || naming || NX.state.phase === 'recording') return;
+    if (names || naming || NX.recording()) return;
     naming = true;
     NX.get('packs').then(list => { names = Array.isArray(list) ? list : []; packs(); }).catch(() => {}).finally(() => { naming = false; });
   }

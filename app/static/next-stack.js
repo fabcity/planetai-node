@@ -9,7 +9,7 @@ const NXStack = (() => {
   const DISTANCES = ['room', 'yard', 'ring', 'region'];
   const WORDS = { live: 'live', partial: 'partial', absent: 'not read' };
   let open = false, last = null, drawn = null, wired = null;
-  const frames = new Map();
+  let frames = new Map(), may = 0;
 
   /* ---- the sheet's plane, seen from a corner: metres from the middle of the node's own cell, x east and y south ---- */
   const HALF = 1180, A = 175, B = 66.5, C = A / (2 * HALF), S = C * B / A;
@@ -80,13 +80,17 @@ const NXStack = (() => {
      `half`, where what it keeps does not reach that far; each shape says so for itself. An answer that does not come
      leaves the sheet plain, and a shape the node says it does not have is not asked for again. */
   function framed(href, pixels) {
-    if (NX.state.phase === 'recording' || !/^\/(?!\/)/.test(href)) return null;
+    if (NX.recording() || !/^\/(?!\/)/.test(href)) return null;
     if (!frames.has(href)) {
-      frames.set(href, null);
+      const kept = frames;
+      kept.set(href, null);
       NX.get(href.slice(1) + '?sheet=1', pixels ? { as: 'picture' } : {})
-        .then(got => (pixels ? { src: URL.createObjectURL(got.pixels), half: got.half } : got))
-        .then(got => { frames.set(href, got); draw(drawn.el, drawn.layers, drawn.chosen, drawn.lit); })
-        .catch(e => { if (e.status !== 404) frames.delete(href); });
+        .then(got => {
+          if (kept !== frames) return;                     /* the screen was locked while this was on its way */
+          kept.set(href, pixels ? { src: URL.createObjectURL(got.pixels), half: got.half } : got);
+          draw(drawn.el, drawn.layers, drawn.chosen, drawn.lit);
+        })
+        .catch(e => { if (e.status !== 404) kept.delete(href); });
     }
     return frames.get(href);
   }
@@ -165,5 +169,12 @@ const NXStack = (() => {
     if (!hit) return;
     if ('more' in hit.dataset) { open = !open; draw(drawn.el, drawn.layers, drawn.chosen, drawn.lit); } else NX.emit('layer', hit.dataset.layer);
   }
+  /* A screen that may see less than it did gives back the drawings it was sent. What is still open to it is asked again. */
+  NX.on('data', () => {
+    const now = NX.state.phase === 'refused' ? 0 : NX.state.viewOnly ? 1 : 2;
+    if (now < may) { for (const f of frames.values()) if (f && f.src) URL.revokeObjectURL(f.src); frames = new Map(); }
+    may = now;
+  });
+
   return { draw, badge: w => badge(badged(w)) };
 })();
