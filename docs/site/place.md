@@ -234,23 +234,35 @@ gives its facts, and with the token how far it is from the node and which cell i
 it counts toward the cell; a public one is shown and never counted. Below it is the list around the house, nearest
 first, with the distance in metres measured by the node (`GET /geo/measure`, and `GET /nearby` for public stations).
 
-## The seven cells
+## The cells it covers
 
-The node stands in one resolution-8 cell, and six more touch it. Its own cells are the one it stands in, its home, and
-the neighbours you claim. A sensor of yours counts as this node's own only inside them.
+The node stands in one resolution-8 cell, its home. How many more it has depends on what the node is for. A sensor of
+yours counts as this node's own only inside them.
 
-At Cell scale, with the token, the Node cell row draws the seven. Home and the held cells have a solid line, a claimed
-cell a dashed one, and an open cell a grey dotted one. Press a neighbour and the line under the screen says its state,
-with **Claim this cell** on an open one and **Release it** on one that is claimed or held. Home is always the node's
-and has neither. A claimed cell is held once one of the node's own sensors has a reading in it in the last 24 hours,
-and goes back to claimed after a day with none. The node works this out each time it is asked and never stores it.
-A kit in a cell you claim counts from its next poll, and stops at its next poll after you release the cell.
+A private node, for a home or a business, has its own cell and whichever of the six touching it you claim, seven at
+most.
 
-The line under the screen also says how many of the seven are held, home among them. Each claim and release is a
-row in the ledger on Data.
+A community node covers nineteen cells at least, its own and the two rings round it. One that holds fewer takes the rest
+when it starts, without asking anybody, and writes one line in the ledger on Data. It grows from there to 500 cells at
+most, one cell at a time or by a limit you draw ([Maps and cells](api.md#maps-and-cells)), and never goes below
+nineteen. Its cells stay joined in one piece, and a person chooses them, never an agent.
 
-The first time a node runs with the seven, it claims each neighbour where one of its sensors stood within 500 m of it,
-the old line, so no sensor that counted before stops counting.
+The node fetches the map of each cell one at a time, nearest first, one a poll, so nineteen take about an hour and a half
+at the default five minutes a poll. The page works while they come.
+
+At Cell scale, with the token, the Node cell row draws the cells. Home and the held cells have a solid line, a claimed
+cell a dashed one, and an open one, which only a private node has, a grey dotted one. Press a cell and the line under
+the screen says its state, with **Claim this cell** on an open one and **Release it** on one that is claimed or held.
+Home is always the node's and has neither, and a community node at nineteen refuses a release and says why. A claimed
+cell is held once one of the node's own sensors has a reading in it in the last 24 hours, and goes back to claimed after
+a day with none. The node works this out each time it is asked and never stores it. A kit in a cell you claim counts
+from its next poll, and stops at its next poll after you release the cell.
+
+The line under the screen also says how many are held, home among them. Each claim and release is a row in the ledger on
+Data.
+
+The first time a node reads its cells, it claims each neighbour where one of its sensors stood within 500 m of it, the
+old line, so no sensor that counted before stops counting.
 
 ## The territory
 
@@ -391,7 +403,7 @@ note and your name, and whether the image model on this node describes it. The i
 was taken, else in the node's cell; the node strips EXIF and GPS from the file and keeps it.
 
 **Species confirmed here** is the list under the species row: a table of what somebody here confirmed in an image,
-how often, where, and GBIF's open records by others in the node's seven cells, token only.
+how often, where, and GBIF's open records by others in the node's seven cells, token only. Those seven are the cell it stands in and the six around it, also on a community node that covers more.
 
 ## When the map is thin
 

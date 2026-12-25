@@ -331,7 +331,7 @@ rc.recent |= {"sc-n2-far", "sc-n4"}
 c.post(f"/place/cells/{n2}/claim", headers={**H, "X-Agent": "claude"})
 check(rc.cells.get(n2) == "agent:claude", f"an agent's claim is claimed_by 'agent:<name>', got {rc.cells.get(n2)}")
 b = c.post(f"/place/cells/{n4}/claim", headers=H).json()
-check(b["held"] == 4 and b["community_ready"] is True, f"four held of seven is community ready: {b['held']}")
+check(b["held"] == 4 and b["community_ready"] is False, f"four held of seven, and a community is ready at nineteen: {b['held']}")
 
 if fails:
     print("\n".join(f"  ✗ {f}" for f in fails))

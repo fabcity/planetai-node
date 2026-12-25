@@ -171,7 +171,7 @@ app/          main.py (api, loops) · db.py (the pool, q()) · auth.py (tokens, 
               ask.py (the dashboard's ask pane) · bootstrap.py · ground.py · issues/ · static/ (the dashboard)
               store.py (how a reading is written) · buttons.py (a rule's buttons) · wild.py (wild packs on Set up)
               firmware.py (the firmware the workbench flashes)
-              maps.py (the household's named maps on Place) · cells.py (the node's seven cells) · area.py (the area pull)
+              maps.py (the household's named maps on Place) · cells.py (the cells the node covers) · area.py (the area pull)
               reading.py (the Place report's reading) · wall.py (GET /wall) · identity.py (the node's key and its signatures)
               placewords.py (the words of a private or a community node) · feeds.py · subscribers.py (a community node's bot feeds)
               weekly.py (the weekly report) · placepdf.py (the printed Place report) · scrub.py (what a model outside the house is never told)

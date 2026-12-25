@@ -1072,6 +1072,10 @@ def start() -> None:
                 refresh_usual()
         except Exception as e:  # noqa: BLE001  — never block startup on it
             log.warning("bootstrap failed: %s", e)
+    try:
+        cells.at_start()      # a community node below nineteen cells is filled before anything reads them
+    except Exception as e:  # noqa: BLE001  — never block startup on it; the next start tries again
+        log.warning("node cells: %s", e)
     # in a thread: three slow global reads held the web server for minutes on a first start over a poor line
     threading.Thread(target=_boot, daemon=True, name="bootstrap").start()
     try:

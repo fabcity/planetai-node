@@ -95,7 +95,7 @@ def all_inside(fr, got):
 
 con = psycopg.connect(url, row_factory=dict_row)
 cur = con.cursor()
-cur.execute("DROP TABLE IF EXISTS place_features, place_buildings_sat, place_runs")     # in this transaction only
+cur.execute("DROP TABLE IF EXISTS place_features, place_buildings_sat, place_runs, place_cell_features, place_cell_buildings_sat")     # in this transaction only
 fr = frame.frame((LAT, LON), [HOME])
 
 # ---------------------------------------------------------------- no table, then an empty one
