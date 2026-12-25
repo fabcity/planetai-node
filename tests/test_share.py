@@ -65,7 +65,7 @@ assert '"node": NODE' in SRC, "/health keeps the node name: /export publishes it
 # The two paths that are on no allowlist at any level, and the one the middleware must not decide twice.
 mw = ast.get_source_segment(SRC, funcs["_share_level"])
 allow = SRC[SRC.index("_SHARE_OFF = ("):SRC.index("_SHARE = {")]
-for p in ("place/geojson", "settings/raw", "backups", "actions", "aggregates", "test-alert", "captures"):
+for p in ("place/geojson", "frame", "settings/raw", "backups", "actions", "aggregates", "test-alert", "captures"):
     assert f'"/{p}"' not in allow, f"/{p} is on a SHARE_LEVEL allowlist and must never be"
 assert 'startswith("/mcp")' in mw, "the middleware must pass /mcp through: _mcp_auth has already decided it"
 assert "_drop_indoor(" in mw and "_stranger_on_community(request)" in mw and "is_house()" in code_of("_stranger_on_community"), \
@@ -900,5 +900,22 @@ assert lan.get("/layers/x").status_code == 403, "/layers is one path, nothing un
 main.db, issues.api.issues_now = _ldb, _lissues
 level("off")
 print("layers: refused at off, answered at open, answered to a token at both")
+
+# ---------------------------------------------------------------- /frame: the shapes cut to the cell, the household's
+import auth                                                   # noqa: E402
+import frame                                                  # noqa: E402
+_fbak = settings._cache["rows"].get("BACKUP_TOKEN")
+settings._cache["rows"]["BACKUP_TOKEN"] = "backup-tok"
+for lv in ("off", "open"):
+    level(lv)
+    exact, prefixes = auth._SHARE[lv]
+    for p in [f"/frame/{s}" for s in frame.SHAPES + ("cell.svg", "cell.png")]:
+        assert p not in exact and not any(p.startswith(x) for x in prefixes), f"{p} is on the {lv} list"
+        assert lan.get(p).status_code in (401, 403), f"{lv}: a stranger reached {p}"
+        r = lan.get(p, headers={"Authorization": "Bearer backup-tok"})
+        assert r.status_code == 401, f"{lv}: the backup token reached {p} ({r.status_code})"
+level("off")
+settings._cache["rows"].pop("BACKUP_TOKEN") if _fbak is None else settings._cache["rows"].update(BACKUP_TOKEN=_fbak)
+print("/frame: no stranger and no backup token at any share level")
 
 print("all share-level checks passed")

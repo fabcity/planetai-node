@@ -513,6 +513,21 @@ Access: act
 
 Releases a claimed or held cell, `?actor=<who>`, with a `place` row in `actions` whose `choice` is `released`, and returns the same body as `GET /place/cells`. Its sensors stop counting as `local` at their next poll. 400 for the node's own cell, 404 when the cell is not claimed.
 
+### GET /frame/{shape}
+Access: act
+
+One shape of the place, cut to the node's own cells: `buildings`, `green`, `roads`, `water`, `contours`, `streams` or `picture`. On no allowlist, so at every `SHARE_LEVEL` only loopback, `ACT_TOKEN` and `ADMIN_TOKEN` are answered, and `BACKUP_TOKEN` gets 401 `The node's cells need the household's token.`. The first six come as JSON with `schema` (`frame-v0`), `shape`, `unit` (`m`), `cells` (how many cells the node has), `outline`, `polygons`, `lines`, `note` and `credit`. Every position is in whole metres, east then north, from the middle of the node's own cell. The answer holds no coordinate and no cell id. A node with more than seven cells has its shapes simplified to 2 m before the cut. `note` says in English, Indonesian and Spanish that somebody who knows these streets can still recognise the drawing, and how many of the cells have shapes when some have none. `picture` is the satellite picture as a PNG, 1600 pixels on its longer side, with everything outside the cells painted over and its credit percent-encoded in the `X-Credit` header. What this route answers is `no-store`, its refusals too. Anywhere but on the node itself, a request with no token or a wrong one is stopped before it gets here, with the same 403 every closed path gives: that one has no such header, and it names only the share level and the path you asked for. 404 for a name that is not a shape, and for a shape the node has no data for, with the command to run, such as `planetai run place refresh`. 503 when the drawing could not be made, and the node's log then gets the kind of error without its text.
+
+### GET /frame/cell.svg
+Access: act
+
+The node's cells as a drawing to save, `cell.svg`: every shape the node holds except the satellite, in lines and areas, with the credits of the sources under it. It asks for the same token as `GET /frame/{shape}` and uses the same metres. The node writes no coordinate in the file, no cell id, and no name of its own or of the place. The credits are printed as they were written, and the one for a height file of your own is the text in `TERRAIN_DEM_LICENCE`, which can name a place. A shape the node does not have is left out and named under the drawing, and 404 comes when it has none at all.
+
+### GET /frame/cell.png
+Access: act
+
+The same drawing as a picture to save, `cell.png`, over the satellite when the node has a picture of its cells. The token and the errors are those of `GET /frame/cell.svg`. The node draws one picture at a time, so a second request waits for the first.
+
 ### GET /place/reading
 Access: act
 

@@ -18,6 +18,7 @@ import argparse
 import atexit
 import copy
 import json
+import math
 import os
 import shutil
 import signal
@@ -56,8 +57,11 @@ import preview  # noqa: E402
 import ask  # noqa: E402 — these are the node's own, and preview put app/ on the path
 import buttons  # noqa: E402
 import events_pg  # noqa: E402
+import frame  # noqa: E402
+import h3  # noqa: E402
 import layers  # noqa: E402
 import packs  # noqa: E402
+from PIL import Image  # noqa: E402
 
 TZ = "Asia/Makassar"
 # what the invented packs would have measured: sensor, metric, value, cadence
@@ -117,6 +121,39 @@ def held() -> dict:
                                               args.kind, tz=TZ, manifests=told), default=str))
 
 
+SEA = (-21.5, 80.3)                               # the ground drawn here is made up, and lies in the open ocean
+CELL = frame.frame(SEA, [h3.latlng_to_cell(*SEA, 8)])
+
+
+def ground(shape: str) -> dict:
+    """GET /frame/<shape> with no database: made-up shapes, in the node's own answer and inside one cell."""
+    def box(x, y, r):
+        return [[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r], [x - r, y - r]]
+
+    def path(at):                                 # the part of a path across the cell that the cell holds
+        return [p for p in ([round(v) for v in at(t)] for t in range(-600, 601, 20)) if frame.inside(CELL, *p)]
+    across = range(-400, 401, 100)
+    rings = {"buildings": [box(x + y // 5, y, 12 + (x * y // 100) % 9) for x in across for y in across],
+             "green": [box(x, y, 70) for x in (-250, 50) for y in (-150, 200)], "water": [box(180, -60, 60)]}
+    lines = {"roads": [path(lambda t, c=c: (t, c + t / 4)) for c in (-200, 60, 260)] + [path(lambda t: (40 - t / 5, t))],
+             "streams": [path(lambda t: (90 * math.sin(t / 150) - 120, t))],
+             "contours": [path(lambda t, c=c: (t, c + 60 * math.sin(t / 170))) for c in range(-360, 361, 60)]}
+    held = [r for r in rings.get(shape, []) if all(frame.inside(CELL, *p) for p in r)]
+    return frame._answer(CELL, shape, held, lines.get(shape, []), ["made-up ground, for the browser check"])
+
+
+def pixels() -> bytes:
+    """GET /frame/picture: made-up pixels where a node has its satellite, cut to the cell as the node cuts them."""
+    xs, ys = zip(*(p for ring in CELL.outline for p in ring))
+    size = (max(xs) - min(xs), max(ys) - min(ys))
+
+    def pixel(lng, lat):
+        x, y = CELL.metres(lng, lat)
+        return x - min(xs), max(ys) - y
+    noise = Image.effect_noise((size[0] // 20, size[1] // 20), 60).resize(size).convert("RGB")
+    return frame._png(frame._painted(CELL, noise, pixel)[0])
+
+
 def answered(body: dict) -> tuple[int, dict]:
     """POST /actions with no database: the node's checks in the node's order, and what it keeps, in memory."""
     now = datetime.now(timezone.utc).isoformat()
@@ -163,6 +200,11 @@ class H(preview.H):
             return self.send(200, preview.MAIN.ui((q.get("layout") or [""])[0]).body, "text/html")
         if u.path == "/layers":
             return self.send(200, held())
+        if u.path.startswith("/frame/"):
+            shape = u.path.removeprefix("/frame/")
+            if shape not in frame.SHAPES:
+                return self.send(404, {"detail": "There is no such shape."})
+            return self.send(200, pixels(), "image/png") if shape == "picture" else self.send(200, ground(shape))
         if u.path == "/packs":
             return self.send(200, json.loads(json.dumps(packs.manifests(), default=str)))
         if u.path == "/actions":

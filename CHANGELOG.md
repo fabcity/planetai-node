@@ -39,6 +39,15 @@ one more feed for the board. There is also a new page you can try at its own add
   figure, its day and what it asks of you. The other doors open today's page, and the page everybody uses is
   the same as before. Set up › This screen has a link to it. See
   [the new page](docs/site/dashboard.md#the-new-page-to-try).
+- **25 Dec: you can save your cell as a picture or a drawing.** Ask for `/frame/cell.png` or `/frame/cell.svg` with the
+  household's token. The file has the buildings, the green, the roads, the water, the contour lines and the streams the
+  node holds, cut at the edge of its own cells, with no coordinates and no mark on your house. The credits under the
+  drawing are printed as they were written, so if you use a height file of your own, read its credit before you send
+  anything, because it can name a place. What the node does not have is named there too. A neighbour who knows the
+  streets can still recognise the drawing, and several cells together tell more of where you are than one. The page has
+  no button for it yet. See
+  [Place](docs/site/place.md#save-your-cell-as-a-picture-or-a-drawing) and
+  [the API](docs/site/api.md#get-frameshape).
 
 ## v0.94.0 — 2026-12-11 — A community node day to day
 

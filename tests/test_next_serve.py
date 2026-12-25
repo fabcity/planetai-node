@@ -28,7 +28,7 @@ def ask(base, path, body=None):
     try:
         return code, json.loads(raw)
     except ValueError:
-        return code, raw.decode()
+        return code, raw.decode(errors="replace")
 
 
 def served(kind, packs, look, role=""):
@@ -54,6 +54,15 @@ def every(kind, packs):
         layers = ask(base, "/layers")[1]
         assert layers["schema"] == "layers-v0" and layers["kind"] == kind, (kind, packs, layers["kind"])
         assert ask(base, "/health")[1]["kind"] == kind, (kind, packs, "the node's own answer says another role")
+        for href in sorted({x["drawing"]["href"] for x in layers["layers"]} - {None}):
+            code, cut = ask(base, href)           # a sheet is drawn from what its own route answers
+            assert code == 200, (kind, packs, href, code)
+            if href == "/frame/picture":
+                assert "PNG" in cut[:8], "the satellite comes as pixels"
+                continue
+            assert set(cut) == {"schema", "shape", "unit", "cells", "outline", "polygons", "lines", "note", "credit"}, sorted(cut)
+            assert (cut["schema"], cut["cells"]) == ("frame-v0", 1) and cut["polygons"] + cut["lines"], (href, "nothing drawn")
+        assert ask(base, "/frame/moon")[0] == 404, "no such shape, as the node says it"
         assert ask(base, "/ask/status")[0] == 404, "no model on this one, and the page says so"
         hits = ask(base, "/docs/search?q=backup")[1]
         assert hits, "the documentation answers without a model"
