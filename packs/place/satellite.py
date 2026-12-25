@@ -98,6 +98,20 @@ def footprints(ee, con, lat, lon, radius_m, shapes_m, min_confidence=0.65):
     return n, conf
 
 
+def cell_footprints(ee, corners, min_confidence=0.65):
+    """The footprints meeting one cell, `corners` as (lat, lon). A dense cell holds more than one request brings back,
+    so it is asked in two halves. Buildings come back whole, and one on the cut comes once."""
+    ring = [[lon, lat] for lat, lon in corners]
+    rows = {}
+    for half in (ring[:4], ring[3:] + ring[:1]):
+        fc = ee.FeatureCollection(V3).filterBounds(ee.Geometry.Polygon([half + half[:1]])).filter(ee.Filter.gte("confidence", min_confidence))
+        for f in fc.getInfo().get("features", []):
+            g, p = f.get("geometry") or {}, f.get("properties") or {}
+            if g.get("type") in ("Polygon", "MultiPolygon"):
+                rows[json.dumps(g)] = ("open_buildings_v3", float(p.get("confidence") or 0), float(p.get("area_in_meters") or 0), json.dumps(g))
+    return list(rows.values())
+
+
 NATIVE_M2 = 0.25    # every band of the Temporal dataset is a 0.5 m pixel; 4 m is what the model resolves, not the grid
 
 

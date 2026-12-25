@@ -24,7 +24,7 @@ planetai status                                         # open a new terminal if
 
 The installer asks for a name, the place, what the node is for (a home, a business, a community or a district) and whether you have a Smart Citizen kit. A community or district node keeps its rooms private and asks nobody to act; `planetai role` changes that later. Type the
 town and pick the right match, because the place fixes the cell the node stands in, and a sensor counts as yours
-in that cell and the neighbours you claim on Place. If a Fab City Index place is within 150 km, the installer suggests
+in that cell and the others the node covers. If a Fab City Index place is within 150 km, the installer suggests
 it, and you keep it, pick another or say `none`; `planetai place` asks again later. Near the end it offers to fetch the map of your place: say `y`.
 
 It worked when `planetai status` shows `polls` going up every five minutes, `errors none`, a `node id`, and the public stations
@@ -42,10 +42,12 @@ planetai test-alert                     # one real alert, through the whole path
 planetai act <id> read it on my phone   # the number test-alert printed, and what you did in your own words
 ```
 
-`planetai sensors` marks each sensor `yours`, in the node's own cells, or `reference`. A kit in a cell next to the
-node's prints `reference` until you claim that cell on [Place](place.md#the-seven-cells), and `yours` from the next poll. An AirGradient or a PurpleAir on
-your WiFi goes in `AIRGRADIENT_HOSTS` or `PURPLEAIR_HOSTS` the same way; a Bayu or a Meshtastic radio comes in through
-`planetai broker` or `planetai radio`. Without a sensor the node still reads the public stations and models.
+`planetai sensors` marks each sensor `yours`, in the node's own cells, or `reference`. On a private node a kit in a
+cell next to the node's prints `reference` until you claim that cell on [Place](place.md#the-cells-it-covers), and
+`yours` from the next poll. A community node covers the two rings around its own cell from the start, so a kit anywhere
+in them is `yours`. An AirGradient or a PurpleAir on your WiFi goes in `AIRGRADIENT_HOSTS` or `PURPLEAIR_HOSTS` the
+same way; a Bayu or a Meshtastic radio comes in through `planetai broker` or `planetai radio`. Without a sensor the
+node still reads the public stations and models.
 
 It worked when the test alert is on your phone and `planetai act` answers `recorded: you acted on #<id>`, then prints
 ρ, the share of alerts somebody acted on, which is what the Index measures. On the dashboard, sensors go in Set up ›

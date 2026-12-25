@@ -2957,6 +2957,7 @@ cmd_role() {
     n="$(docker compose exec -T db psql -tAqU planetai -c "SELECT count(*) FROM sensors WHERE local AND indoor" planetai </dev/null 2>/dev/null | tr -d '[:space:]')" || n=
     if [[ "$n" =~ ^[0-9]+$ ]]; then warn "This node holds $n indoor sensors. A community node's public pages never show indoor sensors."
     else warn "This node may hold indoor sensors (the count could not be read). A community node's public pages never show indoor sensors."; fi
+    echo "  A community node covers 19 cells. It takes the ones it lacks as it restarts, and fetches their maps one a poll."
   fi
   echo "  A backup goes to $bd before anything changes."
   [[ $yes -eq 1 ]] || confirm "Change the role to $want?" || { say "Nothing changed."; return 0; }

@@ -64,6 +64,8 @@ jobs:
           RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_place_radius_pg.py   # the shapes go to 1500 m and every figure stays in its own circle; invented ground, dropped at the end
           RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_frame_pg.py   # frame: nothing outside the cells held is in an answer
           RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_report_write_pg.py   # the report written on demand: what it counts, sends and keeps
+          RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_choose_cells_pg.py   # cells: what a person may add to the node and take away
+          RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_fetch_cells_pg.py   # cells: the place pack fetches one cell's map at a time
           RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_hours_pg.py   # hours: a stranger never reads the inside of the house
           RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_insights_pg.py   # insights: a pack's query only reads, for two seconds, and only what is public
           docker rm -f pg

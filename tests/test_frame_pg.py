@@ -96,7 +96,7 @@ def all_inside(fr, got):
 
 con = psycopg.connect(url, row_factory=dict_row)
 cur = con.cursor()
-cur.execute("DROP TABLE IF EXISTS place_features, place_buildings_sat, place_runs")     # in this transaction only
+cur.execute("DROP TABLE IF EXISTS place_features, place_buildings_sat, place_runs, place_cell_features, place_cell_buildings_sat")     # in this transaction only
 fr = frame.frame((LAT, LON), [HOME])
 
 # ---------------------------------------------------------------- no table, then an empty one
@@ -603,6 +603,46 @@ refetched(10000, away)
 assert frame.cut(cur, wide, "roads") is not None
 cur.execute("DELETE FROM place_runs")
 assert frame.cut(cur, wide, "roads") is None, "never fetched, no square"
+# the home cell's own map, kept from when the node held more, ends at its outline: no square from it
+cur.execute("INSERT INTO node_cells (cell, claimed_by, fetched_at) VALUES (%s, 'home', now()) "
+            "ON CONFLICT (cell) DO UPDATE SET fetched_at = now()", (HOME,))
+assert frame.cut(cur, wide, "roads") is None, "a cell's own fetch fills no square"
+assert frame.cut(cur, fr, "roads") is not None, "and it still draws the cell"
+refetched(10000)
+cur.execute("INSERT INTO place_cell_features (cell, osm_id, osm_type, kind, tags, geom) VALUES "
+            "(%s, 999999, 'way', 'road', '{}', ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326))",
+            (HOME, json.dumps(line((-3000, -300), (3000, -300)))))
+assert len(frame.cut(cur, wide, "roads")["lines"]) == 1, "the square is the circle's fetch alone"
+cur.execute("DELETE FROM place_cell_features")
+
+# one thing on the map is a type and an id: its newest fetch says what it is now, whichever table holds it
+PUT = ("INSERT INTO {} (osm_id, osm_type, kind, tags, geom, fetched_at{}) VALUES (7, %s, %s, '{{}}', "
+       "ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326), now() - make_interval(days => %s){})")
+street, lawn = line((-100, 10), (100, 10)), poly([ll(*p) for p in ((-40, -40), (40, -40), (40, 40), (-40, 40), (-40, -40))])
+
+
+def held(of_circle, of_cell):
+    """What `fr` draws when the circle's table holds one row and the cell's the other: (roads, green areas)."""
+    clear()
+    cur.execute("DELETE FROM place_cell_features")
+    cur.execute(PUT.format("place_features", "", ""), (*of_circle[:2], json.dumps(of_circle[2]), 40))
+    cur.execute(PUT.format("place_cell_features", ", cell", ", %s"), (*of_cell[:2], json.dumps(of_cell[2]), 0, HOME))
+    return len(frame.cut(cur, fr, "roads")["lines"]), len(frame.cut(cur, fr, "green")["polygons"])
+
+
+assert held(("way", "road", street), ("way", "green", lawn)) == (0, 1), "a road mapped as a lawn since is a lawn"
+assert held(("way", "road", street), ("relation", "road", line((-100, -10), (100, -10))))[0] == 2, \
+    "a way and a relation with one number are two things"
+moved = line((-100, 5000), (100, 5000))
+assert held(("way", "road", street), ("way", "road", moved)) == (0, 0), "a road moved out of the drawing since is gone"
+built = poly([ll(*p) for p in ((20, 20), (40, 20), (40, 40), (20, 40), (20, 20))])
+held(("way", "building", built), ("way", "green", lawn))
+sat_row(rect(20, 20, 40, 40))
+assert holds(frame.cut(cur, fr, "buildings"), 30, 30), "a footprint is not hidden by a building the map has since dropped"
+cur.execute("DELETE FROM place_buildings_sat")
+clear()
+cur.execute("DELETE FROM place_cell_features")
+cur.execute("DELETE FROM node_cells")
 refetched(10000)
 
 hydro = out / "hydro" / "test-node" / "hydro.json"
@@ -681,6 +721,22 @@ def read(path):
 
 alone = read("/frame/roads").json()
 assert alone == frame.cut(cur, fr, "roads") and alone["cells"] == 1, "a node that never claimed a cell has its own"
+
+# Postgres compiles a query it guesses is dear, which takes longer here than running it
+cut, jit = frame.cut, []
+
+
+def watched(c, *a):
+    c.execute("SHOW jit")
+    jit.append(c.fetchone()["jit"])
+    return cut(c, *a)
+
+
+cur.execute("SET LOCAL jit = on")
+frame.cut = watched
+read("/frame/roads")
+frame.cut = cut
+assert jit == ["off"], "a drawing's queries run as they are, without being compiled first"
 # the page asks for the square and falls back, shape by shape
 assert read("/frame/roads?sheet=1").json() == frame.cut(cur, wide, "roads")
 assert read("/frame/roads?sheet=1").json()["half"] == HALF and "half" not in alone
