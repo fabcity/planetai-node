@@ -540,6 +540,12 @@ short = [made(seven, s, credit=OSM, reached=2) for s in ("buildings", "green", "
 said = " ".join(read(frame.svg(short + [made(seven, s) for s in ("water", "contours", "streams")], seven))[1])
 assert said == "Buildings, green areas and roads are drawn for 2 of the 7 cells.", said
 assert "reached" not in short[0] and json.loads(json.dumps(short[0])) == short[0], "the number is not in the answer"
+# the node's own page says it beside the drawing, so the answer has those words alone too, and only when some are missing
+assert short[0]["partly"] == {"en": "There are shapes for 2 of the 7 cells.", "id": "Bentuk hanya tersedia untuk 2 dari 7 sel.",
+                              "es": "Hay formas para 2 de las 7 celdas."}, short[0].get("partly")
+assert all(short[0]["note"][k] == f"{frame.NOTE[k]} {v}" for k, v in short[0]["partly"].items()), "two different words for one thing"
+for whole in (made(seven, "green", credit=OSM, reached=7), made(seven, "water", credit=OSM), made(one, "roads", credit=OSM, reached=1)):
+    assert "partly" not in whole and whole["note"] == frame.NOTE, ("every cell has its shapes and the answer says otherwise", whole["shape"])
 
 
 def words_strip(im, fr):

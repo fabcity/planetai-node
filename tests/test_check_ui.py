@@ -16,8 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def run(tmp):
-    r = subprocess.run([sys.executable, str(ROOT / "tools" / "check_ui.py")],
+def run(tmp, script=ROOT / "tools" / "check_ui.py"):
+    r = subprocess.run([sys.executable, str(script)],
                        cwd=tmp, capture_output=True, text=True)
     return r.returncode, r.stdout + r.stderr
 
@@ -29,11 +29,12 @@ def tree():
     # The two drawings the node serves as documents of their own go too: no stylesheet on the page
     # can reach inside them, so the SMIL rule has to be checked against the files themselves.
     for f in ("index.html", "dashboard.js", "dashboard.css", "learn.json",
-              "signs.svg", "node-ground.svg"):
+              "signs.svg", "node-ground.svg", "tokens.css"):
         shutil.copy(ROOT / "app" / "static" / f, tmp / "app" / "static" / f)
     # the doors mark their parts in their own markup, and the learn check reads those marks too
-    for f in (ROOT / "app" / "static").glob("doors*.*"):
-        shutil.copy(f, tmp / "app" / "static" / f.name)
+    for pattern in ("doors*.*", "next*.*"):
+        for f in (ROOT / "app" / "static").glob(pattern):
+            shutil.copy(f, tmp / "app" / "static" / f.name)
     shutil.copy(ROOT / "app" / "main.py", tmp / "app" / "main.py")
     for f in (ROOT / "app").glob("*.py"):                   # every core router (GET /ground/*, /geo/*, ...)
         if "APIRouter()" in f.read_text():
@@ -41,6 +42,9 @@ def tree():
     for f in (ROOT / "packs").glob("*/routes.py"):          # a pack's own routes are the node's too (/forecast)
         (tmp / "packs" / f.parent.name).mkdir(parents=True, exist_ok=True)
         shutil.copy(f, tmp / "packs" / f.parent.name / "routes.py")
+    for f in (ROOT / "packs").glob("*/pack.yaml"):          # the names no script of the new page may write
+        (tmp / "packs" / f.parent.name).mkdir(parents=True, exist_ok=True)
+        shutil.copy(f, tmp / "packs" / f.parent.name / "pack.yaml")
     shutil.copy(ROOT / "app" / "ask.py", tmp / "app" / "ask.py")
     (tmp / "app" / "issues").mkdir(parents=True, exist_ok=True)
     shutil.copy(ROOT / "app" / "issues" / "api.py", tmp / "app" / "issues" / "api.py")
@@ -240,4 +244,169 @@ broken("a doors part whose learn mark is not in learn.json",
        sub('data-learn="now-todo"', 'data-learn="now-to-do"'),
        r"draws a learn mark 'now-to-do'", where="doors.html")
 
-print("check_ui: every visual-language gate fails when the page breaks its rule")
+
+# --- the page at /?layout=next --------------------------------------------------------------------------------
+# The same rules read the new page's files, and each one is broken again there: a rule that reads one page and is
+# believed to read two is a gate nobody has watched fail. Every message about the new page starts with the name of
+# the file it is about, because the page is several files.
+def next_tree():
+    """tree(), with the new page in it, and the script that reads it."""
+    tmp = tree()
+    script = (ROOT / "tools" / "check_ui.py").read_text()
+    (tmp / "check_ui.py").write_text(script)
+    return tmp
+
+
+def next_broken(name, edits, expect, first=None):
+    """One violation on the new page. `edits` is {file: mutation}, and the message must name `first`, which is
+    the file the fault is in: the only file edited, unless the test says otherwise."""
+    first = first or list(edits)[0]
+    tmp = next_tree()
+    try:
+        for f, mutate in edits.items():
+            p = tmp / "app" / "main.py" if f == "main.py" else tmp / "app" / "static" / f
+            before = p.read_text()
+            after = mutate(before)
+            assert after != before, f"{name}: the mutation changed nothing, so this test is not testing anything"
+            p.write_text(after)
+        rc, out = run(tmp, tmp / "check_ui.py")
+        assert rc == 1, f"next: {name}: check_ui.py passed a page that breaks the rule\n{out}"
+        want = rf"^  x {re.escape(first)}: .*(?:{expect})"
+        assert re.search(want, out, re.I | re.M), f"next: {name}: it failed, but not about this\nwanted /{want}/\ngot:\n{out}"
+        print(f"  · next: {name}: caught, in {first}")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def add(text):
+    return lambda s: s + "\n" + text + "\n"
+
+
+def body(markup):
+    return lambda s: s.replace("</body>", markup + "\n</body>", 1)
+
+
+tmp = next_tree()
+rc, out = run(tmp, tmp / "check_ui.py")
+assert rc == 0, f"the new page does not pass the gates it is about to be broken against:\n{out}"
+# Which rules ran on which page is printed, so a rule that stopped reading a page is seen.
+ran = {m.group(1): set(m.group(2).split(", ")) for m in re.finditer(r"^  (\S+\.html): (.+)$", out, re.M)}
+assert set(ran) == {"index.html", "next.html"}, f"the script does not print what it ran on each page:\n{out}"
+assert ran["index.html"] - ran["next.html"] == {"reads", "stats view", "prose in a shout"}, ran
+assert ran["next.html"] - ran["index.html"] == {"colours are variables", "no pack or metric named",
+                                                "no figure worked out", "nothing outside the node",
+                                                "nothing inline", "every file listed"}, ran
+shutil.rmtree(tmp, ignore_errors=True)
+print("  · the new page passes, and the script says which rules ran on it")
+
+if shutil.which("node"):
+    next_broken("a script that does not parse", {"next-core.js": add("const = 1;")}, r"does not parse")
+else:
+    print("  · next: a script that does not parse: skipped, there is no Node.js here to parse it with")
+next_broken("an id that is not in the page", {"next-core.js": add("$('#nowhere');")},
+            r"references #nowhere, which is not in the markup", first="next.html")
+# next-now.js names an element by its bare id, because its `$` is getElementById
+next_broken("an id that is not in the page, named without the #", {"next-now.js": add("$('nowhere');")},
+            r"references #nowhere, which is not in the markup", first="next.html")
+next_broken("a route the node does not have", {"next-core.js": add("fetch('/layer');")},
+            r"calls /layer, which app/main\.py does not define", first="next.html")
+next_broken("a route the node does not have, asked for the way the page asks",
+            {"next-core.js": lambda t: t.replace("get('layers')", "get('layer')")},
+            r"calls /layer, which app/main\.py does not define", first="next.html")
+next_broken("a route the node does not have, asked for from another file",
+            {"next-now.js": lambda t: t.replace("NX.get('actions'", "NX.get('action'")},
+            r"calls /action, which app/main\.py does not define", first="next.html")
+next_broken("a file asked for that the node does not serve",
+            {"next-core.js": lambda t: t.replace("get('static/learn.json')", "get('static/lern.json')")},
+            r"asks for static/lern\.json, which app/main\.py's COMPANIONS allowlist does not serve", first="next.html")
+next_broken("a hidden part that a display rule brings back",
+            {"next.html": body('<div class="brk" id="brk" hidden></div>'), "next.css": add(".brk{display:grid}"),
+             "next-core.js": add("$('#brk').hidden = true;")},
+            r"hides #brk, but \.brk sets display:", first="next.css")
+for how, script in {"named without the #": "$('brk').hidden = true;",
+                    "named without the #, by way of a variable": "const brk = $('brk'); brk.hidden = true;"}.items():
+    next_broken(f"a hidden part that a display rule brings back, {how}",
+                {"next.html": body('<div class="brk" id="brk" hidden></div>'), "next.css": add(".brk{display:grid}"),
+                 "next-now.js": add(script)},
+                r"hides #brk, but \.brk sets display:", first="next.css")
+next_broken("a hexagon as wallpaper", {"next.css": add(
+    ".big{width:300px;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}")}, r"six-sided clip-path")
+next_broken("a website colour", {"next.css": add(":root{--x:#7AC943}")}, r"#7AC943.*web-green")
+next_broken("a gradient", {"next.css": add(".x{background:linear-gradient(var(--ink),var(--ground))}")},
+            r"linear-gradient\(\)")
+next_broken("a round key", {"next.css": add(".newkey{border-radius:12px}")}, r"rounds a control to 12px")
+next_broken("a round key, by way of a variable",
+            {"next.css": add(":root{--r9:12px}\n.newkey{border-radius:var(--r9)}")}, r"rounds a control to 12px")
+next_broken("a round card", {"next.css": add(".panel{border-radius:19px}")}, r"rounds a card to 19px")
+next_broken("orange away from the satellite", {"next.css": add(".x{color:var(--satellite-only)}")},
+            r"paints with orange away from the satellite")
+next_broken("a file the node does not serve", {"main.py": lambda s: s.replace("next-core.js", "next-kore.js")},
+            r"static/next-core\.js, which app/main\.py's COMPANIONS allowlist does not serve", first="next.html")
+next_broken("a cell worked out in the page", {"next-core.js": add("const c = h3.cellToBoundary('88');")},
+            r"computes H3 itself")
+next_broken("a height of the screen inside another", {
+    "next.css": add(".tall{min-height:100vh}"),
+    "next.html": body('<div class="tall"><div class="tall"></div></div>')},
+    r"\.tall sets a viewport height and is on <div> at next\.html line", first="next.html")
+next_broken("capitals set by a rule", {"next.css": add(".x{text-transform:uppercase}")}, r"sets capitals")
+next_broken("small capitals", {"next.css": add(".x{font-variant-caps:all-small-caps}")}, r"sets capitals")
+next_broken("a mu in the script", {"next-core.js": add("const u = '\u00b5g/m3';")}, r"writes a mu")
+next_broken("a mu in the stylesheet", {"next.css": add('.x::after{content:"\u00b5g"}')}, r"writes a mu")
+next_broken("a note without a label", {"next-core.js": add("const n = { id: 'n1', text: 'words' };")},
+            r"'n1' has no `label:`")
+next_broken("an address outside the node", {"next-core.js": add("fetch('https://example.org/x');")},
+            r"names https://example\.org")
+next_broken("an address without its scheme", {"next.html": body('<img alt="" src="//example.org/x.png">')},
+            r"names //example\.org")
+next_broken("an SVG <animate>", {"next-core.js": add("const a = '<animate attributeName=\"r\" dur=\"1s\"/>';")},
+            r"writes an SVG <animate>")
+# The three rules only the new page has.
+next_broken("a colour written in a script", {"next-core.js": add("say.style.color = '#336699';")},
+            r"writes the colour #336699")
+next_broken("a colour function in a script", {"next-core.js": add("say.style.color = 'rgb(1,2,3)';")},
+            r"writes the colour rgb\(")
+next_broken("a colour outside the variables", {"next.css": add(".x{color:#336699}")}, r"writes the colour #336699")
+next_broken("a named colour", {"next.css": add(".x{background:white}")}, r"writes the colour white")
+next_broken("a colour in the markup", {"next.html": body('<p style="color:#336699"></p>')},
+            r"writes the colour #336699")
+next_broken("a pack's name", {"next-core.js": add("const p = 'air-quality';")}, r"names the pack air-quality")
+next_broken("a metric's name", {"next-core.js": add('const m = "pm25";')}, r"names the metric pm25")
+next_broken("a metric read as a field", {"next-core.js": add("const v = row.pm25;")}, r"names the metric pm25")
+for sum_ in ("Math.max(...a.map(x => x.value))", "Math.min(a.value, 3)", "a.sort((x, y) => x.value - y.value)",
+             "a.reduce((t, x) => t + x.value, 0)"):
+    next_broken(f"a figure worked out with {sum_[:8]}", {"next-core.js": add(f"const w = {sum_};")},
+                r"works out a figure from \.value")
+# And what keeps those rules honest as the page grows: nothing written where no rule reads it.
+next_broken("a script in the markup", {"next.html": body("<script>let a = 1;</script>")}, r"has a script written in it")
+next_broken("a style in the markup", {"next.html": body("<style>.a{top:0}</style>")}, r"has a style written in it")
+next_broken("a handler in the markup", {"next.html": body('<button onclick="go()">Go</button>')},
+            r"has a script written in it")
+
+# A file of the new page that nobody listed is a file no rule reads, and a listed one that is missing is a page
+# checked in part.
+tmp = next_tree()
+(tmp / "app" / "static" / "next-more.js").write_text("const more = 1;\n")
+rc, out = run(tmp, tmp / "check_ui.py")
+assert rc == 1 and "next-more.js: no page in PAGES lists it" in out, out
+shutil.rmtree(tmp, ignore_errors=True)
+tmp = next_tree()
+(tmp / "app" / "static" / "next.css").unlink()
+rc, out = run(tmp, tmp / "check_ui.py")
+assert rc == 1 and "next.css: the page next.html lists it and it is not there" in out, out
+shutil.rmtree(tmp, ignore_errors=True)
+print("  · next: a file nobody lists, and a listed file that is missing: caught")
+
+# What the rules must leave alone: a colour among the variables, ink by its name, an id, an entity and the name of
+# the drawing language.
+tmp = next_tree()
+for f, text in (("next.css", ":root{--y:#336699}\n[data-theme=\"dark\"]{--y:rgb(1 2 3)}\n.x{color:currentColor;background:transparent}"),
+                ("next-core.js", "const ns = 'http://www.w3.org/2000/svg'; $('#nx-say'); const e = '&#8217;'; const z = Math.max(1, 2);"
+                                 "\n// https://example.org is a comment, and so is #336699")):
+    p = tmp / "app" / "static" / f
+    p.write_text(p.read_text() + "\n" + text + "\n")
+rc, out = run(tmp, tmp / "check_ui.py")
+assert rc == 0, f"the new page's rules catch what they should leave alone:\n{out}"
+shutil.rmtree(tmp, ignore_errors=True)
+print("  · next: a variable's colour, an id, an entity and a comment are left alone")
+
+print("check_ui: every visual-language gate fails when the page breaks its rule, on both pages")

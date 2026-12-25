@@ -127,6 +127,11 @@ jobs:
         if: env.DESIGN_KEY != ''
         working-directory: planetai-design
         run: npm ci && npx playwright install --with-deps chromium
+      - name: the new page, on a node made for the check
+        if: env.DESIGN_KEY != '' && matrix.part == 'page'
+        env:
+          PLAYWRIGHT_ENTRY: file://${{ github.workspace }}/planetai-design/node_modules/playwright/index.mjs
+        run: node tools/next_check.mjs
       - name: the visual gate
         if: env.DESIGN_KEY != ''
         env:

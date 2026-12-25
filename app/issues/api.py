@@ -211,4 +211,17 @@ def fixture(name: str = PathParam(pattern=NAME)):
         snap["issues"] = engine.replay(snap, main.settings, load())
     except LookupError as e:        # a snapshot missing a table the engine reads
         snap["issues"] = {"error": str(e)}
+        return snap
+    snap["layers"] = _layers(snap)
     return snap
+
+
+def _layers(snap: dict) -> dict:
+    """The layers of a recording, built by the same code as GET /layers from the readings the recording kept."""
+    import layers                  # noqa: PLC0415
+    import packs                   # noqa: PLC0415
+    manifests, health = packs.manifests(), snap.get("health") or {}
+    rows = [{**o, "ts": datetime.fromisoformat(o["ts"]), "nc": (o.get("meta") or {}).get("licence") == "non-commercial"}
+            for o in snap.get("observations") or [] if o.get("ts")]
+    return layers.build(layers.load(manifests), snap["issues"], rows, datetime.fromisoformat(snap["as_of"]),
+                        health.get("kind") or "home", tz=health.get("tz") or "UTC", manifests=manifests)
