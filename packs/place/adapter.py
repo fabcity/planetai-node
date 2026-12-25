@@ -1,6 +1,6 @@
 """What is around this node, from OpenStreetMap, kept in PostGIS, summarised once a month.
 
-Fetches everything OSM knows within 1200 m of the node: buildings, shops and amenities, roads, green space. Stores the
+Fetches everything OSM knows within 1500 m of the node: buildings, shops and amenities, roads, green space. Stores the
 geometries in PostGIS (the node's own database, with the extension), then answers a fixed set of questions in SQL about
 what stands inside PLACE_RADIUS_M (default 1000 m), and counts nothing past it: how many buildings and how much of the
 ground they cover; how many places of each kind (food, retail, education, health, worship, lodging, services); what
@@ -44,9 +44,9 @@ GREEN_TAGS = {("leisure", "park"), ("leisure", "garden"), ("leisure", "nature_re
               ("landuse", "recreation_ground"), ("natural", "wood"), ("natural", "scrub"), ("natural", "grassland"), ("natural", "heath")}
 ROAD_EXCLUDE = {"footway", "path", "steps", "cycleway", "pedestrian", "track", "bridleway", "corridor", "proposed", "construction"}
 
-# How far the shapes are fetched, whatever PLACE_RADIUS_M counts: the node's own cell is whole within 1200 m of any
-# point in it. Every number stays inside PLACE_RADIUS_M, and a row past it is stored with counted = FALSE.
-SHAPES_M = 1200
+# How far the shapes are fetched and stored, whatever PLACE_RADIUS_M counts. Every number stays inside PLACE_RADIUS_M,
+# and a row past it is stored with counted = FALSE.
+SHAPES_M = 1500
 
 QUERY = """(
   way(around:{r},{lat},{lon})["building"];

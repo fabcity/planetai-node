@@ -1105,8 +1105,8 @@ walk to the nearest of each. It describes structure and change, and says nothing
 
 The adapter writes `place-point` (`kind='map'`, `scale='community'`) and creates the tables `place_features`,
 `place_runs`, `place_yearly` and `place_buildings_sat` after `CREATE EXTENSION postgis`. The first poll fetches
-everything within 1,200 m from Overpass, later polls recompute from what is stored, and every `PLACE_REFRESH_DAYS`
-it fetches again. When `PLACE_RADIUS_M` is above 1,200 it fetches that far instead. It also notices a moved node
+everything within 1,500 m from Overpass, later polls recompute from what is stored, and every `PLACE_REFRESH_DAYS`
+it fetches again. When `PLACE_RADIUS_M` is above 1,500 it fetches that far instead. It also notices a moved node
 (more than 1% of the radius, never less than 25 m) and refetches, clearing the satellite footprints and yearly
 series of the old circle.
 
@@ -1117,7 +1117,7 @@ shares cover the circle of `PLACE_RADIUS_M`.
 
 A shape past `PLACE_RADIUS_M` is stored with `counted` false, and no figure on the node counts it. `place_runs`
 keeps both distances, `radius_m` for the fetch and `counted_m` for the count. A node whose last fetch was shorter
-than 1,200 m fetches once more by itself at its next poll.
+than 1,500 m fetches once more by itself at its next poll.
 
 ### Rules
 
@@ -1149,7 +1149,7 @@ in the folder. It is a module the adapter imports, not a command.
 
 | setting | default | meaning |
 |---|---|---|
-| `PLACE_RADIUS_M` | `1000` | radius around the node to count in, in metres; the shapes are fetched to 1,200 m, or to this when it is larger |
+| `PLACE_RADIUS_M` | `1000` | radius around the node to count in, in metres; the shapes are fetched to 1,500 m, or to this when it is larger |
 | `PLACE_REFRESH_DAYS` | `30` | how often to re-fetch from OpenStreetMap |
 | `GROUND_RADIUS_KM` | `12` | `basemap`: half-width of the street-level square, in km |
 | `GROUND_DRONE_RADIUS_KM` | `4` | `basemap`: the ring a drone mosaic must cross, in km |

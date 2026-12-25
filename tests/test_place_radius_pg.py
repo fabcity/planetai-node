@@ -1,4 +1,4 @@
-"""The place pack's two circles, on a real PostGIS: the shapes reach 1200 m, every number stays inside PLACE_RADIUS_M.
+"""The place pack's two circles, on a real PostGIS: the shapes reach 1500 m, every number stays inside PLACE_RADIUS_M.
 
 An invented town is laid out in metres round a point in the open ocean, with a warung, a school, a shop, a park, a road
 and footprints between the two circles. A pretended Overpass answers the query the pack really sends, and a pretended
@@ -20,6 +20,7 @@ import atexit  # noqa: E402
 import contextlib  # noqa: E402
 import io  # noqa: E402
 import json  # noqa: E402
+import logging  # noqa: E402
 import math  # noqa: E402
 import re  # noqa: E402
 import runpy  # noqa: E402
@@ -81,8 +82,13 @@ NODES = {   # id: (x, y, tags)
     22: (0, 1100, {"amenity": "school", "name": "School Out"}),
     23: (-780, -780, {"shop": "clothes", "name": "Clothes Out"}),
     24: (0, -1100, {"amenity": "clinic"}),
+    # between them too, and past the 1200 m the shapes reached until 25 Dec 2026
+    31: (1300, 0, {"amenity": "restaurant", "name": "Canteen Out"}),
+    32: (0, 1450, {"amenity": "school", "name": "College Out"}),
+    33: (-1050, -1050, {"amenity": "clinic"}),
+    34: (-1400, 100, {"shop": "supermarket", "name": "Market Out"}),
     # outside both
-    31: (1300, 0, {"amenity": "restaurant", "name": "Warung Far"}),
+    41: (1600, 0, {"amenity": "restaurant", "name": "Warung Far"}),
 }
 WAYS = {    # id: (corners, tags)
     500: (box(20, 20, 35, 32), {"building": "yes"}),
@@ -91,7 +97,7 @@ WAYS = {    # id: (corners, tags)
     503: (box(-120, 60, -100, 75), {"building": "house", "shop": "general"}),
     510: (box(200, 300, 300, 420), {"leisure": "park"}),
     511: (box(-1040, -60, -940, 60), {"landuse": "farmland"}),         # on the counting circle
-    520: ([(-200, 0), (0, 0), (1300, 0)], {"highway": "residential"}), # through both circles: its whole length counts
+    520: ([(-200, 0), (0, 0), (1300, 0)], {"highway": "residential"}), # out of the counting circle: its whole length counts
     521: ([(0, 0), (0, 200)], {"highway": "footway"}),
     530: (box(-500, 400, -450, 460), {"natural": "water"}),
     # between the two circles
@@ -100,12 +106,18 @@ WAYS = {    # id: (corners, tags)
     610: (box(300, 1050, 400, 1120), {"landuse": "forest"}),
     620: ([(600, 900), (900, 700)], {"highway": "tertiary"}),
     630: (box(-700, 850, -650, 900), {"natural": "water"}),
-    # outside both
+    # past 1200 m
     701: (box(1300, 100, 1320, 120), {"building": "yes"}),
+    710: (box(300, 1250, 400, 1420), {"landuse": "forest"}),
+    720: ([(900, 900), (1000, 950)], {"highway": "tertiary"}),
+    730: (box(-800, 1000, -750, 1050), {"natural": "water"}),
+    # outside both
+    751: (box(1600, 100, 1620, 120), {"building": "yes"}),
 }
 RELATIONS = {
     800: (box(-60, -90, -20, -60), {"building": "apartments", "type": "multipolygon"}),
     801: (box(700, -900, 730, -870), {"building": "yes", "type": "multipolygon"}),         # between the two circles
+    802: (box(900, -1130, 930, -1100), {"building": "commercial", "type": "multipolygon"}),  # past 1200 m
 }
 #                          corners, confidence, more than one part
 FOOTPRINTS = [(box(21, 21, 34, 31), 0.9, False), (box(60, -40, 90, -20), 0.8, False), (box(-61, -90, -20, -60), 0.7, False),
@@ -113,12 +125,15 @@ FOOTPRINTS = [(box(21, 21, 34, 31), 0.9, False), (box(60, -40, 90, -20), 0.8, Fa
               (box(-420, 210, -400, 225), 0.75, True),
               (box(992, 40, 1014, 54), 0.72, False),                   # on the counting circle
               (box(-10, 993, 10, 1009), 0.66, False),                  # on it and on a side of the quadrants
-              (box(1091, 101, 1109, 119), 0.95, False),                # the four between the two circles
+              (box(1091, 101, 1109, 119), 0.95, False),                # the seven between the two circles
               (box(-1150, 201, -1131, 214), 0.95, False),
               (box(1050, -8, 1070, 8), 0.95, True),
-              (box(1180, 200, 1200, 215), 0.95, False),                # the last of them on the outer circle
+              (box(1180, 200, 1200, 215), 0.95, False),
+              (box(1260, 100, 1290, 120), 0.95, False),                # on the line between the two rings
+              (box(1300, 100, 1320, 120), 0.95, False),
+              (box(1480, 200, 1500, 215), 0.95, False),                # the last of them on the outer circle
               (box(100, 100, 110, 110), 0.5, False),                   # under the confidence asked for
-              (box(1300, 100, 1320, 120), 0.95, False)]                # outside both
+              (box(1600, 100, 1620, 120), 0.95, False)]                # outside both
 YEARS = [(2022, 8.0, 5.0), (2023, 9.0, 5.5)]
 
 # What the pack said of this town while it fetched and counted the one circle of 1000 m.
@@ -129,7 +144,8 @@ FIGURES = {
     "nearest_school_m": 100.0, "nearest_health_m": 300.0, "nearest_market_m": 200.0,        # the shrine is past the reach
     "sat_buildings": 7.0, "sat_confidence": 0.7685714364051819, "osm_building_coverage": 0.7142857142857143}
 PLACED = 19
-RADIUS, SHAPES = 1000, 1200
+RADIUS, SHAPES = 1000, 1500
+GIVEN = 5000                                            # the most outlines Earth Engine gives in one answer
 
 
 def distance(corners):
@@ -207,13 +223,16 @@ class Outlines:
         def touches(pts):
             x0, y0 = pts[0]
             x1, y1 = pts[2]
-            return any(area.holds(x0 + (x1 - x0) * i / 60, y0 + (y1 - y0) * j / 60) for i in range(61) for j in range(61))
+            n = 60 if x1 - x0 > 5 else 2
+            return any(area.holds(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * j / n) for i in range(n + 1) for j in range(n + 1))
         return Outlines([f for f in self.held if touches(f[0])])
 
     def filter(self, keep):
         return Outlines([f for f in self.held if keep(f)])
 
     def getInfo(self):
+        if len(self.held) > GIVEN:
+            raise RuntimeError(f"Collection query aborted after accumulating over {GIVEN} elements.")
         rings = [([[point(*p)["lon"], point(*p)["lat"]] for p in pts], conf, parts, pts) for pts, conf, parts in self.held]
         return {"features": [{"type": "Feature", "properties": {"confidence": conf, "area_in_meters": (pts[2][0] - pts[0][0]) * (pts[2][1] - pts[0][1])},
                               "geometry": {"type": "MultiPolygon", "coordinates": [[ring]]} if parts else {"type": "Polygon", "coordinates": [ring]}}
@@ -378,8 +397,74 @@ def what_stands_at_1100_m_is_stored():
     assert "Warung Far" not in names(), "outside both circles"
     kinds = dict(run("SELECT kind, count(*) FROM place_features WHERE osm_id IN (6011, 6021, 6101, 6201, 6301, 8012) GROUP BY kind"))
     assert kinds == {"building": 3, "green": 1, "road": 1, "other": 1}, kinds
-    assert run("SELECT count(*) FROM place_buildings_sat", one=True) == 11, "seven footprints in the counting circle, four round it"
+    assert run("SELECT count(*) FROM place_buildings_sat", one=True) == 14, "seven footprints in the counting circle, seven round it"
     assert run("SELECT radius_m FROM place_runs", one=True) == SHAPES
+
+
+PAST_1200 = "ST_Distance(geom::geography, ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography) > 1200"
+
+
+@check
+def what_stands_past_1200_m_is_stored_and_not_counted():
+    """what stands between 1200 and 1500 m is stored, of every kind, and none of it is counted"""
+    fresh()
+    got, _, _ = poll()
+    assert {"Canteen Out", "College Out", "Market Out"} <= names(), names()
+    kinds = dict(run(f"SELECT kind, count(*) FROM place_features WHERE {PAST_1200} GROUP BY kind", (LON, LAT)))
+    assert kinds == {"building": 2, "poi": 4, "green": 1, "road": 1, "other": 1}, kinds
+    assert run(f"SELECT count(*) FROM place_buildings_sat WHERE {PAST_1200}", (LON, LAT), one=True) == 3
+    for t in ("place_features", "place_buildings_sat"):
+        assert run(f"SELECT count(*) FROM {t} WHERE counted AND {PAST_1200}", (LON, LAT), one=True) == 0, t
+    same(got, FIGURES)
+
+
+@check
+def a_node_that_fetched_1200_m_fetches_once():
+    """a node whose shapes reach 1200 m fetches once more, at its next poll, says why, and nothing it says moves"""
+    fresh()
+    now, A.SHAPES_M = A.SHAPES_M, 1200
+    try:
+        first, sensor, asked = poll()
+        assert asked == 1 and "Canteen Out" not in names() and run("SELECT radius_m FROM place_runs", one=True) == 1200
+    finally:
+        A.SHAPES_M = now
+    same(first, FIGURES)
+    want = drawn(), gaps(), wall_radius()
+    said = io.StringIO()
+    ear = logging.StreamHandler(said)
+    A.log.addHandler(ear)
+    level = A.log.level
+    A.log.setLevel(logging.INFO)
+    try:
+        got, after, asked = poll()
+    finally:
+        A.log.removeHandler(ear)
+        A.log.setLevel(level)
+    assert asked == 1 and "refreshing (shapes from 1200 to 1500 m)" in said.getvalue(), (asked, said.getvalue())
+    same(got, first)
+    assert (drawn(), gaps(), wall_radius()) == want
+    assert (after["name"], after["meta"]["features"], after["meta"]["radius_m"]) == (sensor["name"], sensor["meta"]["features"], sensor["meta"]["radius_m"])
+    assert "Canteen Out" in names() and run("SELECT count(*) FROM place_buildings_sat", one=True) == 14
+    got, _, asked = poll()
+    assert asked == 0, "asked Overpass again"
+    same(got, FIGURES)
+
+
+@check
+def the_shapes_are_not_refused_before_the_count():
+    """where buildings stand as close as the counting circle can take in one answer, the ones round it still arrive"""
+    global GIVEN
+    town = [(box(x - 1, y - 1, x + 1, y + 1), 0.9, False) for x in range(-1550, 1600, 100) for y in range(-1550, 1600, 100)]
+    near = {r: [f for f in town if distance(f[0]) <= r] for r in (RADIUS, SHAPES)}
+    fresh()
+    kept, FOOTPRINTS[:] = list(FOOTPRINTS), town
+    GIVEN = max(sum(1 for f in near[RADIUS] if (f[0][0][0] > 0, f[0][0][1] > 0) == side) for side in ((a, b) for a in (0, 1) for b in (0, 1)))
+    try:
+        got, _, _ = poll()
+        assert got.get("sat_buildings") == len(near[RADIUS]), (GIVEN, got.get("sat_buildings"), len(near[RADIUS]))
+        assert run("SELECT count(*) FROM place_buildings_sat", one=True) == len(near[SHAPES])
+    finally:
+        GIVEN, FOOTPRINTS[:] = 5000, kept
 
 
 @check
@@ -407,22 +492,22 @@ def a_node_set_to_1000_gets_the_shapes_too():
 
 @check
 def a_wider_radius_is_kept_for_both():
-    """a node set to 1500 m fetches and counts 1500 m, and asks for one circle"""
+    """a node set to 2000 m fetches and counts 2000 m, and asks for one circle"""
     fresh()
     hc = Overpass()
-    got, sensor, _ = poll(1500, hc)
-    assert run("SELECT radius_m FROM place_runs", one=True) == 1500 and sensor["meta"]["radius_m"] == 1500
+    got, sensor, _ = poll(2000, hc)
+    assert run("SELECT radius_m FROM place_runs", one=True) == 2000 and sensor["meta"]["radius_m"] == 2000
     assert "Warung Far" in names()
-    assert got["buildings"] == FIGURES["buildings"] + 4 and got["poi_food"] == FIGURES["poi_food"] + 2, got
-    assert got["sat_buildings"] == 12 and COUNTED_YEARS == [1500], (got["sat_buildings"], COUNTED_YEARS)
+    assert got["buildings"] == FIGURES["buildings"] + 6 and got["poi_food"] == FIGURES["poi_food"] + 3, got
+    assert got["sat_buildings"] == 15 and COUNTED_YEARS == [2000], (got["sat_buildings"], COUNTED_YEARS)
     assert sensor["meta"]["features"] == run("SELECT count(*) FROM place_features", one=True)
-    assert set(re.findall(r"around:(\d+)", hc.asked[0])) == {"1500"} and hc.asked[0].count("out ") == 1, hc.asked[0]
+    assert set(re.findall(r"around:(\d+)", hc.asked[0])) == {"2000"} and hc.asked[0].count("out ") == 1, hc.asked[0]
     assert drawn() and len([1 for k, _, _ in drawn() if k == "building"]) == got["buildings"]
 
 
 @check
 def a_smaller_radius_counts_less_and_draws_as_far():
-    """a node set to 300 m counts 300 m and still has the shapes to 1200"""
+    """a node set to 300 m counts 300 m and still has the shapes to 1500"""
     fresh()
     got, sensor, _ = poll(300)
     assert got["buildings"] == 4 and got["poi_food"] == 1 and got["poi_education"] == 0, got
@@ -434,7 +519,7 @@ def a_smaller_radius_counts_less_and_draws_as_far():
 @check
 def a_restart_does_not_fetch():
     """a restart does not fetch again, whatever the radius, and says the same"""
-    for radius in (None, 1000, 1200, 1500, 300):
+    for radius in (None, 1000, 1200, 1500, 2000, 300):
         fresh()
         first, _, asked = poll(radius)
         assert asked == 1, asked
@@ -451,7 +536,7 @@ def a_new_radius_fetches():
     """a node that changes its radius fetches once more, and only once"""
     fresh()
     poll()
-    for radius in (1500, 1200, 1000, 300):
+    for radius in (2000, 1500, 1200, 1000, 300):
         got, sensor, asked = poll(radius)
         assert asked == 1 and sensor["meta"]["radius_m"] == radius, (radius, asked)
         assert poll(radius)[2] == 0, (radius, "asked twice")
@@ -465,14 +550,20 @@ def a_node_from_before_fetches_once():
     got, _, asked = poll(1000)
     assert asked == 1, asked
     same(got, FIGURES)
-    assert "Warung Out" in names() and run("SELECT count(*) FROM place_buildings_sat", one=True) == 11
+    assert "Warung Out" in names() and run("SELECT count(*) FROM place_buildings_sat", one=True) == 14
     got, _, asked = poll(1000)
     assert asked == 0, "asked Overpass again"
     same(got, FIGURES)
-    before(1200)                                       # its circle is wide enough already, and it is the one it counts
-    first, _, asked = poll(1200)
+    fresh()
+    want, _, _ = poll(1200)
+    before(1200)                                       # one that counts 1200 m gets the shapes too, and says the same
+    got, _, asked = poll(1200)
+    assert asked == 1, asked
+    same(got, want)
+    before(1500)                                       # its circle is wide enough already, and it is the one it counts
+    first, _, asked = poll(1500)
     assert asked == 0, "nothing to widen"
-    before(1200)
+    before(1500)
     got, _, asked = poll(1000)                         # and one that comes down to 1000 counts 1000
     assert asked == 1 and first["buildings"] > got["buildings"], (asked, first["buildings"], got["buildings"])
     same(got, FIGURES)

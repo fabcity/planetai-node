@@ -15,7 +15,7 @@ scales: [community]
 # the same Overpass extract as the business ones.
 sources: [economic/community/openstreetmap]
 env:
-  - "# place: radius around the node to count in, in metres (shapes are fetched to 1200, or to this when it is larger), and how often to re-fetch from OpenStreetMap"
+  - "# place: radius around the node to count in, in metres (shapes are fetched to 1500, or to this when it is larger), and how often to re-fetch from OpenStreetMap"
   - "PLACE_RADIUS_M=1000"
   - "PLACE_REFRESH_DAYS=30"
   - "# place basemap (planetai run place basemap): half-width in km of the street-level square kept on disk, and the drone ring and its finest zoom"

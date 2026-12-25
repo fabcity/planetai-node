@@ -375,7 +375,7 @@ assert got[0] is None and got[2] == W["river"] is not None, ("a run with no cent
 ANSWERS["place_runs"] = [{"radius_m": 2000, "lat": LAT, "lon": LON}]         # centred on one point of the cell
 assert round_the_cell()[0]["mapped_radius_m"] == 1400
 # the shapes are fetched further than the pack counts, and the Wall stays inside what it counts
-ANSWERS["place_runs"] = [{"radius_m": 1200, "counted_m": 1000, "lat": LAT, "lon": LON}]
+ANSWERS["place_runs"] = [{"radius_m": 1500, "counted_m": 1000, "lat": LAT, "lon": LON}]
 assert round_the_cell()[0]["mapped_radius_m"] == 400
 ANSWERS["place_runs"] = [{"radius_m": 1000, "lat": LAT, "lon": LON}]
 print("  roofs: the radius the place pack counted less the cell; none without a run or from another cell; the roofs"

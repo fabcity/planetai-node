@@ -36,12 +36,12 @@ one more feed for the board.
 - **25 Dec: tests, their data and the docs use the middle of the node's cell.** Where one of them needs a place near
   node 1, it takes the middle of its cell, and the ground drawing that ships with the page is redrawn from there. The
   page and the node's code stay the same.
-- **25 Dec: the place pack fetches the shapes up to 1,200 m around you, and your figures keep the circle they had.**
-  Buildings, green, roads, water and the satellite's footprints now come from 1,200 m around the node, enough to hold
-  its own cell whole. Every figure still counts inside `PLACE_RADIUS_M`, 1,000 m unless you changed it, so history,
-  charts and reports carry on as before. A running node fetches once more by itself at its next poll. That fetch
-  brings the map as it is that day, so a figure can move a little if somebody edited the map since the last one, like
-  after any monthly refresh. If your `PLACE_RADIUS_M` is above 1,200 m the node keeps it for the shapes too. See
+- **25 Dec: the place pack fetches the shapes up to 1,500 m around you, and your figures keep the circle they had.**
+  Buildings, green, roads, water and the satellite's footprints now come from 1,500 m around the node. Every figure
+  still counts inside `PLACE_RADIUS_M`, 1,000 m unless you changed it, so history, charts and reports carry on as
+  before. A running node fetches once more by itself at its next poll. That fetch brings the map as it is that day, so
+  a figure can move a little if somebody edited the map since the last one, like after any monthly refresh. If your
+  `PLACE_RADIUS_M` is above 1,500 m the node keeps it for the shapes too. See
   [the place pack](docs/site/packs-reference.md#place).
 - **25 Dec: you can save your cell as a picture or a drawing.** Ask for `/frame/cell.png` or `/frame/cell.svg` with the
   household's token. The file has the buildings, the green, the roads, the water, the contour lines and the streams the
@@ -52,6 +52,17 @@ one more feed for the board.
   no button for it yet. See
   [Place](docs/site/place.md#save-your-cell-as-a-picture-or-a-drawing) and
   [the API](docs/site/api.md#get-frameshape).
+- **25 Dec: the low points sit where their heights were read.** The terrain pack spread the pixels evenly over the
+  square around the node, while the height data has a grid of its own, so a low point was kept about 7 m from its pixel
+  with the public heights, and sometimes more with a height file of yours. Now each one is placed by that grid, and so
+  are the pixels that count as inside your cells. Run `planetai run terrain fetch` once after you update, because until
+  then `planetai run terrain verify` can say that the kept low points do not match. In a trial on 48 places, with the
+  public 30 m heights and one cell each, half of the points moved less than 9 m, nine in ten less than 30 m and the
+  farthest 105 m. A point goes that far when a pixel at the edge of the cell now counts on the other side, and one near
+  it takes its place. These points keep their id and the days people confirmed there. In 6 of the 48 places one of the
+  five points gave way to another one farther off, which starts with a new id and no confirmed days. The numbers at your
+  own point stay as they were. `verify` also finds the low points now when their ids are out of order, which can happen
+  after a second fetch.
 - **25 Dec: a layer gives its last 24 hours.** `/layers/{key}/hours` answers with the hours the node heard, on its own
   clock. An hour nobody heard is missing from the list, so a drawing can leave the gap where it was. A layer read once a
   day or less says so in a sentence. If a layer only reads from inside the house, a reader without the token gets the
