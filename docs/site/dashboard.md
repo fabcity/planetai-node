@@ -399,7 +399,7 @@ is more than five minutes old.
 
 There is a new page at `/?layout=next`, and so far only its Now works. The page at `/` is the same as before. To open the
 new one, add `/?layout=next` to your node's address, or press **Try the new page** in Set up › This screen. **Leave this
-one**, at the top, takes you back to `/`, and your browser does not remember the visit.
+one**, at the foot, takes you back to `/`, and your browser does not remember the visit.
 
 Now begins with one sentence about how the place is at this moment. Under it every layer your node can hold is a sheet
 in a stack, and beside the stack each layer has a key with its name, its figure, when that figure is from and how it
@@ -414,8 +414,9 @@ Press a sheet or its key and the layer opens:
 - **Four dials.** The same reading at the house, the street, the ring and the region, on a layer that has readings by
   distance. A dial with nothing to read says so. A community node shows three, and the house joins them only when the page
   gets an indoor reading. Press one to light its cells and its line in the day.
-- **The day.** On those same layers, the last day as a ring. Move the slider under it, with a finger, the mouse or the arrow
-  keys, and it reads each hour at every distance.
+- **The day.** On those same layers, the last day as a chart with one line for each distance, and a gap where an hour has no
+  reading. Move the slider under it, with a finger, the mouse or the arrow keys, and it reads each hour at every distance.
+  If one hour is far above the rest, the chart cuts it at the top and writes its figure there.
 - **Where it comes from.** The source, its licence and when the figure is from.
 
 Every figure comes from the node, from [`/layers`](api.md#get-layers) and `/issues`, and the page only draws it. It
