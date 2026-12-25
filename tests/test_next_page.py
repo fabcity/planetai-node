@@ -155,4 +155,56 @@ assert 'href="https://docs.example/wiki/air/#the-line"' in r[0] and "&lt;b&gt;Ai
 assert node("ANSWERS = {'docs/search': []}; console.log(JSON.stringify(await NX.docs('zzz')))").count("<a") == 0
 print("  · a question is answered from the node's model or its docs, with markup as text")
 
+# --- the stack: a sheet and a key for each layer ------------------------------------------------------------------------
+STACK = """const EL = new El(), PRESSED = []; NX.on('layer', k => PRESSED.push(k)); NX.data.health = {locale: 'en'};
+const press = d => EL.on.click[0]({target: {closest: () => (d ? {dataset: d} : null)}});
+const L = (key, more, o = {}) => ({key, name: {en: key}, colour: 'air', more, state: 'live', reason: null, lines: [], issue: null,
+  figure: {value: 7.7944, unit: 'ppm', dp: 1, model: false, label: {en: 'house'}}, drawing: {kind: 'hexagons', href: null},
+  time: {this_hour: false, word: {en: 'the year 2025'}}, ...o});
+const rows = () => EL.innerHTML.split('<li ').slice(1);
+"""
+
+
+def stack(steps):
+    return node(STACK + steps, "next-core.js", "next-stack.js")
+
+
+r = stack("""NX.data.issues = {issues: {}, events: {open: []}}; const S = """ + json.dumps(snap["layers"]["layers"]) + """;
+NXStack.draw(EL, S, null); console.log(JSON.stringify([rows().length, rows().map(x => [...x.matchAll(/data-layer="([^"]+)"/g)].map(m => m[1]))]))""")
+want = [x["key"] for x in snap["layers"]["layers"] if not x["more"]]
+assert r[1][:len(want)] == [[k, k] for k in want], ("a layer has not one sheet and one key, in the node's order", r)
+r = stack("NXStack.draw(EL, [L('one', false), L('two', true), L('three', false), L('four', true)], null); const a = rows();"
+          "press({more: ''}); const b = rows(); press({more: ''}); console.log(JSON.stringify([a, b, rows().length]))")
+assert len(r[0]) == 3 and 'data-more' in r[0][2] and "two" in r[0][2] and "four" in r[0][2] and 'aria-expanded="false"' in r[0][2], r[0]
+assert len(r[1]) == 5 and 'aria-expanded="true"' in r[1][2] and 'data-layer="two"' in r[1][3] and 'data-layer="four"' in r[1][4] and r[2] == 3, "the sheet called more does not open its list"
+print("  · one sheet and one key for each layer, in the node's order, and the rest behind one sheet that opens")
+
+r = stack("""const out = l => { NXStack.draw(EL, [l], null); return EL.innerHTML; }, text = h => h.replace(/<svg[\\s\\S]*?<\\/svg>/g, '').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ');
+console.log(JSON.stringify([text(out(L('one', false))), text(out(L('one', false, {time: {this_hour: true, word: {en: 'today'}}}))),
+  text(out(L('one', false, {state: 'partial', figure: {value: 1.2, unit: '%', dp: 0, model: true, label: null}}))),
+  text(out(L('gone', false, {state: 'absent', figure: null, reason: {en: 'Nobody has sent a reading.'}, time: {word: null}}))),
+  out(L('one', false, {name: {en: '<b>x</b>'}, figure: {value: 1, unit: '<i>', dp: 0, label: {en: '<s>'}}}))]))""")
+assert all(w in r[0] for w in ("one", "7.8", "ppm", "live", "the year 2025", "house")) and "this hour" not in r[0], r[0]
+assert "this hour" in r[1] and "a model" in r[2], r
+assert "Nobody has sent a reading." in r[3] and "not read" in r[3] and not re.search(r"\d", r[3]) and "null" not in r[3] and "undefined" not in r[3], r[3]
+assert "<b>x" not in r[4] and "&lt;b&gt;x&lt;/b&gt;" in r[4] and "<i>" not in r[4] and "<s>" not in r[4], "markup in a name is markup on the page"
+print("  · a key says the name, the figure, the state in a word and the time; an absent layer says why")
+
+r = stack("""console.log(JSON.stringify(['streams', 'hexagons', 'outlines', 'contours', 'picture', 'rings', 'spiral', undefined].map(kind => {
+  NXStack.draw(EL, [L('one', false, {drawing: {kind, href: null}})], null); return [/data-kind="(\\w+)"/.exec(EL.innerHTML)[1], (EL.innerHTML.match(/class="nx-hex"/g) || []).length]; })))""")
+assert r == [[k, 1] for k in ("streams", "hexagons", "outlines", "contours", "picture", "rings", "hexagons", "hexagons")], r
+r = stack("""NX.data.issues = {issues: {k: {stack: {room: {value: 1}, yard: null, ring: {value: 2}, region: null}}}};
+NXStack.draw(EL, [L('one', false, {issue: 'k'}), L('two', false, {figure: null, state: 'absent'})], 'one'); const x = rows();
+console.log(JSON.stringify([[...x[0].matchAll(/data-distance="(\\w+)"/g)].map(m => m[1]), x[1].includes('nx-hex'), x.map(h => /aria-pressed="(\\w+)"/.exec(h)[1])]))""")
+assert r == [["ring", "room"], False, ["true", "false"]], ("a sheet draws a distance nobody measured, or the open layer is not the pressed one", r)
+print("  · six kinds of drawing, hexagons for one it does not know, and a hexagon only where there is a figure")
+
+r = stack("""NXStack.draw(EL, [L('one', false), L('two', false)], null); press({layer: 'two'}); press(null);
+NXStack.draw(EL, [L('one', false), L('two', false)], 'two'); press({layer: 'one'}); console.log(JSON.stringify([PRESSED, EL.on.click.length]))""")
+assert r == [["two", "one"], 1], ("a press opens nothing, or opens twice after a redraw", r)
+r = stack("""const ask = (asking, open) => { NX.data.issues = {issues: {k: {stack: {}, asking}}, events: {open}}; NXStack.draw(EL, [L('one', false, {issue: 'k'})], null); return (/data-ask="(\\w+)"/.exec(EL.innerHTML) || [])[1] || ''; };
+console.log(JSON.stringify([ask([{event_id: 1}], [{id: 1, issue: 'k', answer: null}]), ask([], [{id: 1, issue: 'k', answer: {stage: 'acted'}}]), ask([], [])]))""")
+assert r == ["open", "answered", ""], r
+print("  · a press names the layer once, and a key says when an ask waits")
+
 print("next page: PASS")

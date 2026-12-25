@@ -9,7 +9,7 @@
   --layer-energy: #B45309; --layer-land: #7A5A2A; --layer-sea: #1F5F8B; --layer-water: #0369A1; --layer-soil: #8A4B1F; --layer-ground: #6B4F1D;
   --nx-display: var(--fc-font-display); --nx-text: var(--fc-font-body); --nx-t: .15s cubic-bezier(.2, .7, .2, 1);
 }
-[data-theme="dark"] {
+[data-theme="dark"], .nx-screen {
   --nx-ground: #0E0E10; --nx-card: #141416; --nx-ink: #F4F4F5; --nx-mute: #A1A1AA; --nx-hair: #232326; --nx-wire: #323236; --nx-wire-on: #52525B; --nx-raise: #1A1A1E;
   --nx-key: #1D1D22; --nx-key-on: #2C2C34; --nx-key-edge: #6B6B75;
   --nx-amber: #F59E0B; --nx-cyan: #38BDF8; --nx-red: #F0445A; --nx-lamp: #F59E0B;
@@ -82,6 +82,48 @@ input, textarea { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px 
 #nx-list details { border-top: 1px solid var(--nx-hair); }
 #nx-list summary { padding: 11px 0; font-weight: 500; cursor: pointer; }
 #nx-list details p { padding-bottom: 10px; }
+
+/* The stack of layers: a screen that stays dark on paper too, with the sheets on the left and their keys on the right. */
+.nx-stack { min-width: 0; padding: 18px 16px 12px; border: 1px solid var(--nx-wire); border-radius: 12px; background: var(--nx-ground); color: var(--nx-ink); }
+.nx-lays { display: grid; margin: 0; padding: clamp(24px, 4vw, 48px) 0; list-style: none; }
+.nx-lay { position: relative; display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); align-items: center; column-gap: 14px; min-height: 92px; pointer-events: none; --h: var(--nx-mute); }
+.nx-lay:not(:last-child)::before { content: ""; position: absolute; left: calc((100% - 14px) * .2642); top: 50%; height: 100%; border-left: 1px dashed var(--nx-wire-on); }
+.nx-sheet { position: absolute; left: 0; top: 50%; width: calc((100% - 14px) * .5283); height: auto; transform: translateY(-50%); overflow: visible; transition: transform var(--nx-t); }
+.nx-plate { fill: var(--nx-card); fill-opacity: .9; stroke: var(--h); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: all; cursor: pointer; }
+.nx-hex { fill: var(--h); fill-opacity: .16; stroke: var(--h); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.nx-lay.gone .nx-plate { fill-opacity: .55; stroke: var(--nx-wire-on); stroke-dasharray: 4 4; }
+.nx-lay:hover .nx-plate, .nx-lay:focus-within .nx-plate, .nx-lay.on .nx-plate { stroke-width: 2; stroke: var(--h); }
+.nx-lay:hover .nx-hex, .nx-lay:focus-within .nx-hex, .nx-lay.on .nx-hex { fill-opacity: .34; }
+.nx-lay:hover .nx-sheet, .nx-lay:focus-within .nx-sheet, .nx-lay.on .nx-sheet { transform: translateY(calc(-50% - 5px)); }
+.nx-hex.lit { fill-opacity: .8; }
+.nx-key { position: relative; grid-column: 2; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 8px; min-height: 64px; margin: 4px 0; padding: 8px 10px 9px 13px; border: 1px solid var(--nx-wire); border-left: 4px solid var(--h); border-bottom: 2px solid var(--nx-key-edge); border-radius: 4px; background: var(--nx-key); color: var(--nx-ink); font: 400 14px/1.35 var(--nx-text); text-align: left; cursor: pointer; pointer-events: auto; }
+.nx-key::before { content: ""; position: absolute; right: 100%; top: 50%; width: 16px; margin-right: 4px; border-top: 1px solid var(--h); }
+.nx-kn { min-width: 0; overflow-wrap: anywhere; font: 600 14px/1.25 var(--mono); }
+.nx-ks, .nx-kt { font: 400 13px/1.3 var(--mono); color: var(--nx-mute); text-align: right; }
+.nx-kf { min-width: 0; overflow-wrap: anywhere; font: 500 14px/1.1 var(--mono); color: var(--h); }
+.nx-kf b { font: 600 24px/1.1 var(--mono); }
+.nx-kt[data-now] { font-weight: 600; color: var(--nx-ink); }
+.nx-kl, .nx-kask { grid-column: 1 / -1; overflow-wrap: anywhere; color: var(--nx-mute); }
+.nx-kask { color: var(--nx-ink); }
+.nx-kask::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--nx-lamp); }
+.nx-kask[data-ask="open"]::before { background: var(--nx-red); }
+.nx-key:hover { background: var(--nx-key-on); }
+.nx-key[aria-pressed="true"] { border-color: var(--h); background: var(--h); }
+.nx-key[aria-pressed="true"], .nx-key[aria-pressed="true"] span { color: var(--nx-ground); }
+.nx-foot { font-size: 14px; color: var(--nx-mute); }
+/* The layer says which of the twelve colours is its own. */
+[data-colour="sky"] { --h: var(--layer-sky); }
+[data-colour="satellite"] { --h: var(--layer-satellite); }
+[data-colour="heat"] { --h: var(--layer-heat); }
+[data-colour="air"] { --h: var(--layer-air); }
+[data-colour="plants"] { --h: var(--layer-plants); }
+[data-colour="built"] { --h: var(--layer-built); }
+[data-colour="energy"] { --h: var(--layer-energy); }
+[data-colour="land"] { --h: var(--layer-land); }
+[data-colour="sea"] { --h: var(--layer-sea); }
+[data-colour="water"] { --h: var(--layer-water); }
+[data-colour="soil"] { --h: var(--layer-soil); }
+[data-colour="ground"] { --h: var(--layer-ground); }
 
 @media (max-width: 720px) {
   .nx-doors { order: 3; flex-basis: 100%; }
