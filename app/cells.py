@@ -414,7 +414,7 @@ def _change(cur, request: Request, actor: str, home_cell: str, mine: set[str], a
     for c in _outward(home_cell, add - mine):
         cur.execute("INSERT INTO node_cells (cell, claimed_by) VALUES (%s, %s) ON CONFLICT (cell) DO NOTHING",
                     (c, f"agent:{agent}" if agent else "keeper"))
-    for c in _outward(home_cell, remove & mine):
+    for c in _outward(home_cell, remove):   # an older row the node does not count goes too, so it cannot come back
         cur.execute("DELETE FROM node_cells WHERE cell = %s", (c,))
     now = load(cur, home_cell)
     added, removed = _outward(home_cell, now - mine), _outward(home_cell, mine - now)
@@ -449,12 +449,13 @@ def look(body: dict = Body(...)):
     with _db() as con, con.transaction(), con.cursor() as cur:
         mine = load(cur, home_cell)
         joined = own(home_cell, mine | wanted) if community else set(ring(home_cell))
-        add = (wanted & joined) - mine
-        if add and len(_would_hold(cur, home_cell, add)) > AREA_CAP:
+        then = _would_hold(cur, home_cell, (wanted & joined) - mine)
+        add = then - mine                                # older rows the new cells join are named too
+        if add and len(then) > AREA_CAP:
             raise HTTPException(400, OVER)
     why = NOT_JOINED if community else PRIVATE_FAR
     return {"add": _outward(home_cell, add), "already": len(wanted & mine),
-            "refused": [{"cell": c, "why": why} for c in _outward(home_cell, wanted - joined - mine)],
+            "refused": [{"cell": c, "why": why} for c in _outward(home_cell, wanted - joined - then)],
             "seen": _token(mine)}
 
 

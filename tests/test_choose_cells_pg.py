@@ -255,7 +255,18 @@ cap, area.AREA_CAP = area.AREA_CAP, 20               # T3 is one cell, and joins
 refused(change([T3]), 400, cells.OVER, "a cell that joins old rows past the cap")
 refused(look({"cells": [T3]}), 400, cells.OVER, "and the look says so first")
 check(T3 not in table(), "nothing is written")
+done = change([T3], remove=[T4, T5])                  # old rows named for removal go, so they do not come back
+check(done.status_code == 200 and done.json()["added"] == [T3] and T4 not in table() and T5 not in table(),
+      f"old rows named for removal are dropped: {done.status_code} {done.text}")
+with db() as con:
+    check(len(cells.load(con.cursor(), HOME)) == 20, "and the node stays inside the cap")
 area.AREA_CAP = cap
+fresh({T4: "keeper", T5: "keeper"})
+cells.at_start()
+r = look({"cells": [T3]}).json()
+check(set(r["add"]) == {T3, T4, T5} and r["refused"] == [], f"the look names the old rows that come back: {r}")
+done = change(r["add"], at=r["seen"]).json()
+check(done.get("added") == r["add"], f"and the change adds what the look said: {done}")
 fresh()
 cells.at_start()
 r = keeper.post(f"/place/cells/{R3[0].upper()}/claim")
