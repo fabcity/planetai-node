@@ -24,6 +24,7 @@ import shutil
 import signal
 import sys
 import tempfile
+import threading
 from datetime import datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -230,7 +231,10 @@ if __name__ == "__main__":
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))     # so the folder of packs goes with the server
     server = ThreadingHTTPServer(("127.0.0.1", args.port), H)
     print(f"http://127.0.0.1:{server.server_address[1]}/", flush=True)
+    # The server has its own thread and this one only waits: a signal is an exception raised wherever this thread is, and
+    # raised in the middle of a request it can be taken for a request that went wrong, and the server goes on.
+    threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        server.serve_forever()
+        signal.pause()
     except KeyboardInterrupt:
         pass
