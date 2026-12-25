@@ -500,12 +500,14 @@ def pack_settings() -> list[dict]:
         try:
             import yaml                             # noqa: PLC0415
             m = yaml.safe_load(open(path).read()) or {}
+            if not isinstance(m, dict):             # a list or a single word is valid YAML, and declares nothing
+                raise TypeError(f"it holds a {type(m).__name__} where the pack's named keys should be")
         except Exception as e:                      # noqa: BLE001 — one bad pack, not a 500
             # Silently is the wrong kind of tolerant: a pack.yaml that will not parse loses every
             # key it declares from Set up, and the keeper's only symptom is a pack that is not
             # there. Caught while writing this — an invalid escape in a double-quoted YAML scalar
             # dropped the whole forecast pack and nothing said so.
-            log.warning("settings: %s has a pack.yaml that will not parse (%s), so none of its "
+            log.warning("settings: %s has a pack.yaml that cannot be read (%s), so none of its "
                         "keys reach Set up", name, e)
             continue
         # A pack names the keys that are secrets (`secrets: [CAMERA_WYZE_BRIDGE_TOKEN]`), and they are treated like the

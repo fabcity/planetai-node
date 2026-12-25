@@ -163,10 +163,10 @@ assert not place.moved(*BALI, None, None, 1000)
 assert place.MOVE_MIN_M == 25.0 and place.MOVE_FRAC == 0.01
 # the reason a refresh happened has to reach the log, and the satellite caches have to be cleared on a move
 _src = open("packs/place/adapter.py").read()
-assert "place_runs (run_at, radius_m, n_features, source, lat, lon)" in _src, "the run must record its point"
+assert "place_runs (run_at, radius_m, counted_m, n_features, source, lat, lon)" in _src, "the run must record its point"
 assert 'ALTER TABLE place_runs ADD COLUMN IF NOT EXISTS lat' in _src, "additive for nodes that ran before"
 assert 'for t in ("place_buildings_sat", "place_yearly")' in _src, "a move invalidates the satellite caches too"
-assert "SELECT run_at, radius_m, lat, lon FROM place_runs" in _src, "staleness must read the stored point"
+assert "SELECT run_at, radius_m, lat, lon, coalesce(counted_m, radius_m) FROM place_runs" in _src, "staleness must read the stored point"
 print("place move tests pass")
 
 

@@ -36,6 +36,7 @@ import yaml                  # noqa: E402
 
 import settings              # noqa: E402
 settings._cache = {"at": time.time() + 1e9, "rows": {}}
+import frame                 # noqa: E402
 import layers as L           # noqa: E402
 import packs                 # noqa: E402
 import issues as I           # noqa: E402
@@ -51,6 +52,7 @@ assert list(L.GROUPS) == ["sky", "air", "plants", "built", "water", "soil", "gro
 assert list(L.COLOURS) == "sky satellite heat air plants built energy land sea water soil ground".split()
 assert list(L.KINDS) == ["streams", "hexagons", "outlines", "contours", "picture", "rings"]
 assert list(L.SHAPES) == ["buildings", "green", "roads", "water", "contours", "streams", "picture"]
+assert L.SHAPES == frame.SHAPES, "a shape a pack may declare is a shape the node can cut, and the other way round"
 
 # --- the whole set ------------------------------------------------------------------------------
 LONG = "a-very-long-key-" * 6 + "end"
@@ -243,7 +245,8 @@ def shaped(ans):
             assert x["figure"] is None and all(x["reason"][loc] for loc in ("en", "id", "es")), x
         else:
             assert x["figure"] is not None and x["reason"] is None, x
-        assert x["could"] is None and x["drawing"]["href"] is None, x
+        shape = x["drawing"]["shape"]
+        assert x["could"] is None and x["drawing"]["href"] == (f"/frame/{shape}" if shape else None), x
     drawn = [(list(L.GROUPS).index(x["group"]), x["key"]) for x in ans["layers"]]
     assert [g for g, _ in drawn] == sorted(g for g, _ in drawn), drawn
     json.dumps(ans)                                   # it can be sent
@@ -762,7 +765,7 @@ class _Cur:
             return (False,)
         if "n_features" in self.sql:
             return (NOW, 1)
-        return (datetime.now(timezone.utc), 1000, -33.0, -140.0)
+        return (datetime.now(timezone.utc), 1200, -33.0, -140.0, 1000)      # shapes to 1200 m, counted to 1000
 
 
 class _Con(_Cur):

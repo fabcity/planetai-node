@@ -5,9 +5,10 @@ Place is the ground around the node as a small GIS, built like a layer cake: the
 bottom, and between them a map drawn from data the node keeps on its own disk and geometry it computes itself. It is
 one of the five doors on the [dashboard](dashboard.md). Nothing from inside the house is listed or drawn here.
 
-These packs feed the ground. The `place` pack fetches everything within `PLACE_RADIUS_M` (1,000 m) from OpenStreetMap
-into PostGIS and summarises it monthly: buildings and the ground they cover, shops, schools, clinics, kilometres of road,
-the share of green, the walk to the nearest of each. With credentials, `earth-engine` adds Google Open Buildings
+These packs feed the ground. The `place` pack fetches everything within 1,200 m of the node from OpenStreetMap into
+PostGIS, which is enough to hold the node's own cell whole. Every month it summarises what stands inside
+`PLACE_RADIUS_M` (1,000 m): buildings and the ground they cover, shops, schools, clinics, kilometres of road, the share
+of green, the walk to the nearest of each. With credentials, `earth-engine` adds Google Open Buildings
 footprints and the yearly building count since 2016; `earth` adds the AlphaEarth year compare, `terrain` the
 Copernicus DEM, and `surface-heat` the ground's heat from Landsat and MODIS. The `hydro` pack adds the rivers and
 basins, the `energy` pack the power grid, the `supply` pack where the water comes from, and the `index` pack the city's row on the Fab City Index.
@@ -25,7 +26,7 @@ planetai run place verify                 # PostGIS, OpenStreetMap, Earth Engine
 planetai run place basemap                # the street map, kept on the node's disk
 ```
 
-The first poll fetches the kilometre from the Overpass API; later polls recompute from what is stored, and every
+The first poll fetches the 1,200 m from the Overpass API; later polls recompute from what is stored, and every
 `PLACE_REFRESH_DAYS` (30) it fetches again. `planetai run place refresh` forces one, and counts the satellite's buildings again as well. Every command and
 setting is in [the place pack](packs-reference.md#place).
 
@@ -340,6 +341,47 @@ The grid, the rings and every distance are the node's own answers from `GET /geo
 the token, the house's marks say **withheld** where they would stand, the rows that need it say **token-only**, and the
 map opens on the published cell. The street map comes from `/ground/*` once `planetai run place basemap` has run; until
 then Set up lists **The map of this place** under what is left to finish.
+
+## Save your cell as a picture or a drawing
+
+The node can draw its own cells and give you the file. `/frame/cell.png` is a picture, over the satellite when the node
+has one, and `/frame/cell.svg` is a drawing in lines and areas that you can open and change. The page has no button for
+it yet, so you ask by the address, with the act token or the admin token:
+
+```bash
+curl -fsS -H "Authorization: Bearer $(grep '^ADMIN_TOKEN=' ~/planetai/.env | cut -d= -f2)" \
+  -o cell.png localhost:8080/frame/cell.png
+```
+
+The file has the outline of your cells and what the node holds inside them: buildings, green, roads, water, contour
+lines and streams, with the credits of the data under the drawing. Everything stops at the edge of the cells and is
+measured from the middle of your own cell. Your house has no mark of its own, it is drawn like any other building, but
+if it is the only building in the cell then whoever sees the file has found it. The node writes no coordinates in the
+file, no cell id, no street names, no name of its own or of the place, and none of your readings.
+
+The credits are printed as they were written. If the heights come from a file of your own, the credit under the drawing
+is the text you put in `TERRAIN_DEM_LICENCE`, and that can name a place or a person. Read it before you send a file.
+
+If the node has no buildings, green or roads for the whole of your own cell, it leaves them out and a line under the
+drawing says so. This happens to many houses that stand towards a corner of their cell, because the place pack fetches
+1,000 m around the house and that does not reach the opposite corner. 1,200 m is always enough:
+
+```bash
+planetai config set PLACE_RADIUS_M 1200 && planetai run place refresh
+```
+
+The counts and shares of the place pack follow that radius, so they will change too. Do it before you share a drawing
+without buildings, since somebody who knows how this works can guess that the house is near a corner.
+
+Somebody who knows these streets can still recognise them, a neighbour will, and a stranger with a good map can go
+looking for the same crossings. The hexagon also comes from a public grid where the exact outline changes a little from
+one region to the next. Measuring one cell tells the region you are in, to some tens of kilometres. Several cells
+together tell much more, with three it is already a few kilometres and with seven it can be the very cells, and the SVG
+also shows which one is yours because everything in it is measured from there. Look at the file before you send it to
+anybody.
+
+`/place/geojson` is a different thing. It is the whole plan with its coordinates, it is not cut, and it stays closed to
+strangers at every sharing level.
 
 ## Images and species
 

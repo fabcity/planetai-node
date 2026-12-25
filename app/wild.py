@@ -165,6 +165,8 @@ def preview(id: str, authorization: str = Header("")):
             m = yaml.safe_load(r.text) or {}
     except Exception as ex:  # noqa: BLE001
         raise HTTPException(502, f"could not read {id}'s pack.yaml from GitHub ({type(ex).__name__})") from None
+    if not isinstance(m, dict):  # a list or a single word is valid YAML, and says nothing about the pack
+        raise HTTPException(502, f"could not read {id}'s pack.yaml from GitHub (it holds no named keys)")
     d = packs.PACKS_DIR / id
     clash = d.is_dir() and not (d / ".wild").is_file()
     return {"id": id, "name": m.get("name") or e.get("name") or id, "author": m.get("author") or e.get("author") or "",
