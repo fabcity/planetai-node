@@ -16,6 +16,7 @@ from pathlib import Path
 from fastapi import APIRouter, Request
 
 import cells
+import could
 import packs
 import settings
 import usable
@@ -41,7 +42,7 @@ NO_READING = {"en": "This node has no figure for this yet.",
               "id": "Node ini belum punya angka untuk ini.",
               "es": "Este nodo todavía no tiene una cifra para esto."}
 FIELDS = ("key", "name", "group", "colour", "order", "issue", "figure", "lines", "time", "whole", "licence",
-          "drawing", "reason")
+          "drawing", "reason", "could")
 _KEY = re.compile(r"[a-z0-9][a-z0-9-]*")
 
 _said: set = set()
@@ -215,7 +216,10 @@ def load(manifests: list[dict]) -> list[dict]:
                     _warn_once("pack %s layers.yml: %s is not a field the node reads", who, _named(field))
             good += 1
             taken.add(d["key"])
-            out.append({**{k: v for k, v in d.items() if k in FIELDS}, "pack": pid,
+            sentences, said = could.sift(d.get("could") or [])      # a wrong sentence goes alone, not its layer
+            for why in said:
+                _warn_once("pack %s layers.yml: layer %s: %s", who, _named(d["key"]), why)
+            out.append({**{k: v for k, v in d.items() if k in FIELDS}, "could": sentences, "pack": pid,
                         "credit": _credit(manifest)})
     return out
 

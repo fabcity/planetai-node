@@ -1601,6 +1601,7 @@ example, is in [docs/PACKS.md](../PACKS.md#a-layer).
 | `licence` | no | `name` and `open` |
 | `drawing` | yes | `kind`: `streams`, `hexagons`, `outlines`, `contours`, `picture` or `rings`; `shape`: `buildings`, `green`, `roads`, `water`, `contours`, `streams` or `picture`; `values`: `name: metric` |
 | `reason` | no | `en`, `id` and `es`: what the node says while it has no figure |
+| `could` | no | a list of sentences, each with `id`, `say` (`en` and `id`, `es` when there is one) and maybe `when`; see [what could be done](../PACKS.md#what-could-be-done) |
 
 Every metric a layer names, in `figure`, `whole` or `drawing.values`, has to be in the pack's `metrics`.
 

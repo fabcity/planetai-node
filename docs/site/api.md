@@ -383,6 +383,26 @@ Access: admin
 
 Writes and sends a report now; the next scheduled one still happens. Returns `{id, text, depth, rung, sent}`.
 
+### GET /could
+Access: act
+
+The sentences about what could be done, for every layer, as they stand on this node: the pack's, with the household's changes and its own. Returns `{layers: [{key, name, pack, sentences}]}`, where each sentence is `{id, say, when, own, changed, off, read, hash}`. `read` is the date somebody marked these words as read, or null, and `hash` is what [marking them](#post-couldread) takes. See [how a pack writes them](../PACKS.md#what-could-be-done).
+
+### PUT /could/{layer}/{sid}
+Access: admin
+
+Changes a sentence for this node: `{"say": {"en": …, "id": …}}` gives it other words, `{"off": true}` switches it off and `{"off": false}` back on. `sid` is the sentence's `id`, and one starting `own-` adds one of the household's own, which is tried before the pack's and may take a `when`. A pack's sentence keeps the pack's `when`. The changes are kept in `out/could.yml`, which a pack update does not touch and the node rewrites, so comments in it are not kept. 409 while that file cannot be read, and the file is left as it is.
+
+### DELETE /could/{layer}/{sid}
+Access: admin
+
+Takes the household's change away: a pack's sentence comes back with the pack's words and switched on, and one of the household's own is removed.
+
+### POST /could/read
+Access: admin
+
+Marks sentences as read by somebody who lives there, with today's date and no name. The body is `{"seen": {"<layer>/<id>": "<hash>"}}`, the hashes `GET /could` gave, so a sentence whose words changed in between stays unread. Returns `{read}`, how many were marked.
+
 ## Context
 
 What surrounds the node's own numbers: other people's stations, the forecast, the satellite record, the buildings around the address.
