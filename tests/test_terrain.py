@@ -6,6 +6,7 @@ Run: PYTHONPATH=/tmp/stub:app python3 tests/test_terrain.py
 """
 import importlib.util
 import json
+import math
 import os
 import sys
 import tempfile
@@ -293,7 +294,290 @@ check(len(set(ids)) == len(ids), "nothing is duplicated")
 check(A.keep_ids([{"lat": -8.9, "lon": 115.2}], OLD) == ["lp4"], "a place far from every old one takes a fresh id, never a reused one")
 check(A.keep_ids([{"lat": -8.80 + 0.0027, "lon": 115.10}], OLD) == ["lp4"], "more than 150 m away is a new place")
 
+# ---------------------------------------------------------------- the drawing: contour lines and streams
+def height(zz, r, c):
+    """The height at a fractional (row, col) on a grid line, straight between the two pixel centres."""
+    r0, c0 = int(np.floor(r)), int(np.floor(c))
+    a = zz[r0, c0]
+    if r != r0:
+        return a + (r - r0) * (zz[r0 + 1, c0] - a)
+    return a + (c - c0) * (zz[r0, c0 + 1] - a) if c != c0 else a
+
+
+r_, c_ = np.mgrid[0:41, 0:41]
+round_hill = np.maximum(40.0 - np.hypot(r_ - 20, c_ - 20) * 3.0, 0.0)
+# a stepped pyramid: every level passes exactly through pixel centres
+stepped = 20.0 - np.maximum(np.abs(r_ - 20), np.abs(c_ - 20)) * 2.5
+for name, hill, levels in (("cone", round_hill, [5, 10, 15, 20, 25, 30, 35]), ("pyramid", stepped, None)):
+    got = A.contours(hill, np.zeros(hill.shape, dtype=bool), 5.0)
+    if levels:
+        check(sorted(q["m"] for q in got) == levels, f"{name}: one line a level, got {sorted(q['m'] for q in got)}")
+    else:
+        closed = [q["m"] for q in got if q["line"][0] == q["line"][-1]]
+        check({5.0, 10.0, 15.0} <= set(closed) and all(closed.count(m) == 1 for m in (5.0, 10.0, 15.0)),
+              f"{name}: a height exactly on a level does not break its line, got {closed}")
+    check(all(q["line"][0] == q["line"][-1] and len(q["line"]) > 3 for q in got if q["m"] > 0), f"{name}: every line closes")
+    check(all(abs(height(hill, r, c) - q["m"]) < 1e-9 for q in got for r, c in q["line"]), f"{name}: stands at its height")
+slope = np.tile(np.arange(10.0)[:, None], (1, 6))
+got = A.contours(slope, np.zeros(slope.shape, dtype=bool), 2.0)
+check(sorted(q["m"] for q in got) == [2, 4, 6, 8] and all(len(q["line"]) == 6 and q["line"][0] != q["line"][-1] for q in got),
+      "on a slope each line runs from edge to edge, one line, not one per pixel")
+check(A.contours(np.full((5, 5), 4.0), np.zeros((5, 5), dtype=bool), 2.0) == [], "flat ground has no line")
+half = np.zeros(round_hill.shape, dtype=bool); half[:, :22] = True
+got = A.contours(round_hill, half, 5.0)
+check(got and all(c >= 22 for q in got for r, c in q["line"]), "no contour through the sea")
+
+valley = surface([15], W=31)
+f = A.fill(valley, dry(31))
+k, _ = A.steepest(f, 20.0, 20.0)
+acc = A.accumulate(f, dry(31), k)
+got = A.streams(acc, k, dry(31), 400.0)
+check(len(got) == 1 and all(c == 15 for r, c in got[0]) and got[0][-1][0] == 39 and len(got[0]) > 30,
+      f"one stream, down the middle to the edge, got {len(got)}")
+sea_rows = np.zeros((40, 31), dtype=bool); sea_rows[30:, :] = True
+got = A.streams(acc, k, sea_rows, 400.0)
+check(len(got) == 1 and got[0][-1] == (29, 15), "it ends at the sea and nothing is drawn in it")
+check(A.streams(acc, k, dry(31), 400.0, least_ha=100.0) == [], "no ground to drain, no stream")
+# two heads that meet: the second ends on the point where it joins
+yk = np.full((6, 5), 6); yk[0, 1] = 7; yk[0, 3] = 5
+yacc = np.zeros((6, 5))
+for r, c in ((0, 1), (0, 3), (1, 2), (2, 2), (3, 2), (4, 2), (5, 2)):
+    yacc[r, c] = 100.0
+got = A.streams(yacc, yk, np.zeros((6, 5), dtype=bool), 900.0)
+steps = [(a, b) for line in got for a, b in zip(line, line[1:])]
+check(len(got) == 2 and len(steps) == len(set(steps)) == 6 and sorted(line[-1] for line in got) == [(1, 2), (5, 2)],
+      f"no doubled stretch, got {got}")
+
+# directions that go round in a ring: the path ends where it comes back on itself
+ring = np.full((3, 4), 4)                            # east
+ring[1, 2] = 3                                       # and back west
+rings = np.zeros((3, 4))
+rings[1, :3] = 100.0
+got = A.streams(rings, ring, np.zeros((3, 4), dtype=bool), 900.0)
+check(got == [[(1, 0), (1, 1), (1, 2)]], f"no point twice, got {got}")
+
+# a stand-in for rasterio: it lays its grid on the bounds asked for and keeps its own pixel size, as rasterio.merge
+# does, so the grid ends a part of a pixel past them or short of them. Each height is taken from the place, never from
+# the pixel. The grid is in degrees, or in metres and turned against north
+
+HOME = h3.latlng_to_cell(-21.53719, 80.26341, 8)
+MID = h3.cell_to_latlng(HOME)
+DEGREES = types.SimpleNamespace(is_geographic=True)
+METRES = types.SimpleNamespace(is_geographic=False, linear_units_factor=("metre", 1.0))
+TURN = math.radians(1.2)
+ASKED = []
+
+
+def rolling(x, y):
+    return 300.0 + 0.04 * np.abs(x - 40) - 0.02 * y + 6.0 * np.sin(x / 170.0) * np.sin(y / 230.0)
+
+
+class Grid:
+    def __init__(self, a, e, west, north):
+        self.a, self.e, self.west, self.north = a, -e, west, north
+
+    def __mul__(self, cr):
+        return self.west + cr[0] * self.a, self.north + cr[1] * self.e
+
+    def __invert__(self):
+        class Back:
+            def __mul__(_, xy):
+                return (xy[0] - self.west) / self.a, (xy[1] - self.north) / self.e
+        return Back()
+
+
+class Source:
+    crs, res, height, nodata = DEGREES, 1 / 3600, staticmethod(rolling), None
+
+    def close(self):
+        pass
+
+
+def metres_from_mid(lon, lat):
+    return (np.asarray(lon) - MID[1]) * 103500.0, (np.asarray(lat) - MID[0]) * 111195.0
+
+
+def warp(a, b, x, y):
+    if METRES not in (a, b):
+        return list(x), list(y)
+    cos, sin = math.cos(TURN), math.sin(TURN)
+    if b is METRES:
+        x, y = metres_from_mid(x, y)
+        return list(5e5 + x * cos - y * sin), list(7e6 + x * sin + y * cos)
+    x, y = np.asarray(x) - 5e5, np.asarray(y) - 7e6
+    return list(MID[1] + (x * cos + y * sin) / 103500.0), list(MID[0] + (y * cos - x * sin) / 111195.0)
+
+
+def warp_bounds(a, b, w, s_, e, n):
+    x, y = warp(a, b, [w, w, e, e], [s_, n, s_, n])
+    return min(x), min(y), max(x), max(y)
+
+
+def merge(dss, bounds, nodata, dtype=None):
+    ASKED.append(bounds)
+    w, s_, e, n = bounds
+    res = Source.res
+    x, y = np.meshgrid(w + (np.arange(round((e - w) / res)) + 0.5) * res,
+                       n - (np.arange(round((n - s_) / res)) + 0.5) * res)
+    lon, lat = warp(Source.crs, "EPSG:4326", x.ravel(), y.ravel())
+    return Source.height(*metres_from_mid(lon, lat)).reshape(x.shape)[None], Grid(res, res, w, n)
+
+
+fake = types.ModuleType("rasterio")
+fake.open = lambda path: Source()
+for name, attrs in (("merge", {"merge": merge}), ("warp", {"transform": warp, "transform_bounds": warp_bounds})):
+    sub = types.ModuleType(f"rasterio.{name}")
+    sub.__dict__.update(attrs)
+    setattr(fake, name, sub)
+    sys.modules[f"rasterio.{name}"] = sub
+sys.modules["rasterio"] = fake
+
+# fetch.py writes the drawing beside its result, for the square round the node's cells, in the same run
+import contextlib
+import io
+import runpy
+
+was = {key: os.environ[key] for key in ("NODE_LAT", "NODE_LON")}
+os.environ.update(NODE_LAT="-21.53719", NODE_LON="80.26341")                 # made up, open sea
+lat2, lon2, radius2 = A.aoi()
+own = {h3.latlng_to_cell(lat2, lon2, 8)}
+rr, cc = np.mgrid[0:200, 0:200]
+low = 10.0 + rr * 0.3 + np.abs(cc - 100) * 0.2
+cov = {"kind": "glo30", "tiles": ["x"], "missing": [], "why": "public 30 m tile"}
+sys.modules["adapter"] = A
+real_raster = A.raster
+A.require, A.node_cells = (lambda *m: None), (lambda: own)
+drawing = A.cache() / "drawing.json"
+
+
+def heights(zz, at=None):
+    """What raster() answers when these heights fill the square asked for."""
+    lat, lon, radius = at or A.aoi()
+    dlat, dlon = A.degrees(lat, radius)
+    H, W = zz.shape
+    return (zz, np.zeros(zz.shape, dtype=bool), 50.0, 50.0, (100.5, 100.5),
+            Grid(2 * dlon / W, 2 * dlat / H, lon - dlon, lat + dlat), DEGREES)
+
+
+def run(zz, cover):
+    A.coverage, A.raster = (lambda: cover), (lambda c, at=None: heights(zz, at))
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said):
+        runpy.run_path("packs/terrain/fetch.py")
+    return said.getvalue()
+
+
+said = run(low, cov)
+d = json.loads(drawing.read_text())
+kept = json.loads(A.result_file().read_text())
+check(d["computed_at"] == kept["computed_at"] and d["cells"] == sorted(own), "the same run, for these cells")
+check(d["step_m"] == 2 and d["contours"]["features"] and d["streams"]["features"], "2 m on low ground, with streams")
+check(f"{len(d['contours']['features'])} contour lines every 2 m" in said
+      and f"{len(d['streams']['features'])} streams" in said, "the summary says how many lines")
+check(not any(t in said for t in ("21.5", "80.2", *own)), "and no place")
+pts = [p for key in ("contours", "streams") for q in d[key]["features"] for p in q["geometry"]["coordinates"]]
+bound = [p for c in own for p in h3.cell_to_boundary(c)]
+pad = 100 / 111320.0 * 1.2
+check(all(min(p[0] for p in bound) - pad <= la <= max(p[0] for p in bound) + pad
+          and min(p[1] for p in bound) - pad <= lo <= max(p[1] for p in bound) + pad for lo, la in pts),
+      "nothing past the square around the cells and 100 m")
+check(all(q["geometry"]["type"] == "LineString" and "m" in q["properties"] for q in d["contours"]["features"]),
+      "GeoJSON lines with their height")
+run(low * 8, cov)
+check(json.loads(drawing.read_text())["step_m"] == 5, "5 m where the square rises over 60 m")
+# the second read of the heights fails: the numbers are kept, the older drawing goes, and one line says so
+run(low, cov)
+
+
+def broken(c, at=None):
+    if at:
+        raise OSError("made-up words from inside the read, 21.5 80.2")
+    return heights(low)
+
+
+A.raster = broken
+said = io.StringIO()
+A.result_file().unlink()
+try:
+    with contextlib.redirect_stdout(said):
+        runpy.run_path("packs/terrain/fetch.py")
+except OSError:
+    check(False, "a second read that fails must not end the run")
+said = said.getvalue()
+check(A.result_file().exists() and not drawing.exists(), "the numbers are written and the older drawing is removed")
+told = [line for line in said.splitlines() if "not drawn" in line]
+check(len(told) == 1 and "OSError" in told[0], f"one line says the lines were not drawn, got {told}")
+check("made-up words" not in said and "21.5" not in said, "the error's own text is never printed")
+check("terrain · " in said and "low points:" in said and "Copernicus" in said, "and the summary still comes")
+run(low, {**cov, "kind": "file", "path": "/made-up.tif"})
+check(not drawing.exists(), "a height file without a licence: no drawing, and the older one is removed")
+os.environ.update(was)
+
+# the drawing does not know where in its cell the house stands, and draws each line where the ground has that height
+TILES = {"kind": "glo30", "tiles": [A.tile_name(*MID, 10)], "missing": [], "why": "public 30 m tile"}
+
+
+def house(east, north, cells=(HOME,), radius=None):
+    """fetch.py for a house `east`, `north` metres from the middle of the cell: (terrain.json, drawing.json)."""
+    os.environ.update(NODE_LAT=str(MID[0] + north / 111195.0), NODE_LON=str(MID[1] + east / 103500.0))
+    os.environ.pop("TERRAIN_RADIUS_M", None)
+    if radius:
+        os.environ["TERRAIN_RADIUS_M"] = str(radius)
+    A.require, A.node_cells = (lambda *m: None), (lambda: set(cells))
+    A.coverage, A.raster = (lambda: TILES), real_raster
+    with contextlib.redirect_stdout(io.StringIO()):
+        runpy.run_path("packs/terrain/fetch.py")
+    got = json.loads(drawing.read_text()) if drawing.exists() else None
+    return json.loads(A.result_file().read_text()), got
+
+
+was = {key: os.environ[key] for key in ("NODE_LAT", "NODE_LON")}
+first, one = house(170, 90)
+asked = ASKED[0]
+lat_, lon_, radius_ = A.aoi()
+dlat_, dlon_ = A.degrees(lat_, radius_)
+check(asked == (lon_ - dlon_, lat_ - dlat_, lon_ + dlon_, lat_ + dlat_),
+      "the node's own numbers still come from the square round the node")
+a, b = A.read(TILES), A.read(TILES, A.aoi())
+check(len(a) == 5, "read() answers five values")
+check(np.array_equal(a[0], b[0]) and a[2:] == b[2:] and A.compute(*a) == A.compute(*b) == first["point"],
+      "read() with no place is read() round the node")
+second, two = house(-210, -130)
+check(first["point"] != second["point"], "the two houses do read different squares")
+check(one["cells"] == two["cells"] == [HOME] and one["contours"]["features"] and one["streams"]["features"],
+      "a drawing with lines, for the cell")
+check({k: v for k, v in one.items() if k != "computed_at"} == {k: v for k, v in two.items() if k != "computed_at"},
+      "two houses in one cell, one drawing")
+away = sorted(set(h3.grid_disk(HOME, 3)) - set(h3.grid_disk(HOME, 2)))[0]
+_, got = house(170, 90, cells=(HOME, away), radius=2400)
+check(got and got["cells"] == [HOME], "a cell the window does not cover wholly is not listed")
+_, got = house(170, 90, radius=900)
+check(got is None, "a square too small to cover the cell: no drawing, and the older one is removed")
+
+# every line lies where the ground has that height, whatever the grid: on a plane that falls to the south and on one
+# that falls to the west, in a window that is no whole number of pixels, with the grid in degrees and in metres
+FILE = {"kind": "file", "path": "/made-up.tif", "tiles": [], "missing": [], "why": "a file"}
+os.environ.update(NODE_LAT=str(MID[0]), NODE_LON=str(MID[1]), TERRAIN_RADIUS_M="2060")
+corners = metres_from_mid(*zip(*[(o, a) for a, o in h3.cell_to_boundary(HOME)]))
+for crs, res, cover in ((DEGREES, 1 / 3600, TILES), (METRES, 23.0, FILE)):
+    for way in (0, 1):
+        Source.crs, Source.res, Source.height = crs, res, staticmethod(lambda x, y: 300.0 + 0.05 * (x, y)[way])
+        got = A.drawing(cover, {HOME})
+        w, s_, e, n = ASKED[-1]
+        name = f"{'degrees' if crs is DEGREES else 'metres'}, falling {('west', 'south')[way]}"
+        check(all(0.3 < (side / res) % 1 < 0.7 for side in (e - w, n - s_)), f"{name}: the window rounds unevenly")
+        off, ends = [], []
+        for q in got["contours"]["features"]:
+            at_ = metres_from_mid(*zip(*q["geometry"]["coordinates"]))
+            off += list(np.abs(at_[way] - (q["properties"]["m"] - 300.0) / 0.05))
+            ends.append((at_[1 - way].min(), at_[1 - way].max()))
+        check(off and max(off) < 0.5, f"{name}: a line is {max(off, default=0):.1f} m from where the ground has its height")
+        across = corners[1 - way]
+        check(ends and all(a <= across.min() and b >= across.max() for a, b in ends), f"{name}: and it crosses the cell")
+os.environ.pop("TERRAIN_RADIUS_M", None)
+os.environ.update(was)
+
 if fails:
     print("\n".join(f"  ✗ {f}" for f in fails))
     sys.exit(1)
-print("  ✓ terrain: tiles, fill, accumulation, one rain source, low points, the contract")
+print("  ✓ terrain: tiles, fill, accumulation, one rain source, low points, the contract, the drawing")

@@ -42,6 +42,15 @@ one more feed for the board.
   brings the map as it is that day, so a figure can move a little if somebody edited the map since the last one, like
   after any monthly refresh. If your `PLACE_RADIUS_M` is above 1,200 m the node keeps it for the shapes too. See
   [the place pack](docs/site/packs-reference.md#place).
+- **25 Dec: you can save your cell as a picture or a drawing.** Ask for `/frame/cell.png` or `/frame/cell.svg` with the
+  household's token. The file has the buildings, the green, the roads, the water, the contour lines and the streams the
+  node holds, cut at the edge of its own cells, with no coordinates and no mark on your house. The credits under the
+  drawing are printed as they were written, so if you use a height file of your own, read its credit before you send
+  anything, because it can name a place. What the node does not have is named there too. A neighbour who knows the
+  streets can still recognise the drawing, and several cells together tell more of where you are than one. The page has
+  no button for it yet. See
+  [Place](docs/site/place.md#save-your-cell-as-a-picture-or-a-drawing) and
+  [the API](docs/site/api.md#get-frameshape).
 
 ## v0.94.0 — 2026-12-11 — A community node day to day
 

@@ -98,6 +98,7 @@ one, and refuses `/ask` except for the Wall's paragraph. It answers 503 until it
 
 These are on neither list: `/place/geojson` (the shape of your building and what is around it), the `/geo/` routes
 other than `/geo/cell` (each one locates the node), `/machine` and `/storage`, `/settings/raw`, `/settings/phone`,
+the `/frame/` routes (your cells as a drawing),
 `/backups` and `/backups/<name>`, `/report/bundle`, `GET /aggregates` (a community node at `open` hands it out without the indoor sensors), `GET /actions` and the whole of
 `/captures`. So is every write, and `/mcp` checks the admin token itself.
 
@@ -117,6 +118,9 @@ writes its file.
 `/captures` is the household's own pictures. Its routes refuse every token but `ACT_TOKEN` and `ADMIN_TOKEN`, so the
 read-only `BACKUP_TOKEN` cannot read a picture. The row keeps the exact point, and the file is cleaned of EXIF and
 GPS. No capture goes into `/export`, `/exports`, `/aggregates`, `/readings` or a parent push.
+
+`/frame/` draws the node's own cells for the household, and it refuses the `BACKUP_TOKEN` too. What is in the file and
+what is left out is in [Place](place.md#save-your-cell-as-a-picture-or-a-drawing).
 
 > **Careful.** `GET /actions` and `/place/geojson` have no token check of their own. Any of the three household
 > tokens opens them: the admin token, the backup token on the NAS and the act token on a phone. Give each knowing it
