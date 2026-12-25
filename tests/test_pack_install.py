@@ -85,6 +85,7 @@ class Con:
 
 main.db = wild.db = lambda: Con()
 c = TestClient(main.app)
+quiet = TestClient(main.app, raise_server_exceptions=False)             # a crash is the 500 a browser would get
 H = {"Authorization": "Bearer admin-tok"}
 
 # ---- the list: every pack, its state, and why
@@ -168,6 +169,15 @@ assert not any("api.github.com" in u for u in Fake.urls), "a pinned commit is us
 assert c.get("/packs/preview?id=nosuch", headers=H).status_code == 404
 assert not (T / "out" / "requests").exists() or not any((T / "out" / "requests").iterdir()), "the preview wrote something"
 print("  the preview reads pack.yaml at the commit it would install and writes nothing")
+
+# a pack.yaml that is not a set of named keys is an answer the page can show, as an unreadable one is
+real_get = Fake.get
+for body in ("id: [posi\n", "- id: posi\n- name: Posidonia\n", "posi\n", "7\n"):
+    Fake.get = lambda self, url, headers=None, body=body: Resp(SHA if "api.github.com" in url else body)
+    r = quiet.get("/packs/preview?id=posi", headers=H)
+    assert r.status_code == 502 and "could not read posi's pack.yaml" in r.json()["detail"], (body, r.status_code, r.text)
+Fake.get = real_get
+print("  a pack.yaml that is a list, a word or a number is a 502 that says so")
 
 # ---- install: refused cases write nothing
 for body, code, words in (({"id": "nosuch", "commit": SHA}, 404, "not on the wild list"),

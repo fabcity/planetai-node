@@ -32,6 +32,7 @@ os.environ.update(PACKS_DIR=str(ROOT / "packs"), PACK_OUT=tempfile.mkdtemp(), NO
                   NODE_NAME="zz test node", ADMIN_TOKEN=TOKEN)
 os.environ.pop("NODE_LAT", None)                       # first, a node that was never given its place
 os.environ.pop("NODE_LON", None)
+import h3  # noqa: E402
 import psycopg  # noqa: E402
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -212,6 +213,23 @@ else:
     sys.modules["frame"] = real
 check(list(r["where"]["drawing"].get("cuts", {})) == ["buildings"] and r["where"]["outline"]
       and "zz made-up map credit" in r["credits"], "the drawing is cut to the cells and credited; a shape that fails is left out")
+
+# and with the module that does cut them, on ground made up for this test
+cur.execute(packs.module("place", on_only=False).DDL)
+cur.execute("DELETE FROM place_runs; DELETE FROM place_features")
+cur.execute("INSERT INTO place_runs (run_at, radius_m, n_features, source, lat, lon) VALUES "
+            "(now(), 10000, 2, 'overpass', %s, %s)", (LAT, LON))
+mid_lat, mid_lon = h3.cell_to_latlng(h3.latlng_to_cell(LAT, LON, 8))
+ring = [[mid_lon + dx, mid_lat + dy] for dx, dy in ((-2e-4, -2e-4), (2e-4, -2e-4), (2e-4, 2e-4), (-2e-4, -2e-4))]
+for n, (kind, geom) in enumerate((("building", {"type": "Polygon", "coordinates": [ring]}),
+                                  ("road", {"type": "LineString", "coordinates": ring[:2]})), 1):
+    cur.execute("INSERT INTO place_features (osm_id, osm_type, kind, name, tags, geom) VALUES "
+                "(%s, 'way', %s, 'zz', '{}', ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326))", (n, kind, json.dumps(geom)))
+r = report()
+drawn = r["where"]["drawing"].get("cuts", {})
+check(drawn.get("buildings", {}).get("polygons") and drawn.get("roads", {}).get("lines") and r["where"]["outline"]
+      and any("OpenStreetMap" in c for c in r["credits"]), "on real ground the drawing holds the building and the road")
+check(gives_nothing_away(r), "and the drawing is in metres, with no coordinate or cell id in it")
 
 # the chat's own report is as it was
 # One transaction holds the whole test, so the read-only role a pack statement takes would still be on at the insert.

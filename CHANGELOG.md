@@ -37,11 +37,28 @@ one more feed for the board.
   files what it takes from the map, and the log says it skipped the satellite's buildings. Any other pack that stops
   this way is named in the log and the rest keep going.
 - **24 Dec: a `pack.yaml` that is a list or a single word no longer empties the page or keeps the node from starting.**
-  The node leaves that pack out and names it in the log. Set up still needs the file mended or taken out. Until then it
-  does not open, and after a restart the other packs do not get what was saved for them there.
+  The node leaves that pack out and names it in the log. Set up opens and saves, and after a restart the other packs
+  still get what you saved for them there. If you go to install a wild pack whose file is like that, the page tells you
+  the node could not read it.
 - **25 Dec: tests, their data and the docs use the middle of the node's cell.** Where one of them needs a place near
   node 1, it takes the middle of its cell, and the ground drawing that ships with the page is redrawn from there. The
   page and the node's code stay the same.
+- **25 Dec: the place pack fetches the shapes up to 1,200 m around you, and your figures keep the circle they had.**
+  Buildings, green, roads, water and the satellite's footprints now come from 1,200 m around the node, enough to hold
+  its own cell whole. Every figure still counts inside `PLACE_RADIUS_M`, 1,000 m unless you changed it, so history,
+  charts and reports carry on as before. A running node fetches once more by itself at its next poll. That fetch
+  brings the map as it is that day, so a figure can move a little if somebody edited the map since the last one, like
+  after any monthly refresh. If your `PLACE_RADIUS_M` is above 1,200 m the node keeps it for the shapes too. See
+  [the place pack](docs/site/packs-reference.md#place).
+- **25 Dec: you can save your cell as a picture or a drawing.** Ask for `/frame/cell.png` or `/frame/cell.svg` with the
+  household's token. The file has the buildings, the green, the roads, the water, the contour lines and the streams the
+  node holds, cut at the edge of its own cells, with no coordinates and no mark on your house. The credits under the
+  drawing are printed as they were written, so if you use a height file of your own, read its credit before you send
+  anything, because it can name a place. What the node does not have is named there too. A neighbour who knows the
+  streets can still recognise the drawing, and several cells together tell more of where you are than one. The page has
+  no button for it yet. See
+  [Place](docs/site/place.md#save-your-cell-as-a-picture-or-a-drawing) and
+  [the API](docs/site/api.md#get-frameshape).
 
 ## v0.94.0 — 2026-12-11 — A community node day to day
 

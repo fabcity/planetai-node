@@ -500,7 +500,7 @@ One year of real imagery, `?year=` required and `?source=` `sentinel` (default),
 ### GET /place/geojson
 Access: token
 
-The buildings, uses, green and roads the place pack stored within `PLACE_RADIUS_M`, plus satellite footprints (`sat`), as `{type: "FeatureCollection", features, diag, center, radius_m}`. `?kinds=` (default `building,poi,green,road,sat`) and `?tolerance=` in degrees. Token only, because these are the exact footprints around the address.
+The buildings, uses, green and roads the place pack counts, the ones within `PLACE_RADIUS_M`, plus the satellite footprints in the same circle (`sat`), as `{type: "FeatureCollection", features, diag, center, radius_m}`. `?kinds=` (default `building,poi,green,road,sat`) and `?tolerance=` in degrees. Token only, because these are the exact footprints around the address.
 
 ## Maps and cells
 
@@ -545,6 +545,21 @@ Claims one of the six cells touching the node's, `?actor=<who>`, and returns the
 Access: act
 
 Releases a claimed or held cell, `?actor=<who>`, with a `place` row in `actions` whose `choice` is `released`, and returns the same body as `GET /place/cells`. Its sensors stop counting as `local` at their next poll. 400 for the node's own cell, 404 when the cell is not claimed.
+
+### GET /frame/{shape}
+Access: act
+
+One shape of the place, cut to the node's own cells: `buildings`, `green`, `roads`, `water`, `contours`, `streams` or `picture`. On no allowlist, so at every `SHARE_LEVEL` only loopback, `ACT_TOKEN` and `ADMIN_TOKEN` are answered, and `BACKUP_TOKEN` gets 401 `The node's cells need the household's token.`. The first six come as JSON with `schema` (`frame-v0`), `shape`, `unit` (`m`), `cells` (how many cells the node has), `outline`, `polygons`, `lines`, `note` and `credit`. Every position is in whole metres, east then north, from the middle of the node's own cell. The answer holds no coordinate and no cell id. A node with more than seven cells has its shapes simplified to 2 m before the cut. `note` says in English, Indonesian and Spanish that somebody who knows these streets can still recognise the drawing, and how many of the cells have shapes when some have none. `picture` is the satellite picture as a PNG, 1600 pixels on its longer side, with everything outside the cells painted over and its credit percent-encoded in the `X-Credit` header. What this route answers is `no-store`, its refusals too. Anywhere but on the node itself, a request with no token or a wrong one is stopped before it gets here, with the same 403 every closed path gives: that one has no such header, and it names only the share level and the path you asked for. 404 for a name that is not a shape, and for a shape the node has no data for, with the command to run, such as `planetai run place refresh`. 503 when the drawing could not be made, and the node's log then gets the kind of error without its text.
+
+### GET /frame/cell.svg
+Access: act
+
+The node's cells as a drawing to save, `cell.svg`: every shape the node holds except the satellite, in lines and areas, with the credits of the sources under it. It asks for the same token as `GET /frame/{shape}` and uses the same metres. The node writes no coordinate in the file, no cell id, and no name of its own or of the place. The credits are printed as they were written, and the one for a height file of your own is the text in `TERRAIN_DEM_LICENCE`, which can name a place. A shape the node does not have is left out and named under the drawing, and 404 comes when it has none at all.
+
+### GET /frame/cell.png
+Access: act
+
+The same drawing as a picture to save, `cell.png`, over the satellite when the node has a picture of its cells. The token and the errors are those of `GET /frame/cell.svg`. The node draws one picture at a time, so a second request waits for the first.
 
 ### GET /place/reading
 Access: act
@@ -668,7 +683,7 @@ Everything the Wall's map draws, in one read: `{home, centre, house, own, scales
 - `hours`: the 24 hours `/issues` draws, as `buckets`, and for each hour the Open-Meteo wind (`wind_kmh`, `wind_from`) and the sea's wave direction and swell (`wave_from`, `swell_m`, `swell_s`). A direction is where it comes from, in degrees. `buckets` holds only the hours the node has rows for, so an hour with no row at all is missing from it, and the next value belongs to the hour after: read the timestamps, never count one slot per elapsed hour. A null is an hour that is in `buckets` with no reading of that series.
 - `stations`: the outdoor stations the station packs read (their `stations: source:`), each `{lat, lon, pm25}` with 24 hourly PM2.5 values. A Meshtastic radio or the household's own kit away from home is not one.
 - `island`: Bali Air Dispatch's island-wide list as it reads now, `{at, items}`, each item `{lat, lon, pm25, at, network, official, place}`. Null when the list is over 3 hours old, and a station over 3 hours old is left out.
-- `roofs`: `{osm_in_cells, mapped_radius_m}`, the OpenStreetMap buildings counted within that radius of the cell's middle, in whole 100 m (the place pack). The radius is the place pack's last fetch less the farthest a point of the cell can be from its middle, so it is the same wherever in the cell the house stands and wherever in the cell the fetch was made; null when that fetch was made from outside the house's cell, or did not record where it was made (the place pack fetches again when it finds one).
+- `roofs`: `{osm_in_cells, mapped_radius_m}`, the OpenStreetMap buildings counted within that radius of the cell's middle, in whole 100 m (the place pack). The radius is the one the place pack counted in at its last fetch, less the farthest a point of the cell can be from its middle, so it is the same wherever in the cell the house stands and wherever in the cell the fetch was made; null when that fetch was made from outside the house's cell, or did not record where it was made (the place pack fetches again when it finds one).
 - `lab`: the nearest fab lab, `{name, lat, lon, km}` (the make pack).
 - `rivers`, `basin` and `river` (the hydro pack): the reaches that touch the city size's frame as GeoJSON, each with `m3s` and `order`; the basin that holds the cell's middle, a GeoJSON feature with `sub_area` and `up_area` in km²; and `{nearest_km, nearest_m3s, largest_km, largest_m3s}`, the nearest reach and the one that carries most.
 - `grid`: `{fossil_low_pct, substation_km, plants, sun}` from the energy pack. `substation_km` is null while the pack's result was computed for another res-8 cell, until its next poll. `plants` are the plants of 1 MW or more within 30 km, each `{name, fuel, mw, lat, lon, km, large}`, nearest first; `large` is the energy pack's own cut, 100 MW or more. `sun` is `{kwh_m2, roof_kwh, panel_kw}`: the sun on each square metre of the cell today, what a panel of the size the house set would make with it, and that size. It is null when the pack has no `today`.

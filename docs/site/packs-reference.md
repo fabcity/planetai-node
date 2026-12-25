@@ -1105,14 +1105,19 @@ walk to the nearest of each. It describes structure and change, and says nothing
 
 The adapter writes `place-point` (`kind='map'`, `scale='community'`) and creates the tables `place_features`,
 `place_runs`, `place_yearly` and `place_buildings_sat` after `CREATE EXTENSION postgis`. The first poll fetches
-everything within `PLACE_RADIUS_M` from Overpass, later polls recompute from what is stored, and every
-`PLACE_REFRESH_DAYS` it fetches again. It also notices a moved node (more than 1% of the radius, never less
-than 25 m) and refetches, clearing the satellite footprints and yearly series of the old circle.
+everything within 1,200 m from Overpass, later polls recompute from what is stored, and every `PLACE_REFRESH_DAYS`
+it fetches again. When `PLACE_RADIUS_M` is above 1,200 it fetches that far instead. It also notices a moved node
+(more than 1% of the radius, never less than 25 m) and refetches, clearing the satellite footprints and yearly
+series of the old circle.
 
 The four `nearest_*_m` are measured from the middle of the node's res-8 cell and kept to the nearest 100 m. One is
 kept only when it lies within `PLACE_RADIUS_M` of the middle, less the farthest a point of the cell can be from the
-middle (600 m without h3), where the fetch is sure to hold the nearest; past that there is no row. The counts and
-shares cover the circle the pack fetched.
+middle (600 m without h3), where the circle is sure to hold the nearest; past that there is no row. The counts and
+shares cover the circle of `PLACE_RADIUS_M`.
+
+A shape past `PLACE_RADIUS_M` is stored with `counted` false, and no figure on the node counts it. `place_runs`
+keeps both distances, `radius_m` for the fetch and `counted_m` for the count. A node whose last fetch was shorter
+than 1,200 m fetches once more by itself at its next poll.
 
 ### Rules
 
@@ -1144,7 +1149,7 @@ in the folder. It is a module the adapter imports, not a command.
 
 | setting | default | meaning |
 |---|---|---|
-| `PLACE_RADIUS_M` | `1000` | radius around the node to describe, in metres |
+| `PLACE_RADIUS_M` | `1000` | radius around the node to count in, in metres; the shapes are fetched to 1,200 m, or to this when it is larger |
 | `PLACE_REFRESH_DAYS` | `30` | how often to re-fetch from OpenStreetMap |
 | `GROUND_RADIUS_KM` | `12` | `basemap`: half-width of the street-level square, in km |
 | `GROUND_DRONE_RADIUS_KM` | `4` | `basemap`: the ring a drone mosaic must cross, in km |
@@ -1157,12 +1162,14 @@ It also reads `OVERPASS_URL` (default `https://overpass-api.de/api/interpreter`)
 
 A zero means unmapped, and every message and label says so: a circle with no school may only be a circle where
 nobody has mapped one. If the map is wrong about your place, fix the map, and never from Google Maps or Google
-imagery. With the `earth-engine` credentials in place, the monthly refresh also
-fetches Google Open Buildings V3 footprints (confidence at or above 0.65) and the Temporal dataset's yearly
-building count and mean height for 2016 to 2023. Every building that touches the circle is kept whole, in one row of
-`place_buildings_sat`. `GET /history?sensor_id=place-point&metric=sat_buildings_yearly`
-is the series, the buildings standing each year. Until 18 November 2026 the count was added up 64 times low, and a node
-that holds that series gets the right one at its next monthly refresh, or at once with `planetai run place refresh`. After a move it takes `planetai restart`, `planetai run place refresh` and a dashboard reload.
+imagery. With the `earth-engine` credentials in place, the monthly refresh also fetches Google Open Buildings V3
+footprints (confidence at or above 0.65), as far as the map's shapes go, and the Temporal dataset's yearly building
+count and mean height for 2016 to 2023, inside `PLACE_RADIUS_M`. Every building that touches the circle is kept
+whole, in one row of `place_buildings_sat`. `GET /history?sensor_id=place-point&metric=sat_buildings_yearly` is the
+series, the buildings standing each year. Until 18 November 2026 the count was added up 64 times low, and a node
+that holds that series gets the right one at its next monthly refresh, or at once with
+`planetai run place refresh`. After a move it takes `planetai restart`, `planetai run place refresh` and a dashboard
+reload.
 
 ## index
 
