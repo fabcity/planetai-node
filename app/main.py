@@ -1088,6 +1088,7 @@ def start() -> None:
     loop(poll_sources, POLL, delay=2)
     loop(run_rules, 60, delay=30)
     loop(refresh_hourly, 3600, delay=5)
+    loop(cells.fill_if_owed, 60, delay=60)      # if the fill above failed, it is asked again until it goes through
     loop(refresh_usual, 3600, delay=10)
     loop(push_aggregates, 3600, delay=120)
     loop(push_events, 3600, delay=150)

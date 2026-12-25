@@ -159,16 +159,23 @@ def _lock(cur) -> None:
 def fill(cur, home_cell: str, kind: str | None = None) -> list[str]:
     """Bring a community node that covers fewer than nineteen cells up to nineteen, nearest first, and answer the cells
     it gained. Nobody is asked, and one line in the ledger says so. A private node, or a community node at nineteen or
-    more, is left as it is."""
+    more, is left as it is. It never takes the node past the cap."""
     if role(kind) != "community":
         return []
+    from area import AREA_CAP  # noqa: PLC0415
     _lock(cur)
     new = not _has_home(cur, home_cell)         # read first: `load` writes the home row
     before = load(cur, home_cell, kind)
-    k = 2
-    while len(h3.grid_disk(home_cell, k)) < START:          # beside one of H3's pentagons two rings hold fewer
-        k += 1
-    missing = _outward(home_cell, set(h3.grid_disk(home_cell, k)) - before)[:max(0, START - len(before))]
+    cur.execute("SELECT cell FROM node_cells")
+    rows = {r["cell"] for r in cur.fetchall()}
+    want, missing = max(0, START - len(before)), []
+    # two rings are the usual reach; a third is used beside one of H3's pentagons, or where the cap rules a nearer cell out
+    for c in _outward(home_cell, set(h3.grid_disk(home_cell, 4)) - before):
+        if len(missing) == want:
+            break
+        then = own(home_cell, rows | set(missing) | {c}, kind)  # a new cell can bring old rows back into the node
+        if c in then and len(then) <= AREA_CAP:
+            missing.append(c)
     if not missing:
         return []
     for c in missing:
@@ -205,13 +212,25 @@ def next_to_fetch(cur) -> str | None:
     return never[0] if never else min(due, key=due.get, default=None)
 
 
+_owed = False          # the fill at the start has not gone through yet
+
+
 def at_start() -> list[str]:
-    """Run once as the node starts: `fill`, where the node has a place."""
+    """Run as the node starts: `fill`, where the node has a place. If it fails, `fill_if_owed` asks again."""
+    global _owed
     lat, lon = os.getenv("NODE_LAT"), os.getenv("NODE_LON")
     if not (lat and lon):
         return []
+    _owed = True
     with _db() as con, con.transaction(), con.cursor() as cur:
-        return fill(cur, home(float(lat), float(lon)))
+        added = fill(cur, home(float(lat), float(lon)))
+    _owed = False          # only once it is committed
+    return added
+
+
+def fill_if_owed() -> list[str]:
+    """The background job's side of `at_start`: nothing to do once the fill has gone through."""
+    return at_start() if _owed else []
 
 
 # ---------------------------------------------------------------- the routes under /place/cells

@@ -633,6 +633,13 @@ def held(of_circle, of_cell):
 assert held(("way", "road", street), ("way", "green", lawn)) == (0, 1), "a road mapped as a lawn since is a lawn"
 assert held(("way", "road", street), ("relation", "road", line((-100, -10), (100, -10))))[0] == 2, \
     "a way and a relation with one number are two things"
+moved = line((-100, 5000), (100, 5000))
+assert held(("way", "road", street), ("way", "road", moved)) == (0, 0), "a road moved out of the drawing since is gone"
+built = poly([ll(*p) for p in ((20, 20), (40, 20), (40, 40), (20, 40), (20, 20))])
+held(("way", "building", built), ("way", "green", lawn))
+sat_row(rect(20, 20, 40, 40))
+assert holds(frame.cut(cur, fr, "buildings"), 30, 30), "a footprint is not hidden by a building the map has since dropped"
+cur.execute("DELETE FROM place_buildings_sat")
 clear()
 cur.execute("DELETE FROM place_cell_features")
 cur.execute("DELETE FROM node_cells")
@@ -714,6 +721,22 @@ def read(path):
 
 alone = read("/frame/roads").json()
 assert alone == frame.cut(cur, fr, "roads") and alone["cells"] == 1, "a node that never claimed a cell has its own"
+
+# Postgres compiles a query it guesses is dear, which takes longer here than running it
+cut, jit = frame.cut, []
+
+
+def watched(c, *a):
+    c.execute("SHOW jit")
+    jit.append(c.fetchone()["jit"])
+    return cut(c, *a)
+
+
+cur.execute("SET LOCAL jit = on")
+frame.cut = watched
+read("/frame/roads")
+frame.cut = cut
+assert jit == ["off"], "a drawing's queries run as they are, without being compiled first"
 # the page asks for the square and falls back, shape by shape
 assert read("/frame/roads?sheet=1").json() == frame.cut(cur, wide, "roads")
 assert read("/frame/roads?sheet=1").json()["half"] == HALF and "half" not in alone

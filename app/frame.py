@@ -98,11 +98,14 @@ SATELLITE = """SELECT s.geom, 'sat' AS src
                FROM (SELECT ST_Normalize(ST_SetSRID(ST_GeomFromGeoJSON(g), 4326)) AS geom
                      FROM unnest(%(footprints)s::text[]) g) s WHERE true"""
 UNMAPPED = """ AND NOT EXISTS (SELECT 1 FROM {table} p
-                               WHERE p.kind = 'building' AND ST_DWithin(p.geom, s.geom, 0.00003))"""
+                               WHERE p.kind = 'building' AND ST_DWithin(p.geom, s.geom, 0.00003){newest})"""
 # one thing on the map is its type and its id, whichever fetches brought it, and the newest of them says what it is
 MAPPED = ("SELECT geom, 'osm' AS src FROM (SELECT DISTINCT ON (osm_type, osm_id) geom, kind FROM ({rows}) a "
           "ORDER BY osm_type, osm_id, fetched_at DESC) m WHERE kind = %(kind)s")
-ROWS = "SELECT m.osm_type, m.osm_id, m.kind, m.geom, m.fetched_at FROM {table} m, fr WHERE m.geom && fr.f"
+ROWS = "SELECT m.osm_type, m.osm_id, m.kind, m.geom, m.fetched_at FROM {table} m, fr WHERE m.geom && fr.f{newest}"
+# a row is stale once any table holds a newer one for the same thing, wherever that newer shape lies
+NEWEST = (" AND NOT EXISTS (SELECT 1 FROM {table} q WHERE q.osm_id = {row}.osm_id AND q.osm_type = {row}.osm_type "
+          "AND q.fetched_at > {row}.fetched_at)")
 GIVEN = "SELECT ST_SetSRID(ST_GeomFromGeoJSON(g), 4326) AS geom, 'file' AS src FROM unnest(%(geoms)s::text[]) g"
 # A bad shape is repaired before it is cut, and only what still has an area (or a length) afterwards is kept.
 CUT = """
@@ -252,9 +255,11 @@ def cut(cur, fr: Frame, shape: str) -> dict | None:
     if fr.half or cells:
         sources, params = [], {"kind": {"buildings": "building", "roads": "road", "green": "green"}[shape]}
         if mapped:
-            sources.append(MAPPED.format(rows=" UNION ALL ".join(ROWS.format(table=t) for t in mapped)))
+            newest = "".join(NEWEST.format(table=t, row="m") for t in mapped)
+            sources.append(MAPPED.format(rows=" UNION ALL ".join(ROWS.format(table=t, newest=newest) for t in mapped)))
         if seen:
-            sources.append(SATELLITE + "".join(UNMAPPED.format(table=t) for t in maps if _exists(cur, t)))
+            newest = "".join(NEWEST.format(table=t, row="p") for t in mapped)
+            sources.append(SATELLITE + "".join(UNMAPPED.format(table=t, newest=newest) for t in maps if _exists(cur, t)))
             params["footprints"] = _footprints(cur, fr, seen)
         found, shapes = _run(cur, fr, LINES if lines else POLYGONS, " UNION ALL ".join(sources), 2 if lines else 3,
                              cells, **params)
@@ -792,6 +797,7 @@ def _made(shapes: tuple, draw, half: int | None = None) -> Response:
     try:
         home_cell, home = cells._home(), (float(os.environ["NODE_LAT"]), float(os.environ["NODE_LON"]))
         with cells._db() as con, con.transaction(), con.cursor() as cur:
+            cur.execute("SET LOCAL jit = off")    # compiling these queries takes longer than running them
             held = sorted(cells.load(cur, home_cell))
             for side in (half, None) if half and len(held) == 1 else (None,):
                 fr = frame(home, held, side)

@@ -587,7 +587,7 @@ Claims one cell, `?actor=<who>`, and returns the same body as `GET /place/cells`
 ### DELETE /place/cells/{cell}/claim
 Access: act
 
-Releases a claimed or held cell, `?actor=<who>`, and returns the same body as `GET /place/cells`. A private node files a `place` row in `actions` with `choice` `released`. A community node follows the rules of `POST /place/cells`: not below nineteen, the area in one piece, and no `X-Agent`. Its sensors stop counting as `local` at their next poll, and the place pack deletes its map at its next poll. 400 for the node's own cell, 404 when the cell is not claimed.
+Releases a claimed or held cell, `?actor=<who>`, and returns the same body as `GET /place/cells`. A private node files a `place` row in `actions` with `choice` `released`. A community node follows the rules of `POST /place/cells`: not below nineteen, the area in one piece, and no `X-Agent`. Its sensors stop counting as `local` at their next poll. The place pack deletes its map at its next pass over the cells' maps, which may be later than that. 400 for the node's own cell, 404 when the cell is not claimed.
 
 ### GET /frame/{shape}
 Access: act

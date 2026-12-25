@@ -468,6 +468,21 @@ def a_footprint_only_the_satellite_has_is_drawn_once():
     assert frame.FOOTPRINTS in got["credit"]
 
 
+@check
+def a_point_and_a_way_with_one_stored_number_are_both_kept():
+    fresh("community")
+    poll()                                                                      # the pack's tables
+    lat, lon = h3.cell_to_latlng(HOME)
+    ring = [{"lat": a, "lon": b} for a, b in square(lat, lon)]
+    els = [{"type": "node", "id": 101, "lat": lat, "lon": lon, "tags": {"amenity": "cafe"}},     # a way's number is its
+           {"type": "way", "id": 10, "geometry": ring, "tags": {"building": "yes"}}]              # id * 10 + 1
+    hc = SimpleNamespace(post=lambda *a, **k: SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"elements": els}))
+    with psycopg.connect(DSN, row_factory=dict_row) as con:
+        A.fetch_cell(con, hc, HOME)
+    kept = run("SELECT osm_type FROM place_cell_features WHERE cell = %s ORDER BY 1", (HOME,))
+    assert [r[0] for r in kept] == ["node", "way"], kept
+
+
 atexit.register(drop)
 failed = 0
 for f in CHECKS:

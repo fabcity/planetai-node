@@ -102,9 +102,10 @@ END $$;
 CREATE TABLE IF NOT EXISTS place_cell_features (
   cell TEXT NOT NULL, osm_id BIGINT NOT NULL, osm_type TEXT NOT NULL, kind TEXT NOT NULL, category TEXT, name TEXT,
   tags JSONB NOT NULL, geom geometry(Geometry, 4326) NOT NULL, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  PRIMARY KEY (cell, osm_id)
+  PRIMARY KEY (cell, osm_type, osm_id)
 );
 CREATE INDEX IF NOT EXISTS place_cell_features_geom ON place_cell_features USING GIST (geom);
+CREATE INDEX IF NOT EXISTS place_cell_features_osm ON place_cell_features (osm_id, osm_type);
 CREATE TABLE IF NOT EXISTS place_cell_buildings_sat (
   id BIGSERIAL PRIMARY KEY, cell TEXT NOT NULL, source TEXT NOT NULL, confidence REAL, area_m2 REAL,
   geom geometry(Geometry, 4326) NOT NULL, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now()

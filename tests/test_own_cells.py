@@ -157,6 +157,16 @@ added = cells.fill(moved, HOME, "community")
 check(cells.load(moved, HOME, "community") == TWO_RINGS and moved.actions[-1]["choice"] == "cells:new",
       "a node at a new address takes the two rings around it, and the old address's cells are not counted")
 
+import area  # noqa: E402
+
+arc = [c for c in THIRD if set(h3.grid_disk(c, 1)) & set(h3.grid_disk(SECOND[0], 1))]   # old rows on one side
+capped = Cur(rows={HOME: "home", **{c: "keeper" for c in arc}})
+cap, area.AREA_CAP = area.AREA_CAP, 19 + len(arc) - 2
+cells.fill(capped, HOME, "community")
+got = cells.load(capped, HOME, "community")
+check(19 <= len(got) <= area.AREA_CAP, f"old rows the fill joins never take it past the cap: {len(got)} of {area.AREA_CAP}")
+area.AREA_CAP = cap
+
 PENTAGON = sorted(h3.get_pentagons(8))[0]           # open ocean: beside one, two rings hold fewer than nineteen cells
 for where in (PENTAGON, sorted(set(h3.grid_disk(PENTAGON, 1)) - {PENTAGON})[0]):
     short = Cur()
@@ -218,7 +228,32 @@ check(cells.at_start() == [], "a node with no address yet has nothing to fill")
 os.environ["NODE_LAT"] = saved
 os.environ.pop("NODE_KIND")
 
+
+
+def down():
+    raise OSError("the database is not up")
+
+
+db = Db()
+cells._db = down
+os.environ["NODE_KIND"] = "community"
+try:
+    cells.at_start()
+except OSError:
+    pass
+cells._db = lambda: db
+again = getattr(cells, "fill_if_owed", lambda: [])
+check(len(again()) == 18, "a fill that failed at the start is asked again")
+cells._db = down
+try:
+    check(again() == [], "and once it has run, it is left alone")
+except OSError:
+    check(False, "and once it has run, it is left alone")
+cells._db = lambda: db
+os.environ.pop("NODE_KIND")
+
 main_src = open(os.path.join(ROOT, "app/main.py")).read()
+check("loop(cells.fill_if_owed" in main_src, "a background job asks again")
 start = main_src[main_src.index("def start() -> None:"):main_src.index("def _warn_kind_row")]
 check("cells.at_start()" in start and start.index("cells.at_start()") < start.index("name=\"bootstrap\""),
       "start() fills before anything else can write the node's first cell")
