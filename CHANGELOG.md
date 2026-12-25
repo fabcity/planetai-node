@@ -5,7 +5,7 @@
 I have put the node's layers in one place, and for each one the node now says how old it is and whether you can use it.
 A pack can add its own. There is nothing to set in Set up. The page looks as before, only that the workbench and the
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
-one more feed for the board.
+one more feed for the board. There is also a new page you can try at its own address, with only its Now working so far.
 
 - **24 Dec: `GET /layers` lists every layer the node holds.** Each one has a name in three languages, and where the node
   has a figure for it you get the figure, its date and a verdict. Where it has none, the layer says why. It is open at
@@ -35,6 +35,10 @@ one more feed for the board.
 - **25 Dec: tests, their data and the docs use the middle of the node's cell.** Where one of them needs a place near
   node 1, it takes the middle of its cell, and the ground drawing that ships with the page is redrawn from there. The
   page and the node's code stay the same.
+- **25 Dec: a new page to try, at `/?layout=next`.** Only its Now works: every layer as a sheet you can press, with its
+  figure, its day and what it asks of you. The other doors open today's page, and the page everybody uses is
+  the same as before. Set up › This screen has a link to it. See
+  [the new page](docs/site/dashboard.md#the-new-page-to-try).
 
 ## v0.94.0 — 2026-12-11 — A community node day to day
 

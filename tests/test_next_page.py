@@ -376,4 +376,14 @@ r = now(asked(actor=None) + "press({answer: 'done', event: '7'}); E('nx-open').o
 assert r is True, "a new answer from the node took the words somebody was typing"
 print("  · a new answer keeps the opened layer and the words somebody is typing")
 
+# the way in: today's page has one link to this address, in Set up, whether or not the screen is unlocked
+setup = (STATIC / "doors-setup.js").read_text()
+screen = setup[setup.index("function sScreen("):setup.index("/* the phone's unlock")]
+for unlocked in ("true", "false"):
+    prog = "const DOORS_TOKEN = () => '', esc = String, D = {};\n" + screen + f"process.stdout.write(sScreen({unlocked}));"
+    r = subprocess.run(["node", "-"], input=prog, capture_output=True, text=True, check=False)
+    assert r.returncode == 0, r.stderr[-800:]
+    assert r.stdout.count('<a href="/?layout=next">Try the new page</a>') == 1, ("Set up has no way to the new page", unlocked)
+print("  · Set up, This screen, links to the new page")
+
 print("next page: PASS")
