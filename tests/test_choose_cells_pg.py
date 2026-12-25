@@ -141,6 +141,14 @@ one = look({"cells": [T3, T5, R1[0]]}).json()
 check(one["add"] == [T3] and one["already"] == 1, f"cells by id: {one}")
 check(one["refused"] == [{"cell": T5, "why": cells.NOT_JOINED}], f"a cell that touches nothing is refused: {one['refused']}")
 check(table() == before and lines() == said, "a look changes nothing")
+far = R3[0]                                          # a limit 10 m wide, between that cell's middle and its edge
+clat, clon = h3.cell_to_latlng(far)
+vlat, vlon = h3.cell_to_boundary(far)[0]
+x, y = ((clon + vlon) / 2 - LON) * KX, ((clat + vlat) / 2 - LAT) * KY
+tiny = limit((x - 5, y - 5), (x + 5, y - 5), (x + 5, y + 5), (x - 5, y + 5))
+m = look({"polygon": tiny, "rule": "middle"}).json()
+check(m["add"] == [] and m["refused"] == [] and m["already"] == 0, f"no cell's middle is inside, so middle takes none: {m}")
+check(look({"polygon": tiny, "rule": "touch"}).json()["add"] == [far], "and touch takes the one it lies in")
 refused(look({"polygon": LINE, "rule": "middle"}), 400, cells.CORNERS, "a limit with two corners")
 refused(look({"polygon": BOWTIE, "rule": "middle"}), 400, cells.CROSSES, "a limit that crosses itself")
 refused(look({"polygon": SQUARE, "rule": "all"}), 400, cells.WHICH_RULE, "a rule that is neither")
@@ -240,6 +248,21 @@ check(len(grown[1]["added"]) == 12 and len(grown[2]["added"]) == 3 and grown[3][
       and grown[3]["added"] == [], f"each step carries its cells: {grown}")
 check(grown[-1]["count"] == body["of"], "the last count is today's")
 
+# ---------------------------------------------------------------- the cap, and an id in capitals
+fresh({T4: "keeper", T5: "keeper"})                  # rows left from before, touching none of the nineteen
+cells.at_start()
+cap, area.AREA_CAP = area.AREA_CAP, 20               # T3 is one cell, and joins the two old rows to the node
+refused(change([T3]), 400, cells.OVER, "a cell that joins old rows past the cap")
+refused(look({"cells": [T3]}), 400, cells.OVER, "and the look says so first")
+check(T3 not in table(), "nothing is written")
+area.AREA_CAP = cap
+fresh()
+cells.at_start()
+r = keeper.post(f"/place/cells/{R3[0].upper()}/claim")
+check(r.status_code == 200 and R3[0] in table(), f"an id in capitals is the same cell: {r.status_code} {r.text}")
+r = keeper.delete(f"/place/cells/{R3[0].upper()}/claim")
+check(r.status_code == 200 and R3[0] not in table(), f"and is given back the same way: {r.status_code} {r.text}")
+
 # ---------------------------------------------------------------- a private node
 fresh(kind="home")
 r = keeper.get("/place/cells")
@@ -256,6 +279,10 @@ refused(change([R2[0]]), 403, cells.PRIVATE_FAR, "a cell of the second ring")
 r = change([R1[1]], headers=AGENT)
 check(r.status_code == 200 and table()[R1[1]] == "agent:bot", f"an agent may add on a private node, as before: {r.text}")
 check("grown" not in keeper.get("/place/cells").json(), "still no grown")
+r = keeper.post(f"/place/cells/{R1[2].upper()}/claim")
+check(r.status_code == 200 and R1[2] in table(), f"a private node reads an id in capitals too: {r.status_code} {r.text}")
+r = keeper.delete(f"/place/cells/{R1[2].upper()}/claim")
+check(r.status_code == 200 and R1[2] not in table(), f"and gives it back: {r.status_code} {r.text}")
 
 with psycopg.connect(url, autocommit=True) as con:
     con.execute(f"DROP SCHEMA IF EXISTS {SCHEMA} CASCADE")

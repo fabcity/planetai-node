@@ -165,7 +165,10 @@ def fill(cur, home_cell: str, kind: str | None = None) -> list[str]:
     _lock(cur)
     new = not _has_home(cur, home_cell)         # read first: `load` writes the home row
     before = load(cur, home_cell, kind)
-    missing = _outward(home_cell, set(h3.grid_disk(home_cell, 2)) - before)[:max(0, START - len(before))]
+    k = 2
+    while len(h3.grid_disk(home_cell, k)) < START:          # beside one of H3's pentagons two rings hold fewer
+        k += 1
+    missing = _outward(home_cell, set(h3.grid_disk(home_cell, k)) - before)[:max(0, START - len(before))]
     if not missing:
         return []
     for c in missing:
@@ -353,7 +356,9 @@ def _inside(polygon, rule: str) -> set[str]:
             raise ValueError(CORNERS)
         if _crosses(pts):
             raise ValueError(CROSSES)
-    found = set(area.cover({"polygon": polygon}))
+    area.cover({"polygon": polygon})                       # for its refusals: not a polygon, or past the cap
+    # not cover's own answer: where a limit holds no cell's middle it gives the cells the corners are in
+    found = set(h3.geo_to_cells(polygon, RES))
     if rule == "touch":
         found |= set(h3.h3shape_to_cells_experimental(h3.geo_to_h3shape(polygon), RES, contain="overlap"))
     return found
@@ -382,6 +387,12 @@ def _a_person(request: Request) -> None:
         raise HTTPException(403, BY_A_PERSON)
 
 
+def _would_hold(cur, home_cell: str, add: set[str], remove: set[str] = frozenset()) -> set[str]:
+    """What the node would read back after this change: rows left from before count again once `add` joins them."""
+    cur.execute("SELECT cell FROM node_cells")
+    return own(home_cell, ({r["cell"] for r in cur.fetchall()} | add) - remove)
+
+
 def _change(cur, request: Request, actor: str, home_cell: str, mine: set[str], add: set[str], remove: set[str]):
     """Add and take away together, or nothing. Answers what was added, what was taken away and what the node holds."""
     from area import AREA_CAP  # noqa: PLC0415
@@ -391,7 +402,7 @@ def _change(cur, request: Request, actor: str, home_cell: str, mine: set[str], a
     if home_cell in remove:
         raise HTTPException(400, HOME_STAYS)
     want = (mine | add) - remove
-    if len(want) > AREA_CAP:
+    if add and len(_would_hold(cur, home_cell, add, remove)) > AREA_CAP:
         raise HTTPException(400, OVER)
     if community and add - own(home_cell, mine | add):
         raise HTTPException(400, NOT_JOINED)
@@ -437,10 +448,10 @@ def look(body: dict = Body(...)):
             raise HTTPException(400, str(e)) from e
     with _db() as con, con.transaction(), con.cursor() as cur:
         mine = load(cur, home_cell)
-    joined = own(home_cell, mine | wanted) if community else set(ring(home_cell))
-    add = (wanted & joined) - mine
-    if len(mine | add) > AREA_CAP:
-        raise HTTPException(400, OVER)
+        joined = own(home_cell, mine | wanted) if community else set(ring(home_cell))
+        add = (wanted & joined) - mine
+        if add and len(_would_hold(cur, home_cell, add)) > AREA_CAP:
+            raise HTTPException(400, OVER)
     why = NOT_JOINED if community else PRIVATE_FAR
     return {"add": _outward(home_cell, add), "already": len(wanted & mine),
             "refused": [{"cell": c, "why": why} for c in _outward(home_cell, wanted - joined - mine)],
@@ -473,7 +484,7 @@ def choose(request: Request, body: dict = Body(...), actor: str = Query("")):
 @router.post("/place/cells/{cell}/claim")
 def claim(cell: str, request: Request, actor: str = Query("")):
     """?actor=<who>. 400 for home or a cell out of reach, 409 when it is already the node's."""
-    home_cell = _home()
+    home_cell, cell = _home(), cell.lower()
     if cell == home_cell:
         raise HTTPException(400, "The cell the node stands in is always its own.")
     community = role() == "community"
@@ -500,7 +511,7 @@ def claim(cell: str, request: Request, actor: str = Query("")):
 @router.delete("/place/cells/{cell}/claim")
 def release(cell: str, request: Request, actor: str = Query("")):
     """?actor=<who>. 400 for home, or when the node needs the cell; 404 when it is not claimed."""
-    home_cell = _home()
+    home_cell, cell = _home(), cell.lower()
     if cell == home_cell:
         raise HTTPException(400, HOME_STAYS)
     _a_person(request)

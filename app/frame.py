@@ -99,9 +99,10 @@ SATELLITE = """SELECT s.geom, 'sat' AS src
                      FROM unnest(%(footprints)s::text[]) g) s WHERE true"""
 UNMAPPED = """ AND NOT EXISTS (SELECT 1 FROM {table} p
                                WHERE p.kind = 'building' AND ST_DWithin(p.geom, s.geom, 0.00003))"""
-# one building or road is one osm_id, whichever fetches brought it, and the newest of them is drawn
-MAPPED = "SELECT geom, 'osm' AS src FROM (SELECT DISTINCT ON (osm_id) geom FROM ({rows}) a ORDER BY osm_id, fetched_at DESC) m"
-ROWS = "SELECT m.osm_id, m.geom, m.fetched_at FROM {table} m, fr WHERE m.kind = %(kind)s AND m.geom && fr.f"
+# one thing on the map is its type and its id, whichever fetches brought it, and the newest of them says what it is
+MAPPED = ("SELECT geom, 'osm' AS src FROM (SELECT DISTINCT ON (osm_type, osm_id) geom, kind FROM ({rows}) a "
+          "ORDER BY osm_type, osm_id, fetched_at DESC) m WHERE kind = %(kind)s")
+ROWS = "SELECT m.osm_type, m.osm_id, m.kind, m.geom, m.fetched_at FROM {table} m, fr WHERE m.geom && fr.f"
 GIVEN = "SELECT ST_SetSRID(ST_GeomFromGeoJSON(g), 4326) AS geom, 'file' AS src FROM unnest(%(geoms)s::text[]) g"
 # A bad shape is repaired before it is cut, and only what still has an area (or a length) afterwards is kept.
 CUT = """

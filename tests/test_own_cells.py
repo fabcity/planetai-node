@@ -157,6 +157,14 @@ added = cells.fill(moved, HOME, "community")
 check(cells.load(moved, HOME, "community") == TWO_RINGS and moved.actions[-1]["choice"] == "cells:new",
       "a node at a new address takes the two rings around it, and the old address's cells are not counted")
 
+PENTAGON = sorted(h3.get_pentagons(8))[0]           # open ocean: beside one, two rings hold fewer than nineteen cells
+for where in (PENTAGON, sorted(set(h3.grid_disk(PENTAGON, 1)) - {PENTAGON})[0]):
+    short = Cur()
+    cells.fill(short, where, "community")
+    got = cells.load(short, where, "community")
+    check(len(got) == 19 and set(h3.grid_disk(where, 2)) <= got,
+          f"beside a pentagon the two rings are short of nineteen, so the third ring makes it up: {len(got)}")
+
 at = cells._node_point(HOME)                        # a sensor just over the line, within the old 500 m of the node
 near, spot = next((c, p) for f in (x / 50 for x in range(1, 50)) for c in RING
                   for p in [tuple(a + f * (b - a) for a, b in zip(at, h3.cell_to_latlng(c)))]

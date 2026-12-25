@@ -613,6 +613,27 @@ cur.execute("INSERT INTO place_cell_features (cell, osm_id, osm_type, kind, tags
             (HOME, json.dumps(line((-3000, -300), (3000, -300)))))
 assert len(frame.cut(cur, wide, "roads")["lines"]) == 1, "the square is the circle's fetch alone"
 cur.execute("DELETE FROM place_cell_features")
+
+# one thing on the map is a type and an id: its newest fetch says what it is now, whichever table holds it
+PUT = ("INSERT INTO {} (osm_id, osm_type, kind, tags, geom, fetched_at{}) VALUES (7, %s, %s, '{{}}', "
+       "ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326), now() - make_interval(days => %s){})")
+street, lawn = line((-100, 10), (100, 10)), poly([ll(*p) for p in ((-40, -40), (40, -40), (40, 40), (-40, 40), (-40, -40))])
+
+
+def held(of_circle, of_cell):
+    """What `fr` draws when the circle's table holds one row and the cell's the other: (roads, green areas)."""
+    clear()
+    cur.execute("DELETE FROM place_cell_features")
+    cur.execute(PUT.format("place_features", "", ""), (*of_circle[:2], json.dumps(of_circle[2]), 40))
+    cur.execute(PUT.format("place_cell_features", ", cell", ", %s"), (*of_cell[:2], json.dumps(of_cell[2]), 0, HOME))
+    return len(frame.cut(cur, fr, "roads")["lines"]), len(frame.cut(cur, fr, "green")["polygons"])
+
+
+assert held(("way", "road", street), ("way", "green", lawn)) == (0, 1), "a road mapped as a lawn since is a lawn"
+assert held(("way", "road", street), ("relation", "road", line((-100, -10), (100, -10))))[0] == 2, \
+    "a way and a relation with one number are two things"
+clear()
+cur.execute("DELETE FROM place_cell_features")
 cur.execute("DELETE FROM node_cells")
 refetched(10000)
 

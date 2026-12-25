@@ -42,10 +42,12 @@ planetai test-alert                     # one real alert, through the whole path
 planetai act <id> read it on my phone   # the number test-alert printed, and what you did in your own words
 ```
 
-`planetai sensors` marks each sensor `yours`, in the node's own cells, or `reference`. A kit in a cell next to the
-node's prints `reference` until you claim that cell on [Place](place.md#the-cells-it-covers), and `yours` from the next poll. An AirGradient or a PurpleAir on
-your WiFi goes in `AIRGRADIENT_HOSTS` or `PURPLEAIR_HOSTS` the same way; a Bayu or a Meshtastic radio comes in through
-`planetai broker` or `planetai radio`. Without a sensor the node still reads the public stations and models.
+`planetai sensors` marks each sensor `yours`, in the node's own cells, or `reference`. On a private node a kit in a
+cell next to the node's prints `reference` until you claim that cell on [Place](place.md#the-cells-it-covers), and
+`yours` from the next poll. A community node covers the two rings around its own cell from the start, so a kit anywhere
+in them is `yours`. An AirGradient or a PurpleAir on your WiFi goes in `AIRGRADIENT_HOSTS` or `PURPLEAIR_HOSTS` the
+same way; a Bayu or a Meshtastic radio comes in through `planetai broker` or `planetai radio`. Without a sensor the
+node still reads the public stations and models.
 
 It worked when the test alert is on your phone and `planetai act` answers `recorded: you acted on #<id>`, then prints
 ρ, the share of alerts somebody acted on, which is what the Index measures. On the dashboard, sensors go in Set up ›

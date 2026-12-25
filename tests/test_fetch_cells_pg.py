@@ -19,6 +19,7 @@ import json  # noqa: E402
 import logging  # noqa: E402
 import math  # noqa: E402
 import re  # noqa: E402
+import tempfile  # noqa: E402
 import time  # noqa: E402
 import traceback  # noqa: E402
 from pathlib import Path  # noqa: E402
@@ -415,6 +416,25 @@ def a_cell_gets_its_map_when_the_satellite_is_out():
     assert fetched and rows(TOUCH), "the map is in"
     assert "Earth Engine is out" in why, why
     assert poll() == [], "it waits for the monthly refresh, as the place's own circle does"
+
+
+@check
+def a_satellite_that_is_set_up_and_will_not_start_is_written_down():
+    def refused():
+        raise RuntimeError("the key was refused")
+
+    fresh("private", [TOUCH])
+    S.init_ee = refused
+    with tempfile.NamedTemporaryFile(suffix=".json") as key:
+        os.environ["EE_KEY_FILE"] = key.name
+        try:
+            for _ in range(3):
+                poll()
+        finally:
+            os.environ.pop("EE_KEY_FILE")
+    fetched, _, why = state(TOUCH)
+    assert fetched and rows(TOUCH), "the map is in"
+    assert "the key was refused" in (why or ""), why
 
 
 @check

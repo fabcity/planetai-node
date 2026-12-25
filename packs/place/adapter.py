@@ -291,12 +291,16 @@ def satellite_refresh(con, lat: float, lon: float, radius: int) -> int:
 # a node that covers only its own.
 
 def _satellite_of(cell: str) -> list[tuple] | None:
-    """The satellite's footprints on one cell, or None where Earth Engine is not set on this node."""
+    """The satellite's footprints on one cell, or None where Earth Engine is not set on this node. One that is set up
+    and will not start raises, so the cell's row says why it has the map alone."""
     import h3
     import satellite as S
     try:
         ee = S.init_ee()
     except (Exception, SystemExit) as e:  # noqa: BLE001  SystemExit where earthengine-api is not installed
+        key = os.getenv("EE_KEY_FILE")
+        if isinstance(e, Exception) and key and os.path.exists(key):
+            raise
         log.info("place: the cell has the map only (%s)", type(e).__name__)
         return None
     return S.cell_footprints(ee, h3.cell_to_boundary(cell))
