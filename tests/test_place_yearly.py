@@ -192,7 +192,7 @@ class Con:
 sys.modules["satellite"] = types.SimpleNamespace(init_ee=lambda: ee, footprints=lambda ee, con, lat, lon, r, shapes: ran.append(("footprints", r, shapes)) or (5994, 0.8),
                                                 yearly=lambda ee, lat, lon, r: [(2016, 5530.0, 4.1), (2023, 8172.0, None)])
 assert place.satellite_refresh(Con(), -8.82, 115.16, RADIUS) == 2
-assert ran.pop(0) == ("footprints", RADIUS, 1200), "the footprints first, the series is read against them; counted to the radius, drawn to 1200 m"
+assert ran.pop(0) == ("footprints", RADIUS, 1500), "the footprints first, the series is read against them; counted to the radius, drawn to 1500 m"
 sql = [s for s, _ in ran]
 ups = [(s, p) for s, p in ran if s.startswith("INSERT INTO place_yearly")]
 assert [p for _, p in ups] == [(2016, 5530.0, 4.1), (2023, 8172.0, None)] and all("ON CONFLICT (year) DO UPDATE SET buildings=EXCLUDED.buildings" in s for s, _ in ups), ups
@@ -254,9 +254,9 @@ def stops(e):
     return f
 
 
-assert "3510 features within 1000 m, the shapes to 1200 m, 8 years of Open Buildings recounted." in refresh_says(lambda con, lat, lon, r: 8)
-assert "3510 features within 1000 m, the shapes to 1200 m, Open Buildings skipped (TimeoutError: )." in refresh_says(stops(TimeoutError())), "an exception with no message"
-assert "3510 features within 1000 m, the shapes to 1200 m, Open Buildings skipped (SystemExit: place: the satellite half needs earthengine-api)." in refresh_says(stops(SystemExit("place: the satellite half needs earthengine-api\n      planetai packs install")))
+assert "3510 features within 1000 m, the shapes to 1500 m, 8 years of Open Buildings recounted." in refresh_says(lambda con, lat, lon, r: 8)
+assert "3510 features within 1000 m, the shapes to 1500 m, Open Buildings skipped (TimeoutError: )." in refresh_says(stops(TimeoutError())), "an exception with no message"
+assert "3510 features within 1000 m, the shapes to 1500 m, Open Buildings skipped (SystemExit: place: the satellite half needs earthengine-api)." in refresh_says(stops(SystemExit("place: the satellite half needs earthengine-api\n      planetai packs install")))
 print("  refresh: the poll and `planetai run place refresh` both recount, and the command says what it did when Earth Engine stops it")
 
 
@@ -314,7 +314,7 @@ class PlaceCur:
     def __exit__(self, *a): return False
     def execute(self, sql, params=None):
         if "place_runs ORDER BY" in sql and "radius_m" in sql:     # a recent run here: no refresh
-            self.row = (datetime.now(timezone.utc), 1200, float(os.environ["NODE_LAT"]), float(os.environ["NODE_LON"]), 1000)
+            self.row = (datetime.now(timezone.utc), 1500, float(os.environ["NODE_LAT"]), float(os.environ["NODE_LON"]), 1000)
         elif "to_regclass" in sql:
             self.row = (False,)
         elif sql is place.METRICS_SQL:

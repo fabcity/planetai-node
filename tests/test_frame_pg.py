@@ -466,10 +466,18 @@ def limit(metres_):
     return int(metres_ / 0.98)
 
 
+# the longest way across a cell, over cells on every part of the globe
+longest = max(h3.great_circle_distance(a, b, unit="m") for top in h3.get_res0_cells()
+              for c in h3.cell_to_children(top, 2) for ring in [h3.cell_to_boundary(h3.cell_to_center_child(c, 8))]
+              for a in ring for b in ring)
+assert longest <= packs.module("place", on_only=False).shapes_radius(0) * frame.FETCH_REACH, \
+    "what the place pack fetches reaches the whole of the home cell"
 refetched(limit(far) - 4)
 for shape in whole:
     assert frame.cut(cur, fr, shape) is None and frame.cut(cur, two_, shape) is None, "the home cell is not covered"
-    assert "PLACE_RADIUS_M" in frame.missing(shape) and "planetai run place refresh" in frame.missing(shape)
+    said = frame.missing(shape)
+    assert "for the whole of this node's cell" in said and "planetai run place refresh" in said, said
+    assert "PLACE_RADIUS_M" not in said, "a fetch reaches the whole of the node's own cell whatever that is set to"
 refetched(limit(far) + 4)
 MORE = {"en": "There are shapes for 1 of the 2 cells.", "id": "Bentuk hanya tersedia untuk 1 dari 2 sel.",
         "es": "Hay formas para 1 de las 2 celdas."}

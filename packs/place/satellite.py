@@ -70,9 +70,12 @@ def footprints(ee, con, lat, lon, radius_m, shapes_m, min_confidence=0.65):
     `radius_m` as counted. Returns (count, mean_confidence) of those."""
     inner, quads = _quadrants(ee, lat, lon, radius_m)
     circle, asked = inner, [(q, True) for q in quads]
-    if shapes_m > radius_m:                  # what is left of the wider circle, after the one that is counted
-        circle, wider = _quadrants(ee, lat, lon, shapes_m)
-        asked += [(q.difference(inner, 1), False) for q in wider]
+    # What is left of the wider circle, to draw: two rings of the same area. In one, a quadrant of it is larger than a
+    # quadrant of the default 1000 m, and a dense place would be refused over buildings nobody counts.
+    for r in (math.sqrt((radius_m ** 2 + shapes_m ** 2) / 2), shapes_m) if shapes_m > radius_m else ():
+        past = circle
+        circle, wider = _quadrants(ee, lat, lon, r)
+        asked += [(q.difference(past, 1), False) for q in wider]
     fc = ee.FeatureCollection(V3).filterBounds(circle).filter(ee.Filter.gte("confidence", min_confidence))
     # Whole buildings: cut on the quadrant's sides, the pieces would point at the house. One on a side comes back from
     # each quadrant it touches, with the same outline, so the outline is the key and the building is kept once.

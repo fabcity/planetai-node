@@ -57,16 +57,14 @@ NOTE = {"en": "Somebody who knows these streets can still recognise this drawing
         "id": "Orang yang mengenal jalan-jalan ini masih bisa mengenali gambar ini.",
         "es": "Quien conoce estas calles todavía puede reconocer este dibujo."}
 MISSING = {
-    "buildings": "No buildings are kept on this node yet: run `planetai run place refresh`.",
-    "green": "No green areas are kept on this node yet: run `planetai run place refresh`.",
-    "roads": "No roads are kept on this node yet: run `planetai run place refresh`.",
+    "buildings": "No buildings are kept for the whole of this node's cell yet: run `planetai run place refresh`.",
+    "green": "No green areas are kept for the whole of this node's cell yet: run `planetai run place refresh`.",
+    "roads": "No roads are kept for the whole of this node's cell yet: run `planetai run place refresh`.",
     "water": "No rivers are kept for this node yet: run `planetai run hydro fetch`.",
     "contours": "No contour lines are drawn for these cells yet: run `planetai run terrain fetch`.",
     "streams": "No streams are drawn for these cells yet: run `planetai run terrain fetch`.",
     "picture": "No satellite picture covers these cells yet: run `planetai run earth-engine basemap`.",
 }
-for _shape in ("buildings", "green", "roads"):
-    MISSING[_shape] += " If that is done, PLACE_RADIUS_M may have to be raised to reach the whole of the node's cell."
 for _shape in ("contours", "streams"):
     MISSING[_shape] += (" If that is done, TERRAIN_RADIUS_M may have to be raised to reach the node's cells, and a height"
                         " file of your own needs its licence set in TERRAIN_DEM_LICENCE.")
