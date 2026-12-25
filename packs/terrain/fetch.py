@@ -19,7 +19,7 @@ if cov["kind"] == "none":
     raise SystemExit(f"terrain: {cov['why']}. planetai run terrain coverage says more.")
 licence = os.getenv("TERRAIN_DEM_LICENCE") or ""
 t0 = time.time()
-z, sea, dx, dy, rc = A.read(cov)
+z, sea, dx, dy, rc, tr, crs = A.raster(cov)
 t1 = time.time()
 p = A.compute(z, sea, dx, dy, rc)
 t2 = time.time()
@@ -27,22 +27,21 @@ if p["stuck"]:
     raise SystemExit(f"terrain: {p['stuck']} land cells have nowhere to drain after the fill. That is a bug in the "
                      f"fill, not in the data; nothing was written.")
 own = A.node_cells()
-low = A.lows(z, sea, dx, dy, own)
-lls = [A.pixel_latlon(z.shape, lat, lon, radius, q["row"], q["col"]) for q in low]
+low = A.lows(z, sea, dx, dy, tr, crs, own)
 try:
     old_low = json.loads(A.result_file().read_text()).get("low_points") or []
 except (OSError, ValueError, AttributeError):
     old_low = []
-for q, new_id in zip(low, A.keep_ids([{"lat": ll[0], "lon": ll[1]} for ll in lls], old_low)):
+for q, new_id in zip(low, A.keep_ids(low, old_low)):
     q["id"] = new_id
 out = {"lat": lat, "lon": lon, "radius_m": radius, "computed_at": datetime.now(timezone.utc).isoformat(),
        "dem": {k: cov[k] for k in ("kind", "tiles", "missing", "why")} | ({"path": cov["path"]} if "path" in cov else {}),
        "release": A.RELEASE if cov["kind"] != "file" else None,
        "attribution": A.ATTRIBUTION if cov["kind"] != "file" else licence,
        "publish": cov["kind"] != "file" or bool(licence), "point": p,
-       "low_points": [{"id": q["id"], "lat": round(ll[0], 4), "lon": round(ll[1], 4),
+       "low_points": [{"id": q["id"], "lat": round(q["lat"], 4), "lon": round(q["lon"], 4),
                        "upslope_ha": round(q["upslope_m2"] / 1e4, 1), "hollow_m": round(q["hollow_m"], 1)}
-                      for q, ll in zip(low, lls)],
+                      for q in low],
        "low_cells": sorted(own)}
 A.cache().mkdir(parents=True, exist_ok=True)
 A.result_file().write_text(json.dumps(out, indent=1, sort_keys=True))
