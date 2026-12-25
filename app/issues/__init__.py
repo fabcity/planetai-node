@@ -345,6 +345,7 @@ REASON_WORDS = Localized({
     "en": {
         "open_ask_current": "asked at {when}, and still true",
         "open_ask_stale":   "asked at {when}; the reading came back on its own, the alert is still open",
+        "open_ask_old":     "asked at {when}; the alert is still open",
         "alert_today":      "{level} at {when}, over now",
         "over_line":        "over the line, and nobody has been asked to do anything",
         "over_line_peak":   "over the line since the day's high of {peak} at {peak_at}, and nobody has been asked to do anything",
@@ -370,6 +371,7 @@ REASON_WORDS = Localized({
     "id": {
         "open_ask_current": "diminta pada {when}, dan masih berlaku",
         "open_ask_stale":   "diminta pada {when}; bacaannya sudah kembali sendiri, peringatannya masih terbuka",
+        "open_ask_old":     "diminta pada {when}; peringatannya masih terbuka",
         "alert_today":      "{level} pada {when}, sudah lewat",
         "over_line":        "di atas batas, dan belum ada yang diminta melakukan apa pun",
         "over_line_peak":   "di atas batas sejak puncak hari ini {peak} pada {peak_at}, dan belum ada yang diminta melakukan apa pun",
@@ -394,6 +396,7 @@ REASON_WORDS = Localized({
     "es": {
         "open_ask_current": "pedido a las {when}, y sigue vigente",
         "open_ask_stale":   "pedido a las {when}; la lectura volvió sola, la alerta sigue abierta",
+        "open_ask_old":     "pedido a las {when}; la alerta sigue abierta",
         "alert_today":      "{level} a las {when}, que ya pas\u00f3",
         "over_line":        "por encima del límite, y no se ha pedido nada a nadie",
         "over_line_peak":   "por encima del límite desde el máximo del día, {peak} a las {peak_at}, y no se ha pedido nada a nadie",

@@ -235,7 +235,7 @@
      "Mengapa node tidak memberi peringatan untuk setiap bacaan?"
     ]
    },
-   "quote": "The dashboard marks\nan open act-level alert as *current* only while its condition still holds (the house over the line, or the\nalert under two hours old), and otherwise says the reading came back on its own and the alert is still open.",
+   "quote": "The dashboard marks\nan open act-level alert as *current* only while its condition still holds (the house over the line, or the\nalert under two hours old), and otherwise says when it was asked and that the alert is still open.",
    "section": "Conditions that are not events",
    "title": "Conditions that are not events",
    "url": "https://planetai.fab.city/docs/alerts/#conditions-that-are-not-events"

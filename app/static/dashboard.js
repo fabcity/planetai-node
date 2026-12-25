@@ -5569,7 +5569,7 @@ function card(ctx, key, d, a, did) {
     + `<div class="obs"><span class="k">what was seen</span>`
     + `<p>${esc(seen)}</p>`
     + `<span class="m">${esc(d.name[ctx.LOC] || key)} \u00b7 asked ${esc(age(a.age_minutes))}`
-    + `${a.current ? '' : ' \u00b7 the reading has come back on its own'}</span></div>`
+    + `${a.came_back ? ' \u00b7 the reading has come back on its own' : ''}</span></div>`
     + `<div class="sug"><span class="k">what this node suggests</span>`
     + (sug ? `<p>${esc(sug)}</p>`
       : `<p class="none">The rule that raised this does not carry a recommendation, so there is `

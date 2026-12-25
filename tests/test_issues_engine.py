@@ -858,8 +858,8 @@ print("  the day behind the hour: the title says it when the reading came back, 
 
 # --- asking: one answer to "is something asked of this house now" (14 Oct 2026) -------------------------
 # Now's Decide said "No event was open for air" from the events while the Wall showed an open ask from open_asks.
-# 6 Oct 19:22 (events): air's one open ask is a nearby alert from 2 Oct whose reading came back, and heat's event was
-# answered Done: nothing is asked now, while open_asks keeps the stale one.
+# 6 Oct 19:22 (events): air's one open ask is a nearby alert from 2 Oct, and heat's event was answered Done: nothing is
+# asked now, while open_asks keeps the old one.
 check(_OF["air"]["asking"] == [] and [a["id"] for a in _OF["air"]["open_asks"]] == [570] and _OF["heat"]["asking"] == [],
       f"asking at 19:22: air {_OF['air']['asking']}, heat {_OF['heat']['asking']}")
 # 6 Oct 09:00 (events): the danger event is open and unanswered, and the two nearby alerts hold while the room is over
@@ -874,6 +874,86 @@ _ah = _O21["heat"]
 check([a["alert_id"] for a in _ah["asking"]] == [a["id"] for a in _ah["open_asks"] if a["current"]]
       and len(_ah["asking"]) < len(_ah["open_asks"]), f"asking on rules: {len(_ah['asking'])} of {len(_ah['open_asks'])}")
 print("  asking: the open event while it asks, then the current alerts; a stale one stays open and is not asked")
+
+# --- an old open ask says its reading came back only when it did (25 Dec 2026) -----------------------------------
+# `current` looks at the room, so an alert about the street was told "the reading came back on its own" on every node
+# with no indoor reading, with the street still over the line. The 6 September capture, with one act alert of a few
+# hours before and the readings each case names.
+_CAME_BACK = {"en": "came back", "id": "kembali sendiri", "es": "volvi\u00f3 sola"}
+
+
+def _old_ask(rule, sensor, set_=(), street=None, room=True, issue="air"):
+    """One open act alert at `sensor`, 14:30 local, read at 22:08. `street` adds an outdoor pm25 sensor, "street-1", as
+    (15-minute mean, hour mean, minutes silent); `room=False` takes every indoor row out; `set_` changes rows by hand."""
+    d = json.loads(json.dumps(FIX))
+    d["alerts"] = [{**next(a for a in FIX["alerts"] if a["id"] == 53), "rule_id": rule, "sensor_id": sensor}]
+    if street:
+        like = next(r for r in d["stats"] if r["metric"] == "pm25" and r["local"] and r["indoor"])
+        d["stats"].append({**like, "sensor_id": "street-1", "name": "Street", "indoor": False,
+                           "mean_15m": street[0], "mean_1h": street[1], "silent_minutes": street[2]})
+    if not room:
+        d["stats"] = [r for r in d["stats"] if not (r["local"] and r["indoor"])]
+    for sid, metric, fields in set_:
+        for r in d["stats"]:
+            if (r["sensor_id"], r["metric"]) == (sid, metric):
+                r.update(fields)
+    return run(d)["issues"][issue]
+
+
+def _says_back(name, got, back):
+    """The ask, the issue's reason and the flag agree on whether the reading came back, in every language."""
+    asks = got["open_asks"]
+    check(got["state"] == "notable" and len(asks) == 1 and asks[0]["current"] is False,
+          f"{name}: state {got['state']}, {[(a['id'], a['current']) for a in asks]}, expected notable and not current")
+    check(asks and asks[0].get("came_back") is back, f"{name}: came_back is {asks and asks[0].get('came_back')}, expected {back}")
+    for loc, words in _CAME_BACK.items():
+        for where, text in (("says", asks[0]["says"][loc]), ("reason_text", got["reason_text"][loc])):
+            check((words in text) is back, f"{name}: {where}.{loc} reads {text!r}, expected {'to say' if back else 'not to say'} it came back")
+
+
+# a rule that compares the street with the stations around has no line, so nothing here can say the reading came back
+_says_back("nearby, no room, street at 80", _old_ask("nearby/only_here", "street-1", street=(80.0, 80.0, 2), room=False), False)
+_says_back("nearby, no room, street at 5", _old_ask("nearby/only_here", "street-1", street=(5.0, 5.0, 2), room=False), False)
+_says_back("nearby, clean room, street at 80", _old_ask("nearby/only_here", "street-1", street=(80.0, 80.0, 2)), False)
+# the rule that compares outside with inside has no line either, and its alert names the indoor sensor
+_says_back("outside worse, clean room", _old_ask("air-quality/outside_worse_keep_shut", "sc-19880", street=(80.0, 80.0, 2)), False)
+# a rule with a line is judged on it, at the alert's own sensor, whatever the room reads
+_OUT_HIGH = "air-quality/outdoor_pm25_high"
+_says_back("street over its line, no room", _old_ask(_OUT_HIGH, "street-1", street=(80.0, 80.0, 2), room=False), False)
+_says_back("street over its line, clean room", _old_ask(_OUT_HIGH, "street-1", street=(80.0, 80.0, 2)), False)
+_says_back("street over in the hour the rule reads", _old_ask(_OUT_HIGH, "street-1", street=(20.0, 70.0, 2), room=False), False)
+_says_back("street back over in the last minutes", _old_ask(_OUT_HIGH, "street-1", street=(70.0, 20.0, 2), room=False), False)
+_says_back("street back under its line", _old_ask(_OUT_HIGH, "street-1", street=(8.0, 9.0, 2), room=False), True)
+# a sensor that stopped sending, or is not on this node any more, has not come back
+_says_back("street silent for a day", _old_ask(_OUT_HIGH, "street-1", street=(8.0, 9.0, 1440), room=False), False)
+_says_back("street gone from the node", _old_ask(_OUT_HIGH, "street-1", room=True), False)
+# heat's line is on what the heat feels like, so the temperature alone cannot answer
+_HOT = "heat/heat_stress_now"
+_says_back("heat, its room back under 35", _old_ask(_HOT, "sc-19880", issue="heat"), True)
+_says_back("heat, its room still over while the others are cool",
+           _old_ask(_HOT, "sc-19880", issue="heat", set_=[("sc-19880", "temp", {"mean_15m": 33.0, "mean_1h": 33.0})]), False)
+# a pack may watch the temperature itself (docs/site/packs.md): its line is on that, whatever the heat feels like
+_real_rules = engine.packs.load_rules
+engine.packs.load_rules = lambda: [{"id": "heat/warm_room", "watch": {"metric": "temp", "over": 29.5}},
+                                   {"id": "heat/no_number", "watch": {"metric": "temp"}}]
+_warm = _old_ask("heat/warm_room", "sc-19880", issue="heat")
+_no_number = _old_ask("heat/no_number", "sc-19880", issue="heat")
+engine.packs.load_rules = _real_rules
+check(engine.apparent(28.92, 56.73) > 29.5, "the case needs a room that feels hotter than it is")
+_says_back("a rule on the temperature, back under it", _warm, True)
+_says_back("a watch with no number", _no_number, False)
+# the room over the issue's line and under the rule's: the ask still holds, so nothing came back
+_holds = _old_ask("air-quality/indoor_pm25_high", "sc-19849", set_=[
+    (r["sensor_id"], "pm25", {"mean_15m": 20.0, "mean_1h": 20.0}) for r in FIX["stats"] if r["local"] and r["indoor"]])
+_h = _holds["open_asks"][0]
+check(_holds["state"] == "act" and _h["current"] is True and _h["came_back"] is False,
+      f"the room at 20: {_holds['state']}, current {_h['current']}, came_back {_h['came_back']}, expected act, True, False")
+# and the real one, #53, in the room that went back to 5
+_says_back("6 Sep, #53 alone", _old_ask("air-quality/indoor_pm25_high",
+                                        next(a for a in FIX["alerts"] if a["id"] == 53)["sensor_id"]), True)
+check(_OF["air"]["open_asks"][0].get("came_back") is False,
+      f"6 Oct 19:22: #570 compares with the stations around, it reads {_OF['air']['open_asks'][0]['says']['en']!r}")
+print("  an old ask: it says the reading came back when its own sensor is under its own line, and only then")
 
 
 print("\n".join(f"  x {f}" for f in fails if f) or
