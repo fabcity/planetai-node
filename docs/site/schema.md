@@ -246,7 +246,7 @@ day. Read `readings_1h`, never this table: the view adds the hours this table ha
 
 ### Pack tables
 
-The `place` pack creates `place_features` (OpenStreetMap features with a PostGIS geometry), `place_runs`, `place_yearly` and `place_buildings_sat` (Open Buildings, one row for each building, with a polygon or a multipolygon in `geom`). The `index` pack creates `index_reads`, the last good copy of each file it read from index.fab.city. Tables a pack creates inherit the read-only role's `SELECT` through default privileges.
+The `place` pack creates `place_features` (OpenStreetMap features with a PostGIS geometry), `place_runs`, `place_yearly` and `place_buildings_sat` (Open Buildings, one row for each building, with a polygon or a multipolygon in `geom`). In `place_features` and `place_buildings_sat`, `counted` is false for a shape past `PLACE_RADIUS_M`, so a query of yours needs `WHERE counted` to match the node's figures. In `place_runs`, `radius_m` is how far the shapes were fetched and `counted_m` the radius the figures count in, empty on a run from before the two were kept apart. The `index` pack creates `index_reads`, the last good copy of each file it read from index.fab.city. Tables a pack creates inherit the read-only role's `SELECT` through default privileges.
 
 ## Views
 

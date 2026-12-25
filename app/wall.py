@@ -276,18 +276,19 @@ def change(earth, near: tuple[float, float]) -> dict | None:
 
 
 def _inner_m(home: str, run: dict | None) -> int | None:
-    """The radius round the cell's centre that the place pack's last fetch covers: its own `radius_m` (place_runs,
-    what it really fetched, never the setting) less the farthest a point of the cell can be from its middle. A fetch
-    circle round any point of the cell holds that circle, so the answer is the same wherever in the cell the fetch was
+    """The radius round the cell's centre that the place pack's last fetch counted whole: its own `counted_m`
+    (place_runs, what the run really used, never the setting) less the farthest a point of the cell can be from its
+    middle. A circle round any point of the cell holds that circle, so the answer is the same wherever in the cell the fetch was
     centred and wherever the house is now. Nothing of the house's own point enters it: a radius less the distance the
     house moved since the fetch would say how far it moved. None with no run, when the fetch was centred in another
     cell, or when the run recorded no centre: an older run may have been fetched before a move, from another cell, and
-    the place pack fetches again when it finds one (packs/place/adapter.py)."""
+    the place pack fetches again when it finds one (packs/place/adapter.py). A run from before the shapes went further
+    than the count has no `counted_m`: it counted all of its `radius_m`."""
     if not run or not run.get("radius_m") or run.get("lat") is None or run.get("lon") is None:
         return None
     if h3.latlng_to_cell(run["lat"], run["lon"], 8) != home:
         return None
-    return int(run["radius_m"] - circum_m(home))
+    return int((run.get("counted_m") or run["radius_m"]) - circum_m(home))
 
 
 _UNREAD_SAID: set = set()
@@ -336,7 +337,7 @@ _STATIONS = ("SELECT sensor_id, source, lat, lon FROM sensors WHERE kind = 'sens
 _HOURLY = ("SELECT h.bucket, h.sensor_id, h.metric, h.mean FROM readings_1h h "
            "WHERE h.bucket > now() - interval '24 hours' AND h.sensor_id = ANY(%s) AND h.metric = ANY(%s)")
 _LABS = "SELECT name, lat, lon FROM sensors WHERE kind = 'facility' AND lat IS NOT NULL AND lon IS NOT NULL"
-_RUN = "SELECT radius_m, lat, lon FROM place_runs ORDER BY run_at DESC LIMIT 1"
+_RUN = "SELECT * FROM place_runs ORDER BY run_at DESC LIMIT 1"      # `*`: counted_m is not there until the pack has polled once
 _ROOFS = ("SELECT count(*) AS n FROM place_features WHERE kind = 'building' AND "
           "ST_DWithin(ST_Centroid(geom)::geography, ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography, %s)")
 
