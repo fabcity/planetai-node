@@ -189,10 +189,14 @@ const NX = (() => {
     const link = h => base ? `<a href="${esc(base + String(h.page || '').replace(/\.md$/, '/') + (h.anchor ? '#' + h.anchor : ''))}" target="_blank" rel="noopener">${esc(h.title || h.page)}</a>` : `<strong>${esc(h.title || h.page)}</strong>`;
     return `<ol class="nx-hits">${hits.slice(0, most).map(h => `<li>${link(h)}<p>${esc(h.snippet)}…</p></li>`).join('')}</ol>`;
   }
-  /* The keeper can take the ask off this node's pages (UI_ASK). A node that does not say keeps it. */
+  /* The keeper can take the ask off this node's pages (UI_ASK), so its key shows when the node has said it is on. A read
+     that fails, or a value the node masks for a screen with no token, leaves the key as it was until the next round. */
   async function asking() {
-    const row = (((await get('settings').catch(() => null)) || {}).runtime || []).find(x => x.key === 'UI_ASK');
-    $('#nx-asker').hidden = !!row && String(row.value).trim() === 'off';
+    const set = await get('settings').catch(() => null), row = set && (set.runtime || []).find(x => x.key === 'UI_ASK');
+    const is = row ? String(row.value).trim() : '';
+    if (!set || is.startsWith('•')) return;
+    $('#nx-asker').hidden = is === 'off';
+    if (is === 'off') $('#nx-ask').close();
   }
   let model = null;   /* 404 is the node's word for no model; after any other failure it is asked again */
   async function mode() {
@@ -261,11 +265,12 @@ const NX = (() => {
 
   /* ---- when it asks, and what the bar does ---- */
   let beat = 0;
+  const round = () => Promise.all([load(), asking()]);
   function wake() {
     clearInterval(beat);
     if (document.hidden) return null;
-    beat = setInterval(load, EVERY);
-    return load();
+    beat = setInterval(round, EVERY);
+    return round();
   }
   document.addEventListener('visibilitychange', wake);
   document.addEventListener('DOMContentLoaded', () => {
@@ -286,9 +291,9 @@ const NX = (() => {
       const admin = $('#nx-admin').value.trim(), act = $('#nx-act').value.trim();
       if (admin) keep('planetai_admin', admin);
       if (act) keep('planetai_act', act);
-      if (admin || act) { refusedTokens.clear(); model = null; $('#nx-admin').value = $('#nx-act').value = ''; unlock(false); load(); }
+      if (admin || act) { refusedTokens.clear(); model = null; $('#nx-admin').value = $('#nx-act').value = ''; unlock(false); round(); }
     });
-    return Promise.all([wake(), asking()]);
+    return wake();
   });
 
   return { data, state, answers, asks, get, load, on, emit, say, caps, time, day, when, recent, readAt, labelOf, silent, num, esc, newest, sentence, theme, auth, events, docs };

@@ -212,6 +212,24 @@ OFF = "const SET = v => ({runtime: [{key: 'UI_ASK', value: v}]}); ANSWERS = {hea
 SHOWN = SENT + "console.log(JSON.stringify([!!document.getElementById('nx-asker').hidden, CALLS.map(c => c[0]).filter(p => /^(ask|docs)/.test(p))]))"
 assert node(OFF % "off" + SHOWN) == [True, []], ("the ask is switched off and the page still has it", node(OFF % "off" + SHOWN))
 assert node(OFF % "" + SHOWN)[0] is False, "the ask is on and the page has no key for it"
+# the key arrives hidden and shows when the node has said: nothing is sent before, and a failed or masked read is no word on it
+assert re.search(r'<button[^>]*id="nx-asker"[^>]*\shidden>', HTML), "the ask is offered before the node has said it is on"
+WAIT = OFF % "on" + """const key = document.getElementById('nx-asker'), pane = document.getElementById('nx-ask'), ticks = async () => { for (let i = 0; i < 80; i++) await null; };
+const sent = () => CALLS.filter(c => /^(ask|docs)/.test(c[0])).length, ask = async () => { document.getElementById('nx-q').value = 'is it loud?'; document.getElementById('nx-qform').on.submit[0]({preventDefault() {}}); await ticks(); };
+const thread = document.getElementById('nx-thread'); thread.insertAdjacentHTML = () => {}; thread.lastElementChild = document.getElementById('said'); key.hidden = true;
+const round = async () => { for (const t of [...TIMERS.values()]) t.f(); await ticks(); }; """
+r = node(WAIT + """let tell; ANSWERS.settings = () => new Promise(r => { tell = r; }); fire('DOMContentLoaded'); await ticks(); await ask();
+const a = [key.hidden, sent()]; tell(SET('on')); await ticks(); await ask(); console.log(JSON.stringify([a, key.hidden, sent() > 0]))""")
+assert r == [[True, 0], False, True], ("a question is taken while the node has not said whether the ask is on", r)
+for no in ("'down'", "SET('•••• set')"):
+    r = node(WAIT + f"ANSWERS.settings = {no}; await fire('DOMContentLoaded'); await ask(); const a = [key.hidden, sent()]; ANSWERS.settings = SET('on'); await round(); console.log(JSON.stringify([a, key.hidden]))")
+    assert r == [[True, 0], False], ("a read that says nothing about the ask is taken for a word on it, or is not asked again", no, r)
+r = node(WAIT + """await fire('DOMContentLoaded'); const a = key.hidden; pane.showModal(); ANSWERS.settings = 'down'; await round(); const b = [key.hidden, pane.open];
+ANSWERS.settings = SET('off'); await round(); await ask(); console.log(JSON.stringify([a, b, key.hidden, pane.open, sent()]))""")
+assert r == [False, [False, True], True, False, 0], ("the ask is switched off and an open page keeps it", r)
+r = node(WAIT + """ANSWERS.settings = SET('•••• set'); await fire('DOMContentLoaded'); ANSWERS.settings = SET('on'); document.getElementById('nx-act').value = 'good';
+document.getElementById('nx-unlock').on.submit[0]({preventDefault() {}}); await ticks(); console.log(JSON.stringify(key.hidden))""")
+assert r is False, "a screen that was unlocked waits for the next round before it has the ask"
 print("  · a refusal is no word on the model, a question follows the token that works, and the keeper's switch takes the ask away")
 # what the model proposed stays on a card with a link the person presses, and the answer names its model and where that runs
 def streamed(*events):
