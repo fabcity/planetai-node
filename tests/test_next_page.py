@@ -543,6 +543,9 @@ assert r[0] == r[1] == r[2] == 21 and r[3] == "3" and r[4] >= 0, ("two days lie 
 # a limit a rounding error away from a day that did not move: the scale still has its steps
 r = now(f"show({D(line={'value': 1000.0000000000001, 'unit': 'hu', 'source': 'the invented office'}, series={'room': [1000] * 24, 'yard': None, 'ring': None, 'region': None}, stack={'room': {'value': 1000, 'provenance': 'live', 'sensors': ['a']}, 'yard': None, 'ring': None, 'region': None})}); console.log(JSON.stringify((out().match(/class=\"nx-grid\"/g) || []).length))")
 assert 1 < r < 12, ("a day that did not move has no scale up its side", r)
+# figures so large that the next round one is past what a number can hold: the page draws the day without a scale, and goes on
+r = now(f"show({D(line={'value': 1.5e308, 'unit': 'hu', 'source': 'the invented office'}, series={'room': [1.5e308] * 24, 'yard': None, 'ring': None, 'region': None}, stack={'room': {'value': 1.5e308, 'provenance': 'live', 'sensors': ['a']}, 'yard': None, 'ring': None, 'region': None})}); console.log(JSON.stringify([(out().match(/class=\"nx-grid\"/g) || []).length, out().includes('nx-plot') || out().includes('<svg'), out().includes('NaN')]))")
+assert r == [0, True, False], ("a figure at the edge of what a number holds", r)
 print("  · the chart draws the served hours in the node's zone, a gap stays a gap, and an hour pressed is read")
 
 r = now(f"""const d = {D()}; show(d); const a = text(out()); d.layers.layers[1].time = {{this_hour: false, word: {{en: 'yesterday'}}}}; show(d); console.log(JSON.stringify([a, text(out())]))""")

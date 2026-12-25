@@ -87,8 +87,8 @@ const NXNow = (() => {
     /* figures a rounding error apart are one figure: a step that small would not move the scale */
     const span = s.high - s.low, range = span > 1e-9 * Math.max(Math.abs(s.high), Math.abs(s.low)) ? span : Math.abs(s.high) || 1, ten = 10 ** Math.floor(Math.log10(range / 3)), step = ten * [1, 2, 5, 10].find(k => ten * k >= range / 3);
     const low = Math.floor(s.low / step) * step, high = Math.ceil(s.high / step) * step, top = high > low ? high : low + step, places = step < 1 ? Math.ceil(-Math.log10(step)) : 0;
-    const ticks = [];
-    for (let v = low; v <= top + step / 2; v += step) ticks.push(v);
+    /* the lines are counted before they are drawn: a range has five at most, and one past what a number can hold has none */
+    const steps = Math.round((top - low) / step), ticks = steps < 12 ? Array.from({ length: steps + 1 }, (_, i) => low + i * step) : [];
     return { y: v => FLOOR - (FLOOR - TOP) * Math.min(1, (v - low) / (top - low)), top, ticks, places };
   }
   const shown = (issue, all) => (all.includes(lit) ? lit : all[0]);
