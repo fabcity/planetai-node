@@ -304,32 +304,23 @@ def compute(z, sea, dx: float, dy: float, rc: tuple[float, float]) -> dict:
     }
 
 
-def cells_mask(shape, lat: float, lon: float, radius_m: int, cells: set[str]):
-    """True for the pixels whose centre lies in one of `cells` (res-8 ids): the window is the square of half-width
-    radius_m around the node, as `read` cuts it. Only pixels inside the cells' bounding box are looked up."""
+def cells_mask(shape, tr, crs, cells: set[str]):
+    """True for the pixels whose centre lies in one of `cells` (res-8 ids), each placed by the grid's own transform and
+    CRS. Only pixels inside the cells' bounding box are looked up."""
     import h3
     import numpy as np
+    from rasterio.warp import transform
     H, W = shape
     mask = np.zeros(shape, dtype=bool)
     if not cells:
         return mask
     pts = [p for c in cells for p in h3.cell_to_boundary(c)]
-    s_, n_ = min(p[0] for p in pts), max(p[0] for p in pts)
-    w_, e_ = min(p[1] for p in pts), max(p[1] for p in pts)
-    rr = [r for r in range(H) if s_ <= pixel_latlon(shape, lat, lon, radius_m, r, 0)[0] <= n_]
-    cc = [c for c in range(W) if w_ <= pixel_latlon(shape, lat, lon, radius_m, 0, c)[1] <= e_]
-    for r in rr:
-        for c in cc:
-            if h3.latlng_to_cell(*pixel_latlon(shape, lat, lon, radius_m, r, c), 8) in cells:
-                mask[r, c] = True
+    cols, rows = zip(*(~tr * xy for xy in zip(*transform("EPSG:4326", crs, [p[1] for p in pts], [p[0] for p in pts]))))
+    box = [(r, c) for r in range(max(0, int(min(rows)) - 1), min(H, int(max(rows)) + 2))
+           for c in range(max(0, int(min(cols)) - 1), min(W, int(max(cols)) + 2))]
+    for (r, c), (lo, la) in zip(box, placed(tr, crs, box)):
+        mask[r, c] = h3.latlng_to_cell(la, lo, 8) in cells
     return mask
-
-
-def pixel_latlon(shape, lat: float, lon: float, radius_m: int, r: int, c: int) -> tuple[float, float]:
-    """The centre of pixel (r, c) in the square of half-width radius_m around the node, as cells_mask places it."""
-    H, W = shape
-    dlat, dlon = degrees(lat, radius_m)
-    return lat + dlat - (r + 0.5) * 2 * dlat / H, lon - dlon + (c + 0.5) * 2 * dlon / W
 
 
 def node_cells() -> set[str]:
@@ -350,13 +341,16 @@ def node_cells() -> set[str]:
         return {home}
 
 
-def lows(z, sea, dx: float, dy: float, own: set[str]) -> list[dict]:
-    """The low points of this square inside `own`, from the same fill, routing and accumulation `compute` does."""
-    lat, lon, radius = aoi()
+def lows(z, sea, dx: float, dy: float, tr, crs, own: set[str]) -> list[dict]:
+    """The low points of this square inside `own`, from the same fill, routing and accumulation `compute` does, each
+    with the `lat` and `lon` its pixel has in the grid."""
     f = fill(z, sea)
     k, _ = steepest(f, dx, dy)
     acc = accumulate(f, sea, k)
-    return low_points(acc, f - z, k, sea, cells_mask(z.shape, lat, lon, radius, own), dx, dy)
+    low = low_points(acc, f - z, k, sea, cells_mask(z.shape, tr, crs, own), dx, dy)
+    for q, (lo, la) in zip(low, placed(tr, crs, [(q["row"], q["col"]) for q in low])):
+        q["lat"], q["lon"] = la, lo
+    return low
 
 
 def _downhill(k, sea, r: int, c: int, dx: float, dy: float) -> set[tuple[int, int]]:

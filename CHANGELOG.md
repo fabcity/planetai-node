@@ -45,6 +45,17 @@ one more feed for the board.
   no button for it yet. See
   [Place](docs/site/place.md#save-your-cell-as-a-picture-or-a-drawing) and
   [the API](docs/site/api.md#get-frameshape).
+- **25 Dec: the low points sit where their heights were read.** The terrain pack spread the pixels evenly over the
+  square around the node, while the height data has a grid of its own, so a low point was kept about 7 m from its pixel
+  with the public heights, and sometimes more with a height file of yours. Now each one is placed by that grid, and so
+  are the pixels that count as inside your cells. Run `planetai run terrain fetch` once after you update, because until
+  then `planetai run terrain verify` can say that the kept low points do not match. In a trial on 48 places, with the
+  public 30 m heights and one cell each, half of the points moved less than 9 m, nine in ten less than 30 m and the
+  farthest 105 m. A point goes that far when a pixel at the edge of the cell now counts on the other side, and one near
+  it takes its place. These points keep their id and the days people confirmed there. In 6 of the 48 places one of the
+  five points gave way to another one farther off, which starts with a new id and no confirmed days. The numbers at your
+  own point stay as they were. `verify` also finds the low points now when their ids are out of order, which can happen
+  after a second fetch.
 
 ## v0.94.0 — 2026-12-11 — A community node day to day
 
