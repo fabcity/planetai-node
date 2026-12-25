@@ -172,6 +172,8 @@ ORDER = ["schema", "kind", "lang", "rooms", "written_at", "tz", "title", "where"
 BOTH = [(k, l, r) for k in ("home", "community") for l in ("en", "id") for r in (True, False)]
 
 # ---------------------------------------------------------------- the ten parts, both kinds, every layer
+# a printed page carries no command and no key: nothing anybody would have to type into the machine
+TYPED = re.compile(r"\bplanetai \w[\w-]*|\b[A-Z]{2,}_[A-Z_]+\b")
 for kind, lang, rooms in BOTH:
     b = body()
     given = built(b, kind)
@@ -197,8 +199,17 @@ for kind, lang, rooms in BOTH:
         check(all(where_from in h["title"] for h in r["hours"]), f"{tag}: the day hour by hour says whose readings it shows ({[h['title'] for h in r['hours']]})")
     check((r["ask"] is None) == (kind == "community"), f"{tag}: only a house is asked to ask")
     check(r["text"] == written.plain(r), f"{tag}: the text is the same report again")
+    if (kind, lang) == ("community", "en"):
+        wet = next(x for x in r["layers"] if x["key"] == "water")
+        check(wet["reason"] == "No elevation for this point yet, or no forecast. " + written.W["who_can"]["en"],
+              f"{tag}: a reason keeps what it says and drops what has to be typed: {wet['reason']!r}")
+        short = built(body(), kind)
+        next(x for x in short["layers"] if x["key"] == "water")["reason"] = {"en": "earth: nothing cached yet, planetai run earth fetch"}
+        said = next(x for x in report(kind, lang, rooms, layers=short)["layers"] if x["key"] == "water")["reason"]
+        check(said == written.W["not_here"]["en"] + " " + written.W["who_can"]["en"], f"{tag}: and one that is nearly all command is said whole: {said!r}")
     at = [r["text"].find(written.heading(p, lang)) for p in written.PARTS]
     check(all(n >= 0 for n in at) and at == sorted(at), f"{tag}: the ten headings in order in the text: {at}")
+    check(not TYPED.search(r["text"]), f"{tag}: no command and no setting to type is printed: {TYPED.findall(r['text'])}")
     for x in r["layers"]:
         check(isinstance(x["name"], str) and not x["name"].startswith("{"), f"{tag}: {x['key']} is named in the reader's language")
         theirs = [t[lang] for t in next(g for g in given["layers"] if g["key"] == x["key"])["lines"] or []]
@@ -335,6 +346,29 @@ r = report(issues=outside(asks=False))
 check("gone quiet" in r["do"]["text"], f"an answered one is not asked again: {r['do']}")
 quiet = report(rooms=False, issues=outside(asks=False))["do"]["text"]
 check("gone quiet" in quiet, f"with nothing asked, an outdoor sensor of its own that stopped is what there is to do: {quiet}")
+
+
+def dirty(yard=137.0, ring=None, silent=True):
+    """Nothing open and nothing asked, with a value for the air outside now."""
+    b = outside(asks=False)
+    b["events"]["open"] = []
+    for issue in b["issues"].values():
+        issue["asking"], issue["open_asks"] = [], []
+    b["issues"]["air"]["stack"]["yard"]["value"] = yard
+    b["issues"]["air"]["stack"]["ring"]["value"] = ring
+    if not silent:
+        b["stations_silent"]["stations"] = []
+    return b
+
+
+OVER = {"en": "outside is over its line right now", "id": "di luar sedang di atas garis batasnya"}
+for kind, lang, rooms in BOTH:
+    for held, where in ((dirty(), "its own sensor"), (dirty(yard=7.0, ring=137.0), "the stations around")):
+        r = report(kind, lang, rooms, issues=held)
+        check(OVER[lang] in r["do"]["text"] and r["do"]["layer"] == "air",
+              f"{kind}/{lang}/{rooms}: dirty air at {where} is what there is to say: {r['do']}")
+r = report(issues=dirty(yard=7.0, silent=False))
+check(r["do"]["text"].startswith("Nothing today.") and r["do"]["layer"] is None, f"clean outside and nothing open: {r['do']}")
 print("  the thing to do is the node's own action, and never the time it was asked at")
 
 # ---------------------------------------------------------------- unread
@@ -373,9 +407,14 @@ for kind, lang, rooms in BOTH:
     check(all(x["reason"] or x["could"] for x in r["layers"]) and all(x["figure"] is None for x in r["layers"]), f"{tag}: every layer says no figure")
     check(len(r["hours"]) == 1 and r["hours"][0]["reason"] and r["hours"][0]["values"] == [], f"{tag}: no hours, and it says so: {r['hours']}")
     check(len(r["ideas"]) == 6 and r["missing"] and all(a["text"] for a in r["around"]), f"{tag}: what is missing")
+    steps = [i["first_step"] for i in r["ideas"]]
+    check(written.W["first_step_who"][lang] in steps, f"{tag}: an idea waiting on the machine says who can add it: {steps}")
+    keeper = written.W["missing_who"][lang]
+    check(r["missing"].count(keeper) == 1 and r["missing"][-1] == keeper, f"{tag}: who can add what takes the machine is said once, at the end")
     check(r["figures"] == [] and r["credits"] == [] and r["text"], f"{tag}: nothing to credit")
     check(all(written.heading(p, lang) in r["text"] for p in written.PARTS), f"{tag}: all ten headings")
     check(not numbers(r["text"]), f"{tag}: no number without a figure: {numbers(r['text'])}")
+    check(not TYPED.search(r["text"]), f"{tag}: no command and no setting to type is printed: {TYPED.findall(r['text'])}")
 print("  a node with nothing still writes ten parts, each saying what is missing")
 
 

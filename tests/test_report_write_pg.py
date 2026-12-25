@@ -45,6 +45,7 @@ import index  # noqa: E402
 import main  # noqa: E402
 import packs  # noqa: E402
 import written  # noqa: E402
+from issues import api as issues_api  # noqa: E402
 
 con = psycopg.connect(url, row_factory=dict_row)
 cur = con.cursor()
@@ -132,6 +133,7 @@ check(first["kind"] == "home" and first["rooms"] is True and first["lang"] == "e
       and first["text"] and second["schema"] == "report-v1", "a house gets the house's report, with its rooms")
 check("137" in said(first) and "777" in said(first), "it has the figure from the yard and the one from inside")
 check(gives_nothing_away(first), "no sensor id, coordinate or cell id is in it")
+check(not re.search(r"\d\d:\d\d:\d\d\.\d", said(first)), "every time in it is kept to the second")
 
 # without the rooms
 r = report({"rooms": False})
@@ -147,6 +149,15 @@ cur.execute("INSERT INTO readings (ts, sensor_id, metric, value) VALUES (now(), 
 check("8123" in said(report()), "a layer can show a reading that came from inside")
 check("8123" not in said(report({"rooms": False})), "and never without the rooms")
 cur.execute("DELETE FROM readings WHERE metric = 'fc_wind_speed' AND sensor_id = %s", (INDOOR,))
+
+# The satellite's numbers for the household's own square would point at the house. A report that can be passed on
+# carries the public square's, as a reader without the token gets on the page. Two made-up shares stand for the two.
+kept = issues_api._earth
+issues_api._earth = lambda public=True: {"latest": {"share_over_threshold": 0.111 if public else 0.444,
+                                                    "year_a": 2024, "year_b": 2025, "threshold": 0.2}, "changes": []}
+own, passed_on = said(report()), said(report({"rooms": False}))
+check("44.4" in own, "the house's own report has the satellite's figure for its own square")
+check("44.4" not in passed_on and "11.1" in passed_on, "without the rooms it has the public square's figure only")
 
 # the language
 check(report({"lang": "id"})["lang"] == "id", "Indonesian when it is asked for")
@@ -220,6 +231,8 @@ check(r["kind"] == "community" and r["rooms"] is False and r["ask"] is None, "a 
 check(ROOM not in said(r) and "777" not in said(r) and "137" in said(r),
       "it names no room and uses nothing from inside, whatever is asked")
 check(gives_nothing_away(r), "no sensor id, coordinate or cell id is in it")
+check("44.4" not in said(r) and "11.1" in said(r), "and the satellite's figure is the public square's")
+issues_api._earth = kept
 check(write({"kind": "home"}).status_code == 409, "and is not asked for a house's report")
 
 con.rollback()

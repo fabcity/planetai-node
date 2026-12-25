@@ -16,7 +16,8 @@ The report on this page is the short one. The node writes it on a schedule, send
 There is also a long one, written only when you ask for it, with `POST /report/write`
 ([the API](api.md#post-reportwrite)) and the household's token. It goes through the place layer by layer, with what
 could be done for each. It is sent to nobody and no copy is kept. In a house it can be written without the rooms, and
-that version can be passed on. A community node's report never names a room. `app/written.py` writes it.
+that version can be passed on. It takes its distances and its satellite figures from the middle of the node's cell,
+the way a reader without the token gets them, and so does a community node's report, which never names a room. `app/written.py` writes it.
 
 ## When
 

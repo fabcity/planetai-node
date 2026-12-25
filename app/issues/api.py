@@ -47,9 +47,10 @@ def issues_now(request: Request = None):
     return now_in(request)
 
 
-def now_in(request: Request = None, lang: str | None = None, indoor: bool = True):
-    """`issues_now`'s answer with the alert events read in `lang` rather than the node's own language, and with
-    `indoor=False` computed as if the node had no indoor sensor. The report written on demand asks for both."""
+def now_in(request: Request = None, lang: str | None = None, indoor: bool = True, outward: bool = False):
+    """`issues_now`'s answer with the alert events read in `lang` rather than the node's own language, with
+    `indoor=False` computed as if the node had no indoor sensor, and with `outward=True` computed for a reader the
+    node does not know, whatever token the request carries. The report written on demand asks for all three."""
     import main                    # noqa: PLC0415 — main imports this module at the bottom of itself
     with main.db() as con, con.cursor() as cur:
         if main._stranger_on_community(request) or not indoor:
@@ -77,7 +78,7 @@ def now_in(request: Request = None, lang: str | None = None, indoor: bool = True
                       "buttons": {}, "cleared_today": 0, "last_cleared": None}
         # ask.py calls this with no request to build a model's context, which a tokenless pane or the Wall may speak
         # from: that caller gets the nameless body too. Without the default, /ask answered 500 (node #1, 14 Oct).
-        trusted = request is not None and bool(getattr(request.state, "share_trusted", False))
+        trusted = not outward and request is not None and bool(getattr(request.state, "share_trusted", False))
         place = public = None
         lat, lon = float(main.settings.get("NODE_LAT", 0) or 0), float(main.settings.get("NODE_LON", 0) or 0)
         if not trusted and (lat or lon):

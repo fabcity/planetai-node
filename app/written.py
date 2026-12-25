@@ -25,6 +25,7 @@ log = logging.getLogger("written")
 
 PARTS = ("title", "where", "now", "do", "layers", "around", "hours", "ideas", "missing", "figures")
 OLD_DAYS = 400                  # a figure older than this is said to be old
+TYPED = re.compile(r"\bplanetai \w|\b[A-Z]{2,}_[A-Z_]+\b")      # a command, or a setting somebody types
 TRENDS = {"rising": "up", "falling": "down", "steady": "steady"}
 MONTHS = {"en": ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
                  "November", "December"),
@@ -103,6 +104,9 @@ W = {
                      "{n} sensor luar milik node ini berhenti mengirim. Periksa listriknya dulu, lalu jaringannya."),
     "still_open": _w("Something is still open on the node. The Now page shows what it is.",
                      "Masih ada yang terbuka di node. Halaman Sekarang menunjukkan apa itu."),
+    "over_now": _w("{name} outside is over its line right now.", "{name} di luar sedang di atas garis batasnya."),
+    "over_more": _w("Its layer further down says what could be done.",
+                    "Lapisannya di bawah mengatakan apa yang bisa dilakukan."),
     "nothing": _w("Nothing today. Nothing outside needs a hand.", "Tidak ada hari ini. Di luar tidak ada yang perlu dikerjakan."),
     "ask_open": _w("Ask one family in a cell nobody measures yet to keep a sensor for a month. Place shows which cells are open.",
                    "Minta satu keluarga di sel yang belum diukur siapa pun untuk memelihara sensor selama sebulan. Halaman Place menunjukkan sel mana yang masih kosong."),
@@ -124,6 +128,11 @@ W = {
 
     "missing": _w("The node does not hold {what} yet.", "Node ini belum menyimpan {what}."),
     "missing_how": _w("To add it: {how}.", "Untuk menambahkannya: {how}."),
+    "not_here": _w("The node does not have this yet.", "Node ini belum memilikinya."),
+    "who_can": _w("Whoever looks after the node can add it.", "Orang yang mengurus node ini bisa menambahkannya."),
+    "first_step_who": _w("Whoever looks after the node can add it. Then write this report again.",
+                         "Orang yang mengurus node ini bisa menambahkannya. Lalu buat laporan ini lagi."),
+    "missing_who": _w("Whoever looks after the node can add the rest.", "Sisanya bisa ditambahkan oleh orang yang mengurus node ini."),
 
     "unread_all": _w("Nobody here has read these suggestions yet.", "Belum ada seorang pun di sini yang membaca usulan-usulan ini."),
     "unread_some": _w("Nobody here has read some of these suggestions yet.", "Sebagian usulan ini belum dibaca siapa pun di sini."),
@@ -448,6 +457,18 @@ class _Writer:
                 return key
         return None
 
+    def over_now(self) -> str | None:
+        """The first issue whose value outside is over its line as the report is written."""
+        for key in self.order:
+            issue = self.issues[key]
+            line = (issue.get("line") or {}).get("value")
+            if issue.get("state") in (None, "none", "context") or line is None:
+                continue
+            stack = issue.get("stack") or {}
+            if any(v is not None and v > line for v in ((stack.get(d) or {}).get("value") for d in ("yard", "ring"))):
+                return key
+        return None
+
     def do(self) -> dict:
         """The node's own action for what it is asking, the most serious first. /issues says only when a thing was
         asked, so the words come from the event. An open alert has none, and the report says something is open."""
@@ -466,6 +487,11 @@ class _Writer:
         key = self.open_issue()
         if key is not None:
             return {"text": self.say("still_open"), "layer": self.layer_of(key)}
+        key = self.over_now()
+        if key is not None:
+            said = self.say("over_now", name=self.name_of(self.issues[key]))
+            layer = self.layer_of(key)
+            return {"text": said + " " + self.say("over_more") if layer else said, "layer": layer}
         quiet = len(self.quiet())
         if quiet == 1:
             return {"text": self.say("quiet_one"), "layer": None}
@@ -511,6 +537,9 @@ class _Writer:
         name = _loc(layer.get("name"), self.lang) or key
         time = dict(layer.get("time") or {})
         time["word"] = _loc(time.get("word"), self.lang) or None
+        for when in ("at", "from", "to"):
+            if isinstance(time.get(when), str):
+                time[when] = _seconds(time[when])
         at = time.get("at") or ""
         state = layer.get("state") or "absent"
         verdict = dict(layer.get("usable") or {})
@@ -601,18 +630,36 @@ class _Writer:
         for idea in could.ideas_from(self.doc, have):
             said = {"title": _loc(idea["title"], self.lang), "why": _loc(idea["why"], self.lang),
                     "first_step": _loc(idea["first_step"], self.lang)}
+            if TYPED.search(said["first_step"]):
+                said["first_step"] = self.say("first_step_who")
             self.figures.cover(said.values(), said["title"], str(self.doc.get("at") or ""), "held")
             out.append({**said, "layer": idea["layer"], "read": bool(could.idea_read(idea, self.kept))})
         return out
 
+    def printed(self, x):
+        """Every sentence still holding a command, said without it. A printed page is read away from the machine, and
+        what has to be typed is for whoever keeps it."""
+        if isinstance(x, dict):
+            return {k: self.printed(v) for k, v in x.items()}
+        if isinstance(x, list):
+            return [self.printed(v) for v in x]
+        if not isinstance(x, str) or not TYPED.search(x):
+            return x
+        head, colon, _ = x.partition(":")
+        said = head if colon and len(head.split()) > 3 and not TYPED.search(head) else self.say("not_here")
+        return f"{_ended(said)} {self.say('who_can')}"
+
     def missing(self) -> list[str]:
         blind = reading.rules(self.doc, have={x["key"] for x in self.layers}, least=6, lang=self.lang)["blind"]
-        out = []
+        out, typed = [], False
         for gap in blind:
             how = str(gap.get("command") or "").rstrip(".")
-            how = how.replace("MAKE_ENABLED=1", "MAKE_ENABLED on")
             said = self.say("missing", what=gap["what"])
+            if TYPED.search(how):               # a printed page carries no command: it is for whoever keeps the machine
+                typed, how = True, ""
             out.append(f"{said} {self.say('missing_how', how=how)}" if how else said)
+        if typed:
+            out.append(self.say("missing_who"))
         self.figures.cover(out, self.say("h_missing"), str(self.doc.get("at") or ""), "held")
         return out
 
@@ -644,6 +691,7 @@ class _Writer:
                "last24": last24, "do": do, "ask": ask, "layers": layers, "around": around, "hours": hours,
                "ideas": ideas, "missing": missing, "figures": self.figures.rows, "credits": self.credits(layers),
                "unread": unread, "unread_text": unread_text}
+        out = self.printed(out)
         out["text"] = plain(out)
         return out
 
@@ -767,7 +815,9 @@ def report_write(request: Request, body: dict | None = Body(None)):
 
     manifests = packs.manifests()
     declared = layers_mod.load(manifests)
-    issues = nameless(now_in(request, lang=lang, indoor=rooms))        # who answered an alert stays out of it
+    # who answered an alert stays out of it, and a report without the rooms can be passed on: it is read the way a
+    # stranger reads the page, from the middle of the cell and with the public square's satellite figures
+    issues = nameless(now_in(request, lang=lang, indoor=rooms, outward=not rooms))
     found, held = layers_mod.answer(issues, rooms, declared, manifests)
     sentences = {x["key"]: x.get("could") for x in declared}
     for layer in found["layers"]:
