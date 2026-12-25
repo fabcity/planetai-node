@@ -118,6 +118,11 @@ const NXStack = (() => {
   };
   const word = l => (l.figure && l.figure.model ? 'model' : NX.silent() && l.state === 'live' ? 'last read' : WORDS[l.state] || l.state);
   const badged = w => (['live', 'model', 'partial'].includes(w) ? w : 'held');
+  /* What the node says when its drawing has shapes for some of its cells only: the others are blank on the sheet. */
+  const partly = l => {
+    const said = say((frames.get((l.drawing || {}).href) || {}).partly);
+    return said ? ` <span class="nx-kl nx-part">${esc(said)}</span>` : '';
+  };
   /* The other distances of the layer's issue, by the names and at the decimals the node gives. */
   const others = l => {
     const issue = issueOf(l), body = NX.data.issues || {};
@@ -132,7 +137,7 @@ const NXStack = (() => {
     const when = NX.readAt(l), w = word(l);
     return `<button type="button" class="nx-key" data-layer="${esc(l.key)}" aria-pressed="${on}">`
       + `<span class="nx-krow"><span class="nx-kn">${esc(caps(say(l.name)))}</span> <span class="nx-ks" data-state="${esc(l.state)}">${badge(badged(w))}${esc(caps(w))}</span></span> `
-      + (l.figure ? `<span class="nx-krow"><span class="nx-kv">${figure(l.figure)} <span class="nx-kl">${esc(NX.labelOf(l))}</span></span> <span class="nx-kt"${NX.recent(l) ? ' data-now' : ''}>${esc(when)}</span></span> ${others(l)}`
+      + (l.figure ? `<span class="nx-krow"><span class="nx-kv">${figure(l.figure)} <span class="nx-kl">${esc(NX.labelOf(l))}</span></span> <span class="nx-kt"${NX.recent(l) ? ' data-now' : ''}>${esc(when)}</span></span> ${others(l)}${partly(l)}`
         : `<span class="nx-kl"><span class="nx-long">${esc(say(l.reason))}</span><span class="nx-short">no figures yet</span></span> `)
       + asking(l) + ARROW + '</button>';
   }

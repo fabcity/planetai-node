@@ -409,6 +409,19 @@ assert r[1].count("M") == 2 and max(abs(float(n)) for n in re.findall(r"-?[\d.]+
 assert {k: r[2][k] for k in ("x", "y", "width", "height")} == {"x": "-378", "y": "-472", "width": "755", "height": "1652"}, ("the picture of the cells is not under their outline", r[2])
 print("  · a node with several cells has every one of them whole on its sheets")
 
+# some cells with no shapes: the key says for how many there are, in the node's words and the page's language, and nothing where every cell has them
+for tongue, words in (("en", "There are shapes for 1 of the 2 &lt;cells&gt;."), ("es", "Hay formas para 1 de las 2 celdas.")):
+    r = stack(FRAMES + f"""(async () => {{ const both = [S('one', 'outlines', 'roads'), S('two', 'outlines', 'green')]; NX.data.health = {{...NX.data.health, locale: '{tongue}'}};
+      const cut = {{half: null, cells: 2, outline: [CELL[0], CELL[0].map(([x, y]) => [x, y - 1000])], polygons: [[[0, 0], [100, 0], [100, 100]]], lines: [], note: {{en: 'KNOWN'}}}};
+      const keys = () => EL.innerHTML.split('<button').slice(1);
+      NXStack.draw(EL, both, null); const before = keys();
+      ok['frame/roads?sheet=1'][0]({{...cut, partly: {{en: 'There are shapes for 1 of the 2 <cells>.', es: 'Hay formas para 1 de las 2 celdas.'}}}});
+      ok['frame/green?sheet=1'][0](cut); await beat(); console.log(JSON.stringify([before, keys(), EL.innerHTML])); }})()""")
+    assert r[1][0].count(words) == 1 and r[2].count(words) == 1, (tongue, "the drawing does not say that it covers some of the cells", r[1][0])
+    assert words not in r[0][0] and r[1][1] == r[0][1], (tongue, "a drawing of every cell has words it does not need", r[1][1])
+    assert "KNOWN" not in r[2], (tongue, "the rest of the note is on the page")
+print("  · a drawing that covers some of the node's cells says for how many, and one that covers them all says nothing")
+
 r = stack("""NXStack.draw(EL, [L('one', false), L('two', false)], null); press({layer: 'two'}); press(null);
 NXStack.draw(EL, [L('one', false), L('two', false)], 'two'); press({layer: 'one'}); console.log(JSON.stringify([PRESSED, EL.on.click.length]))""")
 assert r == [["two", "one"], 1], ("a press opens nothing, or opens twice after a redraw", r)

@@ -39,6 +39,7 @@ args.add_argument("--kind", choices=("home", "community"), default="home")
 args.add_argument("--packs", choices=("own", "all", "none"), default="own")
 args.add_argument("--port", type=int, default=8092, help="0 takes a free one")
 args.add_argument("--capture", default="node1-2026-10-06-events", help="a name in app/issues/fixtures")
+args.add_argument("--cells", type=int, choices=(1, 7), default=1, help="7 adds the ring round the home cell")
 args = args.parse_args()
 os.environ["NODE_KIND"] = args.kind               # before preview too: the node's code asks here what it is for
 
@@ -125,36 +126,47 @@ def held() -> dict:
 
 
 SEA = (-21.5, 80.3)                               # the ground drawn here is made up, and lies in the open ocean
-CELL = frame.frame(SEA, [h3.latlng_to_cell(*SEA, 8)])
+HOME = h3.latlng_to_cell(*SEA, 8)
+CELL = frame.frame(SEA, [HOME])
+CUT = CELL if args.cells == 1 else frame.frame(SEA, sorted(h3.grid_disk(HOME, 1)))
+SHEET = frame.frame(SEA, [HOME], frame.SHEET_M) if args.cells == 1 else CUT     # several cells have no square, as on a node
 
 
-def ground(shape: str) -> dict:
-    """GET /frame/<shape> with no database: made-up shapes, in the node's own answer and inside one cell."""
+def ground(shape: str, fr) -> dict:
+    """GET /frame/<shape> with no database: made-up shapes, in the node's own answer and cut to its cells or its square.
+    With seven cells, what a map pack fetches cell by cell is there for the home cell alone."""
+    home = CELL if len(fr.cells) > 1 and shape in ("buildings", "green", "roads") else fr
+    far = frame.SHEET_M if len(home.cells) == 1 else 1500
+
+    def held(x, y):
+        return abs(x) <= fr.half and abs(y) <= fr.half if fr.half else frame.inside(home, x, y)
+
     def box(x, y, r):
         return [[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r], [x - r, y - r]]
 
-    def path(at):                                 # the part of a path across the cell that the cell holds
-        return [p for p in ([round(v) for v in at(t)] for t in range(-600, 601, 20)) if frame.inside(CELL, *p)]
-    across = range(-400, 401, 100)
+    def path(at):                                 # the part of a path that the cells or the square hold
+        return [p for p in ([round(v) for v in at(t)] for t in range(-far, far + 1, 20)) if held(*p)]
+    across = range(-500, 501, 100)
     rings = {"buildings": [box(x + y // 5, y, 12 + (x * y // 100) % 9) for x in across for y in across],
-             "green": [box(x, y, 70) for x in (-250, 50) for y in (-150, 200)], "water": [box(180, -60, 60)]}
+             "green": [box(x, y, 70) for x in (-250, 50, 530) for y in (-150, 200)], "water": [box(180, -60, 60), box(540, -540, 60)]}
     lines = {"roads": [path(lambda t, c=c: (t, c + t / 4)) for c in (-200, 60, 260)] + [path(lambda t: (40 - t / 5, t))],
              "streams": [path(lambda t: (90 * math.sin(t / 150) - 120, t))],
-             "contours": [path(lambda t, c=c: (t, c + 60 * math.sin(t / 170))) for c in range(-360, 361, 60)]}
-    held = [r for r in rings.get(shape, []) if all(frame.inside(CELL, *p) for p in r)]
-    return frame._answer(CELL, shape, held, lines.get(shape, []), ["made-up ground, for the browser check"])
+             "contours": [path(lambda t, c=c: (t, c + 60 * math.sin(t / 170))) for c in range(60 - far, far - 59, 60)]}
+    whole = [r for r in rings.get(shape, []) if all(held(*p) for p in r)]
+    return frame._answer(fr, shape, whole, lines.get(shape, []), ["made-up ground, for the browser check"],
+                         reached=1 if home is not fr else None)
 
 
-def pixels() -> bytes:
-    """GET /frame/picture: made-up pixels where a node has its satellite, cut to the cell as the node cuts them."""
-    xs, ys = zip(*(p for ring in CELL.outline for p in ring))
-    size = (max(xs) - min(xs), max(ys) - min(ys))
+def pixels(fr) -> bytes:
+    """GET /frame/picture: made-up pixels where a node has its satellite, cut as the node cuts them."""
+    west, south, east, north = fr.box
+    size = (round(east - west), round(north - south))
 
     def pixel(lng, lat):
-        x, y = CELL.metres(lng, lat)
-        return x - min(xs), max(ys) - y
+        x, y = fr.metres(lng, lat)
+        return x - west, north - y
     noise = Image.effect_noise((size[0] // 20, size[1] // 20), 60).resize(size).convert("RGB")
-    return frame._png(frame._painted(CELL, noise, pixel)[0])
+    return frame._png(frame._painted(fr, noise, pixel)[0])
 
 
 def answered(body: dict) -> tuple[int, dict]:
@@ -196,6 +208,14 @@ def answered(body: dict) -> tuple[int, dict]:
 
 
 class H(preview.H):
+    half = None
+
+    def end_headers(self):                        # the square's own header, on the picture alone
+        if self.half:
+            self.send_header("X-Half", str(self.half))
+        self.half = None
+        super().end_headers()
+
     def do_GET(self):                             # noqa: N802
         u = urlparse(self.path)
         q = parse_qs(u.query)
@@ -207,7 +227,12 @@ class H(preview.H):
             shape = u.path.removeprefix("/frame/")
             if shape not in frame.SHAPES:
                 return self.send(404, {"detail": "There is no such shape."})
-            return self.send(200, pixels(), "image/png") if shape == "picture" else self.send(200, ground(shape))
+            asked = q.get("sheet") == ["1"]
+            fr = SHEET if asked else CUT
+            if shape == "picture":
+                self.half = fr.half
+                return self.send(200, pixels(fr), "image/png")
+            return self.send(200, ground(shape, fr) | ({"half": fr.half} if asked else {}))
         if u.path == "/packs":
             return self.send(200, json.loads(json.dumps(packs.manifests(), default=str)))
         if u.path == "/actions":

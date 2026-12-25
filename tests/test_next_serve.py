@@ -49,6 +49,13 @@ def served(kind, packs, look, role="", *also):
         run.wait(timeout=20)
 
 
+def sheet(base, href):
+    """(the answer as JSON, or None for the picture; what X-Half says): the square the page asks for."""
+    with urllib.request.urlopen(f"{base}{href}?sheet=1", timeout=30) as r:
+        raw = r.read()
+        return (None if raw.startswith(b"\x89PNG") else json.loads(raw)), r.headers.get("X-Half")
+
+
 def every(kind, packs):
     def look(base):
         code, page = ask(base, "/?layout=next")
@@ -61,9 +68,13 @@ def every(kind, packs):
         for href in sorted({x["drawing"]["href"] for x in layers["layers"]} - {None}):
             code, cut = ask(base, href)           # a sheet is drawn from what its own route answers
             assert code == 200, (kind, packs, href, code)
+            square, said = sheet(base, href)
             if href == "/frame/picture":
-                assert "PNG" in cut[:8], "the satellite comes as pixels"
+                assert "PNG" in cut[:8] and square is None and said == "600", "the satellite comes as pixels, and says how far"
                 continue
+            assert set(square) == set(cut) | {"half"} and square["half"] == 600, (href, "not the square", sorted(square))
+            assert square["outline"] == cut["outline"] and square["note"] == cut["note"], (href, "the cells changed with the square")
+            assert 600 >= reach(square) > reach(cut), (href, "the ground around the cell is not there")
             assert set(cut) == {"schema", "shape", "unit", "cells", "outline", "polygons", "lines", "note", "credit"}, sorted(cut)
             assert (cut["schema"], cut["cells"]) == ("frame-v0", 1) and cut["polygons"] + cut["lines"], (href, "nothing drawn")
         assert ask(base, "/frame/moon")[0] == 404, "no such shape, as the node says it"
@@ -72,6 +83,27 @@ def every(kind, packs):
         assert hits, "the documentation answers without a model"
         return {(x["key"], x["pack"]) for x in layers["layers"]}, {p["id"] for p in ask(base, "/packs")[1]}
     return served(kind, packs, look, "community" if kind == "home" else "home")   # the role asked for wins
+
+
+def reach(cut):
+    return max(abs(v) for path in cut["polygons"] + cut["lines"] for p in path for v in p)
+
+
+def seven(base):
+    """A node with seven cells has no square, and three of its shapes are kept for the home cell alone."""
+    said = {}
+    for x in ask(base, "/layers")[1]["layers"]:
+        href = x["drawing"]["href"]
+        if href:
+            square, half = sheet(base, href)
+            assert half is None, (href, "a square with several cells")
+            if square:
+                assert square["half"] is None and square["cells"] == len(square["outline"]) == 7, (href, square["half"], square["cells"])
+                assert {k: v for k, v in square.items() if k != "half"} == ask(base, href)[1], href
+                said[href.removeprefix("/frame/")] = (square.get("partly") or {}).get("en")
+    only = "There are shapes for 1 of the 7 cells."
+    assert {"buildings", "contours"} <= set(said), said
+    assert said == {k: only if k in ("buildings", "green", "roads") else None for k in said}, said
 
 
 def answers(base):
@@ -162,7 +194,7 @@ def stops_halfway(when):
 
 with ThreadPoolExecutor(8) as pool:
     sets = {(k, p): pool.submit(every, k, p) for k in ("home", "community") for p in ("own", "all", "none")}
-    more = [pool.submit(served, "home", "all", answers), pool.submit(served, "community", "own", nobody_answers),
+    more = [pool.submit(served, "home", "own", seven, "", "--cells", "7"), pool.submit(served, "home", "all", answers), pool.submit(served, "community", "own", nobody_answers),
             pool.submit(stops_halfway, "server_bind"), pool.submit(stops_halfway, "process_request")]
     held = [pool.submit(served, "home", "own", not_now, "", "--capture", f"node1-2026-10-06-{c}") for c in ("events", "figures")]
     sets = {k: v.result() for k, v in sets.items()}

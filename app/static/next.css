@@ -347,7 +347,7 @@ button.nx-dial[aria-pressed="true"] { border-color: var(--nx-amber); box-shadow:
 .nx-kl, .nx-kd, .nx-kask { overflow-wrap: anywhere; }
 .nx-lay.gone .nx-kl { color: var(--nx-mute); }
 .nx-short { display: none; }
-.nx-kv .nx-kl { font-size: 13px; color: var(--nx-mute); }
+.nx-kv .nx-kl, .nx-part { font-size: 13px; color: var(--nx-mute); }
 .nx-kask { display: flex; align-items: center; gap: 5px; }
 .nx-narrow { display: none; }
 .nx-key > span:last-of-type:not(.nx-krow) { padding-right: 18px; }

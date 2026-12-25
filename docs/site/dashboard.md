@@ -403,7 +403,8 @@ one**, at the foot, takes you back to `/`, and your browser does not remember th
 
 Now begins with one sentence about how the place is at this moment. Under it every layer your node can hold is a sheet
 in a stack, and beside the stack each layer has a key with its name, its figure, when that figure is from and how it
-stands: live, a model, partial or not read. A layer with nothing to show says why.
+stands: live, a model, partial or not read. A layer with nothing to show says why. When a drawing has shapes for some of
+your cells only, the key says for how many.
 
 Press a sheet or its key and the layer opens:
 
