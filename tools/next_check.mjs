@@ -257,8 +257,8 @@ async function spoil(browser, node) {
   };
   for (const [name, [change, want]] of Object.entries(ways)) {
     await page.reload(); await page.waitForSelector('.nx-fig b');
-    await page.evaluate(change);
-    const said = faults(await page.evaluate(look), node).join(' ');
+    /* Changed and read in one go: the page draws its keys again when the shapes arrive, and that would put the right figure back. */
+    const said = faults(await page.evaluate(`${change};\n(${look})()`), node).join(' ');
     for (const w of want) if (!said.includes(w)) fail('the check itself', `${name} was not found`);
   }
   await close();
