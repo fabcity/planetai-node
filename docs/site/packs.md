@@ -395,6 +395,43 @@ without `data-num`, or put its explanation in its body. A scripted section lives
 `app/static/dashboard.js`, because the node serves its static files from a fixed allowlist, so it comes with the
 pack's promotion to core. The page itself is on [Dashboard](dashboard.md).
 
+## What your numbers say
+
+A pack can add a sentence of its own to [`/insights`](api.md#get-insights). Write it under `insights:` in
+`layers.yml`, beside `layers:`. If the pack has no layer, put `layers: []`. A pack can have up to four.
+
+```yaml
+layers: []
+insights:
+  - key: well-lowest                    # small letters, digits and hyphens
+    query: >                            # one row: value, at and n
+      SELECT min(mean) AS value, max(bucket) AS at, count(*) AS n
+      FROM readings_1h
+      WHERE metric = 'well_depth_m' AND bucket > now() - INTERVAL '7 days'
+    at_least: 48                        # the n it needs before the node says it
+    figure: { unit: m, dp: 1 }
+    beat: PT1H                          # optional: how often new data comes, default P1D
+    says:
+      en: "The lowest the well got this week was {value} m."
+      id: "Titik terendah air sumur minggu ini {value} m."
+      es: "Lo más bajo que llegó el pozo esta semana fue {value} m."
+```
+
+`query` is one SELECT, or a WITH that ends in one. It gives one row with `value`, `at` (the time of the newest reading
+it used) and `n` (how many readings, hours or days stand behind it). While `n` is under `at_least`, the node says
+nothing.
+
+The query can name `readings`, `readings_1h`, `readings_1h_done`, `recent_15m`, `stats`, `observations`,
+`usual_by_hour`, `sensors` and `channel_roles`. It sees readings that are public, taken outdoors and already heard, and
+`sensors` comes without names or places. Name a table plainly, without `public.` in front.
+
+It runs read only and is stopped after 2 seconds. If the query fails, or the entry has a mistake in it, that sentence is
+left out and one line in the log says why. The rest of the pack goes on working.
+
+`says` needs all three languages, and `{value}` and `{n}` are the only holes it takes. If a model worked the figure out,
+say so in the sentence and add `model: true` to `figure`. The node keeps its own keys, and when two packs use the same
+key the first pack keeps it. The fields are listed in [the pack reference](packs-reference.md#a-packs-layers).
+
 ## Sharing one
 
 Do not fork the node to write a pack for your city. Make a repository that is the pack folder, develop it in
