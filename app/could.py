@@ -253,6 +253,40 @@ def _layer(key: str) -> dict:
     return found
 
 
+def _facts() -> dict:
+    import reading  # noqa: PLC0415
+    with reading._db() as con, con.transaction(), con.cursor() as cur:
+        return reading.facts(cur)
+
+
+def _ideas() -> list[dict]:
+    """The ideas as they stand now, each with its words by language and the layer it is tied to."""
+    import reading  # noqa: PLC0415
+    have = {layer["key"] for layer in _layers()}
+    return [{"id": a["id"], "layer": a["layer_key"], "title": {"en": a["title"]}, "why": {"en": a["why"]},
+             "first_step": {"en": a["first_step"]}} for a in reading.rules(_facts(), have=have)["avenues"]]
+
+
+def idea_hash(idea: dict) -> str:
+    """Of what it asks somebody to do. The figures in its reason move from week to week and would unmark it."""
+    return fingerprint({"title": idea["title"], "first_step": idea["first_step"]})
+
+
+def idea_read(idea: dict, kept: dict) -> str | None:
+    """The day somebody there read it, or None when nobody has read these words."""
+    mark = (kept.get("read") or {}).get(f"ideas/{idea['id']}")
+    return mark.get("on") if mark and mark.get("hash") == idea_hash(idea) else None
+
+
+def _ideas_or_none() -> list[dict]:
+    """A node that cannot work its ideas out still lists the layers' sentences."""
+    try:
+        return _ideas()
+    except Exception as e:  # noqa: BLE001
+        _warn_once("the ideas are not listed (%s)", type(e).__name__)
+        return []
+
+
 @router.get("/could", dependencies=[Depends(_household)])
 def listing() -> dict:
     """Every layer's sentences as they stand, with who wrote each, whether it is off and when it was read."""
@@ -269,7 +303,8 @@ def listing() -> dict:
                          "read": kept["read"][name].get("on") if is_read(key, s, kept) else None,
                          "hash": fingerprint(s["say"])})
         out.append({"key": key, "name": layer["name"], "pack": layer["pack"], "sentences": rows})
-    return {"layers": out}
+    ideas = [{**i, "read": idea_read(i, kept), "hash": idea_hash(i)} for i in _ideas_or_none()]
+    return {"layers": out, "ideas": ideas}
 
 
 @router.put("/could/{layer}/{sid}", dependencies=[Depends(_keeper)])
@@ -354,6 +389,11 @@ def mark_read(body: dict = Body(...)) -> dict:
         for s in _all(layer["key"], layer["could"], kept):
             name = f"{layer['key']}/{s['id']}"
             if shown.get(name) == fingerprint(s["say"]):
+                marks[name] = {"on": now.date().isoformat(), "hash": shown[name]}
+    if any(str(name).startswith("ideas/") for name in shown):
+        for idea in _ideas_or_none():
+            name = f"ideas/{idea['id']}"
+            if shown.get(name) == idea_hash(idea):
                 marks[name] = {"on": now.date().isoformat(), "hash": shown[name]}
     _change(lambda doc: doc["read"].update(marks))
     return {"read": len(marks)}

@@ -9,6 +9,16 @@ layers:
     order: 20
     issue: water
     drawing: { kind: streams, shape: streams }
+    could:
+      - id: much
+        when: [{of: figure, is: ">=", than: 100}]
+        say:
+          en: "The model expects a lot of water to run this way in the next day. Clear the drains and lift anything that cannot get wet."
+          id: "Model memperkirakan banyak air akan mengalir ke sini dalam sehari ke depan. Bersihkan saluran air dan naikkan barang yang tidak boleh basah."
+      - id: any
+        say:
+          en: "After the next heavy rain, walk round and mark where water stood. Start with those places."
+          id: "Setelah hujan deras berikutnya, berkeliling dan tandai di mana air menggenang. Mulai dari tempat-tempat itu."
   - key: ground
     name: { en: Ground, id: Bentuk tanah, es: Relieve }
     group: ground
@@ -30,3 +40,13 @@ layers:
       en: The shape of the ground around this node has not been read yet.
       id: Bentuk tanah di sekitar node ini belum dibaca.
       es: Todavía no se ha leído la forma del terreno alrededor de este nodo.
+    could:
+      - id: hollow
+        when: [{of: figure, is: ">=", than: 0.5}]
+        say:
+          en: "This spot sits lower than the ground around it, so water can collect here. Give it a way out and keep what matters above floor level."
+          id: "Tempat ini lebih rendah daripada sekitarnya, jadi air bisa berkumpul di sini. Beri jalan keluar untuk air dan simpan barang penting di atas lantai."
+      - id: any
+        say:
+          en: "When it rains, watch where the water leaves this ground, and keep that way open."
+          id: "Saat hujan, perhatikan ke mana air keluar dari lahan ini, dan jaga jalurnya tetap terbuka."

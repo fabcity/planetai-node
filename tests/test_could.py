@@ -44,6 +44,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 import settings              # noqa: E402
 settings._cache = {"at": time.time() + 1e9, "rows": {}}
 import could as C            # noqa: E402
+import reading               # noqa: E402
 import layers as L           # noqa: E402
 import packs                 # noqa: E402
 
@@ -149,7 +150,7 @@ declare("nothing like a list")
 assert well()["could"] == []
 declare(S)
 assert well()["could"] == S
-assert next(x for x in L.load(packs.manifests()) if x["key"] == "soil")["could"] == []
+assert next(x for x in L.load(packs.manifests()) if x["key"] == "soil")["could"], "the node's own layer says what could be done too"
 print("  a layer keeps its good sentences, and stays when it has none")
 
 # the household's changes
@@ -269,7 +270,7 @@ layer = next(x for x in client.get("/could", headers=ACT).json()["layers"] if x[
 assert layer["name"] == WELL["name"] and layer["pack"] == "made-up", layer
 assert list(listed()) == ["high", "night", "low", "always"]
 assert all(s["read"] is None and not (s["off"] or s["own"] or s["changed"]) and s["hash"] for s in listed().values())
-assert listed("soil") == {}
+assert list(listed("soil")) == ["any"], "the node's own layer is listed with the packs'"
 
 
 def put(sid, body, code=200, layer="well"):
@@ -361,5 +362,37 @@ assert [s["id"] for s in written["added"]["well"]] == ["own-1", "not-own"], writ
 assert written["off"] == ["well/always", "well/high"], written
 assert not list(FILE.parent.glob("*.part"))
 print("  an entry the node cannot use is not lost when it writes")
+
+# the node's own layers and its packs' each have a sentence that needs nothing, in English and Indonesian
+for f in [ROOT / "app" / "layers.yml", *sorted((ROOT / "packs").glob("*/layers.yml"))]:
+    for layer in yaml.safe_load(f.read_text(encoding="utf-8"))["layers"]:
+        kept_of, wrong = C.sift(layer.get("could") or [])
+        where = f"{f.parent.name}/{layer['key']}"
+        assert not wrong, (where, wrong)
+        assert any(not s.get("when") and s["say"].get("en") and s["say"].get("id") for s in kept_of), \
+            f"{where}: no sentence without a condition"
+        assert C.choose(kept_of, None, 12, None) is not None, f"{where}: an hour with no figure still has something to do"
+print("  every layer of the node's packs has a sentence that needs no figure")
+
+# the six ideas are read and marked like the sentences, under ideas/
+EMPTY = reading.shape(latest={}, hydro=None, energy=None, index=None, supply=None, labs=None, labs_radius_km=50,
+                      air=None, held=None, yearly=[], today=datetime.now(timezone.utc).date())
+C._facts = lambda: EMPTY                                     # only the database is stood in for
+r = client.get("/could", headers=ACT).json()
+ideas = r["ideas"]
+assert len(ideas) == 4 and all(i["read"] is None and i["layer"] and i["hash"] and i["title"]["en"] and i["first_step"]["en"] for i in ideas), ideas
+assert client.get("/could").status_code == 401
+marked = client.post("/could/read", json={"seen": {f"ideas/{i['id']}": i["hash"] for i in ideas}}, headers=ADMIN)
+assert marked.status_code == 200 and marked.json() == {"read": 4}, marked.text
+assert all(i["read"] == today for i in client.get("/could", headers=ACT).json()["ideas"])
+kept_now = yaml.safe_load(FILE.read_text(encoding="utf-8"))["read"]
+assert all(set(kept_now[f"ideas/{i['id']}"]) == {"on", "hash"} for i in ideas), "the date and no name"
+assert client.post("/could/read", json={"seen": {f"ideas/{ideas[0]['id']}": "other words"}}, headers=ADMIN).json() == {"read": 0}
+
+# a changed word unmarks an idea, a changed figure does not
+gap = C._ideas()[0]
+assert C.idea_hash(gap) == C.idea_hash({**gap, "why": {"en": "another figure"}})
+assert C.idea_hash(gap) != C.idea_hash({**gap, "first_step": {"en": gap["first_step"]["en"] + "!"}})
+print("  the six ideas are marked as read in the same file, under ideas/")
 
 print("test_could: all passed")

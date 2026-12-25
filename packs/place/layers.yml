@@ -25,6 +25,16 @@ layers:
       en: The map of what is around this node has not been read yet.
       id: Peta sekitar node ini belum dibaca.
       es: Todavía no se ha leído el mapa de lo que rodea a este nodo.
+    could:
+      - id: little
+        when: [{of: figure, is: "<", than: 1}]
+        say:
+          en: "Very little green is mapped around here. Pots and a climbing plant on a hot wall are a good start."
+          id: "Sangat sedikit ruang hijau yang terpetakan di sekitar sini. Pot tanaman dan tanaman rambat di dinding yang panas sudah awal yang baik."
+      - id: any
+        say:
+          en: "Look for a hard, sunny patch that nobody needs and plant something there that will give shade."
+          id: "Cari sepetak permukaan keras yang panas dan tidak dipakai, lalu tanam sesuatu yang nanti memberi keteduhan."
   - key: built
     name: { en: Built, id: Bangunan, es: Construido }
     group: built
@@ -48,3 +58,8 @@ layers:
       en: The map of what is around this node has not been read yet.
       id: Peta sekitar node ini belum dibaca.
       es: Todavía no se ha leído el mapa de lo que rodea a este nodo.
+    could:
+      - id: any
+        say:
+          en: "If a building you know is missing from OpenStreetMap, add it. The count gets better, and so does what the node can say about this place."
+          id: "Kalau ada bangunan yang Anda tahu belum ada di OpenStreetMap, tambahkan. Hitungannya jadi lebih baik, begitu juga apa yang bisa dikatakan node tentang tempat ini."

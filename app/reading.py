@@ -217,28 +217,48 @@ THIN = 0.6            # under this share of the satellite's buildings on the pub
 # place pack ran is a finding (none drawn within its radius), not a gap.
 GAPS = (
     ("the rivers and basins round this place", ("basin_km2", "river_km", "bioregion_km2", "basin_ends"),
-     ("Find where this place's water goes", "Bioregional strategies", "bioregional")),
+     ("where-water-goes", "Find where this place's water goes", "Bioregional strategies", "bioregional")),
     ("where the grid's power comes from", ("grid", "fossil_low_pct", "fossil_high_pct"),
-     ("Find where the power comes from", "Infrastructure", "asset")),
+     ("where-power-comes-from", "Find where the power comes from", "Infrastructure", "asset")),
     ("what stands round it: buildings, roads, shops, green", ("buildings", "place_radius_km", "built_share", "green_share", "commercial_share",
      "businesses_km2", "roads_km", "poi_food", "poi_retail", "poi_education", "poi_health", "poi_worship", "poi_lodging", "poi_services") + NEAREST,
-     ("Count what stands here", "Place-based interventions", "socio-spatial")),
+     ("count-what-stands", "Count what stands here", "Place-based interventions", "socio-spatial")),
     ("this place on the Fab City Index", ("index_place", "index_label", "index_measured", "index_cells"),
-     ("Choose this node's place on the Fab City Index", "Global networks", "asset")),
+     ("choose-place", "Choose this node's place on the Fab City Index", "Global networks", "asset")),
     ("the air outside over a year", ("air_days", "air_days_over"),
-     ("Measure the air outside for a month", "Learning", "socio-spatial")),
-    ("where rain runs across the ground", ("upslope_ha",), ("See where the rain runs", "Place-based interventions", "bioregional")),
-    ("the nearest place to make and fix things", ("labs_near", "labs_radius_km", "lab_km"), ("Look for the nearest place to make and fix", "Infrastructure", "asset")),
+     ("month-of-air", "Measure the air outside for a month", "Learning", "socio-spatial")),
+    ("where rain runs across the ground", ("upslope_ha",), ("where-rain-runs", "See where the rain runs", "Place-based interventions", "bioregional")),
+    ("the nearest place to make and fix things", ("labs_near", "labs_radius_km", "lab_km"), ("nearest-make", "Look for the nearest place to make and fix", "Infrastructure", "asset")),
     ("what the satellite counts here, year by year", SAT, None),
     ("how hot the ground gets", ("heat_delta_c",), None),
     ("trees and farmed land from the satellite", ("tree_share", "crop_share"), None),
-    ("where the water comes from", SUPPLY, ("Say where this place's water comes from", "Infrastructure", "asset")),
+    ("where the water comes from", SUPPLY, ("water-source", "Say where this place's water comes from", "Infrastructure", "asset")),
     ("which of its seven cells the node holds", ("cells_held",), None),
 )
 
 
-def rules(doc: dict) -> dict:
+# The layers of the page an idea can be tied to, the most telling first. The node's own soil layer is on every node.
+IDEA_LAYERS = {
+    "walk-water": ("water",), "share-panels": ("energy",), "fill-a-cell": ("air",), "shared-bench": ("built",),
+    "shade-and-soak": ("heat",), "slow-water": ("water", "ground"), "build-sensors": ("air",),
+    "ask-clinic": ("built",), "ask-school": ("built",), "dry-days": ("water",), "repair-evening": ("built",),
+    "new-ground-rule": ("land", "built"), "map-buildings": ("built",), "lend-a-kit": ("air",),
+    "ground-floor": ("built",), "open-space": ("green", "built"),
+    "where-water-goes": ("water",), "where-power-comes-from": ("energy",), "count-what-stands": ("built",),
+    "choose-place": ("air",), "month-of-air": ("air",), "where-rain-runs": ("ground", "water"),
+    "nearest-make": ("built",), "water-source": ("water",),
+}
+
+
+def _tie(ident: str, have: set | None) -> str:
+    return next((k for k in IDEA_LAYERS[ident] if have is None or k in have), "soil")
+
+
+def rules(doc: dict, have: set | None = None) -> dict:
     """The node's own reading of its place. Pure: the same facts give the same text.
+
+    Each avenue carries an id of its own and, as `layer_key`, the layer of the page it is tied to: the first of its
+    IDEA_LAYERS that `have` holds, or the first of all when `have` is not given.
 
     Every sentence carries its figure and says no more than the figure does, a rule whose facts are missing does not
     fire, and an avenue that rests on a held figure cites it. Where fewer than four avenues fire, the gaps supply the
@@ -256,8 +276,8 @@ def rules(doc: dict) -> dict:
     found: list = []                                         # (figures it rests on, avenue)
     lab = f"the lab {near('lab_km')}" if has("lab_km") else None
 
-    def avenue(rests, title, why, first, layer, action, signal):
-        found.append((len(rests), {"title": title, "why": why, "first_step": first, "layer": layer, "action": action, "signal": signal,
+    def avenue(ident, rests, title, why, first, layer, action, signal):
+        found.append((len(rests), {"id": ident, "layer_key": _tie(ident, have), "title": title, "why": why, "first_step": first, "layer": layer, "action": action, "signal": signal,
                                    "with": lab if action == "Experiment" else None}))
 
     # --- the region it belongs to
@@ -265,7 +285,7 @@ def rules(doc: dict) -> dict:
         ends = f" that ends in {t('basin_ends')}" if has("basin_ends") else ""
         sea = has("basin_ends") and v("basin_ends") == "the sea"
         lines["region"].append(f"Rain that falls here leaves by a basin of {t('basin_km2')} km²{ends}, inside a bioregion of {t('bioregion_km2')} km².")
-        avenue(("basin_km2", "bioregion_km2"), "Walk the water from here to the sea, and mark what enters it" if sea else "Walk the water downstream, and mark what enters it",
+        avenue("walk-water", ("basin_km2", "bioregion_km2"), "Walk the water from here to the sea, and mark what enters it" if sea else "Walk the water downstream, and mark what enters it",
                f"This place drains through a basin of {t('basin_km2')} km²{ends}. What leaves the ground here goes down it.",
                "Follow the nearest river downstream for a morning with the neighbours, and photograph every drain and outfall on the way.",
                "Bioregional strategies", "Map and research", "bioregional")
@@ -275,14 +295,14 @@ def rules(doc: dict) -> dict:
         span = f"{t('fossil_low_pct')}%" if v("fossil_low_pct") == v("fossil_high_pct") else f"Between {t('fossil_low_pct')}% and {t('fossil_high_pct')}%"
         lines["region"].append(f"{span} of the electricity here is made by burning fuel, on the {t('grid')} grid.")
         if v("fossil_low_pct") >= 60:
-            avenue(("fossil_low_pct", "fossil_high_pct", "grid"), "Count the roofs that could carry panels, then share one array among neighbours",
+            avenue("share-panels", ("fossil_low_pct", "fossil_high_pct", "grid"), "Count the roofs that could carry panels, then share one array among neighbours",
                    f"At least {t('fossil_low_pct')}% of the power on the {t('grid')} grid is made by burning fuel.",
                    "List ten roofs on the street that face the sun, and ask who would share the cost of one array.",
                    "Infrastructure", "Experiment", "asset")
     if has("index_place", "index_label", "index_measured", "index_cells"):
         lines["region"].append(f"{t('index_place')} is on the Fab City Index as {t('index_label')}, with {t('index_measured')} of {t('index_cells')} cells measured.")
         if v("index_measured") < v("index_cells"):
-            avenue(("index_measured", "index_cells"), "Fill one cell of the city's Index from this node",
+            avenue("fill-a-cell", ("index_measured", "index_cells"), "Fill one cell of the city's Index from this node",
                    f"{t('index_measured')} of the {t('index_cells')} cells of {t('index_place')} on the Fab City Index {'is' if v('index_measured') == 1 else 'are'} measured. "
                    "A node that measures here can fill another.",
                    f"Open index.fab.city, find a cell of {t('index_place')} with no source, and see whether this node already holds the figure.",
@@ -292,7 +312,7 @@ def rules(doc: dict) -> dict:
                                + (f"the only one within {t('labs_radius_km')} km." if v("labs_near") == 1 else f"one of {t('labs_near')} within {t('labs_radius_km')} km."))
     elif has("labs_near", "labs_radius_km") and v("labs_near") == 0:
         lines["region"].append(f"No fab lab is listed within {t('labs_radius_km')} km.")
-        avenue(("labs_near", "labs_radius_km"), "Start a shared bench before a lab", f"No fab lab is listed within {t('labs_radius_km')} km of here.",
+        avenue("shared-bench", ("labs_near", "labs_radius_km"), "Start a shared bench before a lab", f"No fab lab is listed within {t('labs_radius_km')} km of here.",
                "Put tools and a table in one room, one evening a week, and see who comes.", "Infrastructure", "Experiment", "socio-spatial")
 
     # --- what the land allows
@@ -303,14 +323,14 @@ def rules(doc: dict) -> dict:
         lines["land"].append(f"The surface here runs {t('heat_delta_c')} °C hotter than the land around it." if hot
                              else "The surface here is no hotter than the land around it.")
         if hot:
-            avenue(("heat_delta_c",) + (("green_share",) if has("green_share") else ()), "Shade and soak the hardest ground",
+            avenue("shade-and-soak", ("heat_delta_c",) + (("green_share",) if has("green_share") else ()), "Shade and soak the hardest ground",
                    f"The surface runs {t('heat_delta_c')} °C hotter than the land around it" + (f", with {t('green_share')} of the ground green." if has("green_share") else "."),
                    "Pick the hottest stretch of street, and plant or shade twenty metres of it before the next hot season.",
                    "Place-based interventions", "Experiment", "bioregional")
     if has("upslope_ha"):
         if v("upslope_ha") >= 1:
             lines["land"].append(f"Water from {t('upslope_ha')} ha of higher ground passes this point.")
-            avenue(("upslope_ha",), "Slow the water where it gathers", f"Rain from {t('upslope_ha')} ha of higher ground runs past this point.",
+            avenue("slow-water", ("upslope_ha",), "Slow the water where it gathers", f"Rain from {t('upslope_ha')} ha of higher ground runs past this point.",
                    "After the next heavy rain, mark where water stands, and dig one soakaway there.", "Place-based interventions", "Experiment", "bioregional")
         else:
             lines["land"].append(f"Little water arrives from above: {t('upslope_ha')} ha of higher ground drains past this point.")
@@ -324,7 +344,7 @@ def rules(doc: dict) -> dict:
         lines["needs"].append(f"On {t('air_days_over')} of the {t('air_days')} days the node measured, the air outside was over the WHO guideline for a day."
                               if v("air_days_over") else f"On none of the {t('air_days')} days the node measured was the air outside over the WHO guideline for a day.")
         if v("air_days_over") * 10 >= v("air_days"):
-            avenue(("air_days_over", "air_days"), "Build sensors with the neighbours, and agree what to do on a bad day",
+            avenue("build-sensors", ("air_days_over", "air_days"), "Build sensors with the neighbours, and agree what to do on a bad day",
                    f"The air outside was over the WHO guideline on {t('air_days_over')} of the {t('air_days')} days the node measured.",
                    "Hold one evening to assemble two kits, and write down who closes which window when the figure passes the guideline.",
                    "Learning", "Experiment", "socio-spatial")
@@ -334,7 +354,7 @@ def rules(doc: dict) -> dict:
             lines["needs"].append(osm(f"A {what} is drawn within a kilometre." if v(key) == 0 else f"The nearest {what} drawn is about {t(key)} km away."))
         elif has(poi) and v(poi) == 0:
             lines["needs"].append(osm(f"No {what} is drawn {within}."))
-            avenue((poi,) + (("osm_coverage",) if has("osm_coverage") else ()), f"Ask who walks to the {short}, and what would shorten the way",
+            avenue("ask-" + short, (poi,) + (("osm_coverage",) if has("osm_coverage") else ()), f"Ask who walks to the {short}, and what would shorten the way",
                    f"The public map shows {t(poi)} {what}s {within}" + (f", and it holds {t('osm_coverage')} of the buildings here." if has("osm_coverage") else "."),
                    "Ask ten neighbours how they get there and what it costs them, and take the answers to the neighbourhood council.", "Communities", "Rethink", "socio-spatial")
     if has("market_km"):
@@ -353,11 +373,11 @@ def rules(doc: dict) -> dict:
             fill = None if v("supply_second") == k else {"truck": "trucks", "well": "a well", "spring": "a spring", "bottled": "bottled water", "rain": "rain"}.get(v("supply_second"))
             gap = f"It {v('supply_holds')}" + (f", and {fill} fill{'' if fill == 'trucks' else 's'} the gap" if fill else "") + "."
             lines["needs"].append(gap)
-            avenue(("supply_first", "supply_kind", "supply_holds"), "Count the days the tap is dry", f"{water or ''} {gap}".strip(),
+            avenue("dry-days", ("supply_first", "supply_kind", "supply_holds"), "Count the days the tap is dry", f"{water or ''} {gap}".strip(),
                    "Keep a tally on one street for a month: each dry day, each truck bought and what it paid.", "Infrastructure", "Map and research", "asset")
     if has("lab_km", "labs_near", "labs_radius_km"):
         lines["needs"].append(f"What breaks here can be mended {near('lab_km')}.")
-        avenue(("lab_km", "labs_near"), "Hold a repair evening", f"A place to make and fix things is {near('lab_km')}, "
+        avenue("repair-evening", ("lab_km", "labs_near"), "Hold a repair evening", f"A place to make and fix things is {near('lab_km')}, "
                + (f"the only one within {t('labs_radius_km')} km." if v("labs_near") == 1 else f"one of {t('labs_near')} within {t('labs_radius_km')} km."),
                "Bring five broken things to one table, and see which can be mended with what is at hand.", "Learning", "Experiment", "asset")
 
@@ -368,14 +388,14 @@ def rules(doc: dict) -> dict:
                                f"{t('buildings_then')} in {t('buildings_then_year')}."
                                + (" More roofs, less soak, more heat: each feeds the next." if up and (has("green_share") or has("heat_delta_c")) else ""))
         if up:
-            avenue(("buildings_then", "buildings_then_year", "buildings_now", "buildings_now_year"), "Agree a rule for new ground",
+            avenue("new-ground-rule", ("buildings_then", "buildings_then_year", "buildings_now", "buildings_now_year"), "Agree a rule for new ground",
                    f"{t('buildings_then')} buildings in {t('buildings_then_year')}, {t('buildings_now')} in {t('buildings_now_year')}.",
                    "Write one line the neighbourhood council can hold a builder to: what each new roof gives back in shade, or in ground that soaks.",
                    "Bioregional strategies", "Rethink", "bioregional")
     if has("osm_coverage"):
         lines["system"].append(f"{t('osm_coverage')} of the buildings the satellite sees are on the public map." + (" What is not drawn is not planned for." if thin else ""))
         if thin:
-            avenue(("osm_coverage",), "Map the missing buildings and paths together", f"Only {t('osm_coverage')} of the buildings the satellite sees are on the public map.",
+            avenue("map-buildings", ("osm_coverage",), "Map the missing buildings and paths together", f"Only {t('osm_coverage')} of the buildings the satellite sees are on the public map.",
                    "Spend two hours on openstreetmap.org with a neighbour, and draw the buildings of one street.", "Communities", "Map and research", "asset")
     if has("fossil_low_pct") and v("fossil_low_pct") >= 60:
         lines["system"].append(f"At least {t('fossil_low_pct')}% of the power used here is made by burning fuel, so every hour of use here adds to it.")
@@ -383,7 +403,7 @@ def rules(doc: dict) -> dict:
         lines["system"].append(("The node measures in none of its 7 cells." if v("cells_held") == 0 else f"The node measures in {t('cells_held')} of its 7 cells.")
                                + (" What happens in the others reaches nobody." if v("cells_held") < 7 else ""))
         if v("cells_held") < 3:
-            avenue(("cells_held",), "Lend a kit to a neighbour in a cell nobody measures",
+            avenue("lend-a-kit", ("cells_held",), "Lend a kit to a neighbour in a cell nobody measures",
                    "The node measures in none of its 7 cells." if v("cells_held") == 0 else f"The node measures in {t('cells_held')} of its 7 cells.",
                    "Open Place at Cell scale, pick an open cell, and ask one family in it to keep a sensor for a month.", "Communities", "Experiment", "asset")
 
@@ -400,14 +420,14 @@ def rules(doc: dict) -> dict:
             lines["street"].append(osm(f"No shop, café or service is drawn {within}."))
         if has("poi_lodging", "poi_retail", "poi_services") and v("poi_lodging") > 0 and v("poi_lodging") >= v("poi_retail") + v("poi_services"):
             lines["street"].append("More places house visitors than sell what people need from day to day.")
-            avenue(("poi_lodging", "poi_retail", "poi_services"), "Give one ground floor a second use that serves the people who live here",
+            avenue("ground-floor", ("poi_lodging", "poi_retail", "poi_services"), "Give one ground floor a second use that serves the people who live here",
                    f"{count('poi_lodging', 'place', 'places')} to stay {within}, against {count('poi_retail', 'shop', 'shops')} and {count('poi_services', 'service', 'services')}.",
                    "Find one ground floor that is closed most of the day, and ask its owner for two mornings a week.",
                    "Value-generating projects", "Experiment", "socio-spatial")
     if has("businesses_km2", "roads_km"):
         lines["street"].append(osm(f"{t('businesses_km2')} businesses a square kilometre, along {t('roads_km')} km of road."))
         if v("businesses_km2") < 10:
-            avenue(("businesses_km2", "roads_km"), "Open one shared space for a season, and see who comes",
+            avenue("open-space", ("businesses_km2", "roads_km"), "Open one shared space for a season, and see who comes",
                    f"{t('businesses_km2')} businesses a square kilometre along {t('roads_km')} km of road leave few places to meet by chance.",
                    "Ask the neighbourhood council for one unused ground floor or yard for three months, with a table, shade and a notice board.",
                    "Place-based interventions", "Experiment", "socio-spatial")
@@ -421,8 +441,8 @@ def rules(doc: dict) -> dict:
         if len(avenues) >= 4:
             break
         if gap and F.get(keys[0]) is None:
-            avenues.append({"title": gap[0], "why": f"The node does not hold {what} yet.", "first_step": f"On the node: {FILL[keys[0]]}. Then open Place again.",
-                            "layer": gap[1], "action": "Map and research", "signal": gap[2], "with": None})
+            avenues.append({"id": gap[0], "layer_key": _tie(gap[0], have), "title": gap[1], "why": f"The node does not hold {what} yet.", "first_step": f"On the node: {FILL[keys[0]]}. Then open Place again.",
+                            "layer": gap[2], "action": "Map and research", "signal": gap[3], "with": None})
     return {"sections": [{"id": i, "heading": h, "lines": lines[i] or [NOTHING]} for i, h in SECTIONS], "avenues": avenues, "blind": blind}
 
 

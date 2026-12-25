@@ -8,6 +8,9 @@ import json
 import re
 import sys
 from datetime import date
+from pathlib import Path
+
+import yaml
 
 import reading
 
@@ -625,6 +628,25 @@ check(_got is None and "household" in _why, f"a community node's reading refuses
 os.environ["NODE_KIND"] = "home"
 check(reading.accept(json.dumps(_hh), doc)[0] is not None, "a house's reading may say household")
 os.environ.pop("NODE_KIND") if _k is None else os.environ.__setitem__("NODE_KIND", _k)
+
+# ---------------------------------------------------------------- the ideas, each tied to a layer of the page
+ROOT = Path(__file__).resolve().parent.parent
+LAYER_KEYS = {layer["key"] for f in [ROOT / "app" / "layers.yml", *sorted(ROOT.glob("packs/*/layers.yml"))]
+              for layer in yaml.safe_load(f.read_text(encoding="utf-8"))["layers"]}
+full = reading.rules(doc, have=LAYER_KEYS)["avenues"]
+check(len(full) == 6, f"six ideas when the facts allow: {len(full)}")
+for d, name in ((doc, "node #1"), (empty, "an empty node"), (off, "a node with a misread year"), (n1(held=0, air=None), "no air")):
+    a = reading.rules(d, have=LAYER_KEYS)["avenues"]
+    check(4 <= len(a) <= 6, f"{name}: never under four ideas nor over six: {len(a)}")
+    check(len({x["id"] for x in a}) == len(a) and all(re.fullmatch(r"[a-z0-9][a-z0-9-]*", x["id"]) for x in a), f"{name}: each idea has an id of its own: {[x['id'] for x in a]}")
+    check(all(x["layer_key"] in LAYER_KEYS for x in a), f"{name}: each idea is tied to a layer the page has")
+    check(all(x["layer_key"] == "soil" for x in reading.rules(d, have={"soil"})["avenues"]), f"{name}: with only the ground's own layer every idea ties to it")
+    check(all(x["layer_key"] for x in reading.rules(d)["avenues"]), f"{name}: an idea carries a layer even when nobody says which the node has")
+ids_of = {}
+for d in (doc, empty, off, n1(held=0, air=None), n1(labs=[0.4]), n1(labs=[31.0])):
+    for a in reading.rules(d, have=LAYER_KEYS)["avenues"]:
+        ids_of.setdefault(a["title"], set()).add(a["id"])
+check(all(len(found) == 1 for found in ids_of.values()), f"an idea keeps its id whatever the figures say: {ids_of}")
 
 if fails:
     print("\n".join("  x " + f for f in fails))

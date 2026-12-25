@@ -23,3 +23,13 @@ layers:
       en: No forecast has been read for this point yet.
       id: Belum ada prakiraan yang dibaca untuk titik ini.
       es: Todavía no se ha leído ningún pronóstico para este punto.
+    could:
+      - id: windy
+        when: [{of: figure, is: ">=", than: 39}]
+        say:
+          en: "The forecast model expects strong wind. Tie down or bring in anything light, and check loose roofing."
+          id: "Model prakiraan menunjukkan angin kencang. Ikat atau simpan barang yang ringan, dan periksa atap yang longgar."
+      - id: any
+        say:
+          en: "Notice where the breeze usually comes from and keep that side open when the air outside is clean. It cools without using power."
+          id: "Perhatikan dari mana angin biasanya datang dan buka sisi itu saat udara di luar bersih. Sejuk tanpa memakai listrik."
