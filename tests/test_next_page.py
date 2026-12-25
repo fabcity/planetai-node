@@ -344,6 +344,22 @@ assert "Nobody has sent a reading." in r[1] and "nx-dial" not in r[1] and "null"
 r = now(f"const d = {D()}; d.issues.issues.hum.series.ring[2] = 33; show(d); console.log(JSON.stringify(text(out())))")
 assert "RING silent now" in r, ("a distance that read today and is silent now does not say so", r)
 print("  · four dials from the issue's figures, an empty one with its reason, and none for a layer without an issue")
+r = now(f"""show({D()}); const uses = () => [...new Set([...out().matchAll(/nx-in-sign" href="([^"]+)"/g)].map(m => m[1]))]; const a = uses();
+E('nx-signs').innerHTML = '<symbol id="nx-in-hum"></symbol>'; show({D()}); console.log(JSON.stringify([a, uses()]))""")
+assert r == [["static/signs.svg#sign-hum"], ["#nx-in-hum"]], ("a dial holds the page's drawing of what it measures, or the node's sign where the page has none", r)
+print("  · a dial shows what it measures, and the node's own sign where the page has no drawing for it")
+
+# one hour far above the rest: the day keeps its shape, the spike is cut at the top of the plot with its own figure on it
+SPIKE = {"room": [20 + i % 5 for i in range(9)] + [900] + [20 + i % 5 for i in range(14)], "yard": [22] * 24, "ring": [None] * 24, "region": None}
+DAY = """const day = () => { const o = out(), m = o.match(/nx-day[^"]*" data-distance="room" d="([^"]+)"/), y = m[1].split(/[ML]/).filter(Boolean).map(p => Number(p.split(' ')[1]));
+return { ys: y, over: [...o.matchAll(/<text class="nx-over"[^>]*>([^<]*)</g)].map(m => m[1]), ticks: [...o.matchAll(/<text class="nx-ax" data-mark[^>]*text-anchor="end">([^<]*)</g)].map(m => Number(m[1])).filter(Number.isFinite), end: [...new Set([...o.matchAll(/<text class="nx-end"[^>]*text-anchor="end">([^<]*)</g)].map(m => m[1]))], words: text(o) }; };"""
+r = now(f"""{DAY} show({D(series=SPIKE)}); const a = day(); show({D()}); const b = day(); show({D(series={**SPIKE, 'room': [20] * 23 + [900]}, stack={'room': {'value': 900, 'provenance': 'live', 'sensors': ['x']}, 'yard': None, 'ring': None, 'region': None})}); console.log(JSON.stringify([a, b, day()]))""")
+rest = [y for i, y in enumerate(r[0]["ys"]) if i != 9]
+assert max(rest) - min(rest) > 20 and r[0]["ys"][9] == 20 and max(r[0]["ticks"]) < 100, ("one spike flattens the day", r[0])
+assert r[0]["over"] == ["900.0"] and "far above the rest" in r[0]["words"] and "900.0" not in r[0]["end"], ("the spike is cut and nothing says so", r[0])
+assert r[1]["over"] == [] and "far above the rest" not in r[1]["words"], ("a plain day says its top is cut", r[1])
+assert r[2]["over"] == [] and max(r[2]["ticks"]) >= 500, ("the figure of now was taken for a spike and cut", r[2])
+print("  · one hour far above the rest does not flatten the day: it is cut at the top, with its own figure")
 
 r = now(f"""show({D()}); press({{dial: 'yard'}}); const lit = () => [E('nx-stack').innerHTML, out()].map(h => [...h.matchAll(/class="(?:nx-hex|nx-day) lit" data-distance="(\\w+)"/g)].map(m => m[1])), on = () => [...out().matchAll(/data-dial="(\\w+)" aria-pressed="true"/g)].map(m => m[1]);
 const a = [lit(), on()]; show({D()}); const b = [lit(), on()]; press({{dial: 'yard'}}); const c = [lit(), on()]; press({{dial: 'yard'}}); NX.emit('layer', 'other'); console.log(JSON.stringify([a, b, c, lit()]))""")

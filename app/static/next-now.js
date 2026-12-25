@@ -31,13 +31,17 @@ const NXNow = (() => {
     return (all.find(l => key && l.issue === key) || all.find(l => l.figure) || all[0] || {}).key || null;
   }
 
-  /* ---- one scale for the dials and the day: wide enough for every figure the node serves for them, and for the limit ---- */
+  /* ---- one scale for the dials and the day: wide enough for every figure the node serves for them, and for the limit.
+     An hour far above the rest is left out of it, or the rest would lie flat: the day cuts it at the top and writes its figure. ---- */
   function scale(issue) {
-    let low = Infinity, high = -Infinity;
-    const take = v => { if (v == null || !Number.isFinite(Number(v))) return; if (v < low) low = v; if (v > high) high = v; };
-    for (const d of distances(issue)) { take(((issue.stack || {})[d] || {}).value); ((issue.series || {})[d] || []).forEach(take); }
-    take((issue.line || {}).value);
-    return { low, high, flat: !(high > low), at: v => (high > low ? (v - low) / (high - low) : .5) };
+    const now = [], hours = [], up = (a, b) => a - b;
+    const take = (to, v) => { if (v != null && Number.isFinite(Number(v))) to.push(Number(v)); };
+    for (const d of distances(issue)) { take(now, ((issue.stack || {})[d] || {}).value); ((issue.series || {})[d] || []).forEach(v => take(hours, v)); }
+    take(now, (issue.line || {}).value);
+    hours.sort(up);
+    const all = [...now, ...hours].sort(up), low = all[0], usual = [...now, ...hours.slice(0, Math.ceil(hours.length * .95))].sort(up).pop();
+    const near = all.filter(v => v <= low + 3 * (usual - low)).pop(), high = near > low ? near : all[all.length - 1];
+    return { low, high, flat: !(high > low), at: v => (high > low ? Math.min(1, (v - low) / (high - low)) : .5) };
   }
   const turn = (cx, cy, r, deg) => { const a = deg * Math.PI / 180; return `${(cx + r * Math.sin(a)).toFixed(1)} ${(cy - r * Math.cos(a)).toFixed(1)}`; };
   const arc = (from, to) => `M${turn(36, 36, 30, from)}A30 30 0 ${to - from > 180 ? 1 : 0} 1 ${turn(36, 36, 30, to)}`;
@@ -52,6 +56,8 @@ const NXNow = (() => {
   const amount = (issue, v) => `${num(v, issue.dp)} ${issue.unit || ''}`.trim();
 
   /* ---- the dials ---- */
+  /* what a dial measures: the drawing next.html holds for it, or the node's own sign */
+  const sign = id => ($('nx-signs').innerHTML.includes(`id="nx-in-${id}"`) ? `#nx-in-${id}` : `static/signs.svg#sign-${id}`);
   function dial(issue, d, s, l) {
     const f = (issue.stack || {})[d], line = issue.line, degrees = v => -135 + 270 * s.at(v), has = !!f && f.value != null;
     const mark = (cls, x, v, anchor) => `<text class="${cls}" data-mark x="${x}" y="71.5" text-anchor="${anchor}">${esc(num(v, issue.dp))}</text>`;
@@ -62,7 +68,7 @@ const NXNow = (() => {
       + (line && line.value === s.low ? '' : mark('nx-end', 1, s.low, 'start')) + (line ? mark('nx-at', 36, line.value, 'middle') : '')
       + (line && line.value === s.high ? '' : mark('nx-end', 71, s.high, 'end'));
     const face = `<span class="nx-dface"><svg viewBox="0 0 72 76" aria-hidden="true" focusable="false"><path class="nx-track" d="${arc(-135, 135)}"/>`
-      + `<use class="nx-in-sign" href="static/signs.svg#sign-${esc(l.issue)}" x="24" y="23" width="24" height="24"/>${drawn}</svg></span>`;
+      + `<use class="nx-in-sign" href="${esc(sign(l.issue))}" x="24" y="23" width="24" height="24"/>${drawn}</svg></span>`;
     if (!has) return `<div class="nx-dial none"><span class="nx-dname">${esc(caps(label(d)))}</span> ${face} <span class="nx-dsub">${some((issue.series || {})[d]) ? 'silent now' : 'no reading here'}</span></div>`;
     return `<button type="button" class="nx-dial" data-dial="${esc(d)}" aria-pressed="${lit === d}" data-key="dial-${esc(d)}"><span class="nx-dname">${esc(caps(label(d)))}</span> ${face} `
       + `<span class="nx-fig"><b>${esc(num(f.value, issue.dp))}</b> <span>${esc(issue.unit)}</span></span> <span class="nx-dsub">${esc(from(f))}</span> ${stamp(f.provenance)}</button>`;
@@ -82,7 +88,7 @@ const NXNow = (() => {
     const low = Math.floor(s.low / step) * step, high = Math.ceil(s.high / step) * step, top = high > low ? high : low + step, places = step < 1 ? Math.ceil(-Math.log10(step)) : 0;
     const ticks = [];
     for (let v = low; v <= top + step / 2; v += step) ticks.push(v);
-    return { y: v => FLOOR - (FLOOR - TOP) * (v - low) / (top - low), ticks, places };
+    return { y: v => FLOOR - (FLOOR - TOP) * Math.min(1, (v - low) / (top - low)), top, ticks, places };
   }
   const shown = (issue, all) => (all.includes(lit) ? lit : all[0]);
   function runs(issue, d, x, y) {
@@ -127,6 +133,17 @@ const NXNow = (() => {
       return `<path class="nx-askmark${a.act ? ' act' : ''}" d="${hexa(a.x, FLOOR + 24 + 13 * n, 5.5)}"/>`;
     }).join('');
   }
+  /* the hours cut at the top: one figure, the highest, for those that stand close together */
+  function overs(issue, all, x, top) {
+    const found = [];
+    issue.buckets.forEach((t, i) => all.forEach(d => {
+      const v = issue.series[d][i], last = found[found.length - 1], at = x(t);
+      if (v == null || i < oldest(issue) || !(v > top)) return;
+      if (!last || at - last.to > 44) found.push({ to: at, x: at, v }); else { last.to = at; if (v > last.v) { last.v = v; last.x = at; } }
+    }));
+    return found;
+  }
+  const cutAt = (x, y) => `<path class="nx-cut" d="M${(x - 5).toFixed(1)} ${y + 5}l10 -5m-10 10l10 -5"/>`;
   const handAt = issue => { const x = across(issue)(issue.buckets[index(issue)]).toFixed(1); return `<path class="nx-hand" d="M${x} ${TOP}L${x} ${FLOOR}"/>`; };
   const hours = (issue, i) => days(issue).map(d => { const v = issue.series[d][i]; return [d, label(d), v == null ? 'no reading' : num(v, issue.dp)]; });
   const spoken = issue => { const i = index(issue); return [when(issue.buckets[i]), ...hours(issue, i).map(h => `${h[1]} ${h[2]}`)].join(', '); };
@@ -137,7 +154,7 @@ const NXNow = (() => {
     if (!all.length || !b.length) return '';
     const phone = matchMedia(PHONE).matches, every = phone ? 6 : 3;
     X1 = phone ? 262 : 463;
-    const x = across(issue), a = axis(s), y = a.y, filled = shown(issue, all), line = issue.line, asks = asksOf(issue, key);
+    const x = across(issue), a = axis(s), y = a.y, over = overs(issue, all, x, a.top), filled = shown(issue, all), line = issue.line, asks = asksOf(issue, key);
     const end = b.length - 1, start = Date.parse(b[end]) - SPAN, half = (X1 - X0) / 46;
     const grid = a.ticks.map(v => `<path class="nx-grid" d="M${X0} ${y(v).toFixed(1)}L${X1} ${y(v).toFixed(1)}"/>`
       + (line && Math.abs(y(v) - y(line.value)) < 14 ? '' : `<text class="nx-ax" data-mark x="${X0 - 8}" y="${y(v).toFixed(1)}" dy=".35em" text-anchor="end">${esc(num(v, a.places))}</text>`)).join('');
@@ -150,11 +167,13 @@ const NXNow = (() => {
     const red = line ? `<path class="nx-limit" d="M${X0 - 4} ${y(line.value).toFixed(1)}L${X1} ${y(line.value).toFixed(1)}"/><text class="nx-at" data-mark x="${X0 - 8}" y="${y(line.value).toFixed(1)}" dy=".35em" text-anchor="end">${esc(num(line.value, issue.dp))}</text>` : '';
     return `<div class="nx-hours"><svg class="nx-chart" viewBox="0 0 ${X1 + 114} ${asks.length ? 326 : 290}" role="img" aria-label="The last day, one line for each distance. The hour slider below reads it.">`
       + grid + `<path class="nx-base" d="M${X0} ${FLOOR}L${X1} ${FLOOR}"/>` + track(issue, filled, x, y, filled) + all.filter(d => d !== filled).map(d => track(issue, d, x, y)).join('')
+      + over.map(o => cutAt(o.x, TOP + 6) + `<text class="nx-over" x="${o.x.toFixed(1)}" y="${TOP - 6}" text-anchor="${o.x > X1 - 24 ? 'end' : 'middle'}">${esc(num(o.v, issue.dp))}</text>`).join('')
       + red + ends(issue, all, x, y) + foot + asksRow(asks) + handAt(issue)
       + b.map((t, i) => (i < oldest(issue) ? '' : `<rect class="nx-cellhour" data-hour="${i}" x="${(x(t) - half).toFixed(1)}" y="${TOP}" width="${(2 * half).toFixed(1)}" height="${FLOOR - TOP + 24}"/>`)).join('')
       + `</svg><p class="nx-read">${readout(issue)}</p>`
       + `<input type="range" id="nx-hour" data-key="hour" min="${oldest(issue)}" max="${end}" step="1" value="${index(issue)}" aria-label="Hour" aria-valuetext="${esc(spoken(issue))}"></div>`
       + '<ul class="nx-legend">' + (line ? `<li><svg viewBox="0 0 22 12" aria-hidden="true" focusable="false"><path class="nx-limit" d="M0 6H22"/></svg> the line, ${esc(amount(issue, line.value))}</li>` : '')
+      + (over.length ? `<li><svg viewBox="0 0 12 12" aria-hidden="true" focusable="false">${cutAt(6, 1)}</svg> far above the rest, cut here with the figure it reached</li>` : '')
       + (asks.length ? `<li><svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path class="nx-askmark act" d="${hexa(6, 6, 5)}"/></svg> the node asked for something to be done</li>`
         + `<li><svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path class="nx-askmark" d="${hexa(6, 6, 5)}"/></svg> the node said something, nothing to do</li>` : '') + '</ul>';
   }

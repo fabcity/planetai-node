@@ -17,7 +17,7 @@ const NXStack = (() => {
   const mark = r => 'M' + [0, 1, 2, 3, 4, 5].map(i => `${(r * Math.sin(i * Math.PI / 3)).toFixed(1)} ${(-r * Math.cos(i * Math.PI / 3)).toFixed(1)}`).join('L') + 'Z';
   const lay = inside => `<g transform="${FLAT}">${inside}</g>`;
   const SHEET = `M0 ${-B}L${A} 0L0 ${B}L${-A} 0Z`;
-  const PLAIN = line([0, 1, 2, 3, 4, 5].map(i => [460 * Math.sin(i * Math.PI / 3), -460 * Math.cos(i * Math.PI / 3)])) + 'Z';
+  const PLAIN = line([0, 1, 2, 3, 4, 5].map(i => [860 * Math.sin(i * Math.PI / 3), -860 * Math.cos(i * Math.PI / 3)])) + 'Z';
 
   const issueOf = l => ((((NX.data.issues || {}).issues || {})[l.issue]) || null);
   /* The one hexagon. It lights when the distance held up in the opened layer is one this layer has a figure for. */

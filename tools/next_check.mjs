@@ -50,7 +50,7 @@ const figures = layers => Object.fromEntries(layers.layers.filter(l => l.figure 
 
 /* ---- what is on the page: runs in the browser ---- */
 function look() {
-  const out = { text: [], marks: [], broken: [], spill: [], keys: {}, dials: {}, hours: {} }, W = document.documentElement.clientWidth;
+  const out = { text: [], marks: [], broken: [], spill: [], keys: {}, dials: {}, hours: {}, day: !!document.querySelector('.nx-chart'), overs: [...document.querySelectorAll('.nx-over')].map(e => e.textContent) }, W = document.documentElement.clientWidth;
   const shown = el => el.checkVisibility({ checkVisibilityCSS: true });
   const range = document.createRange(), walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let t = walk.nextNode(); t; t = walk.nextNode()) {
@@ -81,19 +81,22 @@ function look() {
 }
 let dials = 0;
 const only = list => [...new Set(list)].slice(0, 5).join(', ');
-/* A figure that is only a scale is still held to something: a dial's two ends are the lowest and highest figure served
-   for that subject, its middle one is the line, a figure up the side of the day is a round step over that same span, and
-   under the day stand hours of the clock. */
-function scaleFaults(marks, subject, may) {
-  const served = [], dp = subject && subject.dp;
-  if (subject) {
-    for (const d of Object.keys(subject.stack || {})) served.push((subject.stack[d] || {}).value, ...((subject.series || {})[d] || []));
-    served.push((subject.line || {}).value);
-  }
-  let low = Infinity, high = -Infinity;
-  for (const v of served) if (v != null) { if (v < low) low = v; if (v > high) high = v; }
-  const line = subject && subject.line ? print(subject.line.value, dp) : null, range = high - low || Math.abs(high) || 1;
+/* The span of one subject's dials and day: from the lowest figure served to the highest, leaving out an hour that stands
+   more than three times as far up as the figures of now, the line and all but the top twentieth of the hours. */
+function spanOf(subject) {
+  const now = [], hours = [], real = list => list.filter(v => v != null).sort((a, b) => a - b);
+  for (const d of Object.keys((subject || {}).stack || {})) { now.push((subject.stack[d] || {}).value); hours.push(...((subject.series || {})[d] || [])); }
+  if (subject) now.push((subject.line || {}).value);
+  const kept = real(hours), every = real([...now, ...hours]), low = every[0], peak = every.at(-1);
+  const usual = real([...now, ...kept.slice(0, Math.ceil(kept.length * .95))]).at(-1), near = every.filter(v => v - low <= 3 * (usual - low)).at(-1);
+  const high = near > low ? near : peak, range = high - low || Math.abs(high) || 1;
   const ten = 10 ** Math.floor(Math.log10(range / 3)), step = ten * [1, 2, 5, 10].find(k => ten * k >= range / 3);
+  return { low, high, peak, step, top: Math.ceil(high / step) * step };
+}
+/* A figure that is only a scale is still held to something: a dial's two ends are the ends of that span, its middle one is
+   the line, a figure up the side of the day is a round step over the same span, and under the day stand hours of the clock. */
+function scaleFaults(marks, subject, may) {
+  const dp = subject && subject.dp, { low, high, step } = spanOf(subject), line = subject && subject.line ? print(subject.line.value, dp) : null;
   const round = text => { const v = Number(text.replace(/,/g, '')); return Math.abs(v / step - Math.round(v / step)) < 1e-6 && v > low - step && v < high + 2 * step; };
   const fits = ([kind, text]) => {
     if (kind === 'foot') return text === '24';
@@ -115,6 +118,11 @@ function faults(seen, { answers, may }) {
     for (const [d, text] of Object.entries(seen.dials)) { const v = print(subject.stack[d].value, subject.dp); if (text !== v) said.push(`the ${seen.layer} dial for ${d} shows ${text} and the node says ${v}`); }
     for (const [d, text] of Object.entries(seen.hours)) { const v = subject.series[d].at(-1), want = v == null ? 'no reading' : print(v, subject.dp); if (text !== want) said.push(`the last ${seen.layer} hour for ${d} shows ${text} and the node says ${want}`); }
     dials += Object.keys(seen.dials).length + Object.keys(seen.hours).length;
+  }
+  if (subject && seen.day) {
+    const { peak, top } = spanOf(subject);
+    if (peak > top && !seen.overs.includes(print(peak, subject.dp))) said.push(`an hour cut with no figure: ${print(peak, subject.dp)}`);
+    if (peak <= top && seen.overs.length) said.push(`an hour cut with no need: ${only(seen.overs)}`);
   }
   const marks = scaleFaults(seen.marks, subject, may);
   if (marks.length) said.push(`a scale figure that fits no scale: ${only(marks)}`);
@@ -235,6 +243,7 @@ async function spoil(browser, node) {
     'a dial one off': [`{ const b = document.querySelector('.nx-fig b'); b.textContent = b.textContent.replace(/\\d$/, n => (Number(n) + 1) % 10); }`, ['dial for']],
     'an hour one off': [`{ const b = document.querySelector('.nx-r[data-distance] b'); b.textContent = b.textContent.replace(/\\d$/, n => (Number(n) + 1) % 10); }`, ['hour for']],
     'a new mark': [`document.querySelector('[data-mark]').textContent = '-7'`, ['fits no scale']],
+    'a cut hour without its figure': [`document.querySelector('.nx-over').remove()`, ['cut with no figure']],
     'a word broken': [`document.querySelector('#nx-head').style.cssText = 'width: 2ch; word-break: break-all'`, ['broken word']],
     'a wide box': [`document.querySelector('#nx-head').style.cssText = 'width: 900px'`, ['off the side']],
   };

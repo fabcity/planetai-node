@@ -144,6 +144,12 @@ button.nx-dial[aria-pressed="true"] { border-color: var(--nx-amber); box-shadow:
 .nx-fig { font: 400 13px/1.2 var(--mono); color: var(--nx-mute); }
 .nx-fig b { font-size: 20px; color: var(--h); }
 .nx-in-sign { color: var(--nx-ink); }
+#nx-signs { position: absolute; }
+.nx-in-line { fill: none; stroke: var(--nx-ink); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.nx-in-hue { fill: none; stroke: var(--h); stroke-width: 1.8; stroke-linecap: round; }
+.nx-in-dot { fill: var(--h); }
+.nx-cut { fill: none; stroke: var(--nx-ink); stroke-width: 1.5; }
+.nx-chart .nx-over { fill: var(--nx-ink); font-weight: 700; }
 .nx-band { fill: var(--h); fill-opacity: .17; }
 .nx-track, .nx-arc, .nx-tick { fill: none; stroke: var(--nx-ink); stroke-opacity: .34; stroke-width: 1; vector-effect: non-scaling-stroke; stroke-linecap: round; }
 .nx-arc { stroke: var(--h); stroke-opacity: 1; stroke-width: 3; }
@@ -287,14 +293,15 @@ button.nx-dial[aria-pressed="true"] { border-color: var(--nx-amber); box-shadow:
 /* One step down the stack: the key and a little, never less than most of half a sheet. */
 .nx-lay { position: relative; display: flow-root; min-height: calc(var(--hh) * .98); pointer-events: none; --h: var(--nx-mute); }
 .nx-lay.gone { min-height: 0; --h: var(--nx-mute); }
-.nx-lay.before { min-height: calc(var(--hh) * 2 + 8px); }
+.nx-lay.before { min-height: calc(var(--hh) * 2 + 32px); }
+.nx-lay.on:not(:last-child) { min-height: calc(var(--hh) * 2 + 12px); }
 .nx-lay:last-child { min-height: calc(var(--hh) + 17px); }
 .nx-sheet { position: absolute; left: calc(var(--ox) + 8px); top: calc(17px - var(--hh)); width: calc(var(--a) * 2); height: calc(var(--hh) * 2); overflow: visible; transition: transform var(--nx-t); }
 .nx-sheet path { vector-effect: non-scaling-stroke; }
 .nx-plate { fill: var(--nx-ground); pointer-events: all; cursor: pointer; }
 .nx-edge { fill: var(--h); fill-opacity: .05; stroke: var(--h); stroke-width: 1.25; stroke-opacity: .7; pointer-events: none; transition: fill-opacity var(--nx-t), stroke-width var(--nx-t); }
 .nx-lay.gone .nx-edge { fill-opacity: 0; stroke-opacity: .6; stroke-dasharray: 3 3; }
-.nx-hex { fill: var(--h); fill-opacity: .2; stroke: var(--h); stroke-width: 1.25; }
+.nx-hex { fill: var(--h); fill-opacity: .3; stroke: var(--h); stroke-width: 1.5; }
 .nx-hex.lit { fill-opacity: .65; }
 .nx-mid { fill: var(--nx-ink); }
 .nx-cells { fill: none; stroke: var(--nx-ink); stroke-opacity: .35; stroke-width: 1; }
