@@ -43,12 +43,12 @@ one more feed for the board.
 - **25 Dec: tests, their data and the docs use the middle of the node's cell.** Where one of them needs a place near
   node 1, it takes the middle of its cell, and the ground drawing that ships with the page is redrawn from there. The
   page and the node's code stay the same.
-- **25 Dec: the place pack fetches the shapes up to 1,200 m around you, and your figures keep the circle they had.**
-  Buildings, green, roads, water and the satellite's footprints now come from 1,200 m around the node, enough to hold
-  its own cell whole. Every figure still counts inside `PLACE_RADIUS_M`, 1,000 m unless you changed it, so history,
-  charts and reports carry on as before. A running node fetches once more by itself at its next poll. That fetch
-  brings the map as it is that day, so a figure can move a little if somebody edited the map since the last one, like
-  after any monthly refresh. If your `PLACE_RADIUS_M` is above 1,200 m the node keeps it for the shapes too. See
+- **25 Dec: the place pack fetches the shapes up to 1,500 m around you, and your figures keep the circle they had.**
+  Buildings, green, roads, water and the satellite's footprints now come from 1,500 m around the node. Every figure
+  still counts inside `PLACE_RADIUS_M`, 1,000 m unless you changed it, so history, charts and reports carry on as
+  before. A running node fetches once more by itself at its next poll. That fetch brings the map as it is that day, so
+  a figure can move a little if somebody edited the map since the last one, like after any monthly refresh. If your
+  `PLACE_RADIUS_M` is above 1,500 m the node keeps it for the shapes too. See
   [the place pack](docs/site/packs-reference.md#place).
 - **25 Dec: you can save your cell as a picture or a drawing.** Ask for `/frame/cell.png` or `/frame/cell.svg` with the
   household's token. The file has the buildings, the green, the roads, the water, the contour lines and the streams the
