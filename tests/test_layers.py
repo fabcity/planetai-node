@@ -765,7 +765,7 @@ class _Cur:
             return (False,)
         if "n_features" in self.sql:
             return (NOW, 1)
-        return (datetime.now(timezone.utc), 1200, -33.0, -140.0, 1000)      # shapes to 1200 m, counted to 1000
+        return (datetime.now(timezone.utc), 1500, -33.0, -140.0, 1000)      # shapes to 1500 m, counted to 1000
 
 
 class _Con(_Cur):

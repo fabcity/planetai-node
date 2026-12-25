@@ -301,7 +301,7 @@ switch, which run on `BAD_ENABLED=1`, on `INDEX_PLACE` being set, on `PREDICT_MO
 | `FORECAST_WIND_KM` | forecast | `30` | The wind field's half-width, in km. |
 | `EARTH_RADIUS_M` | earth | `5000` | Half-width of the square around the node. 5000 is about 64 MB on disk and 103 MB pulled per year. |
 | `EARTH_YEARS` | earth | blank = all | Which years to fetch; the dataset has 2017 to 2025. |
-| `PLACE_RADIUS_M` | place | `1000` | The radius the place pack counts in, in metres. It fetches the shapes to 1,200 m, or to this when it is larger. Also `/place/geojson.radius_m`. |
+| `PLACE_RADIUS_M` | place | `1000` | The radius the place pack counts in, in metres. It fetches the shapes to 1,500 m, or to this when it is larger. Also `/place/geojson.radius_m`. |
 | `PLACE_REFRESH_DAYS` | place | `30` | How often to fetch from Overpass again; a moved node fetches at once. |
 | `GROUND_RADIUS_KM` | place | `12` | Half-width in km of the street map kept on disk by `planetai run place basemap`; the earth-engine basemap uses it too. |
 | `GROUND_DRONE_RADIUS_KM` | place | `4` | How far round the node to look for OpenAerialMap drone imagery, in km. |
