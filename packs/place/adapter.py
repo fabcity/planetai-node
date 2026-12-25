@@ -11,6 +11,8 @@ dashboard and the bot like the sea and the land.
 What this is: structure, and change between refreshes. What it is not: behaviour. Nobody should read "three warungs"
 as "a busy street"; the sensors say what the street is doing.
 
+The cells a node covers are fetched besides, one a poll, and kept in tables of their own (`cell_step`).
+
 Refreshes every PLACE_REFRESH_DAYS (30). Between refreshes the metrics are recomputed from the stored features, so a new
 node has numbers on its first poll and an old one does not hammer Overpass. Data © OpenStreetMap contributors, ODbL.
 """
@@ -49,18 +51,18 @@ ROAD_EXCLUDE = {"footway", "path", "steps", "cycleway", "pedestrian", "track", "
 SHAPES_M = 1500
 
 QUERY = """(
-  way(around:{r},{lat},{lon})["building"];
-  relation(around:{r},{lat},{lon})["building"];
-  nwr(around:{r},{lat},{lon})["shop"];
-  nwr(around:{r},{lat},{lon})["amenity"];
-  nwr(around:{r},{lat},{lon})["office"];
-  nwr(around:{r},{lat},{lon})["craft"];
-  nwr(around:{r},{lat},{lon})["tourism"];
-  nwr(around:{r},{lat},{lon})["healthcare"];
-  way(around:{r},{lat},{lon})["highway"];
-  way(around:{r},{lat},{lon})["leisure"];
-  way(around:{r},{lat},{lon})["landuse"];
-  way(around:{r},{lat},{lon})["natural"];
+  way({where})["building"];
+  relation({where})["building"];
+  nwr({where})["shop"];
+  nwr({where})["amenity"];
+  nwr({where})["office"];
+  nwr({where})["craft"];
+  nwr({where})["tourism"];
+  nwr({where})["healthcare"];
+  way({where})["highway"];
+  way({where})["leisure"];
+  way({where})["landuse"];
+  way({where})["natural"];
 );"""
 
 DDL = """
@@ -96,6 +98,20 @@ DO $$ DECLARE t TEXT; BEGIN
     END IF;
   END LOOP;
 END $$;
+-- the cells the node covers, each with its own shapes, apart from the circle above so a refresh never empties a cell
+CREATE TABLE IF NOT EXISTS place_cell_features (
+  cell TEXT NOT NULL, osm_id BIGINT NOT NULL, osm_type TEXT NOT NULL, kind TEXT NOT NULL, category TEXT, name TEXT,
+  tags JSONB NOT NULL, geom geometry(Geometry, 4326) NOT NULL, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (cell, osm_type, osm_id)
+);
+CREATE INDEX IF NOT EXISTS place_cell_features_geom ON place_cell_features USING GIST (geom);
+CREATE INDEX IF NOT EXISTS place_cell_features_osm ON place_cell_features (osm_id, osm_type);
+CREATE TABLE IF NOT EXISTS place_cell_buildings_sat (
+  id BIGSERIAL PRIMARY KEY, cell TEXT NOT NULL, source TEXT NOT NULL, confidence REAL, area_m2 REAL,
+  geom geometry(Geometry, 4326) NOT NULL, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS place_cell_buildings_sat_geom ON place_cell_buildings_sat USING GIST (geom);
+CREATE INDEX IF NOT EXISTS place_cell_buildings_sat_cell ON place_cell_buildings_sat (cell);
 """
 
 
@@ -173,34 +189,49 @@ def shapes_radius(radius: int) -> int:
 def query(lat: float, lon: float, radius: int) -> str:
     """The question for Overpass: the shapes, and before them the bare ids of what stands inside the counting radius.
     Overpass says which those are, so the count is the one it would give if asked for that circle alone."""
-    around = lambda r: QUERY.format(r=r, lat=lat, lon=lon)  # noqa: E731
+    around = lambda r: QUERY.format(where=f"around:{r},{lat},{lon}")  # noqa: E731
     shapes = shapes_radius(radius)
     ids = f"{around(radius)}\nout ids;\n" if shapes != radius else ""
     return f"[out:json][timeout:90];\n{ids}{around(shapes)}\nout geom;"
 
 
-def refresh(con, hc, lat: float, lon: float, radius: int) -> int:
-    """Fetch the shapes and store them, each with whether it is counted. Returns how many are."""
+def cell_query(cell: str) -> str:
+    """The same question, asked of one cell's outline."""
+    import h3
+    outline = " ".join(f"{lat:.7f} {lon:.7f}" for lat, lon in h3.cell_to_boundary(cell))
+    where = f'poly:"{outline}"'
+    return f"[out:json][timeout:90];\n{QUERY.format(where=where)}\nout geom;"
+
+
+def _ask(hc, question: str) -> list[dict]:
+    """Put a question to Overpass and give back what it found. Raises when it stopped before the end."""
     # Overpass answers 406 to anonymous clients; say who we are, and where to write
-    r = hc.post(OVERPASS, data={"data": query(lat, lon, radius)}, timeout=120,
+    r = hc.post(OVERPASS, data={"data": question}, timeout=120,
                 headers={"User-Agent": "planetai-node/place (https://planetai.fab.city; info@fab.city)", "Accept": "application/json"})
     r.raise_for_status()
     answer = r.json()
     # a query cut short still answers 200, with what it had and a remark; stored, it would empty the place for a month
     if "error" in (answer.get("remark") or ""):
         raise RuntimeError(f"Overpass stopped before the end: {answer['remark'][:200]}")
-    els, shapes = answer.get("elements") or [], shapes_radius(radius)
+    return answer.get("elements") or []
+
+
+def _row(el: dict) -> tuple | None:
+    """One element as osm_id, osm_type, kind, category, name, tags, geom. None when it has no tags or no shape."""
+    tags = el.get("tags") or {}
+    g = _geojson(el) if tags else None
+    if not g: return None
+    kind = _kind(tags, g)
+    return (el["id"] if el["type"] == "node" else (el["id"] * 10 + (1 if el["type"] == "way" else 2)), el["type"], kind,
+            _category(tags) if kind in ("poi", "building") else None, tags.get("name"), Jsonb(tags), json.dumps(g))
+
+
+def refresh(con, hc, lat: float, lon: float, radius: int) -> int:
+    """Fetch the shapes and store them, each with whether it is counted. Returns how many are."""
+    els, shapes = _ask(hc, query(lat, lon, radius)), shapes_radius(radius)
     # everything asked for has tags, so an element without them is one of the ids
     inside = {(el["type"], el["id"]) for el in els if not el.get("tags")}
-    rows = []
-    for el in els:
-        tags = el.get("tags") or {}
-        if not tags: continue
-        g = _geojson(el)
-        if not g: continue
-        rows.append((el["id"] if el["type"] == "node" else (el["id"] * 10 + (1 if el["type"] == "way" else 2)), el["type"], _kind(tags, g),
-                     _category(tags) if _kind(tags, g) in ("poi", "building") else None, tags.get("name"), Jsonb(tags), json.dumps(g),
-                     shapes == radius or (el["type"], el["id"]) in inside))
+    rows = [(*row, shapes == radius or (el["type"], el["id"]) in inside) for el in els if (row := _row(el))]
     # two elements can share an osm_id and the first one in keeps it: what is counted goes first
     rows.sort(key=lambda row: not row[-1])
     n = sum(row[-1] for row in rows)
@@ -254,6 +285,88 @@ def satellite_refresh(con, lat: float, lon: float, radius: int) -> int:
                         "ON CONFLICT (sensor_id, metric, ts) DO UPDATE SET value = EXCLUDED.value", row)
     con.commit()
     return len(years)
+
+# ---------------------------------------------------------------- the cells the node covers, one a poll
+# The figures above are of one circle, PLACE_RADIUS_M round the node. The cells it covers have their own shapes, so
+# they can be drawn past the circle and a refresh of it leaves them alone. app/cells.py says which one is next: none on
+# a node that covers only its own.
+
+def _satellite_of(cell: str) -> list[tuple] | None:
+    """The satellite's footprints on one cell, or None where Earth Engine is not set on this node. One that is set up
+    and will not start raises, so the cell's row says why it has the map alone."""
+    import h3
+    import satellite as S
+    try:
+        ee = S.init_ee()
+    except (Exception, SystemExit) as e:  # noqa: BLE001  SystemExit where earthengine-api is not installed
+        key = os.getenv("EE_KEY_FILE")
+        if isinstance(e, Exception) and key and os.path.exists(key):
+            raise
+        log.info("place: the cell has the map only (%s)", type(e).__name__)
+        return None
+    return S.cell_footprints(ee, h3.cell_to_boundary(cell))
+
+
+def _why(e: Exception) -> str:
+    """What failed, short enough to keep on the cell's row."""
+    return f"{type(e).__name__}: {(str(e).splitlines() or [''])[0]}"[:200]
+
+
+def fetch_cell(con, hc, cell: str) -> None:
+    """One cell's shapes: the map's, and the satellite's footprints where Earth Engine is set, written in one
+    transaction. When the map's fetch fails the cell keeps what it held, node_cells says what failed, and it is tried
+    again an hour later. The satellite only adds to the map: when it does not answer, the map is still written, the old
+    footprints stay, node_cells says what did not come, and the monthly refresh asks again."""
+    try:
+        rows = [row for el in _ask(hc, cell_query(cell)) if (row := _row(el))]
+        seen, missed = None, None
+        try:
+            seen = _satellite_of(cell)
+        except Exception as e:  # noqa: BLE001
+            missed = _why(e)
+            log.warning("place: the cell has the map only (%s)", missed)
+        with con.transaction(), con.cursor() as cur:
+            cur.execute("SELECT 1 FROM node_cells WHERE cell = %s FOR UPDATE", (cell,))
+            if cur.fetchone() is None:
+                return                  # taken away while it was being fetched
+            cur.execute("DELETE FROM place_cell_features WHERE cell = %s", (cell,))
+            cur.executemany("""INSERT INTO place_cell_features (cell, osm_id, osm_type, kind, category, name, tags, geom)
+                               VALUES (%s,%s,%s,%s,%s,%s,%s, ST_SetSRID(ST_GeomFromGeoJSON(%s),4326)) ON CONFLICT DO NOTHING""",
+                            [(cell, *row) for row in rows])
+            if seen is not None:
+                cur.execute("DELETE FROM place_cell_buildings_sat WHERE cell = %s", (cell,))
+                cur.executemany("""INSERT INTO place_cell_buildings_sat (cell, source, confidence, area_m2, geom)
+                                   VALUES (%s,%s,%s,%s, ST_SetSRID(ST_GeomFromGeoJSON(%s),4326))""",
+                                [(cell, *row) for row in seen])
+            cur.execute("UPDATE node_cells SET fetched_at = now(), tried_at = now(), error = %s WHERE cell = %s", (missed, cell))
+    except Exception as e:  # noqa: BLE001
+        con.rollback()
+        why = _why(e)
+        with con.cursor() as cur:
+            cur.execute("UPDATE node_cells SET tried_at = now(), error = %s WHERE cell = %s", (why, cell))
+        con.commit()
+        log.warning("place: one cell not fetched, tried again in an hour (%s)", why)
+    else:
+        log.info("place: one cell fetched, %d shapes", len(rows))
+
+
+def cell_step(con, hc) -> None:
+    """Fetch at most one cell, the one app/cells.py names next, and drop the shapes of cells the node gave back."""
+    with con.cursor() as cur:
+        # init.sql adds the column; a database it has not reached has nowhere to say what happened to a cell
+        cur.execute("SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('node_cells') AND attname = 'fetched_at')")
+        if not cur.fetchone()[0]:
+            return
+    import cells
+    from psycopg.rows import dict_row
+    with con.cursor(row_factory=dict_row) as cur:
+        for t in ("place_cell_features", "place_cell_buildings_sat"):     # literals, never input
+            cur.execute(f"DELETE FROM {t} d WHERE NOT EXISTS (SELECT 1 FROM node_cells n WHERE n.cell = d.cell)")
+        cell = cells.next_to_fetch(cur)
+    con.commit()                        # nothing is held open while the map server is asked
+    if cell:
+        fetch_cell(con, hc, cell)
+
 
 METRICS_SQL = """
 WITH mid AS (SELECT ST_SetSRID(ST_MakePoint(%(mlon)s, %(mlat)s), 4326)::geography AS g),
@@ -318,6 +431,8 @@ def fetch(hc):
                 satellite_refresh(con, lat, lon, radius)
             except (Exception, SystemExit) as e:  # noqa: BLE001  init_ee leaves with SystemExit where earthengine-api is not installed
                 log.warning("place: Open Buildings skipped (%s: %s)", type(e).__name__, (str(e).splitlines() or [""])[0][:120])
+        else:
+            cell_step(con, hc)          # never in the same poll as the circle: one question to the map server at a time
         sat_n, sat_conf, yearly = 0, None, []
         with con.cursor() as cur:
             cur.execute("SELECT to_regclass('place_buildings_sat') IS NOT NULL")

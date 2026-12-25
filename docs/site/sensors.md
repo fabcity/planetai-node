@@ -20,8 +20,8 @@ for any source on this page.
    others carry on. Polling twice never stores a reading twice.
 3. **Check that it is yours and here.** `planetai sensors` prints one line per sensor: id, `kind`, `yours` or
    `reference`, `indoor` or `outdoor`, name. `yours` means `local`: the adapter claimed the kit and it stands
-   in one of the node's own cells, the one the node stands in or a neighbour you claimed on
-   [Place](place.md#the-seven-cells). A kit on your account outside them prints `reference`, because it is not this
+   in one of the node's own cells, the one the node stands in or another it covers
+   ([Place](place.md#the-cells-it-covers)). A kit on your account outside them prints `reference`, because it is not this
    node's measurement of this place. A kit in a cell next to the node's prints `reference` until you claim that
    cell, and `yours` from the next poll.
 4. **Check that it may be counted.** `planetai sensors --json` carries `"custody": true` on the same row. Every
@@ -81,7 +81,7 @@ reach it.
 
 `local` is two facts at once. The adapter says whether a sensor is yours, and the node checks whether it is here:
 `sources.stamp_local` sets `local` to false for any claimed sensor whose resolution-8 cell is not one of the node's
-own, the cell the node stands in and the neighbours claimed on Place (`node_cells`). It does this on every poll, so a
+own, the cell the node stands in and the others it covers (`node_cells`). It does this on every poll, so a
 claim or a release counts from the next one. It only ever narrows. A sensor no adapter claimed never becomes local,
 whatever its coordinates. A claimed sensor with no coordinates (a radio reaching the node through your own gateway, a
 purifier on the LAN) stays local, because there is no point to place in a cell. A node with no coordinates of its own leaves every claim alone.

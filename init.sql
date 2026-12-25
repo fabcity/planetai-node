@@ -799,3 +799,10 @@ CREATE TABLE IF NOT EXISTS warn_heads (
 );
 GRANT SELECT ON warn_runs, warn_outcomes, warn_heads TO planetai_ro;
 INSERT INTO schema_version (version) VALUES ('0.74') ON CONFLICT DO NOTHING;
+
+-- 0.75  Where each cell a node covers stands: fetched_at when the map of it is whole, error and tried_at when the last
+-- try failed. The place pack fetches one cell at a time and keeps each one's shapes apart from the node's own circle.
+ALTER TABLE node_cells ADD COLUMN IF NOT EXISTS fetched_at TIMESTAMPTZ;
+ALTER TABLE node_cells ADD COLUMN IF NOT EXISTS tried_at TIMESTAMPTZ;
+ALTER TABLE node_cells ADD COLUMN IF NOT EXISTS error TEXT;
+INSERT INTO schema_version (version) VALUES ('0.75') ON CONFLICT DO NOTHING;

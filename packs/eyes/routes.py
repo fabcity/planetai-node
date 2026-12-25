@@ -163,7 +163,7 @@ def check_others() -> None:
         return
     try:
         cells = {}
-        for cell in sorted(_node_cells()[0]):
+        for cell in sorted(_seven()):
             r = hc.get("https://api.gbif.org/v1/occurrence/search", timeout=60, params=[
                 ("geometry", _cell_wkt(cell)), *(("license", lc) for lc in OTHERS_LICENCES), ("limit", "0"),
                 ("facet", "speciesKey"), ("facet", "genusKey"), ("facet", "familyKey"), ("facetLimit", "1000")])
@@ -209,12 +209,21 @@ def _captures_dir() -> str:
     return d
 
 
-def _node_cells() -> tuple[set, str]:
-    """The node's seven res-8 cells (its own and the six touching it, SPEC_eyes §5) and its own res-10 cell —
-    the yardsticks `outside` and `at_home` are measured with once, on arrival."""
+def _seven() -> set:
+    """The node's own res-8 cell and the six touching it: the ground around it."""
     import h3  # noqa: PLC0415
     from geo import home_cell  # noqa: PLC0415
-    return set(h3.grid_disk(home_cell(8), 1)), home_cell(10)
+    return set(h3.grid_disk(home_cell(8), 1))
+
+
+def _node_cells() -> tuple[set, str]:
+    """The res-8 cells `outside` is measured against and the node's own res-10 cell `at_home` is measured against,
+    both once, on arrival. The cells are the seven around the node (SPEC_eyes §5), and on a community node every
+    other cell it covers."""
+    import cells as _cells  # noqa: PLC0415
+    from geo import home_cell  # noqa: PLC0415
+    covered = _cells.own(home_cell(8), {r["cell"] for r in _db.q("SELECT cell FROM node_cells")})
+    return _seven() | covered, home_cell(10)
 
 
 def _clean_picture(raw: bytes) -> tuple[bytes, str, str | None, tuple[float, float] | None]:

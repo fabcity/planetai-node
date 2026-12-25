@@ -184,7 +184,7 @@ What each `(source, metric)` is, written at every start from `config/channels.ym
 
 ### `schema_version`
 
-`version`, `applied_at`; one row per schema step: 0.4, 0.14, 0.20 to 0.23, 0.50 to 0.52, 0.54 to 0.71, 0.73 and 0.74. There is no 0.53 or 0.72 row; the alert-event tables are created without one. An up-to-date node reports `0.74` at `/health`.
+`version`, `applied_at`; one row per schema step: 0.4, 0.14, 0.20 to 0.23, 0.50 to 0.52, 0.54 to 0.71 and 0.73 to 0.75. There is no 0.53 or 0.72 row; the alert-event tables are created without one. An up-to-date node reports `0.75` at `/health`.
 
 ### `release_notices`
 
@@ -214,9 +214,13 @@ What a home keeps ([`docs/SPEC_inventory.md`](../SPEC_inventory.md)): `id`, `add
 
 The node's own resolution-8 cells: `cell` (the primary key), `claimed_at` and `claimed_by`, which is `home` for the cell
 the node stands in, `adopted` for a neighbour claimed on the first run after `LOCAL_RADIUS_M` was retired, `keeper` for one
-claimed on Place, and `agent:<name>` for one an agent claimed. A neighbour not in the table is open. Whether a claimed
+claimed by a person, `agent:<name>` for one an agent claimed, and `start` for one a community node took when it started
+because it covered fewer than nineteen. A private node's cells are its own and up to six that touch it; a community
+node's are nineteen to 500, all joined to its own. A cell not in the table is not the node's. Whether a claimed
 cell is held is worked out from `readings` on every read and never stored here. The `home` and `adopted` rows are
-written the first time the node reads its cells, the others by `POST` and `DELETE /place/cells/{cell}/claim`.
+written the first time the node reads its cells, the `start` rows when it starts, the others by `POST /place/cells` and
+`POST` and `DELETE /place/cells/{cell}/claim`. `fetched_at`, `tried_at` and `error` say when the `place` pack last
+fetched the cell's map, when it last tried, and what failed.
 
 ### `place_maps` and `place_marks`
 
@@ -247,6 +251,8 @@ day. Read `readings_1h`, never this table: the view adds the hours this table ha
 ### Pack tables
 
 The `place` pack creates `place_features` (OpenStreetMap features with a PostGIS geometry), `place_runs`, `place_yearly` and `place_buildings_sat` (Open Buildings, one row for each building, with a polygon or a multipolygon in `geom`). In `place_features` and `place_buildings_sat`, `counted` is false for a shape past `PLACE_RADIUS_M`, so a query of yours needs `WHERE counted` to match the node's figures. In `place_runs`, `radius_m` is how far the shapes were fetched and `counted_m` the radius the figures count in, empty on a run from before the two were kept apart. The `index` pack creates `index_reads`, the last good copy of each file it read from index.fab.city. Tables a pack creates inherit the read-only role's `SELECT` through default privileges.
+
+A node that covers more than one cell also has `place_cell_features` and `place_cell_buildings_sat`: the same columns as the two tables above, without `counted` and with `cell`, one row for each shape or building in each cell. The node draws its map from both. `place`'s figures still count inside `PLACE_RADIUS_M` only.
 
 ## Views
 
