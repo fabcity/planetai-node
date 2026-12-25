@@ -35,6 +35,7 @@ from psycopg.rows import dict_row      # noqa: E402
 import settings                        # noqa: E402
 settings._cache = {"at": time.time() + 1e9, "rows": {}}
 import frame                           # noqa: E402
+import ground                          # noqa: E402
 import packs                           # noqa: E402
 
 HOME = h3.latlng_to_cell(LAT, LON, 8)
@@ -298,6 +299,8 @@ terrain.mkdir(parents=True)
     "computed_at": "then", "cells": [HOME],
     "contours": {"type": "FeatureCollection", "features": [feature((-2000, 40), (2000, 40))]},
     "streams": {"type": "FeatureCollection", "features": [feature((60, -2000), (60, 2000))]}}))
+HALF = 600                                  # of the square only the node's own page reads: its side is twice this
+TERRAIN, DRAWING = (json.loads((terrain / name).read_text()) for name in ("terrain.json", "drawing.json"))
 for shape in ("contours", "streams"):
     got = frame.cut(cur, fr, shape)
     assert got["shape"] == shape and len(got["lines"]) == 1 and all_inside(fr, got)
@@ -388,9 +391,10 @@ def everything(at, held=(HOME,)):
     (out / "hydro" / "test-node" / "hydro.json").write_text(json.dumps({**RIVERS, "lat": lat, "lon": lon}))
     with contextlib.redirect_stdout(io.StringIO()):
         runpy.run_path("packs/terrain/fetch.py")
-    mine = frame.frame((lat, lon), list(held))
-    return {shape: frame.cut(cur, mine, shape) for shape in ("buildings", "green", "roads", "water", "contours",
-                                                             "streams")}
+    mine, sheet = frame.frame((lat, lon), list(held)), frame.frame((lat, lon), list(held), HALF)
+    lines = ("buildings", "green", "roads", "water", "contours", "streams")
+    return ({shape: frame.cut(cur, mine, shape) for shape in lines}
+            | {f"{shape}, the square": frame.cut(cur, sheet, shape) for shape in lines})
 
 
 one, two = everything((150, 80)), everything((-200, -120))
@@ -400,7 +404,8 @@ for shape in one:
 community = sorted(h3.grid_disk(HOME, 2))
 one, two = everything((150, 80), community), everything((-200, -120), community)
 for shape in one:
-    assert one[shape]["polygons"] + one[shape]["lines"] and one[shape]["cells"] == 19, f"{shape}: nineteen to compare"
+    assert one[shape]["polygons"] + one[shape]["lines"], f"{shape}: something to compare"
+    assert "square" in shape or one[shape]["cells"] == 19, f"{shape}: nineteen to compare"
     assert one[shape] == two[shape], f"{shape}: a community's answer depends on where in the home cell the house is"
 
 # two houses of one cell, one beside a made-up river and one far from it: the rivers are the cell's, not the house's
@@ -537,6 +542,99 @@ forward, backward = in_order(1), in_order(-1)
 assert len(forward[0]["polygons"]) == 5 and len(forward[1]["lines"]) == 2
 assert forward == backward, "rows in another order, the same answer"
 
+# ---------------------------------------------------------------- the square, which only the node's own page reads
+wide = frame.frame((LAT, LON), [HOME], HALF)
+assert frame.SHEET_M == HALF and wide.half == HALF and wide.outline == fr.outline, "the outline is still the cell"
+PLAIN = set(frame.cut(cur, fr, "roads"))
+
+
+def to_the_edge(got, tol=1.0):
+    """Every point of the answer is in the square, and the answer reaches all four of its sides."""
+    pts = [p for part in got["polygons"] + got["lines"] for p in part]
+    assert all(max(abs(x), abs(y)) <= HALF + tol for x, y in pts), "nothing past the square"
+    return {side for side, hit in (("w", min(x for x, _ in pts) < tol - HALF), ("e", max(x for x, _ in pts) > HALF - tol),
+                                   ("s", min(y for _, y in pts) < tol - HALF), ("n", max(y for _, y in pts) > HALF - tol))
+            if hit}
+
+
+wipe()
+refetched(10000)
+for x, y in ((560, 560), (600, 0), (700, 0), (0, 0)):
+    add("building", poly(box(x, y, 10)))
+sat_row(rect(-570, -570, -560, -560))
+add("green", poly(box(0, 0, 3000)))
+add("road", line((-3000, 100), (3000, 100)))
+got = frame.cut(cur, wide, "buildings")
+assert holds(got, 560, 560) and not holds(frame.cut(cur, fr, "buildings"), 560, 560), "a building outside the cell"
+assert holds(got, -565, -565), "and one the satellite saw there"
+assert holds(got, 595, 0) and not holds(got, 605, 0) and not holds(got, 700, 0), "cut at the edge of the square"
+to_the_edge(got)
+got = frame.cut(cur, wide, "green")
+assert abs(sum(area(r + r[:1]) for r in got["polygons"]) - (2 * HALF) ** 2) < 3000, "the whole square is filled"
+assert to_the_edge(got) == set("wesn")
+got = frame.cut(cur, wide, "roads")
+assert to_the_edge(got) == {"w", "e"}, "a road runs to both sides"
+assert set(got) == PLAIN | {"half"} and got["half"] == HALF and got["cells"] == 1 and got["note"] == frame.NOTE
+assert got["outline"] == frame.cut(cur, fr, "roads")["outline"] and set(frame.cut(cur, fr, "roads")) == PLAIN, \
+    "the cut to the cells says nothing of a square"
+several = frame.frame((LAT, LON), [HOME, beside], HALF)
+for shape in ("buildings", "green", "roads"):
+    one_, more = frame.cut(cur, wide, shape), frame.cut(cur, several, shape)
+    assert all(one_[k] == more[k] for k in ("polygons", "lines", "half")), "the square is round the home cell alone"
+    assert more["cells"] == 2 and len(more["outline"]) == 2 and more["note"] == frame.NOTE
+
+# how far a fetch has to reach is worked out from the cell, never from the house in it
+corner_ = h3.cell_to_boundary(HOME)[0]
+in_a_corner = tuple(m + 0.95 * (c - m) for m, c in zip(MID, corner_))
+assert h3.latlng_to_cell(*in_a_corner, 8) == HOME
+need = math.hypot(HALF, HALF) + ground.centre(*MID)[2]
+for at in (MID, (LAT, LON), in_a_corner):
+    for radius, reached in ((limit(need) + 4, True), (limit(need) - 4, False)):
+        refetched(radius, at)
+        for shape in ("buildings", "green", "roads"):
+            got = frame.cut(cur, wide, shape)
+            assert (got is not None) == reached, f"{shape}: the same answer wherever in the cell the fetch began"
+            assert frame.cut(cur, fr, shape) is not None, "and the cell itself is covered either way"
+away = h3.cell_to_latlng(sorted(set(h3.grid_disk(HOME, 3)) - set(h3.grid_disk(HOME, 2)))[0])
+refetched(limit(need) + 4, away)
+assert frame.cut(cur, wide, "roads") is None, "a fetch begun three cells away has to reach the square itself"
+refetched(10000, away)
+assert frame.cut(cur, wide, "roads") is not None
+cur.execute("DELETE FROM place_runs")
+assert frame.cut(cur, wide, "roads") is None, "never fetched, no square"
+refetched(10000)
+
+hydro = out / "hydro" / "test-node" / "hydro.json"
+hydro.write_text(json.dumps(RIVERS))
+assert to_the_edge(frame.cut(cur, wide, "water")) == {"w", "e"} and frame.cut(cur, wide, "water")["half"] == HALF
+assert 1 < (HALF * math.sqrt(2) + ground.centre(*MID)[2]) / 1000 < 2, "what reaches the corners from anywhere in the cell"
+for km, reached in ((1, False), (2, True)):
+    os.environ["HYDRO_RADIUS_KM"] = str(km)
+    hydro.write_text(json.dumps({**RIVERS, "radius_km": km}))
+    assert (frame.cut(cur, wide, "water") is not None) == reached, "the rivers were read as far as the square's corners"
+    assert frame.cut(cur, fr, "water") is not None
+del os.environ["HYDRO_RADIUS_KM"]
+hydro.write_text(json.dumps(RIVERS))
+
+(terrain / "terrain.json").write_text(json.dumps(TERRAIN))
+for half, cells_, reached in ((HALF, [HOME], True), (HALF + 100, [HOME], True), (HALF - 1, [HOME], False),
+                              (None, [HOME], False), (str(HALF), [HOME], False), (True, [HOME], False),
+                              (HALF, [beside], False)):
+    (terrain / "drawing.json").write_text(json.dumps({**DRAWING, "cells": cells_, "half_m": half}))
+    for shape, sides in (("contours", {"w", "e"}), ("streams", {"s", "n"})):
+        got = frame.cut(cur, wide, shape)
+        assert (got is not None) == reached, f"{shape}: only a drawing that says it holds the square"
+        assert not reached or (to_the_edge(got) == sides and got["half"] == HALF)
+        assert (frame.cut(cur, fr, shape) is not None) == (cells_ == [HOME]), "the cut to the cell asks for less"
+(terrain / "drawing.json").write_text(json.dumps({**DRAWING, "half_m": HALF}))
+assert frame.cut(cur, several, "contours")["half"] == HALF, "one claimed cell out of the window does not stop the square"
+(terrain / "terrain.json").write_text(json.dumps({**TERRAIN, "lat": away[0], "lon": away[1]}))
+assert frame.cut(cur, wide, "contours") is None, "heights drawn round another home do not hold this square"
+(terrain / "terrain.json").write_text(json.dumps(TERRAIN))
+(terrain / "drawing.json").write_text(json.dumps(DRAWING))
+assert frame.cut(cur, wide, "contours") is None and frame.cut(cur, fr, "contours") is not None, \
+    "a drawing made before the square was read still draws the cell"
+
 # ---------------------------------------------------------------- a cell across the 180th meridian
 at = (-35.1234, 179.9999)                                                     # made up, open sea
 cell = h3.latlng_to_cell(*at, 8)
@@ -593,6 +691,17 @@ assert page[:8] == b"\x89PNG\r\n\x1a\n"
 for said in (json.dumps(roads), drawn):
     assert HOME not in said and beside not in said and "home" not in said, "no cell id and no name"
     assert not any(near(float(n), here) for n in re.findall(r"-?\d+\.\d+", said) for here in (LAT, LON, *MID))
+# the page asks for the square and falls back, shape by shape; the two files never hold it
+round_home = frame.frame((LAT, LON), [HOME, beside], HALF)
+assert read("/frame/roads?sheet=1").json() == frame.cut(cur, round_home, "roads")
+assert read("/frame/roads?sheet=1").json()["half"] == HALF
+for path in ("/frame/cell.svg", "/frame/cell.png"):
+    assert read(path + "?sheet=1").content == read(path).content, f"{path} is cut to the cells whatever is asked"
+refetched(limit(need) - 4)
+short = read("/frame/roads?sheet=1").json()
+assert short == {**frame.cut(cur, pair, "roads"), "half": None}, "a fetch that ends short of the square: the cut to the cells"
+assert all_inside(pair, short) and "half" not in read("/frame/roads").json()
+assert read("/frame/water?sheet=1").json()["half"] == HALF, "each shape falls back by itself"
 refetched(limit(far) - 4)
 said = " ".join("".join(t.itertext()) for t in ET.fromstring(read("/frame/cell.svg").text) if t.tag.endswith("text"))
 assert re.search("Not in this drawing: buildings, green areas(,| and) roads", said), \
@@ -604,4 +713,4 @@ assert missing.status_code == 404 and missing.json() == {"detail": frame.missing
 con.rollback()
 con.close()
 print("  ✓ frame on PostGIS: cut to the cells held, holes and a ring left empty, repaired shapes, satellite, water, contours, "
-      "one answer wherever the house is, the routes")
+      "one answer wherever the house is, the square the page reads, the routes")

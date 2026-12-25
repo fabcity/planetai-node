@@ -239,12 +239,12 @@ def in_ring(x: float, y: float, ring: list) -> bool:
     return odd
 
 
-def red_tiles(cells: list[str], z: int = 14, skip: int = 0):
+def red_tiles(cells: list[str], z: int = 14, skip: int = 0, over=()):
     """A tile file over the cells: every pixel not wholly inside one of them is pure red, and each tile carries words
-    and camera data of its own. `skip` leaves that many tiles out."""
+    and camera data of its own. `skip` leaves that many tiles out, `over` is a list of (lng, lat) the tiles reach too."""
     rings = [[mercator(lng, lat, z) for lat, lng in h3.cell_to_boundary(c)] for c in cells]
-    xs = [int(x // 256) for r in rings for x, _ in r]
-    ys = [int(y // 256) for r in rings for _, y in r]
+    reach = [p for r in rings for p in r] + [mercator(lng, lat, z) for lng, lat in over]
+    xs, ys = [int(x // 256) for x, _ in reach], [int(y // 256) for _, y in reach]
     TILES.unlink(missing_ok=True)
     db = sqlite3.connect(TILES)
     db.executescript("CREATE TABLE metadata (name TEXT, value TEXT);"
@@ -399,6 +399,46 @@ for damage in (checksum, short, wrong_length, short_chunk):
 TILES.unlink()
 
 
+# ---------------------------------------------------------------- the square, which only the node's own page reads
+HALF = 600
+wide = frame.frame((LAT, LON), [HOME], HALF)
+assert frame.SHEET_M == HALF and (wide.half, one.half) == (HALF, None)
+assert wide.outline == one.outline and wide.cells == one.cells, "the cell is still the cell"
+assert wide.geojson == frame.frame((LAT * 0.5 + corner[0] * 0.5, LON * 0.5 + corner[1] * 0.5), [HOME], HALF).geojson, \
+    "round the middle of the cell, wherever the house is"
+assert wide.geojson == frame.frame((LAT, LON), two_cells, HALF).geojson, "and round the home cell alone"
+assert frame.frame((10.0, 179.998), [h3.latlng_to_cell(10.0, 179.998, 8)], HALF).across, \
+    "a square over the 180th meridian is not drawn"
+for x, y in ((601, 0), (-601, 0), (0, 601), (0, -601)):
+    assert frame._run(Rows([(0, 0), (x, y)]), wide, frame.LINES, frame.GIVEN, 2)[1], "a metre out is the rounding"
+for x, y in ((606, 0), (-606, 0), (0, 606), (0, -606)):
+    try:
+        frame._run(Rows([(0, 0), (x, y)]), wide, frame.LINES, frame.GIVEN, 2)
+    except ValueError as e:
+        assert not re.search(r"\d", str(e))
+    else:
+        raise AssertionError("a point outside the square is not handed out")
+
+red_tiles([HOME], z=16, over=wide.corners)
+raw = frame.picture(wide)
+im = clean(raw)
+assert im.size == (1600, 1600), "north up, the same metres both ways"
+last = im.width - 1
+assert all(im.getpixel(at) == RED for at in ((0, 0), (last, 0), (0, last), (last, last), (last // 2, 0), (0, last // 2))), \
+    "drawn to its edges, with nothing painted over"
+west, low, east, north = metres_of(one)
+for seen, metres in zip(fields(im), (west, -north, east, -low)):
+    assert abs(seen - (metres + HALF) / (2 * HALF) * im.width) < 20, "the cell is where its outline says"
+assert raw == frame.picture(frame.frame((LAT * 0.5 + corner[0] * 0.5, LON * 0.5 + corner[1] * 0.5), [HOME], HALF))
+got = frame.cut(None, wide, "picture")
+assert got["shape"] == "picture" and got["half"] == HALF and "half" not in frame.cut(None, one, "picture")
+
+# tiles over the cell and not over the square: the cell's picture is there, the square's is not
+red_tiles([HOME], z=18)
+assert frame.cut(None, one, "picture") and frame.cut(None, wide, "picture") is None
+TILES.unlink()
+
+
 # ---------------------------------------------------------------- the two files
 def made(fr, shape, polygons=(), lines=(), credit="", reached=None):
     return frame._answer(fr, shape, list(polygons), list(lines), [credit], reached)
@@ -418,6 +458,17 @@ CUTS = [made(one, "buildings", [square(0, 0, 40), square(100, 60, 30)], credit=O
         made(one, "streams", lines=[[[0, 300], [20, -300]]], credit="made-up heights " + "and a long tail " * 20)]
 red_tiles([HOME])
 PICTURE = frame.cut(None, one, "picture")
+
+# no file that is saved can be drawn from the square, whoever calls
+SHEET = {**CUTS[1], "lines": [[[-600, 0], [600, 0]]], "half": HALF}
+for draw in (frame.svg, frame.png):
+    for cuts_, fr in (([CUTS[1]], wide), ([CUTS[0], SHEET], one), ([SHEET], wide)):
+        try:
+            draw(cuts_, fr)
+        except ValueError as e:
+            assert not re.search(r"\d", str(e)) and str(e).endswith("."), "a plain sentence, no number and no place"
+        else:
+            raise AssertionError("a file was drawn past the cells")
 
 
 def read(text: str):
@@ -620,7 +671,7 @@ def refused(path: str, status: int) -> str:
 # without the household's token there is nothing, whatever the share level; the backup token is not the household's
 for level_ in ("off", "open"):
     settings._cache["rows"]["SHARE_LEVEL"] = level_
-    for path in [f"/frame/{s}" for s in frame.SHAPES + FILES]:
+    for path in [f"/frame/{s}{asked}" for s in frame.SHAPES + FILES for asked in ("", "?sheet=1")]:
         assert ask.get(path).status_code in (401, 403), path
         assert ask.get(path, headers={"Authorization": "Bearer wrong"}).status_code in (401, 403), path
         got = ask.get(path, headers={"Authorization": "Bearer backup-tok"})
@@ -645,6 +696,32 @@ os.environ.update(NODE_LAT="", NODE_LON="")
 for path in ("roads",) + FILES:
     assert "Set its address" in refused(f"/frame/{path}", 404), "a node with no place"
 os.environ.update(NODE_LAT=str(LAT), NODE_LON=str(LON))
+
+# the square is the page's own: asked for by name, for the same reader, and a shape that has none answers the cells
+real = frame.cut
+bigger = {**CUTS[1], "lines": [[[-600, 0], [600, 0]]], "half": HALF}
+frame.cut = lambda cur, fr, shape: (bigger if fr.half else CUTS[1]) if shape == "roads" else \
+    None if fr.half else {c["shape"]: c for c in CUTS}.get(shape)
+assert ask.get("/frame/roads?sheet=1", headers=KEY).json() == bigger
+assert ask.get("/frame/water?sheet=1", headers=KEY).json() == {**CUTS[3], "half": None}
+for asked in ("", "?sheet=", "?sheet=0", "?sheet=2", "?sheet=true", "?half=600"):
+    got = ask.get(f"/frame/roads{asked}", headers=KEY)
+    assert got.status_code == 200 and got.json() == CUTS[1], asked
+for name in FILES:
+    assert ask.get(f"/frame/{name}?sheet=1", headers=KEY).content == ask.get(f"/frame/{name}", headers=KEY).content, name
+frame.cut = real
+red_tiles([HOME], z=16, over=wide.corners)
+got = ask.get("/frame/picture?sheet=1", headers=KEY)
+assert got.content == frame.picture(wide) and got.headers["x-half"] == str(HALF)
+assert unquote(got.headers["x-credit"]) == "made-up satellite" and got.headers["cache-control"] == "no-store"
+got = ask.get("/frame/picture", headers=KEY)
+assert got.content == frame.picture(one) and "x-half" not in got.headers
+red_tiles([HOME], z=18)
+got = ask.get("/frame/picture?sheet=1", headers=KEY)
+assert got.content == frame.picture(one) and "x-half" not in got.headers, "the cell's picture, and it says so"
+TILES.unlink()
+for shape in frame.SHAPES:
+    assert refused(f"/frame/{shape}?sheet=1", 404) == frame.missing(shape)
 
 # a shape as it was cut, and the picture as an image with its credit beside it
 cut = frame.cut
@@ -723,4 +800,4 @@ assert not PLACE.search(Log.said) and "Traceback" not in Log.said and "damaged" 
 TILES.unlink()
 
 print("  ✓ frame: metres from the cell's middle, inside, the drawing's guards, what to run, the picture's tiles, "
-      "the picture, the two files and their routes")
+      "the picture, the square the page reads, the two files and their routes")
