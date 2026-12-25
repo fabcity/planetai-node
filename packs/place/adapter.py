@@ -1,11 +1,12 @@
 """What is around this node, from OpenStreetMap, kept in PostGIS, summarised once a month.
 
-Fetches everything OSM knows inside PLACE_RADIUS_M of the node (default 1000 m): buildings, shops and amenities, roads,
-green space. Stores the geometries in PostGIS (the node's own database, with the extension), then answers a fixed set
-of questions in SQL: how many buildings and how much of the ground they cover; how many places of each kind (food,
-retail, education, health, worship, lodging, services); what share of buildings are commercial; kilometres of road;
-share of green; distance to the nearest school, clinic, market. The answers are readings on sensor `place-point`,
-kind `map`, scale `community`, so they appear in /observations, the dashboard and the bot like the sea and the land.
+Fetches everything OSM knows within 1200 m of the node: buildings, shops and amenities, roads, green space. Stores the
+geometries in PostGIS (the node's own database, with the extension), then answers a fixed set of questions in SQL about
+what stands inside PLACE_RADIUS_M (default 1000 m), and counts nothing past it: how many buildings and how much of the
+ground they cover; how many places of each kind (food, retail, education, health, worship, lodging, services); what
+share of buildings are commercial; kilometres of road; share of green; distance to the nearest school, clinic, market.
+The answers are readings on sensor `place-point`, kind `map`, scale `community`, so they appear in /observations, the
+dashboard and the bot like the sea and the land.
 
 What this is: structure, and change between refreshes. What it is not: behaviour. Nobody should read "three warungs"
 as "a busy street"; the sensors say what the street is doing.
@@ -43,8 +44,11 @@ GREEN_TAGS = {("leisure", "park"), ("leisure", "garden"), ("leisure", "nature_re
               ("landuse", "recreation_ground"), ("natural", "wood"), ("natural", "scrub"), ("natural", "grassland"), ("natural", "heath")}
 ROAD_EXCLUDE = {"footway", "path", "steps", "cycleway", "pedestrian", "track", "bridleway", "corridor", "proposed", "construction"}
 
-QUERY = """[out:json][timeout:90];
-(
+# How far the shapes are fetched, whatever PLACE_RADIUS_M counts: the node's own cell is whole within 1200 m of any
+# point in it. Every number stays inside PLACE_RADIUS_M, and a row past it is stored with counted = FALSE.
+SHAPES_M = 1200
+
+QUERY = """(
   way(around:{r},{lat},{lon})["building"];
   relation(around:{r},{lat},{lon})["building"];
   nwr(around:{r},{lat},{lon})["shop"];
@@ -57,8 +61,7 @@ QUERY = """[out:json][timeout:90];
   way(around:{r},{lat},{lon})["leisure"];
   way(around:{r},{lat},{lon})["landuse"];
   way(around:{r},{lat},{lon})["natural"];
-);
-out geom;"""
+);"""
 
 DDL = """
 CREATE EXTENSION IF NOT EXISTS postgis;
@@ -70,6 +73,7 @@ CREATE TABLE IF NOT EXISTS place_features (
   name      TEXT,
   tags      JSONB NOT NULL,
   geom      geometry(Geometry, 4326) NOT NULL,
+  counted   BOOLEAN NOT NULL DEFAULT TRUE,  -- inside PLACE_RADIUS_M; the rest is there to be drawn
   fetched_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS place_features_geom ON place_features USING GIST (geom);
@@ -81,6 +85,17 @@ CREATE TABLE IF NOT EXISTS place_runs (
 -- described the previous address. Additive for nodes that ran before v0.33.4.
 ALTER TABLE place_runs ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION;
 ALTER TABLE place_runs ADD COLUMN IF NOT EXISTS lon DOUBLE PRECISION;
+-- radius_m is how far the run fetched and counted_m how far it counts. NULL on a run from before 25 Dec 2026, which
+-- counted all it fetched; its rows keep the default above, so every figure holds until the next fetch.
+ALTER TABLE place_runs ADD COLUMN IF NOT EXISTS counted_m INT;
+-- asked first, because ALTER TABLE waits for every reader even when there is nothing to add, and this runs every poll
+DO $$ DECLARE t TEXT; BEGIN
+  FOREACH t IN ARRAY ARRAY['place_features', 'place_buildings_sat'] LOOP
+    IF to_regclass(t) IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass(t) AND attname = 'counted' AND NOT attisdropped) THEN
+      EXECUTE format('ALTER TABLE %I ADD COLUMN counted BOOLEAN NOT NULL DEFAULT TRUE', t);
+    END IF;
+  END LOOP;
+END $$;
 """
 
 
@@ -150,12 +165,33 @@ def moved(lat: float, lon: float, prev_lat, prev_lon, radius_m: int) -> bool:
     return metres(prev_lat, prev_lon, lat, lon) > max(radius_m * MOVE_FRAC, MOVE_MIN_M)
 
 
+def shapes_radius(radius: int) -> int:
+    """How far to fetch for a node that counts within `radius`: never less than it counts."""
+    return max(SHAPES_M, radius)
+
+
+def query(lat: float, lon: float, radius: int) -> str:
+    """The question for Overpass: the shapes, and before them the bare ids of what stands inside the counting radius.
+    Overpass says which those are, so the count is the one it would give if asked for that circle alone."""
+    around = lambda r: QUERY.format(r=r, lat=lat, lon=lon)  # noqa: E731
+    shapes = shapes_radius(radius)
+    ids = f"{around(radius)}\nout ids;\n" if shapes != radius else ""
+    return f"[out:json][timeout:90];\n{ids}{around(shapes)}\nout geom;"
+
+
 def refresh(con, hc, lat: float, lon: float, radius: int) -> int:
+    """Fetch the shapes and store them, each with whether it is counted. Returns how many are."""
     # Overpass answers 406 to anonymous clients; say who we are, and where to write
-    r = hc.post(OVERPASS, data={"data": QUERY.format(r=radius, lat=lat, lon=lon)}, timeout=120,
+    r = hc.post(OVERPASS, data={"data": query(lat, lon, radius)}, timeout=120,
                 headers={"User-Agent": "planetai-node/place (https://planetai.fab.city; info@fab.city)", "Accept": "application/json"})
     r.raise_for_status()
-    els = r.json().get("elements") or []
+    answer = r.json()
+    # a query cut short still answers 200, with what it had and a remark; stored, it would empty the place for a month
+    if "error" in (answer.get("remark") or ""):
+        raise RuntimeError(f"Overpass stopped before the end: {answer['remark'][:200]}")
+    els, shapes = answer.get("elements") or [], shapes_radius(radius)
+    # everything asked for has tags, so an element without them is one of the ids
+    inside = {(el["type"], el["id"]) for el in els if not el.get("tags")}
     rows = []
     for el in els:
         tags = el.get("tags") or {}
@@ -163,16 +199,20 @@ def refresh(con, hc, lat: float, lon: float, radius: int) -> int:
         g = _geojson(el)
         if not g: continue
         rows.append((el["id"] if el["type"] == "node" else (el["id"] * 10 + (1 if el["type"] == "way" else 2)), el["type"], _kind(tags, g),
-                     _category(tags) if _kind(tags, g) in ("poi", "building") else None, tags.get("name"), Jsonb(tags), json.dumps(g)))
+                     _category(tags) if _kind(tags, g) in ("poi", "building") else None, tags.get("name"), Jsonb(tags), json.dumps(g),
+                     shapes == radius or (el["type"], el["id"]) in inside))
+    # two elements can share an osm_id and the first one in keeps it: what is counted goes first
+    rows.sort(key=lambda row: not row[-1])
+    n = sum(row[-1] for row in rows)
     with con.cursor() as cur:
         cur.execute("DELETE FROM place_features")
-        cur.executemany("""INSERT INTO place_features (osm_id, osm_type, kind, category, name, tags, geom)
-                           VALUES (%s,%s,%s,%s,%s,%s, ST_SetSRID(ST_GeomFromGeoJSON(%s),4326)) ON CONFLICT (osm_id) DO NOTHING""", rows)
-        cur.execute("INSERT INTO place_runs (run_at, radius_m, n_features, source, lat, lon) VALUES (now(), %s, %s, 'overpass', %s, %s)",
-                    (radius, len(rows), lat, lon))
+        cur.executemany("""INSERT INTO place_features (osm_id, osm_type, kind, category, name, tags, geom, counted)
+                           VALUES (%s,%s,%s,%s,%s,%s, ST_SetSRID(ST_GeomFromGeoJSON(%s),4326), %s) ON CONFLICT (osm_id) DO NOTHING""", rows)
+        cur.execute("INSERT INTO place_runs (run_at, radius_m, counted_m, n_features, source, lat, lon) VALUES (now(), %s, %s, %s, 'overpass', %s, %s)",
+                    (shapes, radius, n, lat, lon))
     con.commit()
-    log.info("place: %d features within %d m from Overpass", len(rows), radius)
-    return len(rows)
+    log.info("place: %d features within %d m from Overpass, and %d more to draw, to %d m", n, radius, len(rows) - n, shapes)
+    return n
 
 
 
@@ -202,7 +242,7 @@ def satellite_refresh(con, lat: float, lon: float, radius: int) -> int:
     count 64 times low this way (18 Nov 2026)."""
     import satellite as S
     ee = S.init_ee()
-    S.footprints(ee, con, lat, lon, radius)
+    S.footprints(ee, con, lat, lon, radius, shapes_radius(radius))
     years = S.yearly(ee, lat, lon, radius)
     with con.cursor() as cur:
         cur.execute("CREATE TABLE IF NOT EXISTS place_yearly (year INT PRIMARY KEY, buildings REAL, height_m REAL, fetched_at TIMESTAMPTZ DEFAULT now())")
@@ -217,17 +257,18 @@ def satellite_refresh(con, lat: float, lon: float, radius: int) -> int:
 
 METRICS_SQL = """
 WITH mid AS (SELECT ST_SetSRID(ST_MakePoint(%(mlon)s, %(mlat)s), 4326)::geography AS g),
+inside AS (SELECT kind, category, tags, geom FROM place_features WHERE counted),
 b AS (SELECT count(*) AS n, coalesce(sum(ST_Area(geom::geography)),0) AS area,
              count(*) FILTER (WHERE (tags->>'building') = ANY(%(commercial)s) OR tags ? 'shop' OR tags ? 'office' OR tags->>'amenity' = ANY(%(food)s)) AS commercial
-      FROM place_features WHERE kind='building'),
-p AS (SELECT category, count(*) AS n FROM place_features WHERE kind='poi' GROUP BY category),
-r AS (SELECT coalesce(sum(ST_Length(geom::geography)),0)/1000 AS km FROM place_features WHERE kind='road' AND NOT (tags->>'highway' = ANY(%(road_exclude)s))),
-g AS (SELECT coalesce(sum(ST_Area(geom::geography)),0) AS area FROM place_features WHERE kind='green'),
+      FROM inside WHERE kind='building'),
+p AS (SELECT category, count(*) AS n FROM inside WHERE kind='poi' GROUP BY category),
+r AS (SELECT coalesce(sum(ST_Length(geom::geography)),0)/1000 AS km FROM inside WHERE kind='road' AND NOT (tags->>'highway' = ANY(%(road_exclude)s))),
+g AS (SELECT coalesce(sum(ST_Area(geom::geography)),0) AS area FROM inside WHERE kind='green'),
 d AS (SELECT
-  (SELECT min(ST_Distance(f.geom::geography, mid.g)) FROM place_features f, mid WHERE f.category='education') AS school,
-  (SELECT min(ST_Distance(f.geom::geography, mid.g)) FROM place_features f, mid WHERE f.category='health') AS health,
-  (SELECT min(ST_Distance(f.geom::geography, mid.g)) FROM place_features f, mid WHERE f.category='market') AS market,
-  (SELECT min(ST_Distance(f.geom::geography, mid.g)) FROM place_features f, mid WHERE f.category='worship') AS worship)
+  (SELECT min(ST_Distance(f.geom::geography, mid.g)) FROM inside f, mid WHERE f.category='education') AS school,
+  (SELECT min(ST_Distance(f.geom::geography, mid.g)) FROM inside f, mid WHERE f.category='health') AS health,
+  (SELECT min(ST_Distance(f.geom::geography, mid.g)) FROM inside f, mid WHERE f.category='market') AS market,
+  (SELECT min(ST_Distance(f.geom::geography, mid.g)) FROM inside f, mid WHERE f.category='worship') AS worship)
 SELECT b.n AS buildings, b.area AS building_area_m2, b.commercial AS commercial_buildings, r.km AS roads_km, g.area AS green_area_m2,
        d.school, d.health, d.market, d.worship,
        (SELECT json_object_agg(category, n) FROM p) AS pois
@@ -241,18 +282,20 @@ def fetch(hc):
     with psycopg.connect(os.environ["DATABASE_URL"]) as con:
         with con.cursor() as cur:
             cur.execute(DDL); con.commit()
-            cur.execute("SELECT run_at, radius_m, lat, lon FROM place_runs ORDER BY run_at DESC LIMIT 1"); last = cur.fetchone()
+            cur.execute("SELECT run_at, radius_m, lat, lon, coalesce(counted_m, radius_m) FROM place_runs ORDER BY run_at DESC LIMIT 1"); last = cur.fetchone()
         # Why a refresh happens, said out loud: the log line is how an operator who moved a node sees that the
         # features followed. A move is the one reason that also invalidates the satellite caches below.
         why, point_moved = None, False
         if last is None:
             why = "first run"
-        elif last[1] != radius:
-            why = f"radius {last[1]} to {radius} m"
+        elif last[4] != radius:
+            why = f"radius {last[4]} to {radius} m"
         elif last[2] is None or last[3] is None:
             why = "the stored run did not record where it was fetched"
         elif moved(lat, lon, last[2], last[3], radius):
             why, point_moved = f"the node moved {metres(last[2], last[3], lat, lon):.0f} m", True
+        elif last[1] != shapes_radius(radius):        # a run from before the shapes went further than the count
+            why = f"shapes from {last[1]} to {shapes_radius(radius)} m"
         elif last[0] < datetime.now(timezone.utc) - timedelta(days=days):
             why = f"older than {days} days"
         if why:
@@ -279,7 +322,7 @@ def fetch(hc):
         with con.cursor() as cur:
             cur.execute("SELECT to_regclass('place_buildings_sat') IS NOT NULL")
             if cur.fetchone()[0]:
-                cur.execute("SELECT count(*), avg(confidence) FROM place_buildings_sat WHERE source='open_buildings_v3'"); sat_n, sat_conf = cur.fetchone()
+                cur.execute("SELECT count(*), avg(confidence) FROM place_buildings_sat WHERE source='open_buildings_v3' AND counted"); sat_n, sat_conf = cur.fetchone()
             cur.execute("SELECT to_regclass('place_yearly') IS NOT NULL")
             if cur.fetchone()[0]:
                 cur.execute("SELECT year, buildings, height_m FROM place_yearly ORDER BY year"); yearly = cur.fetchall()

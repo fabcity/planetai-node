@@ -23,10 +23,12 @@ TEMPORAL = "GOOGLE/Research/open-buildings-temporal/v1"
 DDL = """
 CREATE TABLE IF NOT EXISTS place_buildings_sat (
   id BIGSERIAL PRIMARY KEY, source TEXT NOT NULL, confidence REAL, area_m2 REAL,
-  geom geometry(Geometry, 4326) NOT NULL, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  geom geometry(Geometry, 4326) NOT NULL, counted BOOLEAN NOT NULL DEFAULT TRUE, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 -- a building's outline can have several parts; until 24 Dec 2026 the column took one, and a running node still has it
 ALTER TABLE place_buildings_sat ALTER COLUMN geom TYPE geometry(Geometry, 4326);
+-- inside PLACE_RADIUS_M; the rest is there to be drawn (adapter.py, SHAPES_M)
+ALTER TABLE place_buildings_sat ADD COLUMN IF NOT EXISTS counted BOOLEAN NOT NULL DEFAULT TRUE;
 CREATE INDEX IF NOT EXISTS place_buildings_sat_geom ON place_buildings_sat USING GIST (geom);
 """
 
@@ -63,27 +65,34 @@ def _quadrants(ee, lat, lon, radius_m):
     return circle, quads
 
 
-def footprints(ee, con, lat, lon, radius_m, min_confidence=0.65):
-    """Open Buildings V3 footprints within the radius → place_buildings_sat. Returns (count, mean_confidence)."""
-    circle, quads = _quadrants(ee, lat, lon, radius_m)
+def footprints(ee, con, lat, lon, radius_m, shapes_m, min_confidence=0.65):
+    """Open Buildings V3 footprints as far as `shapes_m` → place_buildings_sat, the ones that touch the circle of
+    `radius_m` as counted. Returns (count, mean_confidence) of those."""
+    inner, quads = _quadrants(ee, lat, lon, radius_m)
+    circle, asked = inner, [(q, True) for q in quads]
+    if shapes_m > radius_m:                  # what is left of the wider circle, after the one that is counted
+        circle, wider = _quadrants(ee, lat, lon, shapes_m)
+        asked += [(q.difference(inner, 1), False) for q in wider]
     fc = ee.FeatureCollection(V3).filterBounds(circle).filter(ee.Filter.gte("confidence", min_confidence))
     # Whole buildings: cut on the quadrant's sides, the pieces would point at the house. One on a side comes back from
     # each quadrant it touches, with the same outline, so the outline is the key and the building is kept once.
+    # The counted circle is asked first: a building on its edge touches what is left as well, and stays counted.
     seen = {}
-    for q in quads:
+    for q, counted in asked:
         for f in fc.filterBounds(q).getInfo().get("features", []):
             g = f.get("geometry") or {}
             if g.get("type") in ("Polygon", "MultiPolygon"):
-                seen[json.dumps(g)] = (float(f["properties"].get("confidence") or 0), float(f["properties"].get("area_in_meters") or 0))
-    rows = [("open_buildings_v3", conf, area, g) for g, (conf, area) in seen.items()]
+                seen.setdefault(json.dumps(g), (float(f["properties"].get("confidence") or 0), float(f["properties"].get("area_in_meters") or 0), counted))
+    rows = [("open_buildings_v3", conf, area, g, counted) for g, (conf, area, counted) in seen.items()]
     with con.cursor() as cur:
         cur.execute(DDL)
         cur.execute("DELETE FROM place_buildings_sat WHERE source='open_buildings_v3'")
-        cur.executemany("INSERT INTO place_buildings_sat (source, confidence, area_m2, geom) VALUES (%s,%s,%s, ST_SetSRID(ST_GeomFromGeoJSON(%s),4326))", rows)
+        cur.executemany("INSERT INTO place_buildings_sat (source, confidence, area_m2, geom, counted) VALUES (%s,%s,%s, ST_SetSRID(ST_GeomFromGeoJSON(%s),4326), %s)", rows)
     con.commit()
-    conf = sum(r[1] for r in rows) / len(rows) if rows else 0.0
-    log.info("place: %d Open Buildings footprints within %d m (mean confidence %.2f)", len(rows), radius_m, conf)
-    return len(rows), conf
+    confs = [r[1] for r in rows if r[4]]
+    n, conf = len(confs), sum(confs) / len(confs) if confs else 0.0
+    log.info("place: %d Open Buildings footprints within %d m (mean confidence %.2f), and %d more to draw, to %d m", n, radius_m, conf, len(rows) - n, shapes_m)
+    return n, conf
 
 
 NATIVE_M2 = 0.25    # every band of the Temporal dataset is a 0.5 m pixel; 4 m is what the model resolves, not the grid

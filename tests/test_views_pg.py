@@ -178,7 +178,7 @@ import types  # noqa: E402
 sys.path.insert(0, "packs/place")
 import adapter as place  # noqa: E402
 
-sys.modules["satellite"] = types.SimpleNamespace(init_ee=lambda: None, footprints=lambda ee, c, lat, lon, r: (0, 0.0),
+sys.modules["satellite"] = types.SimpleNamespace(init_ee=lambda: None, footprints=lambda ee, c, lat, lon, r, shapes: (0, 0.0),
                                                 yearly=lambda ee, lat, lon, r: [(2016, 5464.0, 4.1), (2020, 6900.0, None), (2023, 8076.0, None)])
 held = types.SimpleNamespace(cursor=con.cursor, commit=lambda: None)
 SERIES = "SELECT extract(year FROM ts)::int AS y, metric, value FROM readings WHERE sensor_id = 'place-point' AND metric LIKE 'sat%%yearly' ORDER BY ts, metric"
