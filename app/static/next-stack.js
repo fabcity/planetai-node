@@ -1,65 +1,128 @@
 /* The layers on Now, one lying over the other: a sheet for each layer the node holds and, beside it, the key that
    says what it reads. Both open the layer. Everything written here comes from /layers and /issues; the script
-   places it and works nothing out. The hexagons say how far a figure reaches, from the house out to the region:
-   one for each distance that has a figure, and a single one for a layer that is read at no distance. */
+   places it and works nothing out. A sheet with a figure carries one plain hexagon, or the node's own shapes where
+   the node serves them. A sheet without a figure is dashed and empty. */
 const NXStack = (() => {
-  const { esc, say, num } = NX;
+  const { esc, say, num, caps } = NX;
   const KINDS = ['streams', 'hexagons', 'outlines', 'contours', 'picture', 'rings'];
-  const REACH = { region: .86, ring: .62, yard: .4, room: .2 };
+  const DISTANCES = ['room', 'yard', 'ring', 'region'];
   const WORDS = { live: 'live', partial: 'partial', absent: 'not read' };
   let open = false, last = null, drawn = null, wired = null;
+  const frames = new Map();
 
-  /* The square of ground seen from a corner: east to the right and down, north up and to the right. */
-  const at = (x, y) => `${((x - y) * 50).toFixed(1)} ${((x + y) * 26).toFixed(1)}`;
-  const shape = points => 'M' + points.map(([x, y]) => at(x, y)).join('L') + 'Z';
-  const PLATE = shape([[-1, -1], [1, -1], [1, 1], [-1, 1]]);
-  const hexagon = r => shape([0, 1, 2, 3, 4, 5].map(i => [r * Math.sin(i * Math.PI / 3), -r * Math.cos(i * Math.PI / 3)]));
+  /* ---- the sheet's plane, seen from a corner: metres from the middle of the node's own cell, x east and y south ---- */
+  const HALF = 1180, A = 175, B = 66.5, C = A / (2 * HALF), S = C * B / A;
+  const FLAT = `matrix(${C.toFixed(5)} ${S.toFixed(5)} ${(-C).toFixed(5)} ${S.toFixed(5)} 0 0)`;
+  const line = points => 'M' + points.map(([x, y]) => `${x.toFixed(0)} ${y.toFixed(0)}`).join('L');
+  const mark = r => 'M' + [0, 1, 2, 3, 4, 5].map(i => `${(r * Math.sin(i * Math.PI / 3)).toFixed(1)} ${(-r * Math.cos(i * Math.PI / 3)).toFixed(1)}`).join('L') + 'Z';
+  const lay = inside => `<g transform="${FLAT}">${inside}</g>`;
+  const SHEET = `M0 ${-B}L${A} 0L0 ${B}L${-A} 0Z`;
+  const PLAIN = line([0, 1, 2, 3, 4, 5].map(i => [460 * Math.sin(i * Math.PI / 3), -460 * Math.cos(i * Math.PI / 3)])) + 'Z';
 
   const issueOf = l => ((((NX.data.issues || {}).issues || {})[l.issue]) || null);
-  const reach = (l, lit) => {
-    const stack = (issueOf(l) || {}).stack || {}, far = Object.keys(REACH).filter(d => stack[d]);
-    return far.length ? far.map(d => `<path class="nx-hex${d === lit ? ' lit' : ''}" data-distance="${d}" d="${hexagon(REACH[d])}"/>`).join('')
-      : `<path class="nx-hex" d="${hexagon(REACH.ring)}"/>`;
+  /* The one hexagon. It lights when the distance held up in the opened layer is one this layer has a figure for. */
+  const plain = (l, lit) => {
+    if (!l.figure) return '';
+    const on = DISTANCES.includes(lit) && ((issueOf(l) || {}).stack || {})[lit];
+    return lay(`<path class="nx-hex${on ? ' lit' : ''}"${on ? ` data-distance="${lit}"` : ''} d="${PLAIN}"/>`);
   };
+
+  /* ---- the node's own shapes. A frame holds metres from the middle of the node's own cell, east then north: the
+     cells' `outline`, and `polygons` and `lines` cut to them. One function for what each kind of sheet shows. ---- */
+  const list = v => (Array.isArray(v) ? v : []);
+  const south = points => list(points).map(p => [Number(p[0]), -Number(p[1])]).filter(p => p.every(Number.isFinite));
+  const paths = (cls, lines, end, k) => `<path class="${cls}" d="${list(lines).map(points => {
+    const at = south(points).map(([x, y]) => [x * k, y * k]);
+    return at.length > 1 ? line(at) + end : '';
+  }).join('')}"/>`;
+  const SHAPES = {
+    streams: (f, k) => paths('nx-lines', f.lines, '', k),
+    hexagons: (f, k) => paths('nx-areas', f.polygons, 'Z', k),
+    outlines: (f, k) => paths('nx-areas', f.polygons, 'Z', k) + paths('nx-lines', f.lines, '', k),     /* roads are lines */
+    contours: (f, k) => paths('nx-lines', f.lines, '', k),
+    rings: (f, k) => paths('nx-lines', f.lines, '', k),
+    picture: () => '',                                       /* a picture is pixels, with no place on the plane told */
+  };
+  /* The cells' own reach sets the scale, so every sheet of one node is the same ground. */
+  const shapes = (frame, k) => {
+    const far = list(frame.outline).flatMap(south).flat().reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+    if (!far) return '';
+    const scale = HALF * .8 / far, inside = SHAPES[k](frame, scale);
+    return inside && lay(paths('nx-cells', frame.outline, 'Z', scale) + inside);
+  };
+  /* Asked once, from the node only. An answer that does not come leaves the sheet plain. */
+  function framed(href) {
+    if (!/^\/(?!\/)/.test(href)) return null;
+    if (!frames.has(href)) {
+      frames.set(href, null);
+      NX.get(href.slice(1)).then(frame => { frames.set(href, frame); draw(drawn.el, drawn.layers, drawn.chosen, drawn.lit); }, () => frames.delete(href));
+    }
+    return frames.get(href);
+  }
+
   const kind = l => { const k = (l.drawing || {}).kind; return KINDS.includes(k) ? k : 'hexagons'; };
-  const sheet = (attr, inside, k = '') => `<svg class="nx-sheet" viewBox="-101 -53 202 106" aria-hidden="true" focusable="false"${k ? ` data-kind="${k}"` : ''}>`
-    + `<path class="nx-plate" ${attr} d="${PLATE}"/>${inside}</svg>`;
+  const onSheet = (l, lit) => {
+    const href = l.figure && (l.drawing || {}).href, frame = href && kind(l) !== 'picture' ? framed(href) : null;
+    return (frame && shapes(frame, kind(l))) || plain(l, lit);
+  };
+  const sheet = (attr, inside, k = '') => `<svg class="nx-sheet" viewBox="${-A} ${-B} ${2 * A} ${2 * B}" aria-hidden="true" focusable="false"${k ? ` data-kind="${k}"` : ''}>`
+    + `<path class="nx-plate" ${attr} d="${SHEET}"/>${inside}<path class="nx-edge" d="${SHEET}"/></svg>`;
+  /* The upright lines between a sheet and the one under it: the node's own place, and the two side corners. */
+  const RISE = '<svg class="nx-rise" aria-hidden="true" focusable="false"><line class="nx-side" x1="0" y1="0" x2="0" y2="100%"/>'
+    + '<line class="nx-plumb" x1="50%" y1="0" x2="50%" y2="100%"/><line class="nx-side" x1="100%" y1="0" x2="100%" y2="100%"/></svg>';
+  const ARROW = '<svg class="nx-arrow" viewBox="-6 -6 12 12" aria-hidden="true" focusable="false"><path d="M-4 0H4M1 -3.5L4.5 0L1 3.5"/></svg>';
+  const badge = m => `<svg class="nx-mk" data-m="${m}" viewBox="-5 -5 10 10" aria-hidden="true" focusable="false"><path d="${mark(4.2)}"/>`
+    + (m === 'partial' ? '<path class="nx-half" d="M0 -4.2L-3.6 -2.1V2.1L0 4.2Z"/>' : '') + '</svg>';
 
   /* An ask waits, or somebody answered it: said on the key, answered in the opened layer. */
   const asking = l => {
     const issue = issueOf(l), events = (((NX.data.issues || {}).events || {}).open) || [];
-    if (((issue || {}).asking || []).length || NX.asks(l.pack).some(a => a.rows.length)) return '<span class="nx-kask" data-ask="open">an ask is open</span>';
-    return issue && events.some(e => e.issue === l.issue && e.answer) ? '<span class="nx-kask" data-ask="answered">an ask, answered</span>' : '';
+    const said = (state, wide, narrow) => `<span class="nx-kask" data-ask="${state}">${badge(state)}<span class="nx-wide">${wide}</span><span class="nx-narrow">${narrow}</span></span>`;
+    if (((issue || {}).asking || []).length || NX.asks(l.pack).some(a => a.rows.length)) return said('open', 'an ask is open', 'an ask');
+    return issue && events.some(e => e.issue === l.issue && e.answer) ? said('answered', 'an ask, answered', 'answered') : '';
   };
-  const word = l => (l.figure && l.figure.model ? 'a model' : NX.silent() && l.state === 'live' ? 'last read' : WORDS[l.state] || l.state);
+  const word = l => (l.figure && l.figure.model ? 'model' : NX.silent() && l.state === 'live' ? 'last read' : WORDS[l.state] || l.state);
+  const badged = w => (['live', 'model', 'partial'].includes(w) ? w : 'held');
+  /* The other distances of the layer's issue, by the names and at the decimals the node gives. */
+  const others = l => {
+    const issue = issueOf(l), body = NX.data.issues || {};
+    if (!issue) return '';
+    const name = d => say(Object.fromEntries(Object.entries(body.labels || {}).map(([tongue, words]) => [tongue, words[d]]))) || d;
+    const said = DISTANCES.filter(d => d !== issue.headline && ((issue.stack || {})[d] || {}).value != null)
+      .map(d => `${name(d)} ${num(issue.stack[d].value, issue.dp)}`);
+    return said.length ? `<span class="nx-kd">${esc(said.join(' \u00b7 '))}</span> ` : '';
+  };
   const figure = f => `<span class="nx-kf"><b>${esc(num(f.value, f.dp))}</b> ${esc(f.unit)}</span>`;
   function key(l, on) {
-    const when = NX.readAt(l);
+    const when = NX.readAt(l), w = word(l);
     return `<button type="button" class="nx-key" data-layer="${esc(l.key)}" aria-pressed="${on}">`
-      + `<span class="nx-krow"><span class="nx-kn">${esc(say(l.name))}</span> <span class="nx-ks" data-state="${esc(l.state)}">${esc(word(l))}</span></span> `
-      + (l.figure ? `<span class="nx-krow">${figure(l.figure)} <span class="nx-kt"${NX.recent(l) ? ' data-now' : ''}>${esc(when)}</span></span> <span class="nx-kl">${esc(NX.labelOf(l))}</span> `
-        : `<span class="nx-kl">${esc(say(l.reason))}</span> `)
-      + asking(l) + '</button>';
+      + `<span class="nx-krow"><span class="nx-kn">${esc(caps(say(l.name)))}</span> <span class="nx-ks" data-state="${esc(l.state)}">${badge(badged(w))}${esc(caps(w))}</span></span> `
+      + (l.figure ? `<span class="nx-krow"><span class="nx-kv">${figure(l.figure)} <span class="nx-kl">${esc(NX.labelOf(l))}</span></span> <span class="nx-kt"${NX.recent(l) ? ' data-now' : ''}>${esc(when)}</span></span> ${others(l)}`
+        : `<span class="nx-kl"><span class="nx-long">${esc(say(l.reason))}</span><span class="nx-short">no figures yet</span></span> `)
+      + asking(l) + ARROW + '</button>';
   }
-  const row = (n, colour, on, gone, inside) => `<li class="nx-lay${on ? ' on' : ''}${gone ? ' gone' : ''}" data-colour="${esc(colour)}" style="z-index:${n}">${inside}</li>`;
-  const layer = (l, n, chosen, lit) => {
-    const on = l.key === chosen, gone = !l.figure;
-    return row(n, l.colour, on, gone, sheet(`data-layer="${esc(l.key)}"`, gone ? '' : reach(l, on && lit), kind(l)) + key(l, on));
-  };
-  const rest = (hidden, n) => row(n, '', false, true, sheet('data-more', '')
-    + `<button type="button" class="nx-key" data-more aria-expanded="${open}"><span class="nx-kn">more</span> `
-    + `<span class="nx-kl">${hidden.map(l => esc(say(l.name))).join(', ')}</span></button>`);
+  const layer = (l, lit, chosen) => ({
+    colour: l.colour, on: l.key === chosen, gone: !l.figure,
+    inside: sheet(`data-layer="${esc(l.key)}"`, onSheet(l, l.key === chosen && lit) + (l.figure ? `<path class="nx-mid" d="${mark(3)}"/>` : ''), kind(l)) + key(l, l.key === chosen),
+  });
+  const rest = hidden => ({
+    colour: '', on: false, gone: true,
+    inside: sheet('data-more', '') + `<button type="button" class="nx-key" data-more aria-expanded="${open}"><span class="nx-kn">MORE</span> `
+      + `<span class="nx-kl">${hidden.map(l => esc(say(l.name))).join(', ')}</span>${ARROW}</button>`,
+  });
 
   function draw(el, layers, chosen, lit) {
     const hidden = layers.filter(l => l.more), first = layers.filter(l => !l.more);
     if (chosen !== last && hidden.some(l => l.key === chosen)) open = true;
     last = chosen; drawn = { el, layers, chosen, lit };
-    const shown = [...first, ...(open ? hidden : [])], total = shown.length + 1;
-    const rows = first.map((l, i) => layer(l, total - i, chosen, lit));
-    if (hidden.length) rows.push(rest(hidden, total - first.length));
-    if (open) rows.push(...hidden.map((l, i) => layer(l, total - first.length - 1 - i, chosen, lit)));
+    const all = first.map(l => layer(l, lit, chosen));
+    if (hidden.length) all.push(rest(hidden));
+    if (open) all.push(...hidden.map(l => layer(l, lit, chosen)));
+    /* Each lies over the ones below it, and the one above the open sheet leaves it room to lie whole. */
+    const rows = all.map((r, i) => `<li class="nx-lay${r.on ? ' on' : ''}${r.gone ? ' gone' : ''}${(all[i + 1] || {}).on ? ' before' : ''}" `
+      + `data-colour="${esc(r.colour)}" style="z-index:${all.length - i}">${r.inside}${i < all.length - 1 ? RISE : ''}</li>`);
     const held = el.contains(document.activeElement) ? document.activeElement.dataset : null;
-    el.innerHTML = `<ol class="nx-lays">${rows.join('')}</ol><p class="nx-foot">Press a sheet or its key to open the layer.</p>`;
+    el.innerHTML = `<ol class="nx-lays">${rows.join('')}</ol><p class="nx-foot"><span>ONE GROUND, A SHEET FOR EACH READING</span> <span>PRESS A SHEET, OR ITS KEY, TO OPEN IT</span></p>`;
     if (held) {
       const again = [...el.querySelectorAll('button')].find(b => b.dataset.layer === held.layer && b.dataset.more === held.more);
       if (again) again.focus({ preventScroll: true });
@@ -71,5 +134,5 @@ const NXStack = (() => {
     if (!hit) return;
     if ('more' in hit.dataset) { open = !open; draw(drawn.el, drawn.layers, drawn.chosen, drawn.lit); } else NX.emit('layer', hit.dataset.layer);
   }
-  return { draw };
+  return { draw, badge: w => badge(badged(w)) };
 })();

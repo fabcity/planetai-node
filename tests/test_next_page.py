@@ -51,7 +51,7 @@ for name in refs + sorted(f.name for f in STATIC.glob("next-*.js")) + ["learn.js
     assert want in r.headers["content-type"], (name, r.headers["content-type"])
 print(f"  · the node serves every file of the page ({len(refs)})")
 
-shown = re.sub(r"<!--.*?-->|<head>.*?</head>|<[^>]+>", " ", HTML, flags=re.S)
+shown = re.sub(r"<!--.*?-->|<head>.*?</head>|<span class=.nx-ix.*?</span>|<[^>]+>", " ", HTML, flags=re.S)
 assert not re.search(r"\d", shown), f"next.html carries a figure of its own: {re.search(r'.{0,30}[0-9].{0,30}', shown, re.S).group()!r}"
 CSS = (STATIC / "next.css").read_text()
 drawn = "".join(p.read_text() for p in sorted(STATIC.glob("next-*.js")))
@@ -147,7 +147,7 @@ r = node(NODE + "ANSWERS.layers = 401; await NX.load(); const a = NX.state.phase
 assert r == ["refused", "ready", ""], f"a node that opens again is still refused: {r}"
 # a node silent since yesterday: its figures say the day, because the page's own clock moved on
 r = node(NODE + "const E = id => document.getElementById(id); await NX.load(); const a = E('nx-age').textContent; clock('2026-10-07T13:00:00Z'); ANSWERS = {'*': 'down'}; await NX.load(); console.log(JSON.stringify([a, E('nx-age').textContent, NX.sentence()]))", before=CLOCK)
-assert "Oct" not in r[0] and "6 Oct" in r[1] and "6 Oct" in r[2], ("figures from yesterday are shown with an hour and no day", r)
+assert "OCT" not in r[0].upper() and "6 OCT" in r[1] and "6 Oct" in r[2], ("figures from yesterday are shown with an hour and no day", r)
 print("  · loading, silent, refused, a recording, view only: five states and five sentences")
 
 # --- when it asks ----------------------------------------------------------------------------------------------------
@@ -222,9 +222,9 @@ console.log(JSON.stringify([text(out(L('one', false))), text(out(L('one', false,
   text(out(L('one', false, {state: 'partial', figure: {value: 1.2, unit: '%', dp: 0, model: true, label: null}}))),
   text(out(L('gone', false, {state: 'absent', figure: null, reason: {en: 'Nobody has sent a reading.'}, time: {word: null}}))),
   out(L('one', false, {name: {en: '<b>x</b>'}, figure: {value: 1, unit: '<i>', dp: 0, label: {en: '<s>'}}}))]))""")
-assert all(w in r[0] for w in ("one", "7.8", "ppm", "live", "the year 2025", "house")) and "this hour" not in r[0], r[0]
-assert "this hour" in r[1] and "a model" in r[2], r
-assert "Nobody has sent a reading." in r[3] and "not read" in r[3] and not re.search(r"\d", r[3]) and "null" not in r[3] and "undefined" not in r[3], r[3]
+assert all(w in r[0] for w in ("ONE", "7.8", "ppm", "LIVE", "the year 2025", "house")) and "this hour" not in r[0], r[0]
+assert "this hour" in r[1] and "MODEL" in r[2], r
+assert "Nobody has sent a reading." in r[3] and "NOT READ" in r[3] and not re.search(r"\d", r[3]) and "null" not in r[3] and "undefined" not in r[3], r[3]
 assert "<b>x" not in r[4] and "&lt;b&gt;x&lt;/b&gt;" in r[4] and "<i>" not in r[4] and "<s>" not in r[4], "markup in a name is markup on the page"
 # a pack may call its figure "this hour". Beside a figure of another hour that is not true, and a name that is no hour stays
 r = stack("""const kl = (o, label) => { NXStack.draw(EL, [L('one', false, {...o, figure: {value: 1, unit: 'm', dp: 0, label}})], null); return /class="nx-kl">([^<]*)</.exec(EL.innerHTML)[1]; };
@@ -240,10 +240,21 @@ r = stack("""console.log(JSON.stringify(['streams', 'hexagons', 'outlines', 'con
   NXStack.draw(EL, [L('one', false, {drawing: {kind, href: null}})], null); return [/data-kind="(\\w+)"/.exec(EL.innerHTML)[1], (EL.innerHTML.match(/class="nx-hex"/g) || []).length]; })))""")
 assert r == [[k, 1] for k in ("streams", "hexagons", "outlines", "contours", "picture", "rings", "hexagons", "hexagons")], r
 r = stack("""NX.data.issues = {issues: {k: {stack: {room: {value: 1}, yard: null, ring: {value: 2}, region: null}}}};
-NXStack.draw(EL, [L('one', false, {issue: 'k'}), L('two', false, {figure: null, state: 'absent'})], 'one'); const x = rows();
-console.log(JSON.stringify([[...x[0].matchAll(/data-distance="(\\w+)"/g)].map(m => m[1]), x[1].includes('nx-hex'), x.map(h => /aria-pressed="(\\w+)"/.exec(h)[1])]))""")
-assert r == [["ring", "room"], False, ["true", "false"]], ("a sheet draws a distance nobody measured, or the open layer is not the pressed one", r)
-print("  · six kinds of drawing, hexagons for one it does not know, and a hexagon only where there is a figure")
+const on = lit => { NXStack.draw(EL, [L('one', false, {issue: 'k'}), L('two', false, {figure: null, state: 'absent'})], 'one', lit); return rows(); };
+const lit = d => [...on(d)[0].matchAll(/data-distance="(\\w+)"/g)].map(m => m[1]), x = on(null);
+console.log(JSON.stringify([[null, 'ring', 'yard'].map(lit), /nx-hex|nx-mid/.test(x[1]), x.map(h => /aria-pressed="(\\w+)"/.exec(h)[1])]))""")
+assert r == [[[], ["ring"], []], False, ["true", "false"]], ("a sheet lights a distance nobody measured, an empty sheet is not empty, or the open layer is not the pressed one", r)
+print("  · six kinds of sheet, each with one plain hexagon where it has a figure and no shape the node did not send")
+
+# a shape the node serves is drawn from its frame: asked once, from the node, and the plain sheet until it answers
+r = stack("""const asked = []; let answer; NX.get = path => { asked.push(path); return new Promise(ok => { answer = ok; }); };
+const l = L('one', false, {drawing: {kind: 'outlines', shape: 'green', href: '/frame/green'}}), has = () => ['nx-hex', 'nx-areas'].map(c => EL.innerHTML.includes(c));
+NXStack.draw(EL, [l], null); const a = has(); NXStack.draw(EL, [l], null);
+NXStack.draw(EL, [l, L('two', false, {drawing: {kind: 'outlines', href: '//elsewhere/x'}})], null);
+answer({outline: [[[0, 500], [400, -200], [-400, -200], [0, 500]]], polygons: [[[0, 0], [100, 0], [100, 100]]], lines: []});
+(async () => { for (let i = 0; i < 10; i++) await null; console.log(JSON.stringify([asked, a, has()])); })()""")
+assert r == [["frame/green"], [True, False], [True, True]], ("a frame is asked twice or from elsewhere, or its shapes are not drawn", r)
+print("  · a sheet draws the node's own shapes from the frame it serves")
 
 r = stack("""NXStack.draw(EL, [L('one', false), L('two', false)], null); press({layer: 'two'}); press(null);
 NXStack.draw(EL, [L('one', false), L('two', false)], 'two'); press({layer: 'one'}); console.log(JSON.stringify([PRESSED, EL.on.click.length]))""")
@@ -297,7 +308,7 @@ def D(**over):
 r = now(f"show({json.dumps({'layers': snap['layers'], 'issues': snap['issues']})}); console.log(JSON.stringify(['nx-kick', 'nx-head', 'nx-lead'].map(i => E(i).textContent).concat(E('nx-open').dataset.colour, out())))")
 lead = snap["issues"]["issues"][snap["issues"]["lead"]["issue"]]
 assert r[1] == lead["title"]["en"] and r[2] == (lead["tagline"] or lead["sentence"])["en"], ("the sentence on top is not the leading issue's", r[1:3])
-assert "19:" in r[0] and "Somewhere" in r[0] and r[3] == "heat", r[0]
+assert "19:" in r[0] and "SOMEWHERE" in r[0] and r[3] == "heat", r[0]
 r = now(f"""show({D()}); const a = [E('nx-head').textContent, E('nx-lead').textContent, text(out())]; const none = {D()}; none.issues.lead = none.issues.headline = null; none.issues.issues = {{}}; none.layers.layers[1].issue = null; show(none);
 console.log(JSON.stringify([...a, E('nx-head').textContent, E('nx-lead').hidden]))""")
 assert r[:2] == ["It hums", "Louder than most days."] and "A third line." in r[2] and "It hums" not in r[2], ("the opened layer says the sentence on top again", r)
@@ -306,25 +317,25 @@ print("  · the sentence on top is the leading issue's, and its layer stands ope
 
 r = now(f"""show({D()}); const dials = () => [...out().matchAll(/<(\\w+)[^>]*class="nx-dial[^"]*"[^>]*?(?:data-dial="(\\w+)")?[^>]*>([\\s\\S]*?)<\\/\\1>/g)].map(m => [m[1], text(m[3])]);
 console.log(JSON.stringify([dials(), (out().match(/class="nx-knob"/g) || []).length, (out().match(/class="nx-tick"/g) || []).length]))""")
-assert [d[1].split()[0] for d in r[0]] == ["house", "street", "ring", "region"], r[0]
+assert [d[1].split()[0] for d in r[0]] == ["HOUSE", "STREET", "RING", "REGION"], r[0]
 assert "31.2" in r[0][0][1] and "2 sensors" in r[0][0][1] and "36.0" in r[0][1][1] and "a model" in r[0][3][1] and r[0][0][0] == "button", r[0]
 assert r[0][2][0] != "button" and "no reading here" in r[0][2][1] and not re.search(r"\d", r[0][2][1]) and r[1:] == [3, 3], ("an empty dial has a figure, a knob or no reason", r)
 r = now(f"""const d = {D(series={'room': None, 'yard': None, 'ring': None, 'region': None}, line=None, stack={'room': None, 'yard': None, 'ring': None, 'region': {'value': 3, 'provenance': 'live', 'sensors': ['x']}})}; show(d);
-console.log(JSON.stringify([text(out()), /nx-knob|nx-tick/.test(out()), /nx-ring/.test(out())]))""")
-assert r[0].count("no reading here") == 3 and "1 sensor" in r[0] and r[1:] == [False, False], ("a single figure got a scale, or an issue without hours a ring", r)
+console.log(JSON.stringify([text(out()), /nx-knob|nx-tick/.test(out()), /nx-chart/.test(out())]))""")
+assert r[0].count("no reading here") == 3 and "1 sensor" in r[0] and r[1:] == [False, False], ("a single figure got a scale, or an issue without hours a chart", r)
 r = now(f"""const d = {D()}; show(d); at('nx-now', null); NX.emit('layer', 'other'); const a = out(); NX.emit('layer', 'gone'); console.log(JSON.stringify([a, out(), E('nx-open').dataset.colour, PRESSED = 0]))""".replace(", PRESSED = 0", "").replace("at('nx-now', null); ", ""))
-assert "nx-dial" not in r[0] and "nx-ring" not in r[0] and all(w in r[0] for w in ("Somebody counted it.", "the year 2025", "the invented survey", "CC BY 4.0")) and "this hour" not in r[0], r[0]
+assert "nx-dial" not in r[0] and "nx-chart" not in r[0] and all(w in r[0] for w in ("Somebody counted it.", "the year 2025", "the invented survey", "CC BY 4.0")) and "this hour" not in r[0], r[0]
 assert "Nobody has sent a reading." in r[1] and "nx-dial" not in r[1] and "null" not in r[1] and "undefined" not in r[1], r[1]
 r = now(f"const d = {D()}; d.issues.issues.hum.series.ring[2] = 33; show(d); console.log(JSON.stringify(text(out())))")
-assert "ring silent now" in r, ("a distance that read today and is silent now does not say so", r)
+assert "RING silent now" in r, ("a distance that read today and is silent now does not say so", r)
 print("  · four dials from the issue's figures, an empty one with its reason, and none for a layer without an issue")
 
 r = now(f"""show({D()}); press({{dial: 'yard'}}); const lit = () => [E('nx-stack').innerHTML, out()].map(h => [...h.matchAll(/class="(?:nx-hex|nx-day) lit" data-distance="(\\w+)"/g)].map(m => m[1])), on = () => [...out().matchAll(/data-dial="(\\w+)" aria-pressed="true"/g)].map(m => m[1]);
 const a = [lit(), on()]; show({D()}); const b = [lit(), on()]; press({{dial: 'yard'}}); const c = [lit(), on()]; press({{dial: 'yard'}}); NX.emit('layer', 'other'); console.log(JSON.stringify([a, b, c, lit()]))""")
 assert r[0] == [[["yard"], ["yard"]], ["yard"]] == r[1] and r[2] == [[[], []], []] and r[3] == [[], []], ("a dial does not light its cells and its line", r)
-print("  · a dial lights its cells on the sheet and its line on the ring, and a new answer keeps it lit")
+print("  · a dial lights its cells on the sheet and its line on the chart, and a new answer keeps it lit")
 
-r = now(f"""show({D()}); const line = d => new RegExp(`data-distance="${{d}}" d="([^"]*)"`).exec(out().slice(out().indexOf('nx-ring'))), read = () => text(/<p class="nx-read"[\\s\\S]*?<\\/p>/.exec(out())[0]).trim();
+r = now(f"""show({D()}); const line = d => new RegExp(`data-distance="${{d}}" d="([^"]*)"`).exec(out().slice(out().indexOf('nx-chart'))), read = () => text(/<p class="nx-read"[\\s\\S]*?<\\/p>/.exec(out())[0]).trim();
 const a = [(line('yard')[1].match(/M/g) || []).length, (line('room')[1].match(/M/g) || []).length, (line('room')[1].match(/L/g) || []).length, line('ring'), (out().match(/data-hour="/g) || []).length, read()];
 press({{hour: '3'}}); a.push(read()); show({D()}); a.push(read(), /aria-valuetext="([^"]*)"/.exec(out())[1]); E('nx-open').on.input[0]({{target: {{id: 'nx-hour', value: '4', dataset: {{}}}}}}); a.push(read()); console.log(JSON.stringify(a))""", tz="America/Lima")
 assert r[0] == 2 and r[1] == 1 and r[2] == 23 and r[3] is None and r[4] == 24, ("the gap was closed, the day joined its own start, or a distance nobody reads got a line", r)
@@ -340,29 +351,29 @@ show(d); NX.emit('layer', 'other'); const m = /<dt>([^<]*)</.exec(out()); return
 """
 r = now(ALONE + "console.log(JSON.stringify([alone(true, false), alone(false, false), alone(true, true)]))")
 assert r[0] == "this hour" and r[1] == r[2] and r[1] and "hour" not in r[1], ("an opened layer's old figure is called this hour", r)
-# an hour nobody read at any distance is not in the answer at all: each hour still stands at its own place on the clock
+# an hour nobody read at any distance is not in the answer at all: each hour still stands at its own place along the day
 SKIP = HOURS[:10] + HOURS[11:]                                                    # no 06:00
 FULL = [f"2026-10-05T{h:02d}:00:00+08:00" for h in range(17, 24)] + [f"2026-10-06T{h:02d}:00:00+08:00" for h in list(range(3)) + list(range(6, 20))]
-PLACE = """const deg = p => { const [x, y] = p.split(' ').map(Number); return Math.round((Math.atan2(x - 120, 120 - y) * 180 / Math.PI + 360) % 360); }, svg = () => out().slice(out().indexOf('nx-ring'));
-const hand = () => deg(/class="nx-hand" d="M([^L]+)L/.exec(svg())[1]), cells = () => Object.fromEntries([...svg().matchAll(/data-hour="(\\d+)" d="M([^L]+)L/g)].map(m => [m[1], (deg(m[2]) + 8) % 360]));
-const lines = () => [...svg().matchAll(/data-distance="room" d="([^"]*)"/g)].map(m => [...m[1].matchAll(/([ML])([\\d. -]+)/g)].map(x => x[1] + deg(x[2])))[0];
+PLACE = """const hr = x => Math.round((Number(x) - 40) / 423 * 23), svg = () => out().slice(out().indexOf('nx-chart'));
+const hand = () => hr(/class="nx-hand" d="M([\\d.]+) /.exec(svg())[1]), cells = () => Object.fromEntries([...svg().matchAll(/data-hour="(\\d+)" x="([\\d.]+)"[^>]*? width="([\\d.]+)"/g)].map(m => [m[1], hr(Number(m[2]) + m[3] / 2)]));
+const lines = () => [...svg().matchAll(/class="nx-day[^"]*" data-distance="room" d="([^"]*)"/g)].map(m => [...m[1].matchAll(/([ML])([\\d.]+) /g)].map(x => x[1] + hr(x[2])))[0];
 """
-def ringed(b):
+def charted(b):
     return D(buckets=b, series={"room": [20 + i for i in range(len(b))], "yard": None, "ring": None, "region": None})
-r = now(PLACE + f"show({ringed(SKIP)}); const c = cells(), a = [c[0], c[9], c[10], c[22], lines()]; press({{hour: '9'}}); console.log(JSON.stringify([...a, hand(), text(out())]))")
-assert all(abs(x - y) <= 1 for x, y in zip(r[:4], (300, 75, 105, 285))) and abs(r[5] - 75) <= 1 and "05:00" in r[6], ("an hour stands at another hour's place on the clock", r[:4], r[5])
-assert [x[0] for x in r[4]] == ["M"] + ["L"] * 9 + ["M"] + ["L"] * 12, ("the line runs across an hour that is not in the answer", r[4])
-# the node was away for three hours, so its last 24 hours reach back past a day: only one day fits on a clock
-r = now(PLACE + f"show({ringed(FULL)}); console.log(JSON.stringify([Object.keys(cells()).length, new Set(Object.values(cells())).size, lines().length, /id=\"nx-hour\"[^>]*min=\"(\\d+)\"/.exec(out())[1]]))")
-assert r[0] == r[1] == r[2] == 21 and r[3] == "3", ("two days lie over each other on the ring", r)
-print("  · the ring draws the served hours in the node's zone, a gap stays a gap, and an hour pressed is read")
+r = now(PLACE + f"show({charted(SKIP)}); const c = cells(), a = [c[0], c[9], c[10], c[22], lines()]; press({{hour: '9'}}); console.log(JSON.stringify([...a, hand(), text(out())]))")
+assert r[:4] == [0, 9, 11, 23] and r[5] == 9 and "05:00" in r[6], ("an hour stands at another hour's place along the day", r[:4], r[5])
+assert r[4] == ["M0"] + [f"L{i}" for i in range(1, 10)] + ["M11"] + [f"L{i}" for i in range(12, 24)], ("the line runs across an hour that is not in the answer", r[4])
+# the node was away for three hours, so its last 24 hours reach back past a day: only one day is drawn
+r = now(PLACE + f"show({charted(FULL)}); console.log(JSON.stringify([Object.keys(cells()).length, new Set(Object.values(cells())).size, lines().length, /id=\"nx-hour\"[^>]*min=\"(\\d+)\"/.exec(out())[1], Math.min(...Object.values(cells()))]))")
+assert r[0] == r[1] == r[2] == 21 and r[3] == "3" and r[4] >= 0, ("two days lie over each other on the chart", r)
+print("  · the chart draws the served hours in the node's zone, a gap stays a gap, and an hour pressed is read")
 
 r = now(f"""const d = {D()}; show(d); const a = text(out()); d.layers.layers[1].time = {{this_hour: false, word: {{en: 'yesterday'}}}}; show(d); console.log(JSON.stringify([a, text(out())]))""")
 assert "this hour" in r[0] and "this hour" not in r[1] and "yesterday" in r[1], r
 r = now(f"""const d = {D()}; d.layers.layers.forEach(l => {{ l.time = {{at: '2026-10-06T11:00:00Z', this_hour: true, word: {{en: 'today'}}}}; l.state = 'live'; }}); show(d); const all = () => out() + E('nx-stack').innerHTML; const a = all();
 NX.state.phase = 'silent'; show(d); const b = all(); console.log(JSON.stringify([text(a), a.includes('data-now'), text(b), b.includes('data-now')]))""")
-assert "this hour" in r[0] and " live " in r[0] and r[1], r[0][:300]
-assert "this hour" not in r[2] and " live " not in r[2] and "today" not in r[2] and "19:00" in r[2] and not r[3], ("a node that went silent still says this hour, or live", r[2][:300], r[3])
+assert "this hour" in r[0] and " LIVE " in r[0] and r[1], r[0][:300]
+assert "this hour" not in r[2] and " live " not in r[2].lower() and "today" not in r[2] and "19:00" in r[2] and not r[3], ("a node that went silent still says this hour, or live", r[2][:300], r[3])
 assert all(w in r[0] for w in ("acidity", "6.5", "pH", "period", "12", "a model")), ("the readouts of the issue are not in its panel", r[0])
 r = now(f"""const d = {D(line={'value': 500, 'unit': 'hu', 'source': 'the invented office'})}; show(d); console.log(JSON.stringify(text(out())))""")
 assert "500" in r and "lowest" not in r and "highest" not in r, ("a scale that reaches the limit is called the day's highest reading", r[-500:])
@@ -388,7 +399,7 @@ NX.state.viewOnly = {view}; ANSWERS = {{actions: {answer}}}; let LOADS = 0; NX.l
 
 r = now(asked() + """const a = [text(out()), buttons()]; press({answer: 'not_now', event: '7'}); await wait(); const b = [posts(), LOADS, text(out()), buttons()];
 d.issues.issues.hum.asking = []; d.issues.events.open[0].answer = {stage: 'acknowledged', actor: 'Ana', ts: '2026-10-06T19:25:00+08:00', held_until: '2026-10-06T22:25:00+08:00'}; show(d); console.log(JSON.stringify([...a, ...b, text(out()), buttons()]))""")
-assert "Close the lid." in r[0] and "dangerous" in r[0] and "13:05" in r[0] and r[1] == ["done", "not_now", "doesnt_fit"], r[:2]
+assert "Close the lid." in r[0] and "dangerous" in r[0].lower() and "13:05" in r[0] and r[1] == ["done", "not_now", "doesnt_fit"], r[:2]
 assert r[2] == [["actions", {"event_id": 7, "stage": "acknowledged", "actor": "Ana", "note": ""}]] and r[3] == 1, ("the answer is not the call today's page makes", r[2:4])
 assert "Ana" in r[4] and "Not now" in r[4] and r[5] == [], ("after the answer the page does not say who took it", r[4:6])
 assert "Not now" in r[6] and "Ana" in r[6] and "19:25" in r[6] and "22:25" in r[6] and r[7] == [], r[6:]
@@ -396,7 +407,7 @@ assert "Not now" in r[6] and "Ana" in r[6] and "19:25" in r[6] and "22:25" in r[
 AGAIN = """d.issues.events.open[0].answer = {stage: 'acknowledged', actor: 'Ana', ts: '2026-10-06T14:00:00+08:00', held_until: '2026-10-06T17:00:00+08:00'}; show(d); """
 r = now(asked() + AGAIN + """const a = [text(out()), buttons()]; press({answer: 'done', event: '7'}); await wait(); const b = [posts().length, text(out()), buttons()];
 d.issues.events.open[0].answer = {stage: 'acted', actor: 'Ana', ts: '2026-10-06T19:25:00+08:00'}; show(d); console.log(JSON.stringify([...a, ...b, text(out()), buttons()]))""")
-assert "Not now" in r[0] and "17:00" in r[0] and "still open" in r[0] and r[1] == ["done", "not_now", "doesnt_fit"], ("an event asked again cannot be answered", r[:2])
+assert "Not now" in r[0] and "17:00" in r[0] and "still open" in r[0].lower() and r[1] == ["done", "not_now", "doesnt_fit"], ("an event asked again cannot be answered", r[:2])
 assert r[2] == 1 and "The node has it." in r[3] and "17:00" not in r[3] and r[4] == [], ("the new answer is not the one said", r[2:5])
 assert "19:25" in r[5] and r[6] == ["done", "not_now", "doesnt_fit"], ("the node's word on whether it still asks is not followed", r[5:])
 for word, stage in (("done", "acted"), ("doesnt_fit", "dismissed")):

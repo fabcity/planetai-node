@@ -18,7 +18,6 @@ const { chromium } = await import(process.env.PLAYWRIGHT_ENTRY);
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SIZES = { phone: [375, 812], laptop: [1440, 900], wall: [1920, 1080] };
 const AT_ONCE = 6;                          // pages open at the same time
-const MARKS = ['00', '06', '12', '18'];     // the hours around the ring: the only numbers that are not a reading
 const HERE = 'Asia/Makassar', AWAY = 'America/Los_Angeles';
 
 /* ---- what the node sent, as the words and figures a reader may see ---- */
@@ -57,7 +56,8 @@ function look() {
   for (let t = walk.nextNode(); t; t = walk.nextNode()) {
     const el = t.parentElement;
     if (!t.data.trim() || !el || el.closest('script, style, dialog:not([open])') || !shown(el)) continue;
-    if (el.closest('[data-mark]')) { out.marks.push(t.data.trim()); continue; }
+    if (el.closest('.nx-ix')) continue;                                // the number of a part of the page
+    if (el.closest('[data-mark]')) { out.marks.push([el.getAttribute('class') || (el.closest('.nx-sfoot') ? 'foot' : ''), t.data.trim()]); continue; }
     out.text.push(t.data.trim());
     for (const m of t.data.matchAll(/[\p{L}\p{N}.,]+/gu)) {        // a word is broken when it stands on two lines
       if (m[0].length > 24) continue;                              // no column holds a name that long
@@ -70,17 +70,41 @@ function look() {
     for (const a of ['aria-label', 'aria-valuetext', 'title', 'placeholder']) if (el.hasAttribute(a)) out.text.push(el.getAttribute(a));
     const r = el.getBoundingClientRect(), name = `${el.tagName.toLowerCase()}.${el.getAttribute('class') || el.id}`;
     if (r.width && (r.right > W + 1 || r.left < -1)) out.spill.push(name);
-    else if (!(el instanceof SVGElement) && el.clientWidth && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible') out.spill.push(name + ' hides words');
+    else if (!(el instanceof SVGElement) && el.clientWidth && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible' && getComputedStyle(el).clipPath !== 'inset(50%)') out.spill.push(name + ' hides words');
   }
   if (document.documentElement.scrollWidth > W + 1) out.spill.push('the page');
   for (const key of document.querySelectorAll('.nx-key[data-layer]')) out.keys[key.dataset.layer] = (key.querySelector('.nx-kf b') || { textContent: '' }).textContent;
   out.layer = (document.querySelector('.nx-key[aria-pressed="true"]') || { dataset: {} }).dataset.layer;
-  for (const dial of document.querySelectorAll('#nx-open button[data-dial]')) out.dials[dial.dataset.dial] = dial.querySelector('.nx-dface b').textContent;
+  for (const dial of document.querySelectorAll('#nx-open button[data-dial]')) out.dials[dial.dataset.dial] = dial.querySelector('.nx-fig b').textContent;
   for (const hour of document.querySelectorAll('#nx-open .nx-r[data-distance]')) out.hours[hour.dataset.distance] = hour.querySelector('b').textContent;
   return out;
 }
 let dials = 0;
 const only = list => [...new Set(list)].slice(0, 5).join(', ');
+/* A figure that is only a scale is still held to something: a dial's two ends are the lowest and highest figure served
+   for that subject, its middle one is the line, a figure up the side of the day is a round step over that same span, and
+   under the day stand hours of the clock. */
+function scaleFaults(marks, subject, may) {
+  const served = [], dp = subject && subject.dp;
+  if (subject) {
+    for (const d of Object.keys(subject.stack || {})) served.push((subject.stack[d] || {}).value, ...((subject.series || {})[d] || []));
+    served.push((subject.line || {}).value);
+  }
+  let low = Infinity, high = -Infinity;
+  for (const v of served) if (v != null) { if (v < low) low = v; if (v > high) high = v; }
+  const line = subject && subject.line ? print(subject.line.value, dp) : null, range = high - low || Math.abs(high) || 1;
+  const ten = 10 ** Math.floor(Math.log10(range / 3)), step = ten * [1, 2, 5, 10].find(k => ten * k >= range / 3);
+  const round = text => { const v = Number(text.replace(/,/g, '')); return Math.abs(v / step - Math.round(v / step)) < 1e-6 && v > low - step && v < high + 2 * step; };
+  const fits = ([kind, text]) => {
+    if (kind === 'foot') return text === '24';
+    if (!subject) return false;
+    if (kind === 'nx-end') return text === print(low, dp) || text === print(high, dp);
+    if (kind === 'nx-at') return text === line;
+    if (kind.includes('nx-now-t')) return may.has(text);
+    return kind === 'nx-ax' && (/^([01]\d|2[0-3])$/.test(text) || text === 'asks' || round(text));
+  };
+  return marks.filter(m => !fits(m)).map(m => m[1]);
+}
 function faults(seen, { answers, may }) {
   const said = [], strange = seen.text.flatMap(t => (t.match(NUMBER) || []).filter(n => !may.has(n)).map(n => `${n} in "${t.slice(0, 60)}"`));
   if (strange.length) said.push(`a number the node did not send: ${only(strange)}`);
@@ -92,8 +116,8 @@ function faults(seen, { answers, may }) {
     for (const [d, text] of Object.entries(seen.hours)) { const v = subject.series[d].at(-1), want = v == null ? 'no reading' : print(v, subject.dp); if (text !== want) said.push(`the last ${seen.layer} hour for ${d} shows ${text} and the node says ${want}`); }
     dials += Object.keys(seen.dials).length + Object.keys(seen.hours).length;
   }
-  const marks = seen.marks.filter(m => !MARKS.includes(m));
-  if (marks.length) said.push(`a mark that is not in this script's list: ${only(marks)}`);
+  const marks = scaleFaults(seen.marks, subject, may);
+  if (marks.length) said.push(`a scale figure that fits no scale: ${only(marks)}`);
   if (seen.broken.length) said.push(`a broken word: ${only(seen.broken)}`);
   if (seen.spill.length) said.push(`off the side: ${only(seen.spill)}`);
   return said;
@@ -183,19 +207,21 @@ async function trouble(browser, node) {
   for (const [name, [path, answer, want, never]] of Object.entries(states)) {
     const { page, close } = await open(browser, node, 'phone', 'dark', {}, true);
     await page.route(path, answer);
-    const now = await page.evaluate('NX.load().then(() => new Promise(r => setTimeout(r, 50))).then(() => ({ text: document.body.innerText, wide: document.documentElement.scrollWidth > innerWidth, buttons: [...document.querySelectorAll("#nx-open [data-answer]")].filter(b => b.getClientRects().length).length }))');
+    const now = await page.evaluate('NX.load().then(() => new Promise(r => setTimeout(r, 50))).then(() => ({ text: document.body.innerText, wide: document.documentElement.scrollWidth > innerWidth, buttons: [...document.querySelectorAll("#nx-open [data-answer], #nx-first [data-answer]")].filter(b => b.getClientRects().length).length }))');
     for (const w of want) if (!now.text.includes(w)) fail(name, `the page does not say "${w}"`);
     for (const w of never) if (now.text.includes(w)) fail(name, `the page still says "${w}"`);
     if (now.wide) fail(name, 'something runs off the side');
     if (name !== 'a silent node') {
       if (now.buttons) fail(name, 'the page still offers an answer it cannot send');
-      await page.click('#nx-unlocker'); await page.waitForSelector('#nx-act', { state: 'visible' });
+      /* A screen that can only read has the key in the bar; a node that shuts its readings has the form open already. */
+      if (await page.isVisible('#nx-unlocker')) await page.click('#nx-unlocker');
+      await page.waitForSelector('#nx-act', { state: 'visible', timeout: 5000 }).catch(() => fail(name, `there is no way to unlock: ${now.text.slice(0, 40)}`));
     }
     await close();
   }
 }
 async function zone(browser, node) {
-  const words = await Promise.all([HERE, AWAY].map(async timezoneId => { const o = await open(browser, node, 'laptop', 'dark', { timezoneId }), t = await o.page.evaluate(() => document.body.innerText); await o.close(); return t.split('\n'); }));
+  const words = await Promise.all([HERE, AWAY].map(async timezoneId => { const o = await open(browser, node, 'laptop', 'dark', { timezoneId }); await o.page.waitForLoadState('networkidle'); const t = await o.page.evaluate(() => document.body.innerText); await o.close(); return t.split('\n'); }));
   const other = words[0].findIndex((l, i) => l !== words[1][i]);
   if (other >= 0) fail('another time zone', `"${words[0][other]}" became "${words[1][other]}"`);
 }
@@ -206,14 +232,14 @@ async function spoil(browser, node) {
   const ways = {
     'a figure changed': [`document.querySelector('.nx-key[data-layer="${key}"]').innerHTML = '<b>98,765.4</b>'`, ['did not send', 'does not show']],
     'a figure below zero': [`{ const b = document.querySelector('.nx-key[data-layer="${key}"] .nx-kf b'); b.textContent = '-' + b.textContent; }`, ['does not show']],
-    'a dial one off': [`{ const b = document.querySelector('.nx-dface b'); b.textContent = b.textContent.replace(/\\d$/, n => (Number(n) + 1) % 10); }`, ['dial for']],
+    'a dial one off': [`{ const b = document.querySelector('.nx-fig b'); b.textContent = b.textContent.replace(/\\d$/, n => (Number(n) + 1) % 10); }`, ['dial for']],
     'an hour one off': [`{ const b = document.querySelector('.nx-r[data-distance] b'); b.textContent = b.textContent.replace(/\\d$/, n => (Number(n) + 1) % 10); }`, ['hour for']],
-    'a new mark': [`document.querySelector('[data-mark]').textContent = '07'`, ['not in this script']],
+    'a new mark': [`document.querySelector('[data-mark]').textContent = '-7'`, ['fits no scale']],
     'a word broken': [`document.querySelector('#nx-head').style.cssText = 'width: 2ch; word-break: break-all'`, ['broken word']],
     'a wide box': [`document.querySelector('#nx-head').style.cssText = 'width: 900px'`, ['off the side']],
   };
   for (const [name, [change, want]] of Object.entries(ways)) {
-    await page.reload(); await page.waitForSelector('.nx-dface b');
+    await page.reload(); await page.waitForSelector('.nx-fig b');
     await page.evaluate(change);
     const said = faults(await page.evaluate(look), node).join(' ');
     for (const w of want) if (!said.includes(w)) fail('the check itself', `${name} was not found`);

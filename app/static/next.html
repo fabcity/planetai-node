@@ -24,23 +24,24 @@
     <a class="nx-door" href="/#data">data</a>
     <a class="nx-door" href="/#wall">wall</a>
   </nav>
-  <div class="nx-tools">
-    <p class="nx-age" id="nx-age"></p>
-    <a class="nx-tool" href="/#setup">set up</a>
-    <button type="button" class="nx-tool" id="nx-asker" aria-haspopup="dialog">ask</button>
-    <button type="button" class="nx-tool" id="nx-worder" aria-haspopup="dialog">? words</button>
+  <p class="nx-age" id="nx-age"></p>
+  <div class="nx-tools" id="nx-tools">
+    <div class="nx-more" id="nx-more">
+      <button type="button" class="nx-tool" id="nx-unlocker" aria-expanded="false" aria-controls="nx-unlock" hidden>unlock</button>
+      <a class="nx-tool" href="/#setup">set up</a>
+      <button type="button" class="nx-tool" id="nx-asker" aria-haspopup="dialog">ask</button>
+    </div>
+    <button type="button" class="nx-tool" id="nx-worder" aria-haspopup="dialog">? <span>words</span></button>
     <div class="nx-registers" role="group" aria-label="Paper or dark">
       <button type="button" class="nx-tool" data-register="light" aria-pressed="false">paper</button>
       <button type="button" class="nx-tool" data-register="dark" aria-pressed="true">dark</button>
     </div>
   </div>
 </header>
-<p class="nx-note">Only Now is new here. The other doors open today's page. <a href="/">Leave this one</a></p>
 <main id="nx-main" tabindex="-1">
   <div class="nx-state" id="nx-state">
     <p id="nx-say" role="status">Asking the node for its readings.</p>
     <p class="nx-why" id="nx-why" hidden></p>
-    <button type="button" class="nx-tool" id="nx-unlocker" aria-expanded="false" aria-controls="nx-unlock" hidden>unlock this screen</button>
     <form id="nx-unlock" class="nx-unlock" hidden>
       <p>Whoever runs the node has both words. <code>planetai ui</code>, typed on the node, prints the admin one. They stay in this browser.</p>
       <label for="nx-admin">Admin token, to read and to answer</label>
@@ -54,13 +55,33 @@
     <p class="nx-kick" id="nx-kick"></p>
     <h1 id="nx-head">Now</h1>
     <p class="nx-lead" id="nx-lead" hidden></p>
+    <div id="nx-first"></div>
+    <nav class="nx-tabs" id="nx-tabs" aria-label="On this page">
+      <a class="nx-tab" aria-current="true" href="#nx-now">now</a>
+      <a class="nx-tab" href="#nx-place">the place</a>
+      <a class="nx-tab" href="#nx-next">next</a>
+      <a class="nx-tab" href="#nx-numbers">the numbers</a>
+    </nav>
     <div class="nx-two">
-      <div class="nx-stack nx-screen" id="nx-stack"></div>
-      <article class="nx-open" id="nx-open" tabindex="-1" aria-label="The opened layer" hidden></article>
+      <section class="nx-mod" id="nx-place" aria-labelledby="nx-place-h">
+        <h2 class="nx-mh"><span id="nx-place-h">THE PLACE, LAYER BY LAYER</span> <span class="nx-ix" aria-hidden="true">// MOD-01</span></h2>
+        <div class="nx-in"><div class="nx-stack nx-screen" id="nx-stack"></div></div>
+      </section>
+      <article class="nx-mod nx-open" id="nx-open" tabindex="-1" aria-label="The opened layer" hidden></article>
     </div>
     <div id="nx-packs"></div>
+    <section class="nx-mod nx-later" id="nx-next" aria-labelledby="nx-next-h">
+      <h2 class="nx-mh"><span id="nx-next-h">WHAT COMES NEXT</span> <span class="nx-ix" aria-hidden="true">// MOD-03</span></h2>
+      <p class="nx-in">The next days are not drawn on this page yet. <a href="/">Today's page has the forecast</a></p>
+    </section>
+    <section class="nx-mod nx-later" id="nx-numbers" aria-labelledby="nx-numbers-h">
+      <h2 class="nx-mh"><span id="nx-numbers-h">WHAT THE NUMBERS SAY</span> <span class="nx-ix" aria-hidden="true">// MOD-04</span></h2>
+      <p class="nx-in">What the readings say together is not written on this page yet. <a href="/">Today's page has what the node holds</a></p>
+    </section>
   </section>
 </main>
+<div id="nx-foot"></div>
+<p class="nx-note">Only Now is new here. The other doors open today's page. <a href="/">Leave this one</a></p>
 <dialog class="nx-panel" id="nx-ask" aria-labelledby="nx-asktitle">
   <form method="dialog" class="nx-shut"><button class="nx-tool" aria-label="Close the question box">close</button></form>
   <h2 id="nx-asktitle">Ask the node</h2>

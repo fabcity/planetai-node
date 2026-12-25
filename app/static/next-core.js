@@ -138,19 +138,30 @@ const NX = (() => {
     ready: () => (!state.viewOnly ? '' : refusedTokens.size ? 'The node did not accept the token this screen has, so it can read the node and cannot answer it.' : 'This screen can read the node and cannot answer it.'),
   })[state.phase]();
 
+  /* Words in capitals, for the name of a part. A word with a figure, a slash or a micro sign in it is left as it is
+     written: a unit in capitals is another unit. */
+  const caps = s => String(s == null ? '' : s).split(' ').map(w => (/[\d/\u00b5\u03bc]/.test(w) ? w : w.toLocaleUpperCase())).join(' ');
+
   function draw() {
     const h = data.health || {}, at = newest(), line = sentence();
     if (h.node) { $('#nx-node').textContent = h.node; document.title = h.node + ' · now'; }
     $('#nx-city').textContent = h.city || '';
-    $('#nx-age').textContent = at ? 'as of ' + when(at) : '';
-    $('#nx-say').textContent = line; $('#nx-state').hidden = !line; $('#nx-state').dataset.phase = state.phase;
+    $('#nx-age').textContent = at ? caps('as of ' + when(at)) : '';
+    $('#nx-say').textContent = line; $('#nx-state').dataset.phase = state.phase;
     $('#nx-why').textContent = state.why; $('#nx-why').hidden = !state.why;
-    const can = state.phase === 'refused' || state.phase === 'ready' && state.viewOnly;
+    const can = state.phase === 'ready' && state.viewOnly;
     $('#nx-unlocker').hidden = !can;
-    if (!can) unlock(false);
+    if (!can) unlock(state.phase === 'refused');
+    strip();
     $('#nx-now').hidden = !data.layers;
   }
-  function unlock(open) { $('#nx-unlock').hidden = !open; $('#nx-unlocker').setAttribute('aria-expanded', open); }
+  /* A node that shuts its readings gets the form at once. A screen that can only read has a key in the bar, and the
+     sentence comes with the form. */
+  function strip() {
+    const calm = state.phase === 'ready' && !refusedTokens.size && !state.why;
+    $('#nx-state').hidden = !sentence() || calm && $('#nx-unlock').hidden;
+  }
+  function unlock(open) { $('#nx-unlock').hidden = !open; $('#nx-unlocker').setAttribute('aria-expanded', open); strip(); }
 
   /* ---- paper or dark ---- */
   function theme(name) {
@@ -241,6 +252,10 @@ const NX = (() => {
     $('#nx-q').addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229) question(ev); });
     $('#nx-worder').addEventListener('click', () => { $('#nx-words').showModal(); words(); });
     $('#nx-find').addEventListener('input', words);
+    /* A bar with no room for all keeps the name, the doors, the words and the two registers; the other keys stand at the foot. */
+    const narrow = matchMedia('(max-width: 1180px)');
+    const place = () => (narrow.matches ? $('#nx-foot') : $('#nx-tools')).prepend($('#nx-more'));
+    narrow.addEventListener('change', place); place();
     $('#nx-unlocker').addEventListener('click', () => { unlock($('#nx-unlock').hidden); if (!$('#nx-unlock').hidden) $('#nx-admin').focus(); });
     $('#nx-unlock').addEventListener('submit', ev => {
       ev.preventDefault();
@@ -252,5 +267,5 @@ const NX = (() => {
     return wake();
   });
 
-  return { data, state, answers, asks, get, load, on, emit, say, time, day, when, recent, readAt, labelOf, silent, num, esc, newest, sentence, theme, auth, events, docs };
+  return { data, state, answers, asks, get, load, on, emit, say, caps, time, day, when, recent, readAt, labelOf, silent, num, esc, newest, sentence, theme, auth, events, docs };
 })();
