@@ -57,7 +57,7 @@ _said_unsited = False
 # A device that has said nothing for two hours is not reporting. Same number as the rules and the
 # shipped page used, so the stack and the alerts cannot disagree about who is awake.
 FRESH_MINUTES = 120
-# An act-level ask whose reading has come back is still an ask, but it stops being *now* after this.
+# An act-level ask is still an ask until somebody answers it, but it stops being *now* after this.
 ASK_CURRENT_HOURS = 2
 # "a warn in the last 24 h" — the window `notable` is measured over.
 NOTABLE_HOURS = 24
@@ -692,7 +692,33 @@ def _mine(d: dict, rule_id: str, domain_of: dict) -> bool:
     return domain_of.get(pack) in (d["packs"]["domains"] or []) or rule_id in (d["packs"]["rules"] or [])
 
 
-def _asks(d, alerts, actions, stack, line, domain_of, now, owned=frozenset()) -> tuple[list[dict], list[dict]]:
+def _came_back(d, alert, watch, stats) -> bool:
+    """Whether the reading this alert was about is back under its line, now, at the alert's own sensor.
+
+    Only a rule that declares `watch: {metric, over}` says what its alert was about and which line it has. A rule that
+    compares two places (outside with inside, the street with the stations around) has none, so the answer is no. The
+    value is worked out the way this issue works out its distances. Both the last quarter of an hour and the last hour
+    have to be under the line, because the rules read one or the other. A sensor that stopped sending has not come back.
+    """
+    metric, over = (watch or {}).get("metric"), (watch or {}).get("over")
+    rows = [r for r in stats if r["sensor_id"] == alert.get("sensor_id")]
+    spec = next((s for s in (d.get("distances") or {}).values() if s and s.get("from") == "stats"
+                 and metric in (*s["metrics"], s.get("function"))), None)
+    if over is None or not rows or not spec:
+        return False
+    # A rule may watch one of the metrics itself, and then its line is on that and not on what the issue makes of them.
+    if metric != spec.get("function"):
+        spec = {**spec, "metrics": [metric], "function": None}
+    cells = [_from_stats({**spec, "place": place_of(rows[0]), "field": f}, rows, {}) for f in ("mean_15m", "mean_1h")]
+    return all(c and c["value"] < float(over) for c in cells)
+
+
+def _ask_code(ask: dict) -> str:
+    """What an open ask may say about its reading: it still holds, it came back, or nothing at all."""
+    return "open_ask_current" if ask["current"] else "open_ask_stale" if ask["came_back"] else "open_ask_old"
+
+
+def _asks(d, alerts, actions, stack, line, domain_of, now, owned, watches, stats) -> tuple[list[dict], list[dict]]:
     """(the open asks, every alert of this issue's in the last 24 h), newest first.
 
     An open act-level ask is `current` only while its condition still holds: the room is over the
@@ -700,6 +726,9 @@ def _asks(d, alerts, actions, stack, line, domain_of, now, owned=frozenset()) ->
     open across twelve hours and one of them (#53, cooking, 14:30) was still open at 22:08 with the
     room at 5 µg/m³. It is still an open ask — ρ counts it — but it is not what is happening now, and
     a page that headlines it is lying about the present.
+
+    Not current does not mean the reading came back: the room cannot answer for the street, and many nodes have no room.
+    `came_back` says it, from the alert's own sensor and its rule's own line (`_came_back`), and only then do the words.
 
     `owned` is the packs the alert engine replaced (docs/SPEC_event_led_state.md §3.1): on a shadow or
     events node their alerts are what the events stand for, so they are not this issue's asks.
@@ -713,19 +742,20 @@ def _asks(d, alerts, actions, stack, line, domain_of, now, owned=frozenset()) ->
         if a.get("level") != ASK_LEVEL or not is_open(a, actions):
             continue
         age = _age_minutes(a.get("ts"), now)
+        current = bool(over or (age is not None and age < ASK_CURRENT_HOURS * 60))
         open_asks.append({
             "id": a.get("id"), "ts": a.get("ts"), "rule_id": a.get("rule_id"),
             "sensor_id": a.get("sensor_id"), "level": a.get("level"), "text": a.get("text"),
             "age_minutes": None if age is None else round(age),
             "stage": stage_of(a, actions), "seen": is_seen(a, actions),
-            "current": bool(over or (age is not None and age < ASK_CURRENT_HOURS * 60)),
+            "current": current,
+            "came_back": not current and _came_back(d, a, watches.get(a.get("rule_id")), stats),
         })
     open_asks.sort(key=lambda a: (not a["current"], -(a["id"] or 0)))
     # Each ask carries its own two sentences in every locale — what it is, and how to close it — so a
     # phone, a wall screen and Telegram all say the same thing and none of them writes it themselves.
     for a in open_asks:
-        code = "open_ask_current" if a["current"] else "open_ask_stale"
-        a["says"] = {loc: _reason_text({"code": code, "at": a["ts"]}, loc) for loc in LOCALES}
+        a["says"] = {loc: _reason_text({"code": _ask_code(a), "at": a["ts"]}, loc) for loc in LOCALES}
         a["how"] = {loc: _reason_text({"code": "ask_how", "alert_id": a["id"]}, loc) for loc in LOCALES}
     return open_asks, recent
 
@@ -737,10 +767,10 @@ def _asking(event: dict | None, open_asks: list[dict]) -> list[dict]:
     On 14 Oct 2026 node #1's Now said "No event was open for air", from the events, while the Wall said an alert was
     still open and showed it, from `open_asks`. Both were reading something true and neither was the question. Asked
     now is: the issue's open event while it still asks (`asking` on the events block: until somebody answers, and again
-    when a Not now's hold runs out), then each open act-level alert that is `current`. A stale one ("the reading came
-    back on its own") is still open and ρ still counts it, but it is not asking anything of anybody now; `open_asks`
-    keeps it. On `rules` there is no event; on `shadow` and `events` the replaced packs' alerts are already out of
-    `open_asks` (`_asks`), because the event stands for them. A community node asks nobody: always []."""
+    when a Not now's hold runs out), then each open act-level alert that is `current`. An older one is still open
+    and ρ still counts it, but it is not asking anything of anybody now; `open_asks` keeps it. On `rules` there is no
+    event; on `shadow` and `events` the replaced packs' alerts are already out of `open_asks` (`_asks`), because the
+    event stands for them. A community node asks nobody: always []."""
     if not placewords.is_house():
         return []
     got = []
@@ -784,7 +814,7 @@ def _state(d, stack, open_asks, recent, line, ev=None) -> tuple[str, dict]:
     loud = [a for a in recent if a.get("level") in ("act", "warn")]
     if open_asks:                          # act-level by construction, and none of them current
         a = open_asks[0]
-        return "notable", {"code": "open_ask_stale", "at": a["ts"], "alert_id": a["id"]}
+        return "notable", {"code": _ask_code(a), "at": a["ts"], "alert_id": a["id"]}
     c = (ev or {}).get("cleared")
     if c:
         return "notable", {"code": "event_cleared", "at": c.get("cleared_at"), "kind": c.get("kind"),
@@ -1723,9 +1753,12 @@ def compute(cur, settings, decl: dict, earth: dict | None = None, now: datetime 
     # The packs the alert engine replaced: any pack that ships a kinded rule (app/main.py run_rules, #184). On shadow
     # and events their old rules' alerts are what the events stand for, so they are not asks of their own: not in
     # open_asks, not in uncovered_asks, and not what an issue's state is read from (docs/SPEC_event_led_state.md).
-    owned = ({r["id"].split("/", 1)[0] for r in packs.load_rules() if r.get("kind")}
+    rules = packs.load_rules()
+    owned = ({r["id"].split("/", 1)[0] for r in rules if r.get("kind")}
              if events is not None and events.get("engine") in ("shadow", "events") and not events.get("error")
              else set())
+    # What each rule's alert was about, and its line, for the rules that say so (`_came_back`).
+    watches = {r["id"]: r["watch"] for r in rules if isinstance(r.get("watch"), dict)}
     # An issue's open event, and its latest clear within NOTABLE_HOURS, say its state on shadow and events (SPEC_event_led_state
     # §3.2). `owned` is empty on rules, and on a node whose packs ship no kinded rules, even on events: there the engine has
     # nothing to replace and no events open, so today's state is right.
@@ -1793,7 +1826,8 @@ def compute(cur, settings, decl: dict, earth: dict | None = None, now: datetime 
         line = d.get("line")
         stack = _stack(d, data["stats"], data["obs"], earth, names, now)
         d["_readouts"] = _readouts(d, data["obs"])
-        open_asks, recent = _asks(d, data["alerts"], data["actions"], stack, line, domain_of, now, owned)
+        open_asks, recent = _asks(d, data["alerts"], data["actions"], stack, line, domain_of, now, owned,
+                                  watches, data["stats"])
         state, reason = _state(d, stack, open_asks, recent, line,
                                {"open": ev_open.get(key), "cleared": ev_cleared.get(key)})
         series = _series(d, hourly, buckets, names)

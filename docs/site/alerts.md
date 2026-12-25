@@ -264,7 +264,12 @@ A heat alert is a condition that holds for hours, and the ratio test between ins
 stopped stove from an opened door. Under `rules` every alert is an event with a cooldown: an `alerts` row has no
 notion of clearing. The dashboard marks
 an open act-level alert as *current* only while its condition still holds (the house over the line, or the
-alert under two hours old), and otherwise says the reading came back on its own and the alert is still open.
+alert under two hours old), and otherwise says when it was asked and that the alert is still open.
+
+It adds that the reading came back on its own when the node can tell. The rule has to say which line its alert is about
+(`watch:`), and the sensor that raised the alert has to be under that line now, for the last quarter of an hour and for
+the last hour. An alert from a rule that compares two places has no such line, so the page says nothing about its
+reading. In `GET /issues` this is `came_back` on each of `open_asks`.
 
 The event engine does clear, but its events are rows of their own, in `alert_events`. For the old alerts, what the
 node has is the derived `measured` stage and `GET /effect`, which counts per rule how many acts were followed by

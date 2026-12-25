@@ -73,6 +73,12 @@ one more feed for the board.
   another says whether the house stayed cooler than the street in the afternoons. A sentence without enough data behind
   it is left out. A pack can add its own under `insights:` in `layers.yml`. The page does not show them yet. See
   [the API](docs/site/api.md#get-insights) and [Packs](docs/site/packs.md#what-your-numbers-say).
+- **25 Dec: an old open alert no longer says its reading came back when the node cannot tell.** The page looked only at
+  the indoor reading, so on a node with nothing indoors every open alert older than two hours said "the reading came
+  back on its own", even with the street air still over the line. It now says that only when the sensor that raised the
+  alert is back under its rule's line. Any other old alert reads "asked at 12:34; the alert is still open", also in
+  Indonesian and Spanish. In `GET /issues` each of `open_asks` has a new `came_back`. See
+  [alerts](docs/site/alerts.md#conditions-that-are-not-events).
 - **25 Dec: a community node covers nineteen cells.** The one it stands in and the two rings round it. If yours holds
   fewer, it takes the rest when it starts after the update, nobody has to press anything, and it writes one line in
   the ledger. It fetches their maps one a poll, nearest first, about an hour and a half at the default five minutes,
