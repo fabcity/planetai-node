@@ -9,9 +9,10 @@ one more feed for the board. There is also a new page you can try at its own add
 
 - **26 Dec: the texts about the node's cells now say which cells they mean.** Some still said the node has seven. A
   community node covers nineteen or more, a private one up to seven. GBIF is asked about the cell the node stands in and
-  the six around it, and the help under **Name species with GBIF** and the docs now say so. The docs also sent you to
-  Village to print the node's cells, which are drawn at Cell scale, with the token. See
-  [Place](docs/site/place.md#the-cells-it-covers). The help panel on Place says it too,
+  the six around it. With all seven, GBIF can work out which one is the node's own, a cell about 1 km across. The help
+  under **Name species with GBIF** and the docs now say this, where they used to say an area about 2 km across. The docs
+  also sent you to Village to print the node's cells, which are drawn at Cell scale, with the token. See
+  [Place](docs/site/place.md#the-cells-it-covers). The help panel on Place gives the right cells too,
   for the territory and for the species confirmed here.
 - **24 Dec: `GET /layers` lists every layer the node holds.** Each one has a name in three languages, and where the node
   has a figure for it you get the figure, its date and a verdict. Where it has none, the layer says why. It is open at
