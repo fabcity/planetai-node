@@ -897,7 +897,16 @@ One registry entry, such as `economic/community/fablabs-io`.
 ### GET /packs
 Access: open
 
-The packs this node has loaded: each `pack.yaml` as parsed, with `id`, `path` and `kind` (`data` or `code`).
+The packs this node has loaded: each `pack.yaml` as parsed, with `id`, `path` and `kind` (`data` or `code`), and
+`shows` and `says`, below. Without a token or from another machine, a pack whose channels are all `private` is left
+out, and no entry holds `secrets`, `switch`, `env` or `path`. `/packs/all` does the same.
+
+`shows` is `[{door, at}]`: the doors of the page that the pack's files open (`now`, `data`, `wall`, `place`, `map`), and
+the address in each, such as `#now/air`. An issue gives all of Now, Data and the Wall. A layer gives Now, and Place when
+its drawing has a shape. A section goes to Now or Data by its stage, and to the Wall when it says `wall: true`. A
+readout for an issue gives that issue's place on Now, and a question opens the Map. `says` is one sentence in `en`,
+`id` and `es`: where the pack shows, or why it brings nothing (switched off, nothing yet, refused, waiting for a key
+or a setting, or files the node cannot read).
 
 ### GET /packs/all
 Access: open
@@ -905,7 +914,7 @@ Access: open
 Every pack this node could run: each pack folder on its disk and each pack on the wild list that is not, under
 `packs`, with `tier` (`core` or `wild`), `installed`, `on` (in `PACKS_ENABLED`, or that list is empty), `loaded`, and
 `why` when it is not loaded (`switched off`, a code pack waiting, a `requires:` it does not meet, `not installed`).
-Wild packs carry `source`, `commit`, `added` and `status`. `list` says whether the wild list was read (once an hour).
+An installed pack also carries `shows` and `says`. Wild packs carry `source`, `commit`, `added` and `status`. `list` says whether the wild list was read (once an hour).
 
 ### GET /packs/preview?id=
 Access: admin token

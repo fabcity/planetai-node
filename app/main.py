@@ -50,6 +50,7 @@ import packs
 import registry
 import report
 import settings
+import shows
 import sources
 import store
 import warn_pg
@@ -2727,9 +2728,10 @@ def source_(pillar: str, scale: str, slug: str):
 
 
 @app.get("/packs")
-def packs_():
-    """What this node has loaded beyond the core. data packs are rules/cells only; code packs run Python."""
-    return packs.manifests()
+def packs_(request: Request):
+    """What this node has loaded beyond the core, and the doors each pack opens. data packs are rules/cells only;
+    code packs run Python."""
+    return shows.told(packs.manifests(), request.state.share_trusted)
 
 
 @app.get("/rho")
