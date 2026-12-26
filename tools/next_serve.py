@@ -260,7 +260,7 @@ class H(preview.H):
             if quiet and quiet not in layers.QUIET:
                 return self.send(422, {"detail": f"quiet must be one of {', '.join(layers.QUIET)}"})
             return self.send(200, held(quiet))
-        if u.path.startswith("/frame/") and not (SHEET.half and q.get("sheet") == ["1"] and u.path in TABS):
+        if u.path.startswith("/frame/") and "." not in u.path and not (SHEET.half and q.get("sheet") == ["1"] and u.path in TABS):
             shape = u.path.removeprefix("/frame/")
             if shape not in frame.SHAPES:
                 return self.send(404, {"detail": "There is no such shape."})

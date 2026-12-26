@@ -108,6 +108,11 @@ def test_back_key():
     assert focused == [0, 2, 2, 1], f"the heading takes the focus when a person opens it, not when the page loads: {focused}"
 
 
+def test_every_door_titles_the_browser_tab_with_its_own_word():
+    said = dict(re.findall(r"NX\.door\('(\w+)',\s*\{\s*title: '([^']*)'", "".join(f.read_text() for f in (ROOT / "app/static").glob("next-*.js"))))
+    assert said == {w: w for w in ("now", "place", "map", "node", "data", "wall")}, said
+
+
 def test_a_door_opens_at_its_top():
     tops = node("""build('place'); const tops = []; globalThis.scrollTo = (x, y) => { tops.push([x, y]); }; await wake();
       const before = tops.length; NX.go('place'); out([before, tops]);""")

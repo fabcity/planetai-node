@@ -643,7 +643,7 @@
     } else if (PART[what]) { fold(PART[what][0], true); drawnBy(PART[what][0]).scrollIntoView(); }
   }
   NX.door('place', {
-    title: 'Place',
+    title: 'place',
     open(section, rest) { if (!built) { skeleton(); built = true; } wanted = rest || []; if (got.km[st.size] !== undefined) goTo(wanted); },
     draw() {
       const first = got.km[st.size] === undefined && !st.asked;

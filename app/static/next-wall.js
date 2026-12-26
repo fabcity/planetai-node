@@ -481,6 +481,6 @@ const NXWall = (() => {
     render();
   });
   NX.on('frame', () => { faces = new Map(); version++; render(); });
-  NX.door('wall', { title: 'Wall', open, close, draw: render });
+  NX.door('wall', { title: 'wall', open, close, draw: render });
   return { render };
 })();
