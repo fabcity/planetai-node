@@ -4,6 +4,7 @@ that move it, and that nothing is asked of another host and no coordinate is pri
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -18,7 +19,7 @@ SETUP = r"""
 const out = v => console.log(JSON.stringify(v));
 const MADE = [];
 class FakeMap {
-  constructor(o) { this.o = o; this.did = []; this.src = {}; this.layers = {}; this.on_ = {}; this.zoom = 14; MADE.push(this);
+  constructor(o) { this.o = o; this.did = []; this.src = {}; this.layers = {}; this.on_ = {}; for (const l of ((o.style || {}).layers || [])) this.layers[l.id] = {...l}; this.zoom = 14; MADE.push(this);
     this.touchZoomRotate = {disableRotation: () => this.did.push('norotate')}; Promise.resolve().then(() => this.emit('load')); }
   on(n, a, b) { (this.on_[n] = this.on_[n] || []).push(b || a); } once(n, f) { this.on(n, f); }
   emit(n, e) { for (const f of this.on_[n] || []) f(e || {}); }
@@ -79,7 +80,7 @@ def test_a_cell_reads_the_same_here_and_on_place():
 
 
 def test_one_number_per_layer_and_only_the_nodes_own():
-    said = node("await boot('#map/cell/small/12'); out(shown());")
+    said = node("await boot('#map/cell/small/12'); press('ask', 'walk-to'); press('waits'); out(shown());")
     assert said.count(">109<") == 1, "the figure is said once"
     assert "Three places &lt;b&gt;here&lt;/b&gt;." in said, "a question's answer is shown as it stands"
     assert "Plants" in said, "a layer that keeps a tool waiting is named as /layers names it"
@@ -134,6 +135,57 @@ def test_a_token_is_needed_and_said():
 def test_a_cell_pressed_on_the_map_opens_its_address():
     at = node("await boot(); const m = MADE[0]; m.hit = [{properties: {n: 12}}]; m.emit('click', {lngLat: {lng: 0, lat: 0}, point: [1, 1]}); await tick(); out(location.hash);")
     assert at == "#map/cell/small/12", at
+
+
+def held(key, state, shape=None, **more):
+    return "{key: '%s', name: {en: 'Layer %s <b>'}, colour: 'water', state: '%s', usable: {word: 'usable'}, drawing: {kind: 'outlines', shape: %s}, licence: {credit: 'Credit of %s'}, time: {word: {en: '3 Sept %s'}}%s}" % (
+        key, key, state, "'%s'" % shape if shape else "null", key, key, "")
+
+
+LAYERS = "ANSWERS.layers = {as_of: '2026-10-06T11:00:00Z', layers: [%s]};" % ", ".join(
+    [held("a", "live", "buildings"), held("b", "partial", "picture"), held("c", "absent", None)])
+ASKS = """ANSWERS.questions = {questions: [{key: 'one', ask: {en: 'First one?'}, state: 'part', reads: ['c', 'a', 'b', 'gone'], lacks: 'c', answer: {en: 'Said <b>so</b>.'}},
+  {key: 'two', ask: {en: 'Second one?'}, state: 'waits', reads: ['c'], lacks: 'c', answer: null}]};"""
+
+
+def test_a_question_is_a_tile_with_one_sheet_for_each_layer_it_reads():
+    panel = node(LAYERS + ASKS + "await boot(); out($('nx-map-panel').innerHTML);")
+    tile = panel.split('data-v="one"')[1].split("</button>")[0]
+    sheets = re.findall(r'data-layer="(\w+)" data-held="(\w+)"', tile)
+    assert list(reversed(sheets)) == [("a", "live"), ("b", "partial"), ("c", "absent"), ("gone", "absent")], sheets
+    assert "First one?" in tile and "works in part" in tile and "Said" not in panel, panel
+
+
+def test_questions_that_wait_are_folded_behind_one_key_with_their_number():
+    shut, opened = node(LAYERS + ASKS + "await boot(); const a = $('nx-map-panel').innerHTML; press('waits'); out([a, $('nx-map-panel').innerHTML]);")
+    assert re.search(r'data-do="waits"[^>]*aria-expanded="false"[^>]*>waits for data <b>1</b>', shut) and "Second one?" not in shut, shut
+    assert 'aria-expanded="true"' in opened and "Second one?" in opened and "needs Layer c &lt;b&gt;" in opened, opened
+
+
+def test_a_tile_pressed_opens_its_answer_under_the_tiles():
+    open_, shut = node(LAYERS + ASKS + "await boot(); press('ask', 'one'); const a = $('nx-map-panel').innerHTML; press('ask', 'one'); out([a, $('nx-map-panel').innerHTML]);")
+    answer = open_.split('id="nx-map-answer"')[1]
+    assert "Said &lt;b&gt;so&lt;/b&gt;." in answer and "works in part" in answer, answer
+    for want in ("Layer a &lt;b&gt;", "3 Sept a", "3 Sept b", "held", "held in part", "not held"):
+        assert want in answer, (want, answer)
+    assert open_.index('data-v="one"') < open_.index('id="nx-map-answer"') and 'id="nx-map-answer"' not in shut
+
+
+def test_the_layers_part_switches_what_the_map_draws_and_names_what_it_cannot():
+    panel, off, on = node(LAYERS + """await boot(); press('tab', 'layers'); const a = $('nx-map-panel').innerHTML;
+      const see = () => ['plan-bldg', 'plan-road'].map(i => (MADE[0].layers[i].layout || {}).visibility);
+      press('layer', 'a'); const b = see(); press('layer', 'a'); out([a, b, see()]);""")
+    assert 'data-do="layer" data-v="a" aria-pressed="true"' in panel and "Credit of a" in panel and "3 Sept a" in panel, panel
+    rest = panel.split("No drawing on this map")[1]
+    assert "Layer c &lt;b&gt;" in rest and 'data-v="c"' not in panel, panel
+    assert off == ["none", "visible"] and on == ["visible", "visible"], (off, on)
+
+
+def test_the_satellite_layer_is_the_satellite_underneath():
+    before, after = node(LAYERS + """await boot(); press('tab', 'layers'); const c = () => [$('nx-map-credit').textContent, $('nx-map-panel').innerHTML];
+      const a = c(); press('layer', 'b'); out([a, c()]);""")
+    assert 'data-v="b" aria-pressed="false"' in before[1] and 'data-v="b" aria-pressed="true"' in after[1], after
+    assert "Copernicus" not in before[0] and "Copernicus" in after[0], (before[0], after[0])
 
 
 for name, fn in list(globals().items()):

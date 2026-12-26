@@ -445,8 +445,16 @@ keys. The row of years changes the satellite picture, which covers your kilometr
 
 Press a cell to read what it holds, or step through the cells with the two keys in the panel. There are two sizes of cell,
 and each cell has its own address, such as `/?layout=next#map/cell/small/12`. **Measure** takes the points you press and
-the node tells you how long the line is. The panel also lists [the questions](api.md#get-questions) the node can answer
-about your ground.
+the node tells you how long the line is.
+
+The panel also has [the questions](api.md#get-questions) the node can answer about your ground, as tiles. The small pile
+on each tile has a sheet for every layer the question reads: filled where your node holds the layer, outlined where it
+holds part of it, dashed where it does not. Press a tile to read the answer, with the layers it read and their dates. The
+questions still waiting for data are folded behind one key, with their number.
+
+**Layers**, at the top of the panel, lists the layers your node names, each with its date and credit. The ones the map
+draws can be switched off and on, and switching the satellite on puts its picture underneath. The others are listed as
+having no drawing on this map.
 
 The notes on your maps are drawn too. Reading the cells and the notes needs one of your node's tokens.
 

@@ -109,6 +109,28 @@ export async function run(page) {
     }
   }
 
+  /* the questions are tiles two across, one opens its answer under them, and the layers switch what is drawn */
+  const tiles = await page.evaluate(() => [...document.querySelectorAll('.nx-map-asks')].filter(u => u.children.length > 1)
+    .map(u => [...u.querySelectorAll('.nx-map-ask')].slice(0, 2).map(b => b.getBoundingClientRect()).map(r => [Math.round(r.top), r.height])));
+  if (!tiles.length) said.push('no question is drawn as a tile');
+  for (const [a, b] of tiles) if (a[0] !== b[0] || a[1] < 44) said.push(`the question tiles are not two across and 44 px high: ${JSON.stringify([a, b])}`);
+  await page.focus('.nx-map-ask');
+  await page.keyboard.press('Enter');
+  if (!(await page.$('.nx-map-ask[aria-expanded="true"]')) || !(await page.$('#nx-map-answer'))) said.push('Enter on a question does not open its answer');
+  await page.keyboard.press('Enter');
+  if (await page.$('#nx-map-answer')) said.push('the answer does not close');
+  await press('[data-do="tab"][data-v="layers"]');
+  const rows = await page.evaluate(() => [...document.querySelectorAll('button.nx-map-layer')].map(b => [b.dataset.v, b.getBoundingClientRect().height]));
+  if (!rows.length) said.push('the layers part switches no layer');
+  if (rows.some(([, h]) => h < 44)) said.push('a layer switch is under 44 px high');
+  for (const [v] of rows) {
+    const at = `button.nx-map-layer[data-v="${v}"]`, was = await page.getAttribute(at, 'aria-pressed');
+    await press(at);
+    if ((await page.getAttribute(at, 'aria-pressed')) === was) said.push(`the ${v} switch does not move`);
+    else await press(at);
+  }
+  await press('[data-do="tab"][data-v="read"]');
+
   await page.evaluate(() => { location.hash = '#map/full'; });
   if (!(await page.waitForSelector('#nx-map-frame.nx-map-big', { timeout: 3000 }).then(() => true, () => false))) said.push('#map/full does not fill the screen');
   await page.keyboard.press('Escape');

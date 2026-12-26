@@ -9,6 +9,7 @@ one more feed for the board. There is also a new page you can try at its own add
 
 - **27 Dec: the new page has its Map.** You can move around your ground on the plan, the streets, the satellite or a drone
   picture, press a cell to read it and measure a distance. A base your node has not fetched says which command brings it.
+  Its questions show which layers they read and how far your node holds them, and you can switch layers on and off.
   See [Map](docs/site/dashboard.md#map).
 - **26 Dec: a note keeps its number and its first day.** Every drawing now says when it was first made and when it was
   last changed. If two people change the same one, the second is told and sees what is there now. A map's notes also come

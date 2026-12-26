@@ -19,7 +19,7 @@
   const feature = (geometry, properties = {}) => ({ type: 'Feature', properties, geometry });
 
   const got = { meta: null, plan: null, km: {}, node: null, edge: 0, rings: {}, questions: null, marks: [], earth: null };
-  const state = { base: '', size: 'small', cell: 0, tool: 'read', year: '', seam: 0, panel: true, full: false, failed: [] };
+  const state = { base: '', size: 'small', cell: 0, tool: 'read', year: '', seam: 0, panel: true, pane: 'read', ask: '', waits: false, off: new Set(), full: false, failed: [] };
   const points = [];                       /* what measure was pressed at: sent to the node, printed nowhere */
   const parts = [];                        /* what other parts of the tab add */
   const written = {};                      /* what each element was last given, so a poll does not take a key from a hand */
@@ -175,11 +175,21 @@
     plan: ['plan-green', 'plan-road', 'plan-bldg', 'plan-sat'], satellite: ['imagery', 'sat-road'], drone: ['drone'],
     streets: ['v-earth', 'v-green', 'v-water', 'v-stream', 'v-path', 'v-road', 'v-bldg', 'v-road-label', 'v-poi-label', 'v-place-label'],
   };
+  /* which of the drawing's parts a layer's shape is, and whether the node holds anything to draw it with. The satellite
+     picture is a base, so switching it on puts it underneath. */
+  const DRAWN = { buildings: ['plan-bldg', 'plan-sat', 'v-bldg'], green: ['plan-green', 'v-green'], roads: ['plan-road', 'sat-road', 'v-road', 'v-path'] };
+  const HOLDS = {
+    buildings: () => planHas(BUILT) || planHas(SEEN) || onDisk('vector'), green: () => planHas(PLANTED) || onDisk('vector'),
+    roads: () => planHas(STREET) || onDisk('vector'), picture: () => holds('satellite'),
+  };
+  const shapeOf = layer => (layer.drawing || {}).shape;
+  const drawn = layer => !!(HOLDS[shapeOf(layer)] || (() => false))();
+  const switchedOn = layer => (shapeOf(layer) === 'picture' ? state.base === 'satellite' || !!state.seam : !state.off.has(shapeOf(layer)));
   function show() {
     if (!ready) return;
-    const on = state.seam ? under() : state.base;
+    const on = state.seam ? under() : state.base, off = new Set([...state.off].flatMap(shape => DRAWN[shape] || []));
     for (const [base, ids] of Object.entries(OWNS)) {
-      for (const id of ids) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', base === on ? 'visible' : 'none');
+      for (const id of ids) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', base === on && !off.has(id) ? 'visible' : 'none');
     }
   }
   function redraw() {
@@ -249,7 +259,7 @@
   }
   const address = () => (state.cell ? `map/cell/${state.size}/${state.cell}` : 'map');
   function choose(size, n) {
-    state.size = size; state.cell = n; state.panel = true;
+    state.size = size; state.cell = n; state.panel = true; state.pane = 'read';
     NX.go(address());
   }
   function press(e) {
@@ -309,10 +319,10 @@
     ].join('');
   }
   function legend() {
-    const plan = state.base === 'plan' || state.seam;
+    const plan = state.base === 'plan' || state.seam, built = plan && !state.off.has('buildings');
     const rows = [
-      plan && planHas(BUILT) && ['square', 'ink', 'building on the map'], plan && planHas(SEEN) && ['square', 'satellite', 'only the satellite sees it'],
-      plan && planHas(PLANTED) && ['hex', 'plants', 'green ground'], planHas(NAMED) && ['ring', 'home', 'place with a name on the map'],
+      built && planHas(BUILT) && ['square', 'ink', 'building on the map'], built && planHas(SEEN) && ['square', 'satellite', 'only the satellite sees it'],
+      plan && !state.off.has(PLANTED) && planHas(PLANTED) && ['hex', 'plants', 'green ground'], planHas(NAMED) && ['ring', 'home', 'place with a name on the map'],
       got.node && ['hexline', 'home', "the node's cell"], state.cell && ['hexline', 'hand', 'the cell in hand'],
       got.rings[1] && ['dots', 'ink', '1 km from the node'], got.marks.length && ['ring', 'ink', "notes, each in the colour its map gave it"],
       points.length && ['dash', 'hand', 'what you are measuring'],
@@ -346,14 +356,62 @@
     return `<div class="nx-map-measure"><p class="nx-kick">Measure</p>${said ? `<p class="nx-small">${said}</p>` : `<p class="nx-map-total">${esc(long(measured.total_m))}</p>`}`
       + (points.length ? key('clear', '', 'start again', null) : '') + '</div>';
   }
-  function questions() {
-    const names = Object.fromEntries(((NX.data.layers || {}).layers || []).map(l => [l.key, say(l.name)]));
-    return (got.questions || []).length ? `<p class="nx-kick">Questions</p><ul class="nx-map-asks">${got.questions.map(q => `<li data-state="${esc(q.state)}"><p>${esc(say(q.ask))}</p>`
-      + `<p class="nx-small">${STATES[q.state] || esc(q.state)}${q.lacks ? `, for ${esc(names[q.lacks] || q.lacks)}` : ''}</p>${q.answer ? `<p>${esc(say(q.answer))}</p>` : ''}</li>`).join('')}</ul>` : '';
+  /* ---- the questions, and the layers. Which layers a question reads, and how far each is held, is what the node sent. ---- */
+  const layersSent = () => (NX.data.layers || {}).layers || [];
+  const HELD = { live: 'held', partial: 'held in part', absent: 'not held' };
+  const dated = layer => { const t = layer.time || {}; return say(t.word) || (t.at ? date(t.at) : ''); };
+  /* the layers a question reads, in the order the node lists its layers */
+  const readBy = q => {
+    const all = layersSent(), at = k => { const i = all.findIndex(l => l.key === k); return i < 0 ? all.length : i; };
+    return [...(q.reads || [])].sort((a, b) => at(a) - at(b)).map(k => all.find(l => l.key === k) || { key: k, name: k, state: 'absent' });
+  };
+  const nameOf = k => say((layersSent().find(l => l.key === k) || {}).name) || k;
+  const marked = layer => `data-layer="${esc(layer.key)}" data-held="${HELD[layer.state] ? layer.state : 'absent'}"${layer.colour ? ` data-colour="${esc(layer.colour)}"` : ''}`;
+  /* a small pile of sheets, one for each layer, the first on top */
+  const pile = read => {
+    const tall = 16 + Math.max(0, read.length - 1) * 7;
+    return `<svg class="nx-map-pile" viewBox="0 0 38 ${tall}" width="38" height="${tall}" aria-hidden="true">`
+      + `${read.map((l, i) => `<path ${marked(l)} d="M19 ${1 + i * 7}l18 7-18 7-18-7z"/>`).reverse().join('')}</svg>`;
+  };
+  const stands = q => (q.state === 'waits' && q.lacks ? `needs ${nameOf(q.lacks)}` : STATES[q.state] || q.state);
+  function tile(q) {
+    const read = readBy(q), open = state.ask === q.key;
+    const spoken = `${say(q.ask)} ${stands(q)}.${read.length ? ` It reads ${read.map(l => say(l.name)).join(', ')}.` : ''}`;
+    return `<li><button type="button" class="nx-map-ask" data-do="ask" data-v="${esc(q.key)}" data-state="${esc(q.state)}" aria-expanded="${open}"${open ? ' aria-controls="nx-map-answer"' : ''} aria-label="${esc(spoken)}">`
+      + `<span><b>${esc(say(q.ask))}</b><small>${esc(stands(q))}</small></span>${pile(read)}</button></li>`;
   }
+  function answer(q) {
+    const rows = readBy(q).map(l => `<li><i ${marked(l)}></i><span><b>${esc(say(l.name))}</b><small>${[HELD[l.state] || HELD.absent, l.state === 'absent' ? '' : dated(l)].filter(Boolean).map(esc).join(' · ')}</small></span></li>`).join('');
+    return `<div class="nx-map-answer" id="nx-map-answer" role="region" aria-label="Answer"><h3>${esc(say(q.ask))}</h3>`
+      + `<p class="nx-small">${esc(STATES[q.state] || q.state)}${q.lacks ? `, for ${esc(nameOf(q.lacks))}` : ''}</p>`
+      + `<p>${q.answer ? esc(say(q.answer)) : 'The node has no sentence for this yet.'}</p>${rows ? `<ul>${rows}</ul>` : ''}</div>`;
+  }
+  function questions() {
+    const all = got.questions || [];
+    if (!all.length) return '';
+    const now = all.filter(q => q.state !== 'waits'), waiting = all.filter(q => q.state === 'waits');
+    const grid = list => `<ul class="nx-map-asks">${list.map(tile).join('')}</ul>`;
+    const open = all.find(q => q.key === state.ask && (q.state !== 'waits' || state.waits));
+    return (now.length ? `<p class="nx-kick">Works now</p>${grid(now)}` : '')
+      + (waiting.length ? `<button type="button" class="nx-tool nx-map-waits" data-do="waits" aria-expanded="${state.waits}">waits for data <b>${num(waiting.length)}</b></button>${state.waits ? grid(waiting) : ''}` : '')
+      + (open ? answer(open) : '');
+  }
+  function layersPane() {
+    const all = layersSent();
+    if (!all.length) return '<p class="nx-small">The node has not sent its layers.</p>';
+    const said = l => [dated(l), (l.licence || {}).credit].filter(Boolean).map(esc).join(' · ');
+    const words = l => `<span><b>${esc(say(l.name))}</b><small>${said(l)}</small></span>`;
+    const on = all.filter(drawn), not = all.filter(l => !drawn(l));
+    return (on.length ? `<p class="nx-kick">On the map</p><ul class="nx-map-layers">${on.map(l => `<li><button type="button" class="nx-map-layer" data-do="layer" data-v="${esc(l.key)}" aria-pressed="${switchedOn(l)}"><i ${marked(l)}></i>${words(l)}</button></li>`).join('')}</ul>` : '')
+      + (not.length ? `<p class="nx-kick">No drawing on this map</p><ul class="nx-map-layers">${not.map(l => `<li><div class="nx-map-layer"><i ${marked(l)}></i>${words(l)}</div></li>`).join('')}</ul>` : '');
+  }
+  const PANES = {
+    read: () => card() + measuring() + questions() + parts.map(p => (p.pane ? p.pane() : '')).join(''),
+    layers: layersPane,
+  };
   const panel = () => (state.panel
-    ? `<div class="nx-map-tabs">${key('panel', '', 'read', true)}<button type="button" class="nx-tool nx-map-x" data-do="panel">${hidden('×', 'close the panel')}</button></div>`
-      + `<div class="nx-map-pane">${card()}${measuring()}${questions()}${parts.map(p => (p.pane ? p.pane() : '')).join('')}</div>`
+    ? `<div class="nx-map-tabs">${Object.keys(PANES).map(t => key('tab', t, t, state.pane === t)).join('')}<button type="button" class="nx-tool nx-map-x" data-do="panel">${hidden('×', 'close the panel')}</button></div>`
+      + `<div class="nx-map-pane">${PANES[state.pane]()}</div>`
     : key('panel', '', 'read', false));
 
   function render() {
@@ -397,13 +455,23 @@
     base: v => { state.base = v; state.year = ''; if (state.seam) seam(0); show(); },
     zoom: v => { if (map) (v === '1' ? map.zoomIn() : map.zoomOut()); },
     ring: v => (v === 'node' ? fitNode() : fitRing(got.rings[v])),
-    tool: v => { state.tool = v; if (v !== 'measure') { points.length = 0; measured = null; redraw(); } else state.panel = true; },
+    tool: v => { state.tool = v; if (v !== 'measure') { points.length = 0; measured = null; redraw(); } else { state.panel = true; state.pane = 'read'; } },
     clear: () => { points.length = 0; measured = null; redraw(); },
     size: v => { state.size = v; if (state.cell) { state.cell = 0; NX.go('map'); } redraw(); },
     step: v => step(Number(v)),
     seam: () => { if (state.seam) seam(0); else { state.base = under(); state.year = ''; seam(50); drawnBy('seam').value = '50'; } },
     year: v => year(v || ''),
     panel: () => { state.panel = !state.panel; },
+    tab: v => { state.pane = v; },
+    ask: v => { state.ask = state.ask === v ? '' : v; },
+    waits: () => { state.waits = !state.waits; },
+    layer: v => {
+      const layer = layersSent().find(l => l.key === v), shape = layer && shapeOf(layer);
+      if (shape === 'picture') {
+        const to = switchedOn(layer) ? under() : 'satellite';
+        if (to) DOES.base(to);
+      } else if (shape) { state.off[state.off.has(shape) ? 'delete' : 'add'](shape); show(); }
+    },
     full: () => NX.go(state.full ? address() : 'map/full'),
   };
   function pressed(ev) {
