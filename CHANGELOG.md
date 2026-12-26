@@ -7,6 +7,10 @@ A pack can add its own. There is nothing to set in Set up. The page looks as bef
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
 one more feed for the board. There is also a new page you can try at its own address, with its Now, Place, Map, Node, Data and Wall.
 
+- **27 Dec: the long report has its own page, and it prints.** Press **write a report** at the top of
+  `/?layout=next`, or go to `/?layout=report`. A house can write it without the rooms and pass that one on. Print it,
+  or save it as a PDF, and it comes out on four pages, more with many layers. See
+  [the two reports](docs/site/report.md#the-two-reports).
 - **27 Dec: your own pages work on the new page too.** Press **+** after the doors at `/?layout=next`. A page there is a
   list of layers, each with its sheet, and it is the same page you have at `/`. See
   [A page of your own](docs/site/dashboard.md#a-page-of-your-own).

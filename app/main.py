@@ -2507,7 +2507,7 @@ def ui(layout: str = ""):
     """The dashboard: one HTML file, no build step, reads the same API everything else does. The five doors
     layout is the default (doors.html, docs/decisions/2026-10-07-doors.md); `?layout=classic` serves the legacy
     dashboard instead; `?layout=mobile` serves the phone page (one column: Now, the walk out from the house, Node; `?layout=walk` is the same page); `?layout=next` serves the page that
-    is being built beside this one, with Now working and the other doors opening this one; `?layout=setup` serves Set up. All of them share
+    is being built beside this one, with Now working and the other doors opening this one; `?layout=setup` serves Set up; `?layout=report` the written report. All of them share
     the same shell route, so the same share rule, and all read the same routes with the same token.
 
     Sent with `cache-control: no-cache`. Without any cache header a browser is free to reuse this document for as
@@ -2521,6 +2521,8 @@ def ui(layout: str = ""):
         f = STATIC / "mobile.html"
     elif layout == "next":                 # nothing remembers it: `/` stays the page everybody uses
         f = STATIC / "next.html"
+    elif layout == "report":               # the written report, a page of its own
+        f = STATIC / "report.html"
     elif layout == "setup":                # Set up, a page of its own: both bars link to it
         f = STATIC / "setup.html"
     else:
@@ -2658,6 +2660,8 @@ What answers without a token depends on SHARE_LEVEL, which the household sets. A
 # and the mono is a font. Named one by one rather than served from a directory — this port is open to a
 # household LAN, and a path parameter that reaches the filesystem is the usual way that ends badly.
 COMPANIONS = {
+    "report.js": (STATIC / "report.js", "application/javascript"),
+    "report.css": (STATIC / "report.css", "text/css"),
     "node-ground.svg": (STATIC / "node-ground.svg", "image/svg+xml"),
     "jetbrains-mono-latin.woff2": (STATIC / "fonts" / "jetbrains-mono-latin.woff2", "font/woff2"),
     # Funnel Sans and Figtree, self-hosted for the same reason as the mono: a node serves this page

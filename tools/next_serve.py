@@ -62,13 +62,16 @@ import preview  # noqa: E402
 
 import ask  # noqa: E402 — these are the node's own, and preview put app/ on the path
 import buttons  # noqa: E402
+import could  # noqa: E402
 import events_pg  # noqa: E402
 import events_wire  # noqa: E402
 import frame  # noqa: E402
 import h3  # noqa: E402
 import layers  # noqa: E402
 import packs  # noqa: E402
+import reading  # noqa: E402
 import usable  # noqa: E402
+import written as writer  # noqa: E402
 from PIL import Image  # noqa: E402
 
 TZ = "Asia/Makassar"
@@ -237,6 +240,29 @@ def answered(body: dict) -> tuple[int, dict]:
     return 200, {"ok": True}
 
 
+def report(body: dict) -> dict:
+    """POST /report/write with no database: the node's own writer over the capture and the made-up ground."""
+    now = datetime.fromisoformat(SNAP["as_of"])
+    manifests = packs.manifests()
+    declared = {x["key"]: x.get("could") for x in layers.load(manifests)}
+    found = held()
+    for layer in found["layers"]:
+        layer["could"] = copy.deepcopy(declared.get(layer["key"]))
+    read = {k: (v, "2026-10-01") for k, v in {
+        "buildings": 2459.0, "sat_buildings": 5994.0, "green_share": .341, "built_share": .076, "roads_km": 58.48,
+        "businesses_per_km2": 6.048, "poi_food": 10.0, "poi_retail": 3.0, "nearest_health_m": 948.3, "lst_delta": .58}.items()}
+    doc = reading.shape(latest=read, hydro={"nearest": {"dist_m": 3555}, "basin": {"level12": {"up_area": 318.6, "endo": 0},
+                        "level4": {"sub_area": 140534.8}}}, energy={"grid": "the made-up", "share": {"low": .84, "high": .99}},
+                        index=None, supply=None, labs=[3.4], labs_radius_km=50, air=(12, 45), held=len(CUT.cells),
+                        cells_total=7, yearly=[(2016, 3105.0), (2023, 5994.0)], today=now.date())
+    doc["where"] = {"cells": len(CUT.cells)}
+    doc["credits"] = reading.credits(doc, manifests)
+    cuts = {s: ground(s, CUT) for s in frame.SHAPES if s != "picture"} if args.packs != "none" else {}
+    lang = body.get("lang") if body.get("lang") in ("en", "id") else "en"
+    return writer.write(args.kind, lang, args.kind == "home" and body.get("rooms", True) is True, found, SNAP["issues"],
+                        doc, cuts, could.load(), now)
+
+
 TABS = answers.routes()                           # what each tab of the page asks, from tools/answers/
 TAKES = answers.sends()                           # and the changes a tab sends
 WRITES = answers.writes()                        # and the ones it sends to one address, held until the server stops
@@ -299,6 +325,8 @@ class H(preview.H):
         for under, take in TAKES.items():
             if u.path == under or u.path.startswith(under + "/"):
                 return self.send(*take(method, u.path, body))
+        if method == "POST" and u.path == "/report/write":
+            return self.send(200, json.loads(json.dumps(report(body), default=str)))
         if method == "POST" and u.path == "/actions":
             return self.send(*answered(body))
         for verb, address, answer in WRITES:

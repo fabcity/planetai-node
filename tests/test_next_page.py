@@ -729,4 +729,93 @@ for unlocked in ("true", "false"):
     assert r.stdout.count('<a href="/?layout=next">Try the new page</a>') == (unlocked == "true"), ("Set up's way to the new page", unlocked)
 print("  · Set up, This screen, links to the new page")
 
+# --- the report's own page ---------------------------------------------------------------------------------------
+web = TestClient(main.app)
+PAGE = (STATIC / "report.html").read_text()
+assert web.get("/", params={"layout": "report"}).text == PAGE, "/?layout=report does not answer the report's page"
+asked_for = re.findall(r'(?:src|href)="static/([^"#?]+)', PAGE)
+assert {"next.css", "report.css", "report.js", "next-stack.js"} <= set(asked_for), asked_for
+assert asked_for.index("report.js") < asked_for.index("next-stack.js"), "the sheets are read before what they stand on"
+for name in asked_for:
+    assert web.get(f"/static/{name}").status_code == 200, name
+assert "next-core.js" not in PAGE, "the report's page reads the script that asks the node for everything"
+assert re.search(r'<a [^>]*href="/\?layout=report"[^>]*>write a report</a>', HTML), "no key writes a report"
+
+
+def layer(key, colour, read=True, figure=True):
+    return {"key": key, "name": f"{key} <b>", "colour": colour, "state": "live" if figure else "absent", "usable": {},
+            "time": {"word": "at", "at": "2026-12-27T06:00:00+00:00"},
+            "figure": {"value": 41.0, "unit": "u", "label": "in the <b> yard", "dp": 0, "model": False} if figure else None,
+            "line": "A line about it.", "reason": None if figure else "Nothing reads it yet.",
+            "could": {"id": "s", "text": f"Do something about {key}.", "read": read},
+            "drawing": {"kind": "hexagons", "shape": None}}
+
+
+REPORT = {"schema": "report-v1", "kind": "home", "lang": "en", "rooms": True, "written_at": "2026-12-27T06:00:00+00:00",
+          "tz": "UTC", "title": "This house <b>, 27 December",
+          "where": {"cells": 1, "reached": 1, "outline": [[[-100, -100], [100, -100], [0, 100]]],
+                    "drawing": {"cuts": {"buildings": {"shape": "buildings", "outline": [[[-100, -100], [100, -100], [0, 100]]],
+                                                       "polygons": [[[[0, 0], [10, 0], [0, 10]]]], "lines": []}}},
+                    "text": ["The node holds one cell."]},
+          "now": ["It is warm."], "last24": ["It rained."], "do": {"text": "Open a window.", "layer": "heat"},
+          "ask": {"text": "Ask who is home.", "layer": None},
+          "layers": [layer("sky", "sky"), layer("air", "air", read=False), layer("soil", "soil", figure=False)],
+          "around": [{"id": i, "title": f"Part {i}", "text": ["Said of it."]} for i in ("region", "land")],
+          "hours": [{"key": "air", "title": "Dust", "unit": "u", "values": [None, 4] + [8] * 22}],
+          "ideas": [{"title": "Plant", "why": "Shade.", "first_step": "Ask a neighbour.", "layer": "air", "read": False}],
+          "missing": ["No tide yet."],
+          "figures": [{"name": "Dust", "value": 41.0, "unit": "u", "at": "2026-12-27T06:00:00+00:00", "state": "live", "model": False}],
+          "credits": ["Somebody's map"], "unread": 2, "unread_text": "Nobody here has read some of these yet.",
+          "text": "The whole report as text."}
+
+
+def written_page(steps, report=None):
+    before = (f"const R = {json.dumps(report or REPORT)};"
+              "STORE.planetai_admin = 'the-word'; const SAVED = []; let PRINTED = 0; globalThis.print = () => PRINTED++;"
+              "document.createElement = () => ({ click() { SAVED.push({ name: this.download, href: this.href }); } });"
+              "globalThis.Blob = class { constructor(p) { this.text = p.join(''); } };"
+              "const BLOBS = []; URL.createObjectURL = b => { BLOBS.push(b); return 'blob:' + BLOBS.length; }; URL.revokeObjectURL = () => {};"
+              "ANSWERS = { 'report/write': opt => (opt.headers.authorization === 'Bearer the-word' ? (R.kind === 'home' ? { ...R, rooms: JSON.parse(opt.body).rooms } : R) : 401) };"
+              "const settle = () => new Promise(r => setTimeout(r, 20)), press = async id => { for (const f of document.getElementById(id).on.click) await f({ preventDefault() {} }); await settle(); };"
+              "const el = id => document.getElementById(id);")
+    return node("await fire('DOMContentLoaded'); await settle();" + steps, "report.js", "next-stack.js", before=before)
+
+
+got = written_page("""
+  const first = el('rp-sheet').innerHTML, one = CALLS.slice();
+  await press('rp-rooms'); await press('rp-again'); await press('rp-download'); await press('rp-print');
+  console.log(JSON.stringify({ first, shown: !el('rp-sheet').hidden, form: el('rp-unlock').hidden, rooms: el('rp-rooms').textContent,
+    calls: CALLS.map(([path, o]) => [path, o.method, o.body]), one: one.length, saved: SAVED, text: BLOBS[0] && BLOBS[0].text, printed: PRINTED }));
+""")
+assert got["one"] == 1, got["calls"]
+assert [c_[:2] for c_ in got["calls"]] == [["report/write", "POST"]] * 3, f"the page calls more than POST /report/write: {got['calls']}"
+assert [json.loads(c_[2])["rooms"] for c_ in got["calls"]] == [True, False, False], got["calls"]
+assert got["shown"] and got["form"] and got["printed"] == 1, got
+assert got["text"] == REPORT["text"] and got["saved"][0]["name"].endswith(".txt"), got["saved"]
+page = got["first"]
+assert "<b>" not in page.replace("<b>41</b>", ""), "words from the node are not escaped"
+for want in ("This house &lt;b&gt;", "It is warm.", "It rained.", "Open a window.", "Ask who is home.", "Do something about air.",
+             "Nothing reads it yet.", "Part region", "Dust", "Plant", "Ask a neighbour.", "No tide yet.", "Somebody&#39;s map"):
+    assert want in page or want.replace("&#39;", "'") in page, (want, page[:400])
+assert page.count(REPORT["unread_text"]) == 1, "the unread line is not said once"
+assert page.index("Do something about sky.") < page.index(REPORT["unread_text"]) < page.index("Do something about air."), \
+    "the unread line is not where the first unread sentence stands"
+assert page.count('class="nx-sheet"') >= 3 and 'data-colour="soil"' in page, "a layer has no sheet of its own"
+print("  · the report's page asks POST /report/write and nothing else, and draws what that answer holds")
+
+got = written_page("""
+  console.log(JSON.stringify({ rooms: el('rp-rooms').hidden, note: el('rp-note').textContent }));
+""", report={**REPORT, "kind": "community", "rooms": False, "ask": None})
+assert got["rooms"] is True, "a community is offered its rooms"
+assert "sent nothing" in got["note"] and "recognise" in got["note"], got["note"]
+
+got = written_page("""
+  STORE.planetai_admin = 'old'; await press('rp-again');
+  const locked = { sheet: el('rp-sheet').hidden, kept: el('rp-sheet').innerHTML, form: el('rp-unlock').hidden };
+  el('rp-admin').value = 'the-word'; for (const f of el('rp-unlock').on.submit) await f({ preventDefault() {} }); await settle();
+  console.log(JSON.stringify({ locked, after: el('rp-sheet').hidden, form: el('rp-unlock').hidden }));
+""")
+assert got["locked"] == {"sheet": True, "kept": "", "form": False} and got["after"] is False and got["form"] is True, got
+print("  · an old token brings the form and takes the report off the screen")
+
 print("next page: PASS")
