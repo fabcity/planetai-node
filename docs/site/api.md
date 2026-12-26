@@ -691,7 +691,7 @@ The map's drawings as a spreadsheet, for carrying away. `?actor=<who>` goes in t
 | `length_m` | a line's length, else empty |
 | `area_m2` | an area's surface, else empty |
 
-No column holds a latitude, a longitude or a cell id. A drawing on the house still shows roughly where the house is, against the others. Words that start with `=`, `+`, `-`, `@` or a tab get a `'` in front, so a spreadsheet shows them and runs nothing. 409 without `NODE_LAT` and `NODE_LON`, 404 for no such map.
+No column holds a latitude, a longitude or a cell id. A drawing that touches the cell the house stands in keeps its number, day, kind and words, and its four measures are empty, so the file does not show where the house is. Words that start with `=`, `+`, `-`, `@` or a tab get a `'` in front, so a spreadsheet shows them and runs nothing. 409 without `NODE_LAT` and `NODE_LON`, 404 for no such map.
 
 ### POST /place/maps
 Access: act

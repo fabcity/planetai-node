@@ -147,19 +147,26 @@ print("  on_house marks the household's own cell while the map is shared")
 db.execute("UPDATE place_marks SET note = %s WHERE id = %s", ("\tindented", far["id"]))
 area = draw("area", "Polygon", [[at(-50, -50), at(50, -50), at(50, 50), at(-50, 50), at(-50, -50)]], note="@garden")
 db.execute("UPDATE place_marks SET label = NULL, note = %s WHERE id = %s", ("\tfirst", area["id"]))
+cross = draw("line", "LineString", [[LON - 0.003, LAT], [LON + 0.003, LAT]], label="past the door")
+round_it = draw("area", "Polygon", [[[LON - 0.003, LAT - 0.003], [LON + 0.003, LAT - 0.003], [LON + 0.003, LAT + 0.003],
+                                     [LON - 0.003, LAT + 0.003], [LON - 0.003, LAT - 0.003]]], label="the block")
 r = c.get(f"/place/maps/{mid}/notes.csv", headers=H, params={"actor": "Ana"})
 assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv"), (r.status_code, r.text)
 assert ".csv" in r.headers["content-disposition"] and "invented-walk-" in r.headers["content-disposition"]
 rows = list(csv.reader(io.StringIO(r.text, newline="")))
 assert rows[0] == ["number", "day", "kind", "words", "east_m", "north_m", "length_m", "area_m2"], rows[0]
 by = {int(x[0]): dict(zip(rows[0], x)) for x in rows[1:]}
-assert len(by) == 5 and sorted(by) == [int(x[0]) for x in rows[1:]], rows
+assert len(by) == 7 and sorted(by) == [int(x[0]) for x in rows[1:]], rows
 p = by[a["id"]]
 assert p["day"] == "2026-03-04" and p["kind"] == "note", p
 assert abs(int(p["east_m"]) - 100) <= 2 and abs(int(p["north_m"])) <= 2 and p["length_m"] == p["area_m2"] == "", p
 assert p["words"] == "Puddle\ntheirs", repr(p["words"])
 assert abs(int(by[far["id"]]["east_m"]) - 100) <= 2 and abs(int(by[far["id"]]["north_m"]) - 300) <= 2, by[far["id"]]
 assert 195 <= int(by[far["id"]]["length_m"]) <= 205 and 9800 <= int(by[area["id"]]["area_m2"]) <= 10200, by
+# what touches the house's own cell leaves without its place or size, and a line through the cell does too
+PLACE = ("east_m", "north_m", "length_m", "area_m2")
+for kid in (home["id"], cross["id"], round_it["id"]):
+    assert [by[kid][k] for k in PLACE] == [""] * 4 and by[kid]["day"] and by[kid]["kind"] and by[kid]["words"], by[kid]
 assert by[home["id"]]["words"] == "'=2+2" and by[far["id"]]["words"].startswith("'+ a path, \"old\""), by
 assert by[area["id"]]["words"] == "'\tfirst", repr(by[area["id"]]["words"])
 for start in ("=", "+", "-", "@", "\t", "\r"):
@@ -178,5 +185,5 @@ for headers in ({}, {"Authorization": "Bearer backup-tok"}):
     r = c.get(f"/place/maps/{mid}/notes.csv", headers=headers)
     assert r.status_code in (401, 403) and "Puddle" not in r.text, (r.status_code, r.text)
 assert c.get(f"/place/maps/{mid}.geojson", headers=H).status_code == 200, "today's files keep their addresses"
-print("  notes.csv: metres from the middle of the cell, words whole, no coordinate or cell id, no formula")
+print("  notes.csv: metres from the middle of the cell, words whole, no coordinate or cell id, no formula, no place for what touches the house")
 db.close()
