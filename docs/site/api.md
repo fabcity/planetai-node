@@ -734,7 +734,29 @@ On a child, the answer: `{"answer": "send" | "no", "actor": "Tomas"}`. Only a pe
 ### GET /ground/meta
 Access: open
 
-Which of the node's map layers (`vector`, `drone`, `imagery`, glyphs, wind) are in `out/ground/`, with source, licence, size and the command that fetches each.
+Which of the node's map layers (`vector`, `drone`, `imagery`, glyphs, wind) are in `out/ground/`, with source, licence, size and the command that fetches each. A base map that is on the disk also says `reach_km`: how many kilometres it holds in full detail, each way from the middle of the node's cell.
+
+### GET /questions
+Access: token
+
+The questions the node can answer about its ground. It takes `ADMIN_TOKEN`, `ACT_TOKEN` or a request from the node itself, at every `SHARE_LEVEL`: an answer says how far it is to the nearest school.
+
+Returns `{schema: "questions-v0", questions}`:
+
+```json
+{
+  "key": "walk-to",
+  "ask": { "en": "How far is it to walk to a shop or a school?", "es": "...", "id": "..." },
+  "state": "works",
+  "reads": ["built"],
+  "lacks": null,
+  "answer": { "en": "In a straight line, the nearest school on the map is 340 m away and the nearest shop for food 1210 m.", "es": "...", "id": "..." }
+}
+```
+
+`reads` are keys of layers in [`GET /layers`](#get-layers). `state` comes from their verdicts: `works` when every one is `usable`, `part` when some are, `waits` when none is. `lacks` is the key of the first layer it reads that is not usable, or null. `answer` is a sentence in the three languages, or null when the question waits or the node holds no figure for it.
+
+The node asks `in-the-cells`, `trees-near-homes`, `roofed-or-paved`, `walk-to`, `where-the-rain-goes` and `missing-from-the-map`. A pack [adds its own](packs-reference.md#a-packs-layers).
 
 ### GET /ground/{layer}/{z}/{x}/{y}
 Access: open

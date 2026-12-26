@@ -2112,6 +2112,8 @@ import wall  # noqa: E402 — GET /wall: what the Wall's map draws, tokenless at
 app.include_router(wall.router)
 import layers  # noqa: E402 — GET /layers: every layer the node holds, open at SHARE_LEVEL=open (app/layers.py)
 app.include_router(layers.router)
+import questions  # noqa: E402 — GET /questions: what the node can answer about its ground, the household's (app/questions.py)
+app.include_router(questions.router)
 import frame  # noqa: E402 — GET /frame/{shape}, /frame/cell.svg and .png: the cells drawn, the household's (app/frame.py)
 app.include_router(frame.router)
 import could                      # noqa: E402

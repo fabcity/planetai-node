@@ -285,7 +285,7 @@ def drone(dry):
     db.commit(); db.close()
     tmp.replace(OUT / "drone.mbtiles")
     size = (OUT / "drone.mbtiles").stat().st_size
-    write_meta("drone", {"source": "OpenAerialMap", "licence": "CC BY 4.0", "tiles": kept, "bytes": size, "maxzoom": DRONE_MAXZ,
+    write_meta("drone", {"source": "OpenAerialMap", "radius_km": DRONE_KM, "licence": "CC BY 4.0", "tiles": kept, "bytes": size, "maxzoom": DRONE_MAXZ,
                          "mosaics": [{"title": r.get("title"), "provider": r.get("provider"), "gsd_m": r.get("gsd"),
                                       "date": (r.get("acquisition_end") or "")[:10], "bbox": r.get("bbox")} for r in mosaics],
                          "fetched": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})

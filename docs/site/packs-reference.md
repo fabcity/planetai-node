@@ -1635,6 +1635,17 @@ The same file can hold `insights:`, a list of up to four sentences the node adds
 | `says` | yes | `en`, `id` and `es`; `{value}` and `{n}` are the only holes |
 | `beat` | no, `P1D` | how often new data comes: a duration like `PT1H` or `P30D`, or `once` |
 
+The file can also hold `questions:`, the ones your pack adds to [`GET /questions`](api.md#get-questions):
+
+```yaml
+questions:
+  - key: how-loud
+    ask: { en: How loud is it here?, es: "¿Cuánto ruido hay aquí?", id: Seberapa bising di sini? }
+    reads: [built, sky]
+```
+
+`reads` names layers by their `key`, your pack's or any other's. A question is left out, with a line in the node's log, when it lacks one of the three languages, names a layer nobody declares or takes a key already taken. It goes away when you switch the pack off.
+
 ## Where this leads
 
 A pack that reads an outside source names it in `sources:`, and that id has to be an entry in the network's

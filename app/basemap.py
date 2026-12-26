@@ -30,6 +30,15 @@ def ground_dir() -> Path:
     return OUT / "ground"
 
 
+def _reach_km(layer: str, meta: dict) -> float:
+    """How far from the middle of the node's cell a base map holds its full detail, each way. A set fetched before
+    the fetch wrote its own radius is read from the settings it was fetched with."""
+    if layer == "drone":
+        return float(meta.get("radius_km") or os.getenv("GROUND_DRONE_RADIUS_KM") or 4)
+    rings = meta.get("rings_km")
+    return float(min(rings) if rings else meta.get("radius_km") or os.getenv("GROUND_RADIUS_KM") or 12)
+
+
 @router.get("/ground/meta")
 def ground_meta():
     """What the node holds of its own map: each layer's source, licence, attribution, tile count, bytes and when it
@@ -42,6 +51,9 @@ def ground_meta():
     have = {k: (g / f"{k}.mbtiles").is_file() for k in GROUND_LAYERS}
     have["glyphs"] = (g / "glyphs").is_dir()
     have["wind"] = (g / "wind.json").is_file()
+    for k in GROUND_LAYERS:
+        if have[k] and isinstance(meta.get(k), dict):
+            meta[k]["reach_km"] = _reach_km(k, meta[k])
     return {"layers": meta, "on_disk": have,
             "fetch": {"vector": "planetai run place basemap --only vector", "drone": "planetai run place basemap --only drone",
                       "imagery": "planetai run earth-engine basemap", "wind": "planetai run forecast windfield"}}
