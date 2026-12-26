@@ -18,6 +18,11 @@ one more feed for the board. There is also a new page you can try at its own add
   own page. A community node with sharing on gives the outdoor sensors it lists with their real ids, on every route,
   and leaves the indoor ones out. With a token you read everything as it is. See
   [Rooms and sensor names](docs/site/sharing.md#rooms-and-sensor-names-stay-in-the-house).
+- **26 Dec: the node says what each small part of your kilometre holds.** Buildings, roof, green, road, water and the
+  named places, cell by cell, with the admin or act token, and any one cell as an SVG or PNG to save. No screen draws it
+  yet. It also counts what the map still lacks, at `GET /place/gaps`, and `planetai run place gaps` no longer prints or
+  writes the node's latitude and longitude. See
+  [the kilometre, cell by cell](docs/site/place.md#the-kilometre-cell-by-cell).
 - **26 Dec: the texts about the node's cells now say which cells they mean.** Some still said the node has seven. A
   community node covers nineteen or more, a private one up to seven. GBIF is asked about the cell the node stands in and
   the six around it. With all seven, GBIF can work out which one is the node's own, a cell about 1 km across. The help
