@@ -436,6 +436,20 @@ Every figure comes from the node, from [`/layers`](api.md#get-layers) and `/issu
 works on a network with no internet, on paper and dark, on a phone and on a wall screen. If the node stops answering, the
 page keeps its last figures and says which day and hour they are from.
 
+### A page of your own
+
+Press **+** after the doors, type a name and you have a page of your own. It is kept in that browser, at `#p/` and the
+page's id, and your node does not get a copy. A browser holds four.
+
+A page is a list of layers. Each one shows the same sheet it has on Now, and pressing it opens the layer there. Add a
+layer from the list under your sheets, move it up or down, or take it off. You can rename the page or delete it. What you
+took off or deleted can be brought back until you close or reload the page. All of it works with a finger or with the keys.
+
+The pages you made at `/` are the same pages, with the same names and addresses, and what you change here changes there.
+A box from one of those pages shows as its layer's sheet. When the node has no single layer for what the box reads, the
+page lists it by name and says it has no sheet, and it stays on your page. The line, bars, dial and value drawings of a
+box, and its width, are set at `/`.
+
 The other five doors (place, map, node, data and wall) open today's page at the matching place.
 On a phone the node door opens the phone page at its Node section, or the full dashboard at its
 Node view when this browser remembers **Full dashboard**. The days ahead are not here yet.

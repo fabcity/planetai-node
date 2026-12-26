@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="static/next-cells.css">
 <link rel="stylesheet" href="static/next-data.css">
 <link rel="stylesheet" href="static/next-wall.css">
+<link rel="stylesheet" href="static/next-pages.css">
 <!-- read here and not at the end: it sets paper or dark before anything is drawn -->
 <script defer src="static/next-core.js"></script>
 <script defer src="static/next-stack.js"></script>
@@ -27,6 +28,7 @@
 <script defer src="static/next-cells.js"></script>
 <script defer src="static/next-data.js"></script>
 <script defer src="static/next-wall.js"></script>
+<script defer src="static/next-pages.js"></script>
 </head>
 <body>
 <a class="nx-skip" href="#nx-main">Skip to the readings</a>
@@ -40,6 +42,7 @@
     <a class="nx-go" data-door="data" href="/#data">data</a>
     <a class="nx-go" data-door="wall" href="/#wall">wall</a>
   </nav>
+  <nav class="nx-pages" id="nx-pages" aria-label="Your pages"></nav>
   <p class="nx-age" id="nx-age"></p>
   <div class="nx-tools" id="nx-tools">
     <div class="nx-more" id="nx-more">
@@ -110,6 +113,7 @@
   <section class="nx-door" id="nx-wall" aria-labelledby="nx-wall-h" hidden>
     <h1 id="nx-wall-h" tabindex="-1">Wall</h1>
   </section>
+  <section class="nx-door nx-pg" id="nx-p" aria-label="Your page" hidden></section>
 </main>
 <div id="nx-foot"></div>
 <p class="nx-note"><span id="nx-old">Place, Map, Node, Data and Wall open today's page.</span> <a href="/">Leave this one</a></p>

@@ -7,6 +7,9 @@ A pack can add its own. There is nothing to set in Set up. The page looks as bef
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
 one more feed for the board. There is also a new page you can try at its own address, with only its Now working so far.
 
+- **27 Dec: your own pages work on the new page too.** Press **+** after the doors at `/?layout=next`. A page there is a
+  list of layers, each with its sheet, and it is the same page you have at `/`. See
+  [A page of your own](docs/site/dashboard.md#a-page-of-your-own).
 - **27 Dec: Set up has its own address, `/?layout=setup`.** It looks and works as it did, and your old links still get
   you there. One change: on a screen without a token it now shows only the two token fields, and the sections appear
   once you unlock it. See [Set up](docs/site/dashboard.md#set-up).

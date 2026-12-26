@@ -177,7 +177,7 @@ const NX = (() => {
   /* A fault in one tab stays in that tab: the page still asks the node, and the other doors still open. */
   function tell(name, what, ...said) { try { if (doors[name][what]) doors[name][what](...said); } catch (e) { console.error(e); } }
   function paint() { if (data.layers) tell(here.name, 'draw'); }
-  function show() { for (const name of DOORS) section(name).hidden = name !== here.name || !data.layers; }
+  function show() { for (const name of new Set([...DOORS, ...Object.keys(doors)])) section(name).hidden = name !== here.name || !data.layers; }
   function entitle() { const h = data.health || {}; if (h.node) document.title = h.node + ' · ' + doors[here.name].title; }
   /* The links of the bar lead to today's page as they are written, so they still lead somewhere when a script fails. */
   function bar() {
@@ -193,7 +193,7 @@ const NX = (() => {
   function route(person) {
     const hash = location.hash, part = hash.startsWith('#nx-') ? document.getElementById(hash.slice(1)) : null, inside = part && part.closest('.nx-door');
     const [word, ...rest] = hash.slice(1).split('/');
-    const name = inside ? inside.id.slice(3) : hash.startsWith('#nx-') ? here.name : DOORS.includes(word) ? word : 'now';
+    const name = inside ? inside.id.slice(3) : hash.startsWith('#nx-') ? here.name : DOORS.includes(word) || Object.hasOwn(doors, word) ? word : 'now';   /* a door outside the bar's six: a household's page */
     if (word === 'setup') { location.replace(setupAt(rest)); if (here.rest) return; }
     if (!doors[name]) { location.replace(today(name, rest)); if (here.rest) return; }     /* replaced, so the back key does not bring a person here again */
     const to = doors[name] ? name : 'now', was = here.name, first = !here.rest, same = to === was && !first;
