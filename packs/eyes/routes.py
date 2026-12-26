@@ -139,8 +139,9 @@ def check_griis() -> None:
 # GBIF's open occurrence records in the res-8 cell the node stands in and the six around it (_seven), counted per
 # species, genus and family key, so a matched finding can say "also recorded here by others, N times". Only CC0 and
 # CC BY records: iNaturalist's CC BY-NC ones are not open, and the node does not keep them. Counts only: no record,
-# observer or point is kept. The request carries the seven hexagons, which tells GBIF the area this node is in, about
-# 2 km across. It is those seven however many cells the node covers. Weekly, with SPECIES_MATCH.
+# observer or point is kept. There is one request for each of the seven hexagons, so GBIF can work out that the node
+# stands in the middle one, about 1 km across. It is those seven however many cells the node covers. Weekly, with
+# SPECIES_MATCH.
 OTHERS_EVERY = 7 * 86400
 OTHERS_LICENCES = ("CC0_1_0", "CC_BY_4_0")
 

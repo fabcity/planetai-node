@@ -13,7 +13,8 @@ domain: species
 scales: [community]
 needs: >-
   A disk for the pictures (CAPTURES_DIR). The image model on this house's own network (EYES_MODEL). For names, with
-  SPECIES_MATCH on: api.gbif.org, asked a scientific name and nothing else.
+  SPECIES_MATCH on: api.gbif.org. A name lookup sends only the scientific name. The weekly reads send the country
+  and seven cells, and from those GBIF can work out which one the node stands in.
 thresholds: >-
   None. A finding is the model's until a person confirms it; nothing here raises an alert.
 attribution: >-
