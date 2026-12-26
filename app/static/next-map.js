@@ -1,1 +1,521 @@
-/* Map: nothing here yet. */
+/* The Map tab. It draws what the node sends: the bases it holds, the cells of the kilometre, the notes on the node's
+   maps and the answers to its questions. It works out no cell, distance, area or share. A cell is read with the same
+   figures as on Place, and nothing is fetched from any other host. Another part of the tab adds itself through
+   NX.map.add({ keys(), pane(), press(point) }). */
+'use strict';
+(() => {
+  const { esc, num, say } = NX;
+  const $ = id => document.getElementById(id);
+  const drawnBy = name => $(`nx-map-${name}`);
+  const BASES = [['plan', 'plan'], ['streets', 'streets'], ['satellite', 'satellite'], ['drone', 'drone']];
+  const SIZES = ['small', 'street'];
+  const STATES = { works: 'works now', part: 'works in part', waits: 'waits for data' };
+  const SHARES = { roof: 'under a roof', green: 'green cover', road: 'road', water: 'water', open: 'open ground' };
+  const KINDS = 'building,green,road,poi,sat'.split(',');     /* the kinds of shape in the node's plan */
+  const [BUILT, PLANTED, STREET, NAMED, SEEN] = KINDS;
+  const GREEN = ['park', 'wood', 'forest', 'garden', 'grass', 'grassland', 'scrub', 'nature_reserve', 'golf_course', 'cemetery', 'meadow', 'national_park', 'protected_area', 'recreation_ground', 'village_green', 'pitch', 'playground'];
+  const NOTHING = { type: 'FeatureCollection', features: [] };
+  const collection = features => ({ type: 'FeatureCollection', features });
+  const feature = (geometry, properties = {}) => ({ type: 'Feature', properties, geometry });
+
+  const got = { meta: null, plan: null, km: {}, node: null, edge: 0, rings: {}, questions: null, marks: [], earth: null };
+  const state = { base: '', size: 'small', cell: 0, tool: 'read', year: '', seam: 0, panel: true, pane: 'read', ask: '', waits: false, off: new Set(), full: false, failed: [] };
+  const points = [];                       /* what measure was pressed at: sent to the node, printed nowhere */
+  const parts = [];                        /* what other parts of the tab add */
+  const written = {};                      /* what each element was last given, so a poll does not take a key from a hand */
+  let section = null, built = false, map = null, over = null, ready = false, loading = null, measured = null, scaleWait = 0, picture = '';
+
+  const css = name => (globalThis.getComputedStyle ? getComputedStyle(drawnBy('frame')).getPropertyValue(name).trim() : '');
+  const date = iso => (iso && !Number.isNaN(Date.parse(iso)) ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso)) : '');
+  const long = m => (m >= 1000 ? `${num(Math.round(m / 100) / 10)} km` : `${num(Math.round(m))} m`);
+  const meta = () => (got.meta || {}).layers || {};
+  const onDisk = what => !!((got.meta || {}).on_disk || {})[what];
+  const planHeld = () => !!(got.plan && got.plan.features.length);
+  const planHas = kind => planHeld() && got.plan.features.some(f => f.properties.kind === kind);
+  const holds = base => ({ plan: planHeld(), streets: onDisk('vector'), satellite: onDisk('imagery'), drone: onDisk('drone') })[base];
+  const bases = () => BASES.filter(([b]) => holds(b));
+  const under = () => (holds('streets') ? 'streets' : holds('plan') ? 'plan' : '');       /* what the seam has on its left */
+  const cellList = () => (got.km[state.size] || {}).list || [];
+  const chosen = () => cellList().find(c => c.n === state.cell) || null;
+
+  function set(name, html) {
+    const el = drawnBy(name);
+    if (written[name] === html) return;
+    const at = document.activeElement, was = at && at.dataset && el.contains(at) ? at.dataset : null;
+    el.innerHTML = written[name] = html;
+    const again = was && was.do && el.querySelector(`[data-do="${was.do}"]${was.v ? `[data-v="${was.v}"]` : ''}`);
+    if (again) again.focus({ preventScroll: true });
+  }
+  const key = (act, v, words, pressed, more = '') => `<button type="button" class="nx-tool${more}" data-do="${act}"${v === '' ? '' : ` data-v="${esc(v)}"`}${pressed === null ? '' : ` aria-pressed="${!!pressed}"`}>${words}</button>`;
+
+  /* ---- asking. What was held stays when a read fails, and the page says which one failed. ---- */
+  async function fetched(word, path, keep) {
+    try { keep(await NX.get(path)); }
+    catch (e) { if (![401, 403, 404].includes(e.status)) state.failed.push(word); }
+  }
+  async function marks() {
+    const all = [];
+    const { maps } = await NX.get('place/maps');
+    for (const m of maps) all.push(...(await NX.get(`place/maps/${encodeURIComponent(m.id)}/marks`)).marks);
+    got.marks = all;
+  }
+  function read() {
+    if (loading) return loading;
+    state.failed = [];
+    loading = Promise.all([
+      fetched("the list of what it holds of the map", 'ground/meta', v => { got.meta = v; }),
+      fetched('the plan', `place/geojson?kinds=${KINDS}`, v => { got.plan = v; }),
+      ...SIZES.map(s => fetched('the cells', `place/kilometre?cells=${s}`, v => { got.km[s] = v; })),
+      fetched("its own cell", 'geo/grid?bbox=0,0,0.001,0.001&res=8', v => { got.node = v.node.slice(1); got.edge = v.edge_m; }),
+      fetched('the rings', 'geo/rings?km=1,10', v => { for (const r of v.rings) got.rings[r.km] = r.ring; }),
+      fetched('the questions', 'questions', v => { got.questions = v.questions; }),
+      fetched('the yearly pictures', 'earth', v => { got.earth = v; }),
+      marks().catch(e => { if (![401, 403, 404].includes(e.status)) state.failed.push('the notes'); }),
+    ]).then(async () => {
+      const wide = (meta().wide || {}).reach_km;
+      if (wide && onDisk('wide')) await fetched('the wide ring', `geo/rings?km=${encodeURIComponent(wide)}`, v => { got.rings.wide = v.rings[0].ring; });
+    }).finally(() => { loading = null; });
+    return loading;
+  }
+
+  /* ---- where the node's figures lie on the ground. The node sends the corners of its own cell and each cell's outline
+     in metres from that cell's middle, and this places them. It is for drawing only. ---- */
+  const middle = () => {
+    if (!got.node) return null;
+    const pairs = [];
+    for (let i = 0; i + 1 < got.node.length; i += 2) pairs.push([got.node[i + 1], got.node[i]]);
+    const n = pairs.length - (String(pairs[0]) === String(pairs[pairs.length - 1]) ? 1 : 0);
+    let lon = 0, lat = 0;
+    for (const [x, y] of pairs.slice(0, n)) { lon += x / n; lat += y / n; }
+    return { lon, lat, ring: pairs.concat([pairs[0]]) };
+  };
+  const cells = () => {
+    const at = middle();
+    if (!at) return NOTHING;
+    const east = 111320 * Math.cos(at.lat * Math.PI / 180);
+    return collection(cellList().map(c => feature({ type: 'Polygon', coordinates: [c.outline.map(([x, y]) => [at.lon + x / east, at.lat + y / 111320])] }, { n: c.n })));
+  };
+  const nodeCell = () => (middle() ? collection([feature({ type: 'LineString', coordinates: middle().ring })]) : NOTHING);
+  const ringLine = ring => (ring ? collection([feature({ type: 'LineString', coordinates: ring.map(([lat, lon]) => [lon, lat]) })]) : NOTHING);
+  const boundsOf = pairs => {
+    let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
+    for (const [x, y] of pairs) { w = x < w ? x : w; e = x > e ? x : e; s = y < s ? y : s; n = y > n ? y : n; }
+    return [[w, s], [e, n]];
+  };
+  const fitRing = ring => { if (map && ring) map.fitBounds(boundsOf(ring.map(([lat, lon]) => [lon, lat])), { padding: 24, animate: false }); };
+  const fitNode = () => { const at = middle(); if (map && at) map.fitBounds(boundsOf(at.ring), { padding: 60, animate: false }); };
+  const marksDrawn = () => collection(got.marks.map(m => feature(m.geometry, { colour: m.colour_hex, kind: m.kind })));
+  const measureDrawn = () => collection(points.map(p => feature({ type: 'Point', coordinates: p }))
+    .concat(points.length > 1 ? [feature({ type: 'LineString', coordinates: points })] : []));
+  const chosenDrawn = () => collection(cells().features.filter(f => f.properties.n === state.cell));
+
+  /* ---- the drawing ---- */
+  function sources() {
+    const at = location.origin + '/ground/';
+    const raster = (name, min, max) => ({ type: 'raster', tiles: [`${at}${name}/{z}/{x}/{y}.png`], tileSize: 256, minzoom: min, maxzoom: max });
+    const out = {
+      plan: { type: 'geojson', data: got.plan || NOTHING }, cells: { type: 'geojson', data: cells() }, chosen: { type: 'geojson', data: chosenDrawn() },
+      node: { type: 'geojson', data: nodeCell() }, ring: { type: 'geojson', data: ringLine(got.rings[1]) },
+      marks: { type: 'geojson', data: marksDrawn() }, measure: { type: 'geojson', data: measureDrawn() },
+    };
+    if (onDisk('vector')) out.v = { type: 'vector', tiles: [at + 'vector/{z}/{x}/{y}.pbf'], maxzoom: 15 };
+    if (onDisk('imagery')) out.imagery = raster('imagery', 8, 15);
+    if (onDisk('drone')) out.drone = raster('drone', 14, 18);
+    return out;
+  }
+  /* every colour is read from the page's own variables, on the dark screen the map stands on */
+  function layers() {
+    const ink = css('--nx-ink'), mute = css('--nx-mute'), cyan = css('--nx-cyan'), amber = css('--nx-amber'), wire = css('--nx-wire-on'),
+      green = css('--layer-plants'), water = css('--layer-water'), satellite = css('--satellite-only'), ground = css('--nx-ground'), raise = css('--nx-raise');
+    const kind = k => ['==', ['get', 'kind'], k], among = list => ['in', ['get', 'kind'], ['literal', list]];
+    const wide = (a, b) => ['interpolate', ['exponential', 1.6], ['zoom'], 12, a, 18, b];
+    const fill = (id, source, paint, more = {}) => ({ id, type: 'fill', source, paint, ...more });
+    const line = (id, source, color, width, more = {}, dash = null) => ({ id, type: 'line', source, paint: { 'line-color': color, 'line-width': width, ...(dash ? { 'line-dasharray': dash } : {}) }, ...more });
+    const dot = (id, source, paint, filter) => ({ id, type: 'circle', source, filter, paint });
+    const from = (layer, filter, more = {}) => ({ 'source-layer': layer, ...(filter ? { filter } : {}), ...more });
+    const shape = type => ['==', ['geometry-type'], type];
+    const out = [{ id: 'under', type: 'background', paint: { 'background-color': ground } }];
+    if (onDisk('vector')) out.push(
+      fill('v-earth', 'v', { 'fill-color': raise }, from('earth')),
+      fill('v-green', 'v', { 'fill-color': green, 'fill-opacity': .3 }, from('landuse', among(GREEN))),
+      fill('v-water', 'v', { 'fill-color': water }, from('water', shape('Polygon'))),
+      line('v-stream', 'v', water, 1, from('water', shape('LineString'))),
+      line('v-path', 'v', wire, 1, from('roads', among(['path', 'other']), { minzoom: 14 }), [2, 1.5]),
+      line('v-road', 'v', mute, wide(.8, 9), from('roads', among(['minor_road', 'major_road', 'highway']))),
+      fill('v-bldg', 'v', { 'fill-color': ink }, from('buildings', null, { minzoom: 13 })));
+    if (onDisk('imagery')) out.push({ id: 'imagery', type: 'raster', source: 'imagery', paint: { 'raster-fade-duration': 0 } });
+    if (onDisk('drone')) out.push({ id: 'drone', type: 'raster', source: 'drone', paint: { 'raster-fade-duration': 0 } });
+    out.push(
+      fill('plan-green', 'plan', { 'fill-color': green, 'fill-opacity': .3, 'fill-outline-color': green }, { filter: kind(PLANTED) }),
+      line('plan-road', 'plan', mute, wide(.8, 9), { filter: kind(STREET) }),
+      fill('plan-bldg', 'plan', { 'fill-color': ink }, { filter: kind(BUILT) }),
+      fill('plan-sat', 'plan', { 'fill-color': satellite }, { filter: kind(SEEN) })   /* the satellite layer's own colour */,
+      line('sat-road', 'plan', ink, .8, { filter: kind(STREET) }),
+      fill('cells-fill', 'cells', { 'fill-color': ink, 'fill-opacity': 0 }),
+      line('cells-line', 'cells', wire, .8),
+      line('ring', 'ring', ink, 1, {}, [1, 3]),
+      line('node', 'node', cyan, 2),
+      line('chosen', 'chosen', amber, 2.5),
+      dot('poi', 'plan', { 'circle-radius': 3.5, 'circle-color': ground, 'circle-stroke-color': cyan, 'circle-stroke-width': 1.5 }, kind(NAMED)),
+      fill('mark-area', 'marks', { 'fill-color': ['get', 'colour'], 'fill-opacity': .25 }, { filter: shape('Polygon') }),
+      line('mark-line', 'marks', ['get', 'colour'], 2.5, { filter: ['!=', ['geometry-type'], 'Point'] }),
+      dot('mark-point', 'marks', { 'circle-radius': 5, 'circle-color': ['get', 'colour'], 'circle-stroke-color': ink, 'circle-stroke-width': 1.5 }, shape('Point')),
+      line('measure', 'measure', amber, 2, { filter: shape('LineString') }, [2, 1]),
+      dot('measure-at', 'measure', { 'circle-radius': 4, 'circle-color': amber }, shape('Point')));
+    if (onDisk('vector') && onDisk('glyphs')) {
+      const words = (id, layer, size, more = {}, layout = {}) => ({ id, type: 'symbol', source: 'v', ...from(layer, ['has', 'name'], more),
+        layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': size, ...layout },
+        paint: { 'text-color': ink, 'text-halo-color': ground, 'text-halo-width': 1.4 } });
+      out.push(words('v-road-label', 'roads', 11, { minzoom: 14.5 }, { 'symbol-placement': 'line' }),
+        words('v-poi-label', 'pois', 10.5, { minzoom: 16 }), words('v-place-label', 'places', 12));
+    }
+    return out;
+  }
+  const OWNS = {
+    plan: ['plan-green', 'plan-road', 'plan-bldg', 'plan-sat'], satellite: ['imagery', 'sat-road'], drone: ['drone'],
+    streets: ['v-earth', 'v-green', 'v-water', 'v-stream', 'v-path', 'v-road', 'v-bldg', 'v-road-label', 'v-poi-label', 'v-place-label'],
+  };
+  /* which of the drawing's parts a layer's shape is, and whether the node holds anything to draw it with. The satellite
+     picture is a base, so switching it on puts it underneath. */
+  const DRAWN = { buildings: ['plan-bldg', 'plan-sat', 'v-bldg'], green: ['plan-green', 'v-green'], roads: ['plan-road', 'sat-road', 'v-road', 'v-path'] };
+  const HOLDS = {
+    buildings: () => planHas(BUILT) || planHas(SEEN) || onDisk('vector'), green: () => planHas(PLANTED) || onDisk('vector'),
+    roads: () => planHas(STREET) || onDisk('vector'), picture: () => holds('satellite'),
+  };
+  const shapeOf = layer => (layer.drawing || {}).shape;
+  const drawn = layer => !!(HOLDS[shapeOf(layer)] || (() => false))();
+  const switchedOn = layer => (shapeOf(layer) === 'picture' ? state.base === 'satellite' || !!state.seam : !state.off.has(shapeOf(layer)));
+  function show() {
+    if (!ready) return;
+    const on = state.seam ? under() : state.base, off = new Set([...state.off].flatMap(shape => DRAWN[shape] || []));
+    for (const [base, ids] of Object.entries(OWNS)) {
+      for (const id of ids) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', base === on && !off.has(id) ? 'visible' : 'none');
+    }
+  }
+  function redraw() {
+    if (!ready) return;
+    const put = (name, data) => { const s = map.getSource(name); if (s) s.setData(data); };
+    put('cells', cells()); put('chosen', chosenDrawn()); put('node', nodeCell()); put('ring', ringLine(got.rings[1]));
+    put('marks', marksDrawn()); put('measure', measureDrawn()); if (got.plan) put('plan', got.plan);
+    show();
+  }
+
+  /* MapLibre is this node's own copy, asked for when the tab is first opened. */
+  function library() {
+    if (globalThis.maplibregl) return Promise.resolve(true);
+    const sheet = { href: 'static/maplibre-gl.css' }, script = { src: 'static/maplibre-gl.js' };
+    const add = (tag, at) => new Promise((yes, no) => { const el = Object.assign(document.createElement(tag), at); el.onload = yes; el.onerror = no; document.head.appendChild(el); });
+    return Promise.all([add('link', { rel: 'stylesheet', ...sheet }), add('script', script)]).then(() => true, () => false);
+  }
+  function options(into, held) {
+    const at = middle(), glyphs = onDisk('glyphs') ? { glyphs: location.origin + '/ground/glyphs/{fontstack}/{range}.pbf' } : {};
+    return {
+      container: drawnBy(into), style: { version: 8, ...glyphs, sources: held, layers: layers().filter(l => !l.source || held[l.source]) },
+      center: [at.lon, at.lat], zoom: 14, minZoom: 5, maxZoom: 18.5, dragRotate: false, pitchWithRotate: false, touchPitch: false, maxPitch: 0,
+      attributionControl: false, fadeDuration: 0, canvasContextAttributes: { preserveDrawingBuffer: true },
+      transformRequest: url => (url.startsWith(location.origin + '/ground/') ? { url, headers: NX.auth() } : url.startsWith(location.origin) || url.startsWith('blob:') ? { url } : { url: 'data:,' }),
+    };
+  }
+  async function start() {
+    if (map || !middle() || !bases().length) return;
+    if (!await library() || map) return;
+    try { map = new maplibregl.Map(options('gl', sources())); }
+    catch (e) { console.error(e); state.failed.push('a drawing this browser can show'); return; }
+    map.touchZoomRotate.disableRotation();
+    map.on('load', () => { ready = true; show(); fitRing(got.rings[1]); scale(); });
+    map.on('click', press);
+    map.on('moveend', () => { clearTimeout(scaleWait); scaleWait = setTimeout(scale, 400); });
+    map.on('move', () => { if (over) over.jumpTo({ center: map.getCenter(), zoom: map.getZoom() }); });
+  }
+  /* The satellite to the right of a line, over the plan or the streets. */
+  function seam(at) {
+    state.seam = at;
+    if (!at && over) { over.remove(); over = null; }
+    if (at && !over && map) {
+      const all = sources(), held = { imagery: all.imagery, cells: all.cells, node: all.node };
+      over = new maplibregl.Map({ ...options('over', held), center: map.getCenter(), zoom: map.getZoom(), interactive: false });
+    }
+    const frame = drawnBy('frame');
+    if (at && frame.style) frame.style.setProperty('--nx-seam', at / 100);
+    show();
+  }
+  /* The bar at the foot says what its own length is on the ground, as the node measures it. */
+  async function scale() {
+    if (!ready) return;
+    const h = drawnBy('gl').clientHeight || 400;
+    const a = map.unproject([16, h - 24]), b = map.unproject([112, h - 24]);
+    try {
+      const said = await NX.get(`geo/measure?path=${a.lng.toFixed(6)},${a.lat.toFixed(6)};${b.lng.toFixed(6)},${b.lat.toFixed(6)}`);
+      set('scale', `<span></span>${esc(long(said.total_m))}`);
+    } catch (e) { set('scale', ''); }
+  }
+  async function measure() {
+    measured = null;
+    redraw(); render();
+    if (points.length < 2) return;
+    try { measured = await NX.get(`geo/measure?path=${points.map(p => `${p[0].toFixed(6)},${p[1].toFixed(6)}`).join(';')}`); }
+    catch (e) { measured = { failed: true }; }
+    render();
+  }
+  const address = () => (state.cell ? `map/cell/${state.size}/${state.cell}` : 'map');
+  function choose(size, n) {
+    state.size = size; state.cell = n; state.panel = true; state.pane = 'read';
+    NX.go(address());
+  }
+  function press(e) {
+    const at = [e.lngLat.lng, e.lngLat.lat];
+    if (parts.some(p => p.press && p.press(at, e))) return;
+    if (state.tool === 'measure') { points.push(at); measure(); return; }
+    const hit = map.queryRenderedFeatures(e.point, { layers: ['cells-fill'] })[0];
+    if (hit) choose(state.size, hit.properties.n);
+  }
+
+  /* ---- the words around the drawing ---- */
+  const note = () => {
+    const km = got.km[state.size], out = [];
+    if (got.edge) out.push(`${num(Math.round(got.edge))} m cells`);
+    if (km && km.map_at) out.push(`plan of ${date(km.map_at)}`);
+    return out.join(' · ');
+  };
+  function missing() {
+    const how = (got.meta || {}).fetch || {};
+    const line = (what, command, it) => `<p class="nx-small">No ${what} on this node. Whoever runs it fetches ${it} with <code>${esc(command)}</code>.</p>`;
+    const out = [];
+    if (got.plan && !planHeld()) out.push(line('plan', 'planetai run place refresh', 'one'));
+    if (got.meta) {
+      for (const [base, disk, words] of [['streets', 'vector', 'street map'], ['satellite', 'imagery', 'satellite picture'], ['drone', 'drone', 'drone picture']]) {
+        if (!holds(base) && how[disk]) out.push(line(words, how[disk], 'one'));
+      }
+    }
+    if (state.failed.length) out.push(`<p class="nx-small" role="status">The node did not send ${esc([...new Set(state.failed)].join(', '))} just now. What is drawn is what it sent before.</p>`);
+    return out.join('');
+  }
+  function credit() {
+    const m = meta();
+    if (state.year) return (((got.earth || {}).imagery || {}).credit || [''])[0];
+    const by = {
+      plan: () => `© OpenStreetMap contributors, plan of ${date((got.km[state.size] || {}).map_at)}${planHas(SEEN) ? ' · Google Open Buildings V3 (CC BY 4.0)' : ''}`,
+      streets: () => { const s = m.vector || {}; return `${s.attribution || ''}${s.fetched ? `, fetched ${date(s.fetched)}` : ''}`; },
+      satellite: () => { const s = m.imagery || {}; return `${s.attribution || ''}${s.from ? `, ${date(s.from)} to ${date(s.to)}` : ''}${s.metres_per_pixel ? ` · ${num(s.metres_per_pixel)} m a pixel` : ''}`; },
+      drone: () => ((m.drone || {}).mosaics || []).map(d => `${d.provider}, ${d.title}, ${date(d.date)}`).join(' · '),
+    };
+    if (state.seam) return `${by[under()]()} | ${by.satellite()}`;
+    return state.base ? by[state.base]() : '';
+  }
+  const group = (label, inside, mark) => (inside ? `<div class="nx-map-group"${mark ? ` data-group="${mark}"` : ''} role="group" aria-label="${label}"><p class="nx-kick">${label}</p><div>${inside}</div></div>` : '');
+  const hidden = (sign, words) => `<span aria-hidden="true">${sign}</span><span class="nx-map-hid">${words}</span>`;
+  function keys() {
+    const years = state.base === 'satellite' ? (((got.earth || {}).imagery || {}).sentinel || []) : [];
+    const wide = got.rings.wide ? (meta().wide || {}).name : '', third = wide ? ' nx-map-third' : '';
+    return [
+      group('When you press', key('tool', 'read', 'read a cell', state.tool === 'read', ' nx-map-wide') + key('tool', 'measure', 'measure', state.tool === 'measure', ' nx-map-wide')
+        + parts.map(p => (p.keys ? p.keys() : '')).join('')),
+      group('Move the map', key('zoom', '1', hidden('+', 'closer'), null) + key('zoom', '-1', hidden('−', 'further'), null)
+        + key('ring', 'node', 'back to the node', null, ' nx-map-wide') + (got.rings[1] ? key('ring', '1', '1 km', null, third) : '') + (got.rings[10] ? key('ring', '10', '10 km', null, third) : '') + (wide ? key('ring', 'wide', esc(wide), null, third) : ''), 'move'),
+      group('Underneath', bases().map(([b, words]) => key('base', b, words, state.base === b && !state.seam)).join('')
+        + (under() && holds('satellite') ? key('seam', '', 'split view', !!state.seam, ' nx-map-wide') : '')),
+      group('The satellite, by year', years.length ? key('year', '', 'last 12 months', !state.year, ' nx-map-wide') + years.map(y => key('year', String(y), esc(y), state.year === String(y), years.length > 4 ? ' nx-map-third' : '')).join('') : ''),
+      group('Cell size', SIZES.filter(s => (got.km[s] || {}).edge_m).map(s => key('size', s, `${num(got.km[s].edge_m)} m`, state.size === s)).join('')),
+    ].join('');
+  }
+  function legend() {
+    const plan = state.base === 'plan' || state.seam, built = plan && !state.off.has('buildings');
+    const rows = [
+      built && planHas(BUILT) && ['square', 'ink', 'building on the map'], built && planHas(SEEN) && ['square', 'satellite', 'only the satellite sees it'],
+      plan && !state.off.has(PLANTED) && planHas(PLANTED) && ['hex', 'plants', 'green ground'], planHas(NAMED) && ['ring', 'home', 'place with a name on the map'],
+      got.node && ['hexline', 'home', "the node's cell"], state.cell && ['hexline', 'hand', 'the cell in hand'],
+      got.rings[1] && ['dots', 'ink', '1 km from the node'], got.marks.length && ['ring', 'ink', "notes, each in the colour its map gave it"],
+      points.length && ['dash', 'hand', 'what you are measuring'],
+    ];
+    return state.year ? '' : rows.filter(Boolean).map(([shape, hue, words]) => `<li><i data-shape="${shape}" data-hue="${hue}"></i>${words}</li>`).join('');
+  }
+
+  /* ---- the panel: the cell in hand, what was measured and the node's questions ---- */
+  const figure = (label, value, unit = '') => `<div><dt>${label}</dt><dd><b>${esc(value)}</b>${unit ? ` <small>${unit}</small>` : ''}</dd></div>`;
+  function card() {
+    const km = got.km[state.size], list = cellList(), c = chosen();
+    if (!km) return '';
+    if (km.map_at === null) return '<p class="nx-small">This node has no map of the place yet. Whoever runs it fetches one with: <code>planetai run place refresh</code></p>';
+    if (!list.length) return '';
+    const steps = `<div class="nx-map-steps">${key('step', '-1', 'the cell before', null)}${key('step', '1', 'the next cell', null)}</div>`;
+    if (!c) return `<p class="nx-small">Press a cell on the map to read it, or step through them here. ${num(list.length)} cells, ${num(km.edge_m)} m a side.</p>${steps}`;
+    const names = c.names || [], less = c.less || {};
+    const others = [less.roof != null && `${num(less.roof)} of the other cells have less under a roof.`, less.green != null && `${num(less.green)} have less green.`].filter(Boolean).join(' ');
+    const why = c.held === false ? 'The map was not fetched for all of this cell, so it has no rank.' : c.inside != null && c.inside < 100 && !c.less ? 'Mostly outside the kilometre, so it has no rank.' : '';
+    return `<p class="nx-kick">The cell in hand</p><h2>Cell ${num(c.n)}</h2><p class="nx-small">${esc(say(c.kind))} · ${num(km.edge_m)} m a side</p>`
+      + `<dl class="nx-map-figures">${figure('buildings on the map', num(c.map))}${km.satellite_at && c.only_satellite != null ? figure('more only the satellite counts', num(c.only_satellite)) : ''}`
+      + `${figure('road', num(c.road_m), 'm')}${figure('path', num(c.path_m), 'm')}${figure('places the map names', num(names.length))}</dl>`
+      + (names.length ? `<p class="nx-small">${names.map(x => esc(x.name)).join(', ')}</p>` : '')
+      + (c.share ? `<ul class="nx-map-shares">${Object.entries(SHARES).filter(([k]) => c.share[k] != null).map(([k, words]) => `<li><b>${num(c.share[k])} %</b> ${words}</li>`).join('')}</ul>` : '')
+      + (others ? `<p class="nx-small">${others}</p>` : '') + (why ? `<p class="nx-small">${why}</p>` : '') + steps;
+  }
+  function measuring() {
+    if (state.tool !== 'measure') return '';
+    const said = !points.length ? 'Press the map where you start.' : points.length < 2 ? 'Press where you want to measure to.'
+      : !measured ? 'Asking the node.' : measured.failed ? 'The node did not measure it. Press once more.' : '';
+    return `<div class="nx-map-measure"><p class="nx-kick">Measure</p>${said ? `<p class="nx-small">${said}</p>` : `<p class="nx-map-total">${esc(long(measured.total_m))}</p>`}`
+      + (points.length ? key('clear', '', 'start again', null) : '') + '</div>';
+  }
+  /* ---- the questions, and the layers. Which layers a question reads, and how far each is held, is what the node sent. ---- */
+  const layersSent = () => (NX.data.layers || {}).layers || [];
+  const HELD = { live: 'held', partial: 'held in part', absent: 'not held' };
+  const dated = layer => { const t = layer.time || {}; return say(t.word) || (t.at ? date(t.at) : ''); };
+  /* the layers a question reads, in the order the node lists its layers */
+  const readBy = q => {
+    const all = layersSent(), at = k => { const i = all.findIndex(l => l.key === k); return i < 0 ? all.length : i; };
+    return [...(q.reads || [])].sort((a, b) => at(a) - at(b)).map(k => all.find(l => l.key === k) || { key: k, name: k, state: 'absent' });
+  };
+  const nameOf = k => say((layersSent().find(l => l.key === k) || {}).name) || k;
+  const marked = layer => `data-layer="${esc(layer.key)}" data-held="${HELD[layer.state] ? layer.state : 'absent'}"${layer.colour ? ` data-colour="${esc(layer.colour)}"` : ''}`;
+  /* a small pile of sheets, one for each layer, the first on top */
+  const pile = read => {
+    const tall = 16 + Math.max(0, read.length - 1) * 7;
+    return `<svg class="nx-map-pile" viewBox="0 0 38 ${tall}" width="38" height="${tall}" aria-hidden="true">`
+      + `${read.map((l, i) => `<path ${marked(l)} d="M19 ${1 + i * 7}l18 7-18 7-18-7z"/>`).reverse().join('')}</svg>`;
+  };
+  const stands = q => (q.state === 'waits' && q.lacks ? `needs ${nameOf(q.lacks)}` : STATES[q.state] || q.state);
+  function tile(q) {
+    const read = readBy(q), open = state.ask === q.key;
+    const spoken = `${say(q.ask)} ${stands(q)}.${read.length ? ` It reads ${read.map(l => say(l.name)).join(', ')}.` : ''}`;
+    return `<li><button type="button" class="nx-map-ask" data-do="ask" data-v="${esc(q.key)}" data-state="${esc(q.state)}" aria-expanded="${open}"${open ? ' aria-controls="nx-map-answer"' : ''} aria-label="${esc(spoken)}">`
+      + `<span><b>${esc(say(q.ask))}</b><small>${esc(stands(q))}</small></span>${pile(read)}</button></li>`;
+  }
+  function answer(q) {
+    const rows = readBy(q).map(l => `<li><i ${marked(l)}></i><span><b>${esc(say(l.name))}</b><small>${[HELD[l.state] || HELD.absent, l.state === 'absent' ? '' : dated(l)].filter(Boolean).map(esc).join(' · ')}</small></span></li>`).join('');
+    return `<div class="nx-map-answer" id="nx-map-answer" role="region" aria-label="Answer"><h3>${esc(say(q.ask))}</h3>`
+      + `<p class="nx-small">${esc(STATES[q.state] || q.state)}${q.lacks ? `, for ${esc(nameOf(q.lacks))}` : ''}</p>`
+      + `<p>${q.answer ? esc(say(q.answer)) : 'The node has no sentence for this yet.'}</p>${rows ? `<ul>${rows}</ul>` : ''}</div>`;
+  }
+  function questions() {
+    const all = got.questions || [];
+    if (!all.length) return '';
+    const now = all.filter(q => q.state !== 'waits'), waiting = all.filter(q => q.state === 'waits');
+    const grid = list => `<ul class="nx-map-asks">${list.map(tile).join('')}</ul>`;
+    const open = all.find(q => q.key === state.ask && (q.state !== 'waits' || state.waits));
+    return (now.length ? `<p class="nx-kick">Works now</p>${grid(now)}` : '')
+      + (waiting.length ? `<button type="button" class="nx-tool nx-map-waits" data-do="waits" aria-expanded="${state.waits}">waits for data <b>${num(waiting.length)}</b></button>${state.waits ? grid(waiting) : ''}` : '')
+      + (open ? answer(open) : '');
+  }
+  function layersPane() {
+    const all = layersSent();
+    if (!all.length) return '<p class="nx-small">The node has not sent its layers.</p>';
+    const said = l => [dated(l), (l.licence || {}).credit].filter(Boolean).map(esc).join(' · ');
+    const words = l => `<span><b>${esc(say(l.name))}</b><small>${said(l)}</small></span>`;
+    const on = all.filter(drawn), not = all.filter(l => !drawn(l));
+    return (on.length ? `<p class="nx-kick">On the map</p><ul class="nx-map-layers">${on.map(l => `<li><button type="button" class="nx-map-layer" data-do="layer" data-v="${esc(l.key)}" aria-pressed="${switchedOn(l)}"><i ${marked(l)}></i>${words(l)}</button></li>`).join('')}</ul>` : '')
+      + (not.length ? `<p class="nx-kick">No drawing on this map</p><ul class="nx-map-layers">${not.map(l => `<li><div class="nx-map-layer"><i ${marked(l)}></i>${words(l)}</div></li>`).join('')}</ul>` : '');
+  }
+  const PANES = {
+    read: () => card() + measuring() + questions() + parts.map(p => (p.pane ? p.pane() : '')).join(''),
+    layers: layersPane,
+  };
+  const panel = () => (state.panel
+    ? `<div class="nx-map-tabs">${Object.keys(PANES).map(t => key('tab', t, t, state.pane === t)).join('')}<button type="button" class="nx-tool nx-map-x" data-do="panel">${hidden('×', 'close the panel')}</button></div>`
+      + `<div class="nx-map-pane">${PANES[state.pane]()}</div>`
+    : key('panel', '', 'read', false));
+
+  function render() {
+    if (!built) return;
+    if (!state.base || !holds(state.base)) state.base = (bases()[0] || [''])[0];
+    if (state.base !== 'satellite') state.year = '';
+    const locked = NX.state.viewOnly && !got.node, frame = drawnBy('frame');
+    const none = !locked && got.meta && got.plan && !bases().length;
+    const empty = locked ? `<p>${esc(NX.need(['token']))}</p>` : none ? '<p>This node holds nothing to draw the map with yet.</p>' : '';
+    drawnBy('meta').textContent = note();
+    set('empty', empty); set('missing', locked ? '' : missing());
+    frame.hidden = !!empty || !bases().length || !middle();
+    frame.classList.toggle('nx-map-big', state.full);
+    frame.classList.toggle('nx-map-split', !!state.seam);
+    frame.classList.toggle('nx-map-shut', !state.panel);
+    set('keys', keys()); set('legend', legend()); set('panel', panel());
+    drawnBy('credit').textContent = credit();
+    drawnBy('over').hidden = drawnBy('seam').hidden = !state.seam;
+    drawnBy('seam').setAttribute('aria-valuetext', `${under() === 'plan' ? 'Plan' : 'Streets'} to the left, satellite to the right, line at ${num(state.seam)} %`);
+    drawnBy('year').hidden = !state.year;
+    drawnBy('fullkey').setAttribute('aria-pressed', state.full);
+  }
+  async function year(to) {
+    state.year = to;
+    if (picture) { URL.revokeObjectURL(picture); picture = ''; }
+    render();
+    if (!to) return;
+    try {
+      const sent = await NX.get(`earth/frame.png?year=${encodeURIComponent(to)}&source=sentinel`, { as: 'picture' });
+      if (state.year !== to) return;
+      picture = URL.createObjectURL(sent.pixels);
+      drawnBy('year').setAttribute('src', picture);
+      drawnBy('year').setAttribute('alt', `The satellite's picture of ${to}, the kilometre around the node`);
+    } catch (e) { state.year = ''; state.failed.push(`the picture of ${to}`); render(); }
+  }
+  function step(by) {
+    const list = cellList(), i = list.findIndex(c => c.n === state.cell);
+    if (list.length) choose(state.size, list[i < 0 ? 0 : (i + by + list.length) % list.length].n);
+  }
+  const DOES = {
+    base: v => { state.base = v; state.year = ''; if (state.seam) seam(0); show(); },
+    zoom: v => { if (map) (v === '1' ? map.zoomIn() : map.zoomOut()); },
+    ring: v => (v === 'node' ? fitNode() : fitRing(got.rings[v])),
+    tool: v => { state.tool = v; if (v !== 'measure') { points.length = 0; measured = null; redraw(); } else { state.panel = true; state.pane = 'read'; } },
+    clear: () => { points.length = 0; measured = null; redraw(); },
+    size: v => { state.size = v; if (state.cell) { state.cell = 0; NX.go('map'); } redraw(); },
+    step: v => step(Number(v)),
+    seam: () => { if (state.seam) seam(0); else { state.base = under(); state.year = ''; seam(50); drawnBy('seam').value = '50'; } },
+    year: v => year(v || ''),
+    panel: () => { state.panel = !state.panel; },
+    tab: v => { state.pane = v; },
+    ask: v => { state.ask = state.ask === v ? '' : v; },
+    waits: () => { state.waits = !state.waits; },
+    layer: v => {
+      const layer = layersSent().find(l => l.key === v), shape = layer && shapeOf(layer);
+      if (shape === 'picture') {
+        const to = switchedOn(layer) ? under() : 'satellite';
+        if (to) DOES.base(to);
+      } else if (shape) { state.off[state.off.has(shape) ? 'delete' : 'add'](shape); show(); }
+    },
+    full: () => NX.go(state.full ? address() : 'map/full'),
+  };
+  function pressed(ev) {
+    const t = ev.target.closest && ev.target.closest('[data-do]');
+    if (!t || !DOES[t.dataset.do]) return;
+    DOES[t.dataset.do](t.dataset.v);
+    render();
+    if (map) map.resize();
+  }
+
+  function build(el) {
+    section = el;
+    el.innerHTML = '<div class="nx-map-top"><div><p class="nx-kick" id="nx-map-kick">MAP</p><h1 id="nx-map-h" tabindex="-1">The map</h1></div>'
+      + '<div id="nx-map-head" class="nx-map-head"></div><div class="nx-map-said"><p class="nx-small" id="nx-map-meta"></p><div id="nx-map-missing"></div></div></div><div id="nx-map-empty"></div>'
+      + '<div class="nx-map-frame nx-screen" id="nx-map-frame">'
+      + '<div class="nx-map-stage"><div class="nx-map-gl" id="nx-map-gl" role="region" aria-label="The map. Drag or use the arrow keys to move it, plus and minus to zoom."></div>'
+      + '<div class="nx-map-gl nx-map-over" id="nx-map-over" hidden></div><img class="nx-map-year" id="nx-map-year" alt="" hidden>'
+      + '<input class="nx-map-seam" id="nx-map-seam" type="range" min="1" max="99" value="50" aria-label="The line between the plan and the satellite" hidden>'
+      + '<div class="nx-map-scale" id="nx-map-scale"></div>'
+      + `<button type="button" class="nx-tool nx-map-fullkey" id="nx-map-fullkey" data-do="full" aria-pressed="false">${hidden('⛶', 'full screen')}</button></div>`
+      + '<p class="nx-map-credit" id="nx-map-credit"></p>'
+      + '<div class="nx-map-keys" id="nx-map-keys"></div><ul class="nx-map-legend" id="nx-map-legend"></ul><aside class="nx-map-panel" id="nx-map-panel" aria-label="What the node says about the place"></aside></div>';
+    el.addEventListener('click', pressed);
+    el.addEventListener('input', ev => { if (ev.target.id === 'nx-map-seam') { seam(Number(ev.target.value)); render(); } });
+    document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && state.full && !section.hidden) NX.go(address()); });
+    built = true;
+  }
+  function open(el, rest) {
+    if (!built) build(el);
+    const [what, size, n] = rest || [];
+    state.full = what === 'full';
+    if (what === 'cell' && SIZES.includes(size) && Number(n) > 0) { state.size = size; state.cell = Number(n); state.panel = true; }
+    else if (!what) state.cell = 0;
+    render(); redraw();
+    if (map) map.resize();
+  }
+  async function draw() {
+    drawnBy('kick').textContent = NX.caps(['Map', (NX.data.health || {}).city].filter(Boolean).join(' · '));
+    await read();
+    render(); redraw();
+    await start();
+    render();
+  }
+
+  NX.map = { add: part => { parts.push(part); render(); }, draw: render, address };
+  NX.door('map', { title: 'map', open, draw });
+})();

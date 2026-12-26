@@ -13,7 +13,7 @@ The address `/` opens one of four pages:
 | `/` | the five doors, Now, Place, Node, Data and Wall, with Set up behind the gear. The default |
 | `/?layout=mobile` | the phone page, one column. A phone opening `/` is moved here on its own, see [The phone page](#the-phone-page) |
 | `/?layout=classic` | the classic dashboard, with its ladder, its three modes and its six views, see [The classic dashboard](#the-classic-dashboard) |
-| `/?layout=next` | the new page, to try. Its Now, Place, Node and Data work so far, see [The new page, to try](#the-new-page-to-try) |
+| `/?layout=next` | the new page, to try. Its Now, Place, Map, Node and Data work so far, see [The new page, to try](#the-new-page-to-try) |
 
 All four read the same routes with the same token, kept in the browser as `planetai_admin` (the admin token) or
 `planetai_act` (the reply token, for closing a loop, which can answer the node and change nothing). Every file the pages load,
@@ -397,13 +397,13 @@ is more than five minutes old.
 
 ## The new page, to try
 
-There is a new page at `/?layout=next`, and so far its Now, Place, Node and Data work. The page at `/` is the same as before. To open the
+There is a new page at `/?layout=next`, and so far its Now, Place, Map, Node and Data work. The page at `/` is the same as before. To open the
 new one, add `/?layout=next` to your node's address, or press **Try the new page** in Set up › This screen. **Leave this
 one**, at the foot, takes you back to `/`, and your browser does not remember the visit.
 
 The bar has all six doors: Now, Place, Map, Node, Data and Wall. A door that works here opens inside the page, and its
 name goes in the address, as in `/?layout=next#now`, so you can keep the link and the back key works. One that is not
-here yet opens the page at `/`, Map at its Place. The line at the foot says which ones those are.
+here yet opens the page at `/`. The line at the foot says which ones those are.
 
 Now begins with one sentence about how the place is at this moment. Under it every layer your node can hold is a sheet
 in a stack, and beside the stack each layer has a key with its name, its figure, when that figure is from and how it
@@ -498,7 +498,33 @@ what can be used and what counts as now, opens a few lines that explain the draw
 
 The last lines lead to the weekly report and, on a community node, to the Workbench, both on today's page.
 
-The other two doors (map and wall) open today's page at the matching place.
+### Map
+
+Your ground on one screen, at `/?layout=next#map`. Drag it with a finger or the mouse, pinch or use `+` and `-` to zoom,
+and with the keyboard the arrow keys move it. **Back to the node**, **1 km** and **10 km** bring it back, and so does a
+wider view if you set one up. The corner key fills the screen, `#map/full`, and Escape leaves it.
+
+Under the drawing you can have the plan, the streets, the satellite or a drone picture, each with its date and its credit
+underneath. A base your node has not fetched has no key, and one line above the map gives the command that fetches it.
+**Split view** puts the plan on one side of a line and the satellite on the other. Move the line by hand or with the arrow
+keys. The row of years changes the satellite picture, which covers your kilometre only, so nothing is drawn over it.
+
+Press a cell to read what it holds, or step through the cells with the two keys in the panel. There are two sizes of cell,
+and each cell has its own address, such as `/?layout=next#map/cell/small/12`. **Measure** takes the points you press and
+the node tells you how long the line is.
+
+The panel also has [the questions](api.md#get-questions) the node can answer about your ground, as tiles. The small pile
+on each tile has a sheet for every layer the question reads: filled where your node holds the layer, outlined where it
+holds part of it, dashed where it does not. Press a tile to read the answer, with the layers it read and their dates. The
+questions still waiting for data are folded behind one key, with their number.
+
+**Layers**, at the top of the panel, lists the layers your node names, each with its date and credit. The ones the map
+draws can be switched off and on, and switching the satellite on puts its picture underneath. The others are listed as
+having no drawing on this map.
+
+The notes on your maps are drawn too. Reading the cells and the notes needs one of your node's tokens.
+
+The other door, wall, opens today's page at the matching place.
 
 ## Times, languages and fixtures
 

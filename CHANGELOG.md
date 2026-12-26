@@ -48,6 +48,25 @@ one more feed for the board. There is also a new page you can try at its own add
   or a drawing, and see the satellite years, the ground that changed and what the map still lacks. On a phone the lower
   parts start folded. See [Place, on the new page](docs/site/dashboard.md#place-on-the-new-page).
 
+one more feed for the board. There is also a new page you can try at its own address, with its Now and its Map working so far.
+
+- **27 Dec: the new page has its Map.** You can move around your ground on the plan, the streets, the satellite or a drone
+  picture, press a cell to read it and measure a distance. A base your node has not fetched says which command brings it.
+  Its questions show which layers they read and how far your node holds them, and you can switch layers on and off.
+  See [Map](docs/site/dashboard.md#map).
+- **26 Dec: a note keeps its number and its first day.** Every drawing now says when it was first made and when it was
+  last changed. If two people change the same one, the second is told and sees what is there now. A map's notes also come
+  as a spreadsheet, in metres from the middle of your cell and without coordinates, at
+  [`notes.csv`](docs/site/api.md#get-placemapsmap-idintnotescsv). What touches your house's cell has its
+  words there and no place. On a shared map the node marks what sits on your house.
+- **26 Dec: the node can bring the public map in again when you ask.** It fetches the buildings and roads around you,
+  and the street tiles if a newer build is out, and says what changed. If it stops half way you keep the map you had.
+  You can also set one wider view in Set up, such as your whole island, with `GROUND_WIDE_KM` and `GROUND_WIDE_NAME`.
+  The button comes later, for now it is [`POST /place/redraw`](docs/site/api.md#post-placeredraw).
+- **26 Dec: the node lists the questions it can answer about your ground.** Each one says whether it works, works in
+  part or waits for data, and which layers it reads. Three of them already come with a sentence, such as how far the
+  nearest school is. A pack can add its own. They are for your household's tokens only. The page for them comes later,
+  for now it is [`GET /questions`](docs/site/api.md#get-questions).
 - **26 Dec: the node says what each small part of your kilometre holds.** Buildings, roof, green, road, water and the
   named places, cell by cell, with the admin or act token, and any one cell as an SVG or PNG to save. It also counts what the map still lacks, at `GET /place/gaps`, and `planetai run place gaps` no longer prints or
   writes the node's latitude and longitude. See
