@@ -20,7 +20,8 @@ from fastapi import APIRouter, HTTPException
 
 router = APIRouter()
 
-GROUND_LAYERS = {"vector": "application/x-protobuf", "imagery": "image/png", "drone": "image/png"}
+GROUND_LAYERS = {"vector": "application/x-protobuf", "imagery": "image/png", "drone": "image/png",
+                 "wide": "application/x-protobuf"}
 
 
 OUT = Path(os.getenv("PACK_OUT", "/app/out"))      # the one writable mount, as app/main.py's OUT
@@ -28,6 +29,15 @@ OUT = Path(os.getenv("PACK_OUT", "/app/out"))      # the one writable mount, as 
 
 def ground_dir() -> Path:
     return OUT / "ground"
+
+
+def wide_view() -> str | None:
+    """The name of the node's wider view, when it asked for one: GROUND_WIDE_KM and GROUND_WIDE_NAME, both set."""
+    try:
+        km = float(os.getenv("GROUND_WIDE_KM") or 0)
+    except ValueError:
+        return None
+    return (os.getenv("GROUND_WIDE_NAME") or "").strip() or None if km > 0 else None
 
 
 def _reach_km(layer: str, meta: dict) -> float:
@@ -49,13 +59,20 @@ def ground_meta():
     except (OSError, ValueError):
         meta = {}
     have = {k: (g / f"{k}.mbtiles").is_file() for k in GROUND_LAYERS}
+    wide = wide_view()
+    if not wide:
+        have.pop("wide")
+        meta.pop("wide", None)
+    elif have["wide"] and isinstance(meta.get("wide"), dict):
+        meta["wide"]["name"] = wide
     have["glyphs"] = (g / "glyphs").is_dir()
     have["wind"] = (g / "wind.json").is_file()
     for k in GROUND_LAYERS:
-        if have[k] and isinstance(meta.get(k), dict):
+        if have.get(k) and isinstance(meta.get(k), dict):
             meta[k]["reach_km"] = _reach_km(k, meta[k])
     return {"layers": meta, "on_disk": have,
-            "fetch": {"vector": "planetai run place basemap --only vector", "drone": "planetai run place basemap --only drone",
+            "fetch": {**({"wide": "planetai run place basemap --only vector --wide"} if wide else {}),
+                      "vector": "planetai run place basemap --only vector", "drone": "planetai run place basemap --only drone",
                       "imagery": "planetai run earth-engine basemap", "wind": "planetai run forecast windfield"}}
 
 
@@ -109,5 +126,5 @@ def ground_tile(layer: str, z: int, x: int, y: str):
     data, head = row[0], {"cache-control": "max-age=3600"}
     if data[:2] == b"\x1f\x8b":
         head["content-encoding"] = "gzip"               # vector tiles are kept gzipped, as Protomaps ships them
-    kind = GROUND_LAYERS[layer] if layer == "vector" else ("image/jpeg" if data[:2] == b"\xff\xd8" else "image/png")
+    kind = GROUND_LAYERS[layer] if layer in ("vector", "wide") else ("image/jpeg" if data[:2] == b"\xff\xd8" else "image/png")
     return Response(data, media_type=kind, headers=head)

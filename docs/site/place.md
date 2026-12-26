@@ -358,6 +358,21 @@ the token, the house's marks say **withheld** where they would stand, the rows t
 map opens on the published cell. The street map comes from `/ground/*` once `planetai run place basemap` has run; until
 then Set up lists **The map of this place** under what is left to finish.
 
+## Bring the map in again
+
+When the public map has changed, the node can fetch it again: the buildings and roads around you, and the street tiles
+if a newer build is out. It takes a few minutes, one run at a time and at most every ten minutes, and it says how many
+buildings, roads and names changed. If it stops half way, you keep the map you had. The page has no button for it yet,
+so you ask by the address, with the act token or the admin token:
+
+```bash
+curl -fsS -X POST -H "Authorization: Bearer $(grep '^ADMIN_TOKEN=' ~/planetai/.env | cut -d= -f2)" \
+  localhost:8080/place/redraw
+```
+
+Ask the same address without `-X POST` to see how it went. If you want one wider view, such as your whole island, set
+`GROUND_WIDE_KM` and `GROUND_WIDE_NAME` in Set up first, both of them.
+
 ## Save your cell as a picture or a drawing
 
 The node can draw its own cells and give you the file. `/frame/cell.png` is a picture, over the satellite when the node

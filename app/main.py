@@ -2114,6 +2114,8 @@ import layers  # noqa: E402 — GET /layers: every layer the node holds, open at
 app.include_router(layers.router)
 import questions  # noqa: E402 — GET /questions: what the node can answer about its ground, the household's (app/questions.py)
 app.include_router(questions.router)
+import redraw  # noqa: E402 — POST and GET /place/redraw: the public map brought in again, the household's (app/redraw.py)
+app.include_router(redraw.router)
 import frame  # noqa: E402 — GET /frame/{shape}, /frame/cell.svg and .png: the cells drawn, the household's (app/frame.py)
 app.include_router(frame.router)
 import could                      # noqa: E402

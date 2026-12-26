@@ -1140,7 +1140,7 @@ cell says `partial`.
   `earth-engine` credentials in place it also counts the satellite's buildings again.
 - `planetai run place gaps`: the mapping briefing, with untyped buildings, empty categories, named places without hours and unnamed streets, written to `out/place-gaps.md` for a mapping afternoon at the lab.
 - `planetai run place verify`: PostGIS, OpenStreetMap, Earth Engine and Open Buildings, each step named; it names the mismatch after a move, and fails when the last year's count is more than three times off the footprints of the same circle. When Overpass does not answer, it leaves the footprints it has as they are and tells you to run it again.
-- `planetai run place basemap [--only vector|drone] [--dry-run]`: keeps a map of the place on the node's disk, in `out/ground/`, served at `GET /ground/*`: OpenStreetMap vector tiles cut from Protomaps' daily build, in three rings to zoom 15, with the label fonts, and any OpenAerialMap drone mosaic (CC BY 4.0) that crosses the drone ring. The rings are centred on the middle of the house's res-8 cell, and a set fetched before 18 November 2026 is centred again by fetching it again. Protomaps and OpenAerialMap learn the square once, and the script says so before it runs.
+- `planetai run place basemap [--only vector|drone] [--if-newer] [--wide] [--dry-run]`: keeps a map of the place on the node's disk, in `out/ground/`, served at `GET /ground/*`: OpenStreetMap vector tiles cut from Protomaps' daily build, in three rings to zoom 15, with the label fonts, and any OpenAerialMap drone mosaic (CC BY 4.0) that crosses the drone ring. The rings are centred on the middle of the house's res-8 cell, and a set fetched before 18 November 2026 is centred again by fetching it again. Protomaps and OpenAerialMap learn the square once, and the script says so before it runs. `--if-newer` leaves the streets alone when they were cut from the newest build. `--wide` also cuts the wider square of `GROUND_WIDE_KM`, when set. [`POST /place/redraw`](api.md#post-placeredraw) runs the refresh and then these.
 
 `planetai run place satellite` also shows in the script list, because `satellite.py` is a non-adapter `.py`
 in the folder. It is a module the adapter imports, not a command.
@@ -1154,6 +1154,8 @@ in the folder. It is a module the adapter imports, not a command.
 | `GROUND_RADIUS_KM` | `12` | `basemap`: half-width of the street-level square, in km |
 | `GROUND_DRONE_RADIUS_KM` | `4` | `basemap`: the ring a drone mosaic must cross, in km |
 | `GROUND_DRONE_MAXZ` | `18` | `basemap`: the finest zoom kept for a drone mosaic |
+| `GROUND_WIDE_KM` | blank | `basemap --wide`: half-width of one wider cut of the streets, zoom 0 to 11, in km |
+| `GROUND_WIDE_NAME` | blank | the name the map shows for the wider view |
 
 It also reads `OVERPASS_URL` (default `https://overpass-api.de/api/interpreter`) and, for Open Buildings,
 `EE_KEY_FILE`, `EE_PROJECT` and `EE_SERVICE_ACCOUNT`.

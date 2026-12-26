@@ -758,10 +758,34 @@ Returns `{schema: "questions-v0", questions}`:
 
 The node asks `in-the-cells`, `trees-near-homes`, `roofed-or-paved`, `walk-to`, `where-the-rain-goes` and `missing-from-the-map`. A pack [adds its own](packs-reference.md#a-packs-layers).
 
+### POST /place/redraw
+Access: token
+
+Brings the public map in again. It runs `planetai run place refresh` (the map around the node, from OpenStreetMap) and then the street tiles where Protomaps has a newer build than the node holds, plus the wider cut when `GROUND_WIDE_KM` is set. It takes `ADMIN_TOKEN`, `ACT_TOKEN` or a request from the node itself. Answers 202 with the same keys as the GET. One run at a time: 409 while one runs. A run can start at most every ten minutes: 429 with `Retry-After`. 409 too when the place pack is off. The refusals carry `detail: {say: {en, es, id}}`, and the 429 also `detail.again_at`.
+
+### GET /place/redraw
+Access: token
+
+```json
+{ "state": "done", "at": "2026-12-26T09:14:02+00:00", "took_s": 74,
+  "changed": { "buildings": 3, "roads": 0, "names": 1 }, "why": null,
+  "again_at": "2026-12-26T09:22:48+00:00", "editor": "https://www.openstreetmap.org/edit#map=17/.../..." }
+```
+
+- `state`: `idle`, `running`, `done` or `failed`. It is kept in memory, so it reads `idle` after a restart.
+- `at`: when the run started while it runs, and when it ended after. Null while idle.
+- `took_s`: seconds the last run took, or null.
+- `changed`: how many buildings, roads and names were added, taken away or changed. 0 when nothing did, null before a run ends.
+- `why`: `{en, es, id}`, one sentence, when `failed`. What the node held is still there, whole.
+- `again_at`: when a new run may start, or null when it may now.
+- `editor`: OpenStreetMap's editor, framed on the middle of the node's cell and never on the house. Null without `NODE_LAT` and `NODE_LON`. Edits there are public and are made in the person's own name.
+
+A node with `GROUND_WIDE_KM` and `GROUND_WIDE_NAME` set, once fetched, also has `layers.wide` (with `name` and `reach_km`), `on_disk.wide` and `fetch.wide` in [`GET /ground/meta`](#get-groundmeta), and its tiles at `/ground/wide/{z}/{x}/{y}`.
+
 ### GET /ground/{layer}/{z}/{x}/{y}
 Access: open
 
-One tile of the node's own map: `vector` (OpenStreetMap, gzipped), `drone` (OpenAerialMap) or `imagery` (Sentinel-2). 204 where there is no tile.
+One tile of the node's own map: `vector` (OpenStreetMap, gzipped), `wide` (the same, over a larger square, when the node has one), `drone` (OpenAerialMap) or `imagery` (Sentinel-2). 204 where there is no tile.
 
 ### GET /ground/glyphs/{font}/{span}
 Access: open

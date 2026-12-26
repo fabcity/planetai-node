@@ -1,4 +1,5 @@
-"""Keep a detailed map of this place on the node's own disk.   planetai run place basemap [--only vector|drone] [--dry-run]
+"""Keep a detailed map of this place on the node's own disk.   planetai run place basemap [--only vector|drone]
+[--if-newer] [--wide] [--dry-run]
 
 Two parts, both fetched once and then served by the node itself at GET /ground/*, so a map that draws them asks
 nobody anything:
@@ -9,6 +10,9 @@ nobody anything:
            label fonts (Noto Sans, OFL) for the Latin ranges, so names draw with no font server.
   drone    OpenAerialMap mosaics (CC BY 4.0, flown by named providers) that cross the node's close ring, at up to
            GROUND_DRONE_MAXZ. Centimetre imagery where somebody flew, nothing where nobody did.
+
+`--if-newer` leaves the street tiles alone when they were cut from the newest build. `--wide` also cuts wide.mbtiles,
+zoom 0-11 in a square GROUND_WIDE_KM each way, when that is set: the whole of an island, say.
 
 The 10 m satellite base is the earth-engine pack's: planetai run earth-engine basemap.
 
@@ -40,6 +44,10 @@ OUT = Path(os.getenv("PACK_OUT", "out")) / "ground"
 R_KM = float(os.getenv("GROUND_RADIUS_KM", "12"))
 DRONE_KM = float(os.getenv("GROUND_DRONE_RADIUS_KM", "4"))
 DRONE_MAXZ = int(os.getenv("GROUND_DRONE_MAXZ", "18"))
+try:
+    WIDE_KM = float(os.getenv("GROUND_WIDE_KM") or 0)
+except ValueError:
+    WIDE_KM = 0.0
 UA = {"User-Agent": "planetai-node (+https://planetai.fab.city)"}
 # Three rings: the wide one for the island and its neighbours, the middle for the district, the close one for streets.
 VECTOR_RINGS = [(range(0, 9), 300.0), (range(9, 12), 60.0), (range(12, 16), R_KM)]
@@ -195,18 +203,33 @@ def write_meta(key, value):
     p = OUT / "meta.json"
     m = json.loads(p.read_text()) if p.exists() else {}
     m[key] = value
-    p.write_text(json.dumps(m, indent=1))
+    tmp = OUT / "meta.json.part"
+    tmp.write_text(json.dumps(m, indent=1))
+    tmp.replace(p)
+
+
+def newest(name, build, rings):
+    """Whether `name`.mbtiles on the disk was already cut from this build, to these distances."""
+    try:
+        have = json.loads((OUT / "meta.json").read_text())[name]
+    except (OSError, ValueError, KeyError):
+        return False
+    return ((OUT / f"{name}.mbtiles").is_file() and have.get("build") == build
+            and have.get("rings_km") == [km for _, km in rings])
 
 
 # ---------------------------------------------------------------- the parts
-def vector(dry):
+def cut(name, rings, dry, if_newer):
     builds = json.loads(get("https://build-metadata.protomaps.dev/builds.json"))
     build = builds[-1]
+    if if_newer and newest(name, build["key"], rings):
+        print(f"{name}: already cut from the newest build, {build['key']}.", flush=True)
+        return
     url = f"https://build.protomaps.com/{build['key']}"
     pm = PMTiles(url)
-    want_xyz = [(z, x, y) for zs, km in VECTOR_RINGS for z in zs if z <= pm.maxz for x, y in tiles_around(LAT, LON, km, z)]
-    print(f"vector: Protomaps build {build['key']} (basemap v{build.get('version')}), {len(want_xyz)} tiles in three rings, "
-          f"the closest {R_KM * 2:.0f} km across at zoom 12-15.", flush=True)
+    want_xyz = [(z, x, y) for zs, km in rings for z in zs if z <= pm.maxz for x, y in tiles_around(LAT, LON, km, z)]
+    print(f"{name}: Protomaps build {build['key']} (basemap v{build.get('version')}), {len(want_xyz)} tiles "
+          f"in {len(rings)} ring(s), the closest {rings[-1][1] * 2:.0f} km across.", flush=True)
     t0 = time.time()
     locs = {}
     for z, x, y in want_xyz:
@@ -214,30 +237,42 @@ def vector(dry):
         if loc:
             locs[(z, x, y)] = loc
     est = sum(n for _, n in locs.values())
-    print(f"vector: {len(locs)} tiles hold data ({len(want_xyz) - len(locs)} are open sea), {est / 1e6:.1f} MB to read. "
+    print(f"{name}: {len(locs)} tiles hold data ({len(want_xyz) - len(locs)} are open sea), {est / 1e6:.1f} MB to read. "
           f"Directories read in {time.time() - t0:.0f}s.", flush=True)
     if dry:
         return
     tiles, reqs = fetch_spans(pm, locs)
-    tmp = OUT / "vector.mbtiles.part"
-    db = mbtiles(tmp, {"name": "vector", "format": "pbf", "minzoom": 0, "maxzoom": max(z for z, _, _ in locs),
+    tmp = OUT / f"{name}.mbtiles.part"
+    db = mbtiles(tmp, {"name": name, "format": "pbf", "minzoom": 0, "maxzoom": max(z for z, _, _ in locs),
                        "attribution": "© OpenStreetMap contributors (ODbL), Protomaps basemap", "build": build["key"]})
     for (z, x, y), data in tiles.items():
         put(db, z, x, y, data)                              # kept gzipped, as Protomaps ships them; served as such
     db.commit(); db.close()
-    tmp.replace(OUT / "vector.mbtiles")
+    tmp.replace(OUT / f"{name}.mbtiles")
     for font in FONTS:
         d = OUT / "glyphs" / font
         d.mkdir(parents=True, exist_ok=True)
         for rg in GLYPH_RANGES:
-            (d / f"{rg}.pbf").write_bytes(get(GLYPHS_URL.format(font=font.replace(" ", "%20"), range=rg)))
-    size = (OUT / "vector.mbtiles").stat().st_size
-    write_meta("vector", {"source": "Protomaps basemap, daily OpenStreetMap build", "build": build["key"],
+            part = d / f"{rg}.pbf.part"
+            part.write_bytes(get(GLYPHS_URL.format(font=font.replace(" ", "%20"), range=rg)))
+            part.replace(d / f"{rg}.pbf")
+    size = (OUT / f"{name}.mbtiles").stat().st_size
+    write_meta(name, {"source": "Protomaps basemap, daily OpenStreetMap build", "build": build["key"],
                           "schema": build.get("version"), "licence": "ODbL 1.0", "attribution": "© OpenStreetMap contributors",
-                          "tiles": len(tiles), "bytes": size, "requests": reqs + 2, "rings_km": [km for _, km in VECTOR_RINGS],
+                          "tiles": len(tiles), "bytes": size, "requests": reqs + 2, "rings_km": [km for _, km in rings],
                           "maxzoom": max(z for z, _, _ in locs), "fonts": FONTS, "fetched": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
-    print(f"vector: {len(tiles)} tiles, {size / 1e6:.1f} MB, in {reqs} range requests and {time.time() - t0:.0f}s. "
-          f"Fonts: {len(FONTS)} faces. Served at /ground/vector and /ground/glyphs.", flush=True)
+    print(f"{name}: {len(tiles)} tiles, {size / 1e6:.1f} MB, in {reqs} range requests and {time.time() - t0:.0f}s. "
+          f"Fonts: {len(FONTS)} faces. Served at /ground/{name} and /ground/glyphs.", flush=True)
+
+
+def vector(dry, if_newer=False):
+    cut("vector", VECTOR_RINGS, dry, if_newer)
+
+
+def wide(dry, if_newer=False):
+    """The wider cut of the streets, for a node that asked for one."""
+    if WIDE_KM > 0:
+        cut("wide", [(range(0, 12), WIDE_KM)], dry, if_newer)
 
 
 def drone(dry):
@@ -296,10 +331,13 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     dry = "--dry-run" in args
     only = args[args.index("--only") + 1] if "--only" in args else None
+    if_newer = "--if-newer" in args
     OUT.mkdir(parents=True, exist_ok=True)
     print(f"place basemap: this tells build.protomaps.com{'' if only == 'vector' else ' and OpenAerialMap'} which "
           f"{R_KM * 2:.0f} km square this node is in, once. After it, the map is read from {OUT} and sends nothing.", flush=True)
     if only in (None, "vector"):
-        vector(dry)
+        vector(dry, if_newer)
+    if "--wide" in args:
+        wide(dry, if_newer)
     if only in (None, "drone"):
         drone(dry)
