@@ -169,7 +169,7 @@ const NX = (() => {
      put here is not built yet, and its address leads to today's page. ---- */
   const DOORS = ['now', 'place', 'map', 'node', 'data', 'wall'], TITLE = { now: 'Now', place: 'Place', map: 'Map', node: 'Node', data: 'Data', wall: 'Wall' };
   const doors = { now: { title: 'now' } }, here = { name: 'now', rest: null };
-  const today = (name, rest = []) => '/#' + (name === 'map' ? 'place' : [name, ...rest].join('/'));   /* today's map is a part of its Place */
+  const today = (name, rest = []) => '/?layout=doors#' + (name === 'map' ? 'place' : [name, ...rest].join('/'));   /* today's map is a part of its Place */
   /* Set up is a document of its own; a section of it is named after the # */
   const setupAt = rest => '/?layout=setup' + (rest.length ? '#' + rest.join('/') : '');
   const section = name => $('#nx-' + name);
@@ -189,13 +189,35 @@ const NX = (() => {
     $('#nx-old').hidden = !last;
     if (last) $('#nx-old').textContent = old.length ? `${old.join(', ')} and ${last} open today's page.` : `${last} opens today's page.`;
   }
+  /* Addresses that were written before the page had these doors, in a bookmark, a message or the node's own pages. Each
+     opens what it opened before, or the nearest door. A target that starts with / is a page of its own. */
+  const WEEKLY = '/?layout=doors#data/report', REPORT = '/?layout=doors#place/report', BENCH = '/workbench';
+  const old = { 'now/next': 'now/next', 'place/figures': 'place', 'place/report': REPORT,
+    'node/flow': 'node/flow', 'node/nodes': 'node/around', 'node/cells': 'node/cells', 'node/remember': 'node',
+    'data/ledger': 'data/ledger', 'data/dnote': 'data/ledger', 'data/report': WEEKLY, 'data/d-smoke': WEEKLY,
+    'data/models': 'data/age', 'data/predict': 'data/age', 'data/calibrate': 'data/read', 'data/corrections': 'data/read',
+    'data/readings': 'data/read', 'data/d-readings': 'data/read', 'data/metrics': 'data/read', 'data/sensors': 'data/read',
+    'data/issues7': 'data/week', 'data/perday': 'data/week', 'data/cells': 'node/cells', 'data/d-learned': 'node',
+    'data/d-usual': 'node', 'data/d-diary': 'node', 'data/d-things': 'node/home', 'data/home': 'node/home', 'data/d-images': 'map',
+    'data/api': 'node/take', 'data/warn': 'now/next', 'data/workbench': BENCH };
+  /* Where an address goes now: a door and a part of it, without the #, or a path. One nobody knows comes back as it was. */
+  function where(address) {
+    const to = address.replace(/^#/, ''), [path, ...query] = to.split('?'), [word, ...rest] = path.split('/');
+    if (word === 'setup') return setupAt(rest);
+    const key = `${word}/${rest[0]}`;
+    if (!Object.hasOwn(old, key)) return to.startsWith('/') ? '' : to;      /* a typed slash is never a place to be sent */
+    const at = old[key];
+    if (at === BENCH) return rest[1] ? `${at}#${rest.slice(1).join('/')}` : at;
+    return at.startsWith('/') && query.length ? `${at}?${query.join('?')}` : at;
+  }
   /* A part of the page (#nx-…) belongs to the door it stands in; one outside every door leaves the open door as it is. */
   function route(person) {
     const hash = location.hash, part = hash.startsWith('#nx-') ? document.getElementById(hash.slice(1)) : null, inside = part && part.closest('.nx-door');
-    const [word, ...rest] = hash.slice(1).split('/');
+    let at = where(hash);
+    if (at.startsWith('/')) { location.replace(at); if (here.rest) return; at = ''; }       /* replaced, so the back key does not bring a person here again */
+    const [word, ...rest] = at.split('/');
     const name = inside ? inside.id.slice(3) : hash.startsWith('#nx-') ? here.name : DOORS.includes(word) || Object.hasOwn(doors, word) ? word : 'now';   /* a door outside the bar's six: a household's page */
-    if (word === 'setup') { location.replace(setupAt(rest)); if (here.rest) return; }
-    if (!doors[name]) { location.replace(today(name, rest)); if (here.rest) return; }     /* replaced, so the back key does not bring a person here again */
+    if (!doors[name]) { location.replace(today(name, rest)); if (here.rest) return; }
     const to = doors[name] ? name : 'now', was = here.name, first = !here.rest, same = to === was && !first;
     if (same && (hash.startsWith('#nx-') || rest.join('/') === here.rest.join('/'))) return;
     if (!first && !same) tell(was, 'close');
@@ -209,8 +231,8 @@ const NX = (() => {
     if (inside && part !== inside) part.scrollIntoView(); else scrollTo(0, 0);
   }
   function go(address) {
-    const to = address.replace(/^#/, ''), [word, ...rest] = to.split('/');
-    if (word === 'setup') location.assign(setupAt(rest)); else if (DOORS.includes(word) && !doors[word]) location.assign(today(word, rest)); else location.hash = '#' + to;
+    const to = where(address), [word, ...rest] = to.split('/');
+    if (to.startsWith('/')) location.assign(to); else if (DOORS.includes(word) && !doors[word]) location.assign(today(word, rest)); else location.hash = '#' + to;
   }
 
   /* What a tab lacks, and what would bring it, in the same words on every tab. Only what the node said it lacks counts. */
@@ -368,5 +390,5 @@ const NX = (() => {
     return wake();
   });
 
-  return { data, state, answers, asks, get, load, recording, on, emit, say, caps, time, day, when, recent, readAt, labelOf, silent, num, esc, newest, sentence, theme, auth, events, docs, door, go, need };
+  return { data, state, answers, asks, get, load, recording, on, emit, say, caps, time, day, when, recent, readAt, labelOf, silent, num, esc, newest, sentence, theme, auth, events, docs, door, go, need, old, where };
 })();

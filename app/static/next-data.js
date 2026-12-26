@@ -20,6 +20,7 @@ const NXData = (() => {
   let lit = null, more = {}, openAlert = null, quiet = '', quietBody = null, quietFail = false, hourAt = {}, geo = {};
   let drawn = {};
   let want = null;              /* a part named in the address, until it is drawn and in view */
+  let named = null, gone = null;                  /* a sensor named in the address: looked for once, and said if it is not there */
 
   const health = () => NX.data.health || {};
   const issues = () => NX.data.issues || {};
@@ -86,7 +87,8 @@ const NXData = (() => {
   }
   function drawRead() {
     const list = kinds(), all = issues().stations || [], quietOnes = (issues().stations_silent || {}).stations || [];
-    if (!list.length) return `<p class="nx-d-say">${esc(NX.need(['sensor']) || 'This node has read nothing yet.')}</p>`;
+    const lost = gone === null ? '' : `<p class="nx-d-say">No source called ${esc(gone)} is listed on this node now.</p>`;
+    if (!list.length) return `${lost}<p class="nx-d-say">${esc(NX.need(['sensor']) || 'This node has read nothing yet.')}</p>`;
     const local = all.filter(s => s.local).length, sources = all.length;
     const cell = m => {
       const about = metrics()[m], here = all.filter(s => s.local && sends(s, m)), round = all.filter(s => !s.local && sends(s, m)), gone = quietOnes.filter(s => sends(s, m));
@@ -102,7 +104,7 @@ const NXData = (() => {
     const by = new Map();
     for (const m of list) { const k = metrics()[m].issue || ''; by.set(k, [...(by.get(k) || []), m]); }
     const main = [...by].filter(([k]) => k), rest = by.get('') || [];
-    return `<p class="nx-d-say">${esc(plural(list.length, 'kind'))} of reading, from ${esc(plural(sources, 'source'))}, ${local} of them here. Press a kind to see who sends it.</p>`
+    return `${lost}<p class="nx-d-say">${esc(plural(list.length, 'kind'))} of reading, from ${esc(plural(sources, 'source'))}, ${local} of them here. Press a kind to see who sends it.</p>`
       + main.map(([k, rows]) => family(k, rows)).join('')
       + (rest.length ? family('', rest) : '')
       + `<p class="nx-d-key">${cluster(['here'], 9, 22)} heard here ${cluster(['round'], 9, 22)} heard around ${cluster(['quiet'], 9, 22)} not heard now</p>`;
@@ -487,7 +489,7 @@ const NXData = (() => {
       + `<p class="nx-small">One day of it is an open file: <a href="/export?day=${yesterday}">GET /export?day=${yesterday}</a></p></header>`
       + `<nav class="nx-tabs nx-d-jump" aria-label="Parts of Data">${PARTS.map(([k, , short]) => `<a class="nx-tab" data-open="${k}" href="#nx-data-${k}">${short}</a>`).join('')}</nav>`
       + PARTS.map(([k, title], i) => `<section class="nx-mod nx-d-mod" id="nx-data-${k}"><h2 class="nx-mh"><span>${NX.caps(title)}</span><span class="nx-ix">// MOD-0${i + 1}</span>${FOLD.includes(k) ? `<button type="button" class="nx-chip nx-d-open" id="nx-data-open-${k}" data-open="${k}" aria-expanded="false" aria-label="Open ${title}" hidden>Open</button>` : ''}</h2><div class="nx-in" id="nx-data-in-${k}"></div></section>`).join('')
-      + `<ul class="nx-d-more"><li><a href="/#data/report">The weekly report</a></li>${kind === 'community' ? '<li><a href="/#data/workbench">The Workbench</a></li>' : ''}</ul>`;
+      + `<ul class="nx-d-more"><li><a href="/?layout=doors#data/report">The weekly report</a></li>${kind === 'community' ? '<li><a href="/workbench">The Workbench</a></li>' : ''}</ul>`;
   }
   function part(k) {
     let html = DRAWS[k]();
@@ -501,8 +503,22 @@ const NXData = (() => {
     el.innerHTML = drawn[k] = html;
     if (key) { const back = el.querySelector(key); if (back) back.focus({ preventScroll: true }); }
   }
+  /* A sensor's name opens at what it sends: among the models if it is one, and if it is no longer listed, saying so. */
+  function seek() {
+    if (named === null || !Array.isArray(issues().stations)) return;
+    /* a link can name an issue, a layer or a pack's own part here: that is not a sensor, and opens Data as it is */
+    const known = [...Object.keys(issues().issues || {}), ...layers().map(l => l.key), ...Object.keys(metrics()), ...(issues().sections || []).map(x => x.id)];
+    if (known.includes(named)) { named = null; return; }
+    const s = heard().find(x => String(x.sensor_id) === named);
+    want = s && ['model', 'map'].includes(s.kind) ? 'age' : 'read';
+    if (s) lit = Object.keys(s.read || {})[0] || lit; else gone = named;
+    more['open-' + want] = true;
+    named = null;
+    requestAnimationFrame(arrive);
+  }
   function draw() {
     if (!NX.data.layers) return;
+    seek();
     const kind = NX.data.layers.kind;
     if (stampAt !== kind) { $('nx-data').innerHTML = shell(); stampAt = kind; drawn = {}; }
     if (asked !== NX.data.layers.as_of) load();
@@ -573,6 +589,9 @@ const NXData = (() => {
     }
     const to = rest && rest[0] && PARTS.some(([k]) => k === rest[0]) ? rest[0] : null;
     if (to) { want = to; more['open-' + to] = true; requestAnimationFrame(arrive); }          /* a shut part opens */
+    const sensor = !to && rest && rest.length === 1 && rest[0];
+    named = gone = null;
+    if (sensor) { try { named = decodeURIComponent(sensor); } catch (e) { named = sensor; } }
   }
   NX.door('data', { title: 'data', open, draw, close() {} });
   return { draw };

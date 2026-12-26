@@ -33,6 +33,15 @@
     if (turn !== drawing) return;
     got = Object.fromEntries(names.map((n, i) => [n, answers[i]]));
     draw();
+    arrive();
+  }
+  let want = null;              /* a part named in the address, until the node has answered and it is in view */
+  function arrive() {
+    if (!want || $('nx-node').hidden) return;
+    const part = $(want === 'cells' ? 'nx-node-cells' : `nx-node-${want}-card`);
+    fold(want, true);
+    want = null;
+    if (part) requestAnimationFrame(() => part.scrollIntoView());
   }
 
   /* ---- the head ---- */
@@ -416,5 +425,5 @@
     if (!r !== !round) packs(); else if (r) { round = r; settle(at, r); }
   });
   NX.on('data', () => { if (!$('nx-node').hidden) load(); });
-  NX.door('node', { title: 'node', open: () => { load(); }, draw: () => {} });
+  NX.door('node', { title: 'node', open: (section, rest) => { want = (rest || [])[0] || null; load(); }, draw: () => {} });
 })();

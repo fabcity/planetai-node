@@ -2550,7 +2550,8 @@ def workbench():
 
     Here it is the Data door's Workbench tab (Tomas, 27 Oct 2026: "embeds in the same data menu", reduced, offline):
     doors-data.js draws it in a frame, and workbench-node.html hides the site's nav and what a node does not need,
-    takes the doors' register, and sends a page opened on its own (the site's Connect) to /#data/workbench. The
+    takes the doors' register, and gives a page opened on its own (the site's Connect, the node's page) one link
+    back to Data. The
     flasher is vendored under /static/vendor/, and the firmware comes from this node's own copy (app/firmware.py)
     once it has one; before that, from where the site reads it."""
     from fastapi.responses import HTMLResponse, RedirectResponse

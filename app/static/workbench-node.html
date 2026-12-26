@@ -2,8 +2,8 @@
      stays a byte copy of the site's sensors/index.html; this is the only part that is the node's.
      The workbench is the Data door's Workbench tab (Tomas, 27 Oct 2026: "embeds in the same data menu", "a reduced
      version of the full workbench"): doors-data.js draws this page in a frame under the Data tabs, so the doors are
-     the chrome and this page brings none. A page opened on its own (the site's Connect, a bookmark) goes to
-     /#data/workbench, at the same view. Reduced: the three views stay whole (flash every board, Bayu and Meshtastic;
+     the chrome and this page brings none. A page opened on its own (the site's Connect, a bookmark, a link from the
+     node's page) stays where it is, with one link back to Data. Reduced: the three views stay whole (flash every board, Bayu and Meshtastic;
      test over USB; the network), and what the node already does, or what only the site needs, is hidden: the site's
      nav, head and foot, Connect a node (this page is the node), the demo and the log replay, Keep for offline (the
      node keeps the firmware itself), and the long explanations, which the full workbench on planetai.fab.city keeps.
@@ -19,10 +19,13 @@ body { font-size:15px; background:var(--ground); min-height:0; }   /* the frame 
 .chap { padding-top:18px; }
 .chap h2 { font-size:clamp(22px,2.4vw,30px); }
 #netsvg { height:min(64vh, 620px); }
+#nodeback { display:inline-flex; align-items:center; min-height:44px; padding:0 16px; color:inherit; }
+#nodeback[hidden] { display:none; }
 </style>
+<a id="nodeback" href="/#data" hidden>Back to Data</a>
 <script>
 (function () {
-  if (window.parent === window) { location.replace('/#data/workbench' + (location.hash.length > 1 ? '/' + location.hash.slice(1) : '')); return; }
+  if (window.parent === window) document.getElementById('nodeback').hidden = false;
   var root = document.documentElement;
   var theme = function () {
     var t = null; try { t = localStorage.getItem('planetai_theme'); } catch (e) { /* no storage here */ }
