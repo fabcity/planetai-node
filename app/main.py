@@ -2493,7 +2493,7 @@ def ui(layout: str = ""):
     """The dashboard: one HTML file, no build step, reads the same API everything else does. The five doors
     layout is the default (doors.html, docs/decisions/2026-10-07-doors.md); `?layout=classic` serves the legacy
     dashboard instead; `?layout=mobile` serves the phone page (one column: Now, the walk out from the house, Node; `?layout=walk` is the same page); `?layout=next` serves the page that
-    is being built beside this one, with Now working and the other doors opening this one. All of them share
+    is being built beside this one, with Now working and the other doors opening this one; `?layout=setup` serves Set up. All of them share
     the same shell route, so the same share rule, and all read the same routes with the same token.
 
     Sent with `cache-control: no-cache`. Without any cache header a browser is free to reuse this document for as
@@ -2507,6 +2507,8 @@ def ui(layout: str = ""):
         f = STATIC / "mobile.html"
     elif layout == "next":                 # nothing remembers it: `/` stays the page everybody uses
         f = STATIC / "next.html"
+    elif layout == "setup":                # Set up, a page of its own: both bars link to it
+        f = STATIC / "setup.html"
     else:
         f = STATIC / "doors.html"
     body = f.read_text() if f.exists() else "<h1>planetai-node</h1><p>GUI not shipped in this build.</p>"
@@ -2673,6 +2675,7 @@ COMPANIONS = {
     "next-cells.js": (STATIC / "next-cells.js", "application/javascript"), "next-cells.css": (STATIC / "next-cells.css", "text/css"),
     "next-data.js": (STATIC / "next-data.js", "application/javascript"), "next-data.css": (STATIC / "next-data.css", "text/css"),
     "next-wall.js": (STATIC / "next-wall.js", "application/javascript"), "next-wall.css": (STATIC / "next-wall.css", "text/css"),
+    "setup-core.js": (STATIC / "setup-core.js", "application/javascript"), "setup.css": (STATIC / "setup.css", "text/css"), "doors-setup.js": (STATIC / "doors-setup.js", "application/javascript"),
     # The drawing library (docs/SPEC_dashboard_figures.md §4.1): Observable Plot and the d3 it is built on, vendored
     # for the same reason as the fonts. ISC; the licences are in app/static/licences/. data/vendor.sha256 pins both.
     "d3.min.js": (STATIC / "d3.min.js", "application/javascript"),

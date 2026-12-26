@@ -274,7 +274,11 @@ The gear opens Set up, a page of its own with a sticky list of its twelve sectio
 screen) and The machine (System, Machine, Updates). Point at a section, or tab to it, and it says what it is for and
 which settings it holds.
 
-![Set up, locked: the sections on the left and the token form](img/setup.jpg "Set up on a screen without a token: everything is visible, nothing can be changed until it is unlocked.")
+Set up is at `/?layout=setup`, and each section has its own address, such as `/?layout=setup#alerts`. An older link or
+bookmark to `#setup/alerts` still takes you there. A screen without a token gets the two token fields and nothing else.
+The sections below appear once the screen is unlocked.
+
+![Set up on a locked screen: the two token fields](img/setup.jpg "Set up on a screen without a token asks for one of the node's keys and shows nothing else.")
 
 | section | what is in it |
 |---|---|
