@@ -213,6 +213,11 @@ a.row{text-decoration:none}
 #setupv2 .srow .sc input[disabled],#setupv2 .srow .sc select[disabled],#setupv2 .sw[disabled],.share input[disabled]+b{opacity:.55;cursor:not-allowed}
 #setupv2 .srow.ro .sc input{border-style:dashed;color:var(--mute)}
 #setupv2 .srow .sc.txt{font-size:var(--t-small)}
+#setupv2 .could textarea,#setupv2 .couldadd textarea{display:block;width:100%;background:var(--ground);color:var(--ink);border:1px solid var(--ink);border-radius:0;padding:8px 10px;font:500 var(--t-small)/1.5 var(--body);resize:vertical;margin:2px 0 8px}
+#setupv2 .could label,#setupv2 .couldadd label{display:block;font:500 var(--t-cap) var(--mono);color:var(--mute)}
+#setupv2 .could textarea:focus-visible,#setupv2 .couldadd textarea:focus-visible,#setupv2 .couldadd summary:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#setupv2 .sacts{display:flex;flex-wrap:wrap;gap:8px}
+#setupv2 .couldadd summary{min-height:44px;line-height:44px;cursor:pointer;font:600 var(--t-small) var(--body)}
 #setupv2 .srow .sc.txt a{color:var(--ink)}
 #setupv2 .srow .sc.txt code{overflow-wrap:anywhere}
 #setupv2 .srow .err{margin:6px 0 0;border-left:3px solid var(--signal-worse);padding:4px 8px;font-size:var(--t-small)}

@@ -31,7 +31,7 @@ const SETUP_GROUPS = {
 const SETUP_CATS = [
   ['This place', ['basics', 'rooms']],
   ['What it reads', ['sources', 'packs']],
-  ['How it speaks', ['alerts', 'model', 'subscribers']],
+  ['How it speaks', ['alerts', 'model', 'could', 'subscribers']],
   ['Who can see it', ['sharing', 'keys', 'screen']],
   ['The machine', ['system', 'machine', 'updates']],
 ];
@@ -45,6 +45,7 @@ const SETUP_TIPS = {
   packs: 'Which packs this node loads, and each pack’s own settings.',
   alerts: 'When the reports come, what is allowed to interrupt you, and how a loop is closed.',
   model: 'Which model answers questions, here and on Telegram.',
+  could: 'What the report suggests somebody could do, under each layer. Read them, change them, add your own.',
   subscribers: 'How many people get each of this node’s feeds on Telegram.',
   sharing: 'Who on your network can read this node, and what leaves it.',
   keys: 'Every secret: tokens and API keys. Masked once saved, never shown again.',
@@ -67,7 +68,7 @@ const SECTIONS = () => sCats().flatMap(([, secs]) => secs);
 /* the categories as this node has them: a declared group in its category, any other one in the last */
 const sCats = () => {
   const without = SETUP_WITHOUT[notHouse(((typeof D !== 'undefined' && D && D.health) || {}).kind) ? 'community' : 'private'];
-  const have = new Set([...(SETUP.desc ? sGroups(SETUP.desc) : []), 'rooms', 'subscribers', 'machine', 'screen', 'updates'].filter(x => !without.includes(x)));
+  const have = new Set([...(SETUP.desc ? sGroups(SETUP.desc) : []), 'rooms', 'could', 'subscribers', 'machine', 'screen', 'updates'].filter(x => !without.includes(x)));
   const named = new Set(SETUP_CATS.flatMap(([, secs]) => secs));
   const cats = SETUP_CATS.map(([t, secs]) => [t, secs.filter(x => have.has(x))]);
   cats[cats.length - 1][1].push(...[...have].filter(x => !named.has(x)));
@@ -82,7 +83,7 @@ const sHolds = g => {
 };
 /* the section the address asks for: #<section> on Set up's own page */
 const sWant = () => location.hash.slice(1).replace(/^setup\/?/, '').split('/')[0];
-const sName = g => ({ screen: 'This screen', updates: 'Updates', machine: 'Machine', rooms: 'Rooms' })[g] || sTitle(g);
+const sName = g => ({ screen: 'This screen', updates: 'Updates', machine: 'Machine', rooms: 'Rooms', could: 'Suggestions' })[g] || sTitle(g);
 
 VIEWS.setup = async function () {
   if (!SETUP.desc) await setupLoad();
@@ -139,7 +140,7 @@ function setupDraw() {
         return `<a href="#${s}" class="${s === g ? 'on' : ''}" data-s="${s}" aria-describedby="tip-${s}">`
         + `<span>${esc(sName(s))}</span>${s === 'screen' ? `<i>${unlocked ? 'unlocked' : 'view only'}</i>` : s === 'updates' ? (D.health.release || {}).newer ? '<i>new</i>' : '' : s === 'machine' ? (SETUP.storage && SETUP.storage.days_left != null ? `<i>${sDays(SETUP.storage.days_left)}</i>` : '') : s === 'packs' && SETUP.listed.some(p => p.new) ? '<i>new</i>' : setHere(s) ? `<i>${setHere(s)} set</i>` : ''}`
         + `<span class="tip" role="tooltip" id="tip-${s}"><b>${esc(sName(s))}</b>${esc(SETUP_TIPS[s] || (SETUP_GROUPS[s] || [])[1] || '')}${holds ? `<em>Holds: ${esc(holds)}</em>` : ''}</span></a>`; }).join('')).join('')}</nav>`
-    + `<section class="spane" aria-live="polite" data-learn="setup-save" data-reads="/settings /actions">${sTodo()}${g === 'screen' ? sScreen(unlocked) : g === 'updates' ? sUpdates() : g === 'machine' ? sMachine() : g === 'rooms' ? sRooms(unlocked) : g === 'subscribers' ? sSubs(unlocked) : sGroup(g, unlocked)}</section></div>`
+    + `<section class="spane" aria-live="polite" data-learn="setup-save" data-reads="/settings /actions">${sTodo()}${g === 'screen' ? sScreen(unlocked) : g === 'updates' ? sUpdates() : g === 'machine' ? sMachine() : g === 'rooms' ? sRooms(unlocked) : g === 'could' ? sCould(unlocked) : g === 'subscribers' ? sSubs(unlocked) : sGroup(g, unlocked)}</section></div>`
     + `<div class="sbar" id="sbar" hidden><span id="scount"></span><span class="sp"></span><button type="button" class="sbtn" id="sdiscard">Discard</button><button type="button" class="sbtn primary" id="ssave">Save changes</button></div>`;
   sqa('.snav a').forEach(a => a.onclick = ev => {
     ev.preventDefault();
@@ -155,6 +156,7 @@ function setupDraw() {
   sq('#ssave').onclick = () => sSave(); sq('#sdiscard').onclick = () => { SETUP.dirty = false; setupDraw(); };
   sqa('[data-room]').forEach(f => f.onsubmit = sRoom);
   if (g === 'subscribers' && unlocked) sSubsLoad();
+  if (g === 'could' && unlocked) { couldBind(); sCouldLoad(); }
   /* a pack card opens on its own (Tomas, 24 Oct 2026: "Bali Air Dispatch itself", not the rows inside it); the pane's
      button opens or closes every card, and this browser remembers the choice */
   sqa('.px').forEach(b => b.onclick = () => { const card = b.closest('.pcard'), open = !card.classList.contains('open');
@@ -284,6 +286,96 @@ async function sSubsLoad() {
   SETUP.subs = r && r.ok ? await r.json().catch(() => null) : null;
   const el = sq('.spane'); if (!el || SETUP.group !== 'subscribers') return;
   el.innerHTML = SETUP.subs ? sSubsHtml(SETUP.subs) : `<h2>Subscribers</h2><p class="fine">The node did not answer with the counts.</p>`;
+}
+
+/* Suggestions: the sentences under each layer of the report, a pack's and the household's own, and the ideas the node
+   works out. Read and written at /could. Somebody who lives there reads them; no name is asked or kept. */
+const COULD_DRAFT = {};                                              /* typed and not yet saved, kept through a redraw */
+const COULD_LANGS = [['en', 'English'], ['id', 'Indonesian'], ['es', 'Spanish']];
+const COULD_OPS = { '<': 'under', '<=': 'at most', '>': 'over', '>=': 'at least', '==': 'exactly' };
+const couldWhen = w => (w || []).length
+  ? 'Used when ' + w.map(c => c.of === 'trend' ? `the trend is ${c.than}` : `the ${c.of} is ${COULD_OPS[c.is] || c.is} ${c.than}`).join(' and ') + '.'
+  : 'Used when nothing above it fits.';
+const couldUnread = c => [
+  ...c.layers.flatMap(l => l.sentences.filter(s => !s.off && !s.read).map(s => [`${l.key}/${s.id}`, s.hash])),
+  ...c.ideas.filter(i => !i.read).map(i => [`ideas/${i.id}`, i.hash])];
+const couldState = x => x.off ? 'off' : x.read ? `read ${x.read}` : 'not read';
+const couldFields = (layer, sid, say, langs) => langs.map(([l, name]) => {
+  const id = `could-${layer}-${sid}-${l}`;
+  return `<label for="${id}">${name}</label><textarea id="${id}" rows="2" data-could-draft="${esc(id)}">${esc(COULD_DRAFT[id] ?? say[l] ?? '')}</textarea>`;
+}).join('');
+const couldKey = (act, layer, sid, words) => `<button type="button" class="sbtn" data-could-do="${act}" data-layer="${esc(layer)}" data-sid="${esc(sid)}">${words}</button>`;
+const couldSay = (layer, sid) => `<p class="fine" id="could-say-${esc(layer)}-${esc(sid)}" role="status"></p>`;
+
+function couldRow(layer, x) {
+  const langs = COULD_LANGS.filter(([l]) => l !== 'es' || x.say.es);
+  const whose = x.own ? 'yours' : x.changed ? 'the pack’s, in your words' : 'the pack’s';
+  return `<div class="srow wide could"><div class="sl"><div class="sm"><b>${couldState(x)}</b> · ${whose} · ${esc(couldWhen(x.when))}</div></div>`
+    + `<div class="sc">${couldFields(layer, x.id, x.say, langs)}<div class="sacts">${couldKey('save', layer, x.id, 'Save words')}`
+    + (x.off ? couldKey('on', layer, x.id, 'Switch on') : couldKey('off', layer, x.id, 'Switch off'))
+    + (x.own ? couldKey('remove', layer, x.id, 'Remove') : x.changed ? couldKey('restore', layer, x.id, 'Bring back the pack’s words') : '')
+    + `</div>${couldSay(layer, x.id)}</div></div>`;
+}
+
+function sCould(unlocked) {
+  const head = '<h2>Suggestions</h2>';
+  if (!unlocked) return `${head}<p class="gate">These are the keeper’s: <a href="#screen" data-go="screen">unlock this screen</a> with the admin token to read and change them.</p>`;
+  const c = SETUP.could;
+  if (!c) return `${head}<p class="fine">${c === null ? 'The node did not answer with the sentences.' : 'Reading the sentences…'}</p>`;
+  const unread = couldUnread(c).length;
+  const packName = id => (SETUP.packs.find(p => p.id === id) || {}).name || id;
+  return head
+    + `<p class="blurb">The report puts one sentence under each layer: what somebody could do. They come with the packs and you can change them. Somebody who lives here should read all of them before anybody relies on them, and until then the report says nobody has. The node takes the first one that fits, and yours come before the pack’s, so one of yours is used instead of them until you switch it off or remove it.</p>`
+    + `<p class="gate">${unread ? `${unread} not read. ${couldKey('read', '', '', 'Mark all of these as read')}` : 'Everything here has been read.'}</p>${couldSay('', '')}`
+    + c.layers.map(l => `<h3 class="sub2">${esc(l.name.en || l.key)}</h3><p class="fine">${l.pack ? `From the pack ${esc(packName(l.pack))}` : 'From the node itself'}</p><div class="rows">`
+      + (l.sentences.map(x => couldRow(l.key, x)).join('') || '<p class="fine">No sentence yet.</p>')
+      + `</div><details class="couldadd"><summary>Add a sentence of yours</summary>${couldFields(l.key, 'new', {}, COULD_LANGS.slice(0, 2))}<div class="sacts">${couldKey('add', l.key, 'new', 'Add it')}</div>${couldSay(l.key, 'new')}</details>`).join('')
+    + (c.ideas.length ? `<h3 class="sub2">Ideas the node works out</h3><p class="fine">From this place’s own figures. They are part of what you mark as read.</p><div class="rows">`
+      + c.ideas.map(i => `<div class="srow wide"><div class="sl"><div class="sm"><b>${couldState(i)}</b></div></div><div class="sc txt"><b>${esc(i.title.en)}</b><br>${esc(i.why.en)}<br>${esc(i.first_step.en)}</div></div>`).join('') + '</div>' : '');
+}
+
+function couldBind() {
+  sqa('[data-could-do]').forEach(b => b.onclick = () => sCouldDo(b));
+  sqa('[data-could-draft]').forEach(t => t.oninput = () => { COULD_DRAFT[t.dataset.couldDraft] = t.value; });
+}
+function couldDraw() {
+  const el = sq('.spane'); if (!el || SETUP.group !== 'could') return;
+  el.innerHTML = sCould(true); couldBind();
+}
+async function sCouldLoad() {
+  const r = await doorsFetch('/could', { headers: DOORS_AUTH() }).catch(() => null);
+  SETUP.could = r && r.ok ? await r.json().catch(() => null) : null;
+  couldDraw();
+}
+async function sCouldDo(b) {
+  const { couldDo: act, layer = '', sid = '' } = b.dataset, c = SETUP.could;
+  const field = l => sq(`#could-${layer}-${sid}-${l}`);
+  let path = `/could/${encodeURIComponent(layer)}/${encodeURIComponent(sid)}`, method = 'PUT', body;
+  if (act === 'save' || act === 'add') {
+    const say = {};
+    for (const [l] of COULD_LANGS) { const f = field(l); if (f && (l !== 'es' || f.value.trim())) say[l] = f.value.trim(); }
+    body = { say };
+    if (act === 'add') {
+      const has = c.layers.find(x => x.key === layer).sentences.map(x => x.id);
+      let n = 1; while (has.includes('own-' + n)) n++;
+      path = `/could/${encodeURIComponent(layer)}/own-${n}`;
+    }
+  } else if (act === 'off' || act === 'on') body = { off: act === 'off' };
+  else if (act === 'restore' || act === 'remove') method = 'DELETE';
+  else { path = '/could/read'; method = 'POST'; body = { seen: Object.fromEntries(couldUnread(c)) }; }
+  const r = await doorsFetch(path, { method, headers: { ...DOORS_AUTH(), 'content-type': 'application/json' },
+    ...(body ? { body: JSON.stringify(body) } : {}) }).catch(() => null);
+  if (!(r && r.ok)) {
+    const j = (r && await r.json().catch(() => null)) || {}, at = sq(`#could-say-${layer}-${sid}`);
+    if (at) at.textContent = `Not saved: ${j.detail || (r ? r.status : 'the node did not answer')}`;
+    return;
+  }
+  if (act === 'save' || act === 'add' || act === 'restore' || act === 'remove') for (const [l] of COULD_LANGS) delete COULD_DRAFT[`could-${layer}-${sid}-${l}`];
+  await sCouldLoad();
+  /* the pane was drawn again: put the keyboard back on the row that was used */
+  const turned = act === 'off' ? 'on' : act === 'on' ? 'off' : act;
+  const again = sq(`[data-could-do="${turned}"][data-layer="${layer}"][data-sid="${sid}"]`); if (again) again.focus();
+  const said = sq(`#could-say-${layer}-${sid}`); if (said) said.textContent = act === 'read' ? 'Marked as read.' : 'Saved.';
 }
 
 /* one row: the label, the node's help and where its value comes from; the control on the right; the refusal under it */

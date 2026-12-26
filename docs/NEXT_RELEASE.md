@@ -296,3 +296,5 @@ Place on the new page (`/?layout=next#place`) now draws it: the plan of the whol
 ## 8. The report's page (27 December 2026)
 
 `/?layout=report` draws the long report and prints it. Still to do before a release: print on real paper in both sizes and print from Safari, where the line at the foot of each page may not show. Its headings and keys are English even when the report is written in Indonesian.
+
+Set up has a place for the report's sentences, under Suggestions. A sentence added there has no condition, so it is used whatever the figure is.

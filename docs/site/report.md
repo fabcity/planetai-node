@@ -19,6 +19,12 @@ could be done for each. It is sent to nobody and no copy is kept. In a house it 
 that version can be passed on. It takes its distances and its satellite figures from the middle of the node's cell,
 the way a reader without the token gets them, and so does a community node's report, which never names a room. `app/written.py` writes it.
 
+The sentences about what could be done come with the packs, and they are general. Read them all in Set up, under
+**Suggestions**, before you rely on them. There you can change the words, add your own and switch one off. A sentence of
+yours is used before the pack's, so it takes their place until you switch it off or remove it. When somebody who lives
+there has read the list, press **Mark all of these as read**. The node keeps the date and asks for no name. Until then
+the report says nobody there has read them, and a sentence whose words change goes back to unread.
+
 Its page is `/?layout=report`, and **write a report** at the top of `/?layout=next` takes you there. With no token on
 the screen it asks for one. The keys write it again, download the text, print or save it as a PDF, and in a house
 leave the rooms out. It prints on A4 or Letter in four pages, five or six when the node has many layers, and each
