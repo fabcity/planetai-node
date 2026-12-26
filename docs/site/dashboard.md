@@ -401,6 +401,10 @@ There is a new page at `/?layout=next`, and so far only its Now works. The page 
 new one, add `/?layout=next` to your node's address, or press **Try the new page** in Set up › This screen. **Leave this
 one**, at the foot, takes you back to `/`, and your browser does not remember the visit.
 
+The bar has all six doors: Now, Place, Map, Node, Data and Wall. A door that works here opens inside the page, and its
+name goes in the address, as in `/?layout=next#now`, so you can keep the link and the back key works. One that is not
+here yet opens the page at `/`, Map at its Place. The line at the foot says which ones those are.
+
 Now begins with one sentence about how the place is at this moment. Under it every layer your node can hold is a sheet
 in a stack, and beside the stack each layer has a key with its name, its figure, when that figure is from and how it
 stands: live, a model, partial or not read. A layer with nothing to show says why. When a drawing has shapes for some of

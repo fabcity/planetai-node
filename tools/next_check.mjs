@@ -5,18 +5,21 @@
    A house and a community, each with this repository's packs, with every pack and with none, on paper and in the dark,
    at a phone's, a laptop's and a wall's size. Every layer is opened. A page fails when it throws, asks an address
    outside its node, runs off the side, breaks a word in two, or shows a number the node did not send.
+   Every door that is built is opened by its link at four widths, and each tab's own check in tools/checks/ is run there.
    One house is then used by keyboard alone up to an answered ask, with less motion, on a machine in another time zone,
    and while its node is silent, private or turns the token down. Last, the page is spoiled on purpose, once for each rule, and every spoiling has to be found.
 
    PLAYWRIGHT_ENTRY names the browser, as in tools/shots.py. Without it nothing is checked, and the last line says so. */
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 if (!process.env.PLAYWRIGHT_ENTRY) { console.log('next check: SKIPPED, PLAYWRIGHT_ENTRY names no browser'); process.exit(0); }
 const { chromium } = await import(process.env.PLAYWRIGHT_ENTRY);
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SIZES = { phone: [375, 812], laptop: [1440, 900], wall: [1920, 1080] };
+const WIDTHS = { 390: [390, 844], 768: [768, 1024], 1280: [1280, 800], 1920: [1920, 1080] };     // the doors are opened at these
 const AT_ONCE = 6;                          // pages open at the same time
 const HERE = 'Asia/Makassar', AWAY = 'America/Los_Angeles';
 
@@ -149,15 +152,17 @@ async function serve(kind, packs) {
 }
 let outside = 0, opened = 0;
 async function open(browser, node, size, theme, more = {}, trouble = false) {
-  const [width, height] = SIZES[size], where = `${node.kind}, ${node.packs} packs, ${size}, ${theme}`;
+  const [width, height] = SIZES[size] || WIDTHS[size], where = `${node.kind}, ${node.packs} packs, ${size}, ${theme}`;
   const context = await browser.newContext({ viewport: { width, height }, timezoneId: HERE, ...more });
   await context.route('**/*', r => { if (new URL(r.request().url()).origin === node.base) return r.continue(); outside += 1; fail(where, `asked ${new URL(r.request().url()).host}`); return r.abort(); });
   if (node.folded) await context.route('**/layers*', r => r.fulfill({ json: node.answers.layers }));
   await context.addInitScript(([t]) => { localStorage.setItem('planetai_theme', t); localStorage.setItem('planetai_act', 'a-made-up-word'); }, [theme]);
   const page = await context.newPage();
   page.on('pageerror', e => fail(where, `threw ${e.message}`));
-  if (!trouble) page.on('console', m => { if (m.type() === 'error') fail(where, `console: ${m.text().slice(0, 160)}`); });
-  if (!trouble) page.on('response', r => { if (r.status() >= 400) fail(where, `${r.status()} for ${new URL(r.url()).pathname}`); });
+  /* a node with no model says so with a 404 on this one route, and the browser writes that down as an error of its own */
+  const none = (url, status) => status === 404 && new URL(url).pathname === '/ask/status';
+  if (!trouble) page.on('console', m => { if (m.type() === 'error' && !(/\b404\b/.test(m.text()) && none(m.location().url || node.base, 404))) fail(where, `console: ${m.text().slice(0, 160)}`); });
+  if (!trouble) page.on('response', r => { if (r.status() >= 400 && !none(r.url(), r.status())) fail(where, `${r.status()} for ${new URL(r.url()).pathname}`); });
   await page.goto(`${node.base}/?layout=next`);
   await page.waitForSelector('.nx-key');
   await page.evaluate(() => document.fonts.ready);
@@ -272,6 +277,39 @@ async function zone(browser, node) {
   const other = words[0].findIndex((l, i) => l !== words[1][i]);
   if (other >= 0) fail('another time zone', `"${words[0][other]}" became "${words[1][other]}"`);
 }
+/* ---- the doors: each one built opens by its link, one heading at a time, inside the page ---- */
+const atDoor = name => {
+  const said = [], seen = sel => [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length);
+  const open = seen('.nx-door').map(e => e.id.slice(3)), heads = seen('h1').length, wide = document.documentElement.scrollWidth - innerWidth;
+  if (open.join() !== name) said.push(`the ${name} door shows ${open.join(' and ') || 'nothing'}`);
+  if (heads !== 1) said.push(`${name} has ${heads} headings of the first level`);
+  if (wide > 0) said.push(`${name} runs ${wide} px off the side`);
+  const now = [...document.querySelectorAll('[data-door][aria-current]')].map(a => a.dataset.door).join();
+  if (now !== name) said.push(`the bar marks ${now || 'nothing'} while ${name} is open`);
+  return said;
+};
+async function doors(browser, node, size) {
+  const { page, where, close } = await open(browser, node, size, 'dark');
+  const all = await page.evaluate(() => [...document.querySelectorAll('[data-door]')].map(a => [a.dataset.door, a.getAttribute('href')]));
+  const built = all.filter(([name, href]) => href === `#${name}`).map(([name]) => name), told = await page.evaluate(() => { const o = document.querySelector('#nx-old'); return o.hidden ? '' : o.textContent.toLowerCase(); });
+  if (!built.includes('now')) fail(where, 'the link to now leads out of the page');
+  for (const [name] of all) if (told.includes(name) === built.includes(name)) fail(where, `the line about today's page is wrong about ${name}`);
+  for (const name of [...built.filter(n => n !== 'now'), 'now']) {
+    await page.click(`[data-door="${name}"]`);
+    (await page.evaluate(atDoor, name)).forEach(x => fail(where, x));
+  }
+  await close();
+}
+/* What one tab checks of itself: tools/checks/<tab>.mjs exports run(page, kind), given the page open at that door, and
+   answers with what it found wrong, a line for each. The file has the door's name; one for a part of a door says which
+   with `export const door = '<its door>'`. */
+const TABS = readdirSync(new URL('checks/', import.meta.url)).filter(f => f.endsWith('.mjs')).map(f => f.slice(0, -4));
+async function tab(browser, node, size, name) {
+  const { run, door = name } = await import(new URL(`checks/${name}.mjs`, import.meta.url)), { page, where, close } = await open(browser, node, size, 'dark');
+  await page.click(`[data-door="${door}"]`);
+  (await run(page, node.kind)).forEach(x => fail(`${where}, ${name}`, x));
+  await close();
+}
 /* ---- the check checks itself: each of these is a fault somebody could make ---- */
 async function spoil(browser, node) {
   const { page, close } = await open(browser, node, 'phone', 'dark');
@@ -302,6 +340,15 @@ async function spoil(browser, node) {
     await page.reload(); await page.waitForSelector('.nx-fig b'); await page.addStyleTag({ content: style });
     if (!(await page.evaluate(touch, [...FINGER, 'body'])).join(' ').includes(want)) fail('the check itself', `${name} was not found`);
   }
+  for (const [name, [change, want]] of Object.entries({
+    'two doors open': [`document.querySelector('#nx-data').hidden = false`, 'the now door shows now and data'],
+    'a second heading': [`document.querySelector('#nx-now').append(Object.assign(document.createElement('h1'), { textContent: 'x' }))`, '2 headings'],
+    'a door too wide': [`document.querySelector('#nx-head').style.width = '900px'`, 'px off the side'],
+    'the wrong door marked': [`document.querySelector('[data-door="map"]').setAttribute('aria-current', 'page')`, 'the bar marks now,map'],
+  })) {
+    await page.reload(); await page.waitForSelector('.nx-fig b');
+    if (!(await page.evaluate(`${change};\n(${atDoor})('now')`)).join(' ').includes(want)) fail('the check itself', `${name} was not found`);
+  }
   await close();
 }
 
@@ -312,6 +359,7 @@ try {
   const jobs = nodes.flatMap(n => Object.keys(SIZES).flatMap(s => ['dark', 'paper'].map(t => () => read(n, browser, s, t))));
   jobs.push(...nodes.map(n => () => finger(browser, n)));
   jobs.push(() => keyboard(browser, answering), () => motion(browser, home), () => trouble(browser, home), () => zone(browser, home), () => spoil(browser, home));
+  for (const n of nodes.filter(n => n.packs === 'own')) for (const w of Object.keys(WIDTHS)) jobs.push(() => doors(browser, n, w), ...TABS.map(t => () => tab(browser, n, w, t)));
   /* No pack here fills the list, so nothing waits behind "more" on these nodes. This one is the first with its last two layers folded away. */
   const all = home.answers.layers.layers, folded = { ...home, packs: 'folded', folded: true, answers: { ...home.answers, layers: { ...home.answers.layers, layers: all.map((l, i) => ({ ...l, more: i >= all.length - 2 })) } } };
   jobs.push(() => read(folded, browser, 'phone', 'dark'), () => read(folded, browser, 'laptop', 'paper'));

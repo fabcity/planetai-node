@@ -53,7 +53,7 @@ print(f"  · the node serves every file of the page ({len(refs)})")
 
 shown = re.sub(r"<!--.*?-->|<head>.*?</head>|<span class=.nx-ix.*?</span>|<[^>]+>", " ", HTML, flags=re.S)
 assert not re.search(r"\d", shown), f"next.html carries a figure of its own: {re.search(r'.{0,30}[0-9].{0,30}', shown, re.S).group()!r}"
-CSS = (STATIC / "next.css").read_text()
+CSS = "\n".join(f.read_text() for f in sorted(STATIC.glob("next*.css")))
 screen = re.search(r"^\[data-theme=\"dark\"\], \.nx-screen \{(.*?)^\}", CSS, re.S | re.M).group(1)
 assert "--satellite-only: #FF931E;" in screen, "on paper, the satellite is drawn on a dark screen in the orange meant for paper"
 drawn = "".join(p.read_text() for p in sorted(STATIC.glob("next-*.js")))
@@ -161,6 +161,14 @@ assert [said[k][0] for k in said] == ["loading", "silent", "refused", "recording
 assert all(s[1].strip() for s in said.values()) and len({s[1] for s in said.values()}) == 5, said
 r = node(NODE + "await NX.load(); ANSWERS.layers = 500; await NX.load(); console.log(JSON.stringify([NX.state.phase, NX.sentence(), NX.data.layers !== null]))")
 assert r[0] == "silent" and "did not answer" not in r[1] and r[2], f"a node that answers with a fault is said to be away: {r}"
+# just after a restart the node answers 503 for a moment: that is no fault, and nobody waits five minutes for the next asking
+r = node(NODE + """const due = []; globalThis.setTimeout = (f, ms) => { due.push([f, ms]); return due.length; }; globalThis.clearTimeout = () => {};
+const layers = ANSWERS.layers; ANSWERS.layers = 503; await NX.load(); const a = [NX.state.phase, NX.sentence(), due.map(d => d[1])];
+ANSWERS.layers = layers; await due[0][0](); const b = NX.state.phase; ANSWERS.layers = 500; await NX.load(); const c = due.length;
+document.hidden = true; ANSWERS.layers = 503; await NX.load(); console.log(JSON.stringify([a, b, c, due.length]))""")
+assert r[0][0] == "silent" and "starting" in r[0][1] and "fault" not in r[0][1], f"a node that is starting is said to be at fault: {r}"
+assert len(r[0][2]) == 1 and 5000 <= r[0][2][0] <= 30000 and r[1] == "ready", f"a node that is starting is not asked again soon: {r}"
+assert r[2:] == [1, 1], f"a fault, or a page nobody looks at, asks again as if the node were starting: {r}"
 r = node(NODE + "ANSWERS.layers = 401; await NX.load(); const a = NX.state.phase; ANSWERS.layers = {schema: 'layers-v0', kind: 'home', layers: []}; await NX.load(); console.log(JSON.stringify([a, NX.state.phase, NX.state.why]))")
 assert r == ["refused", "ready", ""], f"a node that opens again is still refused: {r}"
 # a node silent since yesterday: its figures say the day, because the page's own clock moved on
@@ -225,7 +233,7 @@ assert node(OFF % "" + SHOWN)[0] is False, "the ask is on and the page has no ke
 # the key arrives hidden and shows when the node has said: nothing is sent before, and a failed or masked read is no word on it
 assert re.search(r'<button[^>]*id="nx-asker"[^>]*\shidden>', HTML), "the ask is offered before the node has said it is on"
 WAIT = OFF % "on" + """const key = document.getElementById('nx-asker'), pane = document.getElementById('nx-ask'), ticks = async () => { for (let i = 0; i < 80; i++) await null; };
-const sent = () => CALLS.filter(c => /^(ask|docs)/.test(c[0])).length, ask = async () => { document.getElementById('nx-q').value = 'is it loud?'; document.getElementById('nx-qform').on.submit[0]({preventDefault() {}}); await ticks(); };
+const sent = () => CALLS.filter(c => /^(ask$|docs)/.test(c[0])).length, ask = async () => { document.getElementById('nx-q').value = 'is it loud?'; document.getElementById('nx-qform').on.submit[0]({preventDefault() {}}); await ticks(); };
 const thread = document.getElementById('nx-thread'); thread.insertAdjacentHTML = () => {}; thread.lastElementChild = document.getElementById('said'); key.hidden = true;
 const round = async () => { for (const t of [...TIMERS.values()]) t.f(); await ticks(); }; """
 r = node(WAIT + """let tell; ANSWERS.settings = () => new Promise(r => { tell = r; }); fire('DOMContentLoaded'); await ticks(); await ask();

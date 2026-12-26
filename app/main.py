@@ -2665,6 +2665,14 @@ COMPANIONS = {
     "next-core.js": (STATIC / "next-core.js", "application/javascript"),
     "next-stack.js": (STATIC / "next-stack.js", "application/javascript"),
     "next-now.js": (STATIC / "next-now.js", "application/javascript"),
+    "next-ahead.js": (STATIC / "next-ahead.js", "application/javascript"), "next-ahead.css": (STATIC / "next-ahead.css", "text/css"),
+    "next-place.js": (STATIC / "next-place.js", "application/javascript"), "next-place.css": (STATIC / "next-place.css", "text/css"),
+    "next-map.js": (STATIC / "next-map.js", "application/javascript"), "next-map.css": (STATIC / "next-map.css", "text/css"),
+    "next-notes.js": (STATIC / "next-notes.js", "application/javascript"), "next-notes.css": (STATIC / "next-notes.css", "text/css"),
+    "next-node.js": (STATIC / "next-node.js", "application/javascript"), "next-node.css": (STATIC / "next-node.css", "text/css"),
+    "next-cells.js": (STATIC / "next-cells.js", "application/javascript"), "next-cells.css": (STATIC / "next-cells.css", "text/css"),
+    "next-data.js": (STATIC / "next-data.js", "application/javascript"), "next-data.css": (STATIC / "next-data.css", "text/css"),
+    "next-wall.js": (STATIC / "next-wall.js", "application/javascript"), "next-wall.css": (STATIC / "next-wall.css", "text/css"),
     # The drawing library (docs/SPEC_dashboard_figures.md §4.1): Observable Plot and the d3 it is built on, vendored
     # for the same reason as the fonts. ISC; the licences are in app/static/licences/. data/vendor.sha256 pins both.
     "d3.min.js": (STATIC / "d3.min.js", "application/javascript"),
