@@ -443,10 +443,13 @@ class Counting(engine.Replay):
 
 c = Counting(FIX)
 engine.compute(c, Settings(NODE_ISSUES="air,heat,land,coast"), DECL, earth=EARTH, now=NOW)
-check(c.n == 9, f"the engine ran {c.n} queries for four issues; it must read each table once, and the usual, the silent, the week and the hourly pairs once")
+check(c.n == 10, f"the engine ran {c.n} queries for four issues; it must read each table once, and the usual, the silent, the week, the hourly pairs and what the sensors hold back once")
 c = Counting(FIX)
 engine.compute(c, Settings(NODE_ISSUES="air"), DECL, earth=EARTH, now=NOW)
-check(c.n == 9, f"the engine ran {c.n} queries for one issue; the reads are not per-issue")
+check(c.n == 10, f"the engine ran {c.n} queries for one issue; the reads are not per-issue")
+c = Counting(FIX)
+engine.compute(c, Settings(NODE_ISSUES="air"), DECL, earth=EARTH, now=NOW, shows_private=True, shows_indoor=True)
+check(c.n == 9, f"the engine ran {c.n} queries for a caller who may read everything; nothing is held back from them")
 
 # --- the keys the modular dashboard reads ---------------------------------------------------------
 body = engine.replay(FIX, Settings(), DECL)

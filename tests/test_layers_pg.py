@@ -179,4 +179,17 @@ may = {m: {r["may_leave"] for r in hourly if r["metric"] == m} for m in ("turnou
 assert may == {"turnout_pct": {False}, "bird_species": {True}}, may
 print("  a private channel's hours say they may not leave, so no day is drawn for it")
 
+# a device's latest row says how often it speaks, so a readout of it is dated by its own beat
+beats = {r.get("cadence") for r in engine._read(cur)["stats"] if r["sensor_id"] == "try-beds-probe"}
+assert beats == {"P1D"}, beats
+print("  a device that reports once a day is not called late after an hour")
+
+# what a readout's sensor is comes from the sensor, so it is known with nothing heard today
+cur.execute(engine.HELD_SQL, ([INDOOR, "zz-council-desk", "try-beds-probe"],))
+held = {(r["sensor_id"], r["indoor"], r["private"]) for r in cur.fetchall()}
+assert held == {(INDOOR, True, None), ("zz-council-desk", False, "turnout_pct"), ("try-beds-probe", False, None)}, held
+cur.execute(engine.HELD_SQL, ([],))
+assert not cur.fetchall()
+print("  private and indoor are read from the sensors themselves, so a quiet one is kept back too")
+
 con.rollback()

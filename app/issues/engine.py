@@ -1156,6 +1156,32 @@ def _hour_parts(d, series, buckets, i, dist, loc, compare, line, tz=None) -> lis
 
 
 # ------------------------------------------------------------------------------------------- readouts
+# What a readout's sensor is, asked of `sensors` and not of its latest row: `stats` holds one day, and a private or
+# indoor channel that has been quiet longer must not be named as late to a caller who may not read it.
+HELD_SQL = ("SELECT s.sensor_id, s.indoor, c.metric AS private FROM sensors s "
+            "LEFT JOIN channel_roles c ON c.source = s.source AND c.role = 'private' WHERE s.sensor_id = ANY(%s)")
+
+
+def _fed(cur, data: dict, sections: list[dict], shows_private: bool, shows_indoor: bool, unseen) -> tuple:
+    """The latest rows a pack's readouts are filled from for one caller, and the sections as that caller is told of
+    them. A source the node reads is a row of `observations`; a device on the node is a row of `stats`, which that view
+    leaves out. A private channel goes to a caller who may read private, an indoor sensor to a trusted one. A readout
+    kept back is taken out of its section too, so the page does not call it late, and a section with none left goes."""
+    rows = data["obs"] + [{**r, "value": r.get("last"), "ts": r.get("last_ts")} for r in data["stats"]]
+    held = []
+    if not (shows_private and shows_indoor):
+        ids = {r["sensor_id"] for r in rows} | {r["sensor_id"] for s in sections for r in s["readouts"]}
+        held = _rows(cur, HELD_SQL, sorted(ids))
+    private = set() if shows_private else {(h["sensor_id"], h["private"]) for h in held}
+    hidden = set(unseen) | (set() if shows_indoor else {h["sensor_id"] for h in held if h["indoor"]})
+
+    def may(r):
+        return (r["sensor_id"], r["metric"]) not in private and r["sensor_id"] not in hidden
+
+    return ([r for r in rows if may(r)],
+            [{**s, "readouts": mine} for s in sections if (mine := [r for r in s["readouts"] if may(r)])])
+
+
 def _readouts(d, obs, loc_all=LOCALES) -> list[dict]:
     out = []
     for r in d.get("readouts") or []:
@@ -1166,7 +1192,8 @@ def _readouts(d, obs, loc_all=LOCALES) -> list[dict]:
         v = round(row["value"] * float(r.get("scale", 1)), dp)
         shown = f"{v:.{dp}f}"
         out.append({"metric": r["metric"], "value": v, "dp": dp, "unit": r["unit"],
-                    "label": r["label"], "source": row.get("name") or r["sensor_id"],
+                    # this node's own sensor with no name is shown with none: its id is never printed
+                    "label": r["label"], "source": row.get("name") or ("" if row.get("local") else r["sensor_id"]),
                     "provenance": "model" if row.get("kind") == "model" else "partial",
                     "_ts": row.get("ts"), "_sid": r["sensor_id"],
                     "_text": {loc: f"{r['label'][loc]} {shown} {r['unit']}" for loc in loc_all}})
@@ -1540,7 +1567,9 @@ def _read(cur) -> dict:
     """Five reads, once, for every issue. Nothing here is per-issue: an eighth issue costs no query."""
     return {
         "stats": _rows(cur, "SELECT sensor_id, metric, indoor, local, kind, scale, lat, lon, name, "
-                            "last, last_ts, silent_minutes, mean_15m, mean_1h, mean_24h FROM stats"),
+                            "last, last_ts, silent_minutes, mean_15m, mean_1h, mean_24h, "
+                            "(SELECT s.cadence FROM sensors s WHERE s.sensor_id = stats.sensor_id) AS cadence "
+                            "FROM stats"),
         "obs": _rows(cur, "SELECT sensor_id, metric, value, ts, name, kind, scale, local, cadence, "
                           "meta FROM observations"),
         # Every act-level alert of the last 30 days, plus the last 200 of anything. The 200 alone
@@ -1584,6 +1613,9 @@ class Replay:
         self.snapshot, self.rows = snapshot, []
 
     def execute(self, sql: str, args=()):
+        if sql == HELD_SQL:     # not one of `_read`'s five: a fixture is public, so it needs to hold nothing back
+            self.rows = [dict(r) for r in self.snapshot.get("held") or []]
+            return
         for needle, key in self.TABLES:
             if needle in sql:
                 # A table that is ABSENT and a table that is EMPTY are different facts, and reading
@@ -1706,7 +1738,8 @@ def _safe_geometry(lat: float, lon: float, settings, stations: list[dict], peers
 def compute(cur, settings, decl: dict, earth: dict | None = None, now: datetime | None = None,
             place: tuple[float, float] | None = None, mesh: dict | None = None,
             peers=(), facilities=(), events: dict | None = None, usual: dict | None = None,
-            silent: list[dict] | None = None, public=None) -> dict:
+            silent: list[dict] | None = None, public=None, shows_private: bool = False,
+            shows_indoor: bool = False, unseen=()) -> dict:
     """Every declared issue, computed. See the module docstring for what is arithmetic and what is not.
 
     `earth` is `/earth`'s body, passed in rather than re-read here so that the earth pack's record has
@@ -1730,6 +1763,9 @@ def compute(cur, settings, decl: dict, earth: dict | None = None, now: datetime 
     `public(stations, place)` is what a reader without a token may see of the stations (issues/api.py `unplaced`),
     applied before anything is drawn from them; None shows them as they are.
 
+    `shows_private` and `shows_indoor` are what this caller may be told through a pack's readout, and both default to
+    no. `unseen` is the sensors a filtered cursor never returns (a community node's indoor ones, to a stranger).
+
     `usual` maps an issue to the (usual, usual_absent) pair a capture carried; a replay passes it, because a snapshot
     holds the /issues answer and not usual_by_hour. None reads the view, on a savepoint of its own.
     """
@@ -1750,6 +1786,7 @@ def compute(cur, settings, decl: dict, earth: dict | None = None, now: datetime 
     undeclared = [k for k in sorted(decl) if k not in declared]
     manifests = packs.manifests()
     domain_of = {m["id"]: m.get("domain") for m in manifests}
+    fed, asked = _fed(cur, data, pack_sections(manifests), shows_private, shows_indoor, unseen)
     # The packs the alert engine replaced: any pack that ships a kinded rule (app/main.py run_rules, #184). On shadow
     # and events their old rules' alerts are what the events stand for, so they are not asks of their own: not in
     # open_asks, not in uncovered_asks, and not what an issue's state is read from (docs/SPEC_event_led_state.md).
@@ -1825,7 +1862,7 @@ def compute(cur, settings, decl: dict, earth: dict | None = None, now: datetime 
         compare = d.get("compare") or {"mode": "ratio", "margin": 1.5}
         line = d.get("line")
         stack = _stack(d, data["stats"], data["obs"], earth, names, now)
-        d["_readouts"] = _readouts(d, data["obs"])
+        d["_readouts"] = _readouts(d, fed)
         open_asks, recent = _asks(d, data["alerts"], data["actions"], stack, line, domain_of, now, owned,
                                   watches, data["stats"])
         state, reason = _state(d, stack, open_asks, recent, line,
@@ -1924,7 +1961,7 @@ def compute(cur, settings, decl: dict, earth: dict | None = None, now: datetime 
             "geometry": geom,
             # sections the enabled packs declare as data, with the node's own numbers in them; the page draws them
             # with its readout cards (docs/decisions/2026-10-01-packs.md, point 5)
-            "sections": _sections(pack_sections(manifests), data["obs"], now, data["hourly"], buckets),
+            "sections": _sections(asked, fed, now, data["hourly"], buckets),
             # the alert events, one per issue per house, as the bot tells them (docs/SPEC_dashboard_events.md §3.1)
             "events": events}
 

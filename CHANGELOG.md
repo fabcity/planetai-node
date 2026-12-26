@@ -7,10 +7,13 @@ A pack can add its own. There is nothing to set in Set up. The page looks as bef
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
 one more feed for the board. There is also a new page you can try at its own address, with only its Now working so far.
 
+- **26 Dec: a pack's readout can come from a sensor on your own node.** Until now it never showed, even while the
+  sensor was sending. A private readout goes only with the admin or act token or over loopback, and never to an agent.
+  An indoor one needs one of the node's tokens, or loopback. See
+  [readouts on an issue](docs/PACKS.md#readouts-on-an-issue).
 - **26 Dec: on the new page, a pack's readings are drawn.** Under the layers you see each pack reading as a drawing
   first, then its figure. A pack you add yourself is drawn the same way, from what its `pack.yaml` declares. A readout
-  can also declare a `range` and a `line`, both optional. See [a declared section](docs/PACKS.md#a-declared-section). Readings from the
-  node's own devices don't show there yet.
+  can also declare a `range` and a `line`, both optional. See [a declared section](docs/PACKS.md#a-declared-section).
 - **26 Dec: on the new page, a node with several cells draws the same ground on every sheet.** With 19 cells the
   buildings were too small to see, so they have an edge now. An empty sheet no longer covers the one under it, and on
   a wide screen the distances sit in one row.
