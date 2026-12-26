@@ -52,7 +52,7 @@ export async function run(page) {
     await page.mouse.move(line.x + line.width / 2, plot.y + plot.height / 2);
     const byFinger = await out.textContent();
     if (byFinger !== byKey) fault(`the same hour reads "${byFinger}" under the finger and "${byKey}" under the key`);
-  } else fault('there is no hour to read');
+  } else if (await page.evaluate(() => NX.data.layers.layers.some(l => l.pack))) fault('there is no hour to read');     // without a pack nothing is read every hour
 
   const rows = () => page.locator('#nx-data-in-now .nx-d-rows').innerText();
   if (await page.locator('#nx-data [data-quiet="P1D"]').count()) {
