@@ -212,6 +212,39 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 """
 
 
+# A request's thread in the middle of writing its line to the log. Python ends by writing that log out, and gives up with an
+# abort when another thread holds it, so the server has to leave without that.
+WRITING = """
+import runpy, sys, threading
+from http.server import ThreadingHTTPServer
+up = ThreadingHTTPServer.server_activate
+def hold():
+    while True:
+        sys.stderr.buffer.write(b"." * 65536)
+def begun(self):
+    up(self)
+    threading.Thread(target=hold, daemon=True).start()
+ThreadingHTTPServer.server_activate = begun
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+
+
+def stops_while_writing():
+    """Its log is full and nobody reads it: one thread waits there for good, and it still stops with its folder gone."""
+    with tempfile.TemporaryDirectory() as tmp:
+        run = subprocess.Popen([sys.executable, "-c", WRITING, str(ROOT / "tools/next_serve.py"), "--packs", "none", "--port", "0"],
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env={**os.environ, "TMPDIR": tmp})
+        try:
+            assert run.stdout.readline().startswith("http://127.0.0.1:")
+            time.sleep(.5)      # so the log is full
+            run.terminate()
+            assert run.wait(timeout=20) == 0, run.returncode
+            assert not os.listdir(tmp), "it left its folder of packs behind"
+        finally:
+            run.kill()
+
+
 def stops_halfway(when):
     """What it was in the middle of does not matter: told to stop it stops, and its folder of packs goes with it."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -239,7 +272,7 @@ with ThreadPoolExecutor(8) as pool:
     more = [pool.submit(served, "home", "own", several, "", "--cells", "7"),
             pool.submit(served, "community", "own", lambda base: several(base, 19, None), "", "--cells", "19"), pool.submit(served, "home", "all", answers), pool.submit(served, "community", "own", nobody_answers),
             *(pool.submit(served, k, "own", foot) for k in ("home", "community")), pool.submit(served, "home", "none", bare),
-            pool.submit(stops_halfway, "server_bind"), pool.submit(stops_halfway, "process_request")]
+            pool.submit(stops_halfway, "server_bind"), pool.submit(stops_halfway, "process_request"), pool.submit(stops_while_writing)]
     held = [pool.submit(served, "home", "own", not_now, "", "--capture", f"node1-2026-10-06-{c}") for c in ("events", "figures")]
     sets = {k: v.result() for k, v in sets.items()}
     for m in more:

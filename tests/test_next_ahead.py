@@ -25,6 +25,8 @@ const hours = (from, to, value, skip = []) => { const list = [];
   for (let h = from; h <= to; h++) if (!skip.includes(h)) list.push({at: at(h), value, over: false}); return list; };
 const next = () => document.getElementById('nx-next-in').innerHTML, numbers = () => document.getElementById('nx-numbers-in').innerHTML;
 const readout = () => document.getElementById('nx-ahead-read').innerHTML;
+// the readout as the last whole drawing wrote it, before any hour is pressed
+const drawn = () => (/id="nx-ahead-read"[^>]*>(.*?)<.p>/s.exec(next()) || ['', ''])[1];
 const press = (id, pick) => document.getElementById(id).on.click.forEach(f => f({target: {closest: s => pick(s)}, preventDefault() {}}));
 const key = (attr, value) => { const el = {dataset: {[attr]: String(value)}}; return s => (s.includes('data-' + attr) ? el : null); };
 const settle = async () => { for (let i = 0; i < 12; i++) await new Promise(r => setTimeout(r, 0)); };
@@ -55,6 +57,8 @@ def dotted_after_the_last_measured():
     # 09:00Z is 17:00 there: seventeen full hours into the day, and the dots start at the eighteenth
     assert 'data-heard="0-17"' in got, got[:1500]
     assert 'data-ahead-from="18"' in got
+    chart = got[got.index('id="nx-ahead-chart"'):]
+    assert chart.index('id="nx-ahead-hand"') < chart.index(", arrows point where it goes") < chart.index("data-ahead="), "no line cuts a row's name"
     none = node("await wake(); out(next());")
     assert "data-heard=" not in none and 'data-ahead-from="15"' in none
 
@@ -142,8 +146,74 @@ def the_tabs_leave_out_a_hidden_part():
     assert got == [["#nx-next"], ["#nx-numbers"]], got
 
 
+def the_clock_moves_and_a_chosen_hour_stays():
+    """The page stays open for hours: nothing chosen, it follows the clock; an hour chosen stays chosen while it is drawn."""
+    later = """const real = Date.now; let passed = 0; Date.now = () => real() + passed;
+      const later = async h => { passed = h * 36e5; NX.data.layers.as_of = new Date(Date.UTC(2026, 10, 3, 6, 10) + passed).toISOString(); NX.emit('data', NX.data); await settle(); };"""
+    got = node(later + """await wake(); const seen = [plain(drawn()).slice(0, 16), /now 14:10/.test(plain(next()))];
+      await later(7); seen.push(plain(drawn()).slice(0, 16), /now 21:10/.test(plain(next())), /now 14:10/.test(plain(next()))); out(seen);""")
+    assert got == ["Tue 3 Nov, 15:00", True, "Tue 3 Nov, 22:00", True, False], got
+    got = node(later + """await wake(); press('nx-next', key('ahead', 38)); FULL.sources[0].fetched = '2026-11-03T12:00:00Z';
+      await later(7); const kept = plain(drawn()).slice(0, 16); await later(21); out([kept, plain(drawn()).slice(0, 16)]);""")
+    assert got == ["Wed 4 Nov, 14:00", "Wed 4 Nov, 14:00"], got
+    # within the hour only the mark and its words move: a full drawing would take the slider from the hand
+    got = node(later + """await wake(); const box = document.getElementById('nx-next-in'); box.innerHTML = 'kept'; await later(0.3);
+      out([next(), document.getElementById('nx-ahead-nowt').textContent]);""")
+    assert got == ["kept", "now 14:28"], got
+
+
+def a_forecast_every_three_hours():
+    """BMKG alone writes every third hour: its line joins, its arrows show and the page opens on an hour that has values."""
+    step = json.loads((ROOT / "tests" / "data" / "forecast" / "om_off.json").read_text())
+    heat = next(f for f in step["figures"] if f["key"] == "heat")
+    wind = json.loads(json.dumps(next(f for f in FULL["figures"] if f["key"] == "wind")))
+    wind["step"], wind["hours"] = 3, [dict(wind["hours"][0], at=h["at"]) for h in heat["hours"]]
+    step["figures"].append(wind)
+    got = node(f"""ANSWERS.forecast = {json.dumps(step)}; await wake(); const opened = plain(drawn()), whole = next();
+      press('nx-next', key('ahead', 18)); out([opened, whole, plain(readout())]);""")
+    assert got[0].startswith("Tue 3 Nov, 17:00") and "Nothing" not in got[0], got[0]
+    assert len(heat["hours"]) == 24 and got[1].count("nx-ah-dot") == 0 and got[1].count('class="nx-ah-next"') >= 2, "a forecast in loose points"
+    assert got[1].count('class="nx-ah-arrow"') == 19, got[1].count('class="nx-ah-arrow"')  # 17:00 today to 23:00 on the third day
+    assert "Nothing was read" not in got[2] and "every 3 hours" in got[2] and "20:00" in got[2], got[2]
+    # a gap in what was measured is still a gap: two lines, and the one in the legend
+    gap = node("ANSWERS['layers/heat/hours'] = {key:'heat', model:false, hours: hours(-8, 5, 30, [-2, -1])}; await wake(); out(next());")
+    assert gap.count('class="nx-ah-line"') == 3, gap.count('class="nx-ah-line"')
+
+
+def a_route_that_fails_keeps_what_was_read():
+    again = """const real = Date.now; Date.now = () => real() + 11 * 60e3; NX.emit('data', NX.data); await settle();"""
+    measured = "ANSWERS['layers/heat/hours'] = {key:'heat', model:false, hours: hours(-8, 5, 30.4)}; await wake();"
+    got = node(measured + "ANSWERS['layers/heat/hours'] = 'down';" + again + "ANSWERS['layers/heat/hours'] = 404; NX.emit('data', NX.data); await settle(); out([next(), asked('forecast')]);")
+    assert got[1] == 3, "an hours route that is down is asked again at the next look"
+    got = node(measured + "ANSWERS['layers/heat/hours'] = 'down';" + again + "out(next());")
+    assert "data-heard=" in got, "the measured hours went out with one lost answer"
+    got = node(measured + "ANSWERS.forecast = 'down';" + again + "out([plain(next()), next()]);")
+    assert "<svg" in got[1] and "could not be read just now" in got[0], "an old forecast that does not say it is old"
+    # what a trusted reader saw does not stay for the next one
+    got = node("""ANSWERS.insights = {insights: [%s]}; await wake(); NX.state.viewOnly = false; NX.emit('data', NX.data); await settle(); const saw = numbers().length > 0;
+      NX.state.viewOnly = true; ANSWERS.forecast = 'down'; ANSWERS.insights = 'down'; NX.emit('data', NX.data); await settle();
+      out([saw, next().includes('<svg'), document.getElementById('nx-numbers').hidden]);""" % (ONE % "null"))
+    assert got == [True, False, True], got
+
+
+def a_warning_for_a_day_ahead():
+    got = node("""const f = JSON.parse(JSON.stringify(FULL)); f.days[1].warnings = [
+        {hazard:'heat', state:'draft', sent:null, live:true, texts:{en:'Heat tomorrow afternoon <b>.\\nDrink water.', id:'Panas besok.', es:'Calor.'}},
+        {hazard:'rain', state:'sent', sent:'2026-11-03T05:00:00Z', live:true, texts:{en:'Heavy rain tomorrow.'}}];
+      ANSWERS.forecast = f; await wake(); out([plain(next()), next()]);""")
+    assert "Heat tomorrow afternoon &lt;b&gt;. not sent" in got[0], got[0][:1500]
+    assert "Heavy rain tomorrow. sent" in got[0] and "Drink water" not in got[0]
+
+
+def a_source_with_nothing_yet():
+    got = node("""const f = JSON.parse(JSON.stringify(FULL)); f.sources.push({sensor_id:'x', name:'Open-Meteo Marine forecast', absent:true});
+      ANSWERS.forecast = f; await wake(); out(plain(next()));""")
+    assert "Open-Meteo Marine forecast: nothing has arrived from it yet." in got, got[-600:]
+
+
 def main():
-    for check in (the_tabs_leave_out_a_hidden_part, no_forecast, dotted_after_the_last_measured, one_hour_one_reading, warnings_and_days, insights,
+    for check in (the_clock_moves_and_a_chosen_hour_stays, a_forecast_every_three_hours, a_route_that_fails_keeps_what_was_read,
+                  a_warning_for_a_day_ahead, a_source_with_nothing_yet, the_tabs_leave_out_a_hidden_part, no_forecast, dotted_after_the_last_measured, one_hour_one_reading, warnings_and_days, insights,
                   model_only_when_ready, recording_and_reload):
         check()
         print(f"  {check.__name__.replace('_', ' '):50s} ok")
