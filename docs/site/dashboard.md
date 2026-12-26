@@ -458,6 +458,11 @@ away** says why when a cell has to stay. **Undo** stays until your next change o
 node** asks for the sheets, the figures and the map again. A private node shows its own cell with the six around it, and a
 key to add or give back each one. A screen with no token shows the drawing and no keys.
 
+Before you add a cell the page says who outside the node is told. With the place pack on, the OpenStreetMap server the
+node asks gets the outline of each new cell, and Google Earth Engine gets it too where that is set up. The node asks for
+one cell at a time, every five minutes unless you changed how often it polls, and again every 30 days. Taking a cell back
+stops that, and what was already sent can't be called back. With the place pack off, nothing is sent.
+
 The other four doors (place, map, data and wall) open today's page at the matching place. The days ahead are not here
 yet.
 

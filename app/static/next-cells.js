@@ -132,6 +132,22 @@
   /* ---- the keys and what they open ---- */
   const key = (act, word, more = '') => `<button type="button" class="nx-c-b" data-cells-do="${act}"${more}>${word}</button>`;
   const PRIMARY = ' data-pri="1"';
+  /* Who outside the node is told about a new cell. `body.outside` is what this node has set up. */
+  const WHO = o => `the OpenStreetMap server this node asks${o.satellite ? ' and ' + (o.to || '') + 'Google Earth Engine' : ''}`;
+  function addsSix() {
+    const o = body.outside;
+    if (!o) return '';
+    return `<p>${o.map ? `Adding a cell sends its outline to ${WHO({...o, to: 'to '})}, then again every ${num(o.days, 0)} days. Give it back stops that. What was sent cannot be called back.`
+      : 'Adding a cell sends nothing outside while the place pack is off on this node.'}</p>`;
+  }
+  function addsMany() {
+    const o = body.outside;
+    if (!o) return '';
+    const who = WHO(o), undone = 'Undo puts this back until your next change or until you leave this tab. Take one away works after that.';
+    if (!o.map) return `<p>Nothing is fetched for new cells, because the place pack is off on this node. If it is turned on later, their outlines are sent then.</p><p>${undone}</p>`;
+    return `<p>${who[0].toUpperCase() + who.slice(1)} ${o.satellite ? 'get' : 'gets'} the outline of each new cell, one cell every ${num(Math.max(1, Math.round(o.seconds / 60)), 0)} minutes, and again every ${num(o.days, 0)} days.${
+      mode === 'draw' ? ' The line you drew stays on the node.' : ''} Adding cells changes nothing about what the forecast asks.</p><p>${undone} Neither can call back what has already been sent.</p>`;
+  }
   function dock() {
     if (!token()) return '';
     const out = [];
@@ -141,7 +157,7 @@
     } else {
       out.push('<ul class="nx-c-six">' + body.cells.map((c, i) => (c.state === 'home' ? '' : `<li><span>Cell ${i}</span>${
         c.state === 'open' ? key('claim', 'Add this cell', ` data-cell="${esc(c.cell)}" aria-label="Add cell ${i}"`)
-          : key('release', 'Give it back', ` data-cell="${esc(c.cell)}" aria-label="Give back cell ${i}"`)}</li>`)).join('') + '</ul>');
+          : key('release', 'Give it back', ` data-cell="${esc(c.cell)}" aria-label="Give back cell ${i}"`)}</li>`)).join('') + '</ul>' + addsSix());
     }
     if (mode === 'draw' && !review) {
       const said = closed ? 'The limit is closed.' : pts.length ? plural(pts.length, 'corner', 'corners') + (pts.length < 3 ? '. Put at least three.' : '. Press the first one again to close it.')
@@ -183,7 +199,7 @@
         : '<p>No new cells are inside.</p>'}${
       review.already ? `<p>${plural(review.already, 'cell is', 'cells are')} already the node's.</p>` : ''}${
       [...left].map(([why, count]) => `<p>${plural(count, 'cell was', 'cells were')} left out. ${esc(why)}</p>`).join('')}
-      <p>Its maps are fetched one cell at a time. You can undo the change until you make another.</p>
+      ${n ? addsMany() : ''}
       <div class="nx-c-row">${n ? key('add', `Add ${n === 1 ? 'this cell' : 'these ' + num(n, 0) + ' cells'}`, PRIMARY) : ''}${key('cancel', 'Not now')}</div></div>`;
   }
 

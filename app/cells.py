@@ -11,6 +11,7 @@ is derived on every read, never stored, so it cannot disagree with the readings.
 from __future__ import annotations
 
 import base64
+import importlib.util
 import os
 import re
 import zlib
@@ -342,6 +343,17 @@ def _marks(cur, home_cell: str, rows: list[dict], mine: set[str], community: boo
             r["stays"] = None if not community or holds_together(c) else CUT
 
 
+def _outside() -> dict:
+    """What a new cell is sent to from this node, and how often. packs/place asks for one cell a poll: its outline goes
+    to the map server, and to Earth Engine where that is set up. With the pack off, neither is asked."""
+    import packs  # noqa: PLC0415
+    place = next((d for d in packs._enabled() if d.name == "place"), None)
+    on = place is not None and (packs._allow_code() or packs._official_on(place))
+    key = os.getenv("EE_KEY_FILE")
+    return {"map": on, "satellite": bool(on and key and os.path.exists(key) and importlib.util.find_spec("ee")),
+            "days": int(os.getenv("PLACE_REFRESH_DAYS", "30")), "seconds": int(os.getenv("POLL_SECONDS", "300"))}
+
+
 def _body(cur, home_cell: str, kind: str | None = None) -> dict:
     mine = load(cur, home_cell, kind)
     rows = states(home_cell, mine, _seen(cur), kind)
@@ -350,7 +362,7 @@ def _body(cur, home_cell: str, kind: str | None = None) -> dict:
     covered = own(home_cell, mine, kind)
     _marks(cur, home_cell, rows, covered, community)
     body = {"home": home_cell, "res": RES, "cells": rows, "held": n, "of": len(rows), "community_ready": n >= START,
-            "km2": round(sum(h3.cell_area(c, unit="km^2") for c in covered), 1)}
+            "km2": round(sum(h3.cell_area(c, unit="km^2") for c in covered), 1), "outside": _outside()}
     if community:
         beside = {n for c in covered for n in h3.grid_disk(c, 1)} - covered
         body["beside"] = _rows(_outward(home_cell, beside))

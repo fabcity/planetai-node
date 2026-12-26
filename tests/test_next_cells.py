@@ -21,11 +21,12 @@ const spot = []; for (let d = 0; d <= 4; d++) for (let q = -d; q <= d; q++) for 
   if (Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) === d) spot.push([q, r]);
 const at = i => ring('c' + i, ...spot[i]);
 const cell = (i, more) => ({cell:'c' + i, state: i ? 'held' : 'home', ring: at(i), map:'here', stays: i ? null : 'The cell the node stands in cannot be released.', ...more});
-const community = (coming = 0) => ({home:'c0', res:8, held:19, of:19, km2:14.2, community_ready:true,
+const outside = () => ({map:true, satellite:true, days:30, seconds:300});
+const community = (coming = 0) => ({outside: outside(), home:'c0', res:8, held:19, of:19, km2:14.2, community_ready:true,
   cells: [...Array(19).keys()].map(i => cell(i, i > 18 - coming ? {map:'coming'} : {})),
   beside: [...Array(18).keys()].map(i => ({cell:'c' + (19 + i), ring: at(19 + i)})),
   grown: [{at:null, count:19, added:[], removed:[], removed_rows:[]}]});
-const home = () => ({home:'c0', res:8, held:3, of:7, km2:2.2, community_ready:false,
+const home = () => ({outside: outside(), home:'c0', res:8, held:3, of:7, km2:2.2, community_ready:false,
   cells: [...Array(7).keys()].map(i => cell(i, i > 2 ? {state:'open', map:undefined, stays:undefined} : {}))});
 let BODY = community(), REFUSE = false, SEEN = 0;
 const posted = path => CALLS.filter(c => c[0] === path && c[1].method === 'POST').map(c => JSON.parse(c[1].body || '{}'));
@@ -81,6 +82,30 @@ def nineteen_with_twelve_fetching_counts_nineteen():
 
 
 CHOSEN = "await wake(); await press('mode-one'); await press('pick', 'c19'); await press('pick', 'c20'); await press('review');"
+
+
+def the_review_says_who_is_told_how_often_and_how_to_undo():
+    got = node(CHOSEN + "out(text());")
+    for said in ("The OpenStreetMap server this node asks and Google Earth Engine get the outline of each new cell",
+                 "one cell every 5 minutes", "again every 30 days", "changes nothing about what the forecast asks",
+                 "Undo puts this back until your next change or until you leave this tab",
+                 "Neither can call back what has already been sent"):
+        assert said in got, (said, got)
+    no_sat = node("BODY.outside.satellite = false; " + CHOSEN + "out(text());")
+    assert "Earth Engine" not in no_sat and "The OpenStreetMap server this node asks gets the outline of each new cell" in no_sat, no_sat
+    off = node("BODY.outside.map = false; " + CHOSEN + "out(text());")
+    assert "the place pack is off" in off and "gets the outline" not in off and "Earth Engine" not in off, off
+
+
+def a_private_node_says_what_adding_one_of_its_six_sends():
+    got = node("BODY = home(); await wake(); out(text());")
+    assert ("Adding a cell sends its outline to the OpenStreetMap server this node asks and to Google Earth Engine, "
+            "then again every 30 days.") in got and "cannot be called back" in got, got
+    one = node("BODY = home(); BODY.outside.satellite = false; await wake(); out(text());")
+    assert "Earth Engine" not in one and "then again every 30 days" in one, one
+    off = node("BODY = home(); BODY.outside.map = false; await wake(); out(text());")
+    assert "Adding a cell sends nothing outside" in off and "OpenStreetMap server" not in off, off
+    assert "sends its outline" not in node("BODY = home(); await wake(false); out(text());")
 
 
 def the_list_is_the_one_the_nodes_look_answered():
