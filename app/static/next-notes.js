@@ -366,7 +366,7 @@
       + file('frame/cell.svg', 'the cell as a drawing (SVG)', 'Buildings, green, roads, water and ground lines. The notes are not in it.')
       + file('frame/cell.png', 'the cell as a picture (PNG)', 'The satellite picture of the same ground.') + csv.join('')
       + '<li><button type="button" class="nx-tool" aria-disabled="true">GeoJSON, KML or GPX</button><p class="nx-small">Off here: it would carry where the house is.</p></li></ul>'
-      + (the.got.marks.some(m => m.on_house) ? '<p class="nx-small">A note on the house is in the CSV, and its metres show roughly where it is.</p>' : '')
+      + (the.got.marks.some(m => m.on_house) ? '<p class="nx-small">A note on the house is in the CSV with its words, and its place is left blank.</p>' : '')
       + (filed ? `<p class="nx-small" role="status">${esc(filed)}</p>` : '');
   }
 

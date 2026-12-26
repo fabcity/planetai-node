@@ -470,8 +470,9 @@ open its editor, which starts at the middle of your node's cell. What you add ca
 
 **Files**, in the panel, saves your node's cells as a drawing (SVG) or a picture (PNG) and each map's notes as a
 spreadsheet (CSV). The drawing and the picture stop at the edge of your cells. The spreadsheet gives each note in metres
-from the middle of your cell, with no coordinates, so a note left on your house still shows roughly where it is. GeoJSON,
-KML and GPX are off on this page because they would carry where the house is. All of these need the household's token.
+from the middle of your cell, with no coordinates. A note that touches the cell your house stands in keeps its words, and
+its place and size are left blank. GeoJSON, KML and GPX are off on this page because they would carry where the house is.
+All of these need the household's token.
 
 It all works from the keyboard too: `p`, `l` and `a` start a point, a line or an area, Enter adds the middle of the map
 and Enter again finishes, `.` picks the next corner, the arrow keys move it, `+` adds a corner after it, Backspace takes

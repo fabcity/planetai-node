@@ -100,8 +100,8 @@ you press Share again. **Stop sharing** ends it, and this node asks the node ups
 
 The notes of a map also come as a spreadsheet, with each one's number, day, words and how far it is from the middle of
 your cell. The page has no button for it yet, so you ask by the address, `/place/maps/<the map's number>/notes.csv`,
-with the act token or the admin token. It holds no coordinates, but a note left on your house still shows roughly where
-the house is.
+with the act token or the admin token. It holds no coordinates, and a note that touches the cell your house
+stands in comes with its words and no place.
 
 **A photo on a shared map** goes up as words. The node upstream gets what took it, its note, the words you gave it on
 Data › Images and the day it was taken, and the picture stays here, with where it was taken and who took it. The node
