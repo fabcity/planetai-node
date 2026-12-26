@@ -82,7 +82,7 @@ def get(path="/place/kilometre", **params):
 got = get()
 assert got.status_code == 200, got.status_code
 none = got.json()
-assert none["map_at"] is None and none["list"] == [] and none["names"] == [] and none["empty"] == []
+assert none["map_at"] is None and none["list"] == [] and none["names"] == [] and none["empty"] == [] == none["kinds"]
 assert none["whole"] == {"map": None, "satellite": None, "only_satellite": None, "road_m": None, "path_m": None}
 # a stranger is refused by the share level; the backup token passes that and is refused by the router itself
 assert client.get("/place/kilometre").status_code == 403, "nobody without a token"
@@ -134,7 +134,10 @@ kilometre.forget()
 got = get()
 assert got.status_code == 200 and got.headers["cache-control"] == "no-store"
 body = got.json()
-assert list(body) == ["as_of", "cells", "edge_m", "radius_m", "map_at", "satellite_at", "whole", "list", "names", "empty"]
+assert list(body) == ["as_of", "cells", "edge_m", "radius_m", "map_at", "satellite_at", "whole", "list", "names", "empty",
+                      "kinds"]
+assert sum(k["cells"] for k in body["kinds"]) == len(body["list"]) and all(k["cells"] for k in body["kinds"])
+assert {(k["key"], k["en"]) for k in body["kinds"]} == {(r["kind"]["key"], r["kind"]["en"]) for r in body["list"]}
 assert body["cells"] == "small" and body["radius_m"] == 1000 and 150 < body["edge_m"] < 230 and body["map_at"]
 rows = body["list"]
 assert [r["n"] for r in rows] == list(range(1, len(SMALL) + 1))
