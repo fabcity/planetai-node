@@ -608,10 +608,11 @@ assert h.count('class="nx-ticks"') == 2 and 'class="nx-hours"' not in h, ("a pac
 assert all(w in t for w in ("5 of 6 readings", "each sign is 10", "scale 0 to 100, line at 30", "last day: 34 to 48", "last day: 48 to 66", "calm", "beds covered", "no reading yet")), t
 assert t.count("last read") == 1 and t.lower().count("model") == 1 and t.count("read ") == 1, ("a reading on time has no date of its own", t)
 assert t.index("soil moisture") < t.index("beds covered") < t.index("noise"), ("a missing reading keeps its declared place", t)
-h, t = now("const d = " + D() + """; d.issues.sections = [{id: 's', pack: 'tiny', stage: 'observe', title: {en: 'Traces'}, expected: 2, missing: [], readouts: [
+h, t = now("const d = " + D() + """; d.issues.sections = [{id: 's', pack: 'tiny', stage: 'observe', title: {en: 'Traces'}, expected: 3, missing: [], readouts: [
  {value: 1e-12, dp: 12, unit: 'g', label: {en: 'trace'}, sign: 1e-12, status: 'on_time'},
- {value: 0.0025, dp: 4, unit: 'm', label: {en: 'gap'}, range: [0, 0.005], line: 0.004, status: 'on_time'}]}]; show(d); const h = E('nx-packs').innerHTML; console.log(JSON.stringify([h, text(h)]))""")
-assert "each sign is 0.000000000001" in t and "scale 0 to 0.005, line at 0.004" in t, ("a small number is rounded away", t)
+ {value: 0.0025, dp: 4, unit: 'm', label: {en: 'gap'}, range: [0, 0.005], line: 0.004, status: 'on_time'},
+ {value: 0, dp: 0, unit: 'g', label: {en: 'speck'}, range: [0, 2e-21], line: 1e-21, status: 'on_time'}]}]; show(d); const h = E('nx-packs').innerHTML; console.log(JSON.stringify([h, text(h)]))""")
+assert "each sign is 0.000000000001" in t and "scale 0 to 0.005, line at 0.004" in t and "scale 0 to 2e-21, line at 1e-21" in t, ("a small number is rounded away", t)
 print("  · a pack's reading is drawn: signs on its scale with its line, its last day, a bearing, words, or a place kept for it")
 
 

@@ -343,8 +343,8 @@ const NXNow = (() => {
     + `<path class="nx-needle" d="M38 48L${turn(38, 48, 22, v)}"/><path class="nx-full" d="${hexa(...turn(38, 48, 22, v).split(' ').map(Number), 5.5)}"/><circle cx="38" cy="48" r="2.5"/>`);
   /* a number as it was declared, with its own decimals */
   const asSaid = x => {
-    const [m, e] = String(x).split('e');      // a very small number is written 1e-12
-    return num(x, Math.min(20, Math.max(0, (m.split('.')[1] || '').length - (+e || 0))));
+    const [m, e] = String(x).split('e'), dp = (m.split('.')[1] || '').length - (+e || 0);
+    return dp > 20 ? String(x) : num(x, Math.max(0, dp));     // past 20 decimals it stays as 1e-21
   };
   /* the reading's own last day: the line breaks where an hour is missing, and nothing is drawn across the gap */
   function day(r, name, tall) {
