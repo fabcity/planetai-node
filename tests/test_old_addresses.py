@@ -54,8 +54,8 @@ def where(addresses):
 
 def opens(address, to, parts):
     """What is wrong with where `address` went, or nothing."""
-    if to.startswith("/"):
-        return "" if re.match(r"/(\?layout=(doors|setup)(#|$)|workbench(#|$))", to) else f"goes to {to}"
+    if to.startswith(("/", "?")):
+        return "" if re.match(r"(\?layout=doors(#|$)|/\?layout=setup(#|$)|/workbench(#|$))", to) else f"goes to {to}"
     door, *rest = to.split("/")
     if door not in parts:
         return f"opens no door: {to}"
@@ -82,7 +82,7 @@ def test_the_ones_the_page_promises():
     assert not wrong, wrong
     got = where(["#data/report?m=pm25&wk=2026-01-05", "#data/workbench/flash", "#place/report", "#data/d-things",
                  "#node/remember/day/2026-01-01", "#setup/sources", "#setup", "#data/ledger", "#p/abc", "#wall", ""])
-    assert got == ["/?layout=doors#data/report?m=pm25&wk=2026-01-05", "/workbench#flash", "/?layout=doors#place/report", "node/home",
+    assert got == ["?layout=doors#data/report?m=pm25&wk=2026-01-05", "/workbench#flash", "?layout=doors#place/report", "node/home",
                    "node", "/?layout=setup#sources", "/?layout=setup", "data/ledger", "p/abc", "wall", ""], got
 
 
@@ -96,13 +96,13 @@ def test_an_old_address_opens_its_door():
     log, gone = node(DOORS_BUILT + """HISTORY[0] = '#data/d-things'; await fire('DOMContentLoaded');
       for (const a of ['#garden', '#now/next', '#data/report', '#wall']) location.hash = a; out([LOG, GONE]);""")
     assert log == [["node", "home"], ["now", ""], ["now", "next"], ["wall", ""]], log
-    assert gone == [["replace", "/?layout=doors#data/report"]], gone
+    assert gone == [["replace", "?layout=doors#data/report"]], gone
 
 
 def test_a_door_that_did_not_load_opens_todays_page_and_never_this_one():
     gone = node("""ANSWERS = {health: {}, layers: {layers: []}, issues: {issues: {}}}; HISTORY[0] = '#map'; await fire('DOMContentLoaded');
       NX.go('#place/years'); out(GONE);""")
-    assert gone == [["replace", "/?layout=doors#place"], ["assign", "/?layout=doors#place/years"]], gone
+    assert gone == [["replace", "?layout=doors#place"], ["assign", "?layout=doors#place/years"]], gone
 
 
 def test_the_workbench_opened_on_its_own_stays():

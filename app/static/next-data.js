@@ -489,7 +489,7 @@ const NXData = (() => {
       + `<p class="nx-small">One day of it is an open file: <a href="/export?day=${yesterday}">GET /export?day=${yesterday}</a></p></header>`
       + `<nav class="nx-tabs nx-d-jump" aria-label="Parts of Data">${PARTS.map(([k, , short]) => `<a class="nx-tab" data-open="${k}" href="#nx-data-${k}">${short}</a>`).join('')}</nav>`
       + PARTS.map(([k, title], i) => `<section class="nx-mod nx-d-mod" id="nx-data-${k}"><h2 class="nx-mh"><span>${NX.caps(title)}</span><span class="nx-ix">// MOD-0${i + 1}</span>${FOLD.includes(k) ? `<button type="button" class="nx-chip nx-d-open" id="nx-data-open-${k}" data-open="${k}" aria-expanded="false" aria-label="Open ${title}" hidden>Open</button>` : ''}</h2><div class="nx-in" id="nx-data-in-${k}"></div></section>`).join('')
-      + `<ul class="nx-d-more"><li><a href="/?layout=doors#data/report">The weekly report</a></li>${kind === 'community' ? '<li><a href="/workbench">The Workbench</a></li>' : ''}</ul>`;
+      + `<ul class="nx-d-more"><li><a href="?layout=doors#data/report">The weekly report</a></li>${kind === 'community' ? '<li><a href="/workbench">The Workbench</a></li>' : ''}</ul>`;
   }
   function part(k) {
     let html = DRAWS[k]();

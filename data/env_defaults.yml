@@ -263,6 +263,9 @@ STATIONS_SHOWN:
 UI_MODE:
   default: "advanced"
   help: "dashboard: how much of the page a reader is shown when they open it. simple = one sentence per stage, written by this node, and nothing else. advanced = every section. learn = the advanced page with a question mark at each part that opens this node's own documentation for it. Anyone reading can switch from the header; their choice is remembered by their browser and changes nothing for anybody else. simple | advanced | learn"
+UI_PAGE:
+  default: ""
+  help: "Which page opens at this node's address: next, the new page (also when this is blank), or doors, the earlier one. When no page opens: planetai config set UI_PAGE doors"
 UI_ASK:
   default: "on"
   help: "dashboard: a toggle that opens a pane asking this node's own model, on this machine, about what the page shows. It reads and changes nothing; nothing typed there is kept. on | off"

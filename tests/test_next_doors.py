@@ -62,7 +62,7 @@ def test_nothing_is_drawn_before_the_node_answered():
 
 
 def test_unbuilt_door_goes_to_todays_page():
-    for word, to in (("place", "/?layout=doors#place"), ("map", "/?layout=doors#place"), ("node", "/?layout=doors#node"), ("data", "/?layout=doors#data"), ("wall", "/?layout=doors#wall")):
+    for word, to in (("place", "?layout=doors#place"), ("map", "?layout=doors#place"), ("node", "?layout=doors#node"), ("data", "?layout=doors#data"), ("wall", "?layout=doors#wall")):
         typed, sent, seen, last = node(f"""await wake(); location.hash = '#{word}'; const a = GONE.splice(0); const n = HISTORY.length;
           NX.go('{word}'); out([a, GONE, shown(), HISTORY.length - n]);""")
         assert typed == [["replace", to]] and sent == [["assign", to]], (word, typed, sent)
@@ -72,8 +72,8 @@ def test_unbuilt_door_goes_to_todays_page():
 def test_an_unbuilt_door_keeps_the_rest_of_the_address():
     typed, first, sent = node("""HISTORY[0] = '#place/report'; await wake(); const first = GONE.splice(0); location.hash = '#data/7';
       const typed = GONE.splice(0); NX.go('data/7'); NX.go('map/satellite'); out([typed, first, GONE]);""")
-    assert first == [["replace", "/?layout=doors#place/report"]] and typed == [["replace", "/?layout=doors#data/7"]], (first, typed)
-    assert sent == [["assign", "/?layout=doors#data/7"], ["assign", "/?layout=doors#place"]], sent
+    assert first == [["replace", "?layout=doors#place/report"]] and typed == [["replace", "?layout=doors#data/7"]], (first, typed)
+    assert sent == [["assign", "?layout=doors#data/7"], ["assign", "?layout=doors#place"]], sent
 
 
 def test_a_tab_that_fails_does_not_stop_the_page():

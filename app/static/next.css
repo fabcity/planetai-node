@@ -28,8 +28,8 @@ h1, h2, h3 { font-family: var(--nx-display); font-weight: 600; line-height: 1.12
 a { color: var(--nx-cyan); text-underline-offset: 3px; }
 /* where the page is held in a hand, a link in a line of text takes a press above and below its words, and looks the same */
 @media (max-width: 1180px) {
-  :is(.nx-after, .nx-later, .nx-note) a { position: relative; }
-  :is(.nx-after, .nx-later, .nx-note) a::after { content: ""; position: absolute; inset: -14px 0; min-width: 5ch; }     /* the width is for a link that breaks over two lines */
+  :is(.nx-after, .nx-later, .nx-note, .nx-back) a { position: relative; }
+  :is(.nx-after, .nx-later, .nx-note, .nx-back) a::after { content: ""; position: absolute; inset: -14px 0; min-width: 5ch; }     /* the width is for a link that breaks over two lines */
   .nx-after a::after { inset: -25px 0 -3px; }     /* the bar of tabs is right under this one */
 }
 button, input, textarea { font: inherit; color: inherit; }
@@ -40,7 +40,7 @@ code { font: 500 .92em/1.4 var(--mono); }
 
 /* anything a script hides stays hidden, whatever its class says about display */
 #nx-state[hidden], #nx-why[hidden], #nx-unlocker[hidden], #nx-unlock[hidden], #nx-asker[hidden], .nx-door[hidden],
-#nx-lead[hidden], #nx-open[hidden] { display: none; }
+#nx-lead[hidden], #nx-open[hidden], #nx-back[hidden] { display: none; }
 
 .nx-skip { position: absolute; left: 16px; top: -60px; z-index: 5; padding: 10px 14px; background: var(--nx-ink); color: var(--nx-ground); }
 .nx-skip:focus { top: 8px; }
@@ -66,6 +66,10 @@ code { font: 500 .92em/1.4 var(--mono); }
 .nx-age { display: flex; align-items: center; gap: 8px; margin-left: auto; font: 500 12px/1.2 var(--mono); letter-spacing: 1.2px; color: var(--nx-mute); }
 .nx-note { position: relative; margin-top: 24px; padding: 17px 0 0; font-size: 14px; color: var(--nx-mute); }
 .nx-note::before { content: ""; position: absolute; inset: 0 0 auto; height: 1px; background: var(--nx-hair); box-shadow: 0 0 0 100vw var(--nx-hair); clip-path: inset(0 -100vw); }     /* the line runs to both sides of the window, and a shadow never makes the page scroll */
+
+/* said once, under the bar: where the page this node had before still is */
+.nx-back { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; max-width: 1328px; margin: 14px auto 0; font-size: 14px; color: var(--nx-mute); }
+.nx-back a { white-space: nowrap; }     /* a link broken over two lines puts its press area past the edge */
 
 /* ---- how the asking went ---- */
 .nx-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 14px 0 0; padding: 10px 14px; border-left: 3px solid var(--nx-wire-on); background: var(--nx-raise); font-size: 15px; }

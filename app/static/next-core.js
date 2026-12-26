@@ -169,7 +169,7 @@ const NX = (() => {
      put here is not built yet, and its address leads to today's page. ---- */
   const DOORS = ['now', 'place', 'map', 'node', 'data', 'wall'], TITLE = { now: 'Now', place: 'Place', map: 'Map', node: 'Node', data: 'Data', wall: 'Wall' };
   const doors = { now: { title: 'now' } }, here = { name: 'now', rest: null };
-  const today = (name, rest = []) => '/?layout=doors#' + (name === 'map' ? 'place' : [name, ...rest].join('/'));   /* today's map is a part of its Place */
+  const today = (name, rest = []) => '?layout=doors#' + (name === 'map' ? 'place' : [name, ...rest].join('/'));   /* today's map is a part of its Place */
   /* Set up is a document of its own; a section of it is named after the # */
   const setupAt = rest => '/?layout=setup' + (rest.length ? '#' + rest.join('/') : '');
   const section = name => $('#nx-' + name);
@@ -191,7 +191,7 @@ const NX = (() => {
   }
   /* Addresses that were written before the page had these doors, in a bookmark, a message or the node's own pages. Each
      opens what it opened before, or the nearest door. A target that starts with / is a page of its own. */
-  const WEEKLY = '/?layout=doors#data/report', REPORT = '/?layout=doors#place/report', BENCH = '/workbench';
+  const WEEKLY = '?layout=doors#data/report', REPORT = '?layout=doors#place/report', BENCH = '/workbench';
   const old = { 'now/next': 'now/next', 'place/figures': 'place', 'place/report': REPORT,
     'node/flow': 'node/flow', 'node/nodes': 'node/around', 'node/cells': 'node/cells', 'node/remember': 'node',
     'data/ledger': 'data/ledger', 'data/dnote': 'data/ledger', 'data/report': WEEKLY, 'data/d-smoke': WEEKLY,
@@ -205,16 +205,16 @@ const NX = (() => {
     const to = address.replace(/^#/, ''), [path, ...query] = to.split('?'), [word, ...rest] = path.split('/');
     if (word === 'setup') return setupAt(rest);
     const key = `${word}/${rest[0]}`;
-    if (!Object.hasOwn(old, key)) return to.startsWith('/') ? '' : to;      /* a typed slash is never a place to be sent */
+    if (!Object.hasOwn(old, key)) return /^[/?]/.test(to) ? '' : to;      /* a typed slash is never a place to be sent */
     const at = old[key];
     if (at === BENCH) return rest[1] ? `${at}#${rest.slice(1).join('/')}` : at;
-    return at.startsWith('/') && query.length ? `${at}?${query.join('?')}` : at;
+    return /^[/?]/.test(at) && query.length ? `${at}?${query.join('?')}` : at;
   }
   /* A part of the page (#nx-…) belongs to the door it stands in; one outside every door leaves the open door as it is. */
   function route(person) {
     const hash = location.hash, part = hash.startsWith('#nx-') ? document.getElementById(hash.slice(1)) : null, inside = part && part.closest('.nx-door');
     let at = where(hash);
-    if (at.startsWith('/')) { location.replace(at); if (here.rest) return; at = ''; }       /* replaced, so the back key does not bring a person here again */
+    if (/^[/?]/.test(at)) { location.replace(at); if (here.rest) return; at = ''; }       /* replaced, so the back key does not bring a person here again */
     const [word, ...rest] = at.split('/');
     const name = inside ? inside.id.slice(3) : hash.startsWith('#nx-') ? here.name : DOORS.includes(word) || Object.hasOwn(doors, word) ? word : 'now';   /* a door outside the bar's six: a household's page */
     if (!doors[name]) { location.replace(today(name, rest)); if (here.rest) return; }
@@ -232,7 +232,7 @@ const NX = (() => {
   }
   function go(address) {
     const to = where(address), [word, ...rest] = to.split('/');
-    if (to.startsWith('/')) location.assign(to); else if (DOORS.includes(word) && !doors[word]) location.assign(today(word, rest)); else location.hash = '#' + to;
+    if (/^[/?]/.test(to)) location.assign(to); else if (DOORS.includes(word) && !doors[word]) location.assign(today(word, rest)); else location.hash = '#' + to;
   }
 
   /* What a tab lacks, and what would bring it, in the same words on every tab. Only what the node said it lacks counts. */
@@ -296,8 +296,8 @@ const NX = (() => {
   /* What the model proposed. The node ran none of it: the card says what it was and opens the place where a person does it. */
   function card(p) {
     const id = (p.args || {}).alert_id;
-    const [head, words, href, go] = p.tool === 'act' ? ['Say what you did' + (id == null ? '' : ` about alert ${id}`), 'The node keeps it in your own words.', '/', "Open today's page"]
-      : p.tool === 'place_report' ? ['The place report', 'It opens on Place, to print or save as PDF.', '/?layout=doors#place/report', 'Open the report']
+    const [head, words, href, go] = p.tool === 'act' ? ['Say what you did' + (id == null ? '' : ` about alert ${id}`), 'The node keeps it in your own words.', '?layout=doors', 'Open the earlier page']
+      : p.tool === 'place_report' ? ['The place report', 'It opens on Place, to print or save as PDF.', '?layout=doors#place/report', 'Open the report']
       : p.setting ? [`Change ${p.setting}`, [`Now: ${p.current || 'blank'}.`, p.proposed != null ? `Proposed: ${p.proposed}.` : (p.choices || []).length ? `It can be ${p.choices.join(', ')}.` : '', say(p.leaves), say(p.undo)].filter(Boolean).join(' '), '/?layout=setup', 'Open Set up']
       : [p.tool, 'The model asked for this and the page did not run it.', '/?layout=setup', 'Open Set up'];
     return `<div class="nx-plan"><p><strong>${esc(head)}</strong></p><p>${esc(words)}</p><p><a href="${esc(href)}">${esc(go)}</a></p></div>`;
@@ -385,6 +385,10 @@ const NX = (() => {
       if (act) keep('planetai_act', act);
       if (admin || act) { refusedTokens.clear(); model = null; $('#nx-admin').value = $('#nx-act').value = ''; unlock(false); again(); }
     });
+    /* Said on the page a node opens by itself, until it is closed: where the earlier one still is. */
+    const way = $('#nx-back');
+    way.hidden = new URLSearchParams(location.search).has('layout') || !!held('planetai_nx_back');
+    $('#nx-backshut').addEventListener('click', () => { keep('planetai_nx_back', '1'); way.hidden = true; $('#nx-main').focus(); });
     addEventListener('hashchange', () => route(true));
     route(false);
     return wake();

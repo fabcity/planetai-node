@@ -303,7 +303,7 @@ function sRow(r, unlocked) {
     const on = r.value === '1';
     ctl = `<button type="button" role="switch" aria-checked="${on}" aria-labelledby="${id}" id="${id}" class="sw ${on ? 'on' : ''}" data-key="${esc(r.key)}" data-bool="1"${dis}><span>${on ? 'on' : 'off'}</span></button>`;
   } else {
-    const opts = r.key === 'ALERT_LOCALE' ? [['en', 'English'], ['id', 'Bahasa Indonesia'], ['es', 'Español']] : (r.choices || []).map(v => [v, v]);
+    const opts = r.key === 'ALERT_LOCALE' ? [['en', 'English'], ['id', 'Bahasa Indonesia'], ['es', 'Español']] : (r.choices || []).map(v => [v, (r.names || {})[v] || v]);
     if (opts.length) ctl = `<select id="${id}" aria-describedby="help-${r.key}" data-key="${esc(r.key)}"${dis}>`
       + (!r.set ? `<option value="" selected>— not set: the node’s default —</option>` : '')
       + opts.map(([v, l]) => `<option value="${esc(v)}"${r.value === v ? ' selected' : ''}>${esc(l)}</option>`).join('') + `</select>`;
@@ -314,7 +314,7 @@ function sRow(r, unlocked) {
 }
 
 function sGroup(g, unlocked) {
-  const d = SETUP.desc, rows = (d.runtime || []).filter(r => r.group === g), mine = rows.filter(r => !r.pack && r.key !== 'AUTO_UPDATE');   /* AUTO_UPDATE is drawn as a switch in Set up › Updates, which knows when it cannot work */
+  const d = SETUP.desc, rows = (d.runtime || []).filter(r => r.group === g), mine = rows.filter(r => !r.pack && r.key !== 'AUTO_UPDATE' && r.key !== 'UI_PAGE');   /* AUTO_UPDATE is drawn as a switch in Set up › Updates, which knows when it cannot work; UI_PAGE is under This screen */
   const gate = unlocked ? '' : `<p class="gate">This screen reads the settings the node makes public and cannot change any of them. <a href="#screen" data-go="screen">Unlock it with the admin token</a> to change them.</p>`;
   let body = mine.map(r => sRow(r, unlocked)).join('');
   if (g === 'sharing') body = sIdentity() + body;
@@ -364,8 +364,14 @@ function sScreen(unlocked) {
     + (unlocked ? `<div class="srow"><div class="sl"><label>A phone</label><p class="help">Scan this with the phone's camera. It opens the phone page `
       + `holding the reply token, so it can answer the node; it cannot change a setting. Anyone who scans it can answer, so show it to the household only.</p></div>`
       + `<div class="sc" id="sqr"><button type="button" class="sbtn" id="sqrb">Show the code</button></div></div>` : '')
-    + (unlocked ? `<div class="srow"><div class="sl"><label>The new page</label><p class="help">Now, Place, Map, Node, Data and Wall, on one page.</p></div>`
-    + `<div class="sc"><a href="/?layout=next">Try the new page</a></div></div>` : '');
+    + sFirstPage(unlocked);
+}
+function sFirstPage(unlocked) {
+  const r = ((SETUP.desc && SETUP.desc.runtime) || []).find(x => x.key === 'UI_PAGE');
+  if (!r || !unlocked) return '';
+  const names = { next: 'the new page', doors: 'the earlier page' };
+  return `<div class="rows">${sRow({ ...r, value: r.value || 'next', set: true, choices: ['next', 'doors'], names }, unlocked)}</div>`
+    + `<p class="fine"><a href="?layout=next">Open the new page</a> · <a href="?layout=doors">Open the earlier page</a></p>`;
 }
 /* the phone's unlock, drawn here only: GET /settings/phone answers the admin token, and the code is made in this page */
 async function sQR() {

@@ -51,9 +51,9 @@ token is the one unmasked read, and it covers runtime keys only.
 An **outward** key changes what leaves the machine. Set up asks before saving a change to one, and before saving
 `PACKS_ALLOW_CODE=1` (`runs_code` in `GET /settings`), in a panel that quotes the setting's own help.
 
-Most settings are free text, so a typo does not stop the node. Fifteen keys accept only the values in their
+Most settings are free text, so a typo does not stop the node. Sixteen keys accept only the values in their
 Values column below, and `PUT /settings` answers 400 for anything else: `REPORT_EVERY`, `REPORT_ANCHOR`,
-`REPORT_DEPTH`, `LEARN_PUSH`, `ALERT_ENGINE`, `AUTO_UPDATE`, `UI_MODE`, `AGENT_PREFER`, `SHARE_LEVEL`, `UI_ASK`, `UI_GROUND`,
+`REPORT_DEPTH`, `LEARN_PUSH`, `ALERT_ENGINE`, `AUTO_UPDATE`, `UI_MODE`, `AGENT_PREFER`, `SHARE_LEVEL`, `UI_ASK`, `UI_GROUND`, `UI_PAGE`,
 `PARENT_INDOOR`, `MAP_TILES`, `UPDATE_CHECK` and `SPECIES_MATCH`. `GET /settings` lists them under `choices`, so the dashboard and
 `planetai config` offer the values instead of a text box.
 
@@ -110,10 +110,11 @@ from the code's default, both are given.
 ## The dashboard
 
 The new page at `/?layout=next` has no setting. You open it by its address, and `/` stays the page you have. See
-[the new page](dashboard.md#the-new-page-to-try).
+[the new page](dashboard.md#the-new-page).
 
 | Setting | Default | Values | Meaning | Kind |
 |---|---|---|---|---|
+| `UI_PAGE` | blank | `next`, `doors` | Which page `/` and `/ui` open. `next`, or blank, is the new page; `doors` is the earlier one, which stays for one more release. `planetai config set UI_PAGE doors` puts it back when no page opens. Read at each request. See [the new page](dashboard.md#the-new-page). | runtime · public |
 | `UI_MODE` | `advanced` | `simple`, `advanced`, `learn` | What the page opens as. `simple` answers what a person in the house asks; `advanced` shows every section; `learn` adds a question mark at each part that quotes this documentation. A reader can switch from the header, and only their browser remembers it. | runtime · public |
 | `UI_ASK` | `on` | `on`, `off` | `on` puts a toggle on the dashboard for the ask pane, which asks the model chosen under Model about what the page shows and changes nothing. See [Ask the node](ask.md). | runtime · public |
 | `UI_GROUND` | `svg` | `svg`, `map` | How the ground is drawn. `map` uses MapLibre and deck.gl in the browser, so it pans and zooms; it needs WebGL2 and falls back to `svg`, saying why. The two libraries (3.2 MB as served) load only in this mode. Neither value changes what leaves the house. | runtime · public |

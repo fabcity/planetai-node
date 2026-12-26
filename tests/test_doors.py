@@ -39,13 +39,13 @@ assert "/node/" not in js and "data.json" not in js and "flow.json" not in js, "
 assert "h3-js" not in html and not re.search(r"\bh3\.\w+\(", js), "the node computes the cells; the page draws them"
 print("doors: every file the page names is served by name, and no door reads the prototype's capture")
 
-# / and /?layout=doors serve the doors through the same shell route; ?layout=classic serves the classic dashboard.
+# /?layout=doors serves the doors and / the new page, through the same shell route; ?layout=classic the classic dashboard.
 from fastapi.testclient import TestClient  # noqa: E402
 c = TestClient(main.app)
-assert c.get("/").text == html
+assert c.get("/").text == (STATIC / "next.html").read_text()
 assert c.get("/", params={"layout": "doors"}).text == html
 assert c.get("/", params={"layout": "classic"}).text == (STATIC / "index.html").read_text()
-print("doors: / and ?layout=doors is the doors, ?layout=classic the classic dashboard")
+print("doors: ?layout=doors is the doors, / the new page, ?layout=classic the classic dashboard")
 # the frozen theme asks for the mono at fonts/…, and every page requested it: that one path answers (14 Oct 2026)
 _mono = c.get("/static/fonts/jetbrains-mono-latin.woff2")
 assert _mono.status_code == 200 and _mono.headers["content-type"] == "font/woff2", _mono.status_code
