@@ -83,7 +83,8 @@ got = get()
 assert got.status_code == 200, got.status_code
 none = got.json()
 assert none["map_at"] is None and none["list"] == [] and none["names"] == [] and none["empty"] == []
-assert none["whole"] == {"map": None, "satellite": None, "only_satellite": None, "road_m": None, "path_m": None}
+assert none["whole"] == {"map": None, "satellite": None, "only_satellite": None, "road_m": None, "path_m": None,
+                         "mapped_of_hundred": None}
 # a stranger is refused by the share level; the backup token passes that and is refused by the router itself
 assert client.get("/place/kilometre").status_code == 403, "nobody without a token"
 os.environ["BACKUP_TOKEN"] = "test-backup"
@@ -152,6 +153,7 @@ for r, c in zip(rows, SMALL):
 assert [r["map"] for r in rows[:5]] == [3, 2, 2, 2, 1] and sum(r["map"] for r in rows[5:]) == 0
 assert body["whole"]["map"] == sum(r["map"] for r in rows) == 10
 assert body["whole"]["satellite"] is None and body["satellite_at"] is None
+assert body["whole"]["mapped_of_hundred"] is None, "no count, no share of it"
 assert abs(body["whole"]["road_m"] - 660) <= 2, body["whole"]
 assert abs(body["whole"]["path_m"] - 50) <= 1, body["whole"]
 for key in ("road_m", "path_m"):
@@ -216,6 +218,7 @@ seen(square(CENTRE[A][0], CENTRE[A][1], 5))                  # a roof the map ha
 seen(square(CENTRE[A][0], CENTRE[A][1] - 40, 5))             # and one it lacks
 sat = get().json()
 assert sat["satellite_at"] and sat["whole"]["satellite"] == 2 and sat["whole"]["only_satellite"] == 1
+assert sat["whole"]["mapped_of_hundred"] == 50, "of the satellite's two, one is drawn"
 assert (sat["list"][A]["satellite"], sat["list"][A]["only_satellite"], sat["list"][B]["satellite"]) == (2, 1, 0)
 assert abs(sat["list"][A]["share"]["roof"] - 100 * 4900 / cell_m2) <= 1, "a roof only the satellite sees is a roof"
 
@@ -342,5 +345,19 @@ for bad in (("hydro", "a\nrm"), ("a b", "streams"), ("hydro", "")):
         pass
     else:
         raise AssertionError("a name that is not a key went into the text")
+# ---------------------------------------------------------------- the same request, whole, for one cell
+ASKED = f"/place/kilometre/small/{A + 1}/request"
+kept = io.StringIO()
+heard = logging.StreamHandler(kept)
+logging.getLogger().addHandler(heard)
+r = get(ASKED, pack="hydro", layer="streams")
+logging.getLogger().removeHandler(heard)
+assert r.status_code == 200 and r.headers["cache-control"] == "no-store", r.status_code
+assert r.json() == {"text": kilometre.request("hydro", "streams").replace("{cell}", SMALL[A])}, "the text, whole"
+assert SMALL[A] not in kept.getvalue(), "the id is not logged"
+assert client.get(ASKED, params={"layer": "streams"}).status_code == 403
+assert TestClient(bare).get(ASKED, params={"layer": "streams"}).status_code == 401
+assert get(ASKED, layer="a b").status_code == 422 and get(ASKED).status_code == 422
+assert get("/place/kilometre/small/999/request", layer="streams").status_code == 404
 con.rollback()
 print("test_kilometre_pg ok")

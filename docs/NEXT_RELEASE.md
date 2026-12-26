@@ -291,4 +291,4 @@ included, owned by the node's ID), trust on first use, `/children`. Schema `0.63
 
 ## 7. The kilometre's cells on Place (26 December 2026)
 
-`GET /place/kilometre` answers, each cell downloads at `/place/kilometre/small/1.svg` (or `.png`), and Place does not draw any of it yet.
+Place on the new page (`/?layout=next#place`) now draws it, cell by cell. Still not on it, because the node sends nothing for it: a tally of the cells by kind, where the cell in hand stands among the others as a line, a note on what the map and the satellite can each be used for, and buildings only the satellite counts in a colour of their own on the plan. The Map door it links to is not built.

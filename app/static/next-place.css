@@ -1,1 +1,150 @@
-/* Place: nothing here yet. */
+/* Place: the plan cell by cell, the years, the map against the satellite, the names. Colours come from next.css. */
+#nx-place-in [hidden], #nx-place-use[hidden] { display: none; }
+.nx-pl-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0 12px; }
+.nx-pl-meta { margin: 0; font: 500 12px/1.4 var(--mono); color: var(--nx-mute); }
+.nx-pl-nav, .nx-pl-keys { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+.nx-pl-nav { margin-bottom: 14px; }
+.nx-pl-nav a, .nx-pl-keys > * { flex: 1 1 auto; }
+.nx-pl-mods { display: grid; gap: 16px; min-width: 0; }
+.nx-pl-mods > *, .nx-pl-duo > *, .nx-pl-grid > * { min-width: 0; }
+
+/* the cells */
+.nx-pl-grid { display: grid; grid-template-columns: 248px minmax(0, 1fr) 296px; gap: 16px; align-items: start; }
+.nx-pl-lays { display: flex; flex-direction: column; gap: 2px; }
+.nx-pl-group { margin: 10px 0 2px; font: 700 11px/1.3 var(--mono); letter-spacing: 1.1px; color: var(--nx-mute); }
+.nx-pl-lay { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 2px 8px; align-items: center; min-height: 44px; padding: 6px 8px; border: 1px solid var(--nx-hair); background: transparent; color: var(--nx-ink); font: 500 13px/1.25 var(--nx-text); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.nx-pl-lay small { grid-column: 2; font: 500 11px/1.3 var(--mono); color: var(--nx-mute); }
+.nx-pl-lay:hover { border-color: var(--nx-wire); }
+.nx-pl-lay[aria-pressed="true"] { border-color: var(--nx-ink); background: var(--nx-raise); box-shadow: inset 3px 0 0 var(--nx-amber); }
+.nx-pl-mid { display: grid; gap: 10px; align-content: start; }
+.nx-pl-mid > p { margin: 0; }
+.nx-pl-plan { position: relative; width: 100%; aspect-ratio: 1; border: 1px solid var(--nx-wire); background: var(--nx-ground); overflow: hidden; }
+.nx-pl-plan canvas, .nx-pl-plan svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.nx-pl-plan.nx-pl-moves { touch-action: none; cursor: grab; }
+.nx-pl-hex { fill: transparent; stroke: var(--nx-wire); stroke-width: 1; vector-effect: non-scaling-stroke; cursor: pointer; }
+.nx-pl-rim { stroke-dasharray: 3 3; }
+.nx-pl-hex:hover { fill: var(--nx-ink); fill-opacity: .1; }
+.nx-pl-hex:focus-visible { outline: none; stroke: var(--nx-ink); stroke-width: 3; }
+.nx-pl-held { fill: none; stroke: var(--nx-amber); stroke-width: 3; vector-effect: non-scaling-stroke; pointer-events: none; }
+.nx-pl-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 10px 0 0; border-top: 1px solid var(--nx-hair); list-style: none; font: 500 12px/1.4 var(--mono); }
+.nx-pl-legend li { display: flex; align-items: center; gap: 6px; }
+
+/* the small marks: a hexagon filled with what it stands for */
+.nx-pl-sw, .nx-pl-mark { flex: none; width: 12px; height: 14px; background: var(--nx-mute); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+.nx-pl-built { background: var(--nx-ink); opacity: .35; }
+.nx-pl-mixed { background: var(--layer-built); }
+.nx-pl-plants, .nx-pl-hue-green { background: var(--layer-plants); }
+.nx-pl-wet, .nx-pl-hue-water, .nx-pl-hue-streams { background: var(--layer-water); }
+.nx-pl-hue-buildings, .nx-pl-hue-cells { background: var(--nx-ink); }
+.nx-pl-hue-contours { background: var(--layer-ground); }
+.nx-pl-hue-picture { background: var(--layer-satellite); }
+.nx-pl-hue-roads, .nx-pl-way { background: var(--nx-mute); }
+.nx-pl-way { width: 14px; height: 2px; clip-path: none; }
+.nx-pl-hand { background: var(--nx-amber); }
+.nx-pl-own { background: var(--nx-cyan); }
+
+/* the cell in hand */
+aside.nx-pl-hand { display: grid; gap: 8px; align-content: start; width: auto; height: auto; background: transparent; clip-path: none; }
+.nx-pl-no { margin: 0; font: 600 26px/1.1 var(--mono); }
+.nx-pl-pic { display: grid; place-items: center; aspect-ratio: 16 / 10; border: 1px solid var(--nx-wire); background: var(--nx-ground); overflow: hidden; }
+.nx-pl-pic img { width: 100%; height: 100%; object-fit: contain; }
+.nx-pl-kind { margin: 0; font: 600 14px/1.3 var(--nx-text); }
+.nx-pl-use { width: 100%; box-shadow: inset 0 0 0 1px var(--nx-cyan); }
+.nx-pl-hand dl { margin: 0; }
+.nx-pl-stat { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 10px; padding: 8px 0; border-top: 1px solid var(--nx-hair); }
+.nx-pl-stat dt { font-size: 14px; }
+.nx-pl-stat dd { display: contents; }
+.nx-pl-stat b { font: 600 19px/1.2 var(--mono); }
+.nx-pl-stat b small { font-size: 12px; color: var(--nx-mute); }
+.nx-pl-stat span { flex-basis: 100%; font-size: 12.5px; color: var(--nx-mute); }
+.nx-pl-shares { display: grid; gap: 7px; margin: 0; padding: 8px 0 0; border-top: 1px solid var(--nx-hair); list-style: none; }
+.nx-pl-shares li { display: grid; grid-template-columns: 84px minmax(0, 1fr) 44px; gap: 8px; align-items: center; font-size: 13px; }
+.nx-pl-shares b { font: 600 12px/1.3 var(--mono); text-align: right; }
+.nx-pl-bar { display: block; height: 10px; background: var(--nx-raise); }
+.nx-pl-bar > i { display: block; height: 100%; background: var(--nx-mute); }
+.nx-pl-b-roof > i { background: var(--nx-ink); }
+.nx-pl-b-green > i { background: var(--layer-plants); }
+.nx-pl-b-road > i { background: var(--nx-mute); }
+.nx-pl-b-water > i { background: var(--layer-water); }
+.nx-pl-b-open > i { background: var(--layer-ground); }
+
+/* the years */
+.nx-pl-chg { display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 24px; align-items: start; }
+.nx-pl-chg > :only-child { grid-column: 1 / -1; }
+.nx-pl-years { display: grid; gap: 8px; }
+.nx-pl-yn { margin: 0; font: 700 14px/1.3 var(--mono); }
+.nx-pl-frame { aspect-ratio: 1; background: var(--nx-ground); border: 1px solid var(--nx-wire); }
+.nx-pl-frame img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.nx-pl-each { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); }
+.nx-pl-bigs { display: flex; flex-wrap: wrap; gap: 16px 32px; }
+.nx-pl-big { display: grid; gap: 2px; }
+.nx-pl-big b { font: 600 46px/1 var(--mono); }
+.nx-pl-big b small { font-size: 18px; }
+.nx-pl-big span { font-size: 13px; color: var(--nx-mute); }
+.nx-pl-big.nx-pl-amber b { color: var(--nx-amber); }
+.nx-pl-ybars { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 18px; margin: 16px 0 8px; padding: 0; list-style: none; }
+.nx-pl-ybars li { display: grid; justify-items: center; gap: 4px; min-width: 0; max-width: 100%; font: 600 13px/1.3 var(--mono); }
+.nx-pl-ybars span { color: var(--nx-mute); }
+.nx-pl-hexes { max-width: 100%; height: auto; }
+.nx-pl-hexes.nx-pl-amber { fill: var(--nx-amber); background: none; }
+.nx-pl-hexes.nx-pl-ink { fill: var(--nx-ink); }
+
+/* the map against the satellite, and the names */
+.nx-pl-duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.nx-pl-vs { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 12px 32px; align-items: start; }
+.nx-pl-comb { width: 100%; height: auto; }
+.nx-pl-on { fill: var(--nx-mute); }
+.nx-pl-sat { fill: none; stroke: var(--satellite-only); stroke-width: 1.4; stroke-dasharray: 3 2; }
+.nx-pl-vs > div { display: grid; gap: 10px; }
+.nx-pl-vs p { margin: 0; }
+.nx-pl-add { justify-self: start; }
+.nx-pl-names > div > p { margin: 14px 0 0; }
+.nx-pl-names > div > p:last-of-type { margin-bottom: 14px; }
+.nx-pl-names { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 16px; align-items: start; }
+.nx-pl-groups { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 20px; margin: 0; padding: 0; list-style: none; }
+.nx-pl-groups li { display: grid; justify-items: center; gap: 3px; max-width: 100%; text-align: center; font-size: 12.5px; }
+.nx-pl-groups b { font: 600 19px/1.2 var(--mono); }
+.nx-pl-names details { border-top: 1px solid var(--nx-hair); }
+.nx-pl-names summary { min-height: 44px; padding: 12px 0; font-size: 14px; cursor: pointer; }
+.nx-pl-names details ul { margin: 0; padding: 0 0 8px; list-style: none; }
+.nx-pl-names details li { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 48px; font-size: 14px; overflow-wrap: anywhere; }
+.nx-pl-go { flex: none; }
+.nx-pl-where { border: 1px solid var(--nx-wire); background: var(--nx-ground); }
+.nx-pl-mini { display: block; width: 100%; height: auto; aspect-ratio: 1; }
+.nx-pl-lit { fill: var(--nx-raise); stroke: var(--nx-ink); vector-effect: non-scaling-stroke; }
+.nx-pl-dim { fill: none; stroke: var(--nx-wire); vector-effect: non-scaling-stroke; }
+.nx-pl-mini circle { fill: var(--nx-amber); }
+
+/* use this cell */
+.nx-pl-box form { display: grid; gap: 12px; }
+.nx-pl-box .nx-note { margin: 0; }
+.nx-pl-ask textarea { display: block; width: 100%; margin-top: 6px; padding: 10px; border: 1px solid var(--nx-wire); background: var(--nx-raise); color: var(--nx-ink); font: 500 12px/1.5 var(--mono); resize: vertical; }
+.nx-pl-box .nx-shut { float: none; }
+
+@media (max-width: 1400px) { .nx-pl-duo { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1180px) {
+  .nx-pl-grid { grid-template-columns: minmax(0, 1fr) 296px; }
+  .nx-pl-lays { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; gap: 6px; }
+  .nx-pl-group { display: none; }
+}
+@media (max-width: 760px) {
+  .nx-pl-grid, .nx-pl-chg, .nx-pl-vs, .nx-pl-names { grid-template-columns: minmax(0, 1fr); }
+  .nx-pl-grid > .nx-pl-mid { order: -1; }
+  aside.nx-pl-hand { padding-top: 14px; border-top: 1px solid var(--nx-hair); }
+  .nx-pl-lay small { display: none; }
+}
+/* the colour key reads against the same ground as the plan, in both registers */
+.nx-pl-key { padding: 0 10px 10px; background: var(--nx-ground); color: var(--nx-ink); }
+.nx-pl-key .nx-pl-legend { border-top: 0; }
+.nx-pl-key p { margin: 8px 0 0; }
+/* the fold of the lower parts, for a narrow screen only */
+.nx-pl-fold, .nx-pl-sum { display: none; }
+@media (max-width: 760px) {
+  .nx-pl-fold { display: inline-block; margin-left: auto; min-width: 64px; }
+  .nx-mh:has(.nx-pl-fold) .nx-ix { display: none; }
+  .nx-pl-shut > .nx-pl-sum { display: block; padding: 12px; margin: 0; }
+  .nx-pl-shut > .nx-in { display: none; }
+}
+/* the key to the report, and the column under the hundred */
+.nx-pl-report { align-self: center; text-align: center; text-decoration: none; }
+.nx-pl-stack { min-width: 0; }

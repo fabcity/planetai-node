@@ -270,7 +270,8 @@ class H(preview.H):
         if u.path == "/ask/status":
             return self.send(404, {"detail": "no model is set up"})
         if u.path in TABS:
-            return self.send(200, TABS[u.path](q))
+            out = TABS[u.path](q)                  # a file comes with its type
+            return self.send(200, *out) if isinstance(out, tuple) else self.send(200, out)
         return super().do_GET()
 
     def do_POST(self):                            # noqa: N802

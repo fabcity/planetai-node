@@ -13,7 +13,7 @@ The address `/` opens one of four pages:
 | `/` | the five doors, Now, Place, Node, Data and Wall, with Set up behind the gear. The default |
 | `/?layout=mobile` | the phone page, one column. A phone opening `/` is moved here on its own, see [The phone page](#the-phone-page) |
 | `/?layout=classic` | the classic dashboard, with its ladder, its three modes and its six views, see [The classic dashboard](#the-classic-dashboard) |
-| `/?layout=next` | the new page, to try. Only its Now works so far, see [The new page, to try](#the-new-page-to-try) |
+| `/?layout=next` | the new page, to try. Now and Place work so far, see [The new page, to try](#the-new-page-to-try) |
 
 All four read the same routes with the same token, kept in the browser as `planetai_admin` (the admin token) or
 `planetai_act` (the reply token, for closing a loop, which can answer the node and change nothing). Every file the pages load,
@@ -397,7 +397,7 @@ is more than five minutes old.
 
 ## The new page, to try
 
-There is a new page at `/?layout=next`, and so far only its Now works. The page at `/` is the same as before. To open the
+There is a new page at `/?layout=next`, and so far Now and Place work. The page at `/` is the same as before. To open the
 new one, add `/?layout=next` to your node's address, or press **Try the new page** in Set up › This screen. **Leave this
 one**, at the foot, takes you back to `/`, and your browser does not remember the visit.
 
@@ -628,3 +628,18 @@ The page answers when somebody is looking at it. [The report](report.md) is the 
 household chose, and [Alerts](alerts.md) and [Channels](channels.md) are how an alert reaches a person who is not
 looking. What Measure counts is [ρ](rho.md). A screen on the wall is [Wall mode](wall.md), and how the page is drawn is
 [Design](design.md).
+
+### Place, on the new page
+
+Open `/?layout=next#place`. It draws the kilometre around the node as cells, about 188 m or 71 m across, and you take
+one by pressing it, or with the arrow keys and Enter. Esc puts it down. Beside the plan you get what the node counts in
+that cell: buildings on the map and the ones only the satellite sees, road and path, the named places, how much is roof,
+green, road, water and open ground, and how many of the other cells have less. **Use this cell** gives you a picture, a
+drawing, the request a program would send, and a link to the cell on the Map. The files carry shapes only.
+
+Under the plan are the satellite years, which you can play or step through, the ground that changed each year, the map
+against the satellite as a hundred hexagons, and the names the map has. On a phone these three start folded, press
+**Open** to see one. You can keep a link to a cell, as in `/?layout=next#place/cell/12`.
+
+It needs the household's key. Without the map on the node it says which command fetches it, `planetai run place
+refresh`, and without a satellite count it says so and draws no comparison.

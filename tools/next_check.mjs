@@ -147,7 +147,7 @@ async function serve(kind, packs) {
   const first = await Promise.race([once(p.stdout, 'data').then(d => String(d[0])), once(p, 'exit').then(() => { throw no('stopped'); }),
     new Promise((_, stop) => { late = setTimeout(() => stop(no(`gave no address in ${START / 1000} seconds`)), START); })]).finally(() => clearTimeout(late));
   const base = first.match(/http:\/\/[^\s/]+/)[0], answers = {};
-  await Promise.all(['health', 'layers', 'issues', 'alerts', 'actions', 'packs'].map(async k => { answers[k] = await (await fetch(`${base}/${k}`)).json(); }));
+  await Promise.all(['health', 'layers', 'issues', 'alerts', 'actions', 'packs', 'place/kilometre?cells=small', 'place/kilometre?cells=street', 'place/gaps', 'earth'].map(async k => { answers[k] = await (await fetch(`${base}/${k}`)).json(); }));
   return { kind, packs, base, answers, may: known(answers) };
 }
 let outside = 0, opened = 0;
@@ -296,6 +296,7 @@ async function doors(browser, node, size) {
   for (const [name] of all) if (told.includes(name) === built.includes(name)) fail(where, `the line about today's page is wrong about ${name}`);
   for (const name of [...built.filter(n => n !== 'now'), 'now']) {
     await page.click(`[data-door="${name}"]`);
+    await page.waitForFunction(n => location.hash === `#${n}` && !document.getElementById(`nx-${n}`).hidden, name, { timeout: 5000 }).catch(() => {});
     (await page.evaluate(atDoor, name)).forEach(x => fail(where, x));
   }
   await close();

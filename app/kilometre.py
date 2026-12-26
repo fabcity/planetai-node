@@ -377,7 +377,7 @@ def answer(cur, home: tuple, size: str, radius_m: int, stamp: tuple) -> dict:
     out = {"as_of": datetime.now(timezone.utc).isoformat(timespec="seconds"), "cells": size,
            "edge_m": ground._edge_m(h3.latlng_to_cell(*mid, res)), "radius_m": radius_m,
            "map_at": _date(stamp, frame.MAP_TABLES), "satellite_at": _date(stamp, frame.SEEN_TABLES),
-           "whole": dict.fromkeys(("map", "satellite", "only_satellite", "road_m", "path_m")),
+           "whole": dict.fromkeys(("map", "satellite", "only_satellite", "road_m", "path_m", "mapped_of_hundred")),
            "list": [], "names": [], "empty": []}
     ids = touching(mid, radius_m, res)
     fr = frame.frame(home, ids)
@@ -388,9 +388,12 @@ def answer(cur, home: tuple, size: str, radius_m: int, stamp: tuple) -> dict:
         return out | {"map_at": None}
     rows = facts(cur, ids, mid, radius_m)
     rank(rows)
-    for key in out["whole"]:
+    for key in list(out["whole"])[:-1]:
         figures = [r[key] for r in rows]
         out["whole"][key] = None if None in figures else sum(figures)
+    seen, lacked = out["whole"]["satellite"], out["whole"]["only_satellite"]
+    # of every hundred buildings the satellite counts, how many are on the map too
+    out["whole"]["mapped_of_hundred"] = round(100 * (seen - lacked) / seen) if seen else None
     order = ("n", "kind", "inside", "outline", "map", "satellite", "only_satellite", "road_m", "path_m", "names",
              "share", "less")
     for row in rows:
@@ -493,6 +496,23 @@ def _taken(size: str, n: int, shapes: tuple) -> tuple:
             raise HTTPException(404, NOTHING)
         return cuts, fr, ground._edge_m(h3.latlng_to_cell(*mid, SIZES[size]))
     return _asked(work)
+
+
+def _cell_id(size: str, n: int) -> str:
+    def work(cur):
+        ids = touching(ground.middle(*_home()), _radius(), SIZES[size])
+        if not 1 <= n <= len(ids):
+            raise HTTPException(404, NO_CELL)
+        return ids[n - 1]
+    return _asked(work)
+
+
+@router.get("/place/kilometre/{size}/{n}/request")
+def cell_request(size: Literal["small", "street"], n: int, layer: str = Query(pattern=f"^{_KEY.pattern}$"),
+                 pack: str = Query("", pattern=f"^({_KEY.pattern})?$")):
+    """`request()` for one cell, the id filled in. The text names the cell, so it is never kept or logged."""
+    text = request(pack, layer).replace("{cell}", _cell_id(size, n))
+    return JSONResponse({"text": text}, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/place/kilometre/{size}/{n}.svg")

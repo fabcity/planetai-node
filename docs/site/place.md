@@ -402,7 +402,8 @@ strangers at every sharing level.
 
 The node can also say what each small part of its kilometre holds: how many buildings, how much roof, green, road and
 water, the named places, and how many of the other cells have less. Cells are about 190 m on a side, or 70 m, numbered
-from the middle outwards. It takes the admin or act token, and no screen draws it yet:
+from the middle outwards. It takes the admin or act token. The new page draws it at `/?layout=next#place`, see
+[Place, on the new page](dashboard.md#place-on-the-new-page). To ask for it yourself:
 
 ```
 curl -H "Authorization: Bearer $ADMIN_TOKEN" "localhost:8080/place/kilometre?cells=small"

@@ -568,7 +568,7 @@ Access: token
 
 What each small cell of the node's kilometre holds, from the map and the satellite the place pack keeps. `?cells=small` (default, about 190 m on a side) or `street` (about 70 m). It takes every cell that touches the circle of `PLACE_RADIUS_M`, numbered from the middle outwards. The number is the only name a cell has: no cell id and no coordinate is in the answer. Outlines are metres from the middle of the node's own 497 m cell, as in `/frame/`.
 
-`{as_of, cells, edge_m, radius_m, map_at, satellite_at, whole, list, names, empty}`. `whole` is `{map, satellite, only_satellite, road_m, path_m}` for all the cells together. Each row of `list` is `{n, kind, inside, outline, map, satellite, only_satellite, road_m, path_m, names, share, less}`:
+`{as_of, cells, edge_m, radius_m, map_at, satellite_at, whole, list, names, empty}`. `whole` is `{map, satellite, only_satellite, road_m, path_m, mapped_of_hundred}` for all the cells together; `mapped_of_hundred` is how many of every hundred buildings the satellite counts are on the map too, null with no count. Each row of `list` is `{n, kind, inside, outline, map, satellite, only_satellite, road_m, path_m, names, share, less}`:
 
 - `map`, `satellite`, `only_satellite`: buildings whose middle falls in the cell, so the cells add up.
 - `share`: `{roof, green, road, water, open}`, whole percent of the cell's area, adding up to 100. A road takes 6 m of ground, a footway or a track takes none.
@@ -583,6 +583,11 @@ Access: token
 `GET /place/kilometre/{size}/{n}.svg` and `GET /place/kilometre/{size}/{n}.png`, `size` being `small` or `street`.
 
 Cell `n` of the list above, alone, as a file to save: `cell-12-188m.svg`, the number and the side in metres. It is drawn as `/frame/cell.svg` and `/frame/cell.png` are, with a scale bar under it and the credits under that. There is no figure, no name and no id in the file. A shape the node's fetch did not reach is left out and the file says so. 404 for a number with no cell, or a cell the node keeps nothing over.
+
+### GET /place/kilometre/{small|street}/{n}/request
+Access: token
+
+`GET /place/kilometre/{size}/{n}/request?layer=streams&pack=hydro` answers `{"text"}`: the `curl` call a program would send for that layer in cell `n`, with the cell's id already in it. `layer` and `pack` are keys; leave `pack` out for a layer of the node's own. The text names the cell, so the node never keeps it or logs it. 404 for a number with no cell.
 
 
 ### GET /place/gaps
