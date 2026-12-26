@@ -1627,14 +1627,14 @@
      "Menurut catatan orang lain, makhluk apa lagi yang hidup di sekitar sini?"
     ]
    },
-   "quote": "**Species confirmed here** is the list under the species row: a table of what somebody here confirmed in an image,\nhow often, where, and GBIF's open records by others in the node's seven cells, token only.",
+   "quote": "**Species confirmed here** is the list under the species row: a table of what somebody here confirmed in an image,\nhow often, where, and GBIF's open records by others in the cell the node stands in and the six around it, token only.",
    "section": "Images and species",
    "title": "Species confirmed here",
    "url": "https://planetai.fab.city/docs/place/#images-and-species"
   },
   "place-territory": {
    "anchor": "the-territory",
-   "more": "The ground a community node covers, cell by cell: its own, the homes that send to it, the stations and the mesh, and the cells read in the last day. What stands outside is not drawn.",
+   "more": "A community node's territory, cell by cell: its own, the homes that send to it, the stations and the mesh, and the cells read in the last day. What stands outside is not drawn.",
    "page": "place.md",
    "page_title": "The Place door",
    "questions": {
@@ -1651,7 +1651,7 @@
      "Rumah mana yang mengirim ke node ini?"
     ]
    },
-   "quote": "On a community node the map opens on the ground it covers, its seven resolution-7 cells, drawn as the 49\nresolution-8 cells inside them. Its own cell is filled in blue. A home that sends to it fills the cell it stands in,\nnever its point.",
+   "quote": "On a community node the map opens on its territory, the seven resolution-7 cells around it, drawn as the 49\nresolution-8 cells inside them. They differ from the cells it covers, which show at Cell scale. Its own cell is\nfilled in blue. A home that sends to it fills the cell it stands in,\nnever its point.",
    "section": "The territory",
    "title": "The territory",
    "url": "https://planetai.fab.city/docs/place/#the-territory"

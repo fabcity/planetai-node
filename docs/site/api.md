@@ -30,7 +30,7 @@ An untrusted caller gets less, in four ways:
 
 - Room names: each local sensor's `room`, `name` and `source_name` become `Room A`, `Room B`, `Sensor 1` and so on, in every field and sentence. Alert sentences written under older names are left out: `/alerts` answers `text: null` and `buttons: null`, and so do the alert texts in `/issues`.
 - Positions: nothing finer than the node's resolution-8 cell: `/health` and `/export` carry its centre, the household's own sensors in `/sensors`, `/stats` and `/issues` stand there (a child's at its own cell's centre), and other sensors are rounded to 3 decimals. `/earth` gives the cell's centre too, and cuts its pictures and numbers around it. `/forecast` carries the exact point and is `open`, while `/place/geojson` and most `/geo/` routes are `token`.
-- Private values: a channel a pack declares `private`, such as the counts of what a home keeps, is in `/readings`, `/history`, `/series`, `/sparks` and `/observations` only for `ADMIN_TOKEN`, and in `/stats` for `ADMIN_TOKEN`, `ACT_TOKEN` or loopback. A request carrying `X-Agent` never gets one.
+- Private values: a channel a pack declares `private`, such as the counts of what a home keeps, is in `/readings`, `/history`, `/series`, `/sparks` and `/observations` only for `ADMIN_TOKEN`, and in `/stats` and the readouts of `/issues` for `ADMIN_TOKEN`, `ACT_TOKEN` or loopback. A request carrying `X-Agent` never gets one.
 - Who answered: the `actor` and `note` of every answer in `/issues` are null.
 - Indoor sensors on a community node: a request with no token and not from this machine never reads a room. Every JSON answer drops the indoor sensors, and the node answers 503 `{"error": "the node is starting; try again in a moment"}`, `/health` aside, until it has read its indoor sensors once. At `SHARE_LEVEL=open` such a request also reads `GET /place/reading`, `GET /supply`, `GET /aggregates` and `GET` or `HEAD /place/report.pdf`, which a house keeps to its own screens.
 
@@ -259,7 +259,7 @@ Returns `{schema: "issues-v0", order, undeclared, dropped, headline, as_of, lead
 - `stations` is every station with a position: its `read` (the 15-minute mean per metric) and its hourly `series`, both only for the metrics in `metrics`, at two decimals.
 - `asks` is the act ledger: `acts` (every act-level alert, first line, with its `level`), `actions`, `levels` and `where`.
 - `digest` holds a sentence per stage and locale, the ask pane's `prompts` and the `simple` paragraph.
-- `sections` are the readouts enabled packs declare under `sections:`, such as the shipped `fire` and `surface-heat`.
+- `sections` are the readouts enabled packs declare under `sections:`, such as the shipped `fire` and `surface-heat`. A readout from an indoor sensor, here or on an issue, is sent only with a node token or from loopback.
 - `events` is the alert events (see [Alerts](alerts.md)): the engine (`rules`, `shadow` or `events`), the button labels, the `open` events with `asking`, the `recent` ones and `sent_24h`.
 - Each issue also carries `pack`, the pack that declares it or null, and `time` and `usable`, both about its headline figure. `time` is `{at, from, to, grain, beat, status, this_hour, word}`, where `status` is `on_time`, `due`, `history`, `once` or `none`, and `usable` is `{word, dated, on_time, free, whole, agrees}`, as [the words](concepts.md#how-old-a-figure-is-and-whether-you-can-use-it) say. `from` and `to` are filled only for a yearly figure. `agrees` compares the sensors outside with the region's model over the last seven days, and is true when their correlation over the hours they share is at least 0.6. It is null under 48 shared hours, when either side never moves, and when the headline figure comes from neither of the two. A figure measured in a room is one of those, so it is `usable` only when its own week is whole.
 
@@ -1192,7 +1192,7 @@ Each document that travels between nodes names its format in `schema`: `issues-v
 | Telegram | Each alert at or above `ALERT_LEVEL`, each report, once per newer release, and `getMe` once a day for the bot's name | The message, with `TELEGRAM_BOT_TOKEN` |
 | `planetai.fab.city/node0/get/VERSION` | Hourly, unless `UPDATE_CHECK=off` | Nothing about the house |
 | GitHub's `registry.json` | Hourly, unless `UPDATE_CHECK=off` | Nothing about the house |
-| GBIF | With `SPECIES_MATCH=on` and the eyes pack on: each new scientific name, and weekly the country's checklist and the record counts for the cell the node stands in and the six around it; and each area pulled on Place, at most once a day per area | A name, a country, seven cells, an area's outline |
+| GBIF | With `SPECIES_MATCH=on` and the eyes pack on: each new scientific name, and weekly the country's checklist and the record counts for the cell the node stands in and the six around it; and each area pulled on Place, at most once a day per area | A name, a country, seven cells with the node's own in the middle, an area's outline |
 | Open-Meteo | With `FORECAST_OPENMETEO=1` and the forecast pack on, each area pulled on Place, at most once an hour per area | The area's centre |
 | `POST {RETICULUM_URL}/send` | Each act-level alert | The alert text |
 | MQTT | Each act-level alert (`MESH_ALERTS=1`), Home Assistant discovery (`HA_DISCOVERY=1`) | The alert's first line, discovery and state topics |

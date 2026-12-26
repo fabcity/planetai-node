@@ -56,10 +56,10 @@ waits under built, off at first: the water works round the node and the origins 
 On a house the works' points go only to the keeper, so a screen without the token draws none. A printed sheet draws the
 mapped works on a community node and nothing of the supply on a house, and never a point the keeper typed. A tap on a work gives its
 kind, its name and who runs it. With the energy pack on, **Power grid**
-waits under built: the grid's plants, sized by what they can make, its substations and cable heads, and the node's
-seven cells with how many MW are made in each. Its line counts the plants and substations on the grid and says how
-far the nearest one is. The points and the cells need the screen's token. Nothing from inside the house is listed or
-drawn on Place, and neither are the rooms.
+waits under built: the grid's plants, sized by what they can make, its substations and cable heads, and seven
+cells, the one the node stands in and the six around it, with how many MW are made in each. Its line counts the plants
+and substations on the grid and says how far the nearest one is. The points and the cells need the screen's token.
+Nothing from inside the house is listed or drawn on Place, and neither are the rooms.
 
 ## The screen
 
@@ -115,8 +115,8 @@ To answer an issue from Now, open the drawing's form, choose the issue, say what
 At the foot of Place a block says what the report is and opens it: **Open the report** for the light sheet and
 **Dark version** for the black one. **Report, to print or save as PDF**, the last line in **Download**, opens the place
 as a sheet to print, with the pages of the report after it. **Place report** in Tools opens the same. The sheet is what the screen showed when you pressed it: the scale in view, the
-layers that are on, the satellite or the streets, and the maps on the screen. To print the seven cells, go to Village
-first.
+layers that are on, the satellite or the streets, and the maps on the screen. To print the node's cells, go to Cell
+scale first, with the token.
 
 The map sits in a black frame with a grid in metres, labelled from 0 m along its left and bottom edges, a scale bar
 under it and a north arrow. Beside it are the node's name and the scale, each layer that is on under its part of the
@@ -268,14 +268,16 @@ old line, so no sensor that counted before stops counting.
 
 ## The territory
 
-On a community node the map opens on the ground it covers, its seven resolution-7 cells, drawn as the 49
-resolution-8 cells inside them. Its own cell is filled in blue. A home that sends to it fills the cell it stands in,
+On a community node the map opens on its territory, the seven resolution-7 cells around it, drawn as the 49
+resolution-8 cells inside them. They differ from the cells it covers, which show at Cell scale. Its own cell is
+filled in blue. A home that sends to it fills the cell it stands in,
 never its point. A cell with a public station has a solid outline, and one with a radio the mesh gateway hears a
 dashed one. A cell where one of the node's own sensors was heard in the last 24 hours is a light blue, and every
 other cell is not read yet. When one cell holds more than one of these, the first in that order is drawn.
 
 Under the screen a line counts them, "The territory: 49 cells, 6 read", with one swatch for each kind of cell. A
-home or a station outside the seven is neither drawn nor listed there; the map's marks and Data › Sensors name it. A private node's map has none of this.
+home or a station outside those seven resolution-7 cells is neither drawn nor listed there; the map's marks and
+Data › Sensors name it. A private node's map has none of this.
 
 ## The tools
 
@@ -405,7 +407,8 @@ note and your name, and whether the image model on this node describes it. The i
 was taken, else in the node's cell; the node strips EXIF and GPS from the file and keeps it.
 
 **Species confirmed here** is the list under the species row: a table of what somebody here confirmed in an image,
-how often, where, and GBIF's open records by others in the node's seven cells, token only. Those seven are the cell it stands in and the six around it, also on a community node that covers more.
+how often, where, and GBIF's open records by others in the cell the node stands in and the six around it, token only.
+That count stays on those seven, however many cells the node covers.
 
 ## When the map is thin
 

@@ -7,10 +7,20 @@ A pack can add its own. There is nothing to set in Set up. The page looks as bef
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
 one more feed for the board. There is also a new page you can try at its own address, with only its Now working so far.
 
+- **26 Dec: the texts about the node's cells now say which cells they mean.** Some still said the node has seven. A
+  community node covers nineteen or more, a private one up to seven. GBIF is asked about the cell the node stands in and
+  the six around it. With all seven, GBIF can work out which one is the node's own, a cell about 1 km across. The help
+  under **Name species with GBIF** and the docs now say this, where they used to say an area about 2 km across. The docs
+  also sent you to Village to print the node's cells, which are drawn at Cell scale, with the token. See
+  [Place](docs/site/place.md#the-cells-it-covers). The help panel on Place gives the right cells too,
+  for the territory and for the species confirmed here.
+- **26 Dec: a pack's readout can come from a sensor on your own node.** Until now it never showed, even while the
+  sensor was sending. A private readout goes only with the admin or act token or over loopback, and never to an agent.
+  An indoor one needs one of the node's tokens, or loopback. See
+  [readouts on an issue](docs/PACKS.md#readouts-on-an-issue).
 - **26 Dec: on the new page, a pack's readings are drawn.** Under the layers you see each pack reading as a drawing
   first, then its figure. A pack you add yourself is drawn the same way, from what its `pack.yaml` declares. A readout
-  can also declare a `range` and a `line`, both optional. See [a declared section](docs/PACKS.md#a-declared-section). Readings from the
-  node's own devices don't show there yet.
+  can also declare a `range` and a `line`, both optional. See [a declared section](docs/PACKS.md#a-declared-section).
 - **26 Dec: on the new page, a node with several cells draws the same ground on every sheet.** With 19 cells the
   buildings were too small to see, so they have an edge now. An empty sheet no longer covers the one under it, and on
   a wide screen the distances sit in one row.
@@ -54,6 +64,9 @@ one more feed for the board. There is also a new page you can try at its own add
   figure, its day and what it asks of you. The other doors open today's page, and the page everybody uses is
   the same as before. Set up › This screen has a link to it. See
   [the new page](docs/site/dashboard.md#the-new-page-to-try).
+- **26 Dec: the short links on the new page are easier to press on a phone.** "Leave this one" and the links
+  to today's page were too thin for a finger. Each one now takes a press at least 44 px high, and the page looks the
+  same.
 - **25 Dec: the place pack fetches the shapes up to 1,500 m around you, and your figures keep the circle they had.**
   Buildings, green, roads, water and the satellite's footprints now come from 1,500 m around the node. Every figure
   still counts inside `PLACE_RADIUS_M`, 1,000 m unless you changed it, so history, charts and reports carry on as

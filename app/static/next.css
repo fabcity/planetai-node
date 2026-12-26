@@ -26,6 +26,12 @@ body { margin: 0; padding: 0 clamp(16px, 2.8vw, 40px) 56px; background: var(--nx
 h1, h2, h3, p, ol, ul, dl, dd, figure { margin: 0; padding: 0; }
 h1, h2, h3 { font-family: var(--nx-display); font-weight: 600; line-height: 1.12; text-wrap: balance; }
 a { color: var(--nx-cyan); text-underline-offset: 3px; }
+/* where the page is held in a hand, a link in a line of text takes a press above and below its words, and looks the same */
+@media (max-width: 1180px) {
+  :is(.nx-after, .nx-later, .nx-note) a { position: relative; }
+  :is(.nx-after, .nx-later, .nx-note) a::after { content: ""; position: absolute; inset: -14px 0; min-width: 5ch; }     /* the width is for a link that breaks over two lines */
+  .nx-after a::after { inset: -25px 0 -3px; }     /* the bar of tabs is right under this one */
+}
 button, input, textarea { font: inherit; color: inherit; }
 code { font: 500 .92em/1.4 var(--mono); }
 :focus-visible { outline: 2px solid var(--nx-amber); outline-offset: 2px; }

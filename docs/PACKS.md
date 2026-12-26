@@ -253,6 +253,12 @@ names no declared issue, or lacks a unit or a label, is left out with a line in 
 no row on the node shows nothing. A pack cannot change an issue's line, its distances, its hero or its sentences.
 `tests/test_pack_readouts.py` holds this.
 
+The sensor can be one a source reads or a device on your node, and a device shows its latest reading of the past 24
+hours. `GET /issues` sends a readout from an indoor sensor only with one of the node's tokens or over loopback. A
+readout of a private channel goes only with the admin or act token or over loopback, and never to a request with
+`X-Agent`. Everyone else gets the answer without it. In a declared section it is not counted as late either, and a
+section is left out of the answer when all of its readouts are held back for that caller.
+
 ### A layer
 
 A node lists its layers at `GET /layers`, one for each thing it can say about its ground, with a name, a figure, how

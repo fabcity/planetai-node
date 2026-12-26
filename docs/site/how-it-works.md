@@ -118,7 +118,7 @@ A pack's `cells.yml` computes the other Index cells the node has the data to fil
 | wild packs | hourly | unless `UPDATE_CHECK=off`, reads the list of wild packs from GitHub and tells the household once about a pack that is new on it |
 | workbench firmware | 6 hours | on a community node, unless `UPDATE_CHECK=off`, keeps a copy of the Bayu and Meshtastic firmware in `out/firmware/`, so the workbench flashes with no internet |
 | introduced species | hourly | only with the `eyes` pack on and `SPECIES_MATCH=on`: once a week reads the country's GRIIS checklist from GBIF |
-| others' records | hourly | only with the `eyes` pack on and `SPECIES_MATCH=on`: once a week counts GBIF's open records in each of the node's seven res-8 cells |
+| others' records | hourly | only with the `eyes` pack on and `SPECIES_MATCH=on`: once a week counts GBIF's open records in the res-8 cell the node stands in and in each of the six around it |
 | what the house learned | hourly | once a local day, in its first hour: what worked, what is usual, the alerts that may not fit, and the diary's entries |
 | subscribers' feeds | 2 min | only on a community node: turns the queued feed lines into one Telegram message per subscriber, holding all but a fire upwind in quiet hours and dropping a line held 12 hours |
 | weekly message | 10 min | only on a community node: on Mondays from 07:00 local, queues the weekly message once, for the subscribers who picked it |
@@ -185,7 +185,7 @@ Everything else leaves only when somebody here turns it on:
 | the Fab City hub | answering yes to `Let other PLANETAI nodes see this node?` in `planetai setup` or `planetai reticulum` | the hub, node #1 in Bali, sees the node's name and LXMF address, and the rough area only with presence on; never a reading |
 | live map tiles | `MAP_TILES=on` | which square of the planet the browser showing the dashboard is looking at, at resolution 8 and coarser |
 | an online model | `AGENT_PREFER` is `fallback` or `strongest` and an online key is set | the question asked of the bot or the ask pane, and the node's answers to the model's tool calls. At the default, `private`, both use a model on this machine or your own network |
-| species names | Name species with GBIF (`SPECIES_MATCH=on`) | a finding's scientific name; the weekly reads tell GBIF the country and the shapes of the cell the node stands in and the six around it |
+| species names | Name species with GBIF (`SPECIES_MATCH=on`) | a finding's scientific name; the weekly reads tell GBIF the country and the shapes of the cell the node stands in and the six around it, so GBIF can work out which one is the node's own |
 | offers | the household marks a thing to lend or give | its class, name, condition and count at the node's cell, public at `GET /offers` and in the export |
 | a detailed basemap | somebody types `planetai run place basemap` or `planetai run earth-engine basemap` | Protomaps, OpenAerialMap or Earth Engine learn once which square the node is in; after that the map is read from the node |
 | grid, rivers and Index place | the `energy` pack on, `planetai run hydro fetch`, `INDEX_PLACE` set | Overpass learns the bounding box of the node's grid, HydroSHEDS that somebody asked for a region's files, index.fab.city the place's slug |
