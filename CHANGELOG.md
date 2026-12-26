@@ -5,8 +5,11 @@
 I have put the node's layers in one place, and for each one the node now says how old it is and whether you can use it.
 A pack can add its own. There is nothing to set in Set up. The page looks as before, only that the workbench and the
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
-one more feed for the board. There is also a new page you can try at its own address, with only its Now working so far.
+one more feed for the board. There is also a new page you can try at its own address, with only its Now and its Node working so far.
 
+- **26 Dec: the new page has its Node.** It shows whether the node is working, what comes in and what goes out, its
+  sensors, its packs, how far back it reaches and what you can take from it. See
+  [Its Node](docs/site/dashboard.md#its-node).
 - **26 Dec: the node now says how much it kept in the last day, and how wide its announced cell is.**
   `/health/sources` counts the readings of the last 24 hours. `/presence` gives the side and area of the cell it
   announces, and nothing while presence is off.

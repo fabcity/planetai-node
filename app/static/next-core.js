@@ -149,7 +149,7 @@ const NX = (() => {
 
   function draw() {
     const h = data.health || {}, at = newest(), line = sentence();
-    if (h.node) { $('#nx-node').textContent = h.node; entitle(); }
+    if (h.node) { $('#nx-nodename').textContent = h.node; entitle(); }
     $('#nx-city').textContent = h.city || '';
     $('#nx-age').textContent = at ? caps('as of ' + when(at)) : '';
     $('#nx-say').textContent = line; $('#nx-state').dataset.phase = state.phase;
