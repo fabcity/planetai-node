@@ -109,7 +109,7 @@ def ids(o) -> set:
 
 # the routes that list sensors, and the ones that carry a sensor some other way
 LISTS = ("/sensors", "/stats", "/trust", "/alerts", "/readings?limit=1000", "/sparks", "/issues")
-EXPORT = f"/export?day={NOW.date()}"
+EXPORT = f"/export?day={(NOW - timedelta(days=1)).date()}"   # a whole day of readings, whatever the hour the suite runs at
 OTHERS = ("/observations", "/issues/days", "/weekly", "/weekly?metric=pm25", EXPORT, "/nearby", "/energy", "/forecast", "/insights",
           "/layers", "/reach", "/rho", "/shape", "/series", "/effect", "/learned/place", "/nodes", "/cells", "/sources",
           "/report/latest", "/exports", "/offers", "/supply", "/health", "/presence", "/llms.txt", "/packs")
@@ -218,6 +218,7 @@ node("private", "off")
 for p in LISTS:
     check(f"private {p} at off", stranger.get(p).status_code == 403)
 text = read(stranger, EXPORT)
+check("the day asked for holds hours", json.loads(text).get("hourly"), text[:120])
 check("private /export at off: no id", not any(s in text.replace(NEAR, "") for s in OWN))
 
 # ---- a community node
@@ -346,6 +347,38 @@ settings.own_secret = secret
 check("no answer without the value the stand-ins are made from", r.status_code == 503, r.status_code)
 check("it answers again once the value is read", SELF not in read(stranger, "/sensors"))
 
+
+def once(real, nth=1):
+    """real, but its nth call fails."""
+    calls = []
+
+    def f(*a, **k):
+        calls.append(1)
+        return unread() if len(calls) == nth else real(*a, **k)
+    return f
+
+
+# a read that fails and one that works in the same answer: the answer does not go out half swapped
+for path in ("/sensors", f"/readings?sensor_id={SELF}&limit=5"):
+    node("private")
+    secret, settings.own_secret = settings.own_secret, once(settings.own_secret)
+    r = stranger.get(path)
+    settings.own_secret = secret
+    check(f"{path.split('?')[0]}: no answer when one of its reads of the sensors failed", r.status_code == 503, r.status_code)
+node("private")
+secret, settings.own_secret = settings.own_secret, once(settings.own_secret)
+said = main._unlabelled("Smoke in Zz estudio")
+settings.own_secret = secret
+check("no sentence in a file when a read of the sensors failed", said is None, said)
+said = main._unlabelled("Smoke in Zz estudio")
+check("the sentence is back with the next read", (said or "").startswith("Smoke in Room "), said)
+node("community")
+main._house_labels()
+main.db = once(shared, 2)     # the first is the route's own
+r = stranger.get("/issues")
+main.db = shared
+check("/issues: no answer when its read of the indoor sensors failed", r.status_code == 503, r.status_code)
+
 # a question without a sensor in it does not read the sensors
 node("private")
 main.db = lambda: seconds.append("read") or shared()
@@ -387,6 +420,12 @@ check("/weekly: a stranger sees its stand-in", alias in said_as(got, "id") and "
       week.text[:80])
 check("/weekly: and in the rows of its parts", bool(rows) and not any("temp" in r for r in rows if isinstance(r, list)), len(rows))
 check("/weekly: the metric keeps its name", got.get("metric") == "temp", got.get("metric"))
+said = main._unlabelled("temp is silent since noon")
+check("a sentence in a file has the stand-in of a sensor called like a metric", said == f"{alias} is silent since noon", said)
+main._HOUSE["own"]["zz_level"] = ("Sensor 9", False)     # called like a metric only a pack knows
+got = json.loads(main._unhoused(b'{"metric": "zz_level", "metrics": ["zz_level"], "sensor_id": "zz_level", "zz_level": 1}', "/readings"))
+check("a metric's name stays under metric", (got["metric"], got["metrics"]) == ("zz_level", ["zz_level"]), got)
+check("the sensor called like it is swapped", got["sensor_id"] == "Sensor 9", got)
 
 # ---- the node's own random value: made once, kept in the database, the same for every process that asks
 con.rollback()

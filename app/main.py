@@ -1185,6 +1185,7 @@ def _house_labels() -> list[tuple[str, str]]:
         ids = [(r["sensor_id"], bool(r.get("indoor"))) for r in rows if r.get("sensor_id")]
         own = _stand_ins(ids) if ids else {}
     except Exception:  # noqa: BLE001 — the list or the value the stand-ins are made from can't be read: the last ones stay
+        _missed(_HOUSE, writes)
         return _HOUSE["map"]
     rooms = sorted({(r.get("room") or "").strip() for r in rows} - {""})
     names = sorted({(r.get(k) or "").strip() for r in rows for k in ("name", "source_name")} - {""} - set(rooms))
@@ -1212,6 +1213,7 @@ def _own_ids() -> dict[str, str]:
 
 
 _WRITES = {"n": 0}      # how many sensor rows this process has written
+_MISS = {"last": None}  # a new mark each time a list of sensors was needed and none could be had
 
 
 def _fresh(kept: dict) -> bool:
@@ -1224,8 +1226,16 @@ def _sensors_changed() -> None:
     _WRITES["n"] += 1
 
 
+def _missed(kept: dict, writes: int) -> None:
+    """A read of _HOUSE or _INDOOR failed. Unless the kept one holds every sensor written so far, what is made of it
+    now does not go out: _share_level and _unlabelled look for a new mark when they are done."""
+    if not (kept["at"] and kept.get("writes", 0) >= writes):
+        _MISS["last"] = object()
+
+
 _URL = re.compile(r"https?://[^\s\"'<>)\]]+")
 _LABEL_KEYS = {"name", "source_name", "label"}      # what people call a sensor: a name that is its id is still a name
+_METRIC_KEYS = {"metric", "metrics"}                # what a sensor measures: a metric's name is never an id here
 _ID_KEYS = {"sensor_id", "sensors", "id", "picked"}  # where an id stands by itself, on any route
 _ID_KEYS_ON = {"/sparks": {"series"}, "/weekly": {"rows"}}   # and on these: series named by sensor, rows as plain lists
 
@@ -1236,11 +1246,11 @@ def _any_of(words) -> re.Pattern | None:
     return re.compile(r"(?<![\w-])(?:" + "|".join(map(re.escape, words)) + r")(?![\w-])") if words else None
 
 
-def _own_swap(own: dict[str, str], house: bool, put=None):
+def _own_swap(own: dict[str, str], house: bool, put=None, spare=()):
     """The function that swaps the own ids in a text, each for put(id) or, without put, for what own says. In a house
-    a link to a sensor's page goes with them, by the id or by the number in it; None when nothing is left. An id that
-    is also a metric's name (temp) stays: in a text it is the metric, and _walk swaps it where an id stands."""
-    ids = _any_of(sid for sid in own if sid not in METRICS)
+    a link to a sensor's page goes with them, by the id or by the number in it; None when nothing is left. An id in
+    spare stays: one that is also a metric's name (temp) is mostly the metric, and _walk swaps it where an id stands."""
+    ids = _any_of(sid for sid in own if sid not in spare)
     pages = _any_of(set(own) | {n for n in (sid.partition("-")[2] for sid in own) if len(n) > 2}) if house else None
     put = put or own.__getitem__
 
@@ -1255,12 +1265,12 @@ def _own_swap(own: dict[str, str], house: bool, put=None):
 
 
 def _walk(obj, swap, names: set[str], whole: dict[str, str], at: set[str], key: str = ""):
-    """A copy of obj with swap run over every string and every key, but for a sensor's name. The ids in whole are
-    swapped only under the keys in at, where an id stands by itself."""
+    """A copy of obj with swap run over every string and every key, but for a sensor's name and a metric's. The ids in
+    whole are swapped only under the keys in at, where an id stands by itself."""
     if key in at and isinstance(obj, str) and obj in whole:
         return whole[obj]
     if isinstance(obj, str):
-        return obj if key in _LABEL_KEYS and obj.strip() in names else swap(obj)
+        return obj if key in _METRIC_KEYS or (key in _LABEL_KEYS and obj.strip() in names) else swap(obj)
     if isinstance(obj, list):
         return [_walk(x, swap, names, whole, at, key) for x in obj]
     if isinstance(obj, dict):
@@ -1285,7 +1295,7 @@ def _unhoused(body: bytes, path: str) -> bytes:
             if keys and isinstance(obj, list):
                 obj = [{**r, **{k: None for k in keys}} if isinstance(r, dict) else r for r in obj]
             if own:
-                obj = _walk(obj, _own_swap(own, placewords.is_house(), marks.__getitem__), {x for x, _ in labels},
+                obj = _walk(obj, _own_swap(own, placewords.is_house(), marks.__getitem__, METRICS), {x for x, _ in labels},
                             {sid: m for sid, m in marks.items() if sid in METRICS},
                             _ID_KEYS | _ID_KEYS_ON.get(path, set()))
             body = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode()
@@ -1299,11 +1309,14 @@ def _unhoused(body: bytes, path: str) -> bytes:
     return text.encode()
 
 
-def _unlabelled(text: str) -> str:
+def _unlabelled(text: str) -> str | None:
     """A sentence with the house's labels swapped, for a file that travels whoever asked for it (/export is CC BY,
     and `planetai ipfs` pins it), and in a house its own sensors' ids too. ponytail: only today's labels match, as in
-    _unhoused; a name dropped before a rename stays in that day's old sentences."""
+    _unhoused; a name dropped before a rename stays in that day's old sentences. None when the sensors can't be read."""
+    miss = _MISS["last"]
     labels, own = _house_labels(), _own_ids()
+    if _MISS["last"] is not miss:
+        return None
     if own and placewords.is_house():
         text = _own_swap(own, True)(text) or ""
     for label, alias in labels:
@@ -1348,6 +1361,7 @@ def _indoor_ids() -> set[str]:
             ids = {r["sensor_id"] for r in rows}
             names = {r.get(k) for r in rows for k in ("name", "source_name")} - {None, ""}
     except Exception:  # noqa: BLE001 — no database: no route answers from it either
+        _missed(_INDOOR, writes)
         return _INDOOR["ids"]
     _INDOOR.update(at=time.time(), writes=writes, ids=ids, names=names)
     return ids
@@ -1404,6 +1418,7 @@ async def _share_level(request, call_next):
     if request.url.path == "/tg" or request.url.path.startswith("/tg/"):
         return await call_next(request)    # the page's calls guard themselves by Telegram's signature (app/tg.py); a catalogue word or a JSON key must reach the page as it is
     from fastapi.responses import JSONResponse, Response
+    miss = _MISS["last"]
     if placewords.is_house() and request.scope.get("query_string"):
         request.scope["query_string"] = _own_question(request.scope["query_string"])
     # a stranger's /ask is gated in app/ask.py: the Wall's paragraph answers, nothing else does
@@ -1427,8 +1442,10 @@ async def _share_level(request, call_next):
             except ValueError:
                 pass
     body = _unhoused(body, request.url.path)
-    # the same for the node's own ids and names; a refusal carries no sensor row and keeps its own code
-    if not (_HOUSE["at"] and _HOUSE["writes"] >= writes) and resp.status_code < 400 and not rowless:
+    # the same for the node's own ids and names, and for any list the route itself could not read on the way; a refusal
+    # carries no sensor row and keeps its own code
+    read = _HOUSE["at"] and _HOUSE["writes"] >= writes and _MISS["last"] is miss
+    if not read and resp.status_code < 400 and not rowless:
         return JSONResponse(status_code=503, content={"error": "the node is starting; try again in a moment"})
     headers = {k: v for k, v in resp.headers.items() if k.lower() != "content-length"}
     return Response(body, status_code=resp.status_code, headers=headers)

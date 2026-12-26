@@ -190,8 +190,7 @@ def said(client, headers, path):
     main._INDOOR["at"] = 0.0
     r = client.get(path, headers=headers)
     assert r.status_code == 200, (path, r.status_code, r.text[:200])
-    # two answers, one clock apart: the dates, the "read at 21:30" of a caption and the ages move with it
-    text = re.sub(r"\d{4}-\d\d-\d\dT[0-9:.+-]+|\b\d\d:\d\d\b", "<time>", r.text)
+    text = re.sub(r"\d{4}-\d\d-\d\dT[0-9:.+-]+", "<time>", r.text)                  # two answers, one clock apart
     return json.loads(re.sub(r'"(age|silent)_minutes":\s*[\d.]+', r'"\1_minutes":0', text))
 
 
@@ -230,9 +229,11 @@ for kind in ("community", ""):
         assert (shown, card["expected"], card["missing"]) == (kept, len(kept), []), (kind or "house", who, card)
     for path in ("/issues", "/issues/days"):
         for who, (client, headers, private) in READERS.items():
-            a = said(client, headers, path)
+            minute = None
+            while minute != time.time() // 60:      # both answers inside one minute: a caption says "read at 21:30"
+                minute = time.time() // 60
+                a, b = said(client, headers, path), never_read(client, headers, path)
             assert ("777.7" in json.dumps(a)) is private or path == "/issues/days", (kind or "house", path, who)
-            b = never_read(client, headers, path)
             assert (a == b) is not private, (kind or "house", path, who)
     hush = [s for s in said(lan, ADMIN, "/issues")["stations"] if s["sensor_id"] == "zz-hush"]
     assert hush and hush[0]["read"]["pm25"]["value"] == 777.7, hush
