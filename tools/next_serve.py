@@ -269,8 +269,13 @@ class H(preview.H):
             return self.send(200, ask.docs_search((q.get("q") or [""])[0]))
         if u.path == "/ask/status":
             return self.send(404, {"detail": "no model is set up"})
+        if u.path.startswith("/ground/") and u.path != "/ground/meta":     # a tile the node holds, or nothing
+            if u.path.startswith("/ground/imagery/") and "/ground/imagery/tile" in TABS:
+                return self.send(200, *TABS["/ground/imagery/tile"](q))
+            return self.send(204, b"", "application/octet-stream")
         if u.path in TABS:
-            return self.send(200, TABS[u.path](q))
+            out = TABS[u.path](q)                  # a file comes with its type
+            return self.send(200, *out) if isinstance(out, tuple) else self.send(200, out)
         return super().do_GET()
 
     def do_POST(self):                            # noqa: N802

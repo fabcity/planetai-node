@@ -1,0 +1,166 @@
+"""What the Map door asks, answered with no database: made-up ground over the open ocean, measured and ranked by the
+node's own code. Five thousand buildings and two hundred notes, so the browser check moves a full map."""
+import io
+import math
+import random
+import sys
+from pathlib import Path
+
+import h3
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "app"))
+import frame  # noqa: E402
+import ground  # noqa: E402
+import kilometre  # noqa: E402
+import packs  # noqa: E402
+import questions  # noqa: E402
+from issues import geometry  # noqa: E402
+
+SEA = (-21.5, 80.3)
+MID = ground.middle(*SEA)
+HOME = h3.latlng_to_cell(*SEA, 8)
+FRAME = frame.frame(SEA, [HOME])
+MAP_AT, SEEN_AT = "2026-09-06", "2026-09-07"
+EAST = 111320 * math.cos(math.radians(SEA[0]))
+AT = dict(zip(("lat", "lon"), MID))
+
+
+def _lonlat(x, y):
+    """Metres east and north of the middle, as lon, lat."""
+    return [round(AT["lon"] + x / EAST, 7), round(AT["lat"] + y / 111320, 7)]
+
+
+def _shape(kind, type_, coordinates, **more):
+    return {"type": "Feature", "properties": {"kind": kind, **more}, "geometry": {"type": type_, "coordinates": coordinates}}
+
+
+def _box(x, y, r):
+    return [[_lonlat(x - r, y - r), _lonlat(x + r, y - r), _lonlat(x + r, y + r), _lonlat(x - r, y + r), _lonlat(x - r, y - r)]]
+
+
+def _ground():
+    rng = random.Random(8)
+
+    def somewhere(far=1100):
+        d, a = far * rng.random() ** .5, rng.random() * math.tau
+        return d * math.cos(a), d * math.sin(a)
+    out = [_shape("green", "Polygon", _box(*somewhere(900), rng.randint(35, 80))) for _ in range(40)]
+    for i in range(-10, 11):                       # streets that wander a little, each way
+        for turn in (False, True):
+            line = [(t, i * 105 + 30 * math.sin(t / 230 + i)) for t in range(-1100, 1101, 100)]
+            out.append(_shape("road", "LineString", [_lonlat(*(p[::-1] if turn else p)) for p in line]))
+    for i in range(5000):
+        x, y = somewhere()
+        out.append(_shape("sat" if i % 6 == 0 else "building", "Polygon", _box(x, y, 3 + rng.random() * 5)))
+    out += [_shape("poi", "Point", _lonlat(*somewhere(900)), name=f"made-up place {n}") for n in range(1, 41)]
+    return out
+
+
+GROUND = _ground()
+
+
+def _plan(q: dict) -> dict:
+    wanted = set((q.get("kinds") or ["building,green,road,poi,sat"])[0].split(","))
+    return {"type": "FeatureCollection", "center": [AT["lon"], AT["lat"]],
+            "features": [f for f in GROUND if f["properties"]["kind"] in wanted]}
+
+
+def _cells(size: str) -> list:
+    res = kilometre.SIZES[size]
+    rows = []
+    for n, cid in enumerate(kilometre.touching(MID, 1000, res), 1):
+        ring = [[round(v) for v in FRAME.metres(lng, lat)] for lat, lng in h3.cell_to_boundary(cid)]
+        far = max(math.hypot(x, y) for x, y in ring)
+        inside = 100 if far < 1000 else 70 if far < 1100 else 30
+        share = dict(zip(kilometre.SHARES, kilometre.hundred([10 + n % 23, 20 + (n * 7) % 31, 8 + n % 5, n % 4, 30])))
+        built, only = (n * 13) % 90 + 4, (n * 5) % 11
+        names = [{"name": f"made-up place {n}", "group": "food"}] if n % 4 == 0 else []
+        rows.append({"n": n, "inside": inside, "outline": ring + ring[:1], "map": built, "satellite": built + only,
+                     "only_satellite": only, "road_m": (n * 37) % 420, "path_m": (n * 19) % 180, "names": names, "share": share})
+    kilometre.rank(rows)
+    for r in rows:
+        key = kilometre.kind(r)
+        r["kind"] = {"key": key, **kilometre.KINDS[key]}
+    return rows
+
+
+LIST = {size: _cells(size) for size in kilometre.SIZES}
+
+
+def _kilometre(q: dict) -> dict:
+    size = (q.get("cells") or ["small"])[0]
+    return {"cells": size, "edge_m": ground._edge_m(h3.latlng_to_cell(*MID, kilometre.SIZES[size])),
+            "radius_m": 1000, "map_at": MAP_AT, "satellite_at": SEEN_AT, "list": LIST[size]}
+
+
+def _meta(q: dict) -> dict:
+    """A node that holds its satellite picture and neither a street map nor a drone mosaic."""
+    return {"layers": {"imagery": {"attribution": "Contains modified Copernicus Sentinel data 2026", "from": "2025-10-01",
+                                   "to": "2026-09-30", "metres_per_pixel": 10}},
+            "on_disk": {"vector": False, "imagery": True, "drone": False, "glyphs": False, "wind": False},
+            "fetch": {"vector": "planetai run place basemap --only vector", "drone": "planetai run place basemap --only drone",
+                      "imagery": "planetai run earth-engine basemap"}}
+
+
+def _numbers(q: dict, name: str, default: str = "") -> list:
+    return [float(v) for v in (q.get(name) or [default])[0].split(",")]
+
+
+def _grid(q: dict) -> dict:
+    return geometry.grid(*_numbers(q, "bbox"), int((q.get("res") or ["8"])[0]), *SEA)
+
+
+def _rings(q: dict) -> dict:
+    return {"rings": geometry.rings(*SEA, _numbers(q, "km", "1,10"))}
+
+
+def _measure(q: dict) -> dict:
+    return geometry.measure([tuple(float(v) for v in p.split(",")) for p in q["path"][0].split(";")])
+
+
+def _maps(q: dict) -> dict:
+    return {"maps": [{"id": "made-up", "name": "Made-up notes"}]}
+
+
+def _marks(q: dict) -> dict:
+    rng = random.Random(200)
+    colours = ("#FFE600", "#00E5FF", "#FF3DCB")
+    marks = []
+    for i in range(200):
+        x, y = rng.uniform(-700, 700), rng.uniform(-700, 700)
+        type_, coords = (("Point", _lonlat(x, y)), ("LineString", [_lonlat(x, y), _lonlat(x + 40, y + 25)]),
+                         ("Polygon", _box(x, y, 14)))[i % 3]
+        marks.append({"id": i + 1, "kind": "note", "colour_hex": colours[i % 3],
+                      "geometry": {"type": type_, "coordinates": coords}})
+    return {"marks": marks}
+
+
+def _questions(q: dict) -> dict:
+    """The node's own questions, with some of what they read held."""
+    held = [{"key": k, "state": "live", "usable": {"word": "usable"}} for k in ("buildings", "green", "weather", "air")]
+    return {"schema": "questions-v0", "questions": questions.answer(questions.load(packs.manifests()), held, {})}
+
+
+def _png(image) -> tuple:
+    out = io.BytesIO()
+    image.save(out, "PNG")
+    return out.getvalue(), "image/png"
+
+
+TILE = _png(Image.blend(Image.effect_noise((256, 256), 50).convert("RGB"), Image.new("RGB", (256, 256), (58, 82, 60)), .65))
+
+
+def _earth(q: dict) -> dict:
+    return {"imagery": {"sentinel": list(range(2018, 2026)), "credit": ["Contains modified Copernicus Sentinel data, made-up years"]}}
+
+
+def _year(q: dict) -> tuple:
+    return TILE
+
+
+ROUTES = {"/ground/meta": _meta, "/place/geojson": _plan, "/geo/grid": _grid, "/geo/rings": _rings, "/geo/measure": _measure,
+          "/place/maps": _maps, "/place/maps/made-up/marks": _marks, "/questions": _questions,
+          "/ground/imagery/tile": lambda q: TILE}                     # tools/next_serve.py gives every tile address this one
+if not (Path(__file__).parent / "place.py").exists():                 # the Place door answers these three where it is built
+    ROUTES |= {"/place/kilometre": _kilometre, "/earth": _earth, "/earth/frame.png": _year}

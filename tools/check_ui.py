@@ -58,6 +58,8 @@ DOORS = {"place", "index"}
 _packs = [yaml.safe_load(open(f)) or {} for f in sorted(glob.glob("packs/*/pack.yaml"))]
 PACK_NAMES = {str(p.get("id")) for p in _packs if p.get("id")} - DOORS
 METRIC_NAMES = {str(m) for p in _packs for m in (p.get("metrics") or [])}
+# Words that are addresses here, a route or a layer of the base map, and happen to be a pack's or a metric's too.
+ADDRESSES = {"next-map.js": {"earth", "buildings"}}
 
 
 def strip_comments(text):
@@ -660,6 +662,8 @@ def check(page):
     for f, src in JS_SRC:
         for what, names in (("pack", PACK_NAMES), ("metric", METRIC_NAMES)):
             for n in sorted(names):
+                if n in ADDRESSES.get(f, ()):
+                    continue
                 if re.search(rf"(['\"`]){re.escape(n)}\1", src) or (what == "metric" and re.search(rf"\.{re.escape(n)}\b(?!\()", src)):
                     fault(f"names the {what} {n}. The page draws what the node lists and knows none of it by name.", f)
 

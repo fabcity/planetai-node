@@ -5,8 +5,11 @@
 I have put the node's layers in one place, and for each one the node now says how old it is and whether you can use it.
 A pack can add its own. There is nothing to set in Set up. The page looks as before, only that the workbench and the
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
-one more feed for the board. There is also a new page you can try at its own address, with only its Now working so far.
+one more feed for the board. There is also a new page you can try at its own address, with its Now and its Map working so far.
 
+- **27 Dec: the new page has its Map.** You can move around your ground on the plan, the streets, the satellite or a drone
+  picture, press a cell to read it and measure a distance. A base your node has not fetched says which command brings it.
+  See [Map](docs/site/dashboard.md#map).
 - **26 Dec: a note keeps its number and its first day.** Every drawing now says when it was first made and when it was
   last changed. If two people change the same one, the second is told and sees what is there now. A map's notes also come
   as a spreadsheet, in metres from the middle of your cell and without coordinates, at
