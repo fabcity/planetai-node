@@ -643,9 +643,11 @@
     } else if (PART[what]) { fold(PART[what][0], true); drawnBy(PART[what][0]).scrollIntoView(); }
   }
   NX.door('place', {
-    title: 'Place',
+    title: 'place',
     open(section, rest) { if (!built) { skeleton(); built = true; } wanted = rest || []; if (got.km[st.size] !== undefined) goTo(wanted); },
     draw() {
+      const at = (NX.data.layers || {}).as_of;
+      drawnBy('kick').textContent = NX.caps(['Place', (NX.data.health || {}).city, at ? `${NX.day(at)}, ${NX.time(at)}` : ''].filter(Boolean).join(' · '));
       const first = got.km[st.size] === undefined && !st.asked;
       if (first) goTo(wanted); else ask();
     },
