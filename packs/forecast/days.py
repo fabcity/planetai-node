@@ -16,6 +16,8 @@ from zoneinfo import ZoneInfo
 from issues.engine import _line_key, apparent
 
 OM, CAMS, MARINE, BMKG, GAP = "forecast-om", "forecast-cams", "forecast-marine", "forecast-bmkg", "forecast-gap"
+# what the adapters call them, for the answer that has to name one before it has written a row
+CALLED = {OM: "Open-Meteo forecast", CAMS: "Open-Meteo CAMS air forecast", MARINE: "Open-Meteo Marine forecast"}
 BASES = (BMKG, OM, CAMS, MARINE, GAP)
 GFSWAVE = "forecast-gfswave"    # the sea's second wave model: read by the coast pack's swell warning, never drawn here
 ATTRIBUTION = ["BMKG (Badan Meteorologi, Klimatologi, dan Geofisika), api.bmkg.go.id",
@@ -234,7 +236,7 @@ def _sources(who: list[dict], rows: list[dict], openmeteo: bool, coast: bool) ->
         own = next((w for w in mine if w["sensor_id"] == b), mine[0] if mine else None)
         if own is None or not any(base(r["sensor_id"]) == b for r in rows):
             if (b in (OM, CAMS) and openmeteo) or (b == MARINE and openmeteo and coast):
-                out.append({"sensor_id": b, "absent": True})
+                out.append({"sensor_id": b, "name": CALLED[b], "absent": True})
             elif own is not None:
                 out.append(_source(own))
             continue

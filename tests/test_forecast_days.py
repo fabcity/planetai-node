@@ -301,8 +301,10 @@ assert max(h["ts"] for h in answer([W_OM], FULL_ROWS, hours=6)["hours"]) <= (NOW
 
 # a source whose switch is on and has no rows is named; Open-Meteo off says so (Review Focus 1)
 gone = answer([W_BMKG, W_OM], synth(OM, **om_fns()) + bmkg_rows())
-assert {"sensor_id": CAMS, "absent": True} in gone["sources"] and {"sensor_id": MAR, "absent": True} in gone["sources"]
-assert {"sensor_id": MAR, "absent": True} not in answer([W_OM], synth(OM, **om_fns()), coast=False)["sources"], "no coast, no sea asked"
+NO_CAMS = {"sensor_id": CAMS, "name": "Open-Meteo CAMS air forecast", "absent": True}
+NO_SEA = {"sensor_id": MAR, "name": "Open-Meteo Marine forecast", "absent": True}
+assert NO_CAMS in gone["sources"] and NO_SEA in gone["sources"], "a source that never answered still has its name"
+assert NO_SEA not in answer([W_OM], synth(OM, **om_fns()), coast=False)["sources"], "no coast, no sea asked"
 ALL_WHO = [W_BMKG, W_OM, W_CAMS, W_MAR, sensor("forecast-gap", "BMKG against Open-Meteo")]
 stale = answer(ALL_WHO, FULL_ROWS + synth("forecast-gap", fc_temp_gap=lambda i: 1.0), openmeteo=False, coast=False, hours=72)
 assert stale == FIXTURES["om_off"], "Open-Meteo switched off: the last fetch's om, cams, marine and gap rows are not drawn for 72 h"
