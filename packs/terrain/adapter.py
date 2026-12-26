@@ -537,7 +537,8 @@ def drawing(cov: dict, own: set[str]) -> dict | None:
     read again in drawing_window(), and the water is routed over the whole of it, so a stream enters the square with
     the ground it has drained outside. `cells` names those the window covers wholly; None when it covers none.
     `half_m` is SQUARE_M when the lines also fill the square that far each way from the middle of the home cell, and
-    None when the window ends too near for it."""
+    None when the window ends too near for it or a height file has no height in a part of it. `step_m` comes from the
+    ground round the cells alone, so it is the same with the square and without it."""
     import h3
     from rasterio.warp import transform_bounds
     at = drawing_window()
@@ -550,23 +551,32 @@ def drawing(cov: dict, own: set[str]) -> dict | None:
     if not cells:
         return None
     z, sea, dx, dy, _, tr, crs = raster(cov, at)
+
+    def around(points, more):
+        """The pixels whose centres lie in the square round these (lat, lon) and `more` metres past it."""
+        mlat, mlon = degrees(lat, more)
+        s_, n_ = min(p[0] for p in points) - mlat, max(p[0] for p in points) + mlat
+        w_, e_ = min(p[1] for p in points) - mlon, max(p[1] for p in points) + mlon
+        x0, y0, x1, y1 = transform_bounds("EPSG:4326", crs, w_, s_, e_, n_)
+        (left, top), (right, foot) = ~tr * (x0, y1), ~tr * (x1, y0)
+        r0, r1 = max(0, math.ceil(top - 0.5)), min(z.shape[0], math.floor(foot - 0.5) + 1)
+        c0, c1 = max(0, math.ceil(left - 0.5)), min(z.shape[1], math.floor(right - 0.5) + 1)
+        return slice(r0, max(r0, r1)), slice(c0, max(c0, c1))
+
     pts = [p for c in cells for p in h3.cell_to_boundary(c)]
-    half = SQUARE_M if radius >= SQUARE_M + 100 else None
+    near = part = around(pts, 100)
+    up, side = degrees(lat, SQUARE_M)
+    square = [(lat - up, lon - side), (lat + up, lon + side)]
+    # a line ends on the centre of a pixel, so it reaches the square's side only with a height one pixel past it
+    missing = cov["kind"] == "file" and sea[around(square, max(dx, dy))].any()
+    half = SQUARE_M if radius >= SQUARE_M + 100 and not missing else None
     if half:
-        up, side = degrees(lat, half)
-        pts += [(lat - up, lon - side), (lat + up, lon + side)]
-    mlat, mlon = degrees(lat, 100)
-    s_, n_ = min(p[0] for p in pts) - mlat, max(p[0] for p in pts) + mlat
-    w_, e_ = min(p[1] for p in pts) - mlon, max(p[1] for p in pts) + mlon
-    x0, y0, x1, y1 = transform_bounds("EPSG:4326", crs, w_, s_, e_, n_)
-    (left, top), (right, foot) = ~tr * (x0, y1), ~tr * (x1, y0)
-    r0, r1 = max(0, math.ceil(top - 0.5)), min(z.shape[0], math.floor(foot - 0.5) + 1)      # the centres in the box
-    c0, c1 = max(0, math.ceil(left - 0.5)), min(z.shape[1], math.floor(right - 0.5) + 1)
+        part = around(pts + square, 100)
+    r0, c0 = part[0].start, part[1].start
     f = fill(z, sea)
     k, _ = steepest(f, dx, dy)
     acc = accumulate(f, sea, k)
-    part = (slice(r0, max(r0, r1)), slice(c0, max(c0, c1)))
-    land = z[part][~sea[part]]
+    land = z[near][~sea[near]]
     step = 5 if land.size and land.max() - land.min() > 60 else 2
 
     def feature(line, **props):
