@@ -251,7 +251,7 @@ print("  /wall: 403 without a token at SHARE_LEVEL=off, 200 at open")
 
 # ---- shape
 assert set(W) == {"home", "centre", "scales", "hours", "stations", "island", "roofs", "lab", "rivers", "basin", "river",
-                  "grid", "change", "house", "own", "smoke"}, sorted(W)
+                  "grid", "change", "house", "own", "smoke", "scenes"}, sorted(W)
 assert W["smoke"] is None, W["smoke"]            # no look for smoke yet
 _look = [{"metric": "smoke_local", "value": 1.0}, {"metric": "smoke_local_sector", "value": 7.0},
          {"metric": "smoke_local_km_from", "value": 2.0}, {"metric": "smoke_local_km_to", "value": 5.0},
@@ -275,7 +275,7 @@ assert H["swell_m"] == [None] * 23 + [1.23] and H["wave_from"] == [None] * 24
 assert [s["lat"] for s in W["stations"]] == [-8.812, -8.7] and W["stations"][0]["lon"] == 115.123, W["stations"]
 assert h3.great_circle_distance((LAT, LON), (LAT - 14.9 / 111.32, LON), unit="km") < 15, "the far one is inside BAD's ring"
 assert h3.great_circle_distance((LAT, LON), (LAT + 0.16 / 111.32, LON), unit="m") > 150, "and BAD keeps the near one"
-ids = next(a[0][0] for q, a in reversed(SEEN) if "readings_1h h" in q)
+ids = next(a[0][0] for q, a in reversed(SEEN) if q == wall_mod._HOURLY)
 assert "bad-far" not in ids and "bad-near" not in ids and "bad-1" in ids, "dropped before their hours are read"
 assert "msh-64e0bfd1" not in ids and "sc-19898" not in ids, "only the station packs' sources are stations"
 assert (-8.79, 115.15) not in [(s["lat"], s["lon"]) for s in W["stations"]] and len(W["stations"]) == 2
@@ -286,7 +286,7 @@ assert W["island"]["at"] == iso(NOW) and len(W["island"]["items"]) == 1, "the st
 assert W["island"]["items"][0]["place"] == "Kabupaten Badung Sempidi" and W["island"]["items"][0]["official"] is True
 assert W["roofs"] == {"osm_in_cells": 214, "mapped_radius_m": int(1000 - wall.circum_m(HOME)) // 100 * 100}, W["roofs"]
 assert W["roofs"]["mapped_radius_m"] == 400, "the run's 1000 m less the cell, never the 5000 m Set up row, whole 100 m"
-roof_r = next(a[0][2] for q, a in reversed(SEEN) if "place_features" in q)
+roof_r = next(a[0][2] for q, a in reversed(SEEN) if q == wall_mod._ROOFS)
 assert roof_r == 400, ("the roofs are counted over the radius the Wall says", roof_r)
 assert W["lab"] == {"name": "Fab Lab Bali", "lat": -8.681, "lon": 115.231,
                     "km": wall.km_from((clon, clat), 115.2312345, -8.6812345)}, W["lab"]
@@ -363,7 +363,7 @@ def round_the_cell():
         assert h3.latlng_to_cell(la, lo, 8) == HOME
         os.environ.update(NODE_LAT=str(la), NODE_LON=str(lo))
         w_ = c.get("/wall").json()
-        out.append((w_["roofs"], next(a[0] for q, a in reversed(SEEN) if "place_features" in q), w_["river"]))
+        out.append((w_["roofs"], next(a[0] for q, a in reversed(SEEN) if q == wall_mod._ROOFS), w_["river"]))
     os.environ.update(NODE_LAT=str(LAT), NODE_LON=str(LON))
     assert all(x == out[0] for x in out), out
     return out[0]

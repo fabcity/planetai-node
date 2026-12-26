@@ -37,7 +37,7 @@ ran = {}                      # {page: [rules]}, printed at the end: a rule that
 main = open("app/main.py").read()
 routes = set(re.findall(r'@app\.(?:get|post|put)\("(/[a-z_./{}-]*)"', main))   # paths may nest: /place/geojson
 # a pack's own routes (packs/<id>/routes.py, mounted by packs.routers() with no prefix): /forecast, /nearby
-for _f in glob.glob("packs/*/routes.py") + [f for f in glob.glob("app/*.py") if "APIRouter(" in open(f).read()]:   # and every core router with no prefix
+for _f in glob.glob("packs/*/routes.py") + [f for f in glob.glob("app/*.py") if re.search(r"APIRouter\((?!prefix)", open(f).read())]:   # and every core router with no prefix
     routes |= set(re.findall(r'@router\.(?:get|post|put)\("(/[a-z_./{}-]*)"', open(_f).read()))
 # app/issues/api.py is an APIRouter mounted with include_router, and this FastAPI version defers
 # that — app.routes holds an _IncludedRouter with no .path, so nothing here can see /issues by
@@ -45,9 +45,6 @@ for _f in glob.glob("packs/*/routes.py") + [f for f in glob.glob("app/*.py") if 
 _api = open("app/issues/api.py").read()
 _prefix = (re.search(r'APIRouter\(prefix="([^"]+)"', _api) or [None, ""])[1]
 routes |= {(_prefix + p) or "/" for p in re.findall(r'@router\.(?:get|post|put)\("([^"]*)"', _api)}
-# app/kilometre.py and app/frame.py are routers with no prefix whose APIRouter takes arguments.
-for _f in ("app/kilometre.py", "app/frame.py"):
-    routes |= set(re.findall(r'@router\.(?:get|post|put)\("(/[a-z_./{}-]*)"', open(_f).read()))
 # app/ask.py is a router with no prefix: GET /ask/status, POST /ask, GET /docs/search.
 routes |= set(re.findall(r'@router\.(?:get|post|put)\("(/[^"]*)"', open("app/ask.py").read()))
 # GET and HEAD under one decorator (app/placepdf.py)

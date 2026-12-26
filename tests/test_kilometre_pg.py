@@ -82,7 +82,7 @@ def get(path="/place/kilometre", **params):
 got = get()
 assert got.status_code == 200, got.status_code
 none = got.json()
-assert none["map_at"] is None and none["list"] == [] and none["names"] == [] and none["empty"] == []
+assert none["map_at"] is None and none["list"] == [] and none["names"] == [] and none["empty"] == [] == none["kinds"]
 assert none["whole"] == {"map": None, "satellite": None, "only_satellite": None, "road_m": None, "path_m": None,
                          "mapped_of_hundred": None}
 # a stranger is refused by the share level; the backup token passes that and is refused by the router itself
@@ -158,6 +158,7 @@ assert list(rows[0]) == ["n", "kind", "inside", "outline", "map", "satellite", "
 assert set(rows[0]["kind"]) == {"key", "en", "id", "es"}
 assert body["sides"]["small"] == body["edge_m"] > body["sides"]["street"] > 0, body["sides"]
 assert sum(k["n"] for k in body["kinds"]) == len(rows) and all(set(k) == {"key", "en", "id", "es", "n"} and k["n"] for k in body["kinds"])
+assert {(k["key"], k["en"]) for k in body["kinds"]} == {(r["kind"]["key"], r["kind"]["en"]) for r in rows}
 for r in rows:
     for key, place in (r["less"] or {}).items():
         have = {"roof": r["share"]["roof"], "green": r["share"]["green"], "names": len(r["names"])}.get(key, r.get(key))

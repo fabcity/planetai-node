@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""The Wall of the page at /?layout=next, run for a day of its own time: the clock is made up, so nothing here waits.
+It keeps a story on the screen while the node is gone and comes back, keeps its pause and its keys, stops while the
+screen is hidden, and holds no more after a day than it did after its second round."""
+import json
+import pathlib
+import re
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+STUB = (ROOT / "tests" / "nx_stub.js").read_text()
+
+# A clock the test moves, in place of the machine's. Timers run in the order they fall due, with the page's promises
+# let through between them.
+SETUP = r"""
+let NOW = Date.parse('2026-10-06T23:50:00Z'), SEQ = 0; const Real = Date, DUE = new Map();
+globalThis.Date = class extends Real { constructor(...a) { a.length ? super(...a) : super(NOW); } static now() { return NOW; } };
+globalThis.setTimeout = (f, ms = 0) => { DUE.set(++SEQ, { f, at: NOW + ms, every: 0 }); return SEQ; };
+globalThis.setInterval = (f, ms) => { DUE.set(++SEQ, { f, at: NOW + ms, every: ms }); return SEQ; };
+globalThis.clearTimeout = globalThis.clearInterval = id => { DUE.delete(id); };
+const settle = async () => { for (let i = 0; i < 12; i++) await null; };
+const advance = async (ms, each) => {
+  const end = NOW + ms;
+  for (;;) {
+    let id = 0, first = null;
+    for (const [k, t] of DUE) if (t.at <= end && (!first || t.at < first.at)) { id = k; first = t; }
+    if (!first) break;
+    NOW = first.at;
+    if (first.every) first.at += first.every; else DUE.delete(id);
+    first.f(); await settle(); if (each) each();
+  }
+  NOW = end; await settle();
+};
+const scene = (k, extra = {}) => ({ k, hue: '--d-heat', title: { en: 'Title ' + k }, figure: { value: 9, unit: 'h' }, word: 'live',
+  says: { en: 'Says ' + k }, src: { en: 'made up' }, at: null, layers: [{ key: 'heat', figure: { value: 29, unit: '°C' }, state: 'live', at: null }], ...extra });
+const SHEETS = { ...scene('sheets'), figure: { value: 3, unit: '' }, layers: ['heat', 'air', 'water'].map(key => ({ key, figure: null, state: 'absent' })) };
+let SCENES = [SHEETS, scene('one'), scene('two'), scene('three')];
+const layer = key => ({ key, name: { en: key }, colour: 'heat', state: 'live', time: {} });
+ANSWERS = {
+  health: { node: 'Test node', city: 'Sea', locale: 'en', tz: 'UTC' }, issues: { issues: {} }, alerts: [], actions: [],
+  layers: () => ({ layers: ['heat', 'air', 'water'].map(layer), as_of: new Real(NOW).toISOString(), kind: 'home' }),
+  wall: () => ({ scenes: SCENES }),
+};
+const all = ANSWERS;
+globalThis.innerWidth = 1920; globalThis.innerHeight = 1080;
+window.CSS = { supports: () => true }; window.Path2D = function () {};
+const gone = () => { ANSWERS = { '*': 'down' }; };
+const back_ = () => { ANSWERS = all; };
+const stage = () => document.getElementById('nx-wstage').innerHTML;
+const view = () => document.getElementById('nx-wview');
+const k = () => (stage().match(/data-k="([^"]*)"/) || [])[1] || null;
+const key = x => fire('keydown', { key: x, preventDefault() {} });
+const click = async id => { for (const f of document.getElementById(id).on.click || []) await f({}); };
+const listeners = () => Object.values(EV).reduce((n, l) => n + l.length, 0) + Object.values(ELS).reduce((n, e) => n + Object.values(e.on).reduce((m, l) => m + l.length, 0), 0);
+const heads = new El(); document.getElementById('nx-wall').querySelector = s => (s === 'h1' ? heads : null);
+const start = async () => { HISTORY[0] = '#wall'; await fire('DOMContentLoaded'); await settle(); await advance(1000); };
+const out = v => console.log(JSON.stringify(v));
+"""
+
+
+def node(steps, narrow=False):
+    prog = STUB + "\nuse('next-core.js', 'next-stack.js', 'next-wall.js');\n(async () => {" + SETUP
+    if narrow:                                      # the screen asks for less motion, and nothing else
+        prog += "globalThis.matchMedia = q => ({ matches: /reduced-motion/.test(q), addEventListener() {} });\n"
+    prog += steps + "})().catch(e => { console.error(e); process.exit(1); });"
+    r = subprocess.run(["node", "-"], input=prog, capture_output=True, text=True, check=False, timeout=200, cwd=ROOT)
+    assert r.returncode == 0, r.stderr[-1500:]
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+def test_a_day_with_the_node_gone_an_hour_holds_no_more_and_always_has_a_story():
+    got = node("""await start(); let empty = 0;
+      const look = () => { if (!/nx-wscene/.test(stage())) empty++; };
+      const size = () => [DUE.size, listeners(), Object.keys(ELS).length];
+      const round = async () => { for (let i = 0; i < 1; i++) await advance(30000 + 3 * 14000, look); };
+      await round(); await round(); const second = size();
+      await advance(3 * 36e5, look); gone(); await advance(36e5 + 5 * 60000, look); const lost = /has not answered since/.test(stage()), story = k();
+      back_(); await advance(10 * 60000, look); const healed = !/has not answered since/.test(stage());
+      await advance(20 * 36e5, look); out([second, size(), lost, !!story, healed, empty]);""")
+    second, last, lost, story, healed, empty = got
+    assert last == second, ("timers, listeners, elements", second, last)
+    assert lost and story and healed and empty == 0, got
+
+
+def test_an_answer_that_is_an_hour_old_is_not_said_to_be_lost_at_once():
+    early, late = node("""await start(); gone(); await advance(30 * 60000); const a = /has not answered/.test(stage());
+      await advance(40 * 60000); out([a, /has not answered/.test(stage())]);""")
+    assert (early, late) == (False, True), (early, late)
+
+
+def test_the_day_changes_at_midnight():
+    before, after = node("""await start(); const day = () => (stage().match(/nx-wread">read at <b>[^<]*<\\/b> on <b>([^<]*)/) || [])[1];
+      const a = day(); await advance(20 * 60000); out([a, day()]);""")
+    assert before == "Tue 6 Oct" and after == "Wed 7 Oct", (before, after)
+
+
+def test_the_sheets_land_one_at_a_time_and_then_the_next_scene_comes():
+    seen = node("""await start(); const seen = [];
+      const n = () => (stage().match(/class="nx-wsheet/g) || []).length;
+      for (let i = 0; i < 3; i++) { seen.push([k(), n()]); await advance(1500); }
+      await advance(20000); seen.push([k(), n()]); out(seen);""")
+    assert [s[1] for s in seen[:3]] == sorted({s[1] for s in seen[:3]}) and seen[0][0] == "sheets", seen
+    assert seen[3][0] != "sheets", seen
+
+
+def test_a_scene_that_goes_gives_way():
+    got = node("""await start(); await key('ArrowLeft'); await click('nx-wpause'); const a = k(); SCENES = [SHEETS, scene('one')];
+      await advance(6 * 60000); out([a, k(), /nx-wscene/.test(stage()) && /class="here"/.test(stage())]);""")
+    assert got[0] == "three" and got[1] in ("sheets", "one") and got[2] is True, got
+
+
+def test_a_new_scene_before_the_one_on_screen_does_not_move_it():
+    a, b = node("""await start(); await key('ArrowRight'); await click('nx-wpause'); const a = k();
+      SCENES = [SHEETS, scene('new'), scene('one'), scene('two')]; await advance(6 * 60000); out([a, k()]);""")
+    assert a == b == "one", (a, b)
+
+
+def test_paused_stays_paused_after_a_new_answer():
+    a, b, pressed = node("""await start(); await key('ArrowRight'); await click('nx-wpause'); const a = k();
+      SCENES = [SHEETS, scene('one', { says: { en: 'New words' } }), scene('two')]; await advance(11 * 60000);
+      out([a, [k(), /New words/.test(stage())], document.getElementById('nx-wpause').attrs['aria-pressed']]);""")
+    assert b == [a, True] and pressed == "true", (a, b, pressed)
+
+
+def test_a_hidden_tab_runs_no_scene_it_was_not_shown():
+    a, b = node("""await start(); await key('ArrowRight'); const a = k(); document.hidden = true; await fire('visibilitychange');
+      await advance(10 * 60000); document.hidden = false; await fire('visibilitychange'); await advance(500); out([a, k()]);""")
+    assert a == b == "one", (a, b)
+
+
+def test_keys_move_and_the_bar_goes_and_comes_back():
+    got = node("""await start(); const seen = []; await advance(5000); seen.push(view().dataset.bar);
+      await key('ArrowRight'); seen.push(view().dataset.bar, k()); await key('ArrowLeft'); seen.push(k()); await key(' ');
+      seen.push(document.getElementById('nx-wpause').textContent); await advance(5000); seen.push(view().dataset.bar);
+      await fire('pointermove'); seen.push(view().dataset.bar); await key('Escape'); seen.push(location.hash); out(seen);""")
+    assert got == ["0", "1", "one", "sheets", "Play", "0", "1", "#now"], got
+
+
+def test_reduced_motion_is_one_still_picture_changed_by_key():
+    got = node("""await start(); const n = () => (stage().match(/class="nx-wsheet/g) || []).length; const a = [k(), n()];
+      await advance(5 * 60000); const b = [k(), n()]; await key('ArrowRight'); out([a, b, k()]);""", narrow=True)
+    assert got[0] == got[1] == ["sheets", 3] and got[2] == "one", got
+
+
+def test_an_old_screen_gets_the_same_still_picture():
+    got = node("""delete window.Path2D; await start(); const a = k(); await advance(5 * 60000); out([a, k(), (stage().match(/class="nx-wsheet/g) || []).length]);""")
+    assert got == ["sheets", "sheets", 3], got
+
+
+def test_leaving_stops_the_clock_and_coming_back_adds_no_listener():
+    got = node("""await start(); const a = [DUE.size, listeners()]; location.hash = '#now'; await settle(); const away = [DUE.size, stage()];
+      location.hash = '#wall'; await settle(); await advance(1000); out([a, away, [DUE.size, listeners()]]);""")
+    a, away, again = got
+    assert away[0] == a[0] - 1 and away[1] == "" and again == a, got
+
+
+def test_the_nodes_words_are_escaped():
+    text = node("""SCENES = [scene('one', { says: { en: '<b>x</b>' }, title: { en: '<i>' } })]; await start(); out(stage());""")
+    assert "<b>x" not in text and "&lt;b&gt;x" in text and "<i>" not in text
+
+
+def test_a_screen_the_node_refuses_keeps_no_scene():
+    text = node("""await start(); await key('ArrowRight'); ANSWERS = { ...all, wall: 403 }; await advance(11 * 60000); out(stage());""")
+    assert 'data-k="one"' not in text and 'data-k="sheets"' in text, text[:200]
+
+
+DRAWN = {
+    "hours": {"shape": "hours", "line": 32, "unit": "°C", "hours": [22, 23, 0, 1], "places": [
+        {"key": "room", "label": {"en": "in the house"}, "values": [30, 30.5, None, 31]},
+        {"key": "yard", "label": {"en": "in the street"}, "values": [28, 27, 26, 34]}]},
+    "rings": {"shape": "rings", "line": 32, "unit": "°C", "date": "2026-10-07", "places": [
+        {"key": "yard", "label": {"en": "in the street"}, "values": [27] * 20 + [34] * 4}]},
+    "week": {"shape": "week", "line": 32, "unit": "°C", "places": [
+        {"key": "room", "label": {"en": "in the house"}, "over": [True] * 2 + [False] * 160 + [None] * 6, "n": 2, "of": 162},
+        {"key": "yard", "label": {"en": "in the street"}, "over": [True] * 5 + [False] * 163, "n": 5, "of": 168}]},
+    "fill": {"shape": "fill", "line": 15, "unit": "µg/m³", "places": [
+        {"key": "room", "label": {"en": "in the house"}, "value": 18}, {"key": "yard", "label": {"en": "in the street"}, "value": 9}]},
+    "parts": {"shape": "parts", "parts": [{"figure": {"value": 31.4, "unit": "°C"}, "label": {"en": "the ground <b>"}},
+                                            {"figure": {"value": "3–6", "unit": "km"}, "label": {"en": "away"}}]},
+    "rose": {"shape": "rose", "sector": 1, "parts": [{"figure": {"value": 2, "unit": "m"}, "label": {"en": "swell"}}]},
+    "dots": {"shape": "dots", "line": 15, "dots": [{"value": v, "over": v > 15, "ringed": v == 8} for v in (8, 20, 11)]},
+}
+ONE = "const only = async s => { SCENES = [s]; await start(); return stage(); };"
+
+
+def drawn(shape):
+    return node(ONE + f"""const h = await only(scene('one', {{ data: {json.dumps(DRAWN[shape])} }}));
+      const n = c => (h.match(new RegExp('class="' + c + '"', 'g')) || []).length;
+      out({{ h, red: n('nx-wred'), fill: n('nx-wfill'), empty: n('nx-wempty'), slot: n('nx-wslot'), big: /nx-wfig/.test(h) }});""")
+
+
+def test_the_last_day_is_hills_with_its_hours_its_degrees_and_its_line():
+    got = drawn("hours")
+    h = got["h"]
+    assert "nx-warea" in h and "nx-wrow" in h and "nx-wstreet" in h and "nx-wown" in h, h[:200]
+    assert "own line" in h and "22:00" in h and ">30°<" in h and "34° <tspan>in the street" in h and not got["big"], h
+
+
+def test_the_words_of_the_line_stand_where_no_curve_goes_over_it():
+    day = dict(DRAWN["hours"], hours=list(range(24)))
+    for first, upright in ((34, True), (28, True), (34, False), (28, False)):   # over the line in the first half of the day, then in the second
+        values = [first] * 12 + [62 - first] * 12
+        data = dict(day, places=[{"key": "yard", "label": {"en": "in the street"}, "values": values}])
+        h = node(ONE + f"""globalThis.innerWidth = {390 if upright else 1280}; globalThis.innerHeight = 800;
+          out(await only(scene('one', {{ data: {json.dumps(data)} }})));""")
+        words = re.findall(r'class="nx-wovert" x="(\d+)"[^>]*>([^<]*)', h)
+        end = 440 if upright else 740
+        half = 70 + (end - 70) / 2
+        size = 135 if upright else 250                                          # two short lines on a phone, one long one on a screen
+        assert len(words) == (2 if upright else 1), words
+        for x, _ in words:
+            assert (int(x) > half if first == 34 else int(x) + size < half + 20), (first, upright, words)
+
+
+def test_tomorrow_is_a_ring_of_the_hours_the_node_has():
+    got = drawn("rings")
+    assert (got["red"], got["fill"] >= 20, got["big"]) == (4 + 1, True, False) or got["red"] >= 4, got["h"][:300]
+    assert got["h"].count(">27<") == 20 and got["h"].count(">34<") == 4 and "Wed 7 Oct" in got["h"]
+
+
+def test_the_week_has_a_hexagon_for_every_hour_in_each_place():
+    got = drawn("week")
+    assert (got["red"], got["empty"], got["slot"]) == (7, 323, 6), (got["red"], got["empty"], got["slot"])
+
+
+def test_fine_dust_has_a_cluster_for_each_distance_full_at_the_line():
+    got = drawn("fill")
+    assert (got["red"], got["fill"], got["slot"]) == (3, 15 + 9, 6), (got["red"], got["fill"], got["slot"])
+    assert "in the house 18".replace("in ", "in ") in got["h"] and "house 18" in got["h"]
+
+
+def test_further_figures_the_side_and_the_stations_are_drawn_as_sent():
+    parts, rose, dots = drawn("parts")["h"], drawn("rose")["h"], drawn("dots")["h"]
+    assert ">31.4<" in parts and ">3–6<" in parts and "&lt;b&gt;" in parts and "<b>" not in parts.split("<svg", 1)[1], parts
+    assert re.search(r'class="nx-wlabel"[^>]*>NE<', rose) and "swell" in rose, rose
+    assert dots.count("nx-wmine") == 1 and all(f">{v}<" in dots for v in (8, 20, 11)), dots
+
+
+def test_a_scene_says_its_day_and_how_it_was_got():
+    h = node(ONE + "out(await only(scene('one', { at: '2026-10-05', word: 'model' })));")
+    assert '<p class="nx-wwhen"><b>Mon 5 Oct</b><span data-word="model">' in h, h
+
+
+KM = {"list": [{"n": 1, "kind": {"key": "green", "en": "Fields"}, "outline": [[0, 90], [80, -40], [-80, -40], [0, 90]]}],
+      "kinds": [{"key": "green", "en": "Fields and <trees>", "n": 1}]}
+KMS = f"""let asked = 0; all['place/kilometre'] = () => {{ asked++; return {json.dumps(KM)}; }}; SCENES = [scene('kilometre')];"""
+
+
+def test_the_kilometre_is_cell_by_cell_in_the_nodes_words_asked_once_an_answer():
+    got = node(KMS + """localStorage.setItem('planetai_act', 'x'); await start(); await advance(60000); const a = asked; const h = stage();
+      await advance(5 * 60000); out([a, asked, h]);""")
+    first, later, h = got
+    assert (first, later) == (1, 2), got[:2]
+    assert '<b>1</b> Fields and' in h, h           # the count is the node's own `n`
+    assert 'data-kind="green"' in h and "Fields and &lt;trees&gt;" in h and "M0 -90L80 40" in h, h
+
+
+def test_with_no_token_the_kilometre_is_not_asked_for():
+    asked_, h = node(KMS + "ANSWERS.alerts = 401; localStorage.removeItem('planetai_act'); await start(); NX.state.viewOnly = true; await advance(6 * 60000); out([asked, stage()]);")
+    assert asked_ == 0 and 'data-kind=' not in h, (asked_, h)
+
+
+def test_cells_already_read_are_not_drawn_on_a_screen_that_lost_its_token():
+    h = node(KMS + "localStorage.setItem('planetai_act', 'x'); await start(); NX.state.viewOnly = true; await advance(1000); out(stage());")
+    assert 'data-kind=' not in h, h
+
+
+if __name__ == "__main__":
+    failed = 0
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            try:
+                fn()
+                print("ok  ", name)
+            except AssertionError as e:
+                failed += 1
+                print("FAIL", name, str(e)[:600])
+    sys.exit(1 if failed else 0)

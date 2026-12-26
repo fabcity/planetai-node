@@ -173,7 +173,18 @@
     <h1 id="nx-data-h" tabindex="-1">Data</h1>
   </section>
   <section class="nx-door" id="nx-wall" aria-labelledby="nx-wall-h" hidden>
-    <h1 id="nx-wall-h" tabindex="-1">Wall</h1>
+    <div class="nx-wview" id="nx-wview" data-bar="0">
+      <h1 class="nx-wh" id="nx-wall-h" tabindex="-1">Wall</h1>
+      <div class="nx-wstage" id="nx-wstage"></div>
+      <nav class="nx-wbar" aria-label="Wall keys">
+        <button type="button" class="nx-wkey" id="nx-wpause" aria-pressed="false">Pause</button>
+        <button type="button" class="nx-wkey" id="nx-wprev">Back</button>
+        <button type="button" class="nx-wkey" id="nx-wnext">Next</button>
+        <button type="button" class="nx-wkey" id="nx-wpaper" data-a="dark" data-b="light">Paper</button>
+        <a class="nx-wkey nx-wleave" id="nx-wleave" href="#now">Back to Now</a>
+      </nav>
+      <div class="nx-wcover" id="nx-wcover" aria-hidden="true"></div>
+    </div>
   </section>
   <section class="nx-door nx-pg" id="nx-p" aria-label="Your page" hidden></section>
 </main>
