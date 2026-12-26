@@ -69,6 +69,29 @@ def test_unbuilt_door_goes_to_todays_page():
         assert seen == ["now"] and last == 0, (word, seen, last)
 
 
+def test_an_unbuilt_door_keeps_the_rest_of_the_address():
+    typed, first, sent = node("""HISTORY[0] = '#place/report'; await wake(); const first = GONE.splice(0); location.hash = '#data/7';
+      const typed = GONE.splice(0); NX.go('data/7'); NX.go('map/satellite'); out([typed, first, GONE]);""")
+    assert first == [["replace", "/#place/report"]] and typed == [["replace", "/#data/7"]], (first, typed)
+    assert sent == [["assign", "/#data/7"], ["assign", "/#place"]], sent
+
+
+def test_a_tab_that_fails_does_not_stop_the_page():
+    calls, seen, told = node("""const told = []; console.error = e => told.push(String(e.message || e));
+      const bad = () => { throw new Error('a tab broke'); }; NX.door('place', {title: 'place', open: bad, draw: bad, close: bad});
+      HISTORY[0] = '#place'; await wake(); const phase = NX.state.phase; location.hash = '#now'; out([phase, shown(), told]);""")
+    assert calls == "ready" and seen == ["now"], (calls, seen)
+    assert told and set(told) == {"a tab broke"}, told
+
+
+def test_the_core_learns_by_itself_whether_a_model_is_set_up():
+    for answer, lacks in (("{model: 'x'}", False), ("404", True), ("'down'", False)):
+        said, drawn = node(f"""build('place'); ANSWERS['ask/status'] = {answer}; HISTORY[0] = '#place'; await wake();
+          out([NX.need(['model']), LOG.filter(x => x[1] === 'draw').length]);""")
+        assert bool(said) is lacks, (answer, said)
+        assert drawn >= 1, "the open door is drawn again once the answer is in"
+
+
 def test_unknown_word_opens_now():
     seen, gone = node("""build('place'); HISTORY[0] = '#place'; await wake(); const all = [];
       for (const w of ['#garden', '#%', '#constructor', '#/place', '']) { location.hash = '#place'; location.hash = w; all.push(shown()); } out([all, GONE]);""")
@@ -107,7 +130,7 @@ def test_links_and_the_line_follow_what_is_built():
 
 
 def test_need_says_one_sentence():
-    said = node("""await wake(); const all = {}; for (const w of ['map', 'satellite', 'sensor', 'model']) { const unknown = NX.need([w]); NX.state.has[w] = false; all[w] = [unknown, NX.need([w])]; NX.state.has[w] = true; all[w].push(NX.need([w])); }
+    said = node("""ANSWERS['ask/status'] = 'down'; await wake(); const all = {}; for (const w of ['map', 'satellite', 'sensor', 'model']) { const unknown = NX.need([w]); NX.state.has[w] = false; all[w] = [unknown, NX.need([w])]; NX.state.has[w] = true; all[w].push(NX.need([w])); }
       NX.state.viewOnly = false; const may = NX.need(['token']); NX.state.viewOnly = true; all.token = ['', NX.need(['token']), may]; NX.state.has.map = false; all.first = ['', NX.need(['model', 'map', 'token']), NX.need([])]; out(all);""")
     for word, (unknown, lacks, has) in said.items():
         assert unknown == has == "", f"{word}: said to be missing when the node has it, or has not said"

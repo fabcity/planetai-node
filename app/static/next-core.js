@@ -165,10 +165,12 @@ const NX = (() => {
      put here is not built yet, and its address leads to today's page. ---- */
   const DOORS = ['now', 'place', 'map', 'node', 'data', 'wall'], TITLE = { now: 'Now', place: 'Place', map: 'Map', node: 'Node', data: 'Data', wall: 'Wall' };
   const doors = { now: { title: 'now' } }, here = { name: 'now', rest: null };
-  const today = name => '/#' + (name === 'map' ? 'place' : name);
+  const today = (name, rest = []) => '/#' + (name === 'map' ? 'place' : [name, ...rest].join('/'));   /* today's map is a part of its Place */
   const section = name => $('#nx-' + name);
   function door(name, does) { doors[name] = does; bar(); }
-  function paint() { const d = doors[here.name]; if (data.layers && d.draw) d.draw(); }
+  /* A fault in one tab stays in that tab: the page still asks the node, and the other doors still open. */
+  function tell(name, what, ...said) { try { if (doors[name][what]) doors[name][what](...said); } catch (e) { console.error(e); } }
+  function paint() { if (data.layers) tell(here.name, 'draw'); }
   function show() { for (const name of DOORS) section(name).hidden = name !== here.name || !data.layers; }
   function entitle() { const h = data.health || {}; if (h.node) document.title = h.node + ' · ' + doors[here.name].title; }
   /* The links of the bar lead to today's page as they are written, so they still lead somewhere when a script fails. */
@@ -186,13 +188,13 @@ const NX = (() => {
     const hash = location.hash, part = hash.startsWith('#nx-') ? document.getElementById(hash.slice(1)) : null, inside = part && part.closest('.nx-door');
     const [word, ...rest] = hash.slice(1).split('/');
     const name = inside ? inside.id.slice(3) : hash.startsWith('#nx-') ? here.name : DOORS.includes(word) ? word : 'now';
-    if (!doors[name]) { location.replace(today(name)); if (here.rest) return; }     /* replaced, so the back key does not bring a person here again */
+    if (!doors[name]) { location.replace(today(name, rest)); if (here.rest) return; }     /* replaced, so the back key does not bring a person here again */
     const to = doors[name] ? name : 'now', was = here.name, first = !here.rest, same = to === was && !first;
     if (same && (hash.startsWith('#nx-') || rest.join('/') === here.rest.join('/'))) return;
-    if (!first && !same && doors[was].close) doors[was].close();
+    if (!first && !same) tell(was, 'close');
     here.name = to; here.rest = to === word ? rest : [];
     show(); bar(); entitle();
-    if (doors[to].open) doors[to].open(section(to), here.rest);
+    tell(to, 'open', section(to), here.rest);
     paint();
     if (same || !person) return;
     const head = section(to).querySelector('h1');
@@ -200,8 +202,8 @@ const NX = (() => {
     if (inside && part !== inside) part.scrollIntoView(); else scrollTo(0, 0);
   }
   function go(address) {
-    const to = address.replace(/^#/, ''), word = to.split('/')[0];
-    if (DOORS.includes(word) && !doors[word]) location.assign(today(word)); else location.hash = '#' + to;
+    const to = address.replace(/^#/, ''), [word, ...rest] = to.split('/');
+    if (DOORS.includes(word) && !doors[word]) location.assign(today(word, rest)); else location.hash = '#' + to;
   }
 
   /* What a tab lacks, and what would bring it, in the same words on every tab. Only what the node said it lacks counts. */
@@ -322,7 +324,9 @@ const NX = (() => {
 
   /* ---- when it asks, and what the bar does ---- */
   let beat = 0;
-  const round = () => Promise.all([load(), asking()]);
+  /* whether a model is set up here is known without anybody asking it, so a tab that needs one can say it has none */
+  async function modelled() { const was = state.has.model; await mode(); if (state.has.model !== was) paint(); }
+  const round = () => Promise.all([load(), asking(), modelled()]);
   /* with a token just typed: what is on its way was asked without it, so the page asks again once that is in */
   const again = () => (going ? going.then(() => { refusedTokens.clear(); return round(); }) : round());
   function wake() {

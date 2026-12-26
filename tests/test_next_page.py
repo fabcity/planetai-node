@@ -225,7 +225,7 @@ assert node(OFF % "" + SHOWN)[0] is False, "the ask is on and the page has no ke
 # the key arrives hidden and shows when the node has said: nothing is sent before, and a failed or masked read is no word on it
 assert re.search(r'<button[^>]*id="nx-asker"[^>]*\shidden>', HTML), "the ask is offered before the node has said it is on"
 WAIT = OFF % "on" + """const key = document.getElementById('nx-asker'), pane = document.getElementById('nx-ask'), ticks = async () => { for (let i = 0; i < 80; i++) await null; };
-const sent = () => CALLS.filter(c => /^(ask|docs)/.test(c[0])).length, ask = async () => { document.getElementById('nx-q').value = 'is it loud?'; document.getElementById('nx-qform').on.submit[0]({preventDefault() {}}); await ticks(); };
+const sent = () => CALLS.filter(c => /^(ask$|docs)/.test(c[0])).length, ask = async () => { document.getElementById('nx-q').value = 'is it loud?'; document.getElementById('nx-qform').on.submit[0]({preventDefault() {}}); await ticks(); };
 const thread = document.getElementById('nx-thread'); thread.insertAdjacentHTML = () => {}; thread.lastElementChild = document.getElementById('said'); key.hidden = true;
 const round = async () => { for (const t of [...TIMERS.values()]) t.f(); await ticks(); }; """
 r = node(WAIT + """let tell; ANSWERS.settings = () => new Promise(r => { tell = r; }); fire('DOMContentLoaded'); await ticks(); await ask();

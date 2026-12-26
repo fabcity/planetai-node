@@ -159,8 +159,10 @@ async function open(browser, node, size, theme, more = {}, trouble = false) {
   await context.addInitScript(([t]) => { localStorage.setItem('planetai_theme', t); localStorage.setItem('planetai_act', 'a-made-up-word'); }, [theme]);
   const page = await context.newPage();
   page.on('pageerror', e => fail(where, `threw ${e.message}`));
-  if (!trouble) page.on('console', m => { if (m.type() === 'error') fail(where, `console: ${m.text().slice(0, 160)}`); });
-  if (!trouble) page.on('response', r => { if (r.status() >= 400) fail(where, `${r.status()} for ${new URL(r.url()).pathname}`); });
+  /* a node with no model says so with a 404 on this one route, and the browser writes that down as an error of its own */
+  const none = (url, status) => status === 404 && new URL(url).pathname === '/ask/status';
+  if (!trouble) page.on('console', m => { if (m.type() === 'error' && !(/\b404\b/.test(m.text()) && none(m.location().url || node.base, 404))) fail(where, `console: ${m.text().slice(0, 160)}`); });
+  if (!trouble) page.on('response', r => { if (r.status() >= 400 && !none(r.url(), r.status())) fail(where, `${r.status()} for ${new URL(r.url()).pathname}`); });
   await page.goto(`${node.base}/?layout=next`);
   await page.waitForSelector('.nx-key');
   await page.evaluate(() => document.fonts.ready);
@@ -299,11 +301,12 @@ async function doors(browser, node, size) {
   await close();
 }
 /* What one tab checks of itself: tools/checks/<tab>.mjs exports run(page, kind), given the page open at that door, and
-   answers with what it found wrong, a line for each. The file has the door's name. */
+   answers with what it found wrong, a line for each. The file has the door's name; one for a part of a door says which
+   with `export const door = '<its door>'`. */
 const TABS = readdirSync(new URL('checks/', import.meta.url)).filter(f => f.endsWith('.mjs')).map(f => f.slice(0, -4));
 async function tab(browser, node, size, name) {
-  const { run } = await import(new URL(`checks/${name}.mjs`, import.meta.url)), { page, where, close } = await open(browser, node, size, 'dark');
-  await page.click(`[data-door="${name}"]`);
+  const { run, door = name } = await import(new URL(`checks/${name}.mjs`, import.meta.url)), { page, where, close } = await open(browser, node, size, 'dark');
+  await page.click(`[data-door="${door}"]`);
   (await run(page, node.kind)).forEach(x => fail(`${where}, ${name}`, x));
   await close();
 }
