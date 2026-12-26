@@ -2120,6 +2120,8 @@ import redraw  # noqa: E402 — POST and GET /place/redraw: the public map broug
 app.include_router(redraw.router)
 import frame  # noqa: E402 — GET /frame/{shape}, /frame/cell.svg and .png: the cells drawn, the household's (app/frame.py)
 app.include_router(frame.router)
+import kilometre          # noqa: E402
+app.include_router(kilometre.router)
 import could                      # noqa: E402
 app.include_router(could.router)
 import hours  # noqa: E402 — GET /layers/{key}/hours: the last day of a layer, open at SHARE_LEVEL=open (app/hours.py)

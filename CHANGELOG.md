@@ -19,6 +19,11 @@ one more feed for the board. There is also a new page you can try at its own add
   part or waits for data, and which layers it reads. Three of them already come with a sentence, such as how far the
   nearest school is. A pack can add its own. They are for your household's tokens only. The page for them comes later,
   for now it is [`GET /questions`](docs/site/api.md#get-questions).
+- **26 Dec: the node says what each small part of your kilometre holds.** Buildings, roof, green, road, water and the
+  named places, cell by cell, with the admin or act token, and any one cell as an SVG or PNG to save. No screen draws it
+  yet. It also counts what the map still lacks, at `GET /place/gaps`, and `planetai run place gaps` no longer prints or
+  writes the node's latitude and longitude. See
+  [the kilometre, cell by cell](docs/site/place.md#the-kilometre-cell-by-cell).
 - **26 Dec: the texts about the node's cells now say which cells they mean.** Some still said the node has seven. A
   community node covers nineteen or more, a private one up to seven. GBIF is asked about the cell the node stands in and
   the six around it. With all seven, GBIF can work out which one is the node's own, a cell about 1 km across. The help

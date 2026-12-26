@@ -146,6 +146,7 @@ STYLES = (("green", "#C9D9B4", None, 0, None),
           ("buildings", "#45403C", None, 0, None))
 OVER = {"contours": "#6E4420"}       # over the picture the contours' own colour is that of the ground
 OUTLINE = 2.5
+BARS = (10, 20, 50, 100, 200, 500)     # the lengths a scale bar can have, in metres
 LETTERS = 19             # the words' size, in the same thousandths
 FONT = Path(__file__).parent / "static" / "fonts" / "Figtree-VariableFont_wght.ttf"
 SHARP = 2                # the PNG is drawn this many times larger, then reduced, for smooth lines
@@ -650,7 +651,7 @@ def _font(size: int) -> ImageFont.FreeTypeFont:
     return font
 
 
-def _page(fr: Frame, cuts: list[dict], pictured: bool) -> dict:
+def _page(fr: Frame, cuts: list[dict], pictured: bool, bar: bool = False) -> dict:
     """The one extent of both files, in the metres of the cuts with y southward: the box round the cells, a margin,
     and under it the words. Both files are made to be saved, so neither is ever drawn from the square."""
     if fr.half or any("half" in c for c in cuts):
@@ -663,10 +664,19 @@ def _page(fr: Frame, cuts: list[dict], pictured: bool) -> dict:
     # a tenth to spare: the SVG is set in whatever plain face the reader's machine has, which may run wider
     lines = [line for text in _words(cuts, pictured) for line in _wrapped(text, _font(size), (width - 2 * margin) * 0.9)]
     step = round(size * 1.4)
-    words = [(box[0], box[3] + margin + size + step * i, line) for i, line in enumerate(lines)]
-    bottom = words[-1][1] + margin if words else box[3] + margin
+    start, scale = box[3] + margin, None
+    if bar:
+        # the longest round length that takes no more than a third of the drawing
+        long = max((n for n in BARS if n <= (box[2] - box[0]) / 3), default=BARS[0])
+        thick = max(1, round(6 * unit))
+        x, y = round(box[0]), round(start)
+        scale = {"ring": [(x, y), (x + long, y), (x + long, y + thick), (x, y + thick)],
+                 "label": (x + long + margin, y + size // 2, f"{long} m")}
+        start += step
+    words = [(box[0], start + size + step * i, line) for i, line in enumerate(lines)]
+    bottom = words[-1][1] + margin if words else start + margin
     return {"box": box, "left": left, "top": top, "width": width, "height": bottom - top, "unit": unit,
-            "size": size, "words": words}
+            "size": size, "words": words, "bar": scale}
 
 
 def _layers(cuts: list[dict]):
@@ -679,10 +689,10 @@ def _layers(cuts: list[dict]):
             yield style, rings, lines
 
 
-def svg(cuts: list[dict], fr: Frame) -> str:
+def svg(cuts: list[dict], fr: Frame, bar: bool = False) -> str:
     """The cuts as an SVG: whole metres from the middle of the home cell, north up, the credits underneath. Nothing
     but paths and words, and no picture: that would need a link."""
-    page = _page(fr, cuts, False)
+    page = _page(fr, cuts, False, bar)
 
     def path(rings: list, closed: bool, **attrs) -> str:
         d = "".join(f"M{' '.join(f'{x},{y}' for x, y in r)}{'Z' if closed else ''}" for r in rings)
@@ -703,15 +713,20 @@ def svg(cuts: list[dict], fr: Frame) -> str:
             out.append(path(lines, False, fill="none", stroke=stroke, stroke_width=pen(width),
                             stroke_linejoin="round", **extra))
     out.append(path(outline, True, fill="none", stroke=INK, stroke_width=pen(OUTLINE), stroke_linejoin="round"))
+    words = page["words"]
+    if page["bar"]:
+        words = [page["bar"]["label"], *words]
     out += [f'<text x="{x}" y="{y}" fill="{INK}" font-family="Helvetica, Arial, sans-serif" '
-            f'font-size="{page["size"]}">{escape(line)}</text>' for x, y, line in page["words"]]
+            f'font-size="{page["size"]}">{escape(line)}</text>' for x, y, line in words]
+    if page["bar"]:
+        out.append(path([page["bar"]["ring"]], True, fill=INK))
     return "\n".join(out + ["</svg>"])
 
 
-def png(cuts: list[dict], fr: Frame, width: int = 1600) -> bytes:
+def png(cuts: list[dict], fr: Frame, width: int = 1600, bar: bool = False) -> bytes:
     """The same drawing as a PNG `width` pixels wide, over the satellite when `cuts` holds a picture."""
     kept = _picture(fr) if any(c["shape"] == "picture" for c in cuts) else None
-    page = _page(fr, cuts, kept is not None)
+    page = _page(fr, cuts, kept is not None, bar)
     scale = SHARP * width / page["width"]
     height = round(page["height"] * width / page["width"])
     im = Image.new("RGB", (SHARP * width, SHARP * height), PAPER)
@@ -740,9 +755,13 @@ def png(cuts: list[dict], fr: Frame, width: int = 1600) -> bytes:
     for ring in fr.outline:
         points = at([(x, -y) for x, y in ring])
         draw.line(points + points[1:2], fill=INK, width=pen(OUTLINE), joint="curve")
-    if page["words"]:
+    words = page["words"]
+    if page["bar"]:
+        draw.polygon(at(page["bar"]["ring"]), fill=INK)
+        words = [page["bar"]["label"], *words]
+    if words:
         font = _font(round(page["size"] * scale))
-        for x, y, line in page["words"]:
+        for x, y, line in words:
             draw.text(at([(x, y)])[0], line, font=font, fill=INK, anchor="ls")
     return _png(im.resize((width, height), Image.Resampling.LANCZOS))
 
