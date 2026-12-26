@@ -20,11 +20,14 @@ STATIC = pathlib.Path("app/static")
 # The pages this reads. Every rule below runs on each of them, apart from the few that are about one: those say so.
 # The first is the page the rules were written for; the messages about it have no file in front of them. A page
 # after it is several files, so each message about it starts with the file's name.
-NEXT_TABS = ("ahead", "place", "map", "notes", "node", "cells", "data", "wall")
+NEXT_TABS = ("ahead", "place", "map", "notes", "node", "cells", "data", "wall", "pages")
 PAGES = [
     {"html": "index.html", "js": ["dashboard.js"], "css": ["dashboard.css"]},
     {"html": "next.html", "js": ["next-core.js", "next-stack.js", "next-now.js", *(f"next-{t}.js" for t in NEXT_TABS)],
      "css": ["next.css", *(f"next-{t}.css" for t in NEXT_TABS)]},
+    # Set up, moved out of the older page as it was. It keeps that page's words, links and capitals, so the three
+    # rules about those are not read on it ("moved" below); every other rule of the new page is.
+    {"html": "setup.html", "js": ["setup-core.js", "doors-setup.js"], "css": ["setup.css"], "moved": True},
 ]
 OLDER = "index.html"
 errs = []
@@ -47,6 +50,8 @@ for _f in ("app/kilometre.py", "app/frame.py"):
     routes |= set(re.findall(r'@router\.(?:get|post|put)\("(/[a-z_./{}-]*)"', open(_f).read()))
 # app/ask.py is a router with no prefix: GET /ask/status, POST /ask, GET /docs/search.
 routes |= set(re.findall(r'@router\.(?:get|post|put)\("(/[^"]*)"', open("app/ask.py").read()))
+# GET and HEAD under one decorator (app/placepdf.py)
+routes |= set(re.findall(r'@router\.api_route\("(/[a-z_./{}-]*)"', open("app/placepdf.py").read()))
 served = set(re.findall(r'"([a-zA-Z0-9._-]+)":\s*\(', main[main.find("COMPANIONS = {"):] if "COMPANIONS = {" in main else ""))
 sql = open("init.sql").read()
 # strip line comments first: `-- rolling stats are for sensors only;` sits inside the view and ends in a
@@ -261,6 +266,7 @@ COLOUR_IN_QUOTES = rf"{_WRITTEN}|(?<=['\"`:])(?:{_NAMED})(?=['\"`;])"
 def check(page):
     """Every rule, on one page."""
     older = page["html"] == OLDER
+    moved = page.get("moved", False)
     ran[page["html"]] = did = []
     for f in [page["html"], *page["js"], *page["css"]]:
         if not (STATIC / f).exists():
@@ -297,6 +303,8 @@ def check(page):
                        if re.search(r"\$\s*=\s*\(?(\w+)\)?\s*=>\s*document\.getElementById\(\1\)", t) else t for _, t in JS)
     used = set(re.findall(r"\$\('#([a-zA-Z0-9_-]+)'\)", js_ids)) | set(re.findall(r"getElementById\('([^']+)'\)", js_ids))
     have = set(re.findall(r'\bid="([a-zA-Z0-9_-]+)"', h))
+    if moved:   # Set up writes its own rows, so what its scripts make counts as made
+        have |= {a or b for a, b in re.findall(r"""\bid="([a-zA-Z0-9_-]+)"|\.id = '([a-zA-Z0-9_-]+)'""", js)}
     for i in sorted(used - have):
         fault(f"script references #{i}, which is not in the markup")
 
@@ -536,7 +544,7 @@ def check(page):
         ref = ref.strip("'\"").split("?")[0]
         # A link OUT (the documentation, the programme) or to one of this node's own routes (the foot's
         # GET /health and /llms.txt) is not an asset the page loads; the route half is checked above.
-        if ref.startswith(("https://", "http://")) or ref in routes:
+        if not ref or ref.startswith(("https://", "http://")) or ref in routes:   # empty: a query alone, this address again
             continue
         if not ref.startswith("static/"):
             fault(f"the page loads {ref}, which is not under static/ — app/main.py serves nothing else")
@@ -595,13 +603,14 @@ def check(page):
             if _tag not in VOID and not _self:
                 _stack.append((_tag, _cls, _line))
 
-    did.append("capitals")
+    if not moved:
+        did.append("capitals")
     if older:
         _shouting = {sel.strip() for sel, body, _ in RULES if re.search(r"text-transform\s*:\s*uppercase", body)}
         for _new in sorted(_shouting - UPPERCASE_KNOWN):
             fault(f"{_new} is a new text-transform:uppercase rule. If the node's own words can reach it, they need "
                   f".said — see PROSE_IN_A_SHOUT in this file. Then add it to UPPERCASE_KNOWN.")
-    else:                     # nothing on the new page needs them, so no rule of its sheet sets them
+    elif not moved:           # nothing on the new page needs them, so no rule of its sheet sets them
         for sel, body, css in RULES:
             if re.search(r"text-transform\s*:\s*(?:uppercase|capitalize)|(?:all-)?small-caps", body):
                 fault(f"{sel} sets capitals. Write the words as they are read: the node's own words can reach any "
@@ -663,8 +672,9 @@ def check(page):
 
     # The page draws whatever layers the node lists. The day a script knows a pack or a metric by name, the next
     # pack is a change to the page.
-    did.append("no pack or metric named")
-    for f, src in JS_SRC:
+    if not moved:
+        did.append("no pack or metric named")
+    for f, src in ([] if moved else JS_SRC):
         for what, names in (("pack", PACK_NAMES), ("metric", METRIC_NAMES)):
             for n in sorted(names):
                 if n in ADDRESSES.get(f, ()):
@@ -679,8 +689,9 @@ def check(page):
             if ".value" in line and re.search(r"Math\.(?:max|min)\b|\.sort\(|\.reduce\(", line):
                 fault(f"line {i} works out a figure from .value: {line.strip()[:70]}. Ask the node for it.", f)
 
-    did.append("nothing outside the node")
-    for f, src, _ in SOURCES:
+    if not moved:
+        did.append("nothing outside the node")
+    for f, src, _ in ([] if moved else SOURCES):
         for ref in re.findall(r"https?://[^\s'\"`)<]+|(?<=['\"`(])//[a-z0-9][^\s'\"`)<]*", src, re.I):
             if ref != "http://www.w3.org/2000/svg":            # the name of the drawing language, never fetched
                 fault(f"names {ref[:60]}. This page asks the node and nobody else.", f)

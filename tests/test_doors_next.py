@@ -92,7 +92,7 @@ print("  the state words (over, near, under) are ink: class state, no hue")
 
 assert [text(n) for n in full["notes"]] == [MODELS], full["notes"]
 assert [text(n) for n in out["om_off"]["notes"]] == [MODELS, OPTIN], out["om_off"]["notes"]
-assert 'href="#setup/packs"' in out["om_off"]["notes"][1]
+assert 'href="?layout=setup#packs"' in out["om_off"]["notes"][1]
 assert [x["key"] for x in out["om_off"]["rows"]] == ["heat", "wind_rain"] and out["om_off"]["empty"] is None
 print("  the provenance sentence is exact; Open-Meteo off draws BMKG's rows and the exact opt-in copy, linked to Set up → Packs")
 
@@ -108,11 +108,11 @@ print("  the sources as pills in the node's own time, the cells counted, and a s
 for o in ("none", "off", "fail", "old", "locked"):
     assert out[o]["rows"] == [] and out[o]["lines"] == [] and out[o]["empty"], (o, out[o])
 assert text(out["none"]["empty"]) == "No forecast source answers for this place. Turn one on in Set up → Packs → forecast." \
-    and 'href="#setup/packs"' in out["none"]["empty"], "an Indonesian node with no BMKG code is not told BMKG covers Indonesia only"
-assert text(out["locked"]["empty"]).startswith("This screen can’t answer yet.") and 'href="#setup/screen"' in out["locked"]["empty"], \
+    and 'href="?layout=setup#packs"' in out["none"]["empty"], "an Indonesian node with no BMKG code is not told BMKG covers Indonesia only"
+assert text(out["locked"]["empty"]).startswith("This screen can’t answer yet.") and 'href="?layout=setup#screen"' in out["locked"]["empty"], \
     "a 401 or 403 is the doors' locked line and the way to unlock"
-assert text(out["off"]["empty"]) == "The forecast pack is off on this node. Turn it on in Set up → Packs → forecast." and 'href="#setup/packs"' in out["off"]["empty"]
-assert 'href="#setup/packs"' in out["fail"]["empty"] and text(out["old"]["empty"]) == "No forecast has arrived on this node yet."
+assert text(out["off"]["empty"]) == "The forecast pack is off on this node. Turn it on in Set up → Packs → forecast." and 'href="?layout=setup#packs"' in out["off"]["empty"]
+assert 'href="?layout=setup#packs"' in out["fail"]["empty"] and text(out["old"]["empty"]) == "No forecast has arrived on this node yet."
 print("  no source, the pack off, no answer, a locked screen, an older node: one line saying why, never an empty grid")
 
 ev = out["evil"]["lines"][0]

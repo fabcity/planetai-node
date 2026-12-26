@@ -270,15 +270,15 @@ assert "runs online at box" in streamed(*WORDS, ("done", {**WHO, "where": "onlin
 SET = {"tool": "settings_set", "args": {"changes": {"A_KEY": "on"}}, "setting": "A_KEY", "current": "off", "proposed": "on", "choices": ["on", "off"], "group": "Map",
        "leaves": {"en": "It asks <a server>."}, "undo": {"en": "Set A_KEY back to off."}}
 r = streamed(*WORDS, ("proposal", SET), ("done", WHO))
-assert 'href="/#setup"' in r and all(w in r for w in ("A_KEY", "off", "on", "It asks &lt;a server&gt;.", "Set A_KEY back to off.")), ("a setting the model proposed is lost", r)
+assert 'href="/?layout=setup"' in r and all(w in r for w in ("A_KEY", "off", "on", "It asks &lt;a server&gt;.", "Set A_KEY back to off.")), ("a setting the model proposed is lost", r)
 assert "Now: off. Proposed: on." in r, ("a card does not say what the setting is and what it would be", r)
 r = streamed(*WORDS, ("proposal", {**SET, "current": None, "proposed": None}), ("done", WHO))
 assert "Now: blank. It can be on, off." in r and "Proposed" not in r, ("a value the node would refuse is shown as one to set", r)
-for tool, args, href in (("act", {"alert_id": 12}, "/"), ("place_report", {"register": "paper"}, "/?layout=doors#place/report"), ("run_<b>", {}, "/#setup")):
+for tool, args, href in (("act", {"alert_id": 12}, "/"), ("place_report", {"register": "paper"}, "/?layout=doors#place/report"), ("run_<b>", {}, "/?layout=setup")):
     r = streamed(*WORDS, ("proposal", {"tool": tool, "args": args, "setting": None}), ("done", WHO))
     assert f'href="{href}"' in r and "<b>" not in r.replace("<b>quiet", ""), ("a proposal has nothing to press", tool, r)
 r = streamed(("proposal", SET), ("done", WHO))
-assert 'href="/#setup"' in r and "small-model" in r and "did not answer" not in r, ("a proposal with no words beside it is lost", r)
+assert 'href="/?layout=setup"' in r and "small-model" in r and "did not answer" not in r, ("a proposal with no words beside it is lost", r)
 assert "did not answer" in streamed(("done", WHO)) and "small-model" not in streamed(("done", WHO)), "an empty answer is signed by a model"
 r = streamed(("token", {"text": "Half"}), ("proposal", SET), ("retry", {}), *WORDS, ("done", WHO))
 assert "Half" not in r and "A_KEY" in r, ("the words of a model that stopped stay, or its proposal is lost", r)
@@ -719,14 +719,14 @@ r = now(asked(actor=None) + "press({answer: 'done', event: '7'}); E('nx-open').o
 assert r is True, "a new answer from the node took the words somebody was typing"
 print("  · a new answer keeps the opened layer and the words somebody is typing")
 
-# the way in: today's page has one link to this address, in Set up, whether or not the screen is unlocked
+# the way in: Set up has one link to this address, on an unlocked screen; a locked one asks for the key and shows nothing else
 setup = (STATIC / "doors-setup.js").read_text()
 screen = setup[setup.index("function sScreen("):setup.index("/* the phone's unlock")]
 for unlocked in ("true", "false"):
     prog = "const DOORS_TOKEN = () => '', esc = String, D = {};\n" + screen + f"process.stdout.write(sScreen({unlocked}));"
     r = subprocess.run(["node", "-"], input=prog, capture_output=True, text=True, check=False)
     assert r.returncode == 0, r.stderr[-800:]
-    assert r.stdout.count('<a href="/?layout=next">Try the new page</a>') == 1, ("Set up has no way to the new page", unlocked)
+    assert r.stdout.count('<a href="/?layout=next">Try the new page</a>') == (unlocked == "true"), ("Set up's way to the new page", unlocked)
 print("  · Set up, This screen, links to the new page")
 
 print("next page: PASS")

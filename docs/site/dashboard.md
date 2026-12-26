@@ -274,7 +274,11 @@ The gear opens Set up, a page of its own with a sticky list of its twelve sectio
 screen) and The machine (System, Machine, Updates). Point at a section, or tab to it, and it says what it is for and
 which settings it holds.
 
-![Set up, locked: the sections on the left and the token form](img/setup.jpg "Set up on a screen without a token: everything is visible, nothing can be changed until it is unlocked.")
+Set up is at `/?layout=setup`, and each section has its own address, such as `/?layout=setup#alerts`. An older link or
+bookmark to `#setup/alerts` still takes you there. A screen without a token gets the two token fields and nothing else.
+The sections below appear once the screen is unlocked.
+
+![Set up on a locked screen: the two token fields](img/setup.jpg "Set up on a screen without a token asks for one of the node's keys and shows nothing else.")
 
 | section | what is in it |
 |---|---|
@@ -544,6 +548,20 @@ It all works from the keyboard too: `p`, `l` and `a` start a point, a line or an
 and Enter again finishes, `.` picks the next corner, the arrow keys move it, `+` adds a corner after it, Backspace takes
 it away and Escape steps back. `v` returns to looking and `m` measures. Reading the cells and the notes needs one of your
 node's tokens, and so does writing one.
+
+### A page of your own
+
+Press **+** after the doors, type a name and you have a page of your own. It is kept in that browser, at `#p/` and the
+page's id, and your node does not get a copy. A browser holds four.
+
+A page is a list of layers. Each one shows the same sheet it has on Now, and pressing it opens the layer there. Add a
+layer from the list under your sheets, move it up or down, or take it off. You can rename the page or delete it. What you
+took off or deleted can be brought back until you close or reload the page. All of it works with a finger or with the keys.
+
+The pages you made at `/` are the same pages, with the same names and addresses, and what you change here changes there.
+A box from one of those pages shows as its layer's sheet. When the node has no single layer for what the box reads, the
+page lists it by name and says it has no sheet, and it stays on your page. The line, bars, dial and value drawings of a
+box, and its width, are set at `/`.
 
 The other door, wall, opens today's page at the matching place.
 

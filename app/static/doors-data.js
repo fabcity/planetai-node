@@ -910,7 +910,7 @@ function warnRows(j, docs) {
   if (!j || !Array.isArray(j.hazards)) return say('The record of warnings ahead could not be read.');
   if (!j.hazards.length) return say('No pack on this node declares a hazard to warn about.');
   return j.hazards.map(h => warnHazard(h, docs)).join('')
-    + say(`A hazard starts sending when its name is in WARN_LIVE, in <a href="#setup/alerts">Set up › Alerts</a>, and that is the keeper’s call. <a href="${esc((docs || 'https://planetai.fab.city/docs/') + 'warnings/')}" target="_blank" rel="noopener">How it works</a>.`);
+    + say(`A hazard starts sending when its name is in WARN_LIVE, in <a href="?layout=setup#alerts">Set up › Alerts</a>, and that is the keeper’s call. <a href="${esc((docs || 'https://planetai.fab.city/docs/') + 'warnings/')}" target="_blank" rel="noopener">How it works</a>.`);
 }
 async function warnBlock() {
   const el = $('#d-warn'), head = `<div class="dsh"><h2>Warnings ahead</h2><p class="blurb">What the node has written down about the days it could have warned of, and how those would have scored.</p></div>`;

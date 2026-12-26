@@ -849,7 +849,7 @@ function nxCell(k, r, date, W) {
    this place yet */
 function nextFrom(f, locale) {
   const W = NX[locale] || NX.en, w = (s, o) => s.replace(/\{(\w+)\}/g, (m, x) => o[x] ?? m);
-  const setup = '<a href="#setup/packs">Set up → Packs → forecast</a>', none = { heads: [], rows: [], lines: [], warns: [], sources: [], notes: [], empty: null };
+  const setup = '<a href="?layout=setup#packs">Set up → Packs → forecast</a>', none = { heads: [], rows: [], lines: [], warns: [], sources: [], notes: [], empty: null };
   if (!f) return { ...none, empty: w(W.fail, { setup }) };
   if (f.off) return { ...none, empty: w(W.off, { setup }) };
   if (f.locked) return { ...none, empty: `${esc(WORDS.locked)} ${UNLOCK_AT}` };
@@ -1051,10 +1051,10 @@ function boardList(q) {
   const runs = new Set([...F.map(f => f.source), ...F.map(f => f.pack)].filter(Boolean));
   const cat = [...(BOARD.cat.core || []).map(p => ({ ...p, tier: 'core' })), ...(BOARD.cat.wild || []).map(p => ({ ...p, tier: 'wild' }))]
     .filter(p => !runs.has(p.id) && (p.metrics || []).length && (hit(p.name) || hit(p.id) || (p.metrics || []).some(hit)));
-  if (cat.length) h += `<div class="fpg"><h3><span>Packs you could add</span><span>${cat.length}</span></h3>` + cat.map(p => `<div class="fpr off" style="--dk:var(--d-${BDOM(String((p.metrics || [''])[0]).replace(/^fc_/, ''))})"><span class="led"></span><span class="m">${esc(p.name || p.id)}</span><span class="s">${esc((p.metrics || []).slice(0, 4).join(', '))}${(p.metrics || []).length > 4 ? '…' : ''}</span><span></span><span class="on">${p.tier === 'wild' ? 'wild pack' : 'core pack'}</span><a class="v" href="#setup/packs">${p.tier === 'wild' ? 'how to add ›' : 'turn on ›'}</a></div>`).join('') + '</div>';
+  if (cat.length) h += `<div class="fpg"><h3><span>Packs you could add</span><span>${cat.length}</span></h3>` + cat.map(p => `<div class="fpr off" style="--dk:var(--d-${BDOM(String((p.metrics || [''])[0]).replace(/^fc_/, ''))})"><span class="led"></span><span class="m">${esc(p.name || p.id)}</span><span class="s">${esc((p.metrics || []).slice(0, 4).join(', '))}${(p.metrics || []).length > 4 ? '…' : ''}</span><span></span><span class="on">${p.tier === 'wild' ? 'wild pack' : 'core pack'}</span><a class="v" href="?layout=setup#packs">${p.tier === 'wild' ? 'how to add ›' : 'turn on ›'}</a></div>`).join('') + '</div>';
   $('#fpbody').innerHTML = h || '<p class="fine">Nothing matches.</p>';
   $('#fpbody').querySelectorAll('.fpr[data-key]').forEach(x => x.onclick = () => { const f = F.find(y => y.key === x.dataset.key); if (BOARD.pick.onPick) { $('#feedpick').close(); BOARD.pick.onPick(f); return; } const bb = boardLoad(door); bb[BOARD.pick.slot] = { key: f.key, kind: BKIND(f) }; boardSave(door, bb); $('#feedpick').close(); drawBoard(door); });
-  $('#fpbody').querySelectorAll('a[href="#setup/packs"]').forEach(a => a.onclick = () => $('#feedpick').close());
+  $('#fpbody').querySelectorAll('a[href="?layout=setup#packs"]').forEach(a => a.onclick = () => $('#feedpick').close());
 }
 /* the other doors draw their board after their own view; the doors' scripts load after this one, so the hook is set
    once they all have */

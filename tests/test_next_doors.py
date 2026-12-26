@@ -149,7 +149,7 @@ def test_every_file_registered():
         assert name in main.COMPANIONS and c.get(f"/static/{name}").status_code == 200, f"{name} is not served"
         assert f'"static/{name}"' in HTML, f"next.html does not read {name}"
     sections = re.findall(r'<section class="nx-door[^"]*" id="nx-(\w+)"[^>]*\shidden>', HTML)
-    assert sections == ["now", "place", "map", "node", "data", "wall"], sections
+    assert sections == ["now", "place", "map", "node", "data", "wall", "p"], sections     # the last is a household's own page, outside the bar's six
 
 
 for name, test in list(globals().items()):

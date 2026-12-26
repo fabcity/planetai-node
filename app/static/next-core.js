@@ -170,12 +170,14 @@ const NX = (() => {
   const DOORS = ['now', 'place', 'map', 'node', 'data', 'wall'], TITLE = { now: 'Now', place: 'Place', map: 'Map', node: 'Node', data: 'Data', wall: 'Wall' };
   const doors = { now: { title: 'now' } }, here = { name: 'now', rest: null };
   const today = (name, rest = []) => '/#' + (name === 'map' ? 'place' : [name, ...rest].join('/'));   /* today's map is a part of its Place */
+  /* Set up is a document of its own; a section of it is named after the # */
+  const setupAt = rest => '/?layout=setup' + (rest.length ? '#' + rest.join('/') : '');
   const section = name => $('#nx-' + name);
   function door(name, does) { doors[name] = does; bar(); }
   /* A fault in one tab stays in that tab: the page still asks the node, and the other doors still open. */
   function tell(name, what, ...said) { try { if (doors[name][what]) doors[name][what](...said); } catch (e) { console.error(e); } }
   function paint() { if (data.layers) tell(here.name, 'draw'); }
-  function show() { for (const name of DOORS) section(name).hidden = name !== here.name || !data.layers; }
+  function show() { for (const name of new Set([...DOORS, ...Object.keys(doors)])) section(name).hidden = name !== here.name || !data.layers; }
   function entitle() { const h = data.health || {}; if (h.node) document.title = h.node + ' · ' + doors[here.name].title; }
   /* The links of the bar lead to today's page as they are written, so they still lead somewhere when a script fails. */
   function bar() {
@@ -191,7 +193,8 @@ const NX = (() => {
   function route(person) {
     const hash = location.hash, part = hash.startsWith('#nx-') ? document.getElementById(hash.slice(1)) : null, inside = part && part.closest('.nx-door');
     const [word, ...rest] = hash.slice(1).split('/');
-    const name = inside ? inside.id.slice(3) : hash.startsWith('#nx-') ? here.name : DOORS.includes(word) ? word : 'now';
+    const name = inside ? inside.id.slice(3) : hash.startsWith('#nx-') ? here.name : DOORS.includes(word) || Object.hasOwn(doors, word) ? word : 'now';   /* a door outside the bar's six: a household's page */
+    if (word === 'setup') { location.replace(setupAt(rest)); if (here.rest) return; }
     if (!doors[name]) { location.replace(today(name, rest)); if (here.rest) return; }     /* replaced, so the back key does not bring a person here again */
     const to = doors[name] ? name : 'now', was = here.name, first = !here.rest, same = to === was && !first;
     if (same && (hash.startsWith('#nx-') || rest.join('/') === here.rest.join('/'))) return;
@@ -207,7 +210,7 @@ const NX = (() => {
   }
   function go(address) {
     const to = address.replace(/^#/, ''), [word, ...rest] = to.split('/');
-    if (DOORS.includes(word) && !doors[word]) location.assign(today(word, rest)); else location.hash = '#' + to;
+    if (word === 'setup') location.assign(setupAt(rest)); else if (DOORS.includes(word) && !doors[word]) location.assign(today(word, rest)); else location.hash = '#' + to;
   }
 
   /* What a tab lacks, and what would bring it, in the same words on every tab. Only what the node said it lacks counts. */
@@ -273,8 +276,8 @@ const NX = (() => {
     const id = (p.args || {}).alert_id;
     const [head, words, href, go] = p.tool === 'act' ? ['Say what you did' + (id == null ? '' : ` about alert ${id}`), 'The node keeps it in your own words.', '/', "Open today's page"]
       : p.tool === 'place_report' ? ['The place report', 'It opens on Place, to print or save as PDF.', '/?layout=doors#place/report', 'Open the report']
-      : p.setting ? [`Change ${p.setting}`, [`Now: ${p.current || 'blank'}.`, p.proposed != null ? `Proposed: ${p.proposed}.` : (p.choices || []).length ? `It can be ${p.choices.join(', ')}.` : '', say(p.leaves), say(p.undo)].filter(Boolean).join(' '), '/#setup', 'Open Set up']
-      : [p.tool, 'The model asked for this and the page did not run it.', '/#setup', 'Open Set up'];
+      : p.setting ? [`Change ${p.setting}`, [`Now: ${p.current || 'blank'}.`, p.proposed != null ? `Proposed: ${p.proposed}.` : (p.choices || []).length ? `It can be ${p.choices.join(', ')}.` : '', say(p.leaves), say(p.undo)].filter(Boolean).join(' '), '/?layout=setup', 'Open Set up']
+      : [p.tool, 'The model asked for this and the page did not run it.', '/?layout=setup', 'Open Set up'];
     return `<div class="nx-plan"><p><strong>${esc(head)}</strong></p><p>${esc(words)}</p><p><a href="${esc(href)}">${esc(go)}</a></p></div>`;
   }
   const ran = d => d.where === 'online' ? `runs online at ${d.host}` : d.where === 'your network' ? `runs on ${d.host}, on your network` : 'runs on this machine';
