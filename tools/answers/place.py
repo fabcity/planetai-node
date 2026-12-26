@@ -16,8 +16,23 @@ MID = ground.middle(*SEA)
 FRAME = frame.frame(SEA, [h3.latlng_to_cell(*SEA, 8)])
 AS_OF, MAP_AT, SEEN_AT = "2026-10-06T06:00:00+00:00", "2026-09-06", "2026-09-07"
 YEARS = (2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025)
-NAMES = {"eating": ["Warung <b>Ombak</b>", "Kopi Karang", "Dapur Teluk"], "shops": ["Toko Layar"], "worship": ["Pura Segara"],
-         "services": ["Bengkel Arus"]}
+def _named() -> list:
+    """Forty made-up places with a name, each with where it stands: more of them where the roofs crowd."""
+    groups = {"eating": (11, ("Warung", "Kopi", "Dapur")), "shops": (16, ("Toko", "Kios")), "staying": (6, ("Losmen",)),
+              "services": (4, ("Bengkel",)), "worship": (3, ("Pura",))}
+    words = ("Ombak", "Karang", "Teluk", "Layar", "Segara", "Arus", "Pasir", "Camar", "Perahu", "Jangkar", "Suar", "Mutiara",
+             "Bintang", "Nyiur", "Rumput", "Kerang")
+    rng, out = random.Random(11), []
+    for group, (n, kinds) in groups.items():
+        for i in range(n):
+            x, y = rng.gauss(rng.choice((-90, 380, -430)), 210), rng.gauss(rng.choice((60, 320, -330)), 210)
+            out.append({"name": f"{kinds[i % len(kinds)]} {words[(i * 3 + len(out)) % len(words)]}", "group": group,
+                        "at": [round(max(-650, min(650, x))), round(max(-650, min(650, y)))]})
+    out[0]["name"] = "Warung <b>Ombak</b>"
+    return out
+
+
+PLACES = _named()
 
 
 def _bent(rng, x, y, heading, length: int) -> list:
@@ -131,9 +146,11 @@ def _cells(size: str) -> list:
         rows.append({"n": n, "inside": inside, "outline": ring + ring[:1], "map": have["map"], "satellite": seen,
                      "only_satellite": seen - have["map"], "road_m": have["road_m"], "path_m": have["path_m"], "names": [],
                      "share": share, "area": 1})
-    for i, (group, names) in enumerate(NAMES.items()):
-        for j, name in enumerate(names):
-            rows[(i * 5 + j * 3) % len(rows)]["names"].append({"name": name, "group": group})
+    by = dict(zip(ids, rows))
+    for place in PLACES:
+        cid = at(*place["at"])
+        if cid in by:
+            by[cid]["names"].append({"name": place["name"], "group": place["group"]})
     SORTED[size] = kilometre.rank(rows)
     for r in rows:
         r.pop("area")
@@ -158,6 +175,36 @@ def _kilometre(q: dict) -> dict:
             "kinds": kilometre.tally(rows), "sorted": SORTED[size],
             "radius_m": 1000, "map_at": MAP_AT, "satellite_at": SEEN_AT, "whole": whole, "list": rows, "names": names,
             "empty": [{"group": g, "word": kilometre.ONE[g]} for g in ("health", "school")]}
+
+
+def _plan(q: dict) -> dict:
+    """GET /place/kilometre/plan: the same invented ground over the whole circle, the lines cut where they leave it."""
+    def inside(p):
+        return math.hypot(*p) <= 1000
+
+    def pts(ring):
+        return [[round(x), round(y)] for x, y in ring]
+
+    def lines(of):
+        out = []
+        for line in of:
+            run = []
+            for p in [*line, None]:
+                if p is not None and inside(p):
+                    run.append(p)
+                    continue
+                if len(run) > 1:
+                    out.append(pts(run))
+                run = []
+        return out
+    areas = {key: [[pts(r)] for r in GROUND[key] if all(map(inside, r))] for key in ("green", "water")}
+    roofs = [ring for *_, ring in GROUND["roofs"] if all(map(inside, ring))]
+    node_cell = h3.latlng_to_cell(*SEA, 8)
+    ring = [[round(v) for v in FRAME.metres(lng, lat)] for lat, lng in h3.cell_to_boundary(node_cell)]
+    return {"as_of": AS_OF, "radius_m": 1000, "map_at": MAP_AT, "satellite_at": SEEN_AT,
+            "cell": {"edge_m": ground._edge_m(node_cell), "outline": ring + ring[:1]},
+            "buildings": [[pts(r)] for i, r in enumerate(roofs) if i % 6], "only_satellite": [[pts(r)] for r in roofs[::6]],
+            "roads": lines(GROUND["roads"]), "paths": lines(GROUND["lanes"]), **areas, "streams": [], "places": PLACES, "left_out": {}}
 
 
 def _cell_file(size: str, n: int, kind: str):
@@ -233,7 +280,7 @@ def _sheet(shape: str):
     return answer
 
 
-ROUTES = {f"/frame/{shape}": _sheet(shape) for shape in ("buildings", "green", "water", "roads")} | {"/place/kilometre": _kilometre, "/place/gaps": _gaps, "/earth": _earth, "/earth/frame.png": _year}
+ROUTES = {f"/frame/{shape}": _sheet(shape) for shape in ("buildings", "green", "water", "roads")} | {"/place/kilometre": _kilometre, "/place/kilometre/plan": _plan, "/place/gaps": _gaps, "/earth": _earth, "/earth/frame.png": _year}
 for _size, _rows in LIST.items():
     for _r in _rows:
         for _kind in ("svg", "png"):

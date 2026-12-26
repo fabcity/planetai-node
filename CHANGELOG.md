@@ -7,7 +7,8 @@ A pack can add its own. There is nothing to set in Set up. The page looks as bef
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
 one more feed for the board. There is also a new page you can try at its own address, with its Now and its Place working so far.
 
-- **26 Dec: the new page draws your kilometre cell by cell.** Take a cell to see what stands in it, save it as a picture
+- **26 Dec: the new page draws your kilometre cell by cell.** The whole plan is there, with the buildings only the
+  satellite sees in their own colour, green, water, roads and the places with a name. Take a cell to see what stands in it, save it as a picture
   or a drawing, and see the satellite years, the ground that changed and what the map still lacks. On a phone the lower
   parts start folded. See [Place, on the new page](docs/site/dashboard.md#place-on-the-new-page).
 

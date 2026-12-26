@@ -11,8 +11,8 @@
   const NO_SAT = 'No satellite count here yet.';
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const st = { size: 'small', n: null, at: null, lay: 'cells', view: null, year: null, playing: 0, asked: '' };
-  const got = { km: {}, frame: {}, paths: {}, pics: {}, earth: null, gaps: null, why: '', status: 0 };
+  const st = { size: 'small', n: null, at: null, lay: 'plan', view: null, year: null, playing: 0, asked: '' };
+  const got = { plan: null, km: {}, frame: {}, paths: {}, pics: {}, earth: null, gaps: null, why: '', status: 0 };
   let built = false, drag = null, wanted = [];
 
   /* ---- honeycombs: so many hexagons `p` apart, packed from the middle outwards ---- */
@@ -48,14 +48,18 @@
     if (st.asked === sig()) return;
     st.asked = sig();
     got.frame = {}; got.paths = {};
-    const [earth, gaps] = await Promise.all([soft('earth'), soft('place/gaps'), km(st.size)]);
-    got.earth = earth; got.gaps = gaps;
+    const [earth, gaps, ground] = await Promise.all([soft('earth'), soft('place/gaps'), soft('place/kilometre/plan'), km(st.size)]);
+    got.earth = earth; got.gaps = gaps; got.plan = ground;
     fill();
     years();
-    await Promise.all([shape(st.lay === 'cells' ? 'buildings' : shapeOf(st.lay)), shape('roads'), ...UNDER.map(shape)]);
+    await shape(framed());
     drawnBy('legend').innerHTML = legend();
     paint();
   }
+  const whole_ = () => st.lay === 'plan' || st.lay === 'cells';
+  /* The layers the plan's own answer draws over the whole circle; any other is asked of its own drawing. */
+  const covered = name => (got.plan || {})[name] !== undefined && got.plan[name] !== null;
+  const framed = () => { const open = whole_() ? null : shapeOf(st.lay); return open && !covered(open) ? open : null; };
   const layers = () => ((NX.data.layers || {}).layers || []).filter(l => (l.drawing || {}).href && (l.drawing || {}).shape);
   const shapeOf = key => ((layers().find(l => l.key === key) || {}).drawing || {}).shape;
   async function shape(name) {
@@ -80,7 +84,7 @@
   const mid = c => { const b = box(c.outline); return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]; };
   const whole = () => {
     const far = cells().flatMap(c => c.outline).reduce((a, p) => Math.max(a, Math.abs(p[0]), Math.abs(p[1])), 0);
-    return { x: 0, y: 0, half: (far || 1000) * 1.02 };
+    return { x: 0, y: 0, half: Math.max(far, (got.plan || {}).radius_m || 0) * 1.02 || 1020 };
   };
   const view = () => st.view || whole();
   const wide = () => drawnBy('plan').clientWidth || 560;
@@ -93,23 +97,52 @@
 
   /* ---- the plan: the ground on a canvas, the cells over it ---- */
   const ring = (path, pts, shut) => { pts.forEach((p, i) => path[i ? 'lineTo' : 'moveTo'](p[0], -p[1])); if (shut) path.closePath(); };
-  function pathsOf(name) {
+  /* What the plan draws, from the ground up. A line has a width in screen pixels, an area is filled. */
+  const DRAW = {
+    green: { tone: '--layer-plants', alpha: .42, words: 'green ground', mark: 'veg' },
+    water: { tone: '--layer-water', alpha: .7, words: 'water', mark: 'water' },
+    streams: { tone: '--layer-water', line: 1.6, words: 'stream', mark: 'stream' },
+    roads: { tone: '--nx-mute', line: 1.6, words: 'road', mark: 'road' },
+    paths: { tone: '--nx-mute', line: .7, words: 'path', mark: 'path' },
+    buildings: { tone: '--nx-ink', words: 'building on the map', mark: 'roof' },
+    only_satellite: { tone: '--satellite-only', words: 'building only the satellite sees', mark: 'sat' },
+  };
+  const has = key => (((got.plan || {})[key]) || []).length > 0;
+  function planPath(key) {
+    if (!got.paths[key]) {
+      const path = new Path2D(), line = !!DRAW[key].line;
+      for (const thing of got.plan[key] || []) if (line) ring(path, thing, false); else thing.forEach(r => ring(path, r, true));
+      got.paths[key] = path;
+    }
+    return got.paths[key];
+  }
+  /* A layer the plan's answer does not hold, from its own drawing. */
+  function framePath(name) {
     const data = got.frame[name];
     if (!data || data.image) return null;
-    if (!got.paths[name]) {
+    const key = `frame ${name}`;
+    if (!got.paths[key]) {
       const fill = new Path2D(), line = new Path2D();
       (data.polygons || []).forEach(p => ring(fill, p, true));
       (data.lines || []).forEach(l => ring(line, l, false));
-      got.paths[name] = { fill, line };
+      got.paths[key] = { fill, line };
     }
-    return got.paths[name];
+    return got.paths[key];
   }
   const TONE = { houses: '--nx-ink', built: '--nx-ink', mixed: '--layer-built', green: '--layer-plants', water: '--layer-water' };
-  const UNDER = Object.keys({ green: 1, water: 1 });   // drawn under the buildings, with the cells
-  const HUE = { buildings: '--nx-ink', green: '--layer-plants', water: '--layer-water', streams: '--layer-water', contours: '--layer-ground' };
+  const HUE = { contours: '--layer-ground' };
+  const KINDS = { houses: 'houses and built', built: 'houses and built', mixed: 'houses and open', green: 'planted', water: 'water' };
+  /* What a view of the plan draws, in its order: everything, or one layer with the roads under it. */
+  function drawn() {
+    if (whole_()) return Object.keys(DRAW).filter(has);
+    const open = shapeOf(st.lay), mine = open === 'buildings' ? Object.keys({ buildings: 1, only_satellite: 1 }) : open === 'roads' ? Object.keys({ roads: 1, paths: 1 }) : [open];
+    const under = Object.keys({ roads: 1, paths: 1 }).filter(k => !mine.includes(k));
+    return [...under, ...mine.filter(k => DRAW[k])].filter(has);
+  }
   function paint() {
     const cv = drawnBy('cv'), over = drawnBy('over'), v = view();
     over.setAttribute('viewBox', `${v.x - v.half} ${-v.y - v.half} ${2 * v.half} ${2 * v.half}`);
+    marks(v);
     if (!cv.getContext || !globalThis.Path2D) return;
     const w = wide(), dpr = Math.min(2, globalThis.devicePixelRatio || 1), g = cv.getContext('2d');
     if (cv.width !== Math.round(w * dpr)) cv.width = cv.height = Math.round(w * dpr);
@@ -119,38 +152,59 @@
     g.clearRect(0, 0, cv.width, cv.height);
     g.setTransform(k, 0, 0, k, (v.half - v.x) * k, (v.half + v.y) * k);
     const pic = got.frame.picture;
-    if (st.lay !== 'cells' && shapeOf(st.lay) === 'picture' && pic && pic.image) {
+    if (!whole_() && shapeOf(st.lay) === 'picture' && pic && pic.image) {
       const h = pic.half || FRAME_HALF;
       g.drawImage(pic.image, -h, -h, 2 * h, 2 * h);
     }
     if (st.lay === 'cells') {
-      g.globalAlpha = .3;
+      g.globalAlpha = .34;
       for (const c of cells()) {
         if (!TONE[c.kind.key]) continue;
         const path = new Path2D();
         ring(path, c.outline, true);
         g.fillStyle = tone(TONE[c.kind.key]); g.fill(path);
       }
-      g.globalAlpha = .55;
-      for (const name of UNDER) {
-        const under = pathsOf(name);
-        if (under) { g.fillStyle = tone(HUE[name]); g.fill(under.fill); }
-      }
-      g.globalAlpha = 1;
     }
-    const roads = pathsOf('roads');
-    if (roads) { g.lineWidth = 1.2 * thin; g.strokeStyle = tone('--nx-mute'); g.stroke(roads.line); }
-    const open = st.lay === 'cells' ? 'buildings' : shapeOf(st.lay), own = open !== 'roads' && pathsOf(open);
+    for (const key of drawn()) {
+      const how = DRAW[key];
+      g.globalAlpha = st.lay === 'cells' ? (how.alpha || 1) * .7 : how.alpha || 1;
+      if (how.line) { g.lineWidth = how.line * thin; g.strokeStyle = tone(how.tone); g.stroke(planPath(key)); }
+      else { g.fillStyle = tone(how.tone); g.fill(planPath(key), 'evenodd'); }
+    }
+    g.globalAlpha = 1;
+    const open = framed(), own = open && framePath(open);
     if (own) {
       g.fillStyle = tone(HUE[open] || '--nx-ink'); g.strokeStyle = g.fillStyle; g.lineWidth = 1.2 * thin;
       g.fill(own.fill); g.stroke(own.line);
     }
-    const mine = (got.frame.roads || got.frame.buildings || {}).outline;
-    if (mine) {
-      const path = new Path2D();
-      mine.forEach(r => ring(path, r, true));
-      g.lineWidth = 1.5 * thin; g.strokeStyle = tone('--nx-cyan'); g.stroke(path);
+    const plan = got.plan;
+    if (!plan) return;
+    g.lineWidth = 1.2 * thin; g.strokeStyle = tone('--nx-mute');
+    g.setLineDash([4 * thin, 4 * thin]);
+    g.beginPath(); g.arc(0, 0, plan.radius_m, 0, 2 * Math.PI); g.stroke();
+    g.setLineDash([]);
+    const mine = new Path2D();
+    ring(mine, plan.cell.outline, true);
+    g.lineWidth = 2.2 * thin; g.strokeStyle = tone('--nx-cyan'); g.stroke(mine);
+    if (!whole_()) return;
+    g.fillStyle = tone('--nx-ground'); g.lineWidth = 1.8 * thin;
+    for (const p of plan.places || []) {
+      g.beginPath(); g.arc(p.at[0], -p.at[1], (w < 450 ? 2.8 : 4) * thin, 0, 2 * Math.PI); g.fill(); g.stroke();
     }
+  }
+  /* The words laid over the plan: the node's own cell by name, and the scale. */
+  function marks(v) {
+    const plan = got.plan, mine = drawnBy('mine'), scale = drawnBy('scale');
+    mine.hidden = scale.hidden = drawnBy('north').hidden = !plan;
+    if (!plan) return;
+    const at = p => [(p[0] - v.x + v.half) / (2 * v.half) * 100, (v.y - p[1] + v.half) / (2 * v.half) * 100];
+    const [x, y] = at(plan.cell.outline.reduce((a, p) => (p[1] > a[1] ? p : a)));
+    mine.textContent = `the node's cell, ${num(plan.cell.edge_m)} m a side`;
+    mine.hidden = x < 0 || x > 100 || y < 0 || y > 100;
+    mine.setAttribute('style', `left:${Math.min(56, Math.max(44, x)).toFixed(1)}%;top:${Math.max(8, y).toFixed(1)}%`);
+    const metres = [500, 200, 100, 50].find(m => m <= v.half) || 50;
+    scale.textContent = `${metres} m`;
+    scale.setAttribute('style', `width:${(metres / (2 * v.half) * 100).toFixed(2)}%`);
   }
   const points = c => c.outline.map(p => `${p[0]},${-p[1]}`).join(' ');
   function overlay() {
@@ -164,11 +218,21 @@
   }
   function plan() {
     drawnBy('over').innerHTML = overlay();
-    const k = got.km[st.size] || {}, edge = k.edge_m ? ` Each cell is ${num(k.edge_m)} m a side.` : '';
-    drawnBy('how').textContent = !cells().length ? '' : (isKey() ? 'Press a cell to see what it holds.' : 'Press the plan to come closer. The arrow keys and Enter take a cell.') + edge;
+    const any = cells().length, key = any && isKey();
+    drawnBy('how').textContent = !any ? '' : key ? 'Press any cell on the map' : 'Press the map to come closer';
+    drawnBy('how2').textContent = !any ? '' : key ? 'to see its figures and what you can take from it.' : 'Then press a cell. The arrow keys and Enter take one too.';
     drawnBy('whole').hidden = !st.view;
     drawnBy('plan').classList.toggle('nx-pl-moves', !!st.view);
+    views();
     paint();
+  }
+  /* Which view is on: the two keys under the plan, the legend and the line that names it. */
+  function views() {
+    for (const v of ['plan', 'cells']) drawnBy(`view-${v}`).setAttribute('aria-pressed', String(st.lay === v));
+    drawnBy('legend').innerHTML = legend();
+    const k = got.km[st.size] || {}, l = layers().find(x => x.key === st.lay);
+    const name = st.lay === 'plan' ? 'the plan' : st.lay === 'cells' ? 'the cells by what each holds' : say((l || {}).name);
+    drawnBy('inview').innerHTML = cells().length ? `<b>In view</b> <span>${esc(name)}</span> <span>${num(cells().length)} cells, ${num(k.edge_m)} m a side</span>` : '';
   }
 
   /* ---- the layers laid over it, one at a time ---- */
@@ -179,20 +243,48 @@
   function column() {
     const rows = layers(), groups = [...new Set(rows.map(l => l.group))];
     const key = (id, name, note, hue, use, gone) => `<button type="button" class="nx-pl-lay${gone ? ' nx-pl-gone' : ''}" data-lay="${esc(id)}" aria-pressed="${st.lay === id}"><i class="nx-pl-mark ${`nx-pl-hue-${esc(hue)}`}" aria-hidden="true"></i><span>${esc(name)}</span><small><em>${esc(note)}</em>${USE[use] ? `<em class="${'nx-pl-use-' + esc(use)}"><i aria-hidden="true"></i>${USE[use]}</em>` : ''}</small></button>`;
-    return key('cells', 'The cells', 'filled by what each holds', 'cells')
+    return key('plan', 'The plan', 'everything the node has drawn', 'cells')
       + groups.map(g => {
         const of = rows.filter(l => l.group === g);
         return `<h3 class="nx-pl-group"><span>${esc(g)}</span> <span>${num(of.filter(held).length)} of ${num(of.length)} held</span></h3>`
           + of.map(l => key(l.key, say(l.name), [say((l.time || {}).word), known(l)].filter(Boolean).join(' · '), l.drawing.shape, (l.usable || {}).word, !held(l))).join('');
       }).join('');
   }
+  /* Each mark looks like what it names on the plan, and only what is drawn now is listed. */
+  const SIGN = {
+    roof: '<rect x="3" y="3" width="8" height="8"/>', sat: '<rect x="3" y="3" width="8" height="8"/>',
+    veg: '<path d="M2 5L6 1L12 4L11 11L5 13L1 9Z"/>', water: '<path d="M2 8C2 3 7 1 10 3S13 11 8 12S2 12 2 8Z"/>',
+    stream: '<path d="M1 10C4 2 8 12 13 4"/>', road: '<path d="M1 11L13 3"/>', path: '<path d="M1 11L13 3"/>',
+    place: '<circle cx="7" cy="7" r="3.6"/>', own: '<path d="M7 1L12.5 4V10L7 13L1.5 10V4Z"/>', hand: '<path d="M7 1L12.5 4V10L7 13L1.5 10V4Z"/>',
+    circle: '<circle cx="7" cy="7" r="5.6"/>', houses: '<path d="M7 1L12.5 4V10L7 13L1.5 10V4Z"/>', mixed: '<path d="M7 1L12.5 4V10L7 13L1.5 10V4Z"/>',
+    planted: '<path d="M7 1L12.5 4V10L7 13L1.5 10V4Z"/>', wet: '<path d="M7 1L12.5 4V10L7 13L1.5 10V4Z"/>', layer: '<rect x="2" y="2" width="10" height="10"/>',
+  };
+  const sign = (of, words, hue) => `<li><svg class="nx-pl-sign ${'nx-pl-m-' + of}${hue ? ' ' + 'nx-pl-hue-' + esc(hue) : ''}" viewBox="0 0 14 14" aria-hidden="true">${SIGN[of]}</svg><span>${words}</span></li>`;
+  const FILLS = { houses: 'houses', built: 'houses', mixed: 'mixed', green: 'planted', water: 'wet' };
+  const LEFT = { buildings: 'buildings', only_satellite: 'buildings only the satellite sees', roads: 'stretches of road', paths: 'stretches of path',
+    green: 'patches of green', water: 'patches of water', streams: 'streams', places: 'named places' };
   function legend() {
-    const swatch = (tone, words) => `<li><i class="nx-pl-sw ${'nx-pl-' + esc(tone)}" aria-hidden="true"></i>${words}</li>`;
-    const open = st.lay === 'cells' ? null : shapeOf(st.lay), l = layers().find(x => x.key === st.lay);
-    const mine = open ? swatch(`hue-${open}`, esc(say(l.name)))
-      : swatch('built', 'houses and built') + swatch('mixed', 'houses and open') + swatch('plants', 'planted') + swatch('wet', 'water') + swatch('hue-buildings', 'building');
-    const credit = (got.frame[open || 'buildings'] || {}).credit || (l && (l.licence || {}).credit) || '';
-    return `<ul class="nx-pl-legend">${mine}${swatch('way', 'road')}${swatch('hand', 'the cell in hand')}${swatch('own', "the node's cells")}</ul>${credit ? `<p class="nx-small">${esc([].concat(credit).join(' '))}</p>` : ''}`;
+    const plan = got.plan, l = layers().find(x => x.key === st.lay), signs = [];
+    if (st.lay === 'cells') {
+      const seen = new Set();
+      for (const c of cells()) if (FILLS[c.kind.key] && !seen.has(FILLS[c.kind.key])) { seen.add(FILLS[c.kind.key]); signs.push(sign(FILLS[c.kind.key], KINDS[c.kind.key])); }
+    }
+    const shown = drawn(), told = Object.keys({ buildings: 1, only_satellite: 1, green: 1, water: 1, streams: 1, roads: 1, paths: 1 });
+    for (const key of told.filter(k => shown.includes(k))) signs.push(sign(DRAW[key].mark, DRAW[key].words));
+    if (!whole_() && l && (framed() && got.frame[framed()])) signs.push(sign('layer', esc(say(l.name)), shapeOf(st.lay)));
+    if (plan) {
+      if (whole_() && has('places')) signs.push(sign('place', 'place with a name on the map'));
+      signs.push(sign('own', `the node's cell, ${num(plan.cell.edge_m)} m a side`));
+    }
+    if (st.n != null && cell(st.n)) signs.push(sign('hand', 'the cell in hand'));
+    if (plan) signs.push(sign('circle', `${num(plan.radius_m)} m around the node`));
+    const left = Object.entries((plan || {}).left_out || {}).map(([key, n]) => `${num(n)} ${LEFT[key] || esc(key)}`);
+    const credits = whole_() ? layers().filter(x => shown.includes(x.drawing.shape)) : [l || {}];
+    const credit = [...new Set(credits.flatMap(x => [(x.licence || {}).credit, (got.frame[x.drawing && x.drawing.shape] || {}).credit].flat()).filter(Boolean))];
+    const when = (got.km[st.size] || {}).map_at;
+    return `<ul class="nx-pl-legend">${signs.join('')}</ul>`
+      + (left.length ? `<p class="nx-small">Not all of it is drawn. Left out here: ${left.join(', ')}.</p>` : '')
+      + `<p class="nx-small nx-pl-credit">${when ? `Map of ${NX.day(when)}. ` : ''}${esc(credit.join(' '))}</p>`;
   }
 
   /* ---- the cell in hand ---- */
@@ -210,7 +302,7 @@
   };
   function hand() {
     const c = st.n == null ? null : cell(st.n);
-    if (!c) return '<p class="nx-lead">Press any cell on the plan to see what it holds.</p>';
+    if (!c) return '<p class="nx-lead">Press any cell on the map to see what it holds.</p>';
     const less = c.less || {}, sat = (got.km[st.size] || {}).satellite_at;
     const why = c.less ? '' : c.inside < 50 ? 'Mostly outside the kilometre, so it has no rank.' : 'The map was not fetched for all of this cell, so it has no rank.';
     const under = [less.roof != null ? `${num(less.roof)} of the other cells have less under a roof.` : '', less.green != null ? `${num(less.green)} have less green.` : ''];
@@ -284,9 +376,9 @@
   }
   async function lay(to) {
     st.lay = to;
-    drawnBy('lays').innerHTML = column(); drawnBy('legend').innerHTML = legend();
-    await shape(to === 'cells' ? 'buildings' : shapeOf(to));
-    drawnBy('legend').innerHTML = legend();
+    drawnBy('lays').innerHTML = column(); views();
+    await shape(framed());
+    views();
     paint();
   }
 
@@ -410,7 +502,7 @@
   }
   function named() {
     const k = got.km[st.size], into = drawnBy('names-in');
-    const groups = k.names.filter(g => g.n), by = new Map();
+    const groups = k.names.filter(g => g.n).sort((a, b) => b.n - a.n), by = new Map();
     for (const g of groups) for (const p of g.places) by.set(p.cell, (by.get(p.cell) || 0) + 1);
     const none = k.empty.map(g => say(g.word));
     const list = none.length < 2 ? none.join('') : `${none.slice(0, -1).join(', no ')} and no ${none[none.length - 1]}`;
@@ -422,7 +514,7 @@
     const mini = cells().map(c => `<polygon class="${by.has(c.n) ? 'nx-pl-lit' : 'nx-pl-dim'}" points="${points(c)}"/>${by.has(c.n) ? beads(c, by.get(c.n)) : ''}`).join('')
       + `<circle class="nx-pl-circle" cx="0" cy="0" r="${Number(k.radius_m)}"/>`;
     into.innerHTML = `<div class="nx-pl-names"><div>
-      <ul class="nx-pl-groups">${groups.map(g => `<li>${comb(g.n, 14, 'nx-pl-ink')}<b>${num(g.n)}</b><span>${esc(say(g.word))}</span></li>`).join('')}</ul>
+      <ul class="nx-pl-groups">${groups.map(g => `<li>${comb(g.n, 20, 'nx-pl-ink')}<b>${num(g.n)}</b><span>${esc(say(g.word))}</span></li>`).join('')}</ul>
       ${groups.length ? '' : '<p class="nx-lead">The map names no place here yet.</p>'}
       ${none.length ? `<p>The map names no ${esc(list)} here yet.</p>` : ''}
       <p class="nx-small">A hexagon is one place within the kilometre. In the drawing a lit cell holds places the map names, one bead each, as the map of ${NX.day(k.map_at)} has them.</p>
@@ -450,15 +542,16 @@
   }
   function skeleton() {
     const root = $('nx-place-in');
-    root.innerHTML = `<div class="nx-pl-top"><p class="nx-pl-meta" id="nx-place-meta"></p><a class="nx-go nx-pl-report" id="nx-place-report" href="/?layout=doors#place/report">Write a report</a></div>
+    root.innerHTML = `<div class="nx-pl-top"><div><h2 class="nx-pl-title" id="nx-place-title"></h2><p class="nx-pl-meta" id="nx-place-meta"></p></div><a class="nx-go nx-pl-report" id="nx-place-report" href="/?layout=doors#place/report"><b>Write a report</b><small>the place on paper, to print or keep</small></a></div>
       <nav class="nx-pl-nav" aria-label="Parts of this page">${Object.entries(PART).map(([part, [, words]]) => `<a class="nx-tool" href="#place/${part}">${words}</a>`).join('')}</nav>
       <p class="nx-lead" id="nx-place-none" hidden></p>
       <div class="nx-pl-mods" id="nx-place-mods">
       ${mod('cells', 'THE KILOMETRE, CELL BY CELL', 1, `<div class="nx-pl-grid"><aside class="nx-pl-lays" id="nx-place-lays" aria-label="The layers of the ground"></aside>
-        <div class="nx-pl-mid"><p class="nx-small" id="nx-place-how"></p>
-        <div class="nx-pl-plan nx-screen" id="nx-place-plan"><canvas id="nx-place-cv" aria-hidden="true"></canvas><svg id="nx-place-over" role="group" aria-label="The kilometre, cell by cell"></svg></div>
+        <div class="nx-pl-mid"><div class="nx-pl-prompt"><svg class="nx-pl-cursor" viewBox="0 0 28 32" aria-hidden="true"><path class="nx-pl-curhex" d="M14 2L26 9V23L14 30L2 23V9Z"/><path class="nx-pl-curptr" d="M10 9L20 18L15 18.5L17.5 24L14.5 25L12 19.5L10 22Z"/></svg><p><b id="nx-place-how"></b> <span id="nx-place-how2"></span></p></div>
+        <div class="nx-pl-plan nx-screen" id="nx-place-plan"><canvas id="nx-place-cv" aria-hidden="true"></canvas><svg id="nx-place-over" role="group" aria-label="The kilometre, cell by cell"></svg><span class="nx-pl-mine" id="nx-place-mine" hidden></span><span class="nx-pl-scale" id="nx-place-scale" hidden></span><span class="nx-pl-north" id="nx-place-north" hidden><svg viewBox="0 0 12 16" aria-hidden="true"><path d="M6 1L11 15L6 11L1 15Z"/></svg>north</span></div>
+        <div class="nx-pl-keys nx-pl-views"><button type="button" class="nx-tool" id="nx-place-view-plan" data-lay="plan" aria-pressed="true">plan</button><button type="button" class="nx-tool" id="nx-place-view-cells" data-lay="cells" aria-pressed="false">cells</button></div>
         <div class="nx-pl-keys"><button type="button" class="nx-tool" id="nx-place-small" data-size="small" aria-pressed="true">Block cells</button><button type="button" class="nx-tool" id="nx-place-street" data-size="street" aria-pressed="false">Street cells</button><button type="button" class="nx-tool" id="nx-place-whole" data-do="whole" hidden>The whole kilometre</button></div>
-        <div class="nx-screen nx-pl-key" id="nx-place-legend"></div><div class="nx-pl-kinds" id="nx-place-tally"></div></div>
+        <div class="nx-screen nx-pl-key" id="nx-place-legend"></div><p class="nx-pl-inview" id="nx-place-inview"></p><div class="nx-pl-kinds" id="nx-place-tally"></div></div>
         <aside class="nx-pl-hand" id="nx-place-hand" aria-live="polite"></aside></div>`)}
       ${mod('years', 'WHAT CHANGED, YEAR ON YEAR', 2, '<div id="nx-place-years-in"></div>')}
       <div class="nx-pl-duo">${mod('satellite', 'THE MAP AGAINST THE SATELLITE', 3, '<div class="nx-pl-stack" id="nx-place-compare-in"></div>')}${mod('names', 'WHAT THE MAP NAMES', 4, '<div id="nx-place-names-in"></div>')}</div>
@@ -488,11 +581,13 @@
     drawnBy('mods').hidden = !!why;
     drawnBy('report').hidden = !!why;
     if (why || !k) return;
-    drawnBy('meta').textContent = `The ground ${num(k.radius_m)} m round the node · map of ${NX.day(k.map_at)}`;
+    const together = (NX.data.layers || {}).kind === 'community', own = (got.plan || {}).cell;
+    drawnBy('title').textContent = together ? 'The ground around the node' : 'The ground around the house';
+    drawnBy('meta').textContent = `${own ? `the node's own cell, ${num(own.edge_m)} m a side · ` : ''}map of ${NX.day(k.map_at)}`;
     drawnBy('small').setAttribute('aria-pressed', String(st.size === 'small'));
     drawnBy('street').setAttribute('aria-pressed', String(st.size === 'street'));
     if (k.sides) { drawnBy('small').textContent = `${num(k.sides.small)} m block`; drawnBy('street').textContent = `${num(k.sides.street)} m street`; }
-    drawnBy('lays').innerHTML = column(); drawnBy('legend').innerHTML = legend(); drawnBy('tally').innerHTML = tally();
+    drawnBy('lays').innerHTML = column(); drawnBy('tally').innerHTML = tally();
     plan(); inHand(); sums(k); compare(); named();
   }
   function click(e) {

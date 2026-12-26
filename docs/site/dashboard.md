@@ -631,11 +631,13 @@ looking. What Measure counts is [ρ](rho.md). A screen on the wall is [Wall mode
 
 ### Place, on the new page
 
-Open `/?layout=next#place`. It draws the kilometre around the node as cells, about 188 m or 71 m across, and you take
+Open `/?layout=next#place`. It draws the whole kilometre around the node as a plan: buildings, the ones only the
+satellite sees in their own colour, green, water, roads and paths, the places with a name, the node's own cell, a scale
+bar and north. The legend under it lists what is drawn. Over the plan are the cells, about 188 m or 71 m across, and you take
 one by pressing it, or with the arrow keys and Enter. Esc puts it down. Beside the plan you get what the node counts in
 that cell: buildings on the map and the ones only the satellite sees, road and path, the named places, how much is roof,
 green, road, water and open ground, and how many of the other cells have less, with a line showing where it stands
-among them. Under the plan the cells are counted by kind. **Use this cell** gives you a picture, a
+among them. The **cells** key fills each cell by what it mostly holds, and **plan** brings the plan back. Under the plan the cells are counted by kind. **Use this cell** gives you a picture, a
 drawing, the request a program would send, and a link to the cell on the Map. The files carry shapes only.
 
 Under the plan are the satellite years, which you can play or step through, the ground that changed each year, the map

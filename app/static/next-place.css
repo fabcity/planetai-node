@@ -25,7 +25,7 @@
 .nx-pl-mid { display: grid; gap: 10px; align-content: start; }
 .nx-pl-mid > p { margin: 0; }
 .nx-pl-plan { position: relative; width: 100%; aspect-ratio: 1; border: 1px solid var(--nx-wire); background: var(--nx-ground); overflow: hidden; }
-.nx-pl-plan canvas, .nx-pl-plan svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.nx-pl-plan > canvas, .nx-pl-plan > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .nx-pl-plan.nx-pl-moves { touch-action: none; cursor: grab; }
 .nx-pl-hex { fill: transparent; stroke: var(--nx-wire); stroke-width: 1; vector-effect: non-scaling-stroke; cursor: pointer; }
 .nx-pl-rim { stroke-dasharray: 3 3; }
@@ -35,19 +35,54 @@
 .nx-pl-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 10px 0 0; border-top: 1px solid var(--nx-hair); list-style: none; font: 500 12px/1.4 var(--mono); }
 .nx-pl-legend li { display: flex; align-items: center; gap: 6px; }
 
-/* the small marks: a hexagon filled with what it stands for */
-.nx-pl-sw, .nx-pl-mark { flex: none; width: 12px; height: 14px; background: var(--nx-mute); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
-.nx-pl-built { background: var(--nx-ink); opacity: .35; }
-.nx-pl-mixed { background: var(--layer-built); }
-.nx-pl-plants, .nx-pl-hue-green { background: var(--layer-plants); }
-.nx-pl-wet, .nx-pl-hue-water, .nx-pl-hue-streams { background: var(--layer-water); }
-.nx-pl-hue-buildings, .nx-pl-hue-cells { background: var(--nx-ink); }
-.nx-pl-hue-contours { background: var(--layer-ground); }
-.nx-pl-hue-picture { background: var(--layer-satellite); }
-.nx-pl-hue-roads, .nx-pl-way { background: var(--nx-mute); }
-.nx-pl-way { width: 14px; height: 2px; clip-path: none; }
-.nx-pl-hand { background: var(--nx-amber); }
-.nx-pl-own { background: var(--nx-cyan); }
+/* the mark on a layer's key: a hexagon in the layer's colour */
+.nx-pl-mark { flex: none; width: 12px; height: 14px; background: var(--nx-mute); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+.nx-pl-mark.nx-pl-hue-green { background: var(--layer-plants); }
+.nx-pl-mark.nx-pl-hue-water, .nx-pl-mark.nx-pl-hue-streams { background: var(--layer-water); }
+.nx-pl-mark.nx-pl-hue-buildings, .nx-pl-mark.nx-pl-hue-cells { background: var(--nx-ink); }
+.nx-pl-mark.nx-pl-hue-contours { background: var(--layer-ground); }
+.nx-pl-mark.nx-pl-hue-picture { background: var(--layer-satellite); }
+.nx-pl-mark.nx-pl-hue-roads { background: var(--nx-mute); }
+
+/* the legend: each mark has the shape and the colour of what it names on the plan */
+.nx-pl-sign { flex: none; width: 14px; height: 14px; fill: var(--nx-ink); stroke: none; }
+.nx-pl-m-sat { fill: var(--satellite-only); }
+.nx-pl-m-veg, .nx-pl-sign.nx-pl-hue-green { fill: var(--layer-plants); }
+.nx-pl-m-water, .nx-pl-sign.nx-pl-hue-water { fill: var(--layer-water); }
+.nx-pl-m-stream, .nx-pl-sign.nx-pl-hue-streams { fill: none; stroke: var(--layer-water); stroke-width: 1.8; }
+.nx-pl-m-road, .nx-pl-sign.nx-pl-hue-roads { fill: none; stroke: var(--nx-mute); stroke-width: 2.6; }
+.nx-pl-m-path { fill: none; stroke: var(--nx-mute); stroke-width: 1; }
+.nx-pl-m-place { fill: var(--nx-ground); stroke: var(--nx-cyan); stroke-width: 2.2; }
+.nx-pl-m-own { fill: none; stroke: var(--nx-cyan); stroke-width: 1.8; }
+.nx-pl-m-hand { fill: none; stroke: var(--nx-amber); stroke-width: 2.4; }
+.nx-pl-m-circle { fill: none; stroke: var(--nx-mute); stroke-width: 1.3; stroke-dasharray: 2.6 2; }
+.nx-pl-m-houses { fill-opacity: .4; }
+.nx-pl-m-mixed { fill: var(--layer-built); fill-opacity: .4; }
+.nx-pl-m-planted { fill: var(--layer-plants); fill-opacity: .55; }
+.nx-pl-m-wet { fill: var(--layer-water); fill-opacity: .55; }
+.nx-pl-m-layer.nx-pl-hue-contours { fill: var(--layer-ground); }
+.nx-pl-m-layer.nx-pl-hue-picture { fill: var(--layer-satellite); }
+
+.nx-pl-credit { overflow-wrap: anywhere; }
+
+/* what stands over the plan: the node's cell by name, the scale and north */
+.nx-pl-mine, .nx-pl-scale, .nx-pl-north { position: absolute; pointer-events: none; font: 600 12px/1.3 var(--mono); color: var(--nx-ink); }
+.nx-pl-mine { transform: translate(-50%, -120%); width: max-content; max-width: 96%; white-space: nowrap; padding: 2px 6px; background: var(--nx-ground); color: var(--nx-cyan); text-align: center; }
+.nx-pl-scale { left: 12px; bottom: 10px; height: 20px; border: solid var(--nx-ink); border-width: 0 1.5px 1.5px; text-align: center; white-space: nowrap; }
+.nx-pl-north { right: 12px; top: 10px; display: grid; justify-items: center; gap: 2px; }
+.nx-pl-north svg { width: 12px; height: 16px; fill: var(--nx-ink); }
+
+/* the words over the plan */
+.nx-pl-prompt { display: flex; align-items: center; gap: 12px; }
+.nx-pl-prompt p { margin: 0; font-size: 13.5px; color: var(--nx-mute); }
+.nx-pl-prompt b { display: block; font-size: 16px; color: var(--nx-ink); }
+.nx-pl-cursor { flex: none; width: 28px; height: 32px; }
+.nx-pl-curhex { fill: none; stroke: var(--nx-amber); stroke-width: 1.8; }
+.nx-pl-curptr { fill: var(--nx-ink); }
+.nx-pl-views { flex-wrap: nowrap; }
+.nx-pl-inview { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; font: 500 12px/1.4 var(--mono); color: var(--nx-mute); }
+.nx-pl-inview b { color: var(--nx-ink); }
+.nx-pl-title { margin: 0 0 4px; font: 600 24px/1.2 var(--nx-text); }
 
 /* the cell in hand */
 aside.nx-pl-hand { display: grid; gap: 8px; align-content: start; width: auto; height: auto; background: transparent; clip-path: none; }
@@ -132,7 +167,7 @@ aside.nx-pl-hand { display: grid; gap: 8px; align-content: start; width: auto; h
 .nx-pl-names > div > p { margin: 14px 0 0; }
 .nx-pl-names > div > p:last-of-type { margin-bottom: 14px; }
 .nx-pl-names { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 16px; align-items: start; }
-.nx-pl-groups { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 20px; margin: 0; padding: 0; list-style: none; }
+.nx-pl-groups { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-around; gap: 16px 28px; margin: 0; padding: 0; list-style: none; }
 .nx-pl-groups li { display: grid; justify-items: center; gap: 3px; max-width: 100%; text-align: center; font-size: 12.5px; }
 .nx-pl-groups b { font: 600 19px/1.2 var(--mono); }
 .nx-pl-names details { border-top: 1px solid var(--nx-hair); }
@@ -178,5 +213,7 @@ aside.nx-pl-hand { display: grid; gap: 8px; align-content: start; width: auto; h
   .nx-pl-shut > .nx-in { display: none; }
 }
 /* the key to the report, and the column under the hundred */
-.nx-pl-report { align-self: center; text-align: center; text-decoration: none; }
+.nx-pl-report { display: grid; justify-items: start; align-content: center; justify-content: start; gap: 5px; align-self: center; min-height: 56px; padding-block: 8px; white-space: normal; text-align: left; text-decoration: none; }
+.nx-pl-report b { font: 600 16px/1.2 var(--nx-text); letter-spacing: 0; }
+.nx-pl-report small { font: 400 12px/1.3 var(--nx-text); letter-spacing: 0; opacity: .75; }
 .nx-pl-stack { min-width: 0; }

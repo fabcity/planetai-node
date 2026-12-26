@@ -51,11 +51,21 @@ LAYERS = [{"key": "buildings", "pack": "place", "group": "ground", "name": {"en"
            "figure": {"model": True}, "time": {"word": {"en": "today"}}, "licence": {},
            "usable": {"word": "with_care"}, "drawing": {"shape": "picture", "href": "/frame/picture"}}]
 
+def named(x, y, name="<b>Warung</b>"):
+    return {"name": name, "group": "eating", "at": [x, y]}
+
+
+PLAN = {"as_of": "2026-11-03T06:00:00+00:00", "radius_m": 1000, "map_at": "2026-09-06", "satellite_at": "2026-09-07",
+        "cell": {"edge_m": 497, "outline": square(0, 0, 450)}, "buildings": [[square(0, 0, 8)]], "only_satellite": [[square(40, 0, 8)]],
+        "roads": [[[-900, 0], [900, 0]]], "paths": [[[0, 0], [0, 200]]], "green": [[square(300, 300, 60)]], "water": [[square(-300, 0, 40)]],
+        "streams": [], "places": [named(20, 20)], "left_out": {}}
+BARE = PLAN | {"satellite_at": None, "only_satellite": None, "green": [], "water": [], "left_out": {"buildings": 1200}}
+
 SETUP = """
 const plain = s => s.replace(/<[^>]*>/g, '').replace(/\\s+/g, ' ').trim();
 Object.assign(ANSWERS, {health: {node:'Test node', locale:'en', tz:'Asia/Makassar'},
   layers: {layers: %s, as_of:'2026-11-03T06:10:00Z'}, issues: {issues: []}, earth: %s,
-  'place/gaps': {untyped: 66}, 'place/kilometre': %s});
+  'place/gaps': {untyped: 66}, 'place/kilometre': %s, 'place/kilometre/plan': %s});
 ANSWERS['place/kilometre/small/1/request'] = {text: 'curl "$NODE_URL/area" -d CELL-AS-SENT'};
 const el = id => document.getElementById(id), html = id => el('nx-place-' + id).innerHTML;
 const all = () => ['in', 'none', 'hand', 'over', 'lays', 'legend', 'years-in', 'compare-in', 'names-in', 'use', 'how']
@@ -70,8 +80,8 @@ const out = v => console.log(JSON.stringify(v));
 """
 
 
-def node(steps, km=KM, narrow=False, token=True):
-    prog = (STUB + "\n(async () => {" + SETUP % (json.dumps(LAYERS), json.dumps(EARTH), json.dumps(km))
+def node(steps, km=KM, narrow=False, token=True, plan=PLAN, layers=None):
+    prog = (STUB + "\n(async () => {" + SETUP % (json.dumps(layers or LAYERS), json.dumps(EARTH), json.dumps(km), json.dumps(plan))
             + ("NARROW = true;" if narrow else "") + ("STORE.planetai_token = 't';" if token else "")
             + "use('next-core.js', 'next-place.js');" + steps + "})().catch(e => { console.error(e); process.exit(1); });")
     ran = subprocess.run(["node", "-"], input=prog, capture_output=True, text=True, check=False, timeout=60)
@@ -174,10 +184,68 @@ def the_size_keys_carry_the_metres():
     assert got == ["188 m block", "71 m street"], got
 
 
-def the_plan_asks_for_the_green_and_the_water():
-    got = node("await wake(); out(CALLS.map(c => c[0]).filter(p => String(p).includes('frame/')));")
-    for shape in ("buildings", "roads", "green", "water"):
-        assert f"frame/{shape}" in got, (shape, got)
+def the_plan_is_asked_of_the_node_whole():
+    got = node("await wake(); out(CALLS.map(c => String(c[0])));")
+    assert "place/kilometre/plan" in got and not any("frame/" in p for p in got), got
+
+
+def legend_(page):
+    return dict((words, mark) for mark, words in re.findall(r'<li><svg class="nx-pl-sign (nx-pl-m-[\w-]+)[^>]*>.*?<span>([^<]*)</span>', page))
+
+
+def the_legend_names_what_is_drawn_each_with_its_own_mark():
+    got = legend_(node("await wake(); out(html('legend'));"))
+    for words in ("building on the map", "building only the satellite sees", "green ground", "water", "road", "path",
+                  "place with a name on the map", "the node's cell, 497 m a side", "1,000 m around the node"):
+        assert words in got, (words, got)
+    assert len(set(got.values())) == len(got) and "the cell in hand" not in got and "stream" not in got, got
+    hand = legend_(node("await wake(); await press(pick('n')(1)); out(html('legend'));"))
+    assert "the cell in hand" in hand, hand
+
+
+def what_is_not_drawn_is_not_in_the_legend_and_what_was_left_out_is_said():
+    page = node("await wake(); out(html('legend'));", km=NO_SAT, plan=BARE)
+    got = legend_(page)
+    assert not {"building only the satellite sees", "green ground", "water"} & set(got), got
+    assert "1,200 buildings" in plain_(page) and "made up" in page and "Map of" in page
+
+
+def the_plan_comes_first_and_the_cells_are_a_second_view():
+    first, second = node("""await wake();
+      const at = () => [el('nx-place-view-plan').attrs['aria-pressed'], el('nx-place-view-cells').attrs['aria-pressed'], html('legend'), html('inview')];
+      const a = at(); await press(pick('lay')('cells')); out([a, at()]);""")
+    assert first[:2] == ["true", "false"] and second[:2] == ["false", "true"]
+    assert "Houses among green" not in first[2] and "houses and built" in second[2]
+    assert plain_(first[3]) == "In view the plan 2 cells, 188 m a side", plain_(first[3])
+    assert "the cells by what each holds" in second[3]
+
+
+def the_plan_carries_its_own_name_scale_and_north():
+    got = node("await wake(); out(['mine', 'scale', 'north'].map(i => [el('nx-place-' + i).textContent, el('nx-place-' + i).hidden]));")
+    assert got[0] == ["the node's cell, 497 m a side", False] and got[1] == ["500 m", False] and got[2][1] is False, got
+
+
+def the_prompt_says_what_a_press_gives():
+    got = node("await wake(); out([el('nx-place-how').textContent, el('nx-place-how2').textContent]);")
+    assert got == ["Press any cell on the map", "to see its figures and what you can take from it."], got
+
+
+def a_house_is_named_only_on_a_private_node():
+    words = "await wake(); out([el('nx-place-title').textContent, el('nx-place-meta').textContent, el('nx-place-in').innerHTML]);"
+    title, meta, page = node(words)
+    assert title == "The ground around the house" and "the node's own cell, 497 m a side" in meta, (title, meta)
+    assert "the place on paper, to print or keep" in page
+    ANSWERS_ = "Object.assign(ANSWERS, {layers: {...ANSWERS.layers, kind: 'community'}}); "
+    title, meta, page = node(ANSWERS_ + words)
+    assert title == "The ground around the node" and "house" not in (title + meta).lower(), (title, meta)
+
+
+def the_groups_come_biggest_first():
+    km = json.loads(json.dumps(KM))
+    km["names"] = [{"group": "worship", "word": {"en": "Worship"}, "n": 1, "places": [{"name": "a", "cell": 1}]},
+                   {"group": "shops", "word": {"en": "Shops"}, "n": 3, "places": [{"name": "b", "cell": 1}] * 3}]
+    got = node("await wake(); out(html('names-in'));", km=km)
+    assert got.index("Shops") < got.index("Worship"), got
 
 
 def the_names_and_what_the_map_lacks():
@@ -249,6 +317,6 @@ def on_a_phone_the_lower_parts_are_folded_under_the_nodes_own_line():
 
 if __name__ == "__main__":
     for name, test in list(globals().items()):
-        if callable(test) and not name.startswith("_") and name not in ("square", "cell", "node", "plain_"):
+        if callable(test) and not name.startswith("_") and name not in ("square", "cell", "node", "plain_", "named", "legend_"):
             test()
             print("ok", name)

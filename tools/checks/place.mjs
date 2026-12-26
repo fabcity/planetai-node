@@ -13,6 +13,20 @@ export async function run(page, kind) {
   });
   want(await inked(), 'the plan under the cells is blank');
 
+  /* the plan first, under its own name, with a scale and north; the cells by kind are the second view */
+  want(await page.locator('#nx-place-view-plan[aria-pressed="true"]').count() === 1, 'the plan is not the view that opens');
+  want(/the node's cell, \d+ m a side/.test(await page.locator('#nx-place-mine').innerText().catch(() => '')), "the node's cell is not named on the plan");
+  want(await page.locator('#nx-place-scale').isVisible() && await page.locator('#nx-place-north').isVisible(), 'no scale or north mark');
+  const marks = () => page.locator('#nx-place-legend .nx-pl-sign').evaluateAll(all => all.map(e => e.getAttribute('class') + e.innerHTML + getComputedStyle(e).fill + getComputedStyle(e).stroke));
+  const all = await marks();
+  want(all.length > 5 && new Set(all).size === all.length, 'two entries of the legend share a mark');
+  const picture = () => page.evaluate(() => document.querySelector('#nx-place-cv').toDataURL());
+  const before = await picture();
+  await page.click('#nx-place-view-cells');
+  await page.waitForTimeout(200);
+  want(await picture() !== before, 'the cells view draws the same as the plan');
+  await page.click('#nx-place-view-plan');
+
   /* by key: in, along, taken, put down, and focus back on it */
   const first = page.locator('#nx-place-over polygon[tabindex="0"]');
   want(await first.count() === 1, 'not exactly one cell is in the tab order');
