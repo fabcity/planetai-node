@@ -566,6 +566,39 @@ def _readout_problems(r) -> list[str]:
     return p
 
 
+def worded(rows: list[dict], locale: str = "en", decl: dict | None = None, manifests: list[dict] | None = None,
+           channels: list[dict] | None = None) -> list[dict]:
+    """Each latest reading with the words this node holds for it: the `label`, `unit` and `shown` figure (scaled and
+    rounded) a pack's readout declares for that sensor and metric, the short one of a section first. A channel's unit
+    where there is no readout. A row nothing was declared for comes back as it was."""
+    if decl is None or manifests is None or channels is None:
+        import packs  # noqa: PLC0415
+        decl = load() if decl is None else decl
+        manifests = packs.manifests() if manifests is None else manifests
+        channels = packs.channels() if channels is None else channels
+    said = [r for m in manifests for s in m.get("sections") or [] if isinstance(s, dict) for r in s.get("readouts") or []]
+    said += [r for d in decl.values() for r in d.get("readouts") or []]
+    words: dict[tuple, dict] = {}
+    for r in said:
+        if isinstance(r, dict) and isinstance(r.get("label"), dict):
+            words.setdefault((r.get("sensor_id"), r.get("metric")), r)
+    units: dict[str, set] = {}
+    for c in channels:
+        if c.get("unit"):
+            units.setdefault(c["metric"], set()).add(c["unit"])
+    out = []
+    for row in rows:
+        r, more = words.get((row.get("sensor_id"), row.get("metric"))), {}
+        if r and row.get("value") is not None:
+            dp = int(r.get("dp", 0))
+            more = {"label": r["label"].get(locale) or r["label"].get("en"), "unit": r.get("unit"),
+                    "shown": f"{row['value'] * float(r.get('scale', 1)):.{dp}f}"}
+        elif len(units.get(row.get("metric"), ())) == 1:
+            more = {"unit": next(iter(units[row["metric"]]))}
+        out.append({**row, **more})
+    return out
+
+
 def pack_readouts(decl: dict[str, dict], manifests: list[dict]) -> dict[str, dict]:
     """Readouts a pack adds to an issue, after the issue's own, in the order of the packs' ids.
 

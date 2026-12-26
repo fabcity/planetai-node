@@ -111,6 +111,7 @@ def captured() -> dict:
             if isinstance(rows, list):
                 snap[name] = [r for r in rows if not (isinstance(r, dict) and r.get("sensor_id") in indoor)]
         snap["alerts"], snap["actions"] = [], []
+        snap["effect"] = {**(snap.get("effect") or {}), "rules": []}      # nothing was asked here, so nothing worked
         (snap["issues"].get("events") or {}).update(open=[], recent=[])
     if args.packs == "all":
         rows = [(*t, "sensor", 9, DAYS.get(t[1], 0)) for t in TRIED] + list(SECTIONS_TRIED)

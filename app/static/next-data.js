@@ -318,7 +318,7 @@ const NXData = (() => {
       const open = !!more['src-' + s.id], shown = open ? s.rows : s.rows.slice(0, 2);
       return `<li class="nx-d-card" data-colour="${esc(hue.get(s.id))}"><div class="nx-d-ch"><h3><svg class="nx-d-mini" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path class="nx-d-h" data-k="${s.kind === 'map' ? 'quiet' : 'here'}" d="${hex(8, 8, 7)}"/></svg> ${esc(s.name)}</h3>`
         + `<p class="nx-d-ksub nx-d-beat">${esc(BEAT[s.cadence] ? 'read ' + BEAT[s.cadence] : 'read now and then')}</p></div><p class="nx-d-ksub">${esc(dated(s.ts))} ${stamp(s.kind === 'model' ? 'model' : 'held', s.kind === 'map' ? 'CACHED' : NX.caps(s.kind || 'held'))}</p>`
-        + `<dl class="nx-outs">${shown.map(r => `<div><dt>${esc(kindName(r.metric))}</dt><dd><b>${esc(value(r.value))}</b> ${esc((metrics()[r.metric] || {}).unit || '')}</dd></div>`).join('')}</dl>`
+        + `<dl class="nx-outs">${shown.map(r => `<div><dt>${esc(r.label || kindName(r.metric))}</dt><dd><b>${esc(r.shown != null ? r.shown : value(r.value))}</b> ${esc(r.unit || (metrics()[r.metric] || {}).unit || '')}</dd></div>`).join('')}</dl>`
         + (s.rows.length > 2 ? `<button type="button" class="nx-chip" data-more="src-${esc(s.id)}" aria-expanded="${open}">${open ? 'Show fewer' : `Show ${s.rows.length - 2} more`}</button>` : '') + '</li>';
     };
     const credits = [...new Set(list.map(s => s.credit).filter(Boolean))];
@@ -359,7 +359,9 @@ const NXData = (() => {
     if (NX.state.viewOnly) return `<p class="nx-d-say">${esc(NX.need(['token']) || 'This screen cannot read the alerts.')}</p>`;
     const alerts = (NX.data.alerts || []).slice(0, 200), actions = NX.data.actions || [], community = (NX.data.layers || {}).kind === 'community';
     const rho = extra && extra.rho, effect = ((extra && extra.effect) || {}).rules || [];
-    const lead = rho && rho.alerts_act != null ? `Of ${plural(rho.alerts_act, 'alert')} that asked for something in the last ${rho.window_days} days, ${rho.acted} were acted on.` : '';
+    // a count can hold the member nodes' alerts, and the list under it is always this node's own
+    const members = rho && rho.counts ? rho.counts.includes('members') : community;
+    const lead = rho && rho.alerts_act != null ? `Of ${plural(rho.alerts_act, 'alert')} that asked for something ${!members ? '' : (rho.counts || []).includes('own') ? 'here and on the member nodes ' : 'on the member nodes '}in the last ${rho.window_days} days, ${rho.acted} were acted on.` : '';
     const groups = new Map();
     for (const a of alerts) {
       const g = groups.get(a.rule_id) || { id: a.rule_id, list: [], k: [] };
@@ -374,15 +376,19 @@ const NXData = (() => {
       return `<li><span class="nx-d-ksub">${esc(day(a.ts))}, ${esc(time(a.ts))}</span><p>${esc(a.text)}</p>${notes}</li>`;
     }).join('')}</ul>` : '';
     const done = actions.filter(did).length;
-    const about = id => colourOf(String(id).split('/')[0]);
-    const clusters = shown.map(g => `<li data-colour="${esc(about(g.id))}"><button type="button" class="nx-d-rule" data-rule="${esc(g.id)}" aria-expanded="${openAlert === g.id}">${cluster(g.k.slice(0, 37), g.k.length > 19 ? 5 : 6.4, 72)}<b>${g.list.length}</b> <span>${esc(ruleName(g.id))}</span></button></li>`).join('');
-    const worked = effect.filter(e => e.acted).map(e => `<li data-colour="${esc(about(e.rule_id))}">${cluster(Array.from({ length: Math.min(e.acted, 37) }, (_, i) => (i < e.cleared ? 'answered' : 'quiet')), e.acted > 19 ? 5 : 6.4, 72)}<b>${e.cleared}/${e.acted}</b> <span>${esc(ruleName(e.rule_id))}</span>${e.already ? `<span class="nx-d-ksub">${esc(plural(e.already, 'time'))} it had already come back on its own</span>` : ''}</li>`).join('');
+    // a rule's hue is its pack's layer, and white where the node shows no layer for that pack
+    const about = id => { const mine = layers().filter(l => l.pack && l.pack === String(id).split('/')[0]); return (mine.find(l => l.issue) || mine[0] || {}).colour || 'none'; };
+    const names = new Map([...alerts, ...effect].filter(x => x.name).map(x => [x.rule_id, x.name]));
+    const called = id => names.get(id) || ruleName(id);
+    const clusters = shown.map(g => `<li data-colour="${esc(about(g.id))}"><button type="button" class="nx-d-rule" data-rule="${esc(g.id)}" aria-expanded="${openAlert === g.id}">${cluster(g.k.slice(0, 37), g.k.length > 19 ? 5 : 6.4, 72)}<b>${g.list.length}</b> <span>${esc(called(g.id))}</span></button></li>`).join('');
+    const worked = effect.filter(e => e.acted).map(e => `<li data-colour="${esc(about(e.rule_id))}">${cluster(Array.from({ length: Math.min(e.acted, 37) }, (_, i) => (i < e.cleared ? 'answered' : 'quiet')), e.acted > 19 ? 5 : 6.4, 72)}<b>${e.cleared}/${e.acted}</b> <span>${esc(called(e.rule_id))}</span>${e.already ? `<span class="nx-d-ksub">${esc(plural(e.already, 'time'))} it had already come back on its own</span>` : ''}</li>`).join('');
     return (lead ? `<p class="nx-d-say">${esc(lead)}</p>` : '')
-      + (!alerts.length ? `<p class="nx-d-say">${community ? 'This node has no alert in its ledger.' : 'This node has raised no alert yet.'}</p>` : '')
-      + `<div class="nx-d-two nx-d-led"><div class="nx-screen nx-d-screen"><h3>The ledger, day by day</h3>${calendar(alerts)}<p class="nx-d-note">${done} acted on (filled dot), ${actions.length - done} answered otherwise (outlined dot). A day with alerts is tinted.</p></div>`
+      + (members && alerts.length ? '<p class="nx-d-say">The alerts listed below are this node’s own.</p>' : '')
+      + (!alerts.length ? `<p class="nx-d-say">${members ? 'This node has no alert of its own in its ledger.' : community ? 'This node has no alert in its ledger.' : 'This node has raised no alert yet.'}</p>` : '')
+      + (members && !alerts.length ? '' : `<div class="nx-d-two nx-d-led"><div class="nx-screen nx-d-screen"><h3>The ledger, day by day</h3>${calendar(alerts)}<p class="nx-d-note">${done} acted on (filled dot), ${actions.length - done} answered otherwise (outlined dot). A day with alerts is tinted.</p></div>`
       + (alerts.length ? `<div><h3>The last ${alerts.length} alerts, since ${esc(dated(alerts[alerts.length - 1].ts))}</h3><ul class="nx-d-rules">${clusters}</ul>`
         + (sorted.length > shown.length || more.rules ? `<button type="button" class="nx-chip" data-more="rules" aria-expanded="${!!more.rules}">${more.rules ? 'Show fewer kinds' : `Show ${plural(sorted.length - shown.length, 'more kind')}`}</button>` : '')
-        + `<p class="nx-d-key">${cluster(['answered'], 9, 22)} answered ${cluster(['asked'], 9, 22)} asked ${cluster(['warn'], 9, 22)} warning ${cluster(['info'], 9, 22)} for information. Press one to read what it said.</p>${words}</div>` : '') + '</div>'
+        + `<p class="nx-d-key">${cluster(['answered'], 9, 22)} answered ${cluster(['asked'], 9, 22)} asked ${cluster(['warn'], 9, 22)} warning ${cluster(['info'], 9, 22)} for information. Press one to read what it said.</p>${words}</div>` : '') + '</div>')
       + (worked ? `<section class="nx-d-worked"><div><h3>What worked, ${esc(String(extra.effect.days))} days</h3><p class="nx-d-note">Filled if it stayed away for ${esc(String(extra.effect.window_hours))} hours.</p></div><ul class="nx-d-rules">${worked}</ul></section>` : '');
   }
 

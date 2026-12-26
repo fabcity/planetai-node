@@ -1111,3 +1111,13 @@ for _loc in ("en", "id", "es"):
         assert f"({_k})" not in _s and _RW[_loc][f"kind_{_k}"] in _s, (_loc, _k, _s)
 assert engine._reason_text({"code": "alert_today", "at": "2026-10-06T14:03:00+08:00", "level": "warn"}, "en").startswith("a warning at ")
 print("  reason: a level and a kind are said in words, in en, id and es")
+
+# a row carries the words a pack declared for it, and nothing where none did
+_decl = {"land": {"readouts": [{"metric": "built_frac", "sensor_id": "ee", "unit": "%", "scale": 100, "dp": 0,
+                                "label": {"en": "built", "es": "construido"}}]}}
+_rows = [{"sensor_id": "ee", "metric": "built_frac", "value": 0.906}, {"sensor_id": "other", "metric": "built_frac", "value": 0.5},
+         {"sensor_id": "t", "metric": "fc_try_tide_m", "value": 1.2}, {"sensor_id": "ee", "metric": "crop_frac", "value": 0.5}]
+_got = I.worded(_rows, "en", _decl, [], [{"metric": "fc_try_tide_m", "unit": "m"}])
+assert _got[0] == {**_rows[0], "label": "built", "unit": "%", "shown": "91"}, _got
+assert _got[1] == _rows[1] and _got[2] == {**_rows[2], "unit": "m"} and _got[3] == _rows[3], _got
+print("  words: a reading takes the label, unit and share a pack declared, and keeps its id where none did")

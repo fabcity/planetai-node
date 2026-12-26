@@ -101,6 +101,36 @@ def test_no_alerts_says_so_and_draws_an_empty_calendar():
     assert len(days) >= 28 and set(days) == {"0"}, days
 
 
+def test_a_count_of_member_alerts_never_contradicts_an_empty_ledger():
+    led = node("""ANSWERS.layers.kind = 'community';
+      ANSWERS.rho = {window_days: 30, alerts_act: 276, acted: 27, counts: ['members']}; await wake(); const a = html('ledger');
+      ANSWERS.rho = {window_days: 30, alerts_act: 276, acted: 27}; await wake(); out([a, html('ledger')]);""")
+    for page in led:                                   # with `counts` said, and from a node that does not say it yet
+        assert "Of 276 alerts that asked for something on the member nodes in the last 30 days, 27 were acted on." in page, page
+        assert "This node has no alert of its own in its ledger." in page and "nx-d-month" not in page, page
+        assert "no alert in its ledger" not in page, page
+
+
+def test_a_house_reads_its_count_as_its_own():
+    page = node("""ANSWERS.rho = {window_days: 30, alerts_act: 3, acted: 1, counts: ['own']};
+      ANSWERS.alerts = [{id: 1, ts: AS_OF, rule_id: 'air-quality/indoor_spike', level: 'act', text: 'x', buttons: []}]; await wake(); out(html('ledger'));""")
+    assert "Of 3 alerts that asked for something in the last 30 days, 1 were acted on." in page and "nx-d-month" in page
+    assert "of its own" not in page and "member" not in page, page
+
+
+def test_the_nodes_own_words_name_a_reading_and_a_rule_and_colour_it():
+    ledger, age = node("""ANSWERS.layers.layers = [layer('air', {issue: 'air', pack: 'air-quality', colour: 'air'})];
+      ANSWERS.alerts = [{id: 1, ts: AS_OF, rule_id: 'air-quality/indoor_spike', name: 'a jump in dust', level: 'warn', text: 'x', buttons: []},
+        {id: 2, ts: AS_OF, rule_id: 'sensor_silent', level: 'info', text: 'x', buttons: []}];
+      ANSWERS.observations = [{sensor_id: 'ee', name: 'Picture', kind: 'map', metric: 'built_frac', value: 0.906, ts: AS_OF, label: 'built', unit: '%', shown: '91'},
+        {sensor_id: 'ee', name: 'Picture', kind: 'map', metric: 'crop_frac', value: 0.5, ts: AS_OF}];
+      await wake(); out([html('ledger'), html('age')]);""")
+    assert "a jump in dust" in ledger and "indoor spike" not in ledger, ledger
+    assert {v: k for k, v in re.findall(r'<li data-colour="([^"]+)"><button[^>]*data-rule="([^"]+)"', ledger)} == {
+        "air-quality/indoor_spike": "air", "sensor_silent": "none"}, ledger
+    assert "<dt>built</dt><dd><b>91</b> %</dd>" in age and "<dt>crop frac</dt>" in age and "0.906" not in age, age
+
+
 def test_back_from_went_quiet_puts_the_page_as_it_was():
     before, during, after, asked_for = node("""const awake = ANSWERS.layers;
       const asleep = {as_of: '2026-10-07T11:00:00Z', kind: 'home', layers: [layer('air', {time: {at: AS_OF, status: 'due', this_hour: false, beat: 'PT1H'}})]};

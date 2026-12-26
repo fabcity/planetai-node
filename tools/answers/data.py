@@ -72,3 +72,19 @@ def predict(q: dict) -> dict:
 
 
 ROUTES = {"/issues/days": days, "/series": series, "/predict": predict}
+
+
+def said(name: str):
+    """A list the capture holds, with the words the node's own code adds to it."""
+    def answer(q: dict):
+        rows = preview.snapshot(preview.DEFAULT).get(name) or []
+        return preview.MAIN.issues.worded(rows) if name == "observations" else preview.MAIN.learn.named(rows)
+    return answer
+
+
+def effect(q: dict) -> dict:
+    out = preview.snapshot(preview.DEFAULT).get("effect") or {"days": 365, "window_hours": 48, "rules": []}
+    return {**out, "rules": preview.MAIN.learn.named(out.get("rules") or [])}
+
+
+ROUTES.update({"/observations": said("observations"), "/alerts": said("alerts"), "/effect": effect})

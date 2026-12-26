@@ -214,7 +214,8 @@ def rho(cur, days_ago: int = 0) -> dict:
                               UNION ALL
                               """ if own else "") + """SELECT (child || '/' || alert_id) AS id, least(responded_at, acted_at) AS t FROM events
                               WHERE responded_at IS NOT NULL OR acted_at IS NOT NULL)
-                   SELECT count(a.id) AS alerts_act,
+                   SELECT count(a.id) AS alerts_act,""" + ("""
+                          count(a.id) FILTER (WHERE a.id NOT LIKE 'self/%%' AND a.id NOT LIKE 'ev/%%') AS from_members,""" if own else "") + """
                           count(f.id) FILTER (WHERE f.t - a.ts < interval '24 hours') AS acted,
                           percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM f.t - a.ts)/60)
                             FILTER (WHERE f.t - a.ts < interval '24 hours') AS median_minutes
@@ -224,6 +225,8 @@ def rho(cur, days_ago: int = 0) -> dict:
     out = {"window_days": 30, "days_ago": days_ago, "alerts_act": n, "acted": acted, "rho": round(acted / n, 3) if n else None,
            "median_minutes": round(float(r["median_minutes"])) if r.get("median_minutes") is not None else None}
     # the funnel is this node's own asks, and a community node asks nobody: none, rather than counts beside a rho that leaves them out
+    # whose alerts the count holds, so a page can say which; no member is named
+    out["counts"] = (["own"] if own else []) + (["members"] if not own or int(r.get("from_members") or 0) else [])
     out["funnel"] = _funnel(cur, days_ago) if own else None
     return out
 

@@ -7,6 +7,9 @@ A pack can add its own. There is nothing to set in Set up. The page looks as bef
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
 one more feed for the board. There is also a new page you can try at its own address, with only its Now and its Data working so far.
 
+- **27 Dec: the ledger says whose alerts it counts.** `/rho` answers `counts`, and on a community node the new page
+  says the figure is the member nodes' and the list under it is the node's own. Readings and rules also show by the
+  words their packs give them, a share as per cent. See [the API](docs/site/api.md#get-rho).
 - **27 Dec: the node sums up the week.** For each issue and distance, `/issues/days` now says how many hours went past the
   line, the highest hourly value and the hour it fell in. See [the API](docs/site/api.md#get-issuesdays).
 - **27 Dec: Data works on the new page.** At `/?layout=next#data` you get everything the node reads, drawn: the week hour
