@@ -7,6 +7,12 @@ A pack can add its own. There is nothing to set in Set up. The page looks as bef
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
 one more feed for the board. There is also a new page you can try at its own address, with only its Now working so far.
 
+- **26 Dec: the texts about the node's cells now say which cells they mean.** Some still said the node has seven. A
+  community node covers nineteen or more, a private one up to seven. GBIF is asked about the cell the node stands in and
+  the six around it. With all seven, GBIF can work out which one is the node's own, a cell about 1 km across. The help
+  under **Name species with GBIF** and the docs now say this, where they used to say an area about 2 km across. The docs
+  also sent you to Village to print the node's cells, which are drawn at Cell scale, with the token. See
+  [Place](docs/site/place.md#the-cells-it-covers).
 - **26 Dec: a pack's readout can come from a sensor on your own node.** Until now it never showed, even while the
   sensor was sending. A private readout goes only with the admin or act token or over loopback, and never to an agent.
   An indoor one needs one of the node's tokens, or loopback. See

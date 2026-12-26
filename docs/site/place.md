@@ -56,10 +56,10 @@ waits under built, off at first: the water works round the node and the origins 
 On a house the works' points go only to the keeper, so a screen without the token draws none. A printed sheet draws the
 mapped works on a community node and nothing of the supply on a house, and never a point the keeper typed. A tap on a work gives its
 kind, its name and who runs it. With the energy pack on, **Power grid**
-waits under built: the grid's plants, sized by what they can make, its substations and cable heads, and the node's
-seven cells with how many MW are made in each. Its line counts the plants and substations on the grid and says how
-far the nearest one is. The points and the cells need the screen's token. Nothing from inside the house is listed or
-drawn on Place, and neither are the rooms.
+waits under built: the grid's plants, sized by what they can make, its substations and cable heads, and seven
+cells, the one the node stands in and the six around it, with how many MW are made in each. Its line counts the plants
+and substations on the grid and says how far the nearest one is. The points and the cells need the screen's token.
+Nothing from inside the house is listed or drawn on Place, and neither are the rooms.
 
 ## The screen
 
@@ -115,8 +115,8 @@ To answer an issue from Now, open the drawing's form, choose the issue, say what
 At the foot of Place a block says what the report is and opens it: **Open the report** for the light sheet and
 **Dark version** for the black one. **Report, to print or save as PDF**, the last line in **Download**, opens the place
 as a sheet to print, with the pages of the report after it. **Place report** in Tools opens the same. The sheet is what the screen showed when you pressed it: the scale in view, the
-layers that are on, the satellite or the streets, and the maps on the screen. To print the seven cells, go to Village
-first.
+layers that are on, the satellite or the streets, and the maps on the screen. To print the node's cells, go to Cell
+scale first, with the token.
 
 The map sits in a black frame with a grid in metres, labelled from 0 m along its left and bottom edges, a scale bar
 under it and a north arrow. Beside it are the node's name and the scale, each layer that is on under its part of the

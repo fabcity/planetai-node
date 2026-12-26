@@ -1,8 +1,8 @@
 """area(cells, bbox): how many open records GBIF holds of each species in the selection (spec 2026-11-10 §2).
 
-The weekly count in routes.py (check_others) asks per cell of the node's seven; the area pull asks once for the whole
-selection, with the same licence filter (OTHERS_LICENCES), counts only, nothing kept but the answer, cached a day per
-selection. Only with SPECIES_MATCH on, the household's yes to asking GBIF; off, eyes answers nothing.
+The weekly count in routes.py (check_others) asks per cell of _seven(), the node's own and the six around it; the area
+pull asks once for the whole selection, with the same licence filter (OTHERS_LICENCES), counts only, nothing kept but
+the answer, cached a day per selection. Only with SPECIES_MATCH on, the household's yes to asking GBIF; off, eyes answers nothing.
 
 GBIF is sent the selection's outline, one POLYGON or MULTIPOLYGON from the union of its cells (h3.cells_to_geo),
 counter-clockwise as GBIF asks, and nothing else. The search is a GET, so an outline past WKT_MAX characters is
