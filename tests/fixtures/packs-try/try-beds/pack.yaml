@@ -8,3 +8,17 @@ version: 0.0.1
 kind: data
 domain: land
 metrics: [bed_moisture_pct, bed_ph, compost_temp_c, beds_covered]
+sections:
+  - id: try-bed-health
+    stage: observe
+    title: { en: "Bed health", id: "Kesehatan bedeng", es: "Salud de los bancales" }
+    order: 60
+    readouts:
+      - { metric: bed_moisture_pct, sensor_id: try-beds-probe, unit: "%", dp: 0,
+          label: { en: "soil moisture", id: "kelembapan tanah", es: "humedad del suelo" } }
+      - { metric: bed_ph, sensor_id: try-beds-probe, unit: "pH", dp: 1, range: [0, 14],
+          label: { en: "soil acidity", id: "keasaman tanah", es: "acidez del suelo" } }
+      - { metric: compost_temp_c, sensor_id: try-beds-probe, unit: "°C", dp: 1,
+          label: { en: "compost heat", id: "panas kompos", es: "calor del compost" } }
+      - { metric: beds_covered, sensor_id: try-beds-probe, unit: "beds", dp: 0,
+          label: { en: "beds covered", id: "bedeng tertutup", es: "bancales cubiertos" } }

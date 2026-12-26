@@ -7,5 +7,15 @@ author: nobody, invented
 version: 0.0.1
 kind: data
 domain: species
-metrics: [bird_species]
+metrics: [bird_species, rare_species]
 attribution: the invented Moth Watch
+sections:
+  - id: try-count
+    stage: observe
+    title: { en: "Morning count", id: "Hitungan pagi", es: "Conteo de la mañana" }
+    order: 66
+    readouts:
+      - { metric: bird_species, sensor_id: try-birds-1, unit: "species", dp: 0,
+          label: { en: "kinds of bird heard", id: "jenis burung terdengar", es: "especies de aves oídas" } }
+      - { metric: rare_species, sensor_id: try-birds-1, unit: "species", dp: 0,
+          label: { en: "rare kinds", id: "jenis langka", es: "especies raras" } }
