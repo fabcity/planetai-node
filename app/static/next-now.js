@@ -341,8 +341,11 @@ const NXNow = (() => {
   }
   const compass = v => svg('nx-compass', 76, 82, `<path class="nx-track" d="${hexa(38, 48, 31)}"/><text x="38" y="11" text-anchor="middle">N</text>`
     + `<path class="nx-needle" d="M38 48L${turn(38, 48, 22, v)}"/><path class="nx-full" d="${hexa(...turn(38, 48, 22, v).split(' ').map(Number), 5.5)}"/><circle cx="38" cy="48" r="2.5"/>`);
-  /* a number as it was declared: its own decimals, two at most */
-  const asSaid = x => num(x, Math.min(2, (String(x).split('.')[1] || '').length));
+  /* a number as it was declared, with its own decimals */
+  const asSaid = x => {
+    const [m, e] = String(x).split('e');      // a very small number is written 1e-12
+    return num(x, Math.min(20, Math.max(0, (m.split('.')[1] || '').length - (+e || 0))));
+  };
   /* the reading's own last day: the line breaks where an hour is missing, and nothing is drawn across the gap */
   function day(r, name, tall) {
     /* the frame holds the day and the line */
@@ -373,7 +376,7 @@ const NXNow = (() => {
     /* the node says what one sign stands for */
     const one = r.sign;
     if (!one) return '';
-    const said = [v < 0 ? 'below zero' : '', one === 1 ? '' : `each sign is ${one < 1 ? one : num(one, 0)}`, at.slice(2)].filter(Boolean).join(', ');
+    const said = [v < 0 ? 'below zero' : '', one === 1 ? '' : `each sign is ${asSaid(one)}`, at.slice(2)].filter(Boolean).join(', ');
     return signs(v / one, 0, line == null ? null : line / one, v < 0) + (said ? small(esc(said)) : '');
   }
   const blank = m => `<article class="nx-pk none"><h4>${esc(say(m.label))}</h4>${signs(0, 0, null, 'missing')}<p class="nx-pkfoot">no reading yet</p></article>`;
@@ -394,9 +397,11 @@ const NXNow = (() => {
   const many = s => Math.max(1, (s.readouts || []).length + (s.missing || []).length);
   function feed(s) {
     const rows = s.readouts || [], missing = s.missing || [], total = s.expected || rows.length + missing.length;
+    const tiles = rows.map(tile);
+    for (const m of missing) tiles.splice(m.place ?? tiles.length, 0, blank(m));     // in the order the pack declares them
     return `<article class="nx-mod nx-feed" style="--n:${Math.min(many(s), 4)}"><h3 class="nx-mh"><span>${esc(say(s.title))}</span>`
       + (total > rows.length ? `<span class="nx-of">${rows.length} of ${total} readings</span>` : '') + '</h3>'
-      + (rows.length || missing.length ? `<div class="nx-pks">${rows.map(tile).join('')}${missing.map(blank).join('')}</div>` : '<p class="nx-none">No reading yet.</p>')
+      + (rows.length || missing.length ? `<div class="nx-pks">${tiles.join('')}</div>` : '<p class="nx-none">No reading yet.</p>')
       + (s.note ? `<p class="nx-small">${esc(say(s.note))}</p>` : '') + '</article>';
   }
   /* a pack whose every layer here is empty, with nothing else to show */

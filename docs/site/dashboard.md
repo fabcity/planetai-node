@@ -422,7 +422,8 @@ Press a sheet or its key and the layer opens:
 
 Under the stack, each pack that declares a section of readings has its own box. Each reading is drawn first and then
 written: on its scale when it has one, over its last day, as a compass for a bearing, or counted in signs. One that has
-not arrived keeps its place, dashed, and one that is late says when it was last read.
+not arrived keeps its place, dashed, and one that is late says when it was last read. Readings from the node's own
+devices don't show in these boxes yet.
 
 Every figure comes from the node, from [`/layers`](api.md#get-layers) and `/issues`, and the page only draws it. It
 works on a network with no internet, on paper and dark, on a phone and on a wall screen. If the node stops answering, the
