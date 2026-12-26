@@ -409,6 +409,20 @@ assert r[1].count("M") == 2 and max(abs(float(n)) for n in re.findall(r"-?[\d.]+
 assert {k: r[2][k] for k in ("x", "y", "width", "height")} == {"x": "-378", "y": "-472", "width": "755", "height": "1652"}, ("the picture of the cells is not under their outline", r[2])
 print("  · a node with several cells has every one of them whole on its sheets")
 
+# the same node's sheets of hexagons: its own cells in place of the even grid, once a drawing has brought them, and its own cell marked
+# where it lies, whatever the order they come in. A node with one cell keeps the even grid and the mark in the middle
+r = stack(FRAMES + """(async () => { const hex = S('one', 'hexagons', ''), all = []; hex.drawing.href = null;
+  const away = CELL[0].map(([x, y]) => [x, y - 1000]), said = () => [tag(/<path class="nx-tiles"[^>]*>/).d, tag(/<path class="nx-hex[^>]*>/).d, EL.innerHTML.split('data-many').length - 1];
+  for (const [shape, outline] of [['green', CELL], ['buildings', [away, CELL[0]]]]) { const both = [hex, S('two', 'outlines', shape)];
+    NXStack.draw(EL, both, null); const before = said(); ok[`frame/${shape}?sheet=1`][0]({half: null, cells: outline.length, outline, polygons: [[[0, 0], [100, 0], [100, 100]]], lines: []}); await beat(); all.push([before, said()]); }
+  console.log(JSON.stringify(all)); })()""")
+one, (early, cells) = r
+assert early[0].count("M") > 30 and early[2] == 0, ("the even grid is not there before the cells are known", early[2])
+assert cells[0].count("M") == 2 and cells[2] == 1, ("a sheet of hexagons does not show the node's own cells", cells[0].count("M"), cells[2])
+assert cells[1] == "M" + cells[0].split("M")[2] and cells[1] != early[1], ("the node's own cell is not the one in the middle", cells[1], cells[0])
+assert one[0] == one[1] == early, ("a node with one cell lost its even grid", one[1][1:])
+print("  · a node with several cells has the same ground under every sheet")
+
 # some cells with no shapes: the key says for how many there are, in the node's words and the page's language, and nothing where every cell has them
 for tongue, words in (("en", "There are shapes for 1 of the 2 &lt;cells&gt;."), ("es", "Hay formas para 1 de las 2 celdas.")):
     r = stack(FRAMES + f"""(async () => {{ const both = [S('one', 'outlines', 'roads'), S('two', 'outlines', 'green')]; NX.data.health = {{...NX.data.health, locale: '{tongue}'}};
@@ -582,6 +596,25 @@ for (const [search, phase] of [['?layout=next&fixture=a-day', 'recording'], ['?l
 console.log(JSON.stringify(n))""")
 assert r == [0, 0, 1], ("a recording asks the node for the names of its packs, once it is up or after the node went silent", r)
 print("  · 'this hour' only when the node says it, readouts in the panel, and a pack's sections under its name")
+h, t = now("const d = " + D() + """; d.issues.sections = [{id: 's', pack: 'beds', stage: 'observe', title: {en: 'Bed health'}, expected: 6, missing: [{label: {en: 'beds covered'}, unit: 'beds', place: 1}], readouts: [
+ {value: 41, dp: 0, unit: '%', label: {en: 'soil moisture'}, range: [0, 100], line: 30, status: 'on_time', at: '2026-10-06T19:00:00+08:00', hours: [34, null, 48, 41], low: 34, high: 48},
+ {value: 57, dp: 0, unit: 'dB', label: {en: 'noise'}, hours: [48, 66, 57], low: 48, high: 66, status: 'history', at: '2026-10-03T09:00:00+08:00', provenance: 'model'},
+ {value: 135, dp: 0, unit: '° from north', label: {en: 'wind from'}, bearing: true, status: 'on_time', at: '2026-10-06T19:00:00+08:00'},
+ {value: 'calm', unit: '', label: {en: 'sea'}, status: 'on_time'},
+ {value: 118, dp: 0, unit: 'pages', label: {en: 'minutes'}, sign: 10, status: 'on_time'}]}]; show(d); const h = E('nx-packs').innerHTML; console.log(JSON.stringify([h, text(h)]))""")
+assert (h.count('class="nx-signrow"'), h.count('class="nx-daystrip"'), h.count('class="nx-compass"')) == (3, 2, 1), h
+assert h.count('class="nx-limit"') == 2 and h.count('class="nx-pk old"') == 1 and 'nx-slot none' in h, h
+assert h.count('class="nx-ticks"') == 2 and 'class="nx-hours"' not in h, ("a pack's hour marks take the day chart's class, and its box styles the chart", h)
+assert all(w in t for w in ("5 of 6 readings", "each sign is 10", "scale 0 to 100, line at 30", "last day: 34 to 48", "last day: 48 to 66", "calm", "beds covered", "no reading yet")), t
+assert t.count("last read") == 1 and t.lower().count("model") == 1 and t.count("read ") == 1, ("a reading on time has no date of its own", t)
+assert t.index("soil moisture") < t.index("beds covered") < t.index("noise"), ("a missing reading keeps its declared place", t)
+h, t = now("const d = " + D() + """; d.issues.sections = [{id: 's', pack: 'tiny', stage: 'observe', title: {en: 'Traces'}, expected: 3, missing: [], readouts: [
+ {value: 1e-12, dp: 12, unit: 'g', label: {en: 'trace'}, sign: 1e-12, status: 'on_time'},
+ {value: 0.0025, dp: 4, unit: 'm', label: {en: 'gap'}, range: [0, 0.005], line: 0.004, status: 'on_time'},
+ {value: 0, dp: 0, unit: 'g', label: {en: 'speck'}, range: [0, 2e-21], line: 1e-21, status: 'on_time'}]}]; show(d); const h = E('nx-packs').innerHTML; console.log(JSON.stringify([h, text(h)]))""")
+assert "each sign is 0.000000000001" in t and "scale 0 to 0.005, line at 0.004" in t and "scale 0 to 2e-21, line at 1e-21" in t, ("a small number is rounded away", t)
+print("  · a pack's reading is drawn: signs on its scale with its line, its last day, a bearing, words, or a place kept for it")
+
 
 # --- an ask is answered by a person ---------------------------------------------------------------------------------------
 EVENT = {"id": 7, "issue": "hum", "kind": "danger", "level": "act", "opened_at": "2026-10-06T13:05:00+08:00", "cleared_at": None, "peak": 44, "line": 40, "action": {"id": "x", "text": {"en": "Close the lid."}}, "message": None, "answer": None}

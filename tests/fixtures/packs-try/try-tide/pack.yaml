@@ -7,5 +7,17 @@ author: nobody, invented
 version: 0.0.1
 kind: data
 domain: coast
-metrics: [fc_try_tide_m]
+metrics: [fc_try_tide_m, tide_from_mean_m, tide_gauge_m]
 attribution: the invented Tide Table
+sections:
+  - id: try-tide-now
+    stage: observe
+    title: { en: "Tide", id: "Pasang", es: "Marea" }
+    order: 68
+    readouts:
+      - { metric: fc_try_tide_m, sensor_id: try-tide-model, unit: "m", dp: 1,
+          label: { en: "high water expected", id: "perkiraan pasang", es: "pleamar prevista" } }
+      - { metric: tide_from_mean_m, sensor_id: try-tide-model, unit: "m", dp: 1,
+          label: { en: "against the mean", id: "terhadap rata-rata", es: "respecto a la media" } }
+      - { metric: tide_gauge_m, sensor_id: try-tide-gauge, unit: "m", dp: 1,
+          label: { en: "at the old gauge", id: "di alat ukur lama", es: "en el mareógrafo viejo" } }

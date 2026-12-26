@@ -141,7 +141,7 @@ input, textarea { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px 
 /* the screen of an issue: its distances as dials, its day, and its cells */
 .nx-face { display: grid; gap: 0; min-width: 0; border: 1px solid var(--nx-wire); background: var(--nx-ground); color: var(--nx-ink); container-type: inline-size; }
 .nx-cap { padding: 14px 14px 12px; font-size: 14px; line-height: 1.5; opacity: .86; }
-.nx-four { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 0 3px; }
+.nx-four { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; padding: 0 3px; }
 .nx-dial { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 8px 2px 10px; border: 1px solid var(--nx-wire); background: none; box-shadow: inset 0 -2px 0 0 var(--nx-key-edge); color: var(--nx-ink); text-align: center; }
 button.nx-dial { cursor: pointer; }
 button.nx-dial:hover { background: var(--nx-key); box-shadow: inset 0 -4px 0 0 var(--nx-ink); }
@@ -254,12 +254,41 @@ button.nx-dial[aria-pressed="true"] { border-color: var(--nx-amber); box-shadow:
 .nx-outs dd { margin: 0; font: 400 14px/1.3 var(--mono); overflow-wrap: anywhere; }
 .nx-outs dd b { font-size: 17px; }
 .nx-outs small { font-size: 13px; color: var(--nx-mute); }
-.nx-pack { display: grid; gap: 12px; margin-top: 16px; }
+/* what packs show: each under its own name, side by side where there is room, every reading a drawing first */
+#nx-packs { display: flex; flex-wrap: wrap; gap: 16px 12px; margin-top: 16px; }
+#nx-packs:empty { display: none; }
+.nx-pack { display: flex; flex-direction: column; gap: 10px; flex: var(--n) 1 calc(var(--n) * 190px); min-width: min(100%, 260px); }
 .nx-pack h2 { font-size: 22px; overflow-wrap: anywhere; }
-.nx-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; }
-.nx-card { display: grid; align-content: start; gap: 10px; min-width: 0; padding: 14px 16px; border: 1px solid var(--nx-wire); background: var(--nx-card); }
-.nx-card h3 { font: 600 15px/1.3 var(--mono); overflow-wrap: anywhere; }
-.nx-idle { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 16px; padding: 10px 16px; border: 1px solid var(--nx-wire); }
+.nx-feeds { display: flex; flex: 1; flex-wrap: wrap; gap: 12px; }
+.nx-feed { display: flex; flex-direction: column; flex: var(--n) 1 calc(var(--n) * 176px); min-width: min(100%, 220px); --fill: var(--h, var(--nx-cyan)); }
+.nx-of { margin-left: auto; font-weight: 500; letter-spacing: .5px; white-space: nowrap; color: var(--nx-mute); }
+.nx-pks { display: flex; flex: 1; flex-wrap: wrap; gap: 1px; background: var(--nx-hair); }
+.nx-pk { display: flex; flex: 1 1 150px; flex-direction: column; gap: 8px; min-width: 0; padding: 12px; background: var(--nx-card); }
+.nx-pk.wide { flex-basis: 230px; }
+.nx-pk h4 { margin: 0; font: 400 14px/1.35 var(--nx-text); overflow-wrap: anywhere; }
+.nx-pk svg { display: block; flex: none; max-width: 100%; overflow: visible; }
+.nx-signrow, .nx-daystrip { width: 171px; height: auto; }
+.nx-compass { width: 76px; height: auto; }
+.nx-compass text { fill: var(--nx-mute); font: 700 11px/1 var(--mono); }
+.nx-compass circle { fill: var(--nx-ink); }
+.nx-needle { stroke: var(--nx-ink); stroke-width: 2; }
+.nx-slot { fill: none; stroke: var(--nx-wire-on); stroke-width: 1; }
+.nx-slot.none, .nx-pk.old .nx-slot { stroke-dasharray: 2.5 2; }
+.nx-full { fill: var(--fill); }
+.nx-trace { fill: none; stroke: var(--fill); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.nx-ticks { fill: none; stroke: var(--nx-wire-on); stroke-width: 1; }
+.nx-pk.old .nx-full { fill: none; stroke: var(--nx-mute); stroke-width: 1.2; stroke-dasharray: 2 1.5; }
+.nx-pk.old .nx-trace { stroke: var(--nx-mute); stroke-dasharray: 3 2; }
+.nx-cap2 { margin: -2px 0 0; font: 400 12px/1.4 var(--mono); color: var(--nx-mute); overflow-wrap: anywhere; }
+.nx-pkfig { margin: auto 0 0; font: 400 14px/1.2 var(--mono); overflow-wrap: anywhere; }
+.nx-pkfig b { font-size: 24px; }
+.nx-pkfig b.long { font-size: 17px; }
+.nx-pk.old .nx-pkfig { color: var(--nx-mute); }
+.nx-pkfoot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; font: 400 12px/1.3 var(--mono); color: var(--nx-mute); }
+.nx-pk.none .nx-pkfoot { margin-top: auto; }
+.nx-feed > .nx-none, .nx-feed > .nx-small { margin: 0; padding: 10px 12px; }
+.nx-feed > .nx-small { border-top: 1px solid var(--nx-hair); }
+.nx-idle { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 16px; border: 1px solid var(--nx-wire); }
 .nx-idle p { font-size: 14px; color: var(--nx-mute); }
 .nx-chip { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding: 0 14px; border: 1px solid var(--nx-key-edge); background: var(--nx-key); box-shadow: inset 0 -2px 0 0 var(--nx-key-edge); color: var(--nx-ink); font: 500 14px/1.2 var(--nx-display); text-align: left; cursor: pointer; }
 .nx-chip:hover { background: var(--nx-key-on); }
@@ -267,7 +296,8 @@ button.nx-dial[aria-pressed="true"] { border-color: var(--nx-amber); box-shadow:
 .nx-chip small { font: 400 13px/1.2 var(--mono); color: var(--nx-mute); }
 
 @container (max-width: 440px) {
-  .nx-four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nx-four { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nx-dial:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .nx-nest { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 1180px) {
@@ -313,6 +343,8 @@ button.nx-dial[aria-pressed="true"] { border-color: var(--nx-amber); box-shadow:
 .nx-plate { fill: var(--nx-ground); pointer-events: all; cursor: pointer; }
 .nx-edge { fill: var(--h); fill-opacity: .05; stroke: var(--h); stroke-width: 1.25; stroke-opacity: .7; pointer-events: none; transition: fill-opacity var(--nx-t), stroke-width var(--nx-t); }
 .nx-lay.gone .nx-edge { fill-opacity: 0; stroke-opacity: .6; stroke-dasharray: 3 3; }
+/* An empty sheet hides nothing: the one under it shows through, and it can still be pressed. */
+.nx-lay.gone .nx-plate { fill: none; }
 .nx-tiles { fill: none; stroke: var(--nx-ink); stroke-opacity: .3; stroke-width: .75; }
 .nx-hex { fill: var(--h); fill-opacity: .2; stroke: var(--h); stroke-width: 1.6; }
 .nx-hex.lit { fill-opacity: .65; }
@@ -322,6 +354,11 @@ button.nx-dial[aria-pressed="true"] { border-color: var(--nx-amber); box-shadow:
 .nx-window[data-shape="buildings"] .nx-areas { fill-opacity: 1; stroke: none; }
 .nx-lines { fill: none; stroke: var(--h); stroke-width: 1; }
 .nx-window[data-shape="streams"] .nx-lines { stroke-width: 1.6; }
+/* Several cells on one sheet: a building is smaller than a pixel, so it gets an edge of its own, and what is a line steps back. */
+.nx-window[data-many] .nx-cells { stroke-opacity: .2; }
+.nx-window[data-many][data-shape="buildings"] .nx-areas { stroke: var(--h); stroke-width: .7; stroke-linejoin: round; }
+.nx-window[data-many] .nx-lines { stroke-width: .5; stroke-opacity: .7; }
+.nx-window[data-many][data-shape="streams"] .nx-lines { stroke-width: .9; stroke-opacity: 1; }
 .nx-rise { position: absolute; left: calc(var(--ox) + 8px); top: 17px; width: calc(var(--a) * 2); height: 100%; overflow: visible; pointer-events: none; }
 .nx-side { stroke: var(--nx-ink); stroke-opacity: .35; stroke-dasharray: 2 4; }
 .nx-plumb { stroke: var(--nx-mute); stroke-dasharray: 2 4; }
@@ -346,6 +383,7 @@ button.nx-dial[aria-pressed="true"] { border-color: var(--nx-amber); box-shadow:
 .nx-kv { flex: 1 1 0; min-width: 0; }
 .nx-kf { overflow-wrap: anywhere; font-size: 13px; color: var(--nx-mute); }
 .nx-kf b { font: 700 20px/24px var(--mono); letter-spacing: -.02em; color: var(--h); }
+.nx-kf b.long { font-size: 14px; }
 .nx-kt { flex: none; margin-left: auto; text-align: right; color: var(--nx-mute); }
 .nx-kt[data-now] { font-weight: 700; color: var(--nx-ink); }
 /* tall enough for the arrow to stand under the date */
