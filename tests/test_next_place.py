@@ -89,6 +89,26 @@ def node(steps, km=KM, narrow=False, token=True, plan=PLAN, layers=None):
     return json.loads(ran.stdout.strip().splitlines()[-1])
 
 
+def the_cell_in_hand_is_drawn_whole():
+    km = json.loads(json.dumps(KM))
+    cell1 = km["list"][0]
+    cell1["outline"] = square(300, 300, 120)
+    hand = node("await wake(); await press(pick('n')(1)); out(html('hand'));", km=km)
+    x, y, w, h = [float(v) for v in re.search(r'id="nx-place-cellpic"[^>]*viewBox="([^"]+)"', hand).group(1).split()]
+    for px, py in cell1["outline"]:
+        assert x < px < x + w and y < -py < y + h, (px, py, x, y, w, h)
+    assert "<img" not in hand and "xMidYMid meet" in hand, hand
+    assert 'class="nx-pl-c-cell"' in hand and 'data-mark="veg"' in hand, hand
+
+
+def the_nodes_own_label_keeps_off_the_cell_in_hand():
+    km = json.loads(json.dumps(KM))
+    km["list"][0]["outline"] = square(0, 560, 100)
+    got = node("""await wake(); const m = el('nx-place-mine'), at = () => m.classList.contains('nx-pl-under-cell');
+      const a = at(); await press(pick('n')(1)); out([a, at()]);""", km=km)
+    assert got == [False, True], got
+
+
 def a_cell_in_hand_shows_what_was_sent():
     hand, over = node("await wake(); await press(pick('n')(1)); out([plain(html('hand')), html('over')]);")
     for want in ("Cell 1", "Houses among green", "buildings on the map41", "more only the satellite counts17", "road312 m",

@@ -38,6 +38,18 @@ export async function run(page, kind) {
   want(/Cell \d/.test(await page.locator('#nx-place-hand').innerText()), 'the column says nothing of the cell in hand');
   want(await page.evaluate(() => /#place\/cell\/\d+$/.test(location.hash)), 'the address does not name the cell');
   await page.locator('#nx-place-cellpic').waitFor({ state: 'visible', timeout: 5000 }).catch(() => said.push("the cell's own drawing never came"));
+  want(await page.evaluate(() => {
+    const svg = document.querySelector('#nx-place-cellpic'), ring = svg && svg.querySelector('.nx-pl-c-cell');
+    if (!ring) return false;
+    const box = svg.getBoundingClientRect(), m = ring.getScreenCTM();
+    return [...ring.points].every(p => { const q = p.matrixTransform(m); return q.x > box.left && q.x < box.right && q.y > box.top && q.y < box.bottom; });
+  }), 'a corner of the cell in hand lies outside its own drawing');
+  want(await page.evaluate(() => {
+    const label = document.querySelector('#nx-place-mine'), hex = document.querySelector('#nx-place-over [aria-pressed="true"]');
+    if (label.hidden) return true;
+    const a = label.getBoundingClientRect(), b = hex.getBoundingClientRect();
+    return a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom;
+  }), "the node cell's label lies over the cell in hand");
   await page.keyboard.press('Escape');
   want(await page.locator('#nx-place-over [aria-pressed="true"]').count() === 0, 'Escape did not put the cell down');
   want(await page.evaluate(() => document.activeElement.id) === at, 'focus did not return to the cell');

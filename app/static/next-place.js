@@ -193,15 +193,27 @@
     }
   }
   /* The words laid over the plan: the node's own cell by name, and the scale. */
+  /* Whether the label above the node's cell would lie over the cell in hand, all in hundredths of the plan. */
+  function inTheWay(left, top, at) {
+    const held = st.n == null ? null : cell(st.n), mine = drawnBy('mine'), frame = drawnBy('plan');
+    if (!held) return false;
+    const wide = mine.offsetWidth / frame.clientWidth * 100 || 50, tall = mine.offsetHeight / frame.clientHeight * 100 || 5;
+    const b = box(held.outline), [x0, y0] = at([b.x0, b.y1]), [x1, y1] = at([b.x1, b.y0]);
+    return x1 > left - wide / 2 && x0 < left + wide / 2 && y1 > top - tall * 1.3 && y0 < top;
+  }
   function marks(v) {
     const plan = got.plan, mine = drawnBy('mine'), scale = drawnBy('scale');
     mine.hidden = scale.hidden = drawnBy('north').hidden = !plan;
     if (!plan) return;
     const at = p => [(p[0] - v.x + v.half) / (2 * v.half) * 100, (v.y - p[1] + v.half) / (2 * v.half) * 100];
-    const [x, y] = at(plan.cell.outline.reduce((a, p) => (p[1] > a[1] ? p : a)));
+    const own = box(plan.cell.outline), [x, y] = at([(own.x0 + own.x1) / 2, own.y1]), below = at([0, own.y0])[1];
     mine.textContent = `the node's cell, ${num(plan.cell.edge_m)} m a side`;
     mine.hidden = x < 0 || x > 100 || y < 0 || y > 100;
-    mine.setAttribute('style', `left:${Math.min(56, Math.max(44, x)).toFixed(1)}%;top:${Math.max(8, y).toFixed(1)}%`);
+    const left = Math.min(56, Math.max(44, x)), top = Math.max(8, y);
+    /* The label sits above the node's own cell, or under it when the cell in hand is above. */
+    const under = !mine.hidden && inTheWay(left, top, at);
+    mine.classList.toggle('nx-pl-under-cell', under);
+    mine.setAttribute('style', `left:${left.toFixed(1)}%;top:${(under ? Math.min(92, below) : top).toFixed(1)}%`);
     const metres = [500, 200, 100, 50].find(m => m <= v.half) || 50;
     scale.textContent = `${metres} m`;
     scale.setAttribute('style', `width:${(metres / (2 * v.half) * 100).toFixed(2)}%`);
@@ -307,7 +319,7 @@
     const why = c.less ? '' : c.inside < 50 ? 'Mostly outside the kilometre, so it has no rank.' : 'The map was not fetched for all of this cell, so it has no rank.';
     const under = [less.roof != null ? `${num(less.roof)} of the other cells have less under a roof.` : '', less.green != null ? `${num(less.green)} have less green.` : ''];
     return `<p class="nx-kick">The cell in hand</p><h3 class="nx-pl-no">Cell ${num(c.n)}</h3>
-      <div class="nx-pl-pic nx-screen"><img id="nx-place-cellpic" alt="The ground inside cell ${num(c.n)}" hidden></div>
+      <div class="nx-pl-pic nx-screen">${cellPic(c)}</div>
       <p class="nx-pl-kind">${esc(say(c.kind))}</p>${why ? `<p class="nx-small">${why}</p>` : ''}
       <button type="button" class="nx-go nx-pl-use" data-do="use">Use this cell</button>
       <dl>${stat('buildings on the map', c.map, '', 'map', c)}${sat ? stat('more only the satellite counts', c.only_satellite, '', 'only_satellite', c) : ''}
@@ -316,20 +328,20 @@
       <ul class="nx-pl-shares">${Object.entries(SHARES).map(([k, w]) => share(c, k, w)).join('')}</ul>
       <p class="nx-small">${under.filter(Boolean).join(' ')}</p>`;
   }
-  /* The cell's own drawing, asked with the household's key, which a plain <img> cannot send. */
-  async function cellPic() {
-    const n = st.n, size = st.size;
-    if (n == null) return;
-    const path = `place/kilometre/${size}/${n}.svg`;
-    if (got.pics[path] === undefined) {
-      try {
-        const p = await NX.get(path, { as: 'picture' });
-        got.pics[path] = globalThis.URL && URL.createObjectURL ? URL.createObjectURL(p.pixels) : '';
-      } catch (e) { return; }
-    }
-    if (got.pics[path] && st.n === n && st.size === size) { const img = drawnBy('cellpic'); img.src = got.pics[path]; img.hidden = false; }
+  /* The cell in hand, drawn whole from the shapes of the plan, with a little of what lies round it. */
+  function cellPic(c) {
+    const b = box(c.outline), wide = Math.max((b.x1 - b.x0), (b.y1 - b.y0) * 1.6) * 1.18, tall = wide / 1.6;
+    const x = (b.x0 + b.x1) / 2 - wide / 2, y = (b.y0 + b.y1) / 2 - tall / 2;
+    const near = ring => { const r = box(ring); return r.x1 > x && r.x0 < x + wide && r.y1 > y && r.y0 < y + tall; };
+    const trace = ring => `M${ring.map(p => `${p[0]} ${-p[1]}`).join('L')}`;
+    const layer = ([key, how]) => {
+      const d = ((got.plan || {})[key] || []).map(thing => how.line ? (near(thing) ? trace(thing) : '')
+        : (near(thing[0]) ? thing.map(r => `${trace(r)}Z`).join('') : '')).join('');
+      return d ? `<path data-mark="${how.mark}" d="${d}"/>` : '';
+    };
+    return `<svg id="nx-place-cellpic" viewBox="${x.toFixed(1)} ${(-y - tall).toFixed(1)} ${wide.toFixed(1)} ${tall.toFixed(1)}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="The ground inside cell ${num(c.n)}">${Object.entries(DRAW).map(layer).join('')}<polygon class="nx-pl-c-cell" points="${points(c)}"/></svg>`;
   }
-  function inHand() { drawnBy('hand').innerHTML = hand(); cellPic(); }
+  function inHand() { drawnBy('hand').innerHTML = hand(); }
 
   const address = to => { if (globalThis.history && history.replaceState) history.replaceState(null, '', to); };
   function take(n) {

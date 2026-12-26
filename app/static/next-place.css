@@ -68,6 +68,7 @@
 /* what stands over the plan: the node's cell by name, the scale and north */
 .nx-pl-mine, .nx-pl-scale, .nx-pl-north { position: absolute; pointer-events: none; font: 600 12px/1.3 var(--mono); color: var(--nx-ink); }
 .nx-pl-mine { transform: translate(-50%, -120%); width: max-content; max-width: 96%; white-space: nowrap; padding: 2px 6px; background: var(--nx-ground); color: var(--nx-cyan); text-align: center; }
+.nx-pl-mine.nx-pl-under-cell { transform: translate(-50%, 20%); }
 .nx-pl-scale { left: 12px; bottom: 10px; height: 20px; border: solid var(--nx-ink); border-width: 0 1.5px 1.5px; text-align: center; white-space: nowrap; }
 .nx-pl-north { right: 12px; top: 10px; display: grid; justify-items: center; gap: 2px; }
 .nx-pl-north svg { width: 12px; height: 16px; fill: var(--nx-ink); }
@@ -87,8 +88,17 @@
 /* the cell in hand */
 aside.nx-pl-hand { display: grid; gap: 8px; align-content: start; width: auto; height: auto; background: transparent; clip-path: none; }
 .nx-pl-no { margin: 0; font: 600 26px/1.1 var(--mono); }
-.nx-pl-pic { display: grid; place-items: center; aspect-ratio: 16 / 10; border: 1px solid var(--nx-wire); background: var(--nx-ground); overflow: hidden; }
-.nx-pl-pic img { width: 100%; height: 100%; object-fit: contain; }
+.nx-pl-pic { aspect-ratio: 16 / 10; border: 1px solid var(--nx-wire); background: var(--nx-ground); overflow: hidden; }
+.nx-pl-pic svg { display: block; width: 100%; height: 100%; }
+.nx-pl-pic svg * { vector-effect: non-scaling-stroke; }
+.nx-pl-pic [data-mark="veg"] { fill: var(--layer-plants); fill-opacity: .42; }
+.nx-pl-pic [data-mark="water"] { fill: var(--layer-water); fill-opacity: .7; }
+.nx-pl-pic [data-mark="stream"] { fill: none; stroke: var(--layer-water); stroke-width: 1.6; }
+.nx-pl-pic [data-mark="road"] { fill: none; stroke: var(--nx-mute); stroke-width: 2.4; }
+.nx-pl-pic [data-mark="path"] { fill: none; stroke: var(--nx-mute); stroke-width: 1; }
+.nx-pl-pic [data-mark="roof"] { fill: var(--nx-ink); }
+.nx-pl-pic [data-mark="sat"] { fill: var(--satellite-only); }
+.nx-pl-c-cell { fill: none; stroke: var(--nx-amber); stroke-width: 2; }
 .nx-pl-kind { margin: 0; font: 600 14px/1.3 var(--nx-text); }
 .nx-pl-use { width: 100%; box-shadow: inset 0 0 0 1px var(--nx-cyan); }
 .nx-pl-hand dl { margin: 0; }
