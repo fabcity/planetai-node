@@ -14,7 +14,7 @@ import time
 
 url = os.getenv("RHO_PG_URL")
 if not url:
-    print("skip: own ids on Postgres (RHO_PG_URL is not set)")
+    print("  - own ids on a real database skipped (set RHO_PG_URL to a Postgres with init.sql applied)")
     sys.exit(0)
 
 from contextlib import asynccontextmanager, contextmanager  # noqa: E402
@@ -109,7 +109,8 @@ def ids(o) -> set:
 
 # the routes that list sensors, and the ones that carry a sensor some other way
 LISTS = ("/sensors", "/stats", "/trust", "/alerts", "/readings?limit=1000", "/sparks", "/issues")
-OTHERS = ("/observations", "/issues/days", "/weekly", "/weekly?metric=pm25", "/export", "/nearby", "/energy", "/forecast", "/insights",
+EXPORT = f"/export?day={NOW.date()}"
+OTHERS = ("/observations", "/issues/days", "/weekly", "/weekly?metric=pm25", EXPORT, "/nearby", "/energy", "/forecast", "/insights",
           "/layers", "/reach", "/rho", "/shape", "/series", "/effect", "/learned/place", "/nodes", "/cells", "/sources",
           "/report/latest", "/exports", "/offers", "/supply", "/health", "/presence", "/llms.txt", "/packs")
 FULL = LISTS[:3] + LISTS[4:6]                           # every own outdoor sensor has something to show on these
@@ -117,7 +118,7 @@ FULL = LISTS[:3] + LISTS[4:6]                           # every own outdoor sens
 
 def read(who, path: str, headers=None) -> str:
     r = who.get(path, headers=headers)
-    if path in LISTS:
+    if path in LISTS or path == EXPORT:
         check(f"{path} answers", r.status_code == 200, f"{r.status_code} {r.text[:90]}")
     return r.text if r.status_code == 200 else ""
 
@@ -216,7 +217,7 @@ check("private: no answer before the own sensors are known", r.status_code == 50
 node("private", "off")
 for p in LISTS:
     check(f"private {p} at off", stranger.get(p).status_code == 403)
-text = stranger.get("/export").text
+text = read(stranger, EXPORT)
 check("private /export at off: no id", not any(s in text.replace(NEAR, "") for s in OWN))
 
 # ---- a community node
@@ -318,6 +319,74 @@ main.db = db.db = kept
 check("a room is named", stranger.patch(f"/sensors/{ROOM}", json={"room": "Zz estudio"}, headers=ADMIN).status_code == 200)
 main.db = db.db = shared
 check("a new room name is known at once", "Zz estudio" not in read(stranger, "/sensors"))
+
+
+def unread():
+    raise RuntimeError("no database")
+
+
+# a sensor is stored and the next read of the list fails: no answer, rather than one made from the list before it
+for kind, over in (("private", {}), ("community", {"indoor": True})):
+    sid = f"zz-late-{kind}"
+    node(kind)
+    read(stranger, "/sensors")
+    main.db = db.db = kept
+    main._store([row(sid, **over)], [])
+    main.db, db.db = unread, shared
+    r = stranger.get("/sensors")
+    check(f"{kind}: no answer from a list older than the last change", r.status_code == 503, f"{r.status_code} {sid in r.text}")
+    main.db = shared
+    check(f"{kind}: it answers again once the list is read", sid not in read(stranger, "/sensors"))
+
+# no stand-in is made up while the node cannot read its own random value: it would change afterwards
+node("private")
+secret, settings.own_secret = settings.own_secret, lambda key: unread()
+r = stranger.get("/sensors")
+settings.own_secret = secret
+check("no answer without the value the stand-ins are made from", r.status_code == 503, r.status_code)
+check("it answers again once the value is read", SELF not in read(stranger, "/sensors"))
+
+# a question without a sensor in it does not read the sensors
+node("private")
+main.db = lambda: seconds.append("read") or shared()
+seconds.clear()
+check("another question is left as it came", main._own_question(b"layout=mobile&x=%20") == b"layout=mobile&x=%20")
+check("another question reads no sensors", not seconds, seconds)
+main.db = shared
+
+
+def said_as(o, key: str) -> set:
+    """Every text a body holds under this key."""
+    if isinstance(o, list):
+        return set().union(*(said_as(x, key) for x in o))
+    if not isinstance(o, dict):
+        return set()
+    return {v for k, v in o.items() if k == key and isinstance(v, str)}.union(*(said_as(v, key) for v in o.values()))
+
+
+# a sensor whose id is also the name of a metric: its id is swapped where an id stands, the metric keeps its name
+cur.execute("INSERT INTO sensors (sensor_id, source, name, lat, lon, kind, indoor, local) "
+            "VALUES ('temp','zz-src','Zz thermometer',%s,%s,'sensor',false,true)", (LAT, LON))
+for h in range(30):
+    cur.execute("INSERT INTO readings (ts, sensor_id, metric, value) VALUES (%s,'temp','temp',%s)", (NOW - timedelta(hours=h, minutes=2), 29 + h % 4))
+node("private")
+alias = main._own_ids()["temp"]
+for p in ("/sensors", "/readings?limit=1000", "/sparks?metric=temp", "/trust", "/stats"):
+    theirs, ours = json.loads(read(stranger, p) or "[]"), json.loads(read(keeper, p) or "[]")
+    check(f"{p}: the household sees the id", "temp" in ids(ours))
+    check(f"{p}: a stranger sees its stand-in", alias in ids(theirs) and "temp" not in ids(theirs), sorted(ids(theirs))[:9])
+    check(f"{p}: the metrics keep their names", said_as(theirs, "metric") == said_as(ours, "metric"), said_as(theirs, "metric"))
+theirs = json.loads(read(stranger, "/issues"))
+check("/issues: the metrics keep their names", said_as(theirs, "metric") == said_as(json.loads(read(keeper, "/issues")), "metric"), said_as(theirs, "metric"))
+check("/issues: no stand-in where a metric stands", f'"{alias}":' not in json.dumps(theirs))
+
+week = stranger.get(f"/weekly?metric=temp&sensors={alias}")
+got = week.json() if week.status_code == 200 else {}
+rows = [r for p in got.get("parts", {}).values() if isinstance(p, dict) for r in p.get("rows") or []]
+check("/weekly: a stranger sees its stand-in", alias in said_as(got, "id") and "temp" not in said_as(got, "id") and got.get("picked") == [alias],
+      week.text[:80])
+check("/weekly: and in the rows of its parts", bool(rows) and not any("temp" in r for r in rows if isinstance(r, list)), len(rows))
+check("/weekly: the metric keeps its name", got.get("metric") == "temp", got.get("metric"))
 
 # ---- the node's own random value: made once, kept in the database, the same for every process that asks
 con.rollback()

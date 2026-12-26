@@ -190,7 +190,8 @@ def said(client, headers, path):
     main._INDOOR["at"] = 0.0
     r = client.get(path, headers=headers)
     assert r.status_code == 200, (path, r.status_code, r.text[:200])
-    text = re.sub(r"\d{4}-\d\d-\d\dT[0-9:.+-]+", "<time>", r.text)                  # two answers, one clock apart
+    # two answers, one clock apart: the dates, the "read at 21:30" of a caption and the ages move with it
+    text = re.sub(r"\d{4}-\d\d-\d\dT[0-9:.+-]+|\b\d\d:\d\d\b", "<time>", r.text)
     return json.loads(re.sub(r'"(age|silent)_minutes":\s*[\d.]+', r'"\1_minutes":0', text))
 
 

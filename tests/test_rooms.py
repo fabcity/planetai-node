@@ -60,7 +60,7 @@ class Con:
     def cursor(self): return Cur()
 
 
-main._HOUSE["at"] = 1e12     # there is no database here to read the node's own sensors from
+main._HOUSE.update(at=1e12, writes=1e12)     # there is no database here to read the node's own sensors from, before or after a rename
 main.db = lambda: Con()
 c = TestClient(main.app)
 ADMIN, ACT = {"Authorization": "Bearer admin-tok"}, {"Authorization": "Bearer act-tok"}

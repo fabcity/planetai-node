@@ -15,7 +15,6 @@ from zoneinfo import ZoneInfo
 import logging
 import os
 import re
-import secrets
 import threading
 import time
 import unicodedata
@@ -48,6 +47,7 @@ import placewords
 import learn
 import issues.api
 from issues import geometry as _geo
+from issues.engine import METRICS
 import packs
 import registry
 import report
@@ -1167,7 +1167,6 @@ async def _mcp_auth(request, call_next):
 # 2026). A private node answers with a stand-in id, the same one on every route, so a page still matches its rows. A
 # community node gives its outdoor sensors with their real ids, since listing them is sharing them.
 _HOUSE = {"at": 0.0, "writes": 0, "map": [], "own": {}}      # at: the last good read; own: {sensor_id: (stand-in, indoor)}
-_SPARE_SALT = secrets.token_hex(32)             # for a node that cannot write its settings: stand-ins until a restart
 
 
 def _house_labels() -> list[tuple[str, str]]:
@@ -1183,7 +1182,9 @@ def _house_labels() -> list[tuple[str, str]]:
             rows = [dict(r) for r in cur.fetchall()]
             cur.execute("SELECT sensor_id FROM sensors WHERE kind = 'child'")
             kids = [r["sensor_id"] for r in cur.fetchall()]
-    except Exception:  # noqa: BLE001 — no database: nothing to swap, and nothing of the house to leak either
+        ids = [(r["sensor_id"], bool(r.get("indoor"))) for r in rows if r.get("sensor_id")]
+        own = _stand_ins(ids) if ids else {}
+    except Exception:  # noqa: BLE001 — the list or the value the stand-ins are made from can't be read: the last ones stay
         return _HOUSE["map"]
     rooms = sorted({(r.get("room") or "").strip() for r in rows} - {""})
     names = sorted({(r.get(k) or "").strip() for r in rows for k in ("name", "source_name")} - {""} - set(rooms))
@@ -1191,18 +1192,14 @@ def _house_labels() -> list[tuple[str, str]]:
     pairs += [(x, f"Sensor {i + 1}") for i, x in enumerate(names)]
     # a child's kit id, which a stranger could look up on its platform's public page, becomes a home nearby (25 Nov 2026)
     pairs += [(sid, a) for sid, (a, _n) in _child_names(kids).items()]
-    ids = [(r["sensor_id"], bool(r.get("indoor"))) for r in rows if r.get("sensor_id")]
-    _HOUSE.update(at=time.time(), writes=writes, map=sorted(pairs, key=lambda p: -len(p[0])), own=_stand_ins(ids) if ids else {})
+    _HOUSE.update(at=time.time(), writes=writes, map=sorted(pairs, key=lambda p: -len(p[0])), own=own)
     return _HOUSE["map"]
 
 
 def _stand_ins(ids: list[tuple[str, bool]]) -> dict[str, tuple[str, bool]]:
     """{sensor_id: (stand-in, indoor)}. Keyed with the node's own random value, and made from the id alone, so a
     sensor that joins changes nobody else's."""
-    try:
-        salt = settings.own_secret("SENSOR_SALT")
-    except Exception:  # noqa: BLE001
-        salt = _SPARE_SALT
+    salt = settings.own_secret("SENSOR_SALT")
     return {sid: ("sensor-" + hmac.new(salt.encode(), sid.encode(), "sha256").hexdigest()[:8], indoor)
             for sid, indoor in ids}
 
@@ -1229,6 +1226,8 @@ def _sensors_changed() -> None:
 
 _URL = re.compile(r"https?://[^\s\"'<>)\]]+")
 _LABEL_KEYS = {"name", "source_name", "label"}      # what people call a sensor: a name that is its id is still a name
+_ID_KEYS = {"sensor_id", "sensors", "id", "picked"}  # where an id stands by itself, on any route
+_ID_KEYS_ON = {"/sparks": {"series"}, "/weekly": {"rows"}}   # and on these: series named by sensor, rows as plain lists
 
 
 def _any_of(words) -> re.Pattern | None:
@@ -1239,8 +1238,9 @@ def _any_of(words) -> re.Pattern | None:
 
 def _own_swap(own: dict[str, str], house: bool, put=None):
     """The function that swaps the own ids in a text, each for put(id) or, without put, for what own says. In a house
-    a link to a sensor's page goes with them, by the id or by the number in it; None when nothing is left."""
-    ids = _any_of(own)
+    a link to a sensor's page goes with them, by the id or by the number in it; None when nothing is left. An id that
+    is also a metric's name (temp) stays: in a text it is the metric, and _walk swaps it where an id stands."""
+    ids = _any_of(sid for sid in own if sid not in METRICS)
     pages = _any_of(set(own) | {n for n in (sid.partition("-")[2] for sid in own) if len(n) > 2}) if house else None
     put = put or own.__getitem__
 
@@ -1250,18 +1250,21 @@ def _own_swap(own: dict[str, str], house: bool, put=None):
             if cut != text and not cut.strip():
                 return None
             text = cut
-        return ids.sub(lambda m: put(m[0]), text)
+        return ids.sub(lambda m: put(m[0]), text) if ids else text
     return swap
 
 
-def _walk(obj, swap, names: set[str], key: str = ""):
-    """A copy of obj with swap run over every string and every key, but for a sensor's name."""
+def _walk(obj, swap, names: set[str], whole: dict[str, str], at: set[str], key: str = ""):
+    """A copy of obj with swap run over every string and every key, but for a sensor's name. The ids in whole are
+    swapped only under the keys in at, where an id stands by itself."""
+    if key in at and isinstance(obj, str) and obj in whole:
+        return whole[obj]
     if isinstance(obj, str):
         return obj if key in _LABEL_KEYS and obj.strip() in names else swap(obj)
     if isinstance(obj, list):
-        return [_walk(x, swap, names, key) for x in obj]
+        return [_walk(x, swap, names, whole, at, key) for x in obj]
     if isinstance(obj, dict):
-        return {swap(k) or k: _walk(v, swap, names, k) for k, v in obj.items()}
+        return {key in at and whole.get(k) or swap(k) or k: _walk(v, swap, names, whole, at, k) for k, v in obj.items()}
     return obj
 
 
@@ -1282,7 +1285,9 @@ def _unhoused(body: bytes, path: str) -> bytes:
             if keys and isinstance(obj, list):
                 obj = [{**r, **{k: None for k in keys}} if isinstance(r, dict) else r for r in obj]
             if own:
-                obj = _walk(obj, _own_swap(own, placewords.is_house(), marks.__getitem__), {x for x, _ in labels})
+                obj = _walk(obj, _own_swap(own, placewords.is_house(), marks.__getitem__), {x for x, _ in labels},
+                            {sid: m for sid, m in marks.items() if sid in METRICS},
+                            _ID_KEYS | _ID_KEYS_ON.get(path, set()))
             body = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode()
         except ValueError:
             pass
@@ -1309,11 +1314,13 @@ def _unlabelled(text: str) -> str:
 def _own_question(query: bytes) -> bytes:
     """The query of a reader without a token on a private node: a stand-in becomes the sensor it stands for, and an own
     id becomes one the node has never heard of."""
-    own = _own_ids()
-    back = {alias: sid for sid, alias in own.items()}
     pairs = parse_qsl(query.decode("latin-1"), keep_blank_values=True)
-    if not own or not any(k in ("sensor_id", "sensors") for k, _ in pairs):
+    if not any(k in ("sensor_id", "sensors") for k, _ in pairs):
         return query
+    own = _own_ids()
+    if not own:
+        return query
+    back = {alias: sid for sid, alias in own.items()}
 
     def real(v: str) -> str:
         v = v.strip()
@@ -1404,6 +1411,7 @@ async def _share_level(request, call_next):
     if "application/json" not in resp.headers.get("content-type", ""):
         return resp
     body = b"".join([c async for c in resp.body_iterator])
+    writes = _WRITES["n"]      # what the answer may hold: a list of sensors read before the last of these is too old for it
     # /health says the node is up and /static/ is the page's own files: neither holds a sensor row, so neither waits
     # for the first read of the sensors
     rowless = request.url.path == "/health" or request.url.path.startswith("/static/")
@@ -1411,7 +1419,7 @@ async def _share_level(request, call_next):
         # Before the label swap: a kit named by its id (Smart Citizen, /ingest) would have its id swapped too
         ids = _indoor_ids()
         # never read: fail closed rather than answer with indoor rows in it
-        if not _INDOOR["at"] and not rowless:
+        if not (_INDOOR["at"] and _INDOOR["writes"] >= writes) and not rowless:
             return JSONResponse(status_code=503, content={"error": "the node is starting; try again in a moment"})
         if ids:
             try:
@@ -1420,7 +1428,7 @@ async def _share_level(request, call_next):
                 pass
     body = _unhoused(body, request.url.path)
     # the same for the node's own ids and names; a refusal carries no sensor row and keeps its own code
-    if not _HOUSE["at"] and resp.status_code < 400 and not rowless:
+    if not (_HOUSE["at"] and _HOUSE["writes"] >= writes) and resp.status_code < 400 and not rowless:
         return JSONResponse(status_code=503, content={"error": "the node is starting; try again in a moment"})
     headers = {k: v for k, v in resp.headers.items() if k.lower() != "content-length"}
     return Response(body, status_code=resp.status_code, headers=headers)
