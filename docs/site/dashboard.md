@@ -634,11 +634,12 @@ looking. What Measure counts is [ρ](rho.md). A screen on the wall is [Wall mode
 Open `/?layout=next#place`. It draws the kilometre around the node as cells, about 188 m or 71 m across, and you take
 one by pressing it, or with the arrow keys and Enter. Esc puts it down. Beside the plan you get what the node counts in
 that cell: buildings on the map and the ones only the satellite sees, road and path, the named places, how much is roof,
-green, road, water and open ground, and how many of the other cells have less. **Use this cell** gives you a picture, a
+green, road, water and open ground, and how many of the other cells have less, with a line showing where it stands
+among them. Under the plan the cells are counted by kind. **Use this cell** gives you a picture, a
 drawing, the request a program would send, and a link to the cell on the Map. The files carry shapes only.
 
 Under the plan are the satellite years, which you can play or step through, the ground that changed each year, the map
-against the satellite as a hundred hexagons, and the names the map has. On a phone these three start folded, press
+against the satellite as a hundred hexagons filled from the middle, and the names the map has. On a phone these three start folded, press
 **Open** to see one. You can keep a link to a cell, as in `/?layout=next#place/cell/12`.
 
 It needs the household's key. Without the map on the node it says which command fetches it, `planetai run place

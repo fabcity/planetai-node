@@ -167,17 +167,28 @@ def kind(row: dict) -> str:
     return "green" if share["green"] >= 50 else "open"
 
 
-def rank(rows: list[dict]) -> None:
+def rank(rows: list[dict]) -> dict[str, list]:
     """Give every row `less`: how many of the other ranked cells have less than it. A cell is ranked when at least half
-    of it is inside the circle and the node holds it in whole; the others get None."""
-    figures = {"map": lambda r: r["map"], "road_m": lambda r: r["road_m"],
+    of it is inside the circle and the node holds it in whole; the others get None. Returns, for each figure, what the
+    ranked cells hold from least to most, so that a row's `less` is also its place in that line."""
+    figures = {"map": lambda r: r["map"], "only_satellite": lambda r: r["only_satellite"], "road_m": lambda r: r["road_m"],
+               "path_m": lambda r: r["path_m"], "names": lambda r: len(r["names"]),
                "roof": lambda r: r["share"]["roof"], "green": lambda r: r["share"]["green"]}
+    if any(r["only_satellite"] is None for r in rows):          # no satellite count: nothing to line up
+        del figures["only_satellite"]
     ranked = [r for r in rows if r["inside"] >= HALF and r.get("held", True)]
     sorted_ = {k: sorted(of(r) for r in ranked) for k, of in figures.items()}
     for row in rows:
         row["less"] = None
     for row in ranked:
         row["less"] = {k: bisect.bisect_left(sorted_[k], of(row)) for k, of in figures.items()}
+    return sorted_
+
+
+def tally(rows: list[dict]) -> list[dict]:
+    """How many cells are of each kind, in the order of KINDS; a kind no cell is of is left out."""
+    keys = [r["kind"]["key"] for r in rows]
+    return [{"key": k, **words, "n": keys.count(k)} for k, words in KINDS.items() if k in keys]
 
 
 def _lines(geometry: dict):
@@ -375,10 +386,11 @@ def answer(cur, home: tuple, size: str, radius_m: int, stamp: tuple) -> dict:
     import h3
     res, mid = SIZES[size], ground.middle(*home)
     out = {"as_of": datetime.now(timezone.utc).isoformat(timespec="seconds"), "cells": size,
-           "edge_m": ground._edge_m(h3.latlng_to_cell(*mid, res)), "radius_m": radius_m,
+           "edge_m": ground._edge_m(h3.latlng_to_cell(*mid, res)),
+           "sides": {k: ground._edge_m(h3.latlng_to_cell(*mid, r)) for k, r in SIZES.items()}, "radius_m": radius_m,
            "map_at": _date(stamp, frame.MAP_TABLES), "satellite_at": _date(stamp, frame.SEEN_TABLES),
            "whole": dict.fromkeys(("map", "satellite", "only_satellite", "road_m", "path_m", "mapped_of_hundred")),
-           "list": [], "names": [], "empty": []}
+           "list": [], "names": [], "empty": [], "kinds": [], "sorted": {}}
     ids = touching(mid, radius_m, res)
     fr = frame.frame(home, ids)
     # a map fetched round another cell, or none at all, is not this kilometre's
@@ -387,7 +399,7 @@ def answer(cur, home: tuple, size: str, radius_m: int, stamp: tuple) -> dict:
     if fr.across or fr.home not in held:
         return out | {"map_at": None}
     rows = facts(cur, ids, mid, radius_m)
-    rank(rows)
+    out["sorted"] = rank(rows)
     for key in list(out["whole"])[:-1]:
         figures = [r[key] for r in rows]
         out["whole"][key] = None if None in figures else sum(figures)
@@ -399,6 +411,7 @@ def answer(cur, home: tuple, size: str, radius_m: int, stamp: tuple) -> dict:
     for row in rows:
         row["kind"] = {"key": kind(row), **KINDS[kind(row)]}
     out["list"] = [{k: row[k] for k in order} for row in rows]
+    out["kinds"] = tally(rows)
     for group, word in GROUPS.items():
         places = [{"name": p["name"], "cell": r["n"]} for r in rows for p in r["names"] if p["group"] == group]
         if places:

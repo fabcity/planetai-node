@@ -4,6 +4,7 @@ the names. Run with node against a stand-in for the page. The answers are made u
 import json
 import os
 import pathlib
+import re
 import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -30,15 +31,25 @@ KM = {"as_of": "2026-11-03T06:00:00+00:00", "cells": "small", "edge_m": 188, "ra
                                    kind={"key": "outside", "en": "Mostly outside the circle"})],
       "names": [{"group": "eating", "word": {"en": "Eating"}, "n": 1, "places": [{"name": "<b>Warung</b>", "cell": 1}]}],
       "empty": [{"group": "health", "word": {"en": "clinic"}}, {"group": "school", "word": {"en": "school"}}]}
+KM["sides"] = {"small": 188, "street": 71}
+KM["kinds"] = [{"key": "houses", "en": "Houses among green", "n": 33}, {"key": "outside", "en": "Mostly outside the circle", "n": 4}]
+KM["sorted"] = {"map": list(range(0, 80, 2)), "only_satellite": list(range(40)), "road_m": list(range(0, 400, 10)),
+                "path_m": list(range(40)), "names": [0] * 39 + [1], "roof": list(range(40)), "green": list(range(40))}
+KM["list"][0]["less"] = {"map": 31, "only_satellite": 17, "road_m": 29, "path_m": 36, "names": 39, "roof": 27, "green": 14}
 NO_SAT = json.loads(json.dumps(KM))
 NO_SAT.update(satellite_at=None)
 NO_SAT["whole"].update(satellite=None, only_satellite=None, mapped_of_hundred=None)
 EARTH = {"imagery": {"sentinel": [2023, 2024, 2025]}, "attribution": "made up",
-         "changes": [{"year_a": 2023, "year_b": 2024, "hectares_over_threshold": 30.5},
-                     {"year_a": 2024, "year_b": 2025, "hectares_over_threshold": 40}]}
+         "changes": [{"year_a": 2023, "year_b": 2024, "hectares_over_threshold": 30.5, "share_over_threshold": .097, "radius_m": 1000},
+                     {"year_a": 2024, "year_b": 2025, "hectares_over_threshold": 40, "share_over_threshold": .127, "radius_m": 1000}]}
 LAYERS = [{"key": "buildings", "pack": "place", "group": "ground", "name": {"en": "Buildings <b>"}, "state": "live",
            "time": {"word": {"en": "cached"}}, "licence": {"credit": "made up"},
-           "drawing": {"shape": "buildings", "href": "/frame/buildings"}}]
+           "usable": {"word": "usable"}, "drawing": {"shape": "buildings", "href": "/frame/buildings"}},
+          {"key": "green", "pack": "place", "group": "ground", "name": {"en": "Plants"}, "state": "absent", "time": None,
+           "licence": {}, "usable": {"word": "not_yet"}, "drawing": {"shape": "green", "href": "/frame/green"}},
+          {"key": "heat", "pack": "place", "group": "sky", "name": {"en": "Heat"}, "state": "live",
+           "figure": {"model": True}, "time": {"word": {"en": "today"}}, "licence": {},
+           "usable": {"word": "with_care"}, "drawing": {"shape": "picture", "href": "/frame/picture"}}]
 
 SETUP = """
 const plain = s => s.replace(/<[^>]*>/g, '').replace(/\\s+/g, ' ').trim();
@@ -109,6 +120,66 @@ def the_hundred_is_the_nodes():
     assert "812" in got and "203" in got and "79" in got and 'href="#map"' in got
 
 
+def the_hundred_is_filled_from_the_middle():
+    got = node("await wake(); out(html('compare-in'));")
+    hexes = re.findall(r'class="nx-pl-(on|sat)" points="([^"]*)"', got)
+    def far(pts):
+        xy = [tuple(map(float, p.split(","))) for p in pts.split()]
+        return sum(x for x, _ in xy) / 6, sum(y for _, y in xy) / 6
+    mids = [(kind, far(p)) for kind, p in hexes]
+    cx, cy = (sum(m[i] for _, m in mids) / len(mids) for i in (0, 1))
+    mean = lambda kind: sum(((x - cx) ** 2 + (y - cy) ** 2) ** .5 for k, (x, y) in mids if k == kind) / sum(k == kind for k, _ in mids)
+    assert mean("on") < mean("sat"), "what the map has sits in the middle"
+
+
+def the_years_are_ten_hectares_a_hexagon_on_the_dark_screen():
+    got = node("""await wake(); out([html('years-in'), el('nx-place-yb-2025').classList.contains('nx-pl-inhand'),
+      el('nx-place-yb-2024').classList.contains('nx-pl-inhand')]);""")
+    page, now, before = got
+    cols = re.findall(r'<li id="nx-place-yb-(\d+)".*?<b>([^<]*)</b>.*?<path d="([^"]*)"', page, re.S)
+    assert [(y, ha, d.count("M")) for y, ha, d in cols] == [("2024", "30.5", 4), ("2025", "40", 4)], cols
+    assert "nx-screen" in page and "One cell, ten hectares" in page and "within 1,000 m" in page
+    assert "12.7 % of the ground" in plain_(page) and now and not before
+
+
+def what_the_map_names_has_one_bead_a_place():
+    got = node("await wake(); out(html('names-in'));")
+    assert got.count('class="nx-pl-bead"') == 1 and "one bead each" in got
+
+
+def a_cell_in_hand_is_marked_on_the_line_the_node_sorted():
+    hand = node("await wake(); await press(pick('n')(1)); out(html('hand'));")
+    dots = re.findall(r'class="nx-pl-at" cx="([\d.]+)"', hand)
+    assert len(dots) == 5, dots                                    # one under each figure
+    assert abs(float(dots[0]) - 31 / 39 * 270 - 3) < .2, dots
+    assert "17 of the other cells have less" in plain_(hand)
+
+
+def the_kinds_are_counted_under_the_plan():
+    got = node("await wake(); out(html('tally'));")
+    combs = [d.count("M") for d in re.findall(r'<path d="([^"]*)"', got)]
+    assert combs == [33, 4], combs
+    assert "Houses among green" in got and "Mostly outside the circle" in got
+
+
+def a_layer_card_says_how_old_how_it_is_known_and_what_it_is_good_for():
+    got = node("await wake(); out(html('lays'));")
+    words = plain_(got)
+    for want in ("ground 1 of 2 held", "sky 1 of 1 held", "cached", "live", "model", "not held", "usable", "with care", "not yet"):
+        assert want in words, (want, words)
+
+
+def the_size_keys_carry_the_metres():
+    got = node("await wake(); out([el('nx-place-small').textContent, el('nx-place-street').textContent]);")
+    assert got == ["188 m block", "71 m street"], got
+
+
+def the_plan_asks_for_the_green_and_the_water():
+    got = node("await wake(); out(CALLS.map(c => c[0]).filter(p => String(p).includes('frame/')));")
+    for shape in ("buildings", "roads", "green", "water"):
+        assert f"frame/{shape}" in got, (shape, got)
+
+
 def the_names_and_what_the_map_lacks():
     got = node("await wake(); out(html('names-in'));")
     assert "The map names no clinic and no school here yet." in plain_(got), got
@@ -116,7 +187,6 @@ def the_names_and_what_the_map_lacks():
 
 
 def plain_(s):
-    import re
     return re.sub(r"\s+", " ", re.sub(r"<[^>]*>", "", s)).strip()
 
 
@@ -154,7 +224,6 @@ def use_this_cell():
 
 
 def no_key_says_figures():
-    import re
     got = node("await wake(); await press(pick('n')(1)); await press(pick('do')('use')); out(all());")
     for label in re.findall(r"<(?:button|a)\b[^>]*>(.*?)</(?:button|a)>", got, re.S):
         assert "figure" not in label.lower(), label

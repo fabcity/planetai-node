@@ -135,13 +135,20 @@ kilometre.forget()
 got = get()
 assert got.status_code == 200 and got.headers["cache-control"] == "no-store"
 body = got.json()
-assert list(body) == ["as_of", "cells", "edge_m", "radius_m", "map_at", "satellite_at", "whole", "list", "names", "empty"]
+assert list(body) == ["as_of", "cells", "edge_m", "sides", "radius_m", "map_at", "satellite_at", "whole", "list", "names",
+                      "empty", "kinds", "sorted"]
 assert body["cells"] == "small" and body["radius_m"] == 1000 and 150 < body["edge_m"] < 230 and body["map_at"]
 rows = body["list"]
 assert [r["n"] for r in rows] == list(range(1, len(SMALL) + 1))
 assert list(rows[0]) == ["n", "kind", "inside", "outline", "map", "satellite", "only_satellite", "road_m", "path_m",
                          "names", "share", "less"], list(rows[0])
 assert set(rows[0]["kind"]) == {"key", "en", "id", "es"}
+assert body["sides"]["small"] == body["edge_m"] > body["sides"]["street"] > 0, body["sides"]
+assert sum(k["n"] for k in body["kinds"]) == len(rows) and all(set(k) == {"key", "en", "id", "es", "n"} and k["n"] for k in body["kinds"])
+for r in rows:
+    for key, place in (r["less"] or {}).items():
+        have = {"roof": r["share"]["roof"], "green": r["share"]["green"], "names": len(r["names"])}.get(key, r.get(key))
+        assert body["sorted"][key][place] == have, (r["n"], key, place)
 for r, c in zip(rows, SMALL):
     ring = [at(*p) for p in h3.cell_to_boundary(c)]
     assert r["outline"][0] == r["outline"][-1] and len(r["outline"]) == len(ring) + 1

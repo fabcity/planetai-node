@@ -42,7 +42,8 @@ function known(answers) {
     } else if (Array.isArray(v)) v.forEach(x => walk(x, dp));
     else if (v) {
       const own = Number.isInteger(v.dp) ? v.dp : (subjects[v.issue] || {}).dp ?? dp;    // an event is printed at its subject's decimals
-      for (const [k, x] of Object.entries(v)) { if (k === 'sensors' && Array.isArray(x)) add(x.length); walk(x, own); }
+      for (const [k, x] of Object.entries(v)) { if (k === 'sensors' && Array.isArray(x)) add(x.length); if (k.startsWith('share_') && typeof x === 'number') add(print(x * 100, 1));    // a share is printed in per cent
+ walk(x, own); }
     }
   };
   Object.values(answers).forEach(x => walk(x, null));
