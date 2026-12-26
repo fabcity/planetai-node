@@ -19,6 +19,7 @@ const NXData = (() => {
   let extra = null, asked = null, stampAt = null;       /* what this tab asks for itself, and the answer it was for */
   let lit = null, more = {}, openAlert = null, quiet = '', quietBody = null, quietFail = false, hourAt = {}, geo = {};
   let drawn = {};
+  let want = null;              /* a part named in the address, until it is drawn and in view */
 
   const health = () => NX.data.health || {};
   const issues = () => NX.data.issues || {};
@@ -27,6 +28,14 @@ const NXData = (() => {
   const zone = () => health().tz || (NX.data.layers || {}).tz || 'UTC';
   const colourOf = key => (layers().find(l => l.issue === key) || layers().find(l => l.key === key) || {}).colour || key || 'ground';
   const kindName = key => (metrics()[key] || {}).label || key.replace(/_/g, ' ');
+  /* a kind with no issue of its own takes a hue of its own, by its place among such kinds */
+  const OTHER_HUES = ['sky', 'built', 'land', 'soil', 'sea'];
+  function hueOf(m) {
+    const about = metrics()[m] || {};
+    if (about.issue) return colourOf(about.issue);
+    const i = Object.keys(metrics()).filter(k => !metrics()[k].issue).indexOf(m);
+    return i < 0 ? 'ground' : OTHER_HUES[i % OTHER_HUES.length];
+  }
   const issueName = key => say(((issues().issues || {})[key] || {}).name) || key;
   const distName = d => say(Object.fromEntries(Object.entries(issues().labels || {}).map(([t, words]) => [t, words[d]]))) || d;
   const stamp = (how, words) => `<span class="nx-stamp" data-p="${esc(how)}">${NXStack.badge(how)} ${esc(words || NX.caps(how))}</span>`;
@@ -83,9 +92,10 @@ const NXData = (() => {
       const about = metrics()[m], here = all.filter(s => s.local && sends(s, m)), round = all.filter(s => !s.local && sends(s, m)), gone = quietOnes.filter(s => sends(s, m));
       const last = latest(m), marks = [...here.map(() => 'here'), ...round.map(() => 'round'), ...gone.map(() => 'quiet')];
       const n = here.length + round.length;
-      return `<li><button type="button" class="nx-d-kind" data-kind="${esc(m)}" aria-pressed="${lit === m}">${cluster(marks, marks.length > 19 ? 5 : 6.4, 72)}`
-        + `<span class="nx-d-kfig"><b>${last ? esc(value(last.v, about.dp)) : 'no reading'}</b> <span>${esc(last ? about.unit : '')}</span></span>`
-        + `<span class="nx-d-kname">${esc(kindName(m))}</span><span class="nx-d-ksub">${n ? `${esc(plural(n, 'source'))}, ${here.length} here` : 'no station'}${last ? ', ' + esc(last.words) : ''}</span>`
+      const short = about.short || kindName(m), words = about.words || kindName(m);
+      return `<li data-colour="${esc(hueOf(m))}"><button type="button" class="nx-d-kind" data-kind="${esc(m)}" aria-pressed="${lit === m}">${cluster(marks, marks.length > 19 ? 5 : 6.4, 72)}`
+        + `<span class="nx-d-kline"><span class="nx-d-kshort">${esc(short)}</span> <span class="nx-d-kfig"><b>${last ? esc(value(last.v, about.dp)) : 'no reading'}</b> <span>${esc(last ? about.unit : '')}</span></span></span>`
+        + `${words === short ? '' : `<span class="nx-d-kname">${esc(words)}</span>`}<span class="nx-d-ksub">${n ? `${esc(plural(n, 'source'))}, ${here.length} here` : 'no station'}</span>`
         + `${last ? stamp(last.model ? 'model' : NX.silent() ? 'held' : 'live', last.model ? 'MODEL' : when(last.at)) : stamp('held', 'NOT THIS DAY')}</button></li>`;
     };
     const family = (key, rows) => `<section class="nx-d-family" data-colour="${esc(colourOf(key))}"><h3>${esc(NX.caps(key ? issueName(key) : 'other'))} <span>${esc(plural(rows.length, 'kind'))}</span></h3><ul class="nx-d-kinds">${rows.map(cell).join('')}</ul></section>`;
@@ -110,11 +120,15 @@ const NXData = (() => {
     return `<line class="nx-d-cursor" x1="${fixed(x)}" y1="8" x2="${fixed(x)}" y2="${g.bottom}"/>`
       + g.hills.map(h => (h.values[i] == null ? '' : `<path class="nx-d-spot" d="${hex(x, h.y(h.values[i], h.base), 4)}"/>`)).join('');
   }
+  const pastWords = sum => `${sum.past} h past`;
+  const highWords = (sum, dp, unit) => `highest ${value(sum.high, dp)} ${unit || ''}`.trim();
+  const atWords = sum => `${day(sum.at).split(' ').slice(1).join(' ')} at ${time(sum.at)}`;
   function hills(key, v) {
     const w = extra.days, n = w.buckets.length, wide = !matchMedia('(max-width: 720px)').matches, about = (issues().issues || {})[key] || {};
     const list = DIST.filter(d => (v.series[d] || []).some(x => x != null));
     const limit = v.line && v.line.value != null ? Number(v.line.value) : null;
-    const W = wide ? 1130 : 340, H = 62, gap = wide ? 82 : 92, x0 = wide ? 190 : 4, x1 = W - 6;
+    const W = wide ? 1130 : 340, H = 62, gap = wide ? 82 : 92, x0 = wide ? 236 : 4, x1 = W - (wide ? 30 : 22);
+    const sums = v.window || {}, dp = about.dp;
     const x = i => x0 + (x1 - x0) * (n > 1 ? i / (n - 1) : 0);
     /* each distance has its own height, so a quiet ring is still seen beside a loud house */
     const scale = values => {
@@ -134,14 +148,19 @@ const NXData = (() => {
       const area = r => `M${fixed(x(r[0]))} ${h.base}${r.map(i => `L${fixed(x(i))} ${fixed(h.y(h.values[i], h.base))}`).join('')}L${fixed(x(r[r.length - 1]))} ${h.base}Z`;
       const clip = `nx-d-clip-${key}-${h.d}`;
       const gaps = h.values.map((val, i) => (val == null ? `<circle class="nx-d-gap" cx="${fixed(x(i))}" cy="${h.base}" r="1.3"/>` : '')).join('');
+      const sum = sums[h.d], how = h.how ? ` <tspan class="nx-d-how">${esc(NX.caps(h.how))}</tspan>` : '';
       const name = wide
-        ? `<text class="nx-d-dist" x="0" y="${h.base - 24}">${esc(NX.caps(distName(h.d)))}${h.how ? ` <tspan class="nx-d-how">${esc(NX.caps(h.how))}</tspan>` : ''}</text>`
+        ? `<text class="nx-d-dist" x="0" y="${h.base - 40}">${esc(NX.caps(distName(h.d)))}${sum && sum.past != null ? ` <tspan class="nx-d-hpast">${esc(pastWords(sum))}</tspan>` : ''}${how}</text>`
+          + (sum ? `<text x="0" y="${h.base - 22}">${esc(highWords(sum, dp, about.unit))}</text><text x="0" y="${h.base - 6}">${esc(atWords(sum))}</text>` : '')
         : `<text class="nx-d-dist" x="${x0}" y="${h.base - H - 8}">${esc(NX.caps(distName(h.d)))}</text>`;
+      const at = sum ? w.buckets.findIndex(b => Date.parse(b) === Date.parse(sum.at)) : -1;
+      const peak = at < 0 ? '' : `<g class="nx-d-peak"><path d="${hex(x(at), h.y(sum.high, h.base), 6)}"/><circle cx="${fixed(x(at))}" cy="${fixed(h.y(sum.high, h.base))}" r="2"/></g>`;
       return (limit == null ? '' : `<clipPath id="${esc(clip)}"><rect x="0" y="0" width="${W}" height="${fixed(Math.max(0, h.y(limit, h.base)))}"/></clipPath>`)
         + parts.map(r => `<path class="nx-d-area" d="${area(r)}"/>${limit == null ? '' : `<path class="nx-d-over" clip-path="url(#${esc(clip)})" d="${area(r)}"/>`}<path class="nx-d-ridge" d="${path(r)}"/>`).join('')
         + `<line class="nx-d-base" x1="${x0}" y1="${h.base}" x2="${x1}" y2="${h.base}"/>${gaps}`
         + (limit == null ? '' : `<line class="nx-d-limit" x1="${x0}" y1="${fixed(h.y(limit, h.base))}" x2="${x1}" y2="${fixed(h.y(limit, h.base))}"/>`)
-        + name;
+        + (limit == null || !wide ? '' : `<text x="${W}" y="${fixed(h.y(limit, h.base) + 4)}" text-anchor="end">${esc(num(limit, limit % 1 ? 1 : 0))}</text>`)
+        + peak + name;
     };
     const days = w.buckets.map((b, i) => (i && day(b) === day(w.buckets[i - 1]) ? null : i)).filter(i => i != null);
     let labelled = -Infinity;
@@ -157,7 +176,8 @@ const NXData = (() => {
     return `<svg class="nx-d-week nx-chart" data-plot="${esc(key)}" viewBox="0 0 ${W} ${bottom + 22}" role="img" aria-label="${esc(issueName(key))}, the last seven days">`
       + `${marks}${rows.map(draw1).join('')}<g id="nx-data-cur-${esc(key)}">${cursor(key, i)}</g></svg>`
       + `<input class="nx-d-range" id="nx-data-range-${esc(key)}" type="range" data-week="${esc(key)}" min="0" max="${n - 1}" value="${i}" aria-label="Hour of the week, ${esc(issueName(key))}" aria-valuetext="${esc(readout(key, i))}">`
-      + `<output class="nx-d-out" id="nx-data-out-${esc(key)}">${esc(readout(key, i))}</output>`;
+      + `<output class="nx-d-out" id="nx-data-out-${esc(key)}">${esc(readout(key, i))}</output>`
+      + (wide ? '' : `<ul class="nx-d-past">${list.slice().reverse().filter(d => sums[d]).map(d => `<li><span>${esc(distName(d))}</span><b>${sums[d].past != null ? esc(pastWords(sums[d])) : ''}</b>${(v.provenance || {})[d] ? stamp(v.provenance[d]) : ''}<span class="nx-d-ksub">${esc(highWords(sums[d], dp, about.unit))}, ${esc(atWords(sums[d]))}</span></li>`).join('')}</ul>`);
   }
   function drawWeek() {
     if (!extra) return '<p class="nx-d-say">Asking the node for its week.</p>';
@@ -174,10 +194,30 @@ const NXData = (() => {
     const big = word.replace(/[^A-Z]/g, '');
     return (big.length > 1 ? big : word.replace(/[^\p{L}\p{N}]/gu, '')).slice(0, 2).toUpperCase();
   };
-  function flower(cx, cy, r, has, kindsList, gone) {
-    const at = spiral(kindsList.length + 1, r);
-    return kindsList.map((m, i) => `<path class="nx-d-petal" data-colour="${esc(colourOf(metrics()[m].issue))}" data-k="${gone ? 'quiet' : has(m) ? 'here' : 'none'}"${lit === m ? ' data-lit' : ''} d="${hex(cx + at[i + 1][0], cy + at[i + 1][1], r - .7)}"/>`).join('')
-      + `<path class="nx-d-core" d="${hex(cx, cy, r - .7)}"/>`;
+  /* one source as an open ring of its kinds: a hexagon for each it sends, a dot where it does not, its initials inside */
+  const RR = 24;
+  function ring(cx, cy, kindsList, has) {
+    const r = Math.min(8, Math.PI * RR / Math.max(kindsList.length, 1) * .9);
+    return kindsList.map((m, i) => {
+      const a = 2 * Math.PI * i / kindsList.length, x = cx + RR * Math.sin(a), y = cy - RR * Math.cos(a);
+      return has(m) ? `<path class="nx-d-petal" data-colour="${esc(hueOf(m))}" data-k="here"${lit === m ? ' data-lit' : ''} d="${hex(x, y, r - .5)}"/>` : `<circle class="nx-d-nil" cx="${fixed(x)}" cy="${fixed(y)}" r="1.4"/>`;
+    }).join('');
+  }
+  const source = (cx, cy, kindsList, has, initials) => `${ring(cx, cy, kindsList, has)}<text class="nx-d-init" x="${fixed(cx)}" y="${fixed(cy + 4)}" text-anchor="middle">${esc(initials)}</text>`;
+  /* places along the axis, on as few tiers as hold them, each at least a ring's width from its neighbour */
+  function tiers(list, x, x0, x1, box) {
+    const last = Array(Math.max(2, Math.ceil(list.length * box / (x1 - x0)))).fill(-Infinity);
+    const placed = list.map(s => {
+      const want = Math.max(x0 + box / 2, x(s.km || 0));
+      let lane = last.findIndex(l => want - l >= box);
+      if (lane < 0) lane = last.indexOf(Math.min(...last));
+      return { s, lane, at: last[lane] = Math.max(want, last[lane] + box) };
+    });
+    last.forEach((_, lane) => {
+      let cap = x1 - RR;
+      for (const p of placed.filter(p_ => p_.lane === lane).reverse()) { p.at = Math.min(p.at, cap); cap = p.at - box; }
+    });
+    return { placed, n: placed.length ? Math.max(...placed.map(p => p.lane)) + 1 : 1 };
   }
   function drawWho() {
     const all = issues().stations || [], gone = (issues().stations_silent || {}).stations || [], list = kinds().filter(m => heard().some(s => sends(s, m)));
@@ -186,45 +226,47 @@ const NXData = (() => {
     const home = all.filter(s => s.local && Object.keys(s.read || {}).length), far = all.filter(s => !s.local && Object.keys(s.read || {}).length).sort((a, b) => a.km - b.km);
     const mute = [...all.filter(s => !Object.keys(s.read || {}).length), ...gone];
     const has = m => home.some(s => sends(s, m));
-    const R = 7, size = 2 * R * Math.sqrt(3) + 12;
     let svg = '', height;
     if (wide) {
-      const x0 = 380, x1 = W - 34, most = Math.max(5, Math.ceil(Math.max(0, ...far.map(s => s.km || 0)) / 5) * 5), x = km => x0 + (x1 - x0) * km / most;
-      const taken = [];
-      const placed = far.map(s => { const at = x(s.km || 0); let lane = 0; while (taken.some(t => t.lane === lane && Math.abs(t.at - at) < size + 6)) lane++; taken.push({ lane, at }); return { s, at, lane }; });
-      const lanes = Math.max(1, ...placed.map(p => p.lane + 1)), axis = Math.max(190, 46 + lanes * (size + 26));
+      const x0 = 380, x1 = W - 10, km = s => s.km || 0, most = Math.max(5, Math.ceil(Math.max(0, ...far.map(km), ...mute.map(km)) / 5) * 5), x = k => x0 + (x1 - x0 - RR) * k / most;
+      const { placed, n } = tiers(far, x, x0, x1, 68), tier = 2 * RR + 36, axis = Math.max(200, 56 + n * tier);
       svg += `<line class="nx-d-base" x1="${x0}" y1="${axis}" x2="${x1}" y2="${axis}"/>`
-        + Array.from({ length: most / 5 + 1 }, (_, i) => `<text x="${fixed(x(i * 5))}" y="${axis + 15}" text-anchor="middle">${i * 5}</text>`).join('') + `<text x="${x1}" y="${axis + 30}" text-anchor="end">KM AWAY</text>`;
-      svg += placed.map(({ s, at, lane }) => { const cy = axis - 26 - lane * (size + 26); return `<line class="nx-d-stem" x1="${fixed(at)}" y1="${fixed(cy)}" x2="${fixed(at)}" y2="${axis}"/>${flower(at, cy, R, m => sends(s, m), list)}<text x="${fixed(at)}" y="${fixed(cy - size / 2 - 3)}" text-anchor="middle">${esc(code(s))}</text><text x="${fixed(at)}" y="${fixed(cy - size / 2 - 15)}" text-anchor="middle">${esc(num(s.km, 1))} km</text><title>${esc(s.name)}, ${esc(num(s.km, 1))} km</title>`; }).join('');
+        + Array.from({ length: most / 5 + 1 }, (_, i) => `<text x="${fixed(x(i * 5))}" y="${axis + 56}" text-anchor="middle">${i * 5}</text>`).join('') + `<text class="nx-d-dist" x="${x0 - 90}" y="${axis + 56}">KM AWAY</text>`;
+      svg += placed.map(({ s, at, lane }) => {
+        const cy = axis - 34 - RR - lane * tier, true_ = x(km(s));
+        return `<path class="nx-d-lead" d="M${fixed(at)} ${fixed(cy + RR + 8)}C${fixed(at)} ${axis - 8} ${fixed(true_)} ${axis - 24} ${fixed(true_)} ${axis}"/>`
+          + `<g class="nx-d-src"><title>${esc(s.name)}, ${esc(num(s.km, 1))} km</title><text class="nx-d-km" x="${fixed(at)}" y="${fixed(cy - RR - 12)}" text-anchor="middle">${esc(num(s.km, 1))} km</text>${source(at, cy, list, m => sends(s, m), code(s))}</g>`;
+      }).join('');
+      let taken = -Infinity;
+      svg += mute.filter(s => s.km != null).sort((a, b) => a.km - b.km).map(s => {
+        const at = taken = Math.max(x(s.km), taken + 22);
+        return `<g><title>${esc(s.name)}, ${esc(num(s.km, 1))} km, sending nothing</title><path class="nx-d-mute" d="${hex(at, axis + 16, 6)}"/><text x="${fixed(at)}" y="${axis + 37}" text-anchor="middle">${esc(code(s))}</text></g>`;
+      }).join('');
       if (home.length) {
         /* the kinds stand in a ring round the node, each with its name outside */
         const cy = axis - 90, turn = i => -Math.PI / 2 + 2 * Math.PI * i / Math.max(list.length, 1), round = 56;
-        svg += list.map((m, i) => { const c = Math.cos(turn(i)), n_ = Math.sin(turn(i)); return `<path class="nx-d-petal" data-colour="${esc(colourOf(metrics()[m].issue))}" data-k="${has(m) ? 'here' : 'none'}"${lit === m ? ' data-lit' : ''} d="${hex(190 + round * c, cy + round * n_, 14)}"/><text x="${fixed(190 + (round + 20) * c)}" y="${fixed(cy + (round + 20) * n_ + 4)}" text-anchor="${c > .2 ? 'start' : c < -.2 ? 'end' : 'middle'}">${esc(kindName(m))}</text>`; }).join('')
-          + `<path class="nx-d-core" d="${hex(190, cy, 12)}"/><text class="nx-d-dist" x="190" y="${axis + 2}" text-anchor="middle">HERE, ${home.length}</text>`;
+        svg += list.map((m, i) => { const c = Math.cos(turn(i)), n_ = Math.sin(turn(i)); return `<path class="nx-d-petal" data-colour="${esc(hueOf(m))}" data-k="${has(m) ? 'here' : 'none'}"${lit === m ? ' data-lit' : ''} d="${hex(190 + round * c, cy + round * n_, 14)}"/><text x="${fixed(190 + (round + 20) * c)}" y="${fixed(cy + (round + 20) * n_ + 4)}" text-anchor="${c > .2 ? 'start' : c < -.2 ? 'end' : 'middle'}">${esc(kindName(m))}</text>`; }).join('')
+          + `<text class="nx-d-dist" x="190" y="${cy}" text-anchor="middle">HERE</text><text x="190" y="${cy + 16}" text-anchor="middle">${home.length}</text>`;
       }
-      height = axis + 36;
-      if (mute.length) {
-        svg += `<text class="nx-d-dist" x="0" y="${height + 16}">SENDING NOTHING</text>` + mute.slice(0, 14).map((s, i) => flower(190 + i * 36, height + 12, 4, () => false, list, true)).join('');
-        height += 34;
-      }
+      height = axis + 62;
     } else {
-      const cells = [...(home.length ? [{ name: 'here', km: null, has, label: `HERE, ${home.length}` }] : []), ...far.map(s => ({ has: m => sends(s, m), label: `${code(s)}, ${num(s.km, 1)} km` }))];
-      const step = 96;
-      svg += cells.map((c, i) => { const cx = 57 + (i % 3) * 113, cy = 40 + Math.floor(i / 3) * step; return flower(cx, cy, R, c.has, list) + `<text x="${cx}" y="${cy + 46}" text-anchor="middle">${esc(c.label)}</text>`; }).join('');
+      const cells = [...(home.length ? [{ has, initials: String(home.length), label: 'here' }] : []), ...far.map(s => ({ has: m => sends(s, m), initials: code(s), label: `${num(s.km, 1)} km` }))];
+      const step = 92;
+      svg += cells.map((c, i) => { const cx = 57 + (i % 3) * 113, cy = 34 + Math.floor(i / 3) * step; return `<g class="nx-d-src">${source(cx, cy, list, c.has, c.initials)}<text class="nx-d-km" x="${cx}" y="${cy + 48}" text-anchor="middle">${esc(c.label)}</text></g>`; }).join('');
       height = Math.ceil(cells.length / 3) * step;
       if (mute.length) {
-        svg += `<text class="nx-d-dist" x="0" y="${height + 12}">SENDING NOTHING</text>` + mute.slice(0, 18).map((s, i) => flower(18 + (i % 9) * 36, height + 34 + Math.floor(i / 9) * 30, 4, () => false, list, true)).join('');
-        height += 30 + Math.ceil(Math.min(18, mute.length) / 9) * 30;
+        svg += `<text class="nx-d-dist" x="0" y="${height + 12}">SENDING NOTHING</text>` + mute.slice(0, 18).map((s, i) => { const cx = 18 + (i % 9) * 38, cy = height + 30 + Math.floor(i / 9) * 42; return `<path class="nx-d-mute" d="${hex(cx, cy, 7)}"/><text x="${cx}" y="${cy + 22}" text-anchor="middle">${esc(code(s))}</text>`; }).join('');
+        height += 20 + Math.ceil(Math.min(18, mute.length) / 9) * 42;
       }
     }
     const who = lit ? heard().filter(s => sends(s, lit)) : [];
     const told = lit ? `${kindName(lit)} comes from ${plural(who.length, 'source')}: ${who.map(s => s.name).join(', ')}.` : 'Press a kind of reading to see who sends it.';
-    const codes = [...new Map(far.map(s => [code(s), (String(s.name).match(/\(([^)]+)\)/) || [])[1] || s.attribution || s.name]))];
+    const codes = [...new Map([...far, ...mute].map(s => [code(s), (String(s.name).match(/\(([^)]+)\)/) || [])[1] || s.attribution || s.name]))];
     const credits = [...new Set(all.map(s => s.attribution).filter(Boolean))];
     const near = all.filter(s => Object.keys(s.read || {}).length);
-    return `<p class="nx-d-say">${near.length} of ${plural(all.length + gone.length, 'station')} were heard, ${home.length} of them here.</p><div class="nx-screen nx-d-screen"><div class="nx-d-chips">${list.map(m => `<button type="button" class="nx-chip" data-kind="${esc(m)}" aria-pressed="${lit === m}" data-colour="${esc(colourOf(metrics()[m].issue))}">${esc(kindName(m))}</button>`).join('')}</div>`
+    return `<p class="nx-d-say">${near.length} of ${plural(all.length + gone.length, 'station')} were heard, ${home.length} of them here.</p><div class="nx-screen nx-d-screen"><div class="nx-d-chips">${list.map(m => `<button type="button" class="nx-chip" data-kind="${esc(m)}" aria-pressed="${lit === m}" data-colour="${esc(hueOf(m))}"><svg class="nx-d-one" viewBox="0 0 14 16" aria-hidden="true" focusable="false"><path class="nx-d-h" d="${hex(7, 8, 6.5)}"/></svg>${esc(kindName(m))}</button>`).join('')}</div>`
       + `<p class="nx-d-ksub" id="nx-data-told">${esc(told)}</p><svg class="nx-d-who nx-chart" viewBox="0 0 ${W} ${height}" role="img" aria-label="Which sources send which readings, by distance">${svg}</svg></div>`
-      + (codes.length ? `<p class="nx-d-key">${codes.map(([c, n]) => `<span><b>${esc(c)}</b> ${esc(n)}</span>`).join(' ')}</p>` : '')
+      + (codes.length ? `<p class="nx-d-key">${codes.map(([c, n]) => `<span><b>${esc(c)}</b> ${esc(n)}</span>`).join(' ')}${mute.length ? ' <span>A dashed hexagon sends nothing.</span>' : ''}</p>` : '')
       + (credits.length ? `<p class="nx-d-note">Readings from ${esc(credits.join('; '))}.</p>` : '');
   }
 
@@ -260,6 +302,7 @@ const NXData = (() => {
       if (g && g.t - t <= 2 * 864e5) g.items.push(s); else groups.push({ t, items: [s] });
     }
     const wide = !matchMedia('(max-width: 720px)').matches, per = wide ? 6 : 3, W = wide ? 1130 : 340, cw = W / per, ch = 196;
+    const clip = (t, n) => (t.length > n ? t.slice(0, n) + '…' : t);
     const chart = groups.map((g, i) => {
       const cx = (i % per) * cw + cw / 2, cy = Math.floor(i / per) * ch + 66;
       const dots = g.items.flatMap(s => s.rows.map(() => s));
@@ -269,12 +312,12 @@ const NXData = (() => {
         + at.map((p, j) => `<path class="nx-d-h" data-colour="${esc(hue.get(dots[j].id))}" data-k="${dots[j].kind === 'map' ? 'quiet' : 'here'}" d="${hex(cx + p[0], cy + p[1], 5.4)}"/>`).join('')
         + `<text class="nx-d-dist" x="${fixed(cx)}" y="${cy + 70}" text-anchor="middle">${esc(fresh ? 'today, ' + dated(g.t).split(' ').slice(0, 2).join(' ') : dated(g.t))}</text>`
         + `<text x="${fixed(cx)}" y="${cy + 86}" text-anchor="middle">${esc(plural(dots.length, 'value'))}</text>`
-        + g.items.slice(0, 2).map((s, j) => `<text x="${fixed(cx)}" y="${cy + 101 + j * 14}" text-anchor="middle">${esc(String(s.name).split(/[ (]/)[0])}, ${s.rows.length}</text>`).join('');
+        + g.items.slice(0, 2).map((s, j) => `<text x="${fixed(cx)}" y="${cy + 101 + j * 14}" text-anchor="middle">${esc(clip(String(s.name).split(/[ (]/)[0], wide ? 20 : 11))}, ${s.rows.length}</text>`).join('');
     }).join('');
     const card = s => {
       const open = !!more['src-' + s.id], shown = open ? s.rows : s.rows.slice(0, 2);
-      return `<li class="nx-d-card" data-colour="${esc(hue.get(s.id))}"><h3><svg class="nx-d-mini" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path class="nx-d-h" data-k="${s.kind === 'map' ? 'quiet' : 'here'}" d="${hex(8, 8, 7)}"/></svg> ${esc(s.name)}</h3>`
-        + `<p class="nx-d-ksub">${esc(BEAT[s.cadence] ? 'read ' + BEAT[s.cadence] : 'read now and then')}</p><p class="nx-d-ksub">${esc(dated(s.ts))} ${stamp(s.kind === 'model' ? 'model' : 'held', s.kind === 'map' ? 'CACHED' : NX.caps(s.kind || 'held'))}</p>`
+      return `<li class="nx-d-card" data-colour="${esc(hue.get(s.id))}"><div class="nx-d-ch"><h3><svg class="nx-d-mini" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path class="nx-d-h" data-k="${s.kind === 'map' ? 'quiet' : 'here'}" d="${hex(8, 8, 7)}"/></svg> ${esc(s.name)}</h3>`
+        + `<p class="nx-d-ksub nx-d-beat">${esc(BEAT[s.cadence] ? 'read ' + BEAT[s.cadence] : 'read now and then')}</p></div><p class="nx-d-ksub">${esc(dated(s.ts))} ${stamp(s.kind === 'model' ? 'model' : 'held', s.kind === 'map' ? 'CACHED' : NX.caps(s.kind || 'held'))}</p>`
         + `<dl class="nx-outs">${shown.map(r => `<div><dt>${esc(kindName(r.metric))}</dt><dd><b>${esc(value(r.value))}</b> ${esc((metrics()[r.metric] || {}).unit || '')}</dd></div>`).join('')}</dl>`
         + (s.rows.length > 2 ? `<button type="button" class="nx-chip" data-more="src-${esc(s.id)}" aria-expanded="${open}">${open ? 'Show fewer' : `Show ${s.rows.length - 2} more`}</button>` : '') + '</li>';
     };
@@ -292,7 +335,7 @@ const NXData = (() => {
   function calendar(alerts) {
     const actions = NX.data.actions || [], byDay = new Map();
     for (const a of alerts) { const k = local(a.ts); const d = byDay.get(k) || { n: 0, done: 0, said: 0 }; d.n++; byDay.set(k, d); }
-    for (const a of actions) { const d = byDay.get(local(a.ts)); if (d) d[did(a) ? 'done' : 'said']++; }
+    for (const a of actions) { const k = local(a.ts), d = byDay.get(k) || { n: 0, done: 0, said: 0 }; d[did(a) ? 'done' : 'said']++; byDay.set(k, d); }
     const end = local((NX.data.layers || {}).as_of), first = alerts.length ? local(alerts[alerts.length - 1].ts) : end;
     const utc = s => Date.parse(s + 'T00:00:00Z');
     let from = utc(first); from -= ((new Date(from).getUTCDay() + 6) % 7) * 864e5;
@@ -305,8 +348,9 @@ const NXData = (() => {
       const d = byDay.get(iso) || { n: 0, done: 0, said: 0 };
       const m = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', month: 'short' }).format(t);
       if (col === 0 && m !== month) { month = m; cells.push(`<text class="nx-d-dist" x="330" y="${cy + 4}" text-anchor="end">${esc(m)}</text>`); }
-      cells.push(`<g class="nx-d-cal" data-n="${d.n}"><title>${esc(iso)}: ${esc(plural(d.n, 'alert'))}</title><path d="${hex(cx, cy, r)}"/><text x="${fixed(cx)}" y="${cy + 4}" text-anchor="middle">${Number(iso.slice(8))}</text>`
-        + (d.done ? `<circle class="nx-d-done" cx="${fixed(cx - 4)}" cy="${cy + 10}" r="2.6"/>` : '') + (d.said ? `<circle class="nx-d-said" cx="${fixed(cx + 4)}" cy="${cy + 10}" r="2.6"/>` : '') + '</g>');
+      const acts = [...Array(d.done).fill('nx-d-done'), ...Array(d.said).fill('nx-d-said')].slice(0, 7), spots = spiral(acts.length, 2.9);
+      cells.push(`<g class="nx-d-cal" data-n="${d.n}"><title>${esc(iso)}: ${esc(plural(d.n, 'alert'))}, ${d.done} acted on, ${d.said} answered otherwise</title><path d="${hex(cx, cy, r)}"/><text x="${fixed(cx)}" y="${cy + (acts.length ? -3 : 4)}" text-anchor="middle">${Number(iso.slice(8))}</text>`
+        + acts.map((k, j) => `<circle class="${k}" cx="${fixed(cx + spots[j][0])}" cy="${fixed(cy + 7 + spots[j][1])}" r="2.2"/>`).join('') + '</g>');
     }
     const height = top + Math.ceil((utc(end) - from) / 864e5 / 7 + .2) * row;
     return `<svg class="nx-d-month nx-chart" viewBox="0 0 340 ${height}" role="img" aria-label="Alerts by day">${'MTWTFSS'.split('').map((c, i) => `<text x="${28 + i * w}" y="12" text-anchor="middle">${c}</text>`).join('')}${cells.join('')}</svg>`;
@@ -335,11 +379,11 @@ const NXData = (() => {
     const worked = effect.filter(e => e.acted).map(e => `<li data-colour="${esc(about(e.rule_id))}">${cluster(Array.from({ length: Math.min(e.acted, 37) }, (_, i) => (i < e.cleared ? 'answered' : 'quiet')), e.acted > 19 ? 5 : 6.4, 72)}<b>${e.cleared}/${e.acted}</b> <span>${esc(ruleName(e.rule_id))}</span>${e.already ? `<span class="nx-d-ksub">${esc(plural(e.already, 'time'))} it had already come back on its own</span>` : ''}</li>`).join('');
     return (lead ? `<p class="nx-d-say">${esc(lead)}</p>` : '')
       + (!alerts.length ? `<p class="nx-d-say">${community ? 'This node has no alert in its ledger.' : 'This node has raised no alert yet.'}</p>` : '')
-      + `<div class="nx-d-two"><div class="nx-screen nx-d-screen"><h3>The ledger, day by day</h3>${calendar(alerts)}<p class="nx-d-note">${done} acted on (filled dot), ${actions.length - done} answered otherwise (outlined dot). A day with alerts is tinted.</p></div>`
+      + `<div class="nx-d-two nx-d-led"><div class="nx-screen nx-d-screen"><h3>The ledger, day by day</h3>${calendar(alerts)}<p class="nx-d-note">${done} acted on (filled dot), ${actions.length - done} answered otherwise (outlined dot). A day with alerts is tinted.</p></div>`
       + (alerts.length ? `<div><h3>The last ${alerts.length} alerts, since ${esc(dated(alerts[alerts.length - 1].ts))}</h3><ul class="nx-d-rules">${clusters}</ul>`
         + (sorted.length > shown.length || more.rules ? `<button type="button" class="nx-chip" data-more="rules" aria-expanded="${!!more.rules}">${more.rules ? 'Show fewer kinds' : `Show ${plural(sorted.length - shown.length, 'more kind')}`}</button>` : '')
         + `<p class="nx-d-key">${cluster(['answered'], 9, 22)} answered ${cluster(['asked'], 9, 22)} asked ${cluster(['warn'], 9, 22)} warning ${cluster(['info'], 9, 22)} for information. Press one to read what it said.</p>${words}</div>` : '') + '</div>'
-      + (worked ? `<h3>What worked, ${esc(String(extra.effect.days))} days</h3><p class="nx-d-note">Filled if it stayed away for ${esc(String(extra.effect.window_hours))} hours.</p><ul class="nx-d-rules">${worked}</ul>` : '');
+      + (worked ? `<section class="nx-d-worked"><div><h3>What worked, ${esc(String(extra.effect.days))} days</h3><p class="nx-d-note">Filled if it stayed away for ${esc(String(extra.effect.window_hours))} hours.</p></div><ul class="nx-d-rules">${worked}</ul></section>` : '');
   }
 
   /* ---- what can be used: five petals a layer ---- */
@@ -361,10 +405,10 @@ const NXData = (() => {
       return `<li data-layer="${esc(l.key)}"><details class="nx-d-use"${more['use-' + l.key] ? ' open' : ''}><summary data-use="${esc(l.key)}">${bloom(u)}<b>${esc(say(l.name))}</b><span class="nx-d-ksub">${esc(say((l.figure || {}).label) || (l.time && say(l.time.word)) || 'nothing to judge yet')}</span><span class="nx-d-ksub">${esc(l.state === 'absent' ? 'nothing to judge yet' : short.length ? short.join(', ') : 'All five hold')}</span></summary><ul class="nx-d-terms">${lines}${licence}</ul></details></li>`;
     };
     const [a, b, c] = GROUPS.map(([w]) => of(w).length);
+    const [first, ...others] = GROUPS.filter(([w]) => of(w).length).map(([w, title]) => `<section class="nx-d-group" data-word="${w}"><h3>${title} <span>${of(w).length}</span></h3><ul class="nx-d-uses">${of(w).map(card).join('')}</ul></section>`);
     return `<p class="nx-d-say">${a} of ${list.length} can be used as they are, ${b} with care, and ${c} not yet. Each flower has five petals, one for each question. Press a name to see more.</p>`
-      + `<div class="nx-d-flower"><svg class="nx-d-keyflower nx-chart" viewBox="-130 -14 360 132" role="img" aria-label="The five questions">${PETALS.map((p, i) => `<path class="nx-d-leaf" data-v="unsaid" d="${petal(i, 1)}"/>`).join('')}<path class="nx-d-core" d="${hex(50, 50, 4.4)}"/><text x="50" y="0" text-anchor="middle">it has a date</text><text x="96" y="40">it is on time</text><text x="80" y="106">it has no gaps</text><text x="22" y="106" text-anchor="end">a second source agrees</text><text x="4" y="40" text-anchor="end">you may use it</text></svg>`
-      + `<p class="nx-d-key">${[['yes', 'yes'], ['no', 'no'], ['unsaid', 'the source does not say']].map(([v, word]) => `<span><svg class="nx-d-one" viewBox="0 0 14 16" aria-hidden="true"><path class="nx-d-leaf" data-v="${v}" d="${hex(7, 8, 6.5)}"/></svg> ${word}</span>`).join('')}</p></div>`
-      + GROUPS.map(([w, title]) => (of(w).length ? `<section class="nx-d-group" data-word="${w}"><h3>${title} <span>${of(w).length}</span></h3><ul class="nx-d-uses">${of(w).map(card).join('')}</ul></section>` : '')).join('');
+      + `<div class="nx-d-usetop"><div class="nx-d-flower"><svg class="nx-d-keyflower nx-chart" viewBox="-165 -14 400 132" role="img" aria-label="The five questions">${PETALS.map((p, i) => `<path class="nx-d-leaf" data-v="unsaid" d="${petal(i, 1)}"/>`).join('')}<path class="nx-d-core" d="${hex(50, 50, 4.4)}"/><text x="50" y="0" text-anchor="middle">it has a date</text><text x="96" y="40">it is on time</text><text x="80" y="106">it has no gaps</text><text x="22" y="106" text-anchor="end">a second source agrees</text><text x="4" y="40" text-anchor="end">you may use it</text></svg>`
+      + `<p class="nx-d-key">${[['yes', 'yes'], ['no', 'no'], ['unsaid', 'the source does not say']].map(([v, word]) => `<span><svg class="nx-d-one" viewBox="0 0 14 16" aria-hidden="true"><path class="nx-d-leaf" data-v="${v}" d="${hex(7, 8, 6.5)}"/></svg> ${word}</span>`).join('')}</p></div>${first || ''}</div>` + others.join('');
   }
 
   /* ---- what counts as now ---- */
@@ -439,6 +483,13 @@ const NXData = (() => {
     if (mine !== asked) return;
     extra = { days, obs, rho, effect, predict, series: Object.fromEntries(names.map((m, i) => [m, series[i]])) };
     for (const k of Object.keys(DRAWS)) part(k);
+    arrive();
+  }
+  /* what stands above a part changes its height as the answers come, so the page goes there after they have */
+  function arrive() {
+    if (!want || !extra) return;
+    drawnBy(want).scrollIntoView();
+    want = null;
   }
 
   /* ---- what a person presses ---- */
@@ -486,7 +537,7 @@ const NXData = (() => {
       matchMedia('(max-width: 720px)').addEventListener('change', () => draw());
     }
     const to = rest && rest[0] && PARTS.some(([k]) => k === rest[0]) ? rest[0] : null;
-    if (to) requestAnimationFrame(() => drawnBy(to).scrollIntoView());
+    if (to) { want = to; more['open-' + to] = true; requestAnimationFrame(arrive); }          /* a shut part opens */
   }
   NX.door('data', { title: 'data', open, draw, close() {} });
   return { draw };

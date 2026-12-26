@@ -1092,6 +1092,10 @@ check(not _left, f"NODE_KIND=community: no house word in the replay ({len(_left)
 os.environ.pop("NODE_KIND", None)
 if _kind0 is not None:
     os.environ["NODE_KIND"] = _kind0
+# A page names each kind of reading in a short form and in plain words, both said by the node.
+assert all(m.get("short") and m.get("words") for m in engine.METRICS.values()), engine.METRICS
+print("  metrics: each has a short name and words")
+
 print("kinds: a house replays as it did; a community node's replay has no house word"
       if not [f for f in fails if "NODE_KIND" in f] else "\n".join(f for f in fails if "NODE_KIND" in f))
 sys.exit(1 if [f for f in fails if f] else 0)

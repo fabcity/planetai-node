@@ -48,7 +48,7 @@ def test_the_hour_is_the_same_under_the_finger_and_under_the_arrow_key():
       await send('input', s => (s === '[data-week]' ? {dataset: {week: 'air'}, value: 6} : null)); const keys = text('nx-data-out-air');
       await send('input', s => (s === '[data-week]' ? {dataset: {week: 'air'}, value: 0} : null));
       const plot = {dataset: {plot: 'air'}, getBoundingClientRect: () => ({left: 0, width: 1130})};
-      await send('pointermove', s => (s === '[data-plot]' ? plot : null), {clientX: 190 + (1124 - 190) * 6 / 47});
+      await send('pointermove', s => (s === '[data-plot]' ? plot : null), {clientX: 236 + (1100 - 236) * 6 / 47});
       out([keys, text('nx-data-out-air'), html('week')]);""")
     assert keys == finger and "street no reading" in keys and "house" in keys, (keys, finger)
     assert hole.count('class="nx-d-gap" cx') >= 3 and hole.count('class="nx-d-ridge"') == 3, "a hole is not drawn across"
@@ -117,6 +117,61 @@ def test_a_node_with_nothing_says_what_is_missing_and_draws_no_empty_frame():
       await wake(); out(['read', 'week', 'who', 'age', 'use', 'now'].map(html));""")
     for page in pages:
         assert "<svg" not in page and "<p" in page, page
+
+
+def test_each_row_of_the_week_says_the_hours_past_the_line_and_the_highest_hour():
+    wide, narrow, none = node("""const w = {yard: {past: 5, high: 15, at: buckets[3]}, room: {past: 0, high: 11, at: buckets[2]}};
+      ANSWERS['issues/days'].issues.air.window = w; await wake(); const wide = html('week');
+      NARROW = true; NXData.draw(); const narrow = html('week');
+      NARROW = false; ANSWERS['issues/days'].issues.air.window = {yard: null, room: null}; ANSWERS.layers.as_of = '2026-10-07T00:00:00Z';
+      NXData.draw(); await settle(); out([wide, narrow, html('week')]);""")
+    for page in (wide, narrow):
+        for words in ("5 h past", "0 h past", "highest 15 µg/m³", "4 Oct at 15:00"):
+            assert words in page, (words, page[:400])
+        assert page.count('class="nx-d-peak"') == 2
+    assert 'class="nx-d-past"' in narrow and 'class="nx-d-past"' not in wide
+    assert "h past" not in none and "highest" not in none and "nx-d-peak" not in none, "nothing heard, nothing said"
+
+
+def test_a_reading_names_its_kind_short_and_in_words_and_says_nothing_about_outside():
+    page = node("""Object.assign(ANSWERS.issues.metrics.pm25, {short: 'PM2.5', words: 'fine dust'}); await wake(); out(html('read'));""")
+    assert re.search(r'class="nx-d-kshort">PM2\.5</span>.*?<b>12\.5</b>.*?class="nx-d-kname">fine dust</span>.*?1 source, 1 here', page, re.S), page
+    assert "outside" not in page
+
+
+def test_sources_close_in_distance_keep_their_labels_apart_and_hold_only_what_they_send():
+    page = node("""ANSWERS.issues.metrics.pressure = {unit: 'kPa', dp: 1, issue: null, label: 'pressure'};
+      ANSWERS.issues.metrics.noise = {unit: 'dB', dp: 0, issue: null, label: 'noise'};
+      ANSWERS.issues.stations = [6.6, 7.5, 6.9, 7.0].map((km, i) => ({sensor_id: 'f' + i, name: 'Far kit (Ocean Air)', local: false, km, read: i ? {noise: {}} : {pm25: {}, pressure: {}}}));
+      ANSWERS.issues.stations_silent = {stations: [{sensor_id: 'q', name: 'Quiet (Ocean Air)', local: false, km: 6.6, read: {}}]};
+      await wake(); out(html('who'));""")
+    spots = [(float(x), float(y)) for x, y in re.findall(r'<text class="nx-d-km" x="([\d.]+)" y="([\d.]+)"', page)]
+    assert len(spots) == 4
+    assert all(abs(a[0] - b[0]) >= 60 or abs(a[1] - b[1]) >= 14 for i, a in enumerate(spots) for b in spots[i + 1:]), spots
+    first = page.split('class="nx-d-src"')[1]
+    assert first.count('class="nx-d-petal"') == 2 and first.count('class="nx-d-nil"') == 1 and ">OA<" in first
+    assert page.count('class="nx-d-lead"') == 4 and 'class="nx-d-mute"' in page
+    hues = re.findall(r'class="nx-chip" data-kind="(\w+)"[^>]*data-colour="(\w+)"><svg', page)
+    assert len(hues) == 3 and len({h for k, h in hues}) == 3, hues
+
+
+def test_a_day_of_the_calendar_holds_a_dot_for_each_act():
+    page = node("""ANSWERS.alerts = [{id: 1, ts: AS_OF, rule_id: 'a/b', level: 'warn', text: 't', buttons: []}];
+      ANSWERS.actions = ['acted', 'acted', 'done', 'acknowledged'].map(stage => ({alert_id: 1, ts: AS_OF, stage}));
+      await wake(); out(html('ledger'));""")
+    assert page.count('class="nx-d-done"') == 3 and page.count('class="nx-d-said"') == 1
+
+
+def test_the_key_of_the_flower_stands_beside_the_first_group():
+    page = node("await wake(); out(html('use'));")
+    assert re.search(r'class="nx-d-usetop">.*nx-d-keyflower.*<section class="nx-d-group" data-word="usable"', page, re.S), page[:600]
+
+
+def test_the_address_of_a_part_opens_it_once_it_is_drawn():
+    seen = node("""NARROW = true; globalThis.requestAnimationFrame = f => f(); const seen = [];
+      document.getElementById('nx-data-ledger').scrollIntoView = () => seen.push(html('ledger'));
+      HISTORY[0] = '#data/ledger'; await fire('DOMContentLoaded'); await settle(); out(seen);""")
+    assert len(seen) == 1 and "nx-d-cal" in seen[0], (len(seen), [x[:80] for x in seen])
 
 
 if __name__ == "__main__":
