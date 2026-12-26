@@ -34,7 +34,7 @@ ran = {}                      # {page: [rules]}, printed at the end: a rule that
 main = open("app/main.py").read()
 routes = set(re.findall(r'@app\.(?:get|post|put)\("(/[a-z_./{}-]*)"', main))   # paths may nest: /place/geojson
 # a pack's own routes (packs/<id>/routes.py, mounted by packs.routers() with no prefix): /forecast, /nearby
-for _f in glob.glob("packs/*/routes.py") + [f for f in glob.glob("app/*.py") if "APIRouter()" in open(f).read()]:   # and every core router with no prefix
+for _f in glob.glob("packs/*/routes.py") + [f for f in glob.glob("app/*.py") if "APIRouter(" in open(f).read()]:   # and every core router with no prefix
     routes |= set(re.findall(r'@router\.(?:get|post|put)\("(/[a-z_./{}-]*)"', open(_f).read()))
 # app/issues/api.py is an APIRouter mounted with include_router, and this FastAPI version defers
 # that — app.routes holds an _IncludedRouter with no .path, so nothing here can see /issues by
@@ -304,8 +304,10 @@ def check(page):
     for p in sorted(x for x in _bare if x.startswith("static/") and x[len("static/"):] not in served):
         fault(f"page asks for {p}, which app/main.py's COMPANIONS allowlist does not serve")
     _called |= set(re.findall(r"[\"'`](/(?:earth|layers|issues|actions|settings|packs|health|alerts|rho|report|ask|docs)[a-z_/.-]*)", js))
-    for p in sorted({x.rstrip("/") or "/" for x in _called}):
-        if p not in routes:
+    for x in sorted(_called):
+        p = x.rstrip("/") or "/"
+        # `get('frame/' + name)`: a call that ends in a slash names a route that takes the rest
+        if p not in routes and not (x.endswith("/") and any(r.startswith(x + "{") for r in routes)):
             fault(f"page calls {p}, which app/main.py does not define")
 
     if older:

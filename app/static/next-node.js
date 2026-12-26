@@ -376,6 +376,7 @@
   function draw() {
     if ($('nx-node').hidden) return;
     head(); flow(); reading(); sensors(); packs(); index(); reach(); around(); kept(); take(); running(); limits();
+    if (window.NXCells) NXCells.draw();
   }
 
   /* ---- what is pressed ---- */

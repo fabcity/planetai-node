@@ -15,6 +15,10 @@ one more feed for the board. There is also a new page you can try at its own add
   announces, and nothing while presence is off.
 - **26 Dec: each pack now says what it brings to the page.** `/packs` and `/packs/all` list the doors it opens, or say
   in one sentence why it brings nothing. A reader without a token is no longer sent a pack's keys or folders.
+- **27 Dec: you can now change the node's cells on the new page.** A community node draws its area and grows it, by a
+  limit you draw or one cell at a time, and a private node adds or gives back the six around its own. Nothing changes
+  until the last press, and you can undo it. `planetai role community` now ends with how many cells the node covers and
+  where to add more. See [Its Node](docs/site/dashboard.md#its-node).
 - **27 Dec: a community's report now has figures for each cell.** For every cell the node holds, the report's map gets
   the share of the ground under roofs and the share mapped as green, read off the map of that cell alone, and the same
   two for all the cells together. A cell whose map is still being fetched says so and has no figure. What the sensors

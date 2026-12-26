@@ -308,13 +308,55 @@ def _grown(cur, home_cell: str, mine: set[str]) -> list[dict]:
     return steps[::-1]
 
 
+def _rows(cells: list[str]) -> list[dict]:
+    """Cells with their outlines, for a page that draws them and works out none."""
+    return [{"cell": c, "ring": geo._row(c)} for c in cells]
+
+
+def _marks(cur, home_cell: str, rows: list[dict], mine: set[str], community: bool) -> None:
+    """On each covered cell: whether its map is here, still coming or failed at the last try, and why it cannot be
+    taken away, where it cannot. A node that covers only its own cell has nothing to fetch."""
+    cur.execute("SELECT cell, fetched_at, error FROM node_cells")
+    kept = {r["cell"]: r for r in cur.fetchall()}
+    near = {c: set(h3.grid_disk(c, 1)) & mine - {c} for c in mine}
+
+    def holds_together(without: str) -> bool:     # ponytail: a walk per cell, fine at the cap of 500
+        seen, edge = {home_cell}, [home_cell]
+        while edge:
+            for n in near[edge.pop()] - seen - {without}:
+                seen.add(n)
+                edge.append(n)
+        return len(seen) == len(mine) - 1
+
+    for r in rows:
+        c = r["cell"]
+        if c not in mine:
+            continue
+        k = kept.get(c) or {}
+        r["map"] = "here" if len(mine) < 2 or k.get("fetched_at") else "failed" if k.get("error") else "coming"
+        if c == home_cell:
+            r["stays"] = HOME_STAYS
+        elif community and len(mine) <= START:
+            r["stays"] = FLOOR
+        else:
+            r["stays"] = None if not community or holds_together(c) else CUT
+
+
 def _body(cur, home_cell: str, kind: str | None = None) -> dict:
     mine = load(cur, home_cell, kind)
     rows = states(home_cell, mine, _seen(cur), kind)
     n = held_count(rows)
-    body = {"home": home_cell, "res": RES, "cells": rows, "held": n, "of": len(rows), "community_ready": n >= START}
-    if role(kind) == "community":
+    community = role(kind) == "community"
+    covered = own(home_cell, mine, kind)
+    _marks(cur, home_cell, rows, covered, community)
+    body = {"home": home_cell, "res": RES, "cells": rows, "held": n, "of": len(rows), "community_ready": n >= START,
+            "km2": round(sum(h3.cell_area(c, unit="km^2") for c in covered), 1)}
+    if community:
+        beside = {n for c in covered for n in h3.grid_disk(c, 1)} - covered
+        body["beside"] = _rows(_outward(home_cell, beside))
         body["grown"] = _grown(cur, home_cell, mine)
+        for step in body["grown"]:
+            step["removed_rows"] = _rows(step["removed"])
     return body
 
 
@@ -472,7 +514,8 @@ def look(body: dict = Body(...)):
         if add and len(then) > AREA_CAP:
             raise HTTPException(400, OVER)
     why = NOT_JOINED if community else PRIVATE_FAR
-    return {"add": _outward(home_cell, add), "already": len(wanted & mine),
+    add = _outward(home_cell, add)
+    return {"add": add, "rows": _rows(add), "already": len(wanted & mine),
             "refused": [{"cell": c, "why": why} for c in _outward(home_cell, wanted - joined - then)],
             "seen": _token(mine)}
 

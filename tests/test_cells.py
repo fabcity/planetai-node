@@ -297,6 +297,11 @@ check(st.get(HOME) == "home" and st.get(n1) == "held" and st.get(n2) == "open", 
 check(b.get("held") == 2 and b.get("community_ready") is False, f"2 of 7 held, not community ready: {b.get('held')}")
 check(rc.cells == {HOME: "home", n1: "adopted"}, f"the first read adopted: {rc.cells}")
 check(all(x["ring"] == geo._row(x["cell"]) for x in b.get("cells", [])), "every row carries its outline")
+by = {x["cell"]: x for x in b.get("cells", [])}
+check(by[HOME]["stays"] == cells.HOME_STAYS and by[n1]["stays"] is None and by[n1]["map"] == "coming" and "map" not in by[n3],
+      f"a private node says why its own cell stays, and which maps are coming: {by.get(HOME)}")
+check("beside" not in b and b.get("km2") == round(sum(h3.cell_area(c, unit="km^2") for c in (HOME, n1)), 1),
+      f"a private node has no cells beside, and says its ground: {b.get('km2')}")
 
 r = c.post(f"/place/cells/{n2}/claim?actor=Tomas", headers=H)
 st = {x["cell"]: x["state"] for x in r.json().get("cells", [])} if r.status_code == 200 else {}
