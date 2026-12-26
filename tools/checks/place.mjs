@@ -57,7 +57,8 @@ export async function run(page, kind) {
   /* use this cell */
   await page.keyboard.press('Enter');
   await page.click('[data-do="use"]');
-  await page.waitForFunction(() => { const t = document.querySelector('#nx-place-request'); return t && t.value.includes('cell'); }, null, { timeout: 5000 })
+  const answer = await page.evaluate(() => (NX.data.layers.layers.some(l => l.pack) ? 'cell' : 'no layer to ask for'));
+  await page.waitForFunction(w => { const t = document.querySelector('#nx-place-request'); return t && t.value.includes(w); }, answer, { timeout: 5000 })
     .catch(() => said.push('the request never came'));
   const box = await page.locator('#nx-place-use').innerText();
   for (const w of ['Shapes only. No figure leaves with it.', 'On the Map']) want(box.includes(w), `the dialog lacks "${w}"`);

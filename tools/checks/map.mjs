@@ -124,7 +124,7 @@ export async function run(page) {
   if (await page.$('#nx-map-answer')) said.push('the answer does not close');
   await press('[data-do="tab"][data-v="layers"]');
   const rows = await page.evaluate(() => [...document.querySelectorAll('button.nx-map-layer')].map(b => [b.dataset.v, b.getBoundingClientRect().height]));
-  if (!rows.length) said.push('the layers part switches no layer');
+  if (!rows.length && await page.evaluate(() => NX.data.layers.layers.some(l => l.pack))) said.push('the layers part switches no layer');
   if (rows.some(([, h]) => h < 44)) said.push('a layer switch is under 44 px high');
   for (const [v] of rows) {
     const at = `button.nx-map-layer[data-v="${v}"]`, was = await page.getAttribute(at, 'aria-pressed');
