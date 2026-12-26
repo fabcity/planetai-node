@@ -36,6 +36,7 @@ export async function run(page) {
   if (await page.$('[data-door][aria-current]')) said.push('a door is marked while a page is open');
 
   const layers = await page.evaluate(() => NX.data.layers.layers.map(l => ({ key: l.key, figure: l.figure ? NX.num(l.figure.value, l.figure.dp) : null })));
+  if (layers.length < 3) return said;                          // a node with no pack has next to nothing to put on a page
   /* A choice made and not yet sent stays when the page is drawn again under it. */
   await page.selectOption('#nx-pg-layer', layers[2].key);
   await page.evaluate(() => {
@@ -53,17 +54,18 @@ export async function run(page) {
     dispatchEvent(new StorageEvent('storage', { key: 'planetai_pages_v1' }));
   }, kept);
 
-  for (const l of layers) {
+  const added = layers.slice(0, 24);                             // the most places a page takes
+  for (const l of added) {
     await page.selectOption('#nx-pg-layer', l.key);
     await page.click('#nx-p [data-add] [type="submit"]');
     await page.waitForSelector(`#nx-p .nx-key[data-layer="${l.key}"]`);
   }
   await page.waitForLoadState('networkidle');
-  for (const l of layers) {
+  for (const l of added) {
     const shown = await page.$eval(`#nx-p .nx-key[data-layer="${l.key}"]`, k => (k.querySelector('.nx-kf b') || {}).textContent || null);
     if (shown !== l.figure) said.push(`${l.key} shows ${shown}, the node sent ${l.figure}`);
   }
-  if ((await places(page)).length !== layers.length) said.push('not as many places as layers added');
+  if ((await places(page)).length !== added.length) said.push('not as many places as layers added');
   if (await wide(page) > 0) said.push(`a full page runs ${await wide(page)} px off the side`);
   (await small(page)).forEach(x => said.push(`too small for a finger: ${x}`));
 
@@ -74,7 +76,7 @@ export async function run(page) {
   if (after[1] !== before[0]) said.push('moving a place down by keys does nothing');
   if (!(await page.evaluate(() => document.querySelector('#nx-p').contains(document.activeElement)))) said.push('the keyboard is lost after moving a place');
   await page.click('#nx-p [data-off="0"]');
-  if ((await places(page)).length !== layers.length - 1) said.push('a place is not taken off');
+  if ((await places(page)).length !== added.length - 1) said.push('a place is not taken off');
   await page.click('#nx-p [data-back-place]');
   if ((await places(page)).join() !== after.join()) said.push('a place does not come back where it was');
 
