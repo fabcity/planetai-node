@@ -9,6 +9,7 @@ Every sensor, name and place here is made up. One transaction, rolled back at th
 import json
 import logging
 import os
+import re
 import sys
 import time
 
@@ -196,7 +197,8 @@ pane.rungs = lambda: [type("R", (), {"name": "local", "model": "m", "leaves": Fa
 agent_loop.node_session, agent_loop.pane = session, answer
 QUIET = "zz-pod-9"                                      # one of the node's own that has sent nothing, so no station shows it
 cur.execute("INSERT INTO sensors (sensor_id, source, lat, lon, kind, indoor, local) VALUES (%s,'zz-src',%s,%s,'sensor',FALSE,TRUE)", (QUIET, LAT, LON))
-main._sensors_changed()
+with main._writing():
+    pass
 r = stranger.post("/ask", json={"messages": [{"role": "user", "content": "how is the air?"}]})
 check("private /ask answers", r.status_code == 200 and heard, f"{r.status_code} {r.text[:90]}")
 told = heard.get("system", "") + (heard["scrub"](json.dumps({"said": f"{BARE}, {QUIET} and {KIT}, {LINK}990011", BARE: 1})) if heard else "")
@@ -204,7 +206,8 @@ for sid in sorted(OWN | {QUIET}):
     check(f"private /ask: the model is told no {sid}", sid not in told)
 check("private /ask: the model is given no kit link", LINK + "990011" not in told)
 cur.execute("DELETE FROM sensors WHERE sensor_id = %s", (QUIET,))
-main._sensors_changed()
+with main._writing():
+    pass
 pane.rungs, agent_loop.node_session, agent_loop.pane = kept
 
 # a node that cannot read its own sensors yet says so, and shows nothing
@@ -293,7 +296,8 @@ for how, sid, write in WAYS:
     check(f"{how}: {sid} is known at once", sid not in text and f"Zz name {sid}" not in text)
 node("private")
 read(stranger, "/sensors")
-main._sensors_changed()
+with main._writing():
+    pass
 
 
 @contextmanager
@@ -313,6 +317,37 @@ main.db = meanwhile
 main._house_labels()
 main.db = shared
 check("a second request reads the sensors for itself", seconds and seconds[0][2] == 2, seconds and seconds[0][2])
+
+# a sensor is in the database a moment before the writer has counted it: a request in between knows it too
+def asking(said: list):
+    """A cursor that lets a visitor ask once, right after the statement that writes a sensor."""
+    class Asking(psycopg.Cursor):
+        def execute(self, query, *args, **kw):
+            done = super().execute(query, *args, **kw)
+            if not said and re.search(r"(INSERT INTO|UPDATE)\s+sensors\b", str(query)):
+                said.append("")
+                main.db = db.db = shared
+                said[0] = stranger.get("/sensors").text
+                main.db = db.db = kept
+            return done
+    return Asking
+
+
+GAPS = [(how, f"zz-hut/zz-gap-{i}" if "/" in sid else f"zz-gap-{i}", write) for i, (how, sid, write) in enumerate(WAYS)]
+GAPS += [("a room", "Zz taller", lambda name: stranger.patch(f"/sensors/{ROOM}", json={"room": name}, headers=ADMIN))]
+for how, word, write in GAPS:
+    node("community" if "/" in word else "private")
+    read(stranger, "/sensors")
+    said, plain = [], con.cursor_factory
+    main.db = db.db = kept
+    con.cursor_factory = asking(said)
+    try:
+        write(word)
+    finally:
+        con.cursor_factory = plain
+        main.db = db.db = shared
+    check(f"{how}: a visitor asked in between", said and said[0].startswith("["), said and said[0][:90])
+    check(f"{how}: {word} is known before it is counted", said and word not in said[0])
 
 node("private")
 read(stranger, "/sensors")
@@ -348,6 +383,40 @@ check("no answer without the value the stand-ins are made from", r.status_code =
 check("it answers again once the value is read", SELF not in read(stranger, "/sensors"))
 
 
+def then(change):
+    """The database, with one change to the sensors as soon as the first read of it is over: the route's own, when the
+    lists are known already."""
+    left = [change]
+
+    @contextmanager
+    def f():
+        with shared() as c:
+            yield c
+        if left:
+            with main._writing():
+                con.execute(*left.pop())
+    return f
+
+
+# a sensor changes while a request is answered: the answer still holds it as it was
+for kind, over, what, change in (
+        ("private", {"name": "Zz veranda"}, "name", "UPDATE sensors SET name = 'Zz other' WHERE sensor_id = %s"),
+        ("private", {}, "sensor_id", "UPDATE sensors SET local = false WHERE sensor_id = %s"),
+        ("community", {"indoor": True}, "sensor_id", "UPDATE sensors SET indoor = false WHERE sensor_id = %s")):
+    sid = f"zz-turn-{kind}-{what}"
+    node(kind)
+    main.db = db.db = kept
+    main._store([row(sid, **over)], [])
+    main.db = db.db = shared
+    read(stranger, "/sensors")
+    main.db = db.db = then((change, (sid,)))
+    r = stranger.get("/sensors")
+    main.db = db.db = shared
+    check(f"{kind}: a sensor whose {what} changed meanwhile goes out as it would have before",
+          r.status_code == 200 and sid not in r.text and "Zz veranda" not in r.text,
+          f"{r.status_code} {[x for x in r.json() if sid in str(x)][:1] if r.status_code == 200 else ''}"[:300])
+
+
 def once(real, nth=1):
     """real, but its nth call fails."""
     calls = []
@@ -374,7 +443,7 @@ said = main._unlabelled("Smoke in Zz estudio")
 check("the sentence is back with the next read", (said or "").startswith("Smoke in Room "), said)
 node("community")
 main._house_labels()
-main.db = once(shared, 2)     # the first is the route's own
+main.db = once(shared)     # the first is the read of the indoor sensors, before the route's own
 r = stranger.get("/issues")
 main.db = shared
 check("/issues: no answer when its read of the indoor sensors failed", r.status_code == 503, r.status_code)
@@ -387,6 +456,11 @@ check("another question is left as it came", main._own_question(b"layout=mobile&
 check("another question reads no sensors", not seconds, seconds)
 main.db = shared
 
+# the page holds no sensor row, so it does not read them either
+main._HOUSE["at"] = 0
+r = stranger.get("/")
+check("/: the page reads no sensors", r.status_code == 200 and not main._HOUSE["at"], (r.status_code, main._HOUSE["at"]))
+
 
 def said_as(o, key: str) -> set:
     """Every text a body holds under this key."""
@@ -396,6 +470,19 @@ def said_as(o, key: str) -> set:
         return set()
     return {v for k, v in o.items() if k == key and isinstance(v, str)}.union(*(said_as(v, key) for v in o.values()))
 
+
+# a sensor whose id is a web address: the id is swapped like any other, not taken out like a link to a sensor's page
+PAGE = "https://zz.example/unit-7"
+cur.execute("INSERT INTO sensors (sensor_id, source, name, lat, lon, kind, indoor, local) "
+            "VALUES (%s,'zz-src','Zz roof',%s,%s,'sensor',false,true)", (PAGE, LAT, LON))
+for h in range(30):
+    cur.execute("INSERT INTO readings (ts, sensor_id, metric, value) VALUES (%s,%s,'temp',%s)", (NOW - timedelta(hours=h, minutes=2), PAGE, 29 + h % 4))
+node("private")
+alias = main._own_ids()[PAGE]
+for p in ("/sensors", "/readings?limit=1000", "/sparks?metric=temp", "/trust", "/stats"):
+    text = read(stranger, p)
+    check(f"{p}: the household sees the web address", PAGE in ids(json.loads(read(keeper, p) or "[]")))
+    check(f"{p}: a stranger sees its stand-in", alias in ids(json.loads(text or "[]")) and PAGE not in text, PAGE in text)
 
 # a sensor whose id is also the name of a metric: its id is swapped where an id stands, the metric keeps its name
 cur.execute("INSERT INTO sensors (sensor_id, source, name, lat, lon, kind, indoor, local) "
