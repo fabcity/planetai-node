@@ -449,6 +449,39 @@ Access: admin
 
 Writes and sends a report now; the next scheduled one still happens. Returns `{id, text, depth, rung, sent}`.
 
+### POST /report/write
+Access: admin
+
+Writes a full report of the place from what the node holds now, sends it to nobody and keeps no copy. This is the long report a page or a printer shows, and the one the chat gets is [the other one](report.md). The route needs the household's token and is on no share list.
+
+The body is `{"rooms": true, "lang": "en"}`, and both keys can be left out. `lang` is `en` or `id`. Left out it is the node's own language, and English while that is Spanish. `rooms` counts only in a house: `false` writes the report without the rooms, which can be passed on, and only `true` keeps them. A report without the rooms, and a community node's, takes its distances and satellite figures the way `GET /layers` gives them to a reader without the token. A node writes one kind of report, the one `NODE_KIND` sets, and a `kind` in the body that is not the node's own answers 409 with a sentence.
+
+Returns `{schema: "report-v1", kind, lang, rooms, written_at, tz, title, where, now, last24, do, ask, layers, around, hours, ideas, missing, figures, credits, unread, unread_text, text}`. `text` is the whole report as plain text. `where` is `{cells, reached, outline, drawing, text}`, and `outline` counts metres from the middle of the node's own cell. `do` is one thing for today, `{text, layer}`. `ask` is a house's one question to a neighbour, null on a community node. `layers` are the ones `GET /layers` lists, each with its sentences and `could`, `{id, text, read}`, or null. `ideas` are what could be started. `figures` lists every number in the report with its unit and time. `unread` says that nobody who lives there has read the suggestions yet, and `unread_text` is the sentence saying so. A layer with no figure says it has no figure yet, and a modelled figure says it is one.
+
+No coordinate, cell id or tile number is in the answer.
+
+### GET /could
+Access: act
+
+The sentences about what could be done, for every layer, as they stand on this node: the pack's, with the household's changes and its own. Returns `{layers: [{key, name, pack, sentences}], ideas}`, where each sentence is `{id, say, when, own, changed, off, read, hash}`. `read` is the date somebody marked these words as read, or null, and `hash` is what [marking them](#post-couldread) takes. See [how a pack writes them](../PACKS.md#what-could-be-done).
+
+`ideas` are what could be started, up to six of them, worked out from what the node holds now: `{id, layer, title, why, first_step, read, hash}`, each tied to one layer, with `title`, `why` and `first_step` in English and Indonesian. An idea counts as read while its title and first step stay the same, and the figures in `why` can move without undoing that. The list is empty when the node cannot work them out.
+
+### PUT /could/{layer}/{sid}
+Access: admin
+
+Changes a sentence for this node: `{"say": {"en": …, "id": …}}` gives it other words, `{"off": true}` switches it off and `{"off": false}` back on. `sid` is the sentence's `id`, and one starting `own-` adds one of the household's own, which is tried before the pack's and may take a `when`. A pack's sentence keeps the pack's `when`. The changes are kept in `out/could.yml`, which a pack update does not touch and the node rewrites, so comments in it are not kept. 409 while that file cannot be read, and the file is left as it is.
+
+### DELETE /could/{layer}/{sid}
+Access: admin
+
+Takes the household's change away: a pack's sentence comes back with the pack's words and switched on, and one of the household's own is removed.
+
+### POST /could/read
+Access: admin
+
+Marks sentences as read by somebody who lives there, with today's date and no name. The body is `{"seen": {"<layer>/<id>": "<hash>"}}`, with `ideas/<id>` for an idea, and the hashes `GET /could` gave, so words that changed in between stay unread. Returns `{read}`, how many were marked.
+
 ## Context
 
 What surrounds the node's own numbers: other people's stations, the forecast, the satellite record, the buildings around the address.

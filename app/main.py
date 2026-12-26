@@ -2094,6 +2094,8 @@ import placepdf  # noqa: E402
 app.include_router(placepdf.router)  # GET and HEAD /place/report.pdf: the printed report (app/placepdf.py)
 import area  # noqa: E402
 app.include_router(area.router)  # POST /area: the area pull, own, peers and open sources (app/area.py)
+import written  # noqa: E402
+app.include_router(written.router)  # POST /report/write: the report written on demand (app/written.py)
 import maps  # noqa: E402 — /place/maps, /place/marks: the household's drawings (app/maps.py)
 app.include_router(maps.router)
 app.include_router(maps.received)  # POST /place/maps/received: a child's shared map, on AGGREGATE_TOKEN
@@ -2112,6 +2114,8 @@ import layers  # noqa: E402 — GET /layers: every layer the node holds, open at
 app.include_router(layers.router)
 import frame  # noqa: E402 — GET /frame/{shape}, /frame/cell.svg and .png: the cells drawn, the household's (app/frame.py)
 app.include_router(frame.router)
+import could                      # noqa: E402
+app.include_router(could.router)
 import hours  # noqa: E402 — GET /layers/{key}/hours: the last day of a layer, open at SHARE_LEVEL=open (app/hours.py)
 app.include_router(hours.router)
 import insights  # noqa: E402 — GET /insights: what the numbers say, open at SHARE_LEVEL=open (app/insights.py)

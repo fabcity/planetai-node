@@ -9,3 +9,18 @@ layers:
     order: 10
     issue: air
     drawing: { kind: hexagons }
+    could:
+      - id: bad
+        when: [{of: figure, is: ">=", than: 35}]
+        say:
+          en: "The air is very dusty right now. Close the windows on the side the smoke or traffic comes from, and open them again when it clears."
+          id: "Udara sedang sangat berdebu. Tutup jendela di sisi datangnya asap atau lalu lintas, dan buka lagi kalau sudah bersih."
+      - id: over
+        when: [{of: figure, is: ">", than: 15}]
+        say:
+          en: "There is more fine dust right now than the World Health Organization advises over a whole day. See what is burning or raising dust nearby."
+          id: "Saat ini debu halus lebih banyak daripada batas harian yang disarankan Organisasi Kesehatan Dunia. Cari apa yang sedang dibakar atau membuat debu di sekitar."
+      - id: any
+        say:
+          en: "For one week, note the hours when the air is worst and what is going on nearby, such as cooking or traffic. It shows what to change first."
+          id: "Selama seminggu, catat jam saat udara paling buruk dan apa yang terjadi di sekitar, misalnya memasak atau lalu lintas. Dari situ terlihat apa yang perlu diubah dulu."

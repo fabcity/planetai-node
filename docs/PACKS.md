@@ -324,6 +324,42 @@ over the hours they share is at least 0.6. It is null under 48 shared hours, whe
 headline figure comes from neither of the two, so a figure measured in a room is `usable` only when its own week is
 whole. [The words](site/concepts.md#how-old-a-figure-is-and-whether-you-can-use-it) say what on time means.
 
+#### What could be done
+
+A layer can also hold `could`, a few sentences about what somebody there could do, given what the layer shows. The node
+reads them in order and uses the first that fits. No model writes or picks one.
+
+```yaml
+    could:                                    # under the layer above, beside `reason`
+      - id: low
+        when: [{of: figure, is: "<", than: 1}, {of: trend, is: "==", than: down}]
+        say:
+          en: Look at what the well is used for this week, and put the largest use off if you can.
+          id: Periksa penggunaan air sumur minggu ini, dan tunda pemakaian terbesar kalau bisa.
+          es: Mira en qué se usa el pozo esta semana y aplaza el uso más grande si puedes.
+      - id: evening
+        when: [{of: hour, is: ">=", than: 18}]
+        say: { en: Fill what you need for the morning now., id: Isi sekarang air untuk besok pagi. }
+      - id: always
+        say: { en: Note the depth on the same day each week., id: Catat kedalaman air di hari yang sama tiap minggu. }
+```
+
+- `id` is lower-case letters, digits and dashes, and it stays the same when the words change. Ids starting `own-` are
+  kept for the household.
+- `say` holds `en` and `id`, and `es` when you have it. Write general words that hold in any place your pack covers.
+  Nothing in a sentence is filled in by the node, so it cannot hold `{`.
+- `when` is a list, and all of its conditions have to hold. `of` is `figure`, `hour` (0 to 23 in the node's own time
+  zone) or `trend` (`up`, `down` or `steady`). `is` is `<`, `<=`, `>`, `>=` or `==`, in quotes, and a trend only takes
+  `==`. A condition on a figure or a trend the layer does not have never holds.
+- A sentence with no `when` always fits, so it goes last. Give every layer at least one, so it still says something
+  when there is no figure.
+
+A sentence the node cannot read is left out, the log says why, and the layer stays.
+
+The household can change a sentence for their place, add their own and switch one off. Those changes stay on their node
+in `out/could.yml`, and an update of your pack leaves them alone. Somebody who lives there should read the sentences
+before they are relied on, and when your pack changes one, that one goes back to unread.
+
 ### Which node versions
 
 `requires: { node: ">=0.40.0" }` says which nodes a pack was written for: one clause, or several joined by commas

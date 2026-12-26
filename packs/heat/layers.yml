@@ -9,3 +9,18 @@ layers:
     order: 30
     issue: heat
     drawing: { kind: hexagons }
+    could:
+      - id: very
+        when: [{of: figure, is: ">=", than: 35}]
+        say:
+          en: "It feels very hot. Drink water often, keep heavy work for the cooler hours and look in on neighbours who are old or unwell."
+          id: "Rasanya sangat panas. Sering minum air, kerjakan yang berat di jam yang lebih sejuk, dan tengok tetangga yang lanjut usia atau sedang sakit."
+      - id: rising
+        when: [{of: figure, is: ">=", than: 30}, {of: trend, is: "==", than: up}]
+        say:
+          en: "It is getting hotter. Shade the walls and windows that take the sun before the worst of the day."
+          id: "Udara makin panas. Beri peneduh pada dinding dan jendela yang kena matahari sebelum puncak panas."
+      - id: any
+        say:
+          en: "Find the spot that stays coolest in the afternoon and work out why. Then try the same somewhere hotter."
+          id: "Cari tempat yang paling sejuk di sore hari dan cari tahu sebabnya. Lalu coba hal yang sama di tempat yang lebih panas."

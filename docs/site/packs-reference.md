@@ -1608,6 +1608,7 @@ example, is in [docs/PACKS.md](../PACKS.md#a-layer).
 | `licence` | no | `name` and `open` |
 | `drawing` | yes | `kind`: `streams`, `hexagons`, `outlines`, `contours`, `picture` or `rings`; `shape`: `buildings`, `green`, `roads`, `water`, `contours`, `streams` or `picture`; `values`: `name: metric` |
 | `reason` | no | `en`, `id` and `es`: what the node says while it has no figure |
+| `could` | no | a list of sentences, each with `id`, `say` (`en` and `id`, `es` when there is one) and maybe `when`; see [what could be done](../PACKS.md#what-could-be-done) |
 
 Every metric a layer names, in `figure`, `whole` or `drawing.values`, has to be in the pack's `metrics`.
 
@@ -1617,6 +1618,9 @@ from the node itself. Without `time.beat` the node uses the sensor's cadence.
 
 On a layer with `issue`, your `lines` are ignored and the issue's title and tagline are shown. While the issue has no
 figure, its sentence is shown in place of your `reason`.
+
+The report written on demand ([`POST /report/write`](api.md#post-reportwrite)) gives every layer the node lists a sheet of
+its own, with these fields and the sentence from `could`, so a new pack shows up there with no change to the node.
 
 The same file can hold `insights:`, a list of up to four sentences the node adds to
 [`GET /insights`](api.md#get-insights). How to write one, with a whole example, is in

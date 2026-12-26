@@ -26,6 +26,11 @@ layers:
       id: Belum ada perbandingan citra satelit yang siap untuk tempat ini.
       es: Todavía no hay ninguna comparación de imágenes de satélite lista para este lugar.
   # "Suelo" is the soil layer's name in Spanish, so this one is "Tierra".
+    could:
+      - id: any
+        say:
+          en: "Compare the oldest year with the newest, then walk to one place that changed and see what happened there."
+          id: "Bandingkan tahun tertua dengan tahun terbaru, lalu datangi satu tempat yang berubah dan lihat apa yang terjadi di sana."
   - key: land
     name: { en: Land, id: Lahan, es: Tierra }
     group: built
@@ -35,3 +40,8 @@ layers:
     whole: reaches
     licence: { name: CC BY 4.0, open: true }
     drawing: { kind: hexagons }
+    could:
+      - id: any
+        say:
+          en: "Walk the edge where building meets open ground and write down what is changing. In a year you can compare."
+          id: "Susuri batas antara bangunan dan lahan terbuka, lalu catat apa yang sedang berubah. Setahun lagi bisa dibandingkan."

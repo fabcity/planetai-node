@@ -24,6 +24,13 @@ one more feed for the board. There is also a new page you can try at its own add
 - **26 Dec: on the new page, a node with several cells draws the same ground on every sheet.** With 19 cells the
   buildings were too small to see, so they have an edge now. An empty sheet no longer covers the one under it, and on
   a wide screen the distances sit in one row.
+- **25 Dec: the node writes a full report of your place when you ask.** It goes layer by layer, with the figure, the map
+  and what could be done for each. It is sent to nobody and no copy is kept. In a house it can be written without the
+  rooms, so you can pass it on. For now you reach it through the API, the page for it comes later. The report the chat
+  gets is as it was. See [the two reports](docs/site/report.md#the-two-reports).
+- **25 Dec: a pack can suggest what could be done.** Each layer can carry a few sentences, and the household can change
+  them, switch them off or add their own. Until somebody who lives there has read them, the report says so. See
+  [what could be done](docs/PACKS.md#what-could-be-done).
 - **24 Dec: `GET /layers` lists every layer the node holds.** Each one has a name in three languages, and where the node
   has a figure for it you get the figure, its date and a verdict. Where it has none, the layer says why. It is open at
   `SHARE_LEVEL=open` and needs a token at `off`. See [the API](docs/site/api.md#get-layers).

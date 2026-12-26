@@ -9,3 +9,13 @@ layers:
     order: 20
     issue: energy
     drawing: { kind: rings }
+    could:
+      - id: fossil
+        when: [{of: figure, is: ">=", than: 50}]
+        say:
+          en: "Most of the power on this grid comes from burning fuel. Run the heaviest machines less, and see whether a roof here could take solar panels."
+          id: "Sebagian besar listrik di jaringan ini berasal dari pembakaran bahan bakar. Kurangi pemakaian alat yang paling boros, dan cek apakah ada atap di sini yang bisa dipasangi panel surya."
+      - id: any
+        say:
+          en: "Find what uses the most electricity here and note when it runs. That is the cheapest place to start."
+          id: "Cari apa yang paling banyak memakai listrik di sini dan catat kapan dipakai. Itu tempat paling murah untuk mulai."

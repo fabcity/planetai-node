@@ -8,6 +8,17 @@ the `make` pack on, it can also name the nearest workshop where somebody could m
 `app/report.py` holds both halves: `bundle()`, every number the node has about the window, and `sheet()`, the
 report written from it.
 
+## The two reports
+
+The report on this page is the short one. The node writes it on a schedule, sends it to the chat and keeps a copy in
+`reports`.
+
+There is also a long one, written only when you ask for it, with `POST /report/write`
+([the API](api.md#post-reportwrite)) and the household's token. It goes through the place layer by layer, with what
+could be done for each. It is sent to nobody and no copy is kept. In a house it can be written without the rooms, and
+that version can be passed on. It takes its distances and its satellite figures from the middle of the node's cell,
+the way a reader without the token gets them, and so does a community node's report, which never names a room. `app/written.py` writes it.
+
 ## When
 
 `REPORT_EVERY` takes 3, 4, 6, 8, 12 or 24. Each divides 24, so the rhythm does not walk round the clock, and

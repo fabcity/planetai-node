@@ -945,6 +945,24 @@ assert told(local)[2] == set()
 main._indoor_ids = lambda: set()
 assert told(lan)[2] == set() and isinstance(_curs[-1], issues.api._NoIndoor), "no indoor id on the books, and the stranger's cursor still drops them"
 os.environ.pop("NODE_KIND") if _kind is None else os.environ.update(NODE_KIND=_kind)
+
+# The report written on demand asks the engine itself (POST /report/write, written.py). The one that can be passed on
+# is computed for a reader the node does not know, so the household's token must not open a readout to it, and the one
+# without the rooms is told nothing of an indoor sensor.
+main._indoor_ids = lambda: _iids
+_req = type("R", (), {"headers": {"authorization": ADMIN["Authorization"]}, "client": None,
+                      "state": type("S", (), {"share_trusted": True})()})()
+
+
+def asked(**kw):
+    issues.api.now_in(_req, **kw)
+    return _told[-1]
+
+
+assert asked() == (True, True, set()), "the household's report names what its token reads"
+assert asked(indoor=False) == (True, False, _iids), "without the rooms, no readout comes from an indoor sensor"
+assert asked(indoor=False, outward=True) == (False, False, _iids), "a report that leaves the house holds no private readout"
+assert asked(outward=True) == (False, False, set()), "nor one computed for a reader the node does not know"
 (main.db, main._indoor_ids, main._INDOOR["names"]), issues.api.engine.compute = _real, _icompute
 main._INDOOR["at"] = _at
 level("off")

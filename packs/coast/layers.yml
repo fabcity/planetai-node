@@ -11,3 +11,13 @@ layers:
     whole: reaches
     licence: { name: CC BY 4.0, open: true }
     drawing: { kind: rings }
+    could:
+      - id: high
+        when: [{of: figure, is: ">=", than: 2}]
+        say:
+          en: "The waves are high. Pull boats and gear well up from the water, and ask people who fish here what they do on days like this."
+          id: "Gelombang sedang tinggi. Tarik perahu dan peralatan jauh dari air, dan tanyakan kepada nelayan setempat apa yang mereka lakukan di hari seperti ini."
+      - id: any
+        say:
+          en: "Ask somebody who has lived by this shore for a long time how far the water has reached before, and mark those places."
+          id: "Tanyakan kepada orang yang sudah lama tinggal di pantai ini sampai di mana air pernah naik, lalu tandai tempat-tempat itu."

@@ -44,10 +44,17 @@ def issues_now(request: Request = None):
     Who answered is the household's (Tomas, 14 Oct 2026): a screen without a token reads every answer's stage and
     time, never the name and never the words left with it (`nameless`).
     """
+    return now_in(request)
+
+
+def now_in(request: Request = None, lang: str | None = None, indoor: bool = True, outward: bool = False):
+    """`issues_now`'s answer with the alert events read in `lang` rather than the node's own language, with
+    `indoor=False` computed as if the node had no indoor sensor, and with `outward=True` computed for a reader the
+    node does not know, whatever token the request carries. The report written on demand asks for all three."""
     import main                    # noqa: PLC0415 — main imports this module at the bottom of itself
     with main.db() as con, con.cursor() as cur:
         unseen = ()
-        if main._stranger_on_community(request):
+        if main._stranger_on_community(request) or not indoor:
             unseen = main._indoor_ids()
             cur = _NoIndoor(cur, unseen, main._INDOOR["names"])
         # `mesh_state` and `MQTT_HOST` are `app/main.py`'s own module-level names, already used by its
@@ -65,7 +72,7 @@ def issues_now(request: Request = None):
         now = datetime.now(timezone.utc)
         try:
             with con.transaction():
-                events = events_wire.live(cur, load(), main.settings.get("ALERT_LOCALE", "en") or "en", now)
+                events = events_wire.live(cur, load(), lang or main.settings.get("ALERT_LOCALE", "en") or "en", now)
         except Exception as e:  # noqa: BLE001
             log.warning("issues: the events block did not read (%s: %s)", type(e).__name__, str(e)[:120])
             events = {"engine": events_wire.engine_of(main.settings.get("ALERT_ENGINE", "rules")),
@@ -73,10 +80,11 @@ def issues_now(request: Request = None):
                       "buttons": {}, "cleared_today": 0, "last_cleared": None}
         # ask.py calls this with no request to build a model's context, which a tokenless pane or the Wall may speak
         # from: that caller gets the nameless body too. Without the default, /ask answered 500 (node #1, 14 Oct).
-        trusted = request is not None and bool(getattr(request.state, "share_trusted", False))
+        trusted = not outward and request is not None and bool(getattr(request.state, "share_trusted", False))
         # A pack's readout can be fed by a sensor of this node's. Indoor goes to the household's readers only, a
         # private channel to whom /stats would show it: never an agent, a backup's or a parent's token, or nobody.
-        private = (request is not None and hasattr(request, "headers")
+        # `outward` is for a report that can be passed on, so the household's own token opens nothing there.
+        private = (not outward and request is not None and hasattr(request, "headers")
                    and main._shows_private(request, request.headers.get("authorization", ""), raw=False))
         place = public = None
         lat, lon = float(main.settings.get("NODE_LAT", 0) or 0), float(main.settings.get("NODE_LON", 0) or 0)
@@ -89,7 +97,7 @@ def issues_now(request: Request = None):
         out = engine.compute(cur, main.settings, load(), earth=_earth(public=not trusted), place=place, public=public,
                              mesh=main._mesh_view(trusted) if main.MQTT_HOST else None,
                              facilities=facilities, now=now, events=events if trusted else nameless(events),
-                             shows_private=private, shows_indoor=trusted, unseen=unseen)
+                             shows_private=private, shows_indoor=trusted and indoor, unseen=unseen)
         return out if trusted else nameless(out)
 
 
