@@ -102,6 +102,7 @@ os.environ.update(SOURCES_DIR=str(SOURCES), SHARE_LEVEL="open", NODE_CITY="bali"
 sys.path.insert(0, str(ROOT / "app"))
 from fastapi.testclient import TestClient  # noqa: E402
 import main  # noqa: E402
+main._HOUSE["at"] = 1e12     # there is no database here to read the node's own sensors from
 import index as index_mod  # noqa: E402
 
 c = TestClient(main.app)

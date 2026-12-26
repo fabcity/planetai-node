@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import hmac
 import json
 from zoneinfo import ZoneInfo
 import logging
@@ -21,6 +22,7 @@ import unicodedata
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode
 
 import httpx
 import psycopg
@@ -113,6 +115,7 @@ def poll_once(hc: httpx.Client) -> None:
                         {"kind": "sensor", "scale": os.getenv("NODE_SCALE", "community"), "cadence": None,
                          **s, "meta": Jsonb(s.get("meta") or {})},
                     )
+                    _sensors_changed()
                 if readings:
                     state["ingested"] += store.insert_readings(cur, readings)
                     warn_pg.after_poll(cur, readings, datetime.now(timezone.utc))   # never raises; nothing on a private node
@@ -140,6 +143,7 @@ def _store(sensors, readings) -> None:
                         # default_name names a new row only: a radio's telemetry, filed as "mesh !id", overwrote the name
                         # its nodeinfo gave it every 15 minutes (node #1, 20 Oct 2026)
                         {"default_name": None, **s, "meta": Jsonb(s.get("meta") or {})})
+            _sensors_changed()
             s["name"] = cur.fetchone()["name"]  # the stored name (db() rows are dicts), so Home Assistant is told the radio's, not "mesh !id"
         if readings:
             cur.executemany("INSERT INTO readings (ts, sensor_id, metric, value) VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING", readings)
@@ -1158,17 +1162,24 @@ async def _mcp_auth(request, call_next):
 # /issues, /stats, /sensors, /trust, /nearby, /report/latest, alert texts. Rather than a redaction in each of them,
 # the answer to an untrusted request has the house's own labels swapped for neutral ones here, once. Free text written
 # under an older name (an alert sent before a rename) cannot be matched, so those texts are left out instead (_FREE_TEXT).
-_HOUSE = {"at": 0.0, "map": []}
+#
+# What a reader without a token gets for the ids of the node's own sensors depends on the kind of node (Tomas, 26 Dec
+# 2026). A private node answers with a stand-in id, the same one on every route, so a page still matches its rows. A
+# community node gives its outdoor sensors with their real ids, since listing them is sharing them.
+_HOUSE = {"at": 0.0, "writes": 0, "map": [], "own": {}}      # at: the last good read; own: {sensor_id: (stand-in, indoor)}
+_SPARE_SALT = secrets.token_hex(32)             # for a node that cannot write its settings: stand-ins until a restart
 
 
 def _house_labels() -> list[tuple[str, str]]:
     """[(label, alias)], longest label first. A room becomes "Room A", a sensor's own name "Sensor 1"; the order is
-    the labels' own, so an alias is stable between requests. Re-read every minute; a failed read keeps the last."""
-    if time.time() - _HOUSE["at"] < 60:
+    the labels' own, so an alias is stable between requests. The own sensors' ids ride along in _HOUSE["own"].
+    Re-read every settings.TTL seconds; a failed read keeps the last."""
+    if _fresh(_HOUSE):
         return _HOUSE["map"]
+    writes = _WRITES["n"]
     try:
         with db() as con, con.cursor() as cur:   # its own read, not q(): the routes' tests count q's statements
-            cur.execute("SELECT room, name, source_name FROM sensors WHERE local AND kind = 'sensor'")
+            cur.execute("SELECT sensor_id, indoor, room, name, source_name FROM sensors WHERE local AND kind = 'sensor'")
             rows = [dict(r) for r in cur.fetchall()]
             cur.execute("SELECT sensor_id FROM sensors WHERE kind = 'child'")
             kids = [r["sensor_id"] for r in cur.fetchall()]
@@ -1180,51 +1191,149 @@ def _house_labels() -> list[tuple[str, str]]:
     pairs += [(x, f"Sensor {i + 1}") for i, x in enumerate(names)]
     # a child's kit id, which a stranger could look up on its platform's public page, becomes a home nearby (25 Nov 2026)
     pairs += [(sid, a) for sid, (a, _n) in _child_names(kids).items()]
-    _HOUSE.update(at=time.time(), map=sorted(pairs, key=lambda p: -len(p[0])))
+    ids = [(r["sensor_id"], bool(r.get("indoor"))) for r in rows if r.get("sensor_id")]
+    _HOUSE.update(at=time.time(), writes=writes, map=sorted(pairs, key=lambda p: -len(p[0])), own=_stand_ins(ids) if ids else {})
     return _HOUSE["map"]
+
+
+def _stand_ins(ids: list[tuple[str, bool]]) -> dict[str, tuple[str, bool]]:
+    """{sensor_id: (stand-in, indoor)}. Keyed with the node's own random value, and made from the id alone, so a
+    sensor that joins changes nobody else's."""
+    try:
+        salt = settings.own_secret("SENSOR_SALT")
+    except Exception:  # noqa: BLE001
+        salt = _SPARE_SALT
+    return {sid: ("sensor-" + hmac.new(salt.encode(), sid.encode(), "sha256").hexdigest()[:8], indoor)
+            for sid, indoor in ids}
+
+
+def _own_ids() -> dict[str, str]:
+    """{id of an own sensor: what a reader without a token gets for it}."""
+    _house_labels()
+    house = placewords.is_house()
+    return {sid: alias if house or indoor else sid for sid, (alias, indoor) in _HOUSE.get("own", {}).items()}
+
+
+_WRITES = {"n": 0}      # how many sensor rows this process has written
+
+
+def _fresh(kept: dict) -> bool:
+    """Whether _HOUSE or _INDOOR still holds: read in the last settings.TTL seconds, and no sensor written since."""
+    return kept.get("writes") == _WRITES["n"] and time.time() - kept["at"] < settings.TTL
+
+
+def _sensors_changed() -> None:
+    """A sensor's row was just written: it is read before the next answer goes out."""
+    _WRITES["n"] += 1
+
+
+_URL = re.compile(r"https?://[^\s\"'<>)\]]+")
+_LABEL_KEYS = {"name", "source_name", "label"}      # what people call a sensor: a name that is its id is still a name
+
+
+def _any_of(words) -> re.Pattern | None:
+    """Any of the words standing alone: sc-1234 is not in sc-12345."""
+    words = sorted(words, key=len, reverse=True)
+    return re.compile(r"(?<![\w-])(?:" + "|".join(map(re.escape, words)) + r")(?![\w-])") if words else None
+
+
+def _own_swap(own: dict[str, str], house: bool, put=None):
+    """The function that swaps the own ids in a text, each for put(id) or, without put, for what own says. In a house
+    a link to a sensor's page goes with them, by the id or by the number in it; None when nothing is left."""
+    ids = _any_of(own)
+    pages = _any_of(set(own) | {n for n in (sid.partition("-")[2] for sid in own) if len(n) > 2}) if house else None
+    put = put or own.__getitem__
+
+    def swap(text: str) -> str | None:
+        if pages and "://" in text:
+            cut = _URL.sub(lambda m: "" if pages.search(m[0]) else m[0], text)
+            if cut != text and not cut.strip():
+                return None
+            text = cut
+        return ids.sub(lambda m: put(m[0]), text)
+    return swap
+
+
+def _walk(obj, swap, names: set[str], key: str = ""):
+    """A copy of obj with swap run over every string and every key, but for a sensor's name."""
+    if isinstance(obj, str):
+        return obj if key in _LABEL_KEYS and obj.strip() in names else swap(obj)
+    if isinstance(obj, list):
+        return [_walk(x, swap, names, key) for x in obj]
+    if isinstance(obj, dict):
+        return {swap(k) or k: _walk(v, swap, names, k) for k, v in obj.items()}
+    return obj
 
 
 _FREE_TEXT = {"/alerts": ("text", "buttons")}     # a route whose rows carry a sentence written when it was sent, under the names then
 
 
 def _unhoused(body: bytes, path: str) -> bytes:
-    """An untrusted answer with the house's labels swapped out. JSON only; the swap works on the encoded text, so a
-    label is replaced wherever it stands, in a field or inside a sentence."""
+    """An untrusted answer with the house's labels swapped out, and its own sensors' ids as this kind of node gives
+    them. The labels are swapped on the encoded text, so a label is replaced wherever it stands, in a field or inside a
+    sentence. The ids are held as single private-use characters meanwhile: a sensor named by its own id would lose the
+    id with the name."""
+    labels, own = _house_labels(), _own_ids()
     keys = _FREE_TEXT.get(path)
-    if keys:
+    marks = {sid: chr(0xE000 + i) for i, sid in enumerate(own)}
+    if keys or own:
         try:
-            rows = json.loads(body)
-            if isinstance(rows, list):
-                body = json.dumps([{**r, **{k: None for k in keys}} if isinstance(r, dict) else r
-                                   for r in rows]).encode()
+            obj = json.loads(body)
+            if keys and isinstance(obj, list):
+                obj = [{**r, **{k: None for k in keys}} if isinstance(r, dict) else r for r in obj]
+            if own:
+                obj = _walk(obj, _own_swap(own, placewords.is_house(), marks.__getitem__), {x for x, _ in labels})
+            body = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode()
         except ValueError:
             pass
     text = body.decode("utf-8", "replace")
-    for label, alias in _house_labels():
-        text = text.replace(json.dumps(label)[1:-1], alias)
+    for label, alias in labels:
+        text = text.replace(json.dumps(label, ensure_ascii=False)[1:-1], alias)
+    for sid, mark in marks.items():
+        text = text.replace(mark, json.dumps(own[sid], ensure_ascii=False)[1:-1])
     return text.encode()
 
 
 def _unlabelled(text: str) -> str:
     """A sentence with the house's labels swapped, for a file that travels whoever asked for it (/export is CC BY,
-    and `planetai ipfs` pins it). ponytail: only today's labels match, as in _unhoused; a name dropped before a
-    rename stays in that day's old sentences."""
-    for label, alias in _house_labels():
+    and `planetai ipfs` pins it), and in a house its own sensors' ids too. ponytail: only today's labels match, as in
+    _unhoused; a name dropped before a rename stays in that day's old sentences."""
+    labels, own = _house_labels(), _own_ids()
+    if own and placewords.is_house():
+        text = _own_swap(own, True)(text) or ""
+    for label, alias in labels:
         text = text.replace(label, alias)
     return text
 
 
+def _own_question(query: bytes) -> bytes:
+    """The query of a reader without a token on a private node: a stand-in becomes the sensor it stands for, and an own
+    id becomes one the node has never heard of."""
+    own = _own_ids()
+    back = {alias: sid for sid, alias in own.items()}
+    pairs = parse_qsl(query.decode("latin-1"), keep_blank_values=True)
+    if not own or not any(k in ("sensor_id", "sensors") for k, _ in pairs):
+        return query
+
+    def real(v: str) -> str:
+        v = v.strip()
+        return back.get(v) or ("unknown" if v in own else v)
+    return urlencode([(k, ",".join(map(real, v.split(","))) if k in ("sensor_id", "sensors") else v)
+                      for k, v in pairs]).encode()
+
+
 # A community node may hold indoor sensors (a house that became a community node keeps its kits): a reader without a
 # token never sees one. "Indoor" is the node's own indoor sensors and a child's (PARENT_INDOOR=on sends them up).
-_INDOOR = {"at": 0.0, "ids": set(), "names": set()}
+_INDOOR = {"at": 0.0, "writes": 0, "ids": set(), "names": set()}
 
 
 def _indoor_ids() -> set[str]:
     """The ids of the indoor sensors, this node's own and its children's, re-read every settings.TTL seconds; a failed
     read keeps the last.
     Their names ride along in _INDOOR["names"]: an alert event names its rooms by either."""
-    if time.time() - _INDOOR["at"] < settings.TTL:
+    if _fresh(_INDOOR):
         return _INDOOR["ids"]
+    writes = _WRITES["n"]
     try:
         with db() as con, con.cursor() as cur:   # its own read, not q(): the routes' tests count q's statements
             cur.execute("SELECT sensor_id, name, source_name FROM sensors WHERE indoor AND (local OR kind = 'child')")
@@ -1233,7 +1342,7 @@ def _indoor_ids() -> set[str]:
             names = {r.get(k) for r in rows for k in ("name", "source_name")} - {None, ""}
     except Exception:  # noqa: BLE001 — no database: no route answers from it either
         return _INDOOR["ids"]
-    _INDOOR.update(at=time.time(), ids=ids, names=names)
+    _INDOOR.update(at=time.time(), writes=writes, ids=ids, names=names)
     return ids
 
 
@@ -1288,24 +1397,31 @@ async def _share_level(request, call_next):
     if request.url.path == "/tg" or request.url.path.startswith("/tg/"):
         return await call_next(request)    # the page's calls guard themselves by Telegram's signature (app/tg.py); a catalogue word or a JSON key must reach the page as it is
     from fastapi.responses import JSONResponse, Response
+    if placewords.is_house() and request.scope.get("query_string"):
+        request.scope["query_string"] = _own_question(request.scope["query_string"])
     # a stranger's /ask is gated in app/ask.py: the Wall's paragraph answers, nothing else does
     resp = await call_next(request)
     if "application/json" not in resp.headers.get("content-type", ""):
         return resp
     body = b"".join([c async for c in resp.body_iterator])
+    # /health says the node is up and /static/ is the page's own files: neither holds a sensor row, so neither waits
+    # for the first read of the sensors
+    rowless = request.url.path == "/health" or request.url.path.startswith("/static/")
     if _stranger_on_community(request):
         # Before the label swap: a kit named by its id (Smart Citizen, /ingest) would have its id swapped too
         ids = _indoor_ids()
-        # never read: fail closed rather than answer with indoor rows in it. /health carries no sensor row and is
-        # what says the node is up, so it still answers.
-        if not _INDOOR["at"] and request.url.path != "/health":
+        # never read: fail closed rather than answer with indoor rows in it
+        if not _INDOOR["at"] and not rowless:
             return JSONResponse(status_code=503, content={"error": "the node is starting; try again in a moment"})
         if ids:
             try:
-                body = json.dumps(_drop_indoor(json.loads(body), ids)).encode()
+                body = json.dumps(_drop_indoor(json.loads(body), ids), ensure_ascii=False).encode()
             except ValueError:
                 pass
     body = _unhoused(body, request.url.path)
+    # the same for the node's own ids and names; a refusal carries no sensor row and keeps its own code
+    if not _HOUSE["at"] and resp.status_code < 400 and not rowless:
+        return JSONResponse(status_code=503, content={"error": "the node is starting; try again in a moment"})
     headers = {k: v for k, v in resp.headers.items() if k.lower() != "content-length"}
     return Response(body, status_code=resp.status_code, headers=headers)
 
@@ -1663,6 +1779,7 @@ def sensor_room(sid: str, body: dict, authorization: str = Header("")):
         cur.execute("""UPDATE sensors SET room = %s, name = CASE WHEN %s::text IS NULL THEN coalesce(source_name, name) ELSE name END
                        WHERE sensor_id = %s RETURNING sensor_id, name, room, source_name""", (room, room, sid))
         row = cur.fetchone()
+        _sensors_changed()
         # An event episode names its rooms by the sensors' names (events_pg.candidates) and matches them by name for
         # the inside reading: the rename follows into every episode, so an open one keeps its room. What an alert
         # said is left as it was sent.
@@ -2839,6 +2956,7 @@ def post_readings(body: dict, authorization: str = Header("")):
                        VALUES (%s,%s,%s,%s,%s,%s,TRUE,%s) ON CONFLICT (sensor_id) DO UPDATE SET lat=EXCLUDED.lat, lon=EXCLUDED.lon, indoor=EXCLUDED.indoor""",
                     (s["sensor_id"], s.get("source", "contributor"), s.get("name", s["sensor_id"]), s.get("lat"), s.get("lon"),
                      bool(s.get("indoor", False)), Jsonb(s.get("meta") or {})))
+        _sensors_changed()
         cur.executemany("INSERT INTO readings (ts, sensor_id, metric, value) VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING",
                         [(r.get("ts") or datetime.now(timezone.utc), s["sensor_id"], r["metric"], float(r["value"])) for r in body.get("readings", [])])
     return {"accepted": len(body.get("readings", []))}
@@ -2955,6 +3073,7 @@ def receive_aggregates(body: dict, request: Request, raw: bytes = Depends(_raw_b
                            ON CONFLICT (sensor_id) DO UPDATE SET kind='child', scale=EXCLUDED.scale,
                                                                  indoor=COALESCE(%s, sensors.indoor)""",
                         (sid, sid, body.get("scale", "community"), indoor, indoor))
+            _sensors_changed()
             cur.execute("INSERT INTO readings (ts, sensor_id, metric, value) VALUES (%s,%s,%s,%s) "
                         "ON CONFLICT (sensor_id, metric, ts) DO UPDATE SET value = EXCLUDED.value",
                         (r["bucket"], sid, r["metric"], float(r["mean"])))

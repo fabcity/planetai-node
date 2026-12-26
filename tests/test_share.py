@@ -166,6 +166,7 @@ ROW = {"sensor_id": "ag-84fce6", "source": "airgradient", "name": "Kitchen, upst
                 "mesh_node": "!8f491db0", "gateway": "gw-1", "channel": "0", "root_topic": "msh", "topic": "msh/x"}}
 main.q = lambda sql, *a: [dict(ROW, meta=dict(ROW["meta"]))] if "FROM sensors" in sql else []
 main.db = lambda: (_ for _ in ()).throw(RuntimeError("no database in this test"))
+main._HOUSE["at"] = 1e12     # there is no database here to read the node's own sensors from
 
 def level(v):
     settings._cache["rows"]["SHARE_LEVEL"] = v
@@ -333,7 +334,7 @@ assert main._unhoused(b'{"rooms": ["Kids"], "t": "Smoke in Kids"}', "/issues") =
 assert main._unlabelled("Smoke or dust in Kids and Sensor 3") == "Smoke or dust in Room A and Sensor 1", \
     "/export's alert lines travel as CC BY whoever asked for them: they carry Room A, never the house's names"
 assert "_unlabelled(a[\"text\"]" in SRC, "/export must swap the house's labels in its alert lines"
-main.q = _q0; main._HOUSE.update(at=0.0, map=[])
+main.q = _q0; main._HOUSE.update(at=1e12, map=[])
 print("open: rooms and the house's sensor names are swapped for Room A / Sensor 1; old alert sentences left out")
 print("open: sensors readable, hostnames and firmware gone, own sensors at their cell's centre")
 

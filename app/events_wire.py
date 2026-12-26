@@ -184,28 +184,31 @@ def live(cur, decl: dict, locale: str, now: dt.datetime, shows_private: bool = F
     cur.execute("SELECT event_id, ts, stage, actor, note FROM actions WHERE event_id = ANY(%s)", (ids,))
     answers = [dict(x) for x in cur.fetchall()]
     covered, contexts = {}, {}
+    # an alert of a private room is the household's, whatever event it falls in
+    open_ = "" if shows_private else f"AND NOT {private_room_sql('ps.sensor_id = alerts.sensor_id')}"
     for e in events:
         # Until Plan 2 writes alerts.event_id, an event covers its issue's pack's rows inside its own window.
         packs = [(decl.get(e["issue"]) or {}).get("pack") or e["issue"]]      # the pack that ships the issue
-        cur.execute("SELECT id FROM alerts WHERE event_id = %s OR (split_part(rule_id, '/', 1) = ANY(%s) "
-                    "AND ts >= %s AND ts <= %s)", (e["id"], packs, e["opened_at"], e["cleared_at"] or now))
+        cur.execute("SELECT id FROM alerts WHERE (event_id = %s OR (split_part(rule_id, '/', 1) = ANY(%s) "
+                    f"AND ts >= %s AND ts <= %s)) {open_}", (e["id"], packs, e["opened_at"], e["cleared_at"] or now))
         covered[e["id"]] = [x["id"] for x in cur.fetchall()]
         if e["cleared_at"] is None and engine != "rules":
             contexts[e["id"]] = _context(cur, P, e, (decl.get(e["issue"]) or {}).get("metric"), r["hour"], now,
                                          shows_private)
     out = build(engine, events, messages, answers, covered, contexts, decl, locale, now, tz)
-    out["sent_24h"] = _sent(cur, engine, now)
+    out["sent_24h"] = _sent(cur, engine, now, shows_private)
     return out
 
 
 LEVELS = {"act": 2, "warn": 1, "info": 0}
 
 
-def _sent(cur, engine: str, now: dt.datetime) -> int:
+def _sent(cur, engine: str, now: dt.datetime, shows_private: bool = False) -> int:
     """What reached a phone in the last 24 hours, for the Node door's "Alerts, to a phone". An alerts row is written
     whether or not it was sent, so this counts what run_rules sends (app/main.py): a row at ALERT_LEVEL or above, never
     one of a pack the event engine speaks for once it has spoken (learn.silent), and the engine's own sent messages.
-    Counting every row said 30 on node #1 when the engine had sent a handful.
+    Counting every row said 30 on node #1 when the engine had sent a handful. What was sent about a private room is
+    counted for the household only.
     ponytail: quiet hours leave no trace in the table, so a warn they held still counts; a `sent` column if it matters."""
     import learn                     # noqa: PLC0415
     import packs                     # noqa: PLC0415
@@ -213,9 +216,14 @@ def _sent(cur, engine: str, now: dt.datetime) -> int:
     replaced = {r["id"].split("/", 1)[0] for r in packs.load_rules() if r.get("kind")} if engine == "events" else set()
     cur.execute("SELECT min(ts) AS since FROM event_messages WHERE mode = 'events'")
     since = (cur.fetchone() or {}).get("since")
-    cur.execute("SELECT rule_id, level, ts FROM alerts WHERE ts > %s", (now - dt.timedelta(hours=24),))
+    rows_of = msgs_of = ""
+    if not shows_private:
+        rows_of = f"AND NOT {packs.private_room_sql('ps.sensor_id = alerts.sensor_id')}"
+        msgs_of = ("AND NOT EXISTS (SELECT 1 FROM alert_events WHERE alert_events.id = event_messages.event_id "
+                   f"AND {packs.private_room_sql(packs.IN_ROOMS)})")
+    cur.execute(f"SELECT rule_id, level, ts FROM alerts WHERE ts > %s {rows_of}", (now - dt.timedelta(hours=24),))
     rows = [x for x in cur.fetchall() if LEVELS.get(x.get("level"), 0) >= floor
             and not learn.silent(x.get("rule_id") or "", x.get("ts"), replaced, since)]
-    cur.execute("SELECT count(*) AS n FROM event_messages WHERE sent AND mode = 'events' AND ts > %s",
+    cur.execute(f"SELECT count(*) AS n FROM event_messages WHERE sent AND mode = 'events' AND ts > %s {msgs_of}",
                 (now - dt.timedelta(hours=24),))
     return len(rows) + int((cur.fetchone() or {}).get("n") or 0)

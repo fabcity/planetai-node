@@ -220,7 +220,9 @@ for kind in ("community", ""):
     for who, (client, headers, private) in READERS.items():
         card = cupboard(client, headers)
         shown = {(r["sensor_id"], r["metric"]): r["value"] for r in card["readouts"]}
-        every = {(s, m): v for s in ("zz-gauge", "zz-hush")
+        # a private node gives a reader who is not of the house its own sensors under other ids (test_own_ids_pg)
+        ids = main._own_ids() if not kind and who in ("no token", "another node's token") else {}
+        every = {(ids.get(s, s), m): v for s in ("zz-gauge", "zz-hush")
                  for m, v in (("pm25", 777.7), ("temp", 49.9), ("humidity", 99.0))}
         # a private one is taken out of the card altogether: not shown, not counted and not waited for
         kept = every if private else {k: v for k, v in every.items() if k[1] == "humidity"}
@@ -256,6 +258,27 @@ os.environ["ALERT_ENGINE"] = "events"
 HUSHED = event("air", ["zz hush"], 777.7, "hush says 777.7")
 MIXED = event("heat", ["zz gate", "zz hush"], 41.5, "the gate and the hush say 41.5")
 OPENLY = event("water", ["zz gate"], 12.3, "the gate says 12.3, inside 808.8")
+WARM = event("heat", ["zz gate"], 31.5, "the gate is warm")
+WIRE = []                                              # what a reader with no token gets wrong, all of it at once
+
+
+def rung(rule, eid=None, sid="zz-hush"):
+    """An alert of a sensor with a private channel, and the answer somebody gave it."""
+    cur.execute("INSERT INTO alerts (rule_id, sensor_id, level, text, event_id) VALUES (%s, %s, 'act', 'x', %s) "
+                "RETURNING id", (rule, sid, eid))
+    aid = cur.fetchone()["id"]
+    cur.execute("INSERT INTO actions (alert_id, stage, actor, note) VALUES (%s, 'acknowledged', 'zz', 'zz note')", (aid,))
+    return aid
+
+
+PACK = (main.issues.api.load().get("water") or {}).get("pack") or "water"
+BELL, TIED, GATE = rung(f"{PACK}/zz"), rung("zz/tied", OPENLY), rung(f"{PACK}/zz", sid=YARD)
+cur.execute("INSERT INTO sensors (sensor_id, source, name, lat, lon, kind, indoor, local) "
+            "VALUES ('om-point', 'zz-forecast', 'zz forecast', %s, %s, 'model', false, false)", (LAT, LON))
+cur.execute("INSERT INTO channel_roles (source, metric, role, declared_by) "
+            "VALUES ('zz-forecast', 'temp_model', 'private', 'test')")
+cur.execute("DELETE FROM readings WHERE metric = 'temp'")     # no thermometer outside: the forecast answers for it
+heard("om-point", "temp_model", 66.6, 0)
 
 for kind in ("community", ""):
     os.environ["NODE_KIND"] = kind
@@ -268,6 +291,10 @@ for kind in ("community", ""):
             assert set(rows) >= {HUSHED, MIXED, OPENLY} and set(days_) >= {HUSHED, MIXED, OPENLY}, (kind, who, rows)
             assert rows[OPENLY]["message"]["text"].endswith("808.8") and rows[HUSHED]["peak"] == 777.7, (kind, who)
             assert "hush says" in text, (kind, who)
+            assert {BELL, TIED, GATE} <= set(rows[OPENLY]["alerts"]), (kind, who, rows[OPENLY]["alerts"])
+            assert {BELL, TIED, GATE} <= {x["alert_id"] for x in body["asks"]["actions"]}, (kind, who)
+            assert rows[WARM]["context"]["outside"] == 66.6, (kind, who, rows[WARM]["context"])
+            assert body["events"]["sent_24h"] == 11, (kind, who, body["events"]["sent_24h"])   # 4 messages, 7 alerts
             continue
         assert HUSHED not in rows and MIXED not in rows and HUSHED not in days_ and MIXED not in days_, (kind, who)
         assert OPENLY in rows and OPENLY in days_, (kind or "house", who, sorted(rows))
@@ -275,6 +302,15 @@ for kind in ("community", ""):
         assert rows[OPENLY]["action"] is None and not any(rows[OPENLY]["context"].values()), rows[OPENLY]
         for secret in ("hush says", "777.7", "808.8", "41.5"):
             assert secret not in text, (kind or "house", who, secret)
+        # What it is told about: the gate's own two messages, the gate's four alerts, and the answer to one of them.
+        for what, got, want in (
+                ("an event's alerts", {BELL, TIED, GATE} & set(rows[OPENLY]["alerts"]), {GATE}),
+                ("the answers", {BELL, TIED, GATE} & {x["alert_id"] for x in body["asks"]["actions"]}, {GATE}),
+                ("a forecast's private channel", rows[WARM]["context"]["outside"], None),
+                ("sent in a day", body["events"]["sent_24h"], 6)):
+            if got != want:
+                WIRE.append((kind or "house", who, what, got, want))
+assert not WIRE, WIRE[:4]
 print("  the alert events: a private room's stay with the household, and no sentence is filled from one for others")
 
 # with no sensor outside, a reader without a token gets the model's hours, marked as a model's; with neither, a 404

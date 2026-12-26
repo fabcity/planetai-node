@@ -90,6 +90,11 @@ it gets has the house's own labels swapped for neutral ones, "Room A" for a room
 name, the same on every route, so the page can still tell one room from another. The sentences of past alerts,
 written under the names of their day, are left out instead. A token reads the real names.
 
+The ids of the node's own sensors follow the kind of node. A private node gives a screen without a token a stand-in for
+each one, `sensor-` and eight characters. It is the same on every route, so the page can still match its rows, and no
+link to the sensor's own page goes with it. A community node lists its outdoor sensors for everybody, so with sharing on
+they carry their real ids and links. With sharing off it gives a stranger none of this.
+
 A community node goes further for a stranger. It leaves out every indoor sensor, in any read, `/history`, `/series`,
 `/shape`, `/issues` and the stored export, gives no alert text and no `/report/latest` text from before it became
 one, and refuses `/ask` except for the Wall's paragraph. It answers 503 until it has read its indoor sensors once.

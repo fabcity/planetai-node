@@ -24,6 +24,7 @@ settings._cache = {"at": time.time() + 1e9, "rows": ROWS}
 
 import db  # noqa: E402
 import main  # noqa: E402
+main._HOUSE["at"] = 1e12     # there is no database here to read the node's own sensors from
 import auth  # noqa: E402
 assert db._pool is None, "importing main opened the database to mount the packs' routes"
 
