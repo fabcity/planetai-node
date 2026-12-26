@@ -2098,6 +2098,8 @@ import written  # noqa: E402
 app.include_router(written.router)  # POST /report/write: the report written on demand (app/written.py)
 import maps  # noqa: E402 — /place/maps, /place/marks: the household's drawings (app/maps.py)
 app.include_router(maps.router)
+import notes  # noqa: E402 — GET /place/maps/{id}/notes.csv, the household's (app/notes.py)
+app.include_router(notes.router)
 app.include_router(maps.received)  # POST /place/maps/received: a child's shared map, on AGGREGATE_TOKEN
 import machine  # noqa: E402 — GET /machine, /storage (app/machine.py)
 app.include_router(machine.router)

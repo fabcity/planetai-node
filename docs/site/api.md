@@ -674,7 +674,24 @@ The household's maps, which `BACKUP_TOKEN` does not open (401 `Maps need the hou
 ### GET /place/maps/{map_id}/marks
 Access: act
 
-A map's drawings as the Place screen draws them: `{marks: [{id, map_id, kind, colour, label, note, capture_id, length_m, area_m2, drawn_by, alert_id, event_id, updated_at, geometry}]}`, `geometry` as GeoJSON in WGS84 and the measures PostGIS's. Any map may be read, an agent's or a child's too. Reading writes nothing to the ledger.
+A map's drawings as the Place screen draws them: `{marks: [{id, map_id, kind, colour, label, note, capture_id, length_m, area_m2, drawn_by, alert_id, event_id, created_at, updated_at, geometry}]}`, `geometry` as GeoJSON in WGS84 and the measures PostGIS's. A drawing keeps its `id` and its `created_at` through every change. While the map is shared, a drawing that touches the house's own res-10 cell also has `on_house: true`; the others have no such key. Any map may be read, an agent's or a child's too. Reading writes nothing to the ledger.
+
+### GET /place/maps/{map_id:int}/notes.csv
+Access: act
+
+The map's drawings as a spreadsheet, for carrying away. `?actor=<who>` goes in the ledger. The file is named `<node>-<map>-<date>.csv` and has one row for each drawing, with these columns:
+
+| column | what it holds |
+|---|---|
+| `number` | the drawing's `id`, which a change keeps |
+| `day` | the day it was first drawn, in `NODE_TZ` |
+| `kind` | `marker`, `line`, `area` or `note` |
+| `words` | the label, then the note on a new line |
+| `east_m`, `north_m` | metres east and north of the middle of the node's res-8 cell; a line or an area is placed at its middle |
+| `length_m` | a line's length, else empty |
+| `area_m2` | an area's surface, else empty |
+
+No column holds a latitude, a longitude or a cell id. A drawing on the house still shows roughly where the house is, against the others. Words that start with `=`, `+`, `-`, `@` or a tab get a `'` in front, so a spreadsheet shows them and runs nothing. 409 without `NODE_LAT` and `NODE_LON`, 404 for no such map.
 
 ### POST /place/maps
 Access: act
@@ -699,12 +716,14 @@ The map as `.geojson`, `.kml` or `.dxf` (R12, in metres of the UTM zone the node
 ### POST /place/maps/{map_id}/marks
 Access: act
 
-A drawing, as a GeoJSON Feature whose `properties` are `{kind: marker | line | area | note, label?, note?, colour?: 1-6, image?}`. Returns `{mark}`, measured by PostGIS. On a shared map, a drawing on the house's own res-10 cell also returns `warn` and holds the map until it is shared again.
+A drawing, as a GeoJSON Feature whose `properties` are `{kind: marker | line | area | note, label?, note?, colour?: 1-6, image?}`. Returns `{mark}` with the keys of the list above, measured by PostGIS. On a shared map, a drawing on the house's own res-10 cell also returns `warn` and holds the map until it is shared again.
 
 ### PATCH /place/marks/{mark_id}
 Access: act
 
 Any of `geometry`, `label`, `note`, `colour`, `image`, and `issue` with `words` to tie the drawing to an open issue as its acted step. Tying it again to the same issue keeps the act's time. Returns `{mark}`, and `warn` when a new geometry on a shared map touches the house's own res-10 cell.
+
+`seen`, when sent, is the `updated_at` the caller had. If the drawing was changed since, nothing is written and the answer is 409 with `detail: {say: {en, es, id}, mark}`, `mark` being the drawing as it is now. Send the change again with its `updated_at` to keep yours. 422 for a `seen` that is not a time with its zone. Without `seen` the change is written as before.
 
 ### DELETE /place/marks/{mark_id}
 Access: act
