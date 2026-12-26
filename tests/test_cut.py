@@ -21,6 +21,7 @@ except ImportError:
 import settings  # noqa: E402
 settings._cache = {"at": time.time() + 1e9, "rows": {}}
 import main  # noqa: E402
+main._HOUSE["at"] = 1e12     # there is no database here to read the node's own sensors from
 
 GONE = ["nearest_school_m", "nearest_health_m", "nearest_market_m", "nearest_worship_m",
         "fires_nearest_km", "fires_nearest_bearing", "fires_upwind_km", "fires_upwind_bearing",

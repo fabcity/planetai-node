@@ -400,9 +400,11 @@ async def ask(body: AskBody, request: Request):
         body.messages = [Msg(role="user", content="speak")]
     doc = await asyncio.to_thread(*((issues_api.issues_now, request) if stranger else (issues_api.issues_now,)))
     try:
-        # a room is the sensor's name (init.sql 0.61); the room and the platform's own name are looked for too
-        names = [v for r in await asyncio.to_thread(main.q, "SELECT name, room, source_name FROM sensors")
-                 for v in (r.get("name"), r.get("room"), r.get("source_name")) if v]
+        # a room is the sensor's name (init.sql 0.61); the room, the platform's own name, the id and the sensor's own
+        # page are looked for too, for every sensor the node knows
+        names = [v for r in await asyncio.to_thread(
+                     main.q, "SELECT name, room, source_name, sensor_id, meta->>'url' AS url FROM sensors")
+                 for v in (r.get("name"), r.get("room"), r.get("source_name"), r.get("sensor_id"), r.get("url")) if v]
     except Exception:  # noqa: BLE001 — a read failing must not put names back in; it only means fewer to look for
         names = []
     scrub = scrub_for(doc, names, os.getenv("NODE_LAT"), os.getenv("NODE_LON"))

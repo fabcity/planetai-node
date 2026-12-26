@@ -26,6 +26,7 @@ os.environ.update(ADMIN_TOKEN="admin-tok", NODE_NAME="bayu-2", NODE_LAT="-8.6478
 import settings                                    # noqa: E402
 settings._cache = {"at": time.time() + 1e9, "rows": {"SHARE_LEVEL": "off"}}
 import main                                       # noqa: E402
+main._HOUSE["at"] = 1e12     # there is no database here to read the node's own sensors from
 import h3                                         # noqa: E402
 from fastapi.testclient import TestClient         # noqa: E402
 

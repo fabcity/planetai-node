@@ -7,6 +7,11 @@ A pack can add its own. There is nothing to set in Set up. The page looks as bef
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
 one more feed for the board. There is also a new page you can try at its own address, with only its Now working so far.
 
+- **26 Dec: the ids of a node's own sensors now follow the kind of node.** A private node doesn't share them, a reader
+  without a token gets a stand-in for each one, the same on every route that gives an id, with no link to the sensor's
+  own page. A community node with sharing on gives the outdoor sensors it lists with their real ids, on every route,
+  and leaves the indoor ones out. With a token you read everything as it is. See
+  [Rooms and sensor names](docs/site/sharing.md#rooms-and-sensor-names-stay-in-the-house).
 - **26 Dec: the texts about the node's cells now say which cells they mean.** Some still said the node has seven. A
   community node covers nineteen or more, a private one up to seven. GBIF is asked about the cell the node stands in and
   the six around it. With all seven, GBIF can work out which one is the node's own, a cell about 1 km across. The help
