@@ -28,12 +28,15 @@ const frames = async (page, box) => {
 
 export async function run(page) {
   const said = [];
-  const drawn = await page.waitForFunction(() => document.querySelector('#nx-map-gl canvas') && document.querySelector('.nx-map-figures, .nx-map-steps'), null, { timeout: 30000 }).then(() => true, () => false);
+  const drawn = await page.waitForFunction(() => document.querySelector('#nx-map-gl canvas') && document.querySelector('.nx-map-tools [data-v="point"]'), null, { timeout: 30000 }).then(() => true, () => false);
   if (!drawn) return ['the map never arrived'];
   await page.waitForLoadState('networkidle');
   const node = await page.evaluate(held);
   const text = sel => page.evaluate(s => (document.querySelector(s)?.textContent || '').replace(/\s+/g, ' ').trim(), sel);
   const press = sel => page.click(sel, { timeout: 5000 });
+
+  if (await page.$('.nx-map-tabs')) said.push('the panel is open before anybody asked for it');
+  await press('#nx-map-panel [data-do="panel"]');
 
   const bases = await page.evaluate(() => [...document.querySelectorAll('[data-do="base"]')].map(b => b.dataset.v));
   const want = [node.plan && 'plan', node.disk.vector && 'streets', node.disk.imagery && 'satellite', node.disk.drone && 'drone'].filter(Boolean);
@@ -130,6 +133,40 @@ export async function run(page) {
     else await press(at);
   }
   await press('[data-do="tab"][data-v="read"]');
+
+  /* a note: three corners drawn with the keyboard alone, kept, taken away and brought back */
+  await press('[data-do="tab"][data-v="notes"]');
+  const before = await page.$$eval('.nx-notes-list li', l => l.length);
+  if (before < 200) said.push(`the notes list holds ${before}`);
+  await page.focus('[data-do="tool"][data-v="area"]');
+  await page.keyboard.press('Enter');
+  await page.focus('#nx-map-gl canvas');
+  /* the map glides after an arrow key, so a corner is added once it has come to rest */
+  for (const k of [null, 'ArrowRight', 'ArrowDown', 'same']) {
+    if (k && k !== 'same') await page.keyboard.press(k);
+    await page.waitForTimeout(700);
+    await page.keyboard.press('Enter');
+  }
+  if (!(await page.$('#nx-notes-words'))) said.push('an area drawn with the keyboard asks for no words');
+  else {
+    await page.fill('#nx-notes-words', 'a made-up yard');
+    await page.fill('#nx-notes-who', 'Made');
+    await press('[data-do="keep"]');
+    const kept = await page.waitForFunction(n => document.querySelectorAll('.nx-notes-list li').length === n + 1, before, { timeout: 5000 }).then(() => true, () => false);
+    if (!kept) said.push('a note kept does not join the list');
+    else {
+      await press('.nx-notes-list li:last-child [data-do="remove"]');
+      await press('#nx-map-dock [data-do="undoremove"]');
+      if ((await page.$$eval('.nx-notes-list li', l => l.length)) !== before + 1) said.push('undo does not give the note back');
+      await press('.nx-notes-list li:last-child [data-do="remove"]');
+      await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+      await page.waitForFunction(async n => (await (await fetch('place/maps/1/marks', { headers: NX.auth() })).json()).marks.length === n, before, { timeout: 5000 }).catch(() => said.push('the note taken away is still in the node'));
+    }
+  }
+  const tools = await page.evaluate(() => [...document.querySelectorAll('.nx-map-tools .nx-tool')].map(b => b.getBoundingClientRect()).filter(r => r.height < 44 || r.width < 44).length);
+  if (tools) said.push('a tool under the map is under 44 px');
+  await press('[data-do="tool"][data-v="read"]');
+  await press('#nx-map-panel [data-do="panel"]');
 
   await page.evaluate(() => { location.hash = '#map/full'; });
   if (!(await page.waitForSelector('#nx-map-frame.nx-map-big', { timeout: 3000 }).then(() => true, () => false))) said.push('#map/full does not fill the screen');

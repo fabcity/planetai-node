@@ -1,7 +1,7 @@
 /* The Map tab. It draws what the node sends: the bases it holds, the cells of the kilometre, the notes on the node's
    maps and the answers to its questions. It works out no cell, distance, area or share. A cell is read with the same
    figures as on Place, and nothing is fetched from any other host. Another part of the tab adds itself through
-   NX.map.add({ keys(), pane(), press(point) }). */
+   NX.map.add(part): it may give panes, a row of tools, keys beside the heading, actions, and take presses and keys. */
 'use strict';
 (() => {
   const { esc, num, say } = NX;
@@ -18,8 +18,8 @@
   const collection = features => ({ type: 'FeatureCollection', features });
   const feature = (geometry, properties = {}) => ({ type: 'Feature', properties, geometry });
 
-  const got = { meta: null, plan: null, km: {}, node: null, edge: 0, rings: {}, questions: null, marks: [], earth: null };
-  const state = { base: '', size: 'small', cell: 0, tool: 'read', year: '', seam: 0, panel: true, pane: 'read', ask: '', waits: false, off: new Set(), full: false, failed: [] };
+  const got = { meta: null, plan: null, km: {}, node: null, edge: 0, rings: {}, questions: null, marks: [], maps: [], palette: {}, earth: null };
+  const state = { base: '', size: 'small', cell: 0, tool: 'read', year: '', seam: 0, panel: false, pane: 'read', ask: '', waits: false, off: new Set(), full: false, failed: [] };
   const points = [];                       /* what measure was pressed at: sent to the node, printed nowhere */
   const parts = [];                        /* what other parts of the tab add */
   const written = {};                      /* what each element was last given, so a poll does not take a key from a hand */
@@ -45,6 +45,12 @@
     el.innerHTML = written[name] = html;
     const again = was && was.do && el.querySelector(`[data-do="${was.do}"]${was.v ? `[data-v="${was.v}"]` : ''}`);
     if (again) again.focus({ preventScroll: true });
+    else if (at && at.id && el.querySelector(`#${at.id}`)) retype(el.querySelector(`#${at.id}`), at);
+  }
+  /* a field somebody is typing in stays theirs when the words around it change */
+  function retype(field, was) {
+    field.focus({ preventScroll: true });
+    try { field.setSelectionRange(was.selectionStart, was.selectionEnd); } catch (e) { /* a field with no cursor */ }
   }
   const key = (act, v, words, pressed, more = '') => `<button type="button" class="nx-tool${more}" data-do="${act}"${v === '' ? '' : ` data-v="${esc(v)}"`}${pressed === null ? '' : ` aria-pressed="${!!pressed}"`}>${words}</button>`;
 
@@ -55,9 +61,9 @@
   }
   async function marks() {
     const all = [];
-    const { maps } = await NX.get('place/maps');
+    const { maps, palette } = await NX.get('place/maps');
     for (const m of maps) all.push(...(await NX.get(`place/maps/${encodeURIComponent(m.id)}/marks`)).marks);
-    got.marks = all;
+    Object.assign(got, { marks: all, maps, palette: palette || {} });
   }
   function read() {
     if (loading) return loading;
@@ -104,7 +110,10 @@
   };
   const fitRing = ring => { if (map && ring) map.fitBounds(boundsOf(ring.map(([lat, lon]) => [lon, lat])), { padding: 24, animate: false }); };
   const fitNode = () => { const at = middle(); if (map && at) map.fitBounds(boundsOf(at.ring), { padding: 60, animate: false }); };
-  const marksDrawn = () => collection(got.marks.map(m => feature(m.geometry, { colour: m.colour_hex, kind: m.kind })));
+  /* a drawing keeps the number of its colour, and the node sends what each number looks like */
+  const kept = () => { const away = new Set(parts.flatMap(p => (p.hidden ? p.hidden() : []))); return got.marks.filter(m => !away.has(m.id)); };
+  const marksDrawn = () => collection(kept().map(m => feature(m.geometry, { colour: got.palette[m.colour] || css('--nx-ink'), kind: m.kind, id: m.id })));
+  const handDrawn = () => collection(parts.flatMap(p => (p.hand ? p.hand() : [])));
   const measureDrawn = () => collection(points.map(p => feature({ type: 'Point', coordinates: p }))
     .concat(points.length > 1 ? [feature({ type: 'LineString', coordinates: points })] : []));
   const chosenDrawn = () => collection(cells().features.filter(f => f.properties.n === state.cell));
@@ -116,7 +125,7 @@
     const out = {
       plan: { type: 'geojson', data: got.plan || NOTHING }, cells: { type: 'geojson', data: cells() }, chosen: { type: 'geojson', data: chosenDrawn() },
       node: { type: 'geojson', data: nodeCell() }, ring: { type: 'geojson', data: ringLine(got.rings[1]) },
-      marks: { type: 'geojson', data: marksDrawn() }, measure: { type: 'geojson', data: measureDrawn() },
+      marks: { type: 'geojson', data: marksDrawn() }, measure: { type: 'geojson', data: measureDrawn() }, hand: { type: 'geojson', data: handDrawn() },
     };
     if (onDisk('vector')) out.v = { type: 'vector', tiles: [at + 'vector/{z}/{x}/{y}.pbf'], maxzoom: 15 };
     if (onDisk('imagery')) out.imagery = raster('imagery', 8, 15);
@@ -161,7 +170,11 @@
       line('mark-line', 'marks', ['get', 'colour'], 2.5, { filter: ['!=', ['geometry-type'], 'Point'] }),
       dot('mark-point', 'marks', { 'circle-radius': 5, 'circle-color': ['get', 'colour'], 'circle-stroke-color': ink, 'circle-stroke-width': 1.5 }, shape('Point')),
       line('measure', 'measure', amber, 2, { filter: shape('LineString') }, [2, 1]),
-      dot('measure-at', 'measure', { 'circle-radius': 4, 'circle-color': amber }, shape('Point')));
+      dot('measure-at', 'measure', { 'circle-radius': 4, 'circle-color': amber }, shape('Point')),
+      fill('hand-area', 'hand', { 'fill-color': amber, 'fill-opacity': .2 }, { filter: shape('Polygon') }),
+      line('hand-line', 'hand', amber, 2.5, { filter: ['!=', ['geometry-type'], 'Point'] }),
+      dot('hand-point', 'hand', { 'circle-radius': ['case', ['get', 'held'], 8, 5], 'circle-color': ['case', ['get', 'held'], amber, ground],
+        'circle-stroke-color': amber, 'circle-stroke-width': 2 }, shape('Point')));
     if (onDisk('vector') && onDisk('glyphs')) {
       const words = (id, layer, size, more = {}, layout = {}) => ({ id, type: 'symbol', source: 'v', ...from(layer, ['has', 'name'], more),
         layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': size, ...layout },
@@ -196,7 +209,7 @@
     if (!ready) return;
     const put = (name, data) => { const s = map.getSource(name); if (s) s.setData(data); };
     put('cells', cells()); put('chosen', chosenDrawn()); put('node', nodeCell()); put('ring', ringLine(got.rings[1]));
-    put('marks', marksDrawn()); put('measure', measureDrawn()); if (got.plan) put('plan', got.plan);
+    put('marks', marksDrawn()); put('measure', measureDrawn()); put('hand', handDrawn()); if (got.plan) put('plan', got.plan);
     show();
   }
 
@@ -264,7 +277,7 @@
   }
   function press(e) {
     const at = [e.lngLat.lng, e.lngLat.lat];
-    if (parts.some(p => p.press && p.press(at, e))) return;
+    if (parts.some(p => p.press && p.press(at, e))) { redraw(); render(); return; }
     if (state.tool === 'measure') { points.push(at); measure(); return; }
     const hit = map.queryRenderedFeatures(e.point, { layers: ['cells-fill'] })[0];
     if (hit) choose(state.size, hit.properties.n);
@@ -308,8 +321,6 @@
     const years = state.base === 'satellite' ? (((got.earth || {}).imagery || {}).sentinel || []) : [];
     const wide = got.rings.wide ? (meta().wide || {}).name : '', third = wide ? ' nx-map-third' : '';
     return [
-      group('When you press', key('tool', 'read', 'read a cell', state.tool === 'read', ' nx-map-wide') + key('tool', 'measure', 'measure', state.tool === 'measure', ' nx-map-wide')
-        + parts.map(p => (p.keys ? p.keys() : '')).join('')),
       group('Move the map', key('zoom', '1', hidden('+', 'closer'), null) + key('zoom', '-1', hidden('−', 'further'), null)
         + key('ring', 'node', 'back to the node', null, ' nx-map-wide') + (got.rings[1] ? key('ring', '1', '1 km', null, third) : '') + (got.rings[10] ? key('ring', '10', '10 km', null, third) : '') + (wide ? key('ring', 'wide', esc(wide), null, third) : ''), 'move'),
       group('Underneath', bases().map(([b, words]) => key('base', b, words, state.base === b && !state.seam)).join('')
@@ -324,7 +335,7 @@
       built && planHas(BUILT) && ['square', 'ink', 'building on the map'], built && planHas(SEEN) && ['square', 'satellite', 'only the satellite sees it'],
       plan && !state.off.has(PLANTED) && planHas(PLANTED) && ['hex', 'plants', 'green ground'], planHas(NAMED) && ['ring', 'home', 'place with a name on the map'],
       got.node && ['hexline', 'home', "the node's cell"], state.cell && ['hexline', 'hand', 'the cell in hand'],
-      got.rings[1] && ['dots', 'ink', '1 km from the node'], got.marks.length && ['ring', 'ink', "notes, each in the colour its map gave it"],
+      got.rings[1] && ['dots', 'ink', '1 km from the node'], kept().length && ['ring', 'ink', "notes, each in the colour its map gave it"],
       points.length && ['dash', 'hand', 'what you are measuring'],
     ];
     return state.year ? '' : rows.filter(Boolean).map(([shape, hue, words]) => `<li><i data-shape="${shape}" data-hue="${hue}"></i>${words}</li>`).join('');
@@ -405,14 +416,21 @@
     return (on.length ? `<p class="nx-kick">On the map</p><ul class="nx-map-layers">${on.map(l => `<li><button type="button" class="nx-map-layer" data-do="layer" data-v="${esc(l.key)}" aria-pressed="${switchedOn(l)}"><i ${marked(l)}></i>${words(l)}</button></li>`).join('')}</ul>` : '')
       + (not.length ? `<p class="nx-kick">No drawing on this map</p><ul class="nx-map-layers">${not.map(l => `<li><div class="nx-map-layer"><i ${marked(l)}></i>${words(l)}</div></li>`).join('')}</ul>` : '');
   }
-  const PANES = {
-    read: () => card() + measuring() + questions() + parts.map(p => (p.pane ? p.pane() : '')).join(''),
-    layers: layersPane,
+  const panes = () => Object.assign({ read: () => card() + measuring() + questions(), layers: layersPane }, ...parts.map(p => p.panes || {}));
+  const panel = () => {
+    const all = panes(), names = Object.keys(all);
+    if (!state.panel) return key('panel', '', names.join(' · '), false);
+    return `<div class="nx-map-tabs">${names.map(t => key('tab', t, t, state.pane === t)).join('')}<button type="button" class="nx-tool nx-map-x" data-do="panel">${hidden('×', 'close the panel')}</button></div>`
+      + `<div class="nx-map-pane">${(all[state.pane] || all.read)()}</div>`;
   };
-  const panel = () => (state.panel
-    ? `<div class="nx-map-tabs">${Object.keys(PANES).map(t => key('tab', t, t, state.pane === t)).join('')}<button type="button" class="nx-tool nx-map-x" data-do="panel">${hidden('×', 'close the panel')}</button></div>`
-      + `<div class="nx-map-pane">${PANES[state.pane]()}</div>`
-    : key('panel', '', 'read', false));
+  /* one row of tools at the foot of the map, and a line that says what to do next */
+  const tool = (v, sign, words) => key('tool', v, `<span aria-hidden="true">${sign}</span><span>${words}</span>`, state.tool === v);
+  function dock() {
+    const said = parts.map(p => (p.said ? p.said() : '')).join('')
+      || (state.tool === 'measure' ? 'Press the map where you start, then where you want to measure to.' : 'Press a cell to read it.');
+    return `<p class="nx-small" role="status">${said}</p><div class="nx-map-tools" role="group" aria-label="What a press on the map does">`
+      + `${tool('read', '↖', 'look')}${tool('measure', '↔', 'measure')}${parts.map(p => (p.tools ? p.tools(tool) : '')).join('')}</div>`;
+  }
 
   function render() {
     if (!built) return;
@@ -427,7 +445,8 @@
     frame.classList.toggle('nx-map-big', state.full);
     frame.classList.toggle('nx-map-split', !!state.seam);
     frame.classList.toggle('nx-map-shut', !state.panel);
-    set('keys', keys()); set('legend', legend()); set('panel', panel());
+    set('keys', keys()); set('legend', legend()); set('panel', panel()); set('dock', dock());
+    set('head', locked ? '' : parts.map(p => (p.head ? p.head() : '')).join(''));
     drawnBy('credit').textContent = credit();
     drawnBy('over').hidden = drawnBy('seam').hidden = !state.seam;
     drawnBy('seam').setAttribute('aria-valuetext', `${under() === 'plan' ? 'Plan' : 'Streets'} to the left, satellite to the right, line at ${num(state.seam)} %`);
@@ -455,7 +474,12 @@
     base: v => { state.base = v; state.year = ''; if (state.seam) seam(0); show(); },
     zoom: v => { if (map) (v === '1' ? map.zoomIn() : map.zoomOut()); },
     ring: v => (v === 'node' ? fitNode() : fitRing(got.rings[v])),
-    tool: v => { state.tool = v; if (v !== 'measure') { points.length = 0; measured = null; redraw(); } else { state.panel = true; state.pane = 'read'; } },
+    tool: v => {
+      state.tool = v;
+      for (const p of parts) if (p.tool) p.tool(v);
+      if (v === 'measure') { state.panel = true; state.pane = 'read'; } else { points.length = 0; measured = null; }
+      redraw();
+    },
     clear: () => { points.length = 0; measured = null; redraw(); },
     size: v => { state.size = v; if (state.cell) { state.cell = 0; NX.go('map'); } redraw(); },
     step: v => step(Number(v)),
@@ -474,12 +498,38 @@
     },
     full: () => NX.go(state.full ? address() : 'map/full'),
   };
+  const action = name => DOES[name] || (parts.find(p => p.does && p.does[name]) || { does: {} }).does[name];
   function pressed(ev) {
     const t = ev.target.closest && ev.target.closest('[data-do]');
-    if (!t || !DOES[t.dataset.do]) return;
-    DOES[t.dataset.do](t.dataset.v);
+    const does = t && action(t.dataset.do);
+    if (!does) return;
+    does(t.dataset.v);
     render();
     if (map) map.resize();
+  }
+  const centre = () => { const c = map.getCenter(); return [c.lng, c.lat]; };
+  /* Escape goes back one step: the drawing, the tool, the panel, the full screen. Enter puts a point in the middle of the map. */
+  function typed(ev) {
+    if (!section || section.hidden) return;
+    const on = ev.target || {}, field = /^(INPUT|TEXTAREA|SELECT)$/.test(on.tagName || ''), press_ = /^(BUTTON|A)$/.test(on.tagName || '');
+    const took = () => { if (ev.preventDefault) ev.preventDefault(); if (ev.stopPropagation) ev.stopPropagation(); redraw(); render(); };
+    if (ev.key === 'Escape') {
+      if (parts.some(p => p.escape && p.escape())) return took();
+      if (state.tool !== 'read') { DOES.tool('read'); return took(); }
+      if (state.panel) { state.panel = false; took(); if (map) map.resize(); return; }
+      if (state.full) NX.go(address());
+      return;
+    }
+    if (field) return;
+    if (parts.some(p => p.typed && p.typed(ev))) return took();
+    if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    const to = { v: 'read', m: 'measure' }[ev.key];
+    if (to) { DOES.tool(to); return took(); }
+    if (ev.key === 'Enter' && !press_ && map && state.tool !== 'read') {
+      const at = centre();
+      if (!parts.some(p => p.press && p.press(at, null)) && state.tool === 'measure') { points.push(at); measure(); }
+      took();
+    }
   }
 
   function build(el) {
@@ -492,11 +542,16 @@
       + '<input class="nx-map-seam" id="nx-map-seam" type="range" min="1" max="99" value="50" aria-label="The line between the plan and the satellite" hidden>'
       + '<div class="nx-map-scale" id="nx-map-scale"></div>'
       + `<button type="button" class="nx-tool nx-map-fullkey" id="nx-map-fullkey" data-do="full" aria-pressed="false">${hidden('⛶', 'full screen')}</button></div>`
+      + '<div class="nx-map-dock" id="nx-map-dock"></div>'
       + '<p class="nx-map-credit" id="nx-map-credit"></p>'
       + '<div class="nx-map-keys" id="nx-map-keys"></div><ul class="nx-map-legend" id="nx-map-legend"></ul><aside class="nx-map-panel" id="nx-map-panel" aria-label="What the node says about the place"></aside></div>';
     el.addEventListener('click', pressed);
-    el.addEventListener('input', ev => { if (ev.target.id === 'nx-map-seam') { seam(Number(ev.target.value)); render(); } });
-    document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && state.full && !section.hidden) NX.go(address()); });
+    el.addEventListener('input', ev => {
+      if (ev.target.id === 'nx-map-seam') { seam(Number(ev.target.value)); render(); return; }
+      for (const p of parts) if (p.input) p.input(ev.target);
+    });
+    el.addEventListener('change', ev => { for (const p of parts) if (p.changed) p.changed(ev.target); });
+    document.addEventListener('keydown', typed, true);   /* before the map's own arrow keys */
     built = true;
   }
   function open(el, rest) {
@@ -516,6 +571,16 @@
     render();
   }
 
-  NX.map = { add: part => { parts.push(part); render(); }, draw: render, address };
+  NX.map = {
+    add: part => { parts.push(part); render(); }, draw: render, redraw, address, got,
+    reload: async () => { await read(); redraw(); render(); },
+    tool: () => state.tool, take: v => { DOES.tool(v); },
+    pane: () => (state.panel ? state.pane : ''),
+    show: name => { state.panel = true; state.pane = name; },
+    ready: () => ready,
+    centre: () => (map ? centre() : null),
+    pixel: at => map.project(at), lonlat: p => { const l = map.unproject(p); return [l.lng, l.lat]; },
+    under: (point, layers) => (map.queryRenderedFeatures(point, { layers })[0] || {}).properties || null,
+  };
   NX.door('map', { title: 'map', open, draw });
 })();

@@ -19,6 +19,7 @@ import argparse
 import atexit
 import copy
 import json
+import re
 import math
 import os
 import shutil
@@ -233,7 +234,9 @@ def answered(body: dict) -> tuple[int, dict]:
     return 200, {"ok": True}
 
 
-TABS = answers.routes()                           # what each tab of the page asks, from tools/answers/
+HELD = answers.tabs()                             # each tab's own answers, from tools/answers/
+TABS = answers.routes(held=HELD)                  # what each tab of the page asks
+WRITES = answers.writes(HELD)                     # and what it sends there, held until the server stops
 
 class H(preview.H):
     half = None
@@ -278,14 +281,31 @@ class H(preview.H):
             return self.send(200, *out) if isinstance(out, tuple) else self.send(200, out)
         return super().do_GET()
 
-    def do_POST(self):                            # noqa: N802
+    def written(self, method):
+        """Hand what was sent to the tab that takes it."""
+        u = urlparse(self.path)
+        raw = self.rfile.read(int(self.headers.get("content-length") or 0))
+        form = (self.headers.get("content-type") or "").startswith("multipart/")     # a photo: only its arrival counts
         try:
-            body = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}")
+            body = {} if form else json.loads(raw or b"{}")
         except ValueError:
             return self.send(400, {"detail": "not JSON"})
-        if urlparse(self.path).path != "/actions":
-            return self.send(404, {"detail": f"this node takes no {self.path}"})
-        return self.send(*answered(body))
+        if method == "POST" and u.path == "/actions":
+            return self.send(*answered(body))
+        for verb, address, answer in WRITES:
+            found = verb == method and re.fullmatch(address, u.path)
+            if found:
+                return self.send(*answer(found, parse_qs(u.query), body))
+        return self.send(404, {"detail": f"this node takes no {u.path}"})
+
+    def do_POST(self):                            # noqa: N802
+        return self.written("POST")
+
+    def do_PATCH(self):                           # noqa: N802
+        return self.written("PATCH")
+
+    def do_DELETE(self):                          # noqa: N802
+        return self.written("DELETE")
 
 
 if __name__ == "__main__":

@@ -119,21 +119,77 @@ def _measure(q: dict) -> dict:
     return geometry.measure([tuple(float(v) for v in p.split(",")) for p in q["path"][0].split(";")])
 
 
-def _maps(q: dict) -> dict:
-    return {"maps": [{"id": "made-up", "name": "Made-up notes"}]}
+PALETTE = {"1": "#FFFFFF", "2": "#FFE600", "3": "#9BFF2E", "4": "#00E5FF", "5": "#FF3DCB", "6": "#FF3B30"}
+WHEN = "2026-09-07T03:00:00+00:00"
+MAPS = [{"id": 1, "name": "Made-up notes", "owner": "Made-up", "agent": False, "from_node": None, "shared": False}]
 
 
-def _marks(q: dict) -> dict:
+def _made() -> list:
+    """Two hundred notes to move a full map, as the node lists them."""
     rng = random.Random(200)
-    colours = ("#FFE600", "#00E5FF", "#FF3DCB")
-    marks = []
+    out = []
     for i in range(200):
         x, y = rng.uniform(-700, 700), rng.uniform(-700, 700)
         type_, coords = (("Point", _lonlat(x, y)), ("LineString", [_lonlat(x, y), _lonlat(x + 40, y + 25)]),
                          ("Polygon", _box(x, y, 14)))[i % 3]
-        marks.append({"id": i + 1, "kind": "note", "colour_hex": colours[i % 3],
-                      "geometry": {"type": type_, "coordinates": coords}})
-    return {"marks": marks}
+        out.append(_mark(i + 1, ("note", "line", "area")[i % 3], {"type": type_, "coordinates": coords},
+                         note=f"made-up note {i + 1}", drawn_by="Made-up", colour=(2, 4, 5)[i % 3]))
+    return out
+
+
+def _mark(id_: int, kind: str, geometry_: dict, **more) -> dict:
+    return {"id": id_, "map_id": 1, "kind": kind, "colour": 2, "label": None, "note": None, "capture_id": None,
+            "length_m": 47 if kind == "line" else None, "area_m2": 784 if kind == "area" else None, "drawn_by": "",
+            "created_at": WHEN, "updated_at": WHEN, "geometry": geometry_, **more}
+
+
+MARKS = _made()
+
+
+def _maps(q: dict) -> dict:
+    return {"maps": [{**m, "marks": len(MARKS)} for m in MAPS], "palette": PALETTE}
+
+
+def _marks(q: dict) -> dict:
+    return {"marks": MARKS}
+
+
+CAPTURES = [{"id": 7, "kind": "phone", "note": "a made-up gate", "ts": WHEN}]
+
+
+def _captures(q: dict) -> list:
+    return CAPTURES
+
+
+def _new_capture(found, q: dict, body: dict) -> tuple:
+    CAPTURES.insert(0, {"id": CAPTURES[0]["id"] + 1, "kind": "phone", "note": None, "ts": WHEN})
+    return 200, {"capture": CAPTURES[0]}
+
+
+def _new_mark(found, q: dict, body: dict) -> tuple:
+    props = body.get("properties") or {}
+    mark = _mark(max((m["id"] for m in MARKS), default=0) + 1, props.get("kind") or "note", body["geometry"],
+                 note=props.get("note"), capture_id=props.get("image"), drawn_by=body.get("actor") or "")
+    MARKS.append(mark)
+    return 200, {"mark": mark}
+
+
+def _change(found, q: dict, body: dict) -> tuple:
+    mark = next((m for m in MARKS if m["id"] == int(found[1])), None)
+    if mark is None:
+        return 404, {"detail": "no such drawing"}
+    if body.get("seen") != mark["updated_at"]:
+        say = {"en": "Somebody changed this drawing while you had it.", "es": "Alguien cambió este dibujo mientras lo tenías.",
+               "id": "Seseorang mengubah gambar ini saat Anda membukanya."}
+        return 409, {"detail": {"say": say, "mark": mark}}
+    mark.update(geometry=body.get("geometry") or mark["geometry"], note=body.get("note", mark["note"]),
+                capture_id=body.get("image"), updated_at=f"{WHEN[:11]}04:{len(MARKS) % 60:02d}:00+00:00")
+    return 200, {"mark": mark}
+
+
+def _take_away(found, q: dict, body: dict) -> tuple:
+    MARKS[:] = [m for m in MARKS if m["id"] != int(found[1])]
+    return 200, {"ok": True}
 
 
 def _questions(q: dict) -> dict:
@@ -160,7 +216,10 @@ def _year(q: dict) -> tuple:
 
 
 ROUTES = {"/ground/meta": _meta, "/place/geojson": _plan, "/geo/grid": _grid, "/geo/rings": _rings, "/geo/measure": _measure,
-          "/place/maps": _maps, "/place/maps/made-up/marks": _marks, "/questions": _questions,
+          "/captures": _captures, "/place/maps": _maps, "/place/maps/1/marks": _marks, "/questions": _questions,
           "/ground/imagery/tile": lambda q: TILE}                     # tools/next_serve.py gives every tile address this one
 if not (Path(__file__).parent / "place.py").exists():                 # the Place door answers these three where it is built
     ROUTES |= {"/place/kilometre": _kilometre, "/earth": _earth, "/earth/frame.png": _year}
+
+WRITES = [("POST", r"/captures", _new_capture), ("POST", r"/place/maps/(\d+)/marks", _new_mark), ("PATCH", r"/place/marks/(\d+)", _change),
+          ("DELETE", r"/place/marks/(\d+)", _take_away)]

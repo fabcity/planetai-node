@@ -7,6 +7,8 @@ A pack can add its own. There is nothing to set in Set up. The page looks as bef
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
 one more feed for the board. There is also a new page you can try at its own address, with its Now and its Map working so far.
 
+- **27 Dec: you can write notes on the new Map.** Draw a point, a line or an area, say what is there, add a photo, and
+  take it back within eight seconds if you change your mind. It works with the keyboard alone as well.
 - **27 Dec: the new page has its Map.** You can move around your ground on the plan, the streets, the satellite or a drone
   picture, press a cell to read it and measure a distance. A base your node has not fetched says which command brings it.
   Its questions show which layers they read and how far your node holds them, and you can switch layers on and off.

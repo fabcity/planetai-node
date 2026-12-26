@@ -456,7 +456,17 @@ questions still waiting for data are folded behind one key, with their number.
 draws can be switched off and on, and switching the satellite on puts its picture underneath. The others are listed as
 having no drawing on this map.
 
-The notes on your maps are drawn too. Reading the cells and the notes needs one of your node's tokens.
+**Notes** are yours to write on the map. Under the drawing, press **point**, **line** or **area**, then press the map:
+once for a point, once for each corner of a line or an area. Write what is there and who you are, add a photo if you
+have one, and keep it. Nothing is sent to your node before you press **keep the note**. **Change** gives you the corners
+again, to move, add or take away. **Remove** waits eight seconds with **Undo** beside it. If somebody else changed the
+same note while you had it, you are shown both and asked which to keep. Drawings by an agent or by another node can be
+read and not changed.
+
+It all works from the keyboard too: `p`, `l` and `a` start a point, a line or an area, Enter adds the middle of the map
+and Enter again finishes, `.` picks the next corner, the arrow keys move it, `+` adds a corner after it, Backspace takes
+it away and Escape steps back. `v` returns to looking and `m` measures. Reading the cells and the notes needs one of your
+node's tokens, and so does writing one.
 
 The other four doors (place, node, data and wall) open today's page at the matching place. On a phone the node door opens
 the phone page at its Node section, or the full dashboard at its Node view when this browser remembers **Full dashboard**.

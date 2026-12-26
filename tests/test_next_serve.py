@@ -52,7 +52,7 @@ def test_tab_answers():
             assert "/roof" in str(e) and "roof" in str(e) and "tree" in str(e), e
         else:
             raise AssertionError("two tabs answered the same address and nobody said so")
-    assert "answers.routes()" in (ROOT / "tools/next_serve.py").read_text(), "next_serve.py never reads them"
+    assert "answers.routes(held=HELD)" in (ROOT / "tools/next_serve.py").read_text(), "next_serve.py never reads them"
 
 
 def served(kind, packs, look, role="", *also):
