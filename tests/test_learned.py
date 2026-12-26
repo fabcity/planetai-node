@@ -171,6 +171,7 @@ os.environ.update(ADMIN_TOKEN="admin-tok", ACT_TOKEN="act-tok", NODE_LAT="-8.647
 import settings                                    # noqa: E402
 settings._cache = {"at": time.time() + 1e9, "rows": {"SHARE_LEVEL": "open"}}
 import main                                       # noqa: E402
+main._HOUSE["at"] = 1e12     # there is no database here to read the node's own sensors from
 from fastapi.testclient import TestClient         # noqa: E402
 
 main.q = main.household.q = lambda sql, *a: [{"scale": "day", "n": 40}] if "FROM digests" in sql else [{"kind": "worked", "key": "k", "status": "holding", "statement": "s", "numbers": {}}]

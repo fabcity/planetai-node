@@ -314,7 +314,13 @@ r = client.get("/sensors")
 assert r.status_code == 503 and "starting" in r.json()["error"], r.text
 assert client.get("/sensors", headers=TOK).status_code == 200
 assert client.get("/health").status_code == 200, "/health still says the node is up"
+assert client.get("/static/learn.json").status_code == 200, "the page's own files hold no sensor and never wait"
 os.environ["NODE_KIND"] = "home"
+r = client.get("/sensors")
+assert r.status_code == 503 and "starting" in r.json()["error"], "a private node waits until it knows its own sensors"
+assert client.get("/static/learn.json").status_code == 200, "nor on a private node"
+assert client.get("/sensors", headers=TOK).status_code == 200
+main._HOUSE["at"] = time.time()
 assert client.get("/sensors").status_code == 200, "a private node does not wait for the indoor read"
 main.db = _db
 

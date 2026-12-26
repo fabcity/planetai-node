@@ -411,6 +411,22 @@ def set(key: str, value: str) -> None:  # noqa: A001
     _cache["at"] = 0.0
 
 
+def own_secret(key: str) -> str:
+    """A random value of the node's own, made the first time it is asked for and kept as a private setting (a row no
+    screen lists)."""
+    s = get(key, "")
+    if s:
+        return s
+    import secrets
+    import psycopg
+    with psycopg.connect(DB, autocommit=True) as con:
+        con.execute("INSERT INTO settings (key, value) VALUES (%s, %s) ON CONFLICT (key) DO NOTHING",
+                    (key, secrets.token_hex(32)))
+        s = con.execute("SELECT value FROM settings WHERE key = %s", (key,)).fetchone()[0]
+    _cache["at"] = 0.0
+    return s
+
+
 def num(key: str, default: int) -> int:
     """A setting that has to be a number, where the default survives a key that is present but empty. `update.sh`
     merges new keys from `.env.example` with whatever value they carry there, and the REPORT_* keys ship blank so

@@ -63,6 +63,7 @@ from fastapi.testclient import TestClient         # noqa: E402
 assert "private" in packs.ROLES, "a pack may declare it"
 P = packs.public_sql
 SEEN = []
+main._HOUSE["at"] = 1e12     # there is no database here to read the node's own sensors from
 main.q = lambda sql, *a: (SEEN.append(sql), [])[1]
 lan = TestClient(main.app)
 ADMIN, ACT = {"Authorization": "Bearer admin-tok"}, {"Authorization": "Bearer act-tok"}

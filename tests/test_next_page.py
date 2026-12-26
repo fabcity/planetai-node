@@ -161,6 +161,14 @@ assert [said[k][0] for k in said] == ["loading", "silent", "refused", "recording
 assert all(s[1].strip() for s in said.values()) and len({s[1] for s in said.values()}) == 5, said
 r = node(NODE + "await NX.load(); ANSWERS.layers = 500; await NX.load(); console.log(JSON.stringify([NX.state.phase, NX.sentence(), NX.data.layers !== null]))")
 assert r[0] == "silent" and "did not answer" not in r[1] and r[2], f"a node that answers with a fault is said to be away: {r}"
+# just after a restart the node answers 503 for a moment: that is no fault, and nobody waits five minutes for the next asking
+r = node(NODE + """const due = []; globalThis.setTimeout = (f, ms) => { due.push([f, ms]); return due.length; }; globalThis.clearTimeout = () => {};
+const layers = ANSWERS.layers; ANSWERS.layers = 503; await NX.load(); const a = [NX.state.phase, NX.sentence(), due.map(d => d[1])];
+ANSWERS.layers = layers; await due[0][0](); const b = NX.state.phase; ANSWERS.layers = 500; await NX.load(); const c = due.length;
+document.hidden = true; ANSWERS.layers = 503; await NX.load(); console.log(JSON.stringify([a, b, c, due.length]))""")
+assert r[0][0] == "silent" and "starting" in r[0][1] and "fault" not in r[0][1], f"a node that is starting is said to be at fault: {r}"
+assert len(r[0][2]) == 1 and 5000 <= r[0][2][0] <= 30000 and r[1] == "ready", f"a node that is starting is not asked again soon: {r}"
+assert r[2:] == [1, 1], f"a fault, or a page nobody looks at, asks again as if the node were starting: {r}"
 r = node(NODE + "ANSWERS.layers = 401; await NX.load(); const a = NX.state.phase; ANSWERS.layers = {schema: 'layers-v0', kind: 'home', layers: []}; await NX.load(); console.log(JSON.stringify([a, NX.state.phase, NX.state.why]))")
 assert r == ["refused", "ready", ""], f"a node that opens again is still refused: {r}"
 # a node silent since yesterday: its figures say the day, because the page's own clock moved on
