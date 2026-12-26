@@ -2,7 +2,8 @@
    says what it reads. Both open the layer. Everything written here comes from /layers and /issues; the script
    places it and works nothing out. A sheet with a figure carries the node's own shapes
    where the node serves them, cut to the sheet's edges, or else its own cell. A sheet without a figure is dashed and
-   marks no cell. A layer of hexagons has an even grid under either. */
+   marks no cell. A layer of hexagons has an even grid under either, or the cells themselves on a node that holds several,
+   so that every sheet shows the same ground at the same size. */
 const NXStack = (() => {
   const { esc, say, num, caps } = NX;
   const KINDS = ['streams', 'hexagons', 'outlines', 'contours', 'picture', 'rings'];
@@ -26,14 +27,21 @@ const NXStack = (() => {
   const OWN = hexagon(SMALL * Math.sqrt(7), 0, 0, Math.atan(Math.sqrt(3) / 5));
 
   const issueOf = l => ((((NX.data.issues || {}).issues || {})[l.issue]) || null);
-  /* The sheet before the node has sent a drawing of it: an even grid where the layer is one of hexagons, and the node's own
-     cell in the middle once there is a figure. The cell lights when the distance held up in the opened layer is one this
-     layer has a figure for. */
+  /* The ground every sheet shares on a node that holds several cells: their edges, from the first drawing cut to them. */
+  const several = () => ([...frames.values()].find(f => f && !(f.half > 0) && list(f.outline).length > 1 && reach(f.outline)) || {}).outline;
+  /* The cells come in no order, and the node's own is the one round the middle. */
+  const off = ring => Math.hypot(...[0, 1].map(i => south(ring).reduce((sum, p) => sum + p[i], 0)));
+  const middle = cells => cells.reduce((a, b) => (off(b) < off(a) ? b : a));
+  /* The sheet before the node has sent a drawing of it: an even grid where the layer is one of hexagons, or the cells
+     themselves on a node that holds several, and the node's own cell in the middle once there is a figure. The cell lights
+     when the distance held up in the opened layer is one this layer has a figure for. */
   const plain = (l, lit) => {
-    const grid = ['hexagons', 'rings'].includes(kind(l)) ? `<path class="nx-tiles" d="${GRID}"/>` : '';
+    const cells = several(), k = cells && HALF / reach(cells), tiled = ['hexagons', 'rings'].includes(kind(l));
+    const grid = !tiled ? '' : cells ? paths('nx-tiles', cells, 'Z', k) : `<path class="nx-tiles" d="${GRID}"/>`;
     if (!l.figure) return grid && lay(grid);
     const on = DISTANCES.includes(lit) && ((issueOf(l) || {}).stack || {})[lit];
-    return lay(grid + `<path class="nx-hex${on ? ' lit' : ''}"${on ? ` data-distance="${lit}"` : ''} d="${OWN}"/>`);
+    const own = cells ? line(south(middle(cells)).map(p => p.map(v => v * k))) + 'Z' : OWN;
+    return lay(grid + `<path class="nx-hex${on ? ' lit' : ''}"${on ? ` data-distance="${lit}"` : ''} d="${own}"/>`);
   };
 
   /* ---- the node's own shapes. A frame holds metres from the middle of the node's own cell, east then north: the cells'
@@ -56,11 +64,11 @@ const NXStack = (() => {
   const reach = outline => list(outline).flatMap(south).flat().reduce((m, v) => Math.max(m, Math.abs(v)), 0);
   const scaleOf = f => HALF / (f.half > 0 ? f.half : reach(f.outline));
   const BOX = `x="${-HALF}" y="${-HALF}" width="${2 * HALF}" height="${2 * HALF}"`;
-  const trimmed = (inside, shape = '') => `<svg class="nx-window" ${BOX} viewBox="${-HALF} ${-HALF} ${2 * HALF} ${2 * HALF}"${shape ? ` data-shape="${esc(shape)}"` : ''}>${inside}</svg>`;
+  const trimmed = (inside, shape = '', many = false) => `<svg class="nx-window" ${BOX} viewBox="${-HALF} ${-HALF} ${2 * HALF} ${2 * HALF}"${shape ? ` data-shape="${esc(shape)}"` : ''}${many ? ' data-many' : ''}>${inside}</svg>`;
   const shapes = (frame, k) => {
     if (!reach(frame.outline)) return '';
     const scale = scaleOf(frame), inside = SHAPES[k](frame, scale);
-    return inside && lay(trimmed(inside + paths('nx-cells', frame.outline, 'Z', scale), frame.shape));
+    return inside && lay(trimmed(inside + paths('nx-cells', frame.outline, 'Z', scale), frame.shape, list(frame.outline).length > 1));
   };
   /* The satellite comes as pixels, and with them the reach of the square. The square's fill the sheet, with the cells'
      outline over them once another shape has brought it. The cells' own pixels have the box round that outline for edges,
@@ -132,7 +140,8 @@ const NXStack = (() => {
       .map(d => `${name(d)} ${num(issue.stack[d].value, issue.dp)}`);
     return said.length ? `<span class="nx-kd">${esc(said.join(' \u00b7 '))}</span> ` : '';
   };
-  const figure = f => `<span class="nx-kf"><b>${esc(num(f.value, f.dp))}</b> ${esc(f.unit)}</span>`;
+  /* a very long figure is written smaller, so it stays on one line */
+  const figure = f => { const n = num(f.value, f.dp); return `<span class="nx-kf"><b${String(n).length > 10 ? ' class="long"' : ''}>${esc(n)}</b> ${esc(f.unit)}</span>`; };
   function key(l, on) {
     const when = NX.readAt(l), w = word(l);
     return `<button type="button" class="nx-key" data-layer="${esc(l.key)}" aria-pressed="${on}">`

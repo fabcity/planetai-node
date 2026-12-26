@@ -552,6 +552,13 @@ def _readout_problems(r) -> list[str]:
     p = []
     if not isinstance(r.get("unit"), str) or not r["unit"]:
         p.append(f"the {r['metric']} readout needs a unit")
+    number = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool) and -1e308 < x < 1e308
+    span = r.get("range")
+    if span is not None and not (isinstance(span, list) and len(span) == 2 and all(number(x) for x in span)
+                                 and span[0] < span[1]):
+        p.append(f"the {r['metric']} readout's range is two numbers, the low one first")
+    if r.get("line") is not None and not number(r["line"]):
+        p.append(f"the {r['metric']} readout's line is one number")
     if "dp" in r and (not isinstance(r["dp"], int) or isinstance(r["dp"], bool)):
         p.append(f"the {r['metric']} readout's dp must be a whole number of decimal places")
     if not all((r.get("label") or {}).get(loc) for loc in LOCALES):

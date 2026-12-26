@@ -8,3 +8,11 @@ version: 0.0.1
 kind: data
 domain: other
 metrics: [lamps_out]
+sections:
+  - id: try-lamps
+    stage: observe
+    title: { en: "Lamps", id: "Lampu", es: "Farolas" }
+    order: 64
+    readouts:
+      - { metric: lamps_out, sensor_id: try-lamps, unit: "lamps", dp: 0,
+          label: { en: "lamps out", id: "lampu mati", es: "farolas apagadas" } }

@@ -544,8 +544,15 @@ sections:
     wall: true                          # optional: each reading is also a column on the wall
     note: { en: NEA's regional figures., id: Angka regional NEA., es: Cifras regionales de NEA. }
     readouts:                           # the shape an issue's readouts use
-      - { metric: psi, sensor_id: nea-psi, unit: PSI, dp: 0, label: { en: NEA PSI, id: PSI NEA, es: PSI de NEA } }
+      - { metric: psi, sensor_id: nea-psi, unit: PSI, dp: 0, label: { en: NEA PSI, id: PSI NEA, es: PSI de NEA },
+          range: [0, 300], line: 100 }  # both optional, only when the figure has them
 ```
+
+On the new page at `/?layout=next`, Now draws each of these readings. `range` gives a reading a scale, its low end
+first, and `line` marks a limit on that scale or on the reading's last day. Declare one only when the figure has it.
+A reading in `%` between 0 and 100 already has its scale, and a bearing (a unit like `° from north`) is drawn as a
+compass. With no scale the page draws the reading's own last day, or counts it in signs and says what one stands for.
+A private or indoor reading gets no day drawn. A reading that has not arrived keeps its name and an empty place.
 
 The node reads each readout's latest row, as it does an issue's, and serves the section in `/issues` as `sections`,
 with the numbers already in it and each one's age. The page turns it into a band in its stage, on Now, with the
