@@ -586,6 +586,44 @@ for crs, res, cover in ((DEGREES, 1 / 3600, TILES), (METRES, 23.0, FILE)):
         across = corners[1 - way]
         check(ends and all(a <= across.min() and b >= across.max() for a, b in ends), f"{name}: and it crosses the cell")
         check(got["half_m"] == 600 and all(a <= -600 and b >= 600 for a, b in ends), f"{name}: and the whole square")
+
+# the file says it holds the square only when the heights fill it: a height file can cover the cell and end inside the
+# square, or hold no height in a part of it. In the public tiles 0 m is the sea, so there it is never a missing height
+east, north = np.abs(corners[0]).max(), np.abs(corners[1]).max()
+
+
+def drawn(cover, height, crs=METRES, res=23.0):
+    Source.crs, Source.res, Source.height = crs, res, staticmethod(height)
+    got = A.drawing(cover, {HOME})
+    x, y = metres_from_mid(*zip(*[p for q in got["contours"]["features"] for p in q["geometry"]["coordinates"]]))
+    return got, x, y
+
+
+plane = lambda x, y: 300.0 + 0.03 * y
+for crs, res in ((DEGREES, 1 / 3600), (METRES, 23.0)):
+    name = "degrees" if crs is DEGREES else "metres"
+    got, x, _ = drawn(FILE, lambda x, y: np.where(x > east + 40, np.nan, plane(x, y)), crs, res)
+    check(got["half_m"] is None, f"{name}: a height file that ends {x.max():.0f} m east says it holds the square, 600 m")
+    check(x.min() <= -east and x.max() >= east, f"{name}: and its lines still cross the cell")
+    got, x, _ = drawn(FILE, lambda x, y: np.where(x > 660, np.nan, plane(x, y)), crs, res)
+    check(got["half_m"] == 600 and x.max() >= 600, f"{name}: a height file that ends just past the square holds it")
+    for end in range(580, 632, 4):          # wherever the file ends, 600 is only said when the lines reach it
+        got, x, _ = drawn(FILE, lambda x, y: np.where(x > end, np.nan, plane(x, y)), crs, res)
+        check(got["half_m"] is None or x.max() >= 600, f"{name}: a file to {end} m says 600 m, its lines end at {x.max():.0f}")
+got, _, _ = drawn(FILE, lambda x, y: np.where((np.abs(x - 560) < 30) & (np.abs(y) < 30), np.nan, plane(x, y)))
+check(got["half_m"] is None, "a part of the square with no height in the file: it does not hold the square")
+got, _, _ = drawn(TILES, lambda x, y: np.where(x > east + 40, 0.0, plane(x, y)), DEGREES, 1 / 3600)
+check(got["half_m"] == 600, "the sea in the public tiles is not a missing height")
+
+# how far apart the lines are comes from the ground round the cells and 100 m, as in the files a household has saved:
+# high ground farther out in the square does not change it, high ground in the cell does
+for crs, res, cover in ((DEGREES, 1 / 3600, TILES), (METRES, 23.0, FILE)):
+    name = "degrees" if crs is DEGREES else "metres"
+    got, x, _ = drawn(cover, lambda x, y: plane(x, y) + 70.0 * (np.abs(x) > east + 130), crs, res)
+    check(got["step_m"] == 2, f"{name}: high ground past the cell turns the step to {got['step_m']} m")
+    check(got["half_m"] == 600 and x.min() <= -600 and x.max() >= 600, f"{name}: and the lines still fill the square")
+    got, _, _ = drawn(cover, lambda x, y: plane(x, y) + 70.0 * (np.abs(x) < 100), crs, res)
+    check(got["step_m"] == 5, f"{name}: high ground in the cell gives 5 m")
 os.environ.pop("TERRAIN_RADIUS_M", None)
 os.environ.update(was)
 
