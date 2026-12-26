@@ -13,7 +13,7 @@ The address `/` opens one of four pages:
 | `/` | the five doors, Now, Place, Node, Data and Wall, with Set up behind the gear. The default |
 | `/?layout=mobile` | the phone page, one column. A phone opening `/` is moved here on its own, see [The phone page](#the-phone-page) |
 | `/?layout=classic` | the classic dashboard, with its ladder, its three modes and its six views, see [The classic dashboard](#the-classic-dashboard) |
-| `/?layout=next` | the new page, to try. Only its Now works so far, see [The new page, to try](#the-new-page-to-try) |
+| `/?layout=next` | the new page, to try. Its Now and its Wall work so far, see [The new page, to try](#the-new-page-to-try) |
 
 All four read the same routes with the same token, kept in the browser as `planetai_admin` (the admin token) or
 `planetai_act` (the reply token, for closing a loop, which can answer the node and change nothing). Every file the pages load,
@@ -397,7 +397,7 @@ is more than five minutes old.
 
 ## The new page, to try
 
-There is a new page at `/?layout=next`, and so far only its Now works. The page at `/` is the same as before. To open the
+There is a new page at `/?layout=next`, and so far its Now and its Wall work. The page at `/` is the same as before. To open the
 new one, add `/?layout=next` to your node's address, or press **Try the new page** in Set up › This screen. **Leave this
 one**, at the foot, takes you back to `/`, and your browser does not remember the visit.
 
@@ -432,7 +432,17 @@ Every figure comes from the node, from [`/layers`](api.md#get-layers) and `/issu
 works on a network with no internet, on paper and dark, on a phone and on a wall screen. If the node stops answering, the
 page keeps its last figures and says which day and hour they are from.
 
-The other five doors (place, map, node, data and wall) open today's page at the matching place.
+The Wall, at `/?layout=next#wall`, is made for a screen that stays on. It takes the whole screen, without the bar.
+The layers of your place land one at a time, each with its figure, how it stands and its name, and then the scenes the
+node puts together follow, one at a time, each with one figure, one sentence and where it comes from. If a pack is asking
+for something, the question stays at the foot. Move, touch or press a key and the keys show for four seconds: pause,
+back, next, paper or dark, and back to Now. The arrows and the space bar do the same.
+
+The screen asks the node again every five minutes. If the node stops answering, the Wall keeps the last scenes with
+their day, and after an hour it says so. A screen with no token shows plain hexagons in place of the sheets' shapes. A
+screen that asks for less motion, or one too old to move well, shows one still picture that you change by key.
+
+The other four doors (place, map, node and data) open today's page at the matching place.
 On a phone the node door opens the phone page at its Node section, or the full dashboard at its
 Node view when this browser remembers **Full dashboard**. The days ahead are not here yet.
 

@@ -295,7 +295,9 @@ async function doors(browser, node, size) {
   if (!built.includes('now')) fail(where, 'the link to now leads out of the page');
   for (const [name] of all) if (told.includes(name) === built.includes(name)) fail(where, `the line about today's page is wrong about ${name}`);
   for (const name of [...built.filter(n => n !== 'now'), 'now']) {
+    if (await page.evaluate(() => location.hash === '#wall')) await page.keyboard.press('Escape');     // the Wall covers the bar
     await page.click(`[data-door="${name}"]`);
+    await page.waitForFunction(n => !document.querySelector(`#nx-${n}`).hidden, name).catch(() => {});     // the address changes after the click
     (await page.evaluate(atDoor, name)).forEach(x => fail(where, x));
   }
   await close();

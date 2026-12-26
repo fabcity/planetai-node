@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""The Wall of the page at /?layout=next, run for a day of its own time: the clock is made up, so nothing here waits.
+It keeps a story on the screen while the node is gone and comes back, keeps its pause and its keys, stops while the
+screen is hidden, and holds no more after a day than it did after its second round."""
+import json
+import pathlib
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+STUB = (ROOT / "tests" / "nx_stub.js").read_text()
+
+# A clock the test moves, in place of the machine's. Timers run in the order they fall due, with the page's promises
+# let through between them.
+SETUP = r"""
+let NOW = Date.parse('2026-10-06T23:50:00Z'), SEQ = 0; const Real = Date, DUE = new Map();
+globalThis.Date = class extends Real { constructor(...a) { a.length ? super(...a) : super(NOW); } static now() { return NOW; } };
+globalThis.setTimeout = (f, ms = 0) => { DUE.set(++SEQ, { f, at: NOW + ms, every: 0 }); return SEQ; };
+globalThis.setInterval = (f, ms) => { DUE.set(++SEQ, { f, at: NOW + ms, every: ms }); return SEQ; };
+globalThis.clearTimeout = globalThis.clearInterval = id => { DUE.delete(id); };
+const settle = async () => { for (let i = 0; i < 12; i++) await null; };
+const advance = async (ms, each) => {
+  const end = NOW + ms;
+  for (;;) {
+    let id = 0, first = null;
+    for (const [k, t] of DUE) if (t.at <= end && (!first || t.at < first.at)) { id = k; first = t; }
+    if (!first) break;
+    NOW = first.at;
+    if (first.every) first.at += first.every; else DUE.delete(id);
+    first.f(); await settle(); if (each) each();
+  }
+  NOW = end; await settle();
+};
+const scene = (k, extra = {}) => ({ k, hue: '--d-heat', title: { en: 'Title ' + k }, figure: { value: 9, unit: 'h' }, word: 'live',
+  says: { en: 'Says ' + k }, src: { en: 'made up' }, at: null, layers: [{ key: 'heat', figure: { value: 29, unit: '°C' }, state: 'live', at: null }], ...extra });
+const SHEETS = { ...scene('sheets'), figure: { value: 3, unit: '' }, layers: ['heat', 'air', 'water'].map(key => ({ key, figure: null, state: 'absent' })) };
+let SCENES = [SHEETS, scene('one'), scene('two'), scene('three')];
+const layer = key => ({ key, name: { en: key }, colour: 'heat', state: 'live', time: {} });
+ANSWERS = {
+  health: { node: 'Test node', city: 'Sea', locale: 'en', tz: 'UTC' }, issues: { issues: {} }, alerts: [], actions: [],
+  layers: () => ({ layers: ['heat', 'air', 'water'].map(layer), as_of: new Real(NOW).toISOString(), kind: 'home' }),
+  wall: () => ({ scenes: SCENES }),
+};
+const all = ANSWERS;
+globalThis.innerWidth = 1920; globalThis.innerHeight = 1080;
+window.CSS = { supports: () => true }; window.Path2D = function () {};
+const gone = () => { ANSWERS = { '*': 'down' }; };
+const back_ = () => { ANSWERS = all; };
+const stage = () => document.getElementById('nx-wstage').innerHTML;
+const view = () => document.getElementById('nx-wview');
+const k = () => (stage().match(/data-k="([^"]*)"/) || [])[1] || null;
+const key = x => fire('keydown', { key: x, preventDefault() {} });
+const click = async id => { for (const f of document.getElementById(id).on.click || []) await f({}); };
+const listeners = () => Object.values(EV).reduce((n, l) => n + l.length, 0) + Object.values(ELS).reduce((n, e) => n + Object.values(e.on).reduce((m, l) => m + l.length, 0), 0);
+const heads = new El(); document.getElementById('nx-wall').querySelector = s => (s === 'h1' ? heads : null);
+const start = async () => { HISTORY[0] = '#wall'; await fire('DOMContentLoaded'); await settle(); await advance(1000); };
+const out = v => console.log(JSON.stringify(v));
+"""
+
+
+def node(steps, narrow=False):
+    prog = STUB + "\nuse('next-core.js', 'next-stack.js', 'next-wall.js');\n(async () => {" + SETUP
+    if narrow:                                      # the screen asks for less motion, and nothing else
+        prog += "globalThis.matchMedia = q => ({ matches: /reduced-motion/.test(q), addEventListener() {} });\n"
+    prog += steps + "})().catch(e => { console.error(e); process.exit(1); });"
+    r = subprocess.run(["node", "-"], input=prog, capture_output=True, text=True, check=False, timeout=200, cwd=ROOT)
+    assert r.returncode == 0, r.stderr[-1500:]
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+def test_a_day_with_the_node_gone_an_hour_holds_no_more_and_always_has_a_story():
+    got = node("""await start(); let empty = 0;
+      const look = () => { if (!/nx-wscene/.test(stage())) empty++; };
+      const size = () => [DUE.size, listeners(), Object.keys(ELS).length];
+      const round = async () => { for (let i = 0; i < 1; i++) await advance(30000 + 3 * 14000, look); };
+      await round(); await round(); const second = size();
+      await advance(3 * 36e5, look); gone(); await advance(36e5 + 5 * 60000, look); const lost = /has not answered since/.test(stage()), story = k();
+      back_(); await advance(10 * 60000, look); const healed = !/has not answered since/.test(stage());
+      await advance(20 * 36e5, look); out([second, size(), lost, !!story, healed, empty]);""")
+    second, last, lost, story, healed, empty = got
+    assert last == second, ("timers, listeners, elements", second, last)
+    assert lost and story and healed and empty == 0, got
+
+
+def test_an_answer_that_is_an_hour_old_is_not_said_to_be_lost_at_once():
+    early, late = node("""await start(); gone(); await advance(30 * 60000); const a = /has not answered/.test(stage());
+      await advance(40 * 60000); out([a, /has not answered/.test(stage())]);""")
+    assert (early, late) == (False, True), (early, late)
+
+
+def test_the_day_changes_at_midnight():
+    before, after = node("""await start(); const day = () => (stage().match(/nx-wread">read at <b>[^<]*<\\/b> on <b>([^<]*)/) || [])[1];
+      const a = day(); await advance(20 * 60000); out([a, day()]);""")
+    assert before == "Tue 6 Oct" and after == "Wed 7 Oct", (before, after)
+
+
+def test_the_sheets_land_one_at_a_time_and_then_the_next_scene_comes():
+    seen = node("""await start(); const seen = [];
+      const n = () => (stage().match(/class="nx-wsheet/g) || []).length;
+      for (let i = 0; i < 3; i++) { seen.push([k(), n()]); await advance(1500); }
+      await advance(20000); seen.push([k(), n()]); out(seen);""")
+    assert [s[1] for s in seen[:3]] == sorted({s[1] for s in seen[:3]}) and seen[0][0] == "sheets", seen
+    assert seen[3][0] != "sheets", seen
+
+
+def test_a_scene_that_goes_gives_way():
+    got = node("""await start(); await key('ArrowLeft'); await click('nx-wpause'); const a = k(); SCENES = [SHEETS, scene('one')];
+      await advance(6 * 60000); out([a, k(), /nx-wscene/.test(stage()) && /class="here"/.test(stage())]);""")
+    assert got[0] == "three" and got[1] in ("sheets", "one") and got[2] is True, got
+
+
+def test_a_new_scene_before_the_one_on_screen_does_not_move_it():
+    a, b = node("""await start(); await key('ArrowRight'); await click('nx-wpause'); const a = k();
+      SCENES = [SHEETS, scene('new'), scene('one'), scene('two')]; await advance(6 * 60000); out([a, k()]);""")
+    assert a == b == "one", (a, b)
+
+
+def test_paused_stays_paused_after_a_new_answer():
+    a, b, pressed = node("""await start(); await key('ArrowRight'); await click('nx-wpause'); const a = k();
+      SCENES = [SHEETS, scene('one', { says: { en: 'New words' } }), scene('two')]; await advance(11 * 60000);
+      out([a, [k(), /New words/.test(stage())], document.getElementById('nx-wpause').attrs['aria-pressed']]);""")
+    assert b == [a, True] and pressed == "true", (a, b, pressed)
+
+
+def test_a_hidden_tab_runs_no_scene_it_was_not_shown():
+    a, b = node("""await start(); await key('ArrowRight'); const a = k(); document.hidden = true; await fire('visibilitychange');
+      await advance(10 * 60000); document.hidden = false; await fire('visibilitychange'); await advance(500); out([a, k()]);""")
+    assert a == b == "one", (a, b)
+
+
+def test_keys_move_and_the_bar_goes_and_comes_back():
+    got = node("""await start(); const seen = []; await advance(5000); seen.push(view().dataset.bar);
+      await key('ArrowRight'); seen.push(view().dataset.bar, k()); await key('ArrowLeft'); seen.push(k()); await key(' ');
+      seen.push(document.getElementById('nx-wpause').textContent); await advance(5000); seen.push(view().dataset.bar);
+      await fire('pointermove'); seen.push(view().dataset.bar); await key('Escape'); seen.push(location.hash); out(seen);""")
+    assert got == ["0", "1", "one", "sheets", "Play", "0", "1", "#now"], got
+
+
+def test_reduced_motion_is_one_still_picture_changed_by_key():
+    got = node("""await start(); const n = () => (stage().match(/class="nx-wsheet/g) || []).length; const a = [k(), n()];
+      await advance(5 * 60000); const b = [k(), n()]; await key('ArrowRight'); out([a, b, k()]);""", narrow=True)
+    assert got[0] == got[1] == ["sheets", 3] and got[2] == "one", got
+
+
+def test_an_old_screen_gets_the_same_still_picture():
+    got = node("""delete window.Path2D; await start(); const a = k(); await advance(5 * 60000); out([a, k(), (stage().match(/class="nx-wsheet/g) || []).length]);""")
+    assert got == ["sheets", "sheets", 3], got
+
+
+def test_leaving_stops_the_clock_and_coming_back_adds_no_listener():
+    got = node("""await start(); const a = [DUE.size, listeners()]; location.hash = '#now'; await settle(); const away = [DUE.size, stage()];
+      location.hash = '#wall'; await settle(); await advance(1000); out([a, away, [DUE.size, listeners()]]);""")
+    a, away, again = got
+    assert away[0] == a[0] - 1 and away[1] == "" and again == a, got
+
+
+def test_the_nodes_words_are_escaped():
+    text = node("""SCENES = [scene('one', { says: { en: '<b>x</b>' }, title: { en: '<i>' } })]; await start(); out(stage());""")
+    assert "<b>x" not in text and "&lt;b&gt;x" in text and "<i>" not in text
+
+
+def test_a_screen_the_node_refuses_keeps_no_scene():
+    text = node("""await start(); await key('ArrowRight'); ANSWERS = { ...all, wall: 403 }; await advance(11 * 60000); out(stage());""")
+    assert 'data-k="one"' not in text and 'data-k="sheets"' in text, text[:200]
+
+
+if __name__ == "__main__":
+    failed = 0
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            try:
+                fn()
+                print("ok  ", name)
+            except AssertionError as e:
+                failed += 1
+                print("FAIL", name, str(e)[:600])
+    sys.exit(1 if failed else 0)

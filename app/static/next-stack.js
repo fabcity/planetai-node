@@ -96,7 +96,8 @@ const NXStack = (() => {
         .then(got => {
           if (kept !== frames) return;                     /* the screen was locked while this was on its way */
           kept.set(href, pixels ? { src: URL.createObjectURL(got.pixels), half: got.half } : got);
-          draw(drawn.el, drawn.layers, drawn.chosen, drawn.lit);
+          if (drawn) draw(drawn.el, drawn.layers, drawn.chosen, drawn.lit);
+          NX.emit('frame');                                /* the Wall draws the same sheets */
         })
         .catch(e => { if (e.status !== 404) kept.delete(href); });
     }
@@ -190,5 +191,6 @@ const NXStack = (() => {
     may = now;
   });
 
-  return { draw, badge: w => badge(badged(w)) };
+  /* one sheet's drawing alone, for a screen that lays the sheets out its own way */
+  return { draw, badge: w => badge(badged(w)), face: l => onSheet(l, '') };
 })();

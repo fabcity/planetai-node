@@ -1,1 +1,128 @@
-/* Wall: nothing here yet. */
+/* The Wall: the whole screen, no page bar, read from across a room. Every size follows --u, one design pixel of a
+   1920 by 1080 screen, or of a 1080 by 1500 one where the screen stands upright. */
+.nx-wview { position: fixed; inset: 0; z-index: 20; overflow: hidden; background: var(--nx-ground); color: var(--nx-ink);
+  --u: max(.6px, min(.052083vw, .092593vh)); }
+.nx-wview[data-bar="0"], .nx-wview[data-bar="0"] * { cursor: none; }
+.nx-wh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.nx-wstage { height: 100%; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto; gap: calc(18 * var(--u));
+  padding: calc(34 * var(--u)) calc(56 * var(--u)) calc(26 * var(--u)); }
+.nx-wtop { grid-row: 1; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 24px; align-items: baseline; }
+.nx-wtop p { font-size: max(14px, calc(30 * var(--u))); color: var(--nx-mute); }
+.nx-wtop strong { font: 700 max(16px, calc(40 * var(--u)))/1.1 var(--nx-display); letter-spacing: -.02em; color: var(--nx-ink); margin-right: .3em; }
+.nx-wread b { font-family: var(--mono); font-weight: 600; color: var(--nx-ink); }
+.nx-wlost { grid-row: 2; font-size: max(14px, calc(30 * var(--u))); color: var(--nx-amber); }
+.nx-wscene { grid-row: 3; min-height: 0; display: grid; grid-template-columns: 43fr 57fr; grid-template-rows: minmax(0, 1fr); column-gap: calc(56 * var(--u)); align-items: center; }
+.nx-wscene.flip { grid-template-columns: 57fr 43fr; }
+.nx-wscene.flip .nx-wwords { order: 2; }
+.nx-wwords { min-width: 0; display: flex; flex-direction: column; gap: calc(14 * var(--u)); }
+.nx-wart { min-width: 0; min-height: 0; height: 100%; }
+.nx-wsvg { display: block; width: 100%; height: 100%; }
+/* the sheets: the sentence sits over the drawing */
+.nx-wscene.sheets, .nx-wscene.sheets.flip { grid-template-columns: minmax(0, 1fr); position: relative; }
+.nx-wscene.sheets .nx-wwords { position: absolute; left: 0; top: 0; max-width: 46%; order: 0; }
+.nx-wscene.sheets .nx-wsay { font-size: max(23px, calc(76 * var(--u))); }
+.nx-wscene.sheets .nx-wart { grid-area: 1 / 1; }
+.nx-wfig { font: 700 max(96px, calc(360 * var(--u)))/.82 var(--mono); white-space: nowrap; letter-spacing: -.09em; color: var(--h); font-variant-numeric: tabular-nums; }
+.nx-wfig[data-long="1"] { font-size: max(72px, calc(230 * var(--u))); line-height: .9; }
+.nx-wfig.text { font-size: max(64px, calc(200 * var(--u))); line-height: 1; }
+.nx-wfig span { letter-spacing: 0; }
+.nx-wunit { font-size: max(15px, calc(32 * var(--u))); color: var(--nx-mute); }
+.nx-wsay { font: 600 max(21px, calc(60 * var(--u)))/1.12 var(--nx-display); letter-spacing: -.022em; text-wrap: balance; }
+.nx-wsrc { font-size: max(12px, calc(24 * var(--u))); color: var(--nx-mute); }
+.nx-wsrc b { font-family: var(--mono); font-weight: 600; margin-right: .6em; }
+.nx-wsrc [data-word] { font-weight: 600; color: var(--nx-ink); }
+/* hues the node names that the sheets of the stack do not */
+.nx-wscene[data-colour="biota"] { --h: var(--layer-plants); }
+.nx-wscene[data-colour="light"] { --h: var(--layer-energy); }
+.nx-wscene[data-colour="noise"] { --h: var(--layer-air); }
+.nx-wscene[data-colour="wind"] { --h: var(--layer-sky); }
+.nx-wsrc [data-word]::before { content: ""; display: inline-block; width: .5em; height: .5em; margin-right: .4em; border-radius: 50%; background: var(--nx-amber); }
+.nx-wsrc [data-word="model"]::before, .nx-wsrc [data-word="cached"]::before { background: none; box-shadow: inset 0 0 0 1.5px var(--nx-mute); }
+
+/* ---- the drawings: a fill in the layer's colour and the finer hand inside it ---- */
+.nx-wsvg path { vector-effect: non-scaling-stroke; }
+.nx-wfill { fill: var(--h); fill-opacity: .22; stroke: var(--h); stroke-width: 1.5; }
+.nx-wfine { fill: none; stroke: var(--h); stroke-opacity: .55; stroke-width: .75; }
+.nx-wred { fill: var(--nx-red); fill-opacity: .4; stroke: var(--nx-red); stroke-width: 1.5; }
+.nx-wslot { fill: none; stroke: var(--nx-mute); stroke-opacity: .85; stroke-width: 1; stroke-dasharray: 3 4; }
+.nx-wplain { fill: var(--h); fill-opacity: .25; stroke: var(--h); stroke-width: 1.5; }
+.nx-wlabel { fill: var(--nx-ink); font: 600 26px var(--nx-text); text-anchor: middle; }
+.nx-wsmall { fill: var(--nx-mute); font: 400 18px var(--nx-text); text-anchor: middle; }
+.nx-wleft { text-anchor: start; }
+.nx-wline { fill: none; stroke: var(--h); stroke-width: 2.5; }
+.nx-wyard { stroke: var(--nx-ink); stroke-width: 1.5; }
+.nx-wroom { stroke: var(--h); }
+.nx-wover { fill: none; stroke: var(--nx-red); stroke-width: 1.5; stroke-dasharray: 6 5; }
+.nx-wovert { fill: var(--nx-red); font: 600 24px var(--mono); }
+.nx-wsheet .nx-plate { fill: var(--nx-card); }
+.nx-wsheet .nx-wside { fill: var(--h); fill-opacity: .28; stroke: var(--h); stroke-opacity: .5; stroke-width: 1; }
+.nx-wsheet .nx-edge { fill: var(--h); fill-opacity: .05; stroke: var(--h); stroke-width: 1.5; }
+.nx-wsheet.landing .nx-edge { stroke: var(--nx-amber); stroke-width: 4; }
+.nx-wsheet.landing { animation: nx-wland .5s cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes nx-wland { from { opacity: 0; transform: translateY(-40px); } to { opacity: 1; transform: none; } }
+.nx-wlead { fill: none; stroke: var(--nx-wire-on); stroke-width: 1; }
+.nx-wname { fill: var(--nx-mute); font: 400 22px var(--mono); }
+.nx-wname .nx-wn { fill: var(--nx-ink); font-weight: 700; }
+.nx-wst { font-family: var(--nx-text); font-size: 18px; }
+
+/* ---- what the node is asking, and where the scenes stand ---- */
+.nx-wask { grid-row: 4; display: flex; align-items: center; gap: calc(24 * var(--u)); padding: calc(20 * var(--u)) calc(30 * var(--u)); position: relative; color: var(--nx-ink); }
+.nx-wask::before { content: ""; position: absolute; inset: 0; background: var(--nx-amber); opacity: .16; }
+.nx-wask > * { position: relative; }
+.nx-wask p { font: 600 max(16px, calc(40 * var(--u)))/1.15 var(--nx-display); }
+.nx-wask .nx-wsince { font: 500 max(12px, calc(24 * var(--u)))/1.3 var(--nx-text); margin-top: 4px; }
+.nx-wbeat { flex: none; width: max(24px, calc(54 * var(--u))); height: max(28px, calc(62 * var(--u))); fill: var(--nx-amber); animation: nx-wbeat 2s ease-in-out infinite; }
+@keyframes nx-wbeat { 50% { opacity: .35; } }
+.nx-wprog { grid-row: 5; display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 4px; }
+.nx-wtitle { font-size: max(12px, calc(24 * var(--u))); margin-right: 12px; color: var(--nx-mute); }
+.nx-wprog svg { display: block; width: max(12px, calc(22 * var(--u))); height: max(13px, calc(24 * var(--u))); fill: none; stroke: var(--nx-wire-on); stroke-width: 1.5; }
+.nx-wprog .done svg { fill: var(--nx-ink); stroke: var(--nx-ink); }
+.nx-wprog .here svg { stroke: var(--nx-amber); stroke-width: 2.5; }
+.nx-wprog .next svg { opacity: .9; }
+
+/* ---- the keys, away after four seconds ---- */
+.nx-wbar { position: absolute; left: 50%; top: 0; transform: translateX(-50%); z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: max-content; max-width: 100%;
+  padding: 8px; background: var(--nx-ground); border: 1px solid var(--nx-wire); opacity: 0; pointer-events: none; transition: opacity var(--nx-t); }
+.nx-wview[data-bar="1"] .nx-wbar, .nx-wbar:has(:focus-visible) { opacity: 1; pointer-events: auto; }
+.nx-wkey { display: inline-flex; align-items: center; justify-content: center; min-width: max(48px, calc(60 * var(--u))); min-height: max(48px, calc(60 * var(--u))); padding: 0 14px;
+  font: 600 max(14px, calc(24 * var(--u))) var(--nx-text); color: var(--nx-ink); background: var(--nx-key); border: 0; border-bottom: 2px solid var(--nx-key-edge); text-decoration: none; cursor: pointer; }
+.nx-wkey:hover { background: var(--nx-key-on); }
+.nx-wleave { color: var(--nx-cyan); }
+
+/* ---- hexagons that cover the screen between two scenes ---- */
+.nx-wcover { position: absolute; inset: 0; z-index: 1; pointer-events: none; visibility: hidden; }
+.nx-wcover.on { visibility: visible; }
+.nx-wcover svg { width: 100%; height: 100%; }
+.nx-wtile { fill: var(--nx-raise); stroke: var(--nx-wire); stroke-width: 1; opacity: 0; }
+.nx-wcover.on .nx-wtile { animation: nx-wtile 1s ease-in-out both; }
+.nx-wcover.on .nx-wtile[data-ring="1"] { animation-delay: 65ms; }
+.nx-wcover.on .nx-wtile[data-ring="2"] { animation-delay: 130ms; }
+.nx-wcover.on .nx-wtile[data-ring="3"] { animation-delay: 195ms; }
+.nx-wcover.on .nx-wtile[data-ring="4"] { animation-delay: 260ms; }
+.nx-wcover.on .nx-wtile[data-ring="5"] { animation-delay: 325ms; }
+@keyframes nx-wtile { 25%, 55% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ---- a screen that stands upright: the words above, the drawing below ---- */
+@media (max-aspect-ratio: 20/21) {
+  .nx-wview { --u: max(.56px, min(.092593vw, .066667vh)); }
+  .nx-wstage { padding: 14px 16px 12px; gap: 10px; }
+  .nx-wtop { min-height: 52px; align-content: center; }
+  .nx-wview[data-bar="1"] .nx-wtop { visibility: hidden; }
+  .nx-wscene, .nx-wscene.flip { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); row-gap: 10px; align-items: start; }
+  .nx-wscene.flip .nx-wwords { order: 0; }
+  .nx-wfig { font-size: min(36vw, 17vh); }
+  .nx-wfig[data-long="1"] { font-size: min(24vw, 12vh); }
+  .nx-wfig.text { font-size: min(18vw, 9vh); }
+  .nx-wscene.sheets .nx-wwords { position: static; max-width: none; }
+  .nx-wscene.sheets .nx-wart { grid-area: 2 / 1; }
+  .nx-wname { font-size: 22px; }
+  .nx-wbar { gap: 4px; padding: 6px 4px; }
+  .nx-wkey { padding: 0 9px; }
+  .nx-wprog { gap: 1px; }
+  .nx-wprog svg { width: 9px; height: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nx-wsheet.landing, .nx-wbeat { animation: none; }
+  .nx-wcover { display: none; }
+  .nx-wbar { transition: none; }
+}

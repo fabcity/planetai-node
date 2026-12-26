@@ -5,12 +5,14 @@
 I have put the node's layers in one place, and for each one the node now says how old it is and whether you can use it.
 A pack can add its own. There is nothing to set in Set up. The page looks as before, only that the workbench and the
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
-one more feed for the board. There is also a new page you can try at its own address, with only its Now working so far.
+one more feed for the board. There is also a new page you can try at its own address, with its Now and its Wall working so far.
 
+- **27 Dec: the new page has its Wall.** I made it for a screen that stays on. At `/?layout=next#wall` the layers of your
+  place land one at a time and then the scenes follow. It keeps the last ones up if the node goes quiet. See [The new page, to try](docs/site/dashboard.md#the-new-page-to-try).
 - **27 Dec: the node now puts the Wall's scenes together.** `GET /wall` carries a `scenes` list, each scene with a
   title, one figure, a sentence, its source and its layers, in English, Spanish and Indonesian. A pack you add gets a
-  scene of its own. A screen with no token gets no indoor figure and nothing from a private channel. The Wall on your
-  screen looks as before for now. See [GET /wall](docs/site/api.md#get-wall).
+  scene of its own. A screen with no token gets no indoor figure and nothing from a private channel. The Wall at `/`
+  looks as before for now. See [GET /wall](docs/site/api.md#get-wall).
 - **26 Dec: the ids of a node's own sensors now follow the kind of node.** A private node doesn't share them, a reader
   without a token gets a stand-in for each one, the same on every route that gives an id, with no link to the sensor's
   own page. A community node with sharing on gives the outdoor sensors it lists with their real ids, on every route,
