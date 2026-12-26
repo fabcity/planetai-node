@@ -1,6 +1,7 @@
 /* The notes on the Map tab: a point, a line or an area drawn on the map, the words and the name that go with it, and
    the list of them. What the node keeps and what stays in it are the node's to say; this file sends a drawing only when
-   somebody presses "keep the note" and never works out a length or an area. */
+   somebody presses "keep the note" and never works out a length or an area. It also asks the node to bring the public
+   map in again, holds the door to its editor, and saves the files the node makes. */
 (() => {
   if (!NX.map) return;
   const { esc, num, say } = NX, the = NX.map;
@@ -283,10 +284,96 @@
     return tool('point', '●', 'point') + tool('line', '╱', 'line') + tool('area', '▱', 'area') + again('back', past, '↶', 'undo') + again('again', ahead, '↷', 'redo');
   }
 
+  /* ---- the public map brought in again, and the door to add what it is missing ---- */
+  const EDITOR = /^https:\/\/www\.openstreetmap\.org\/edit(#|$)/, AGAIN = 3000;
+  let asked = false, door = undefined, state = '';
+  const count = (n, one) => `${num(n)} ${n === 1 ? one : `${one}s`}`;
+  const whyNot = r => (r.why && r.why.say ? say(r.why.say) : refused(r));
+  const tell = words => { state = words; the.draw(); };
+  async function missing() {
+    asked = !asked;
+    door = undefined;
+    the.draw();
+    if (!asked) return;
+    const r = await send('GET', 'place/redraw');
+    door = r.ok && EDITOR.test((r.body || {}).editor || '') ? r.body.editor : '';
+    if (!r.ok) state = whyNot(r);
+    the.draw();
+  }
+  const watch = () => setTimeout(async () => {
+    const r = await send('GET', 'place/redraw');
+    if (!r.ok) return tell(`${whyNot(r)} Press Redraw later to see how it went.`);
+    if (r.body.state === 'running') return watch();
+    ended(r.body);
+  }, AGAIN);
+  async function ended(v) {
+    const c = v.changed, some = !!c && Object.values(c).some(n => n > 0);
+    if (v.state === 'done') {
+      tell(!c ? 'Drawn again.' : some ? `Drawn again. Changed: ${Object.entries(c).map(([what, n]) => count(n, what.replace(/s$/, ''))).join(', ')}.`
+        : 'Drawn again. Nothing on the public map had changed.');
+    } else if (v.state === 'failed') {
+      tell(`${say(v.why) || 'The map could not be brought in.'} ${some ? 'What did come in is drawn.' : 'The old map is still here.'}`);
+    } else return tell('The node restarted before it said how it went. Press Redraw to try again.');
+    await the.reload();
+  }
+  async function redrawAsked() {
+    tell('Asking the node.');
+    const r = await send('POST', 'place/redraw');
+    if (r.ok) { tell('The map is being brought in. It can take a few minutes, and the old one stays until it is done.'); return watch(); }
+    if (r.status === 429 && r.why) return tell(`${say(r.why.say)} Try again at ${NX.time(r.why.again_at)}.`);
+    tell(whyNot(r));
+    if (r.status === 409) {                      /* somebody else's run is on: say how that one ends */
+      const now = await send('GET', 'place/redraw');
+      if (now.ok && now.body.state === 'running') watch();
+    }
+  }
+  function head() {
+    let line = '';
+    if (asked) {
+      line = '<div class="nx-notes-missing"><p>This change is public, and you make it in your own name, on OpenStreetMap.</p>'
+        + (door === undefined ? '<p class="nx-small">Asking the node.</p>'
+          : door ? `<a class="nx-tool" target="_blank" rel="noreferrer noopener" href="${esc(door)}">I have read this, open the editor</a>`
+            : '<p class="nx-small">The node cannot say where its cell is, so there is no editor to open.</p>') + '</div>';
+    }
+    return key('redraw', '', 'Redraw') + `<button type="button" class="nx-tool" data-do="missing" aria-expanded="${asked}">Add what the map is missing</button>`
+      + line + (state ? `<p class="nx-small nx-notes-state" role="status">${esc(state)}</p>` : '');
+  }
+
+  /* ---- files: the node's own cells and the notes, and nothing that holds a coordinate ---- */
+  let filed = '';
+  async function save(path) {
+    const csv = /maps\/(\d+)\/notes\.csv$/.exec(path), name = csv ? `notes-${csv[1]}.csv` : path.split('/').pop();
+    filed = '';
+    let r;
+    try { r = await fetch('/' + path + (csv && who() ? `?actor=${encodeURIComponent(who())}` : ''), { headers: { ...NX.auth() }, cache: 'no-store' }); }
+    catch (e) { filed = refused({ lost: true }); return the.draw(); }
+    if (!r.ok) {
+      const said = await r.json().catch(() => null), why = said && said.detail;
+      filed = r.status === 401 || r.status === 403 ? refused(r) : typeof why === 'string' ? why : 'The node did not make this file.';
+      return the.draw();
+    }
+    const url = URL.createObjectURL(await r.blob());
+    Object.assign(document.createElement('a'), { href: url, download: name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    filed = `${name} is saved on this device.`;
+    the.draw();
+  }
+  function files() {
+    const file = (path, words, about) => `<li>${key('save', path, words)}<p class="nx-small">${about}</p></li>`;
+    const csv = the.got.maps.map(m => file(`place/maps/${encodeURIComponent(m.id)}/notes.csv`, `the notes of ${esc(m.name || `map ${m.id}`)} (CSV)`,
+      'One row for each note: its number, day, kind, words, metres east and north of the middle of the node’s cell, and its length or area.'));
+    return '<p class="nx-small">A drawing or a picture carries the cells the node holds and nothing past them.</p><ul class="nx-notes-files">'
+      + file('frame/cell.svg', 'the cell as a drawing (SVG)', 'Buildings, green, roads, water and ground lines. The notes are not in it.')
+      + file('frame/cell.png', 'the cell as a picture (PNG)', 'The satellite picture of the same ground.') + csv.join('')
+      + '<li><button type="button" class="nx-tool" aria-disabled="true">GeoJSON, KML or GPX</button><p class="nx-small">Off here: it would carry where the house is.</p></li></ul>'
+      + (the.got.marks.some(m => m.on_house) ? '<p class="nx-small">A note on the house is in the CSV, and its metres show roughly where it is.</p>' : '')
+      + (filed ? `<p class="nx-small" role="status">${esc(filed)}</p>` : '');
+  }
+
   const draw = () => { the.redraw(); the.draw(); };
   const later = f => v => { f(v); if (the.ready()) the.redraw(); };   /* the map draws its keys again after this */
   the.add({
-    panes: { notes },
+    panes: { notes, files }, head,
     tools, said, press, escape, typed, hand: handDrawn,
     hidden: () => (away ? [away.id] : hand && hand.id !== null ? [hand.id] : []),
     tool: v => { if (hand && !hand.done && v !== hand.kind) drop(); },
@@ -307,6 +394,7 @@
       keep: () => { keep(); }, mine: () => { const s = clash.theirs.updated_at; clash = null; keep(s); },
       theirs: () => { drop(); the.take('read'); told = 'Yours was dropped.'; the.reload(); },
       change: later(change), remove: later(remove), undoremove: later(undoRemove),
+      redraw: () => { redrawAsked(); }, missing: () => { missing(); }, save: v => { save(v); },
     },
   });
   addEventListener('pagehide', () => flush(true));

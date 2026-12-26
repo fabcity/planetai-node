@@ -192,6 +192,32 @@ def _take_away(found, q: dict, body: dict) -> tuple:
     return 200, {"ok": True}
 
 
+REDRAW = {"state": "idle", "at": None, "took_s": None, "changed": None, "why": None, "again_at": None,
+          "editor": "https://www.openstreetmap.org/edit#map=17/0.00000/0.00000"}
+
+
+def _redraw(q: dict) -> dict:
+    """A run begun here has ended by the next time it is asked about."""
+    asked = dict(REDRAW)
+    if REDRAW["state"] == "running":
+        REDRAW.update(state="done", took_s=3, changed={"buildings": 3, "roads": 1, "names": 0})
+        asked = dict(REDRAW)
+    return asked
+
+
+def _new_redraw(found, q: dict, body: dict) -> tuple:
+    REDRAW.update(state="running", at=WHEN, took_s=None, changed=None)
+    return 202, dict(REDRAW)
+
+
+def _drawing(q: dict) -> tuple:
+    return b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>', "image/svg+xml"
+
+
+def _notes_file(q: dict) -> tuple:
+    return b"number,day,kind,words,east_m,north_m,length_m,area_m2\r\n", "text/csv; charset=utf-8"
+
+
 def _questions(q: dict) -> dict:
     """The node's own questions, with some of what they read held."""
     held = [{"key": k, "state": "live", "usable": {"word": "usable"}} for k in ("buildings", "green", "weather", "air")]
@@ -217,9 +243,10 @@ def _year(q: dict) -> tuple:
 
 ROUTES = {"/ground/meta": _meta, "/place/geojson": _plan, "/geo/grid": _grid, "/geo/rings": _rings, "/geo/measure": _measure,
           "/captures": _captures, "/place/maps": _maps, "/place/maps/1/marks": _marks, "/questions": _questions,
+          "/place/redraw": _redraw, "/frame/cell.svg": _drawing, "/frame/cell.png": lambda q: TILE, "/place/maps/1/notes.csv": _notes_file,
           "/ground/imagery/tile": lambda q: TILE}                     # tools/next_serve.py gives every tile address this one
 if not (Path(__file__).parent / "place.py").exists():                 # the Place door answers these three where it is built
     ROUTES |= {"/place/kilometre": _kilometre, "/earth": _earth, "/earth/frame.png": _year}
 
 WRITES = [("POST", r"/captures", _new_capture), ("POST", r"/place/maps/(\d+)/marks", _new_mark), ("PATCH", r"/place/marks/(\d+)", _change),
-          ("DELETE", r"/place/marks/(\d+)", _take_away)]
+          ("DELETE", r"/place/marks/(\d+)", _take_away), ("POST", r"/place/redraw", _new_redraw)]

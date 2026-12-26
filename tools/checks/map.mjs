@@ -149,23 +149,41 @@ export async function run(page) {
   }
   if (!(await page.$('#nx-notes-words'))) said.push('an area drawn with the keyboard asks for no words');
   else {
-    await page.fill('#nx-notes-words', 'a made-up yard');
+    /* the widths share one made node and run at once, so this note is found by its own words */
+    const words = `a made-up yard ${Math.random().toString(36).slice(2, 8)}`, mine = `.nx-notes-list li:has-text("${words}")`;
+    await page.fill('#nx-notes-words', words);
     await page.fill('#nx-notes-who', 'Made');
     await press('[data-do="keep"]');
-    const kept = await page.waitForFunction(n => document.querySelectorAll('.nx-notes-list li').length === n + 1, before, { timeout: 5000 }).then(() => true, () => false);
+    const kept = await page.waitForSelector(mine, { timeout: 5000 }).then(() => true, () => false);
     if (!kept) said.push('a note kept does not join the list');
     else {
-      await press('.nx-notes-list li:last-child [data-do="remove"]');
+      await press(`${mine} [data-do="remove"]`);
       await press('#nx-map-dock [data-do="undoremove"]');
-      if ((await page.$$eval('.nx-notes-list li', l => l.length)) !== before + 1) said.push('undo does not give the note back');
-      await press('.nx-notes-list li:last-child [data-do="remove"]');
+      if (!(await page.$(mine))) said.push('undo does not give the note back');
+      await press(`${mine} [data-do="remove"]`);
       await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-      await page.waitForFunction(async n => (await (await fetch('place/maps/1/marks', { headers: NX.auth() })).json()).marks.length === n, before, { timeout: 5000 }).catch(() => said.push('the note taken away is still in the node'));
+      await page.waitForFunction(async w => !(await (await fetch('place/maps/1/marks', { headers: NX.auth() })).json()).marks.some(m => m.note === w), words, { timeout: 5000 }).catch(() => said.push('the note taken away is still in the node'));
     }
   }
   const tools = await page.evaluate(() => [...document.querySelectorAll('.nx-map-tools .nx-tool')].map(b => b.getBoundingClientRect()).filter(r => r.height < 44 || r.width < 44).length);
   if (tools) said.push('a tool under the map is under 44 px');
   await press('[data-do="tool"][data-v="read"]');
+  await press('#nx-map-panel [data-do="panel"]');
+
+  /* the keys beside the heading and the files; the editor's address is read and never opened */
+  await press('[data-do="missing"]');
+  const door = await page.waitForSelector('.nx-notes-missing a', { timeout: 5000 }).then(a => a.evaluate(e => [e.href, e.rel, e.target]), () => null);
+  if (!door || !door[0].startsWith('https://www.openstreetmap.org/edit') || !door[1].includes('noreferrer') || door[2] !== '_blank') said.push(`the editor's link is ${JSON.stringify(door)}`);
+  await press('[data-do="missing"]');
+  await press('[data-do="redraw"]');
+  await page.waitForFunction(() => (document.querySelector('.nx-notes-state') || {}).textContent?.startsWith('Drawn again.'), null, { timeout: 12000 }).catch(() => said.push('a redraw never says how it ended'));
+  await press('#nx-map-panel [data-do="panel"]');
+  await press('[data-do="tab"][data-v="files"]');
+  for (const [v, name] of [['frame/cell.svg', 'cell.svg'], ['frame/cell.png', 'cell.png'], ['place/maps/1/notes.csv', 'notes-1.csv']]) {
+    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }).catch(() => null), press(`[data-do="save"][data-v="${v}"]`)]);
+    if (!file || file.suggestedFilename() !== name) said.push(`${v} does not save as ${name}`);
+  }
+  if (await page.evaluate(() => [...document.querySelectorAll('#nx-map-head .nx-tool, .nx-notes-files .nx-tool')].some(b => b.getBoundingClientRect().height < 44))) said.push('a key for the files is under 44 px high');
   await press('#nx-map-panel [data-do="panel"]');
 
   await page.evaluate(() => { location.hash = '#map/full'; });

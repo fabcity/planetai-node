@@ -463,6 +463,16 @@ again, to move, add or take away. **Remove** waits eight seconds with **Undo** b
 same note while you had it, you are shown both and asked which to keep. Drawings by an agent or by another node can be
 read and not changed.
 
+**Redraw**, beside the heading, asks your node to bring the public map in again. It says what changed, and if it fails it
+says why and the old map stays. It can run once every ten minutes. **Add what the map is missing** is for OpenStreetMap,
+which anyone can edit: a change there is public and is made by you in your own name. Once you have read that line you can
+open its editor, which starts at the middle of your node's cell. What you add can take a while to reach your node.
+
+**Files**, in the panel, saves your node's cells as a drawing (SVG) or a picture (PNG) and each map's notes as a
+spreadsheet (CSV). The drawing and the picture stop at the edge of your cells. The spreadsheet gives each note in metres
+from the middle of your cell, with no coordinates, so a note left on your house still shows roughly where it is. GeoJSON,
+KML and GPX are off on this page because they would carry where the house is. All of these need the household's token.
+
 It all works from the keyboard too: `p`, `l` and `a` start a point, a line or an area, Enter adds the middle of the map
 and Enter again finishes, `.` picks the next corner, the arrow keys move it, `+` adds a corner after it, Backspace takes
 it away and Escape steps back. `v` returns to looking and `m` measures. Reading the cells and the notes needs one of your

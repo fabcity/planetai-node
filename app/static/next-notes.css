@@ -10,3 +10,9 @@
 .nx-notes-list li { position: relative; display: grid; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--nx-hair); overflow-wrap: anywhere; }
 .nx-notes-words { font-weight: 600; }
 @media (max-width: 900px) { .nx-notes-list { max-height: 70vh; overflow-y: auto; position: relative; } }
+.nx-notes-missing { flex-basis: 100%; display: grid; gap: 8px; justify-items: start; padding: 10px; border: 2px solid var(--nx-amber); background: var(--nx-ground); }
+.nx-notes-missing p { margin: 0; }
+.nx-notes-state { flex-basis: 100%; margin: 0; }
+.nx-notes-files { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.nx-notes-files .nx-tool { width: 100%; min-height: 44px; white-space: normal; }
+.nx-notes-files p { margin: 4px 0 0; }

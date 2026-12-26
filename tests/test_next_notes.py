@@ -175,6 +175,75 @@ def test_a_node_with_no_map_of_its_own_makes_one_for_the_first_note():
     assert made == [[{"name": "Notes", "actor": "Made"}], ["place/maps", "place/maps/1/marks"]], made
 
 
+FILES = r"""
+const SAVED = [], head = () => $('nx-map-head').innerHTML;
+document.createElement = () => { const a = new El(); a.click = () => SAVED.push([a.download, a.href]); return a; };
+URL.createObjectURL = () => 'blob:made'; URL.revokeObjectURL = () => {};
+const plain = globalThis.fetch;
+globalThis.fetch = async (url, opt) => Object.assign(await plain(url, opt), { blob: async () => 'the file' });
+const EDITOR = 'https://www.openstreetmap.org/edit#map=17/0.00000/0.00000';
+const view = (state, more = {}) => ({ state, at: WHEN, took_s: 3, changed: null, why: null, again_at: null, editor: EDITOR, ...more });
+const redraws = async (...answers) => { let n = 0; ANSWERS['place/redraw'] = o => (o.method === 'POST' ? view('running') : answers[Math.min(n++, answers.length - 1)]);
+  await boot(); await press('redraw'); const first = head(); await later(); return [first, head()]; };
+"""
+
+
+def test_the_editor_opens_only_after_the_line_has_been_read_and_pressed():
+    before, asked, after = node(FILES + "ANSWERS['place/redraw'] = view('idle'); await boot(); const a = head(); const n = sent('GET').filter(p => p === 'place/redraw').length; await press('missing'); out([a, n, head()]);")
+    assert "Add what the map is missing" in before and "openstreetmap" not in before and "href" not in before and asked == 0, before
+    assert "This change is public" in after and "in your own name" in after, after
+    assert 'href="https://www.openstreetmap.org/edit' in after and 'rel="noreferrer noopener"' in after and 'target="_blank"' in after, after
+
+
+def test_no_other_address_is_ever_made_into_the_editors_link():
+    for editor in ("null", "'https://example.org/edit'"):
+        said = node(FILES + f"ANSWERS['place/redraw'] = view('idle', {{ editor: {editor} }}); await boot(); await press('missing'); out(head());")
+        assert "href" not in said and "no editor to open" in said, (editor, said)
+
+
+def test_a_redraw_says_it_has_begun_and_then_what_changed():
+    first, last = node(FILES + "out(await redraws(view('done', { changed: { buildings: 3, roads: 1, names: 0 } })));")
+    assert "being brought in" in first, first
+    assert "Drawn again. Changed: 3 buildings, 1 road, 0 names." in last, last
+    _, none = node(FILES + "out(await redraws(view('done', { changed: { buildings: 0, roads: 0, names: 0 } })));")
+    assert "Nothing on the public map had changed" in none, none
+
+
+def test_a_redraw_that_fails_says_why_and_that_the_old_map_is_here():
+    _, last = node(FILES + "out(await redraws(view('failed', { why: { en: 'The public map could not be brought in.' }, changed: { buildings: 0, roads: 0, names: 0 } })));")
+    assert "could not be brought in" in last and "The old map is still here." in last, last
+    _, cut = node(FILES + "out(await redraws(view('idle')));")
+    assert "restarted" in cut and "Press Redraw" in cut, cut
+    _, lost = node(FILES + "out(await redraws('down'));")
+    assert "did not answer" in lost, lost
+
+
+def test_a_redraw_too_soon_or_already_running_says_so():
+    soon = node(FILES + """ANSWERS['place/redraw'] = () => 429; ANSWERS.body = { detail: { say: { en: 'It can be brought in again every ten minutes.' }, again_at: '2026-09-07T03:10:00+00:00' } };
+      await boot(); await press('redraw'); out(head());""")
+    assert "every ten minutes" in soon and "Try again at 03:10." in soon, soon
+    busy = node(FILES + """let n = 0; ANSWERS['place/redraw'] = o => (o.method === 'POST' ? 409 : n++ ? view('done', { changed: { buildings: 1, roads: 0, names: 0 } }) : view('running'));
+      ANSWERS.body = { detail: { say: { en: 'The map is being brought in already.' } } };
+      await boot(); await press('redraw'); const a = head(); await later(); out([a, head()]);""")
+    assert "already" in busy[0] and "1 building" in busy[1], busy
+
+
+def test_the_files_are_the_cell_and_the_notes_and_none_with_coordinates():
+    pane, saved, asked = node(FILES + """ANSWERS['frame/cell.svg'] = {}; ANSWERS['frame/cell.png'] = {}; ANSWERS['place/maps/1/notes.csv'] = {};
+      await boot(); await press('tab', 'files'); const a = panel(); for (const b of ['frame/cell.svg', 'frame/cell.png', 'place/maps/1/notes.csv']) await press('save', b);
+      out([a, SAVED, CALLS.filter(c => /^frame\\/cell|notes\\.csv$/.test(c[0])).map(c => c[2].replace(/\\?.*/, ''))]);""")
+    assert [s[0] for s in saved] == ["cell.svg", "cell.png", "notes-1.csv"], saved
+    assert asked == ["/frame/cell.svg", "/frame/cell.png", "/place/maps/1/notes.csv"], asked
+    assert "Off here: it would carry where the house is." in pane and "notes are not in it" in pane, pane
+    assert not any(f"data-v=\"place/geojson" in pane or f".{k}\"" in pane for k in ("geojson", "kml", "gpx")), pane
+
+
+def test_a_file_the_node_cannot_make_says_why():
+    said = node(FILES + """ANSWERS['frame/cell.png'] = () => 404; ANSWERS.body = { detail: 'No satellite picture covers these cells yet.' };
+      await boot(); await press('tab', 'files'); await press('save', 'frame/cell.png'); out([panel(), SAVED]);""")
+    assert "No satellite picture covers these cells yet." in said[0] and said[1] == [], said
+
+
 for name, fn in list(globals().items()):
     if name.startswith("test_"):
         fn()
