@@ -52,6 +52,21 @@ one more feed for the board. There is also a new page you can try at its own add
   named places, cell by cell, with the admin or act token, and any one cell as an SVG or PNG to save. It also counts what the map still lacks, at `GET /place/gaps`, and `planetai run place gaps` no longer prints or
   writes the node's latitude and longitude. See
   [the kilometre, cell by cell](docs/site/place.md#the-kilometre-cell-by-cell).
+
+one more feed for the board. There is also a new page you can try at its own address, with only its Now and its Data working so far.
+
+- **27 Dec: the ledger says whose alerts it counts.** `/rho` answers `counts`, and on a community node the new page
+  says the figure is the member nodes' and the list under it is the node's own. Readings and rules also show by the
+  words their packs give them, a share as per cent. See [the API](docs/site/api.md#get-rho).
+- **27 Dec: the node sums up the week.** For each issue and distance, `/issues/days` now says how many hours went past the
+  line, the highest hourly value and the hour it fell in. See [the API](docs/site/api.md#get-issuesdays).
+- **27 Dec: Data works on the new page.** At `/?layout=next#data` you get everything the node reads, drawn: the week hour
+  by hour, who sends each reading and from how far, what the models and satellites say, the ledger, which layers you can
+  use and what still counts as now, with a few lines on how to read the harder drawings. See [Data](docs/site/dashboard.md#data).
+- **27 Dec: the node says when each figure falls due.** `/layers`, `/issues` and `/health/sources` now carry the moment
+  a reading stops being on time, three beats after its date. You can also ask `/layers?quiet=PT5H` how it would answer
+  if every sensor and source had gone silent five hours ago. It takes 90 minutes, five hours, a day, 30 days or a year,
+  and it writes nothing.
 - **26 Dec: the texts about the node's cells now say which cells they mean.** Some still said the node has seven. A
   community node covers nineteen or more, a private one up to seven. GBIF is asked about the cell the node stands in and
   the six around it. With all seven, GBIF can work out which one is the node's own, a cell about 1 km across. The help

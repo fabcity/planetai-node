@@ -13,7 +13,7 @@ The address `/` opens one of four pages:
 | `/` | the five doors, Now, Place, Node, Data and Wall, with Set up behind the gear. The default |
 | `/?layout=mobile` | the phone page, one column. A phone opening `/` is moved here on its own, see [The phone page](#the-phone-page) |
 | `/?layout=classic` | the classic dashboard, with its ladder, its three modes and its six views, see [The classic dashboard](#the-classic-dashboard) |
-| `/?layout=next` | the new page, to try. Its Now, Place and Node work so far, see [The new page, to try](#the-new-page-to-try) |
+| `/?layout=next` | the new page, to try. Its Now, Place, Node and Data work so far, see [The new page, to try](#the-new-page-to-try) |
 
 All four read the same routes with the same token, kept in the browser as `planetai_admin` (the admin token) or
 `planetai_act` (the reply token, for closing a loop, which can answer the node and change nothing). Every file the pages load,
@@ -397,7 +397,7 @@ is more than five minutes old.
 
 ## The new page, to try
 
-There is a new page at `/?layout=next`, and so far its Now, Place and Node work. The page at `/` is the same as before. To open the
+There is a new page at `/?layout=next`, and so far its Now, Place, Node and Data work. The page at `/` is the same as before. To open the
 new one, add `/?layout=next` to your node's address, or press **Try the new page** in Set up › This screen. **Leave this
 one**, at the foot, takes you back to `/`, and your browser does not remember the visit.
 
@@ -475,7 +475,30 @@ node asks gets the outline of each new cell, and Google Earth Engine gets it too
 one cell at a time, every five minutes unless you changed how often it polls, and again every 30 days. Taking a cell back
 stops that, and what was already sent can't be called back. With the place pack off, nothing is sent.
 
-The other four doors (place, map, data and wall) open today's page at the matching place.
+### Data
+
+`/?layout=next#data` draws what the node has read, in seven parts, with a row of links to them at the top. On a phone the
+parts from the third one on open when you press **Open** in their header. **how to read this**, at the foot of the week,
+what can be used and what counts as now, opens a few lines that explain the drawing.
+
+- **What this node reads.** Every kind of reading with its latest figure, how many sources send it and from where, and
+  when it is from.
+- **Its week.** Seven days, hour by hour, for each issue and distance, with its usual line, the hours past it and the
+  highest hour. Press, drag or use the arrow keys to read an hour. An hour with no reading is left empty and says so.
+- **Who reads what.** The stations by distance. Press a kind of reading to see who sends it.
+- **Models and pictures.** What a model, a map or a satellite says about your place, newest first.
+- **The ledger.** The last 30 days as a calendar, the last 200 alerts by rule, and what was done and whether it worked.
+  A screen with no token sees only what the node would tell a stranger.
+- **What can be used.** A flower for each layer with five petals: it has a date, it is on time, it has no gaps, a second
+  source agrees, you are free to use it.
+- **What counts as now.** How long each layer stays on time. A dial has now in the middle and older readings further
+  out. Each layer is a petal that runs to the moment its next reading is due, with a hexagon at its last reading. Under **If they all went quiet for** the node answers what
+  it would say if every sensor and source had been silent that long, and it writes nothing. On Now, fresh still means
+  the last hour.
+
+The last lines lead to the weekly report and, on a community node, to the Workbench, both on today's page.
+
+The other two doors (map and wall) open today's page at the matching place.
 
 ## Times, languages and fixtures
 

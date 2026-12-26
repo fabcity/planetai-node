@@ -1605,11 +1605,11 @@ def health_sources(backup_age: float | None = None):
     rows timestamped in the future, and one of those would make any source look as if it had just spoken."""
     ring = packs.stations()
     seen = q("""SELECT s.source, (s.custody AND s.kind IN ('sensor', 'child')) AS own, s.indoor,
-                       extract(epoch FROM now() - max(r.ts)) / 60 AS minutes
+                       extract(epoch FROM now() - max(r.ts)) / 60 AS minutes, max(r.ts) AS at, s.cadence AS beat
                 FROM readings r JOIN sensors s USING (sensor_id)
                 WHERE r.ts > now() - interval '2 days' AND r.ts <= now()
                   AND ((s.custody AND s.kind IN ('sensor', 'child')) OR s.source = ANY(%s))
-                GROUP BY 1, 2, 3""", ["open-meteo", "open-meteo-cams"] + [x["source"] for x in ring])
+                GROUP BY 1, 2, 3, s.cadence""", ["open-meteo", "open-meteo-cams"] + [x["source"] for x in ring])
     own_known = bool(q("SELECT 1 FROM sensors WHERE custody AND kind IN ('sensor', 'child') LIMIT 1"))
     cfg = {k: settings.get(k, "") for f in fundamentals.FUNDAMENTALS for k in f["settings"]}
     cfg.update(OPENMETEO_ENABLED=settings.get("OPENMETEO_ENABLED", "1"), NODE_LAT=os.getenv("NODE_LAT", ""),
@@ -1617,7 +1617,8 @@ def health_sources(backup_age: float | None = None):
     # `backup_age`: minutes since the newest dump, measured by `planetai doctor` where BACKUP_DIR really is (-1: none)
     here = backup_age is not None or fundamentals.backup_is_here()
     age = fundamentals.backup_age() if backup_age is None else (None if backup_age < 0 else backup_age)
-    rows = fundamentals.assess(cfg, [{**r, "minutes": float(r["minutes"])} for r in seen], state["polls"] > 0,
+    seen = [{**r, "minutes": float(r["minutes"]), "at": datetime.fromisoformat(r["at"])} for r in seen]     # q: ISO
+    rows = fundamentals.assess(cfg, seen, state["polls"] > 0,
                                state.get("last_error"), tg_state["ok"], age, here, own_known, stations=ring,
                                map_at=fundamentals.map_fetched(str(basemap.ground_dir())))
     # what the node kept of the last day: a reading with a time ahead of the clock is a forecast, not one it kept
@@ -1940,6 +1941,7 @@ def observations(request: Request, authorization: str = Header("")):
     token gets each row's `meta` cut as /sensors cuts it."""
     rows = q("SELECT * FROM observations" + ("" if _shows_private(request, authorization) else " WHERE " + packs.public_sql("observations"))
              + " ORDER BY scale, sensor_id, metric")
+    rows = issues.worded(rows)
     if getattr(request.state, "share_trusted", False):
         return rows
     for r in rows:
@@ -1951,10 +1953,10 @@ def observations(request: Request, authorization: str = Header("")):
 def alerts(limit: int = Query(50, ge=0, le=1000), since_hours: int = Query(0, ge=0, le=2160)):
     """Alerts newest first, each with its id (what `planetai act <id>` and the GUI's Act button need) and whether
     anyone has already acted on it. `since_hours` keeps only those of the last that many hours; 0 is no bound."""
-    return q("""SELECT a.id, a.ts, a.rule_id, a.sensor_id, a.level, a.text, a.buttons,
+    return learn.named(q("""SELECT a.id, a.ts, a.rule_id, a.sensor_id, a.level, a.text, a.buttons,
                        (SELECT min(x.ts) FROM actions x WHERE x.alert_id = a.id AND x.stage IN ('acknowledged','acted')) AS acted_at
                 FROM alerts a WHERE %s = 0 OR a.ts > now() - make_interval(hours => %s)
-                ORDER BY a.ts DESC LIMIT %s""", since_hours, since_hours, limit)
+                ORDER BY a.ts DESC LIMIT %s""", since_hours, since_hours, limit))
 
 
 @app.get("/actions")
@@ -2154,7 +2156,7 @@ def effect(request: Request, days: int = Query(365, ge=1, le=3650)):
             item["already"] = int(g.get("already") or 0)
             item["hours"] = round(float(g["median_hours"]), 1) if g.get("median_hours") is not None else None
         out.append(item)
-    return {"window_hours": round(win / 60), "days": days, "rules": out}
+    return {"window_hours": round(win / 60), "days": days, "rules": learn.named(out)}
 
 
 @app.get("/shape")

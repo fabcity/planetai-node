@@ -84,8 +84,8 @@ Access: token
 
 The sources every node needs, each running or not, and for each that is not, the one thing to do. `planetai doctor`, Set up and the MCP `health_check` all show it. The rows are `own-sensors`, `alerts` (Telegram), `nearby-stations`, `weather`, `satellite-air`, `backup` and `map`. `?backup_age=` passes the minutes since the newest dump where the backups really are (`-1` for none), as `planetai doctor` measures it on the host.
 
-Returns `{ok, missing, sources: [{id, name, state, ok, minutes, age, detail, fix, setup, command, why}], kept: {hours, readings}}`.
-`kept.readings` counts the readings timed in the last `kept.hours` (24) hours, none ahead of the clock. `state` is `ok`, `missing`, `quiet` (nothing inside its window), `waiting` (no poll finished yet), `na` or `elsewhere` (backups the container cannot see). A row with `ok: false` carries a `fix`, the Set up section it is in (`setup`) and the `planetai` command that does it.
+Returns `{ok, missing, sources: [{id, name, state, ok, minutes, age, time, detail, fix, setup, command, why}], kept: {hours, readings}}`.
+`kept.readings` counts the readings timed in the last `kept.hours` (24) hours, none ahead of the clock. `time` is `{at, due}`: the newest reading, and when the last of the sensors behind the row is [due again](concepts.md#how-old-a-figure-is-and-whether-you-can-use-it). Both are null where nothing was read in two days, and for `alerts`, `backup` and `map`. `state` is judged on the row's own window, so a row can still be `ok` after its `due`. `state` is `ok`, `missing`, `quiet` (nothing inside its window), `waiting` (no poll finished yet), `na` or `elsewhere` (backups the container cannot see). A row with `ok: false` carries a `fix`, the Set up section it is in (`setup`) and the `planetai` command that does it.
 
 ### GET /llms.txt
 Access: public
@@ -196,7 +196,7 @@ Rolling statistics per sensor and metric over 24 hours, for sensors only: `last`
 ### GET /observations
 Access: open
 
-The latest value of each slow source and metric, up to now (a forecast hour still ahead is not one), such as a city statistic, a model point or a survey: `sensor_id`, `metric`, `value`, `ts`, `name`, `kind`, `scale`, `local`, `cadence`, `meta`. A reader without a token gets `meta` cut as `/sensors` cuts it. The distances a pack keeps here are measured from the middle of the node's res-8 cell: whole km for fires, stations, labs and the sea, the nearest 100 m for `nearest_*_m` and `river_m`.
+The latest value of each slow source and metric, up to now (a forecast hour still ahead is not one), such as a city statistic, a model point or a survey: `sensor_id`, `metric`, `value`, `ts`, `name`, `kind`, `scale`, `local`, `cadence`, `meta`. A reader without a token gets `meta` cut as `/sensors` cuts it. The distances a pack keeps here are measured from the middle of the node's res-8 cell: whole km for fires, stations, labs and the sea, the nearest 100 m for `nearest_*_m` and `river_m`. Where a pack's readout names that sensor and metric, the row also carries its `label`, `unit` and `shown`, the figure scaled and rounded as the pack declares it, so a share comes as per cent. Otherwise a channel's `unit` is added when there is one.
 
 ### GET /trust
 Access: open
@@ -259,6 +259,9 @@ Every issue this node declares, computed: state, values by distance, the line, a
 
 Returns `{schema: "issues-v0", order, undeclared, dropped, headline, as_of, lead, headline_rule, distances, labels, issues, stations, stations_silent, metrics, asks, digest, mesh, geometry, sections, events}`. The full key set is in `app/issues/engine.py`.
 
+Each entry of `metrics` carries `unit`, `dp` (decimals to show), `issue`, `label`, `short` (the name beside a figure, such
+as `PM2.5` or `RH`) and `words` (the same in plain words, such as `fine dust`).
+
 - `headline` is the issue of an open alert event, or else the one with the highest state; `lead.by` says which step picked it (`event`, `state`, `moved` or `order`).
 - Each issue carries `state`, `reason`, `name`, `metric`, `unit`, `line`, `stack`, `series`, `buckets`, `readouts`, `provenance`, `trend`, `open_asks`, `sentence`, `title` and `tagline` (by locale), `asking` (what the house is asked about it now), `hero` (what the page draws when it leads), `about`, and `usual` with `usual_absent`.
 - `stations` is every station with a position: its `read` (the 15-minute mean per metric) and its hourly `series`, both only for the metrics in `metrics`, at two decimals.
@@ -266,7 +269,7 @@ Returns `{schema: "issues-v0", order, undeclared, dropped, headline, as_of, lead
 - `digest` holds a sentence per stage and locale, the ask pane's `prompts` and the `simple` paragraph.
 - `sections` are the readouts enabled packs declare under `sections:`, such as the shipped `fire` and `surface-heat`. A readout from an indoor sensor, here or on an issue, is sent only with a node token or from loopback.
 - `events` is the alert events (see [Alerts](alerts.md)): the engine (`rules`, `shadow` or `events`), the button labels, the `open` events with `asking`, the `recent` ones and `sent_24h`.
-- Each issue also carries `pack`, the pack that declares it or null, and `time` and `usable`, both about its headline figure. `time` is `{at, from, to, grain, beat, status, this_hour, word}`, where `status` is `on_time`, `due`, `history`, `once` or `none`, and `usable` is `{word, dated, on_time, free, whole, agrees}`, as [the words](concepts.md#how-old-a-figure-is-and-whether-you-can-use-it) say. `from` and `to` are filled only for a yearly figure. `agrees` compares the sensors outside with the region's model over the last seven days, and is true when their correlation over the hours they share is at least 0.6. It is null under 48 shared hours, when either side never moves, and when the headline figure comes from neither of the two. A figure measured in a room is one of those, so it is `usable` only when its own week is whole.
+- Each issue also carries `pack`, the pack that declares it or null, and `time` and `usable`, both about its headline figure. `time` is `{at, from, to, grain, beat, status, due, this_hour, word}`. `due` is the last moment the figure is on time, or null when it has no date or was read once, and `status` is `on_time`, `due`, `history`, `once` or `none`, and `usable` is `{word, dated, on_time, free, whole, agrees}`, as [the words](concepts.md#how-old-a-figure-is-and-whether-you-can-use-it) say. `from` and `to` are filled only for a yearly figure. `agrees` compares the sensors outside with the region's model over the last seven days, and is true when their correlation over the hours they share is at least 0.6. It is null under 48 shared hours, when either side never moves, and when the headline figure comes from neither of the two. A figure measured in a room is one of those, so it is `usable` only when its own week is whole.
 
 ### GET /layers
 Access: open
@@ -285,7 +288,7 @@ Returns `{schema: "layers-v0", as_of, tz, kind, layers}`, where `kind` is `home`
              "label": {"en": "water in the well", "id": "air di sumur", "es": "agua en el pozo"}},
   "lines": [{"en": "The well holds 1.8 m of water.", "id": "Air di sumur setinggi 1.8 m.", "es": "El pozo tiene 1.8 m de agua."}],
   "time": {"at": "2026-05-04T09:00:00+00:00", "from": null, "to": null, "grain": "hour", "beat": "PT1H",
-           "status": "on_time", "this_hour": true, "word": {"en": "today", "id": "hari ini", "es": "hoy"}},
+           "status": "on_time", "due": "2026-05-04T12:00:00+00:00", "this_hour": true, "word": {"en": "today", "id": "hari ini", "es": "hoy"}},
   "usable": {"word": "usable", "dated": true, "on_time": true, "free": true, "whole": true, "agrees": null},
   "licence": {"name": "CC BY 4.0", "credit": "The people who keep the well"},
   "drawing": {"kind": "rings", "shape": null, "href": null, "values": {"depth": 1.8}},
@@ -296,6 +299,7 @@ Returns `{schema: "layers-v0", as_of, tz, kind, layers}`, where `kind` is `home`
 - `state` is `live`, `partial` or `absent`. An absent layer has no `figure` and no `lines`, and `reason` says why in three languages.
 - `partial`, on a layer tied to an issue, means the headline figure does not come from the room or the yard. On a layer with a figure of its own it means the figure does not come from a sensor (it is a model's, a portal's or the map's), or does not cover the node's whole ground, or is no longer on time.
 - `more` is true for the issues without a declared layer after the first six.
+- `?quiet=` answers as if every source had gone silent that long ago, so you can see what the node would still stand behind. It takes `PT90M`, `PT5H`, `P1D`, `P30D` or `P365D`, and anything else is a 422. The figures stay the last ones read, while `as_of`, `time` and `usable` are worked out at that later moment. A layer's `due` does not move with it. Nothing is written.
 - `time` and `usable` read as in `/issues`. A layer tied to an issue takes its figure, date and verdict from there, and where its file says something about `time`, `whole` or `licence`, the file wins, so the two can give different verdicts. `licence.open` in the file can close a figure the reading leaves open, and cannot open a closed one.
 - `licence.name` is what the layer's file names, or empty. `credit` is the pack's `attribution`.
 - `drawing.values` is null when no value has arrived, and `href` is the address of the shape's own frame on a node that can draw it, else null. `could` is null.
@@ -372,7 +376,12 @@ Returns `{schema: "insights-v0", as_of, insights}`. One of them, with its series
 ### GET /issues/days
 Access: open
 
-Each issue hour by hour over several local days, by the same engine. `?days=` 1 to 90 (default 7) and `?locale=` `en`, `id` or `es`. For each issue: `distance`, `series` (room, yard, ring and region), `hours` (a title and tagline per hour), `provenance`, `per_day` (`date`, `over`, `read`, `of`) and `line`, plus the `events` of the window. Wire format `days-v0`.
+Each issue hour by hour over several local days, by the same engine. `?days=` 1 to 90 (default 7) and `?locale=` `en`, `id` or `es`. For each issue: `distance`, `series` (room, yard, ring and region), `hours` (a title and tagline per hour), `provenance`, `per_day` (`date`, `over`, `read`, `of`), `window` and `line`, plus the `events` of the window. Wire format `days-v0`.
+
+`window` sums up the whole span at each distance, from the same hourly values as `series`: `past`, the hours strictly over
+the line (null when the issue has no line); `high`, the highest hourly value; and `at`, the first hour it fell in. A
+distance where nothing was heard is null. It follows the same access rules as `series`, so a caller who may not read a
+private value gets figures counted without it.
 
 ### GET /issues/fixtures
 Access: open
@@ -391,7 +400,7 @@ The node asks and a person answers. Every client uses the same two routes, `GET 
 ### GET /alerts
 Access: open
 
-Alerts newest first, with the id `planetai act <id>` needs: `[{id, ts, rule_id, sensor_id, level, text, buttons, acted_at}]`. `buttons` is null, or the rows of buttons the rule asked with (`{text, value, stage, ask}` each, `text` and `ask` by locale). `?limit=` 0 to 1000 (default 50) and `?since_hours=` up to 2160 (0 is no bound). `acted_at` is the time of the first `acknowledged` or `acted` answer. A reader without a token gets every alert with `text` and `buttons` null.
+Alerts newest first, with the id `planetai act <id>` needs: `[{id, ts, rule_id, sensor_id, level, text, buttons, acted_at}]`. `buttons` is null, or the rows of buttons the rule asked with (`{text, value, stage, ask}` each, `text` and `ask` by locale). `?limit=` 0 to 1000 (default 50) and `?since_hours=` up to 2160 (0 is no bound). `acted_at` is the time of the first `acknowledged` or `acted` answer. A row has a `name` when its rule declares one. A reader without a token gets every alert with `text` and `buttons` null.
 
 ### GET /actions
 Access: token
@@ -431,12 +440,12 @@ Only the node holds both the alert and the answer, so ρ is measured here.
 ### GET /rho
 Access: open
 
-The share of act-level alerts in the last 30 days that got an `acknowledged` or `acted` answer within 24 hours, over this node's alerts and its children's. See [rho](rho.md). Returns `{window_days, days_ago, alerts_act, acted, rho, median_minutes, funnel}`. `funnel` counts this node's own alerts by stage (`asked`, `acknowledged`, `acted`, `measured`), where an `acted` alert whose rule stayed silent for the next 48 hours counts as `measured`.
+The share of act-level alerts in the last 30 days that got an `acknowledged` or `acted` answer within 24 hours, over this node's alerts and its children's. See [rho](rho.md). Returns `{window_days, days_ago, alerts_act, acted, rho, median_minutes, counts, funnel}`. `counts` says whose alerts are in the figure, `own`, `members` or both, without naming any member. A community node counts `members` only. `funnel` counts this node's own alerts by stage (`asked`, `acknowledged`, `acted`, `measured`), where an `acted` alert whose rule stayed silent for the next 48 hours counts as `measured`.
 
 ### GET /effect
 Access: open
 
-Per rule, how many acts were followed by the condition stopping, and how long recovery took. `?days=` up to 3650 (default 365). Returns `{window_hours: 48, days, rules: [{rule_id, acted, cleared, watch, hours, measured, already}]}`. `hours` is elapsed time and says nothing about cause.
+Per rule, how many acts were followed by the condition stopping, and how long recovery took. `?days=` up to 3650 (default 365). Returns `{window_hours: 48, days, rules: [{rule_id, acted, cleared, watch, hours, measured, already, name}]}`, with `name` only where the rule declares one. `hours` is elapsed time and says nothing about cause.
 
 ## Reports
 
