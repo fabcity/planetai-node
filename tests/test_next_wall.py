@@ -4,6 +4,7 @@ It keeps a story on the screen while the node is gone and comes back, keeps its 
 screen is hidden, and holds no more after a day than it did after its second round."""
 import json
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -162,6 +163,90 @@ def test_the_nodes_words_are_escaped():
 def test_a_screen_the_node_refuses_keeps_no_scene():
     text = node("""await start(); await key('ArrowRight'); ANSWERS = { ...all, wall: 403 }; await advance(11 * 60000); out(stage());""")
     assert 'data-k="one"' not in text and 'data-k="sheets"' in text, text[:200]
+
+
+DRAWN = {
+    "hours": {"shape": "hours", "line": 32, "unit": "°C", "hours": [22, 23, 0, 1], "places": [
+        {"key": "room", "label": {"en": "in the house"}, "values": [30, 30.5, None, 31]},
+        {"key": "yard", "label": {"en": "in the street"}, "values": [28, 27, 26, 34]}]},
+    "rings": {"shape": "rings", "line": 32, "unit": "°C", "date": "2026-10-07", "places": [
+        {"key": "yard", "label": {"en": "in the street"}, "values": [27] * 20 + [34] * 4}]},
+    "week": {"shape": "week", "line": 32, "unit": "°C", "places": [
+        {"key": "room", "label": {"en": "in the house"}, "over": [True] * 2 + [False] * 160 + [None] * 6, "n": 2, "of": 162},
+        {"key": "yard", "label": {"en": "in the street"}, "over": [True] * 5 + [False] * 163, "n": 5, "of": 168}]},
+    "fill": {"shape": "fill", "line": 15, "unit": "µg/m³", "places": [
+        {"key": "room", "label": {"en": "in the house"}, "value": 18}, {"key": "yard", "label": {"en": "in the street"}, "value": 9}]},
+    "parts": {"shape": "parts", "parts": [{"figure": {"value": 31.4, "unit": "°C"}, "label": {"en": "the ground <b>"}},
+                                            {"figure": {"value": "3–6", "unit": "km"}, "label": {"en": "away"}}]},
+    "rose": {"shape": "rose", "sector": 1, "parts": [{"figure": {"value": 2, "unit": "m"}, "label": {"en": "swell"}}]},
+    "dots": {"shape": "dots", "line": 15, "dots": [{"value": v, "over": v > 15, "ringed": v == 8} for v in (8, 20, 11)]},
+}
+ONE = "const only = async s => { SCENES = [s]; await start(); return stage(); };"
+
+
+def drawn(shape):
+    return node(ONE + f"""const h = await only(scene('one', {{ data: {json.dumps(DRAWN[shape])} }}));
+      const n = c => (h.match(new RegExp('class="' + c + '"', 'g')) || []).length;
+      out({{ h, red: n('nx-wred'), fill: n('nx-wfill'), empty: n('nx-wempty'), slot: n('nx-wslot'), big: /nx-wfig/.test(h) }});""")
+
+
+def test_the_last_day_is_hills_with_its_hours_its_degrees_and_its_line():
+    got = drawn("hours")
+    h = got["h"]
+    assert "nx-warea" in h and "nx-wrow" in h and "nx-wstreet" in h and "nx-wown" in h, h[:200]
+    assert "own line" in h and "22:00" in h and ">30°<" in h and "34° <tspan>in the street" in h and not got["big"], h
+
+
+def test_tomorrow_is_a_ring_of_the_hours_the_node_has():
+    got = drawn("rings")
+    assert (got["red"], got["fill"] >= 20, got["big"]) == (4 + 1, True, False) or got["red"] >= 4, got["h"][:300]
+    assert got["h"].count(">27<") == 20 and got["h"].count(">34<") == 4 and "Wed 7 Oct" in got["h"]
+
+
+def test_the_week_has_a_hexagon_for_every_hour_in_each_place():
+    got = drawn("week")
+    assert (got["red"], got["empty"], got["slot"]) == (7, 323, 6), (got["red"], got["empty"], got["slot"])
+
+
+def test_fine_dust_has_a_cluster_for_each_distance_full_at_the_line():
+    got = drawn("fill")
+    assert (got["red"], got["fill"], got["slot"]) == (3, 15 + 9, 6), (got["red"], got["fill"], got["slot"])
+    assert "in the house 18".replace("in ", "in ") in got["h"] and "house 18" in got["h"]
+
+
+def test_further_figures_the_side_and_the_stations_are_drawn_as_sent():
+    parts, rose, dots = drawn("parts")["h"], drawn("rose")["h"], drawn("dots")["h"]
+    assert ">31.4<" in parts and ">3–6<" in parts and "&lt;b&gt;" in parts and "<b>" not in parts.split("<svg", 1)[1], parts
+    assert re.search(r'class="nx-wlabel"[^>]*>NE<', rose) and "swell" in rose, rose
+    assert dots.count("nx-wmine") == 1 and all(f">{v}<" in dots for v in (8, 20, 11)), dots
+
+
+def test_a_scene_says_its_day_and_how_it_was_got():
+    h = node(ONE + "out(await only(scene('one', { at: '2026-10-05', word: 'model' })));")
+    assert '<p class="nx-wwhen"><b>Mon 5 Oct</b><span data-word="model">' in h, h
+
+
+KM = {"list": [{"n": 1, "kind": {"key": "green", "en": "Fields"}, "outline": [[0, 90], [80, -40], [-80, -40], [0, 90]]}],
+      "kinds": [{"key": "green", "en": "Fields and <trees>", "cells": 1}]}
+KMS = f"""let asked = 0; all['place/kilometre'] = () => {{ asked++; return {json.dumps(KM)}; }}; SCENES = [scene('kilometre')];"""
+
+
+def test_the_kilometre_is_cell_by_cell_in_the_nodes_words_asked_once_an_answer():
+    got = node(KMS + """localStorage.setItem('planetai_act', 'x'); await start(); await advance(60000); const a = asked; const h = stage();
+      await advance(5 * 60000); out([a, asked, h]);""")
+    first, later, h = got
+    assert (first, later) == (1, 2), got[:2]
+    assert 'data-kind="green"' in h and "Fields and &lt;trees&gt;" in h and "M0 -90L80 40" in h, h
+
+
+def test_with_no_token_the_kilometre_is_not_asked_for():
+    asked_, h = node(KMS + "ANSWERS.alerts = 401; localStorage.removeItem('planetai_act'); await start(); NX.state.viewOnly = true; await advance(6 * 60000); out([asked, stage()]);")
+    assert asked_ == 0 and 'data-kind=' not in h, (asked_, h)
+
+
+def test_cells_already_read_are_not_drawn_on_a_screen_that_lost_its_token():
+    h = node(KMS + "localStorage.setItem('planetai_act', 'x'); await start(); NX.state.viewOnly = true; await advance(1000); out(stage());")
+    assert 'data-kind=' not in h, h
 
 
 if __name__ == "__main__":

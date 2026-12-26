@@ -34,7 +34,7 @@ ran = {}                      # {page: [rules]}, printed at the end: a rule that
 main = open("app/main.py").read()
 routes = set(re.findall(r'@app\.(?:get|post|put)\("(/[a-z_./{}-]*)"', main))   # paths may nest: /place/geojson
 # a pack's own routes (packs/<id>/routes.py, mounted by packs.routers() with no prefix): /forecast, /nearby
-for _f in glob.glob("packs/*/routes.py") + [f for f in glob.glob("app/*.py") if "APIRouter()" in open(f).read()]:   # and every core router with no prefix
+for _f in glob.glob("packs/*/routes.py") + [f for f in glob.glob("app/*.py") if re.search(r"APIRouter\((?!prefix)", open(f).read())]:   # and every core router with no prefix
     routes |= set(re.findall(r'@router\.(?:get|post|put)\("(/[a-z_./{}-]*)"', open(_f).read()))
 # app/issues/api.py is an APIRouter mounted with include_router, and this FastAPI version defers
 # that — app.routes holds an _IncludedRouter with no .path, so nothing here can see /issues by

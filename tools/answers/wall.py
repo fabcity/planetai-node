@@ -2,6 +2,8 @@
 for. No figure here was measured anywhere. The <b> in one sentence is there to show that the page escapes it."""
 from __future__ import annotations
 
+import math
+
 AT = "2026-10-06T08:55:00+08:00"
 
 
@@ -9,9 +11,9 @@ def _t(en: str) -> dict:
     return {"en": en, "id": en, "es": en}
 
 
-def _scene(k, hue, title, value, unit, says, layers=(), word="live", at=None, src="made up for the browser check"):
+def _scene(k, hue, title, value, unit, says, layers=(), word="live", at=None, src="made up for the browser check", data=None):
     return {"k": k, "hue": f"--d-{hue}", "title": _t(title), "figure": {"value": value, "unit": unit}, "word": word,
-            "says": _t(says), "src": _t(src), "at": at,
+            "says": _t(says), "src": _t(src), "at": at, "data": data,
             "layers": [{"key": key, "figure": fig, "state": state, "at": AT} for key, fig, state in layers]}
 
 
@@ -25,9 +27,62 @@ SHEETS = [("satellite", _f(9), "partial"), ("heat", _f(29.3, "°C", 1), "live"),
           ("energy", None, "absent"), ("sky", None, "absent")]
 
 
+def _wave(low, high, peak=14):
+    return [round(low + (high - low) * (0.5 + 0.5 * math.cos((h - peak) * math.pi / 12)), 1) for h in range(24)]
+
+
+HOURS = [(20 + i) % 24 for i in range(24)]
+ROOM, YARD = {"key": "room", "label": _t("in the house")}, {"key": "yard", "label": _t("in the street")}
+RING = {"key": "ring", "label": _t("around")}
+
+
+def _at(values, hours=HOURS):
+    return [values[h] for h in hours]
+
+
+def _over(n, of=168):
+    return {"over": [True] * n + [False] * (of - n) + [None] * (168 - of), "n": n, "of": of}
+
+
+def _part(value, unit, label):
+    return {"figure": {"value": value, "unit": unit}, "label": _t(label)}
+
+
+def _parts(*parts):
+    return {"shape": "parts", "parts": list(parts)}
+
+
+def _dots(values, line=15, ringed=()):
+    return {"shape": "dots", "line": line, "dots": [{"value": v, "over": v > line, "ringed": i in ringed} for i, v in enumerate(values)]}
+
+
+STREET, HOUSE = _wave(26, 36), _wave(28, 32.5, 16)
+DATA = {
+    "day": {"shape": "hours", "line": 32, "unit": "°C", "hours": HOURS,
+            "places": [{**ROOM, "values": _at(HOUSE)}, {**YARD, "values": _at(STREET)}]},
+    "tomorrow": {"shape": "rings", "line": 32, "unit": "°C", "date": "2026-10-07",
+                 "places": [{**ROOM, "values": HOUSE}, {**YARD, "values": STREET}]},
+    "line": {"shape": "week", "line": 32, "unit": "°C", "places": [{**ROOM, **_over(9)}, {**YARD, **_over(41)}]},
+    "dust": {"shape": "fill", "line": 15, "unit": "µg/m³",
+             "places": [{**ROOM, "value": 16}, {**YARD, "value": 11}, {**RING, "value": 14}]},
+    "around": _dots([14, 9, 22, 12, 7, 18, 11]),
+    "island": _dots([8, 14, 21, 6, 33, 12, 17, 9, 11, 26, 13, 15, 7], ringed=(0, 4)),
+    "smoke": {"shape": "rose", "sector": 1, "parts": [_part("3–6", "km", "smoke to the north-east")]},
+    "sea": {"shape": "rose", "sector": 5, "parts": [_part(1.7, "m", "swell"), _part(11, "s", "between crests"), _part(28.4, "°C", "sea")]},
+    "ground": _parts(_part(31.4, "°C", "the ground in this cell"), _part(1.2, "°C", "hotter than the land around"), _part(24.1, "°C", "at night")),
+    "rain": _parts(_part(12.5, "mm", "forecast, next 24 hours"), _part(310, "ha", "drains through here"), _part(1.4, "km", "to the nearest river")),
+    "sun": _parts(_part(5.2, "kWh", "on each square metre today"), _part(4.8, "kWh", "from a 1.2 kW panel on a roof"), _part(2714, "", "roofs mapped around")),
+    "change": _parts(_part(4.2, "ha", "changed from March to September")),
+    "lab": _parts(_part(7, "km", "A fab lab with a <b> in its name")),
+    "rivers": _parts(_part(1.4, "km", "to the nearest river"), _part(2.1, "m³/s", "in the nearest one"), _part(6, "km", "to the largest river"), _part(18, "m³/s", "in the largest")),
+    "grid": _parts(_part(61, "%", "at least, from burning fuel"), _part(2, "km", "to a substation"), _part(380, "MW", "Celukan Bawang, coal")),
+    "basin": _parts(_part(420, "km²", "the basin here"), _part(1210, "km²", "of land upstream"), _part(18, "m³/s", "in the largest river")),
+    "section-try": _parts(_part(17, "species", "heard today"), _part(240, "", "calls")),
+}
+
 def _scenes() -> list[dict]:
     heat, air, built = [("heat", _f(29.3, "°C", 1), "live")], [("air", _f(16, "µg/m³"), "live")], [("built", _f(2714), "partial")]
-    return [
+    scenes = [
         _scene("sheets", "ground", "The sheets", len(SHEETS), "", "Eleven layers of this place, one at a time.", SHEETS, ""),
         _scene("feels", "heat", "Feels like now", 34, "°", "It feels like 34° in the street and 31° in the house.", heat),
         _scene("day", "heat", "The last day", 9, "h", "The street was over 32° for 9 of the last 24 hours.", heat),
@@ -49,6 +104,29 @@ def _scenes() -> list[dict]:
         _scene("kilometre", "ground", "One kilometre", 1243, "", "Roofs within one kilometre.", built, "partial"),
         _scene("section-try", "plants", "A pack of your own", 17, "species", "17 kinds of bird were heard today.", [], "live"),
     ]
+    for scene in scenes:
+        scene["data"] = DATA.get(scene["k"])
+    return scenes
 
 
-ROUTES = {"/wall": lambda q: {"scenes": _scenes()}}
+KINDS = ("outside", "houses", "mixed", "water", "green", "built", "open")
+
+
+def _kilometre() -> dict:
+    """A made-up kilometre: hexagons of 188 m in rings round the middle, each given a kind by where it falls."""
+    side, rows = 100, []
+    spots = [(q, r) for q in range(-5, 6) for r in range(-5, 6)]
+    spots = [(side * math.sqrt(3) * (q + r / 2), side * 1.5 * r, q, r) for q, r in spots]
+    for x, y, q, r in sorted((s for s in spots if math.hypot(s[0], s[1]) <= 1000), key=lambda s: math.hypot(s[0], s[1])):
+        kind = KINDS[1 + (q * 7 + r * 13) % (len(KINDS) - 1)] if math.hypot(x, y) < 850 else "outside"
+        ring = [[round(x + side * math.sin(i * math.pi / 3)), round(y + side * math.cos(i * math.pi / 3))] for i in range(7)]
+        rows.append({"n": len(rows) + 1, "outline": ring, "kind": {"key": kind, **_t(WORDS[kind])}})
+    of = [row["kind"]["key"] for row in rows]
+    return {"list": rows, "kinds": [{"key": k, **_t(WORDS[k]), "cells": of.count(k)} for k in KINDS if k in of]}
+
+
+WORDS = {"outside": "Mostly outside the circle", "houses": "Houses", "mixed": "Houses and shops", "water": "Water",
+         "green": "Fields and trees", "built": "Mostly built", "open": "Little on the map"}
+
+
+ROUTES = {"/wall": lambda q: {"scenes": _scenes()}, "/place/kilometre": lambda q: _kilometre()}

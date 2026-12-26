@@ -23,6 +23,8 @@ function fits() {
   return said;
 }
 
+const innerHeightOf = page => page.viewportSize().height;
+
 export async function run(page) {
   const said = new Set(), add = l => l.forEach(x => said.add(x));
   await page.waitForSelector('#nx-wstage .nx-wsheet');
@@ -34,6 +36,7 @@ export async function run(page) {
     if (seen.includes(now)) break;
     seen.push(now);
     add(await page.evaluate(fits));
+    add(await page.evaluate(() => { const art = document.querySelector('.nx-wart svg'), b = art && art.getBoundingClientRect(); return b && b.width > 40 && b.height > 40 ? [] : [`${document.querySelector('.nx-wscene').dataset.k}: no drawing is seen`]; }));
     await page.keyboard.press('ArrowRight');
   }
   const sent = await page.evaluate(() => fetch('/wall').then(r => r.json()).then(j => j.scenes));
@@ -49,8 +52,21 @@ export async function run(page) {
   if (await bar() !== '1') said.add('the keys do not come back on a move');
   const small = await page.evaluate(() => [...document.querySelectorAll('.nx-wbar button, .nx-wbar a')].filter(e => { const r = e.getBoundingClientRect(), x = e.closest('.nx-wbar').getBoundingClientRect(); return r.height < 44 || r.width < 24 || r.left < x.left - 1 || r.right > innerWidth + 1; }).map(e => e.id));
   if (small.length) said.add(`keys too small or cut: ${small.join(', ')}`);
-  await page.waitForTimeout(4600);
+  const covered = () => page.evaluate(() => {
+    const a = document.querySelector('.nx-wbar').getBoundingClientRect(), top = document.querySelector('.nx-wtop');
+    if (getComputedStyle(top).visibility === 'hidden') return true;
+    return [...top.querySelectorAll('p')].some(e => { const b = e.getBoundingClientRect(); return Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2; });
+  });
+  if (await covered()) said.add('the keys lie over the header');
+  await page.mouse.move(2, innerHeightOf(page) - 2);
+  await page.waitForTimeout(3600);
   if (await bar() !== '0') said.add('the keys do not go away');
+  const seenAs = () => page.evaluate(() => getComputedStyle(document.querySelector('.nx-wbar')).opacity);
+  await page.waitForTimeout(400);
+  if (await seenAs() !== '0') said.add('the keys are still seen at rest');
+  await page.keyboard.press('Tab');
+  await page.waitForTimeout(400);
+  if (await page.evaluate(() => !!document.activeElement.closest('.nx-wbar')) && await seenAs() !== '1') said.add('a key with the focus is not seen');
 
   /* a change of scene, timed where the screen is a wall's: how long the page takes to put the next one together */
   if (page.viewportSize().width === 1920) {

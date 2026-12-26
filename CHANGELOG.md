@@ -9,7 +9,7 @@ one more feed for the board. There is also a new page you can try at its own add
 
 - `/wall` scenes carry their further figures as `data`, and `/place/kilometre` counts its cells by kind (`kinds`).
 - **27 Dec: the new page has its Wall.** I made it for a screen that stays on. At `/?layout=next#wall` the layers of your
-  place land one at a time and then the scenes follow. It keeps the last ones up if the node goes quiet. See [The new page, to try](docs/site/dashboard.md#the-new-page-to-try).
+  place land one at a time and then the scenes follow. It keeps the last ones up if the node goes quiet. Each scene draws the node's own figures: the hours, the week, the distances and the cells of your kilometre. See [The new page, to try](docs/site/dashboard.md#the-new-page-to-try).
 - **27 Dec: the node now puts the Wall's scenes together.** `GET /wall` carries a `scenes` list, each scene with a
   title, one figure, a sentence, its source and its layers, in English, Spanish and Indonesian. A pack you add gets a
   scene of its own. A screen with no token gets no indoor figure and nothing from a private channel. The Wall at `/`

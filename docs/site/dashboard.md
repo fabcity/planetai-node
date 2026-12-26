@@ -435,8 +435,14 @@ page keeps its last figures and says which day and hour they are from.
 The Wall, at `/?layout=next#wall`, is made for a screen that stays on. It takes the whole screen, without the bar.
 The layers of your place land one at a time, each with its figure, how it stands and its name, and then the scenes the
 node puts together follow, one at a time, each with one figure, one sentence and where it comes from. If a pack is asking
-for something, the question stays at the foot. Move, touch or press a key and the keys show for four seconds: pause,
+for something, the question stays at the foot. Move, touch or press a key and the keys show for three seconds: pause,
 back, next, paper or dark, and back to Now. The arrows and the space bar do the same.
+
+A scene draws what the node has for it. The last day is hills with a line for each degree and this place's own line
+across them. Tomorrow is a ring of 24 hours, the street outside and the house inside. The hours past the line are a
+hexagon for each hour of the week, and fine dust a cluster for each distance, full at the line. With a token the
+kilometre is drawn cell by cell, coloured and counted by what each cell holds. A scene with a few further figures sets
+each in its own hexagon.
 
 The screen asks the node again every five minutes. If the node stops answering, the Wall keeps the last scenes with
 their day, and after an hour it says so. A screen with no token shows plain hexagons in place of the sheets' shapes. A
