@@ -8,3 +8,13 @@ version: 0.0.1
 kind: data
 domain: other
 metrics: [vast_count]
+sections:
+  - id: try-everything
+    stage: observe
+    title: { en: "Everything that was counted this week by everyone who came to count it", id: "Semua yang dihitung minggu ini oleh semua orang yang datang menghitung", es: "Todo lo que contó esta semana toda la gente que vino a contarlo" }
+    order: 70
+    readouts:
+      - { metric: vast_count, sensor_id: try-long-1, unit: "things", dp: 0,
+          label: { en: "things counted across every bed, gutter, rooftop and alley of the neighbourhood", id: "benda yang dihitung di setiap bedeng, talang, atap, dan gang", es: "cosas contadas en cada bancal, canalón, azotea y callejón del barrio" } }
+      - { metric: supercalifragilisticexpialidocious_metric, sensor_id: try-long-1, unit: "incomprehensibilities", dp: 0,
+          label: { en: "Extraordinarilylongwordwithoutanybreaksatallinit", id: "Katapanjangsekalitanpaspasisamasekali", es: "Palabralarguisimasinningunespacioenella" } }

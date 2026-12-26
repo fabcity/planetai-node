@@ -596,6 +596,19 @@ for (const [search, phase] of [['?layout=next&fixture=a-day', 'recording'], ['?l
 console.log(JSON.stringify(n))""")
 assert r == [0, 0, 1], ("a recording asks the node for the names of its packs, once it is up or after the node went silent", r)
 print("  · 'this hour' only when the node says it, readouts in the panel, and a pack's sections under its name")
+h, t = now("const d = " + D() + """; d.issues.sections = [{id: 's', pack: 'beds', stage: 'observe', title: {en: 'Bed health'}, expected: 6, missing: [{label: {en: 'beds covered'}, unit: 'beds'}], readouts: [
+ {value: 41, dp: 0, unit: '%', label: {en: 'soil moisture'}, range: [0, 100], line: 30, status: 'on_time', at: '2026-10-06T19:00:00+08:00', hours: [34, null, 48, 41], low: 34, high: 48},
+ {value: 57, dp: 0, unit: 'dB', label: {en: 'noise'}, hours: [48, 66, 57], low: 48, high: 66, status: 'history', at: '2026-10-03T09:00:00+08:00', provenance: 'model'},
+ {value: 135, dp: 0, unit: '° from north', label: {en: 'wind from'}, bearing: true, status: 'on_time', at: '2026-10-06T19:00:00+08:00'},
+ {value: 'calm', unit: '', label: {en: 'sea'}, status: 'on_time'},
+ {value: 118, dp: 0, unit: 'pages', label: {en: 'minutes'}, sign: 10, status: 'on_time'}]}]; show(d); const h = E('nx-packs').innerHTML; console.log(JSON.stringify([h, text(h)]))""")
+assert (h.count('class="nx-signrow"'), h.count('class="nx-daystrip"'), h.count('class="nx-compass"')) == (3, 2, 1), h
+assert h.count('class="nx-limit"') == 2 and h.count('class="nx-pk old"') == 1 and 'nx-slot none' in h, h
+assert h.count('class="nx-ticks"') == 2 and 'class="nx-hours"' not in h, ("a pack's hour marks take the day chart's class, and its box styles the chart", h)
+assert all(w in t for w in ("5 of 6 readings", "each sign is 10", "scale 0 to 100, line at 30", "last day: 34 to 48", "last day: 48 to 66", "calm", "beds covered", "no reading yet")), t
+assert t.count("last read") == 1 and t.lower().count("model") == 1 and t.count("read ") == 1, ("a reading on time has no date of its own", t)
+print("  · a pack's reading is drawn: signs on its scale with its line, its last day, a bearing, words, or a place kept for it")
+
 
 # --- an ask is answered by a person ---------------------------------------------------------------------------------------
 EVENT = {"id": 7, "issue": "hum", "kind": "danger", "level": "act", "opened_at": "2026-10-06T13:05:00+08:00", "cleared_at": None, "peak": 44, "line": 40, "action": {"id": "x", "text": {"en": "Close the lid."}}, "message": None, "answer": None}

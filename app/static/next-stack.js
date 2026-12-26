@@ -140,7 +140,8 @@ const NXStack = (() => {
       .map(d => `${name(d)} ${num(issue.stack[d].value, issue.dp)}`);
     return said.length ? `<span class="nx-kd">${esc(said.join(' \u00b7 '))}</span> ` : '';
   };
-  const figure = f => `<span class="nx-kf"><b>${esc(num(f.value, f.dp))}</b> ${esc(f.unit)}</span>`;
+  /* a very long figure is written smaller, so it stays on one line */
+  const figure = f => { const n = num(f.value, f.dp); return `<span class="nx-kf"><b${String(n).length > 10 ? ' class="long"' : ''}>${esc(n)}</b> ${esc(f.unit)}</span>`; };
   function key(l, on) {
     const when = NX.readAt(l), w = word(l);
     return `<button type="button" class="nx-key" data-layer="${esc(l.key)}" aria-pressed="${on}">`

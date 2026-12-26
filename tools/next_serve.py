@@ -76,6 +76,27 @@ TRIED = (("try-beds-probe", "bed_moisture_pct", 41.0, "PT1H"), ("try-beds-probe"
          ("try-birds-1", "bird_species", 17, "P1D"))
 
 
+# Readings only a pack's own section shows: how each was had, how old it is, and whether it has a day behind it.
+SECTIONS_TRIED = (("try-birds-1", "rare_species", 0, "P1D", "sensor", 9, 0),
+                  ("try-tide-model", "fc_try_tide_m", 1.8, "PT1H", "model", 9, 0.6),
+                  ("try-tide-model", "tide_from_mean_m", -0.4, "PT1H", "model", 9, 0),
+                  ("try-tide-gauge", "tide_gauge_m", 0.9, "PT10M", "sensor", 3 * 24 * 60, 0),
+                  ("try-long-1", "vast_count", 98765432109, "P1Y", "sensor", 9, 0),
+                  ("try-long-1", "supercalifragilisticexpialidocious_metric", 7, "P1D", "sensor", 9, 0))
+DAYS = {"noise_db": 9.0, "compost_temp_c": 4.0, "bed_moisture_pct": 7.0, "fc_try_tide_m": 0.6}
+
+
+def day_of(snap: dict, sensor: str, metric: str, value: float) -> None:
+    """A made day for one reading, on the capture's own hours, with two of them missing."""
+    buckets = sorted({r["bucket"] for r in snap["readings_1h"]})[-24:]
+    for i, bucket in enumerate(buckets):
+        if i in (5, 6):
+            continue
+        v = value - DAYS[metric] * math.sin(math.pi * (len(buckets) - 1 - i) / 12)
+        snap["readings_1h"].append({"bucket": bucket, "sensor_id": sensor, "metric": metric, "mean": v, "min": v,
+                                    "max": v, "n": 6, "indoor": False, "local": True, "kind": "sensor"})
+
+
 def captured() -> dict:
     """The capture as this node would hold it: its kind, its packs' readings, and its issues worked out again."""
     snap = json.loads((preview.FIXTURES / f"{args.capture}.json").read_text())
@@ -89,14 +110,17 @@ def captured() -> dict:
         snap["alerts"], snap["actions"] = [], []
         (snap["issues"].get("events") or {}).update(open=[], recent=[])
     if args.packs == "all":
-        for sensor, metric, value, cadence in TRIED:
-            row = {"sensor_id": sensor, "name": sensor, "kind": "sensor", "scale": "local", "local": True,
+        rows = [(*t, "sensor", 9, DAYS.get(t[1], 0)) for t in TRIED] + list(SECTIONS_TRIED)
+        for sensor, metric, value, cadence, kind, age, swing in rows:
+            row = {"sensor_id": sensor, "name": sensor, "kind": kind, "scale": "local", "local": True,
                    "cadence": cadence, "meta": {}}
             if not any(s["sensor_id"] == sensor for s in snap["sensors"]):
                 snap["sensors"].append({**row, "source": "try", "lat": None, "lon": None, "indoor": False,
                                         "custody": True})
             snap["observations"].append({**row, "metric": metric, "value": value,
-                                         "ts": (now - timedelta(minutes=9)).isoformat()})
+                                         "ts": (now - timedelta(minutes=age)).isoformat()})
+            if swing:
+                day_of(snap, sensor, metric, value)
         if args.kind == "home":
             asked = {"rule_id": "try-noise/loud_evening", "sensor_id": "try-noise-1", "level": "info", "acted_at": None,
                      "text": "It is loud at the yard: 57 dB. Could the music end earlier tonight?",
