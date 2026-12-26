@@ -431,6 +431,8 @@ buildings, the categories with nothing, the named places without hours, the unna
 Door and iD over Bing or Esri imagery fix the map, never Google's. `planetai run place refresh` brings the edits to
 the node within minutes.
 
+The same counts answer at `GET /place/gaps`, for the household only.
+
 ## Where this leads
 
 The settings and commands behind this door are in [the place pack](packs-reference.md#place). What leaves the
