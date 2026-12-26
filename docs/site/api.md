@@ -46,7 +46,7 @@ The middlewares answer `{"error": "..."}`. A share-level 403 names the level and
 
 For a path no level opens it ends "No share level opens this one, so it always needs a token from anywhere but the node itself." `/mcp` without the admin token is 401 `{"error": "the agent surface needs Authorization: Bearer <ADMIN_TOKEN>"}`.
 
-Some routes are a pack's, served from `packs/<id>/routes.py`: `/forecast` (forecast), `/nearby` (nearby), `/index/place` (index), `/energy` (energy), `/predict` (predict), `/earth`, `/earth/change.png`, `/earth/year.png` and `/earth/wall.png` (earth), `/earth/frame.png` (earth-engine), `/hydro` (hydro), `/terrain/low` (terrain), `/supply` (supply), `/calibrate` (calibrate), `/smoke` (fire), every `/captures` route and `/species` (eyes), and `/things` and `/offers` (things). While its pack is off on the node, such a route answers 404 `{"detail": "the <pack> pack is off on this node"}`.
+Some routes are a pack's, served from `packs/<id>/routes.py`: `/forecast` (forecast), `/nearby` (nearby), `/index/place` (index), `/energy` (energy), `/predict` (predict), `/earth`, `/earth/change.png`, `/earth/year.png` and `/earth/wall.png` (earth), `/earth/frame.png` (earth-engine), `/hydro` (hydro), `/terrain/low` (terrain), `/supply` (supply), `/place/gaps` (place), `/calibrate` (calibrate), `/smoke` (fire), every `/captures` route and `/species` (eyes), and `/things` and `/offers` (things). While its pack is off on the node, such a route answers 404 `{"detail": "the <pack> pack is off on this node"}`.
 
 Handlers answer `{"detail": "..."}`. The token checks:
 
@@ -562,6 +562,39 @@ The Wall's land-change image, for the pair `/wall` picks (the newest year-over-y
 Access: open
 
 One year of real imagery, `?year=` required and `?source=` `sentinel` (default), `landsat` or `built` (Sentinel-2 with the buildings that are new since Open Buildings' first year outlined, from `planetai run earth-engine timelapse --outline`). `/earth`'s `imagery` lists the years of each. 404 names the years the node has.
+
+### GET /place/kilometre
+Access: token
+
+What each small cell of the node's kilometre holds, from the map and the satellite the place pack keeps. `?cells=small` (default, about 190 m on a side) or `street` (about 70 m). It takes every cell that touches the circle of `PLACE_RADIUS_M`, numbered from the middle outwards. The number is the only name a cell has: no cell id and no coordinate is in the answer. Outlines are metres from the middle of the node's own 497 m cell, as in `/frame/`.
+
+`{as_of, cells, edge_m, radius_m, map_at, satellite_at, whole, list, names, empty}`. `whole` is `{map, satellite, only_satellite, road_m, path_m}` for all the cells together. Each row of `list` is `{n, kind, inside, outline, map, satellite, only_satellite, road_m, path_m, names, share, less}`:
+
+- `map`, `satellite`, `only_satellite`: buildings whose middle falls in the cell, so the cells add up.
+- `share`: `{roof, green, road, water, open}`, whole percent of the cell's area, adding up to 100. A road takes 6 m of ground, a footway or a track takes none.
+- `inside`: percent of the cell inside the circle. `kind`: `{key, en, id, es}`.
+- `less`: `{map, road_m, roof, green}`, how many of the other cells have less, counting the cells at least half inside. It is null for a cell that is less than half inside, or that the node's fetch did not cover in whole.
+
+`names` groups the named places, each with the number of its cell. `empty` lists the groups the map has nothing of. With no satellite count the satellite figures are null, and with no map for this kilometre `map_at` is null and the lists are empty. The answer is read once and kept ten minutes, or until the map or the satellite is fetched again.
+
+### GET /place/kilometre/{small|street}/{n}.svg and .png
+Access: token
+
+`GET /place/kilometre/{size}/{n}.svg` and `GET /place/kilometre/{size}/{n}.png`, `size` being `small` or `street`.
+
+Cell `n` of the list above, alone, as a file to save: `cell-12-188m.svg`, the number and the side in metres. It is drawn as `/frame/cell.svg` and `/frame/cell.png` are, with a scale bar under it and the credits under that. There is no figure, no name and no id in the file. A shape the node's fetch did not reach is left out and the file says so. 404 for a number with no cell, or a cell the node keeps nothing over.
+
+
+### GET /place/gaps
+
+The place pack's counts of what the map lacks within `PLACE_RADIUS_M` of the node. It is on no sharing list, so at every `SHARE_LEVEL` it answers only this machine or a request carrying a token. The figures are the ones `planetai run place gaps` writes to its file. It names no place and gives no coordinate.
+
+```json
+{"map": 214, "satellite": 260, "only_satellite": 71, "untyped": 190, "no_hours": 12, "unnamed_places": 3,
+ "unnamed_roads": 9, "empty": ["worship", "staying"], "map_at": "2026-12-01", "satellite_at": "2026-11-28"}
+```
+
+`map` and `satellite` count buildings. `only_satellite` counts satellite footprints with no building drawn within 3 m. `untyped` counts buildings the map does not say the use of, `no_hours` named places without opening hours. `empty` lists the groups with nothing on the map at all, by the same keys as `/place/kilometre`: `eating`, `market`, `shops`, `school`, `health`, `worship`, `services`, `staying`. With no satellite count, `satellite`, `only_satellite` and `satellite_at` are null, never 0. With no map yet, every figure is null and `empty` is `[]`.
 
 ### GET /place/geojson
 Access: token
