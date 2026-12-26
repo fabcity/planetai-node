@@ -1590,7 +1590,7 @@ def _facts(d: dict, stack: dict, headline: str | None, data: dict, week, pairs, 
     def iso(t):
         return t.isoformat() if t else None
     return {"time": {"at": iso(at), "from": iso(start), "to": iso(end), "grain": grain, "beat": beat, "status": status,
-                     "this_hour": usable.this_hour(at, now), "word": usable.time_word(at, grain, now, tz)},
+                     "due": iso(usable.due(at, beat, status)), "this_hour": usable.this_hour(at, now), "word": usable.time_word(at, grain, now, tz)},
             "usable": usable.verdict(at, status, free, _whole(spec, cell, week, data["hourly"]),
                                      _agrees(d, stack, pairs) if compared else None)}
 
@@ -2180,7 +2180,9 @@ def _drawn(said: dict, r: dict, row: dict, day: list, now: datetime) -> dict:
     """What a page needs to draw one section readout, and nothing it would have to guess."""
     age = _age_minutes(r.get("_ts"), now)
     at = None if age is None else now - timedelta(minutes=age)
-    out = {"age_minutes": age, "at": at and at.isoformat(), "status": usable.timing(at, row.get("cadence"), now)}
+    status = usable.timing(at, row.get("cadence"), now)
+    due = usable.due(at, row.get("cadence"), status)
+    out = {"age_minutes": age, "at": at and at.isoformat(), "status": status, "due": due and due.isoformat()}
     bearing = r["unit"].startswith("°") and "north" in r["unit"].lower()
     hours = [None if v is None else round(v * float(said.get("scale", 1)), r["dp"]) for v in day]
     had = [v for v in hours if v is not None]
