@@ -13,6 +13,8 @@ export async function run(page, kind) {
   });
   want(await inked(), 'the plan under the cells is blank');
 
+  want(/^PLACE · \S/.test(await page.locator('#nx-place-kick').innerText({ timeout: 500 }).catch(() => '')), 'no line above the heading says where and when');
+
   /* the plan first, under its own name, with a scale and north; the cells by kind are the second view */
   want(await page.locator('#nx-place-view-plan[aria-pressed="true"]').count() === 1, 'the plan is not the view that opens');
   want(/the node's cell, \d+ m a side/.test(await page.locator('#nx-place-mine').innerText().catch(() => '')), "the node's cell is not named on the plan");
@@ -57,7 +59,7 @@ export async function run(page, kind) {
   /* use this cell */
   await page.keyboard.press('Enter');
   await page.click('[data-do="use"]');
-  const answer = await page.evaluate(() => (NX.data.layers.layers.some(l => l.pack) ? 'cell' : 'no layer to ask for'));
+  const answer = await page.evaluate(() => (NX.data.layers.layers.some(l => l.pack) ? 'cell' : 'no layer to ask for'));      // a node with no pack has none
   await page.waitForFunction(w => { const t = document.querySelector('#nx-place-request'); return t && t.value.includes(w); }, answer, { timeout: 5000 })
     .catch(() => said.push('the request never came'));
   const box = await page.locator('#nx-place-use').innerText();
