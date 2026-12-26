@@ -29,6 +29,7 @@ from psycopg.rows import dict_row  # noqa: E402
 
 import area  # noqa: E402
 import cells  # noqa: E402
+from issues import geometry as geo  # noqa: E402
 import main  # noqa: E402
 import settings  # noqa: E402
 
@@ -128,7 +129,9 @@ fresh()
 cells.at_start()
 before, said = table(), lines()
 a = look({"polygon": SQUARE, "rule": "middle"}).json()
-check(set(a) == {"add", "already", "refused", "seen"}, f"the look answers add, already, refused and seen: {sorted(a)}")
+check(set(a) == {"add", "already", "refused", "seen", "rows"}, f"the look answers add, already, refused, seen and rows: {sorted(a)}")
+check([r["cell"] for r in a["rows"]] == a["add"] and all(r["ring"] == geo._row(r["cell"]) for r in a["rows"]),
+      "the look draws what it would add")
 check(a["add"] and not set(a["add"]) & TWO_RINGS and a["already"] > 0 and a["refused"] == [],
       f"a limit around the node adds what is new and counts what it has: {len(a['add'])}, {a['already']}")
 check(look({"polygon": SQUARE, "rule": "middle"}).json() == a, "the same limit gives the same list, in the same order")
@@ -247,6 +250,29 @@ check(set(grown[0]["added"]) == set(SEVEN), "what was claimed before this update
 check(len(grown[1]["added"]) == 12 and len(grown[2]["added"]) == 3 and grown[3]["removed"] == [T4]
       and grown[3]["added"] == [], f"each step carries its cells: {grown}")
 check(grown[-1]["count"] == body["of"], "the last count is today's")
+
+# ---------------------------------------------------------------- what the page draws from, so that it works out none of it
+fresh()
+cells.at_start()
+with db() as con:
+    con.execute("UPDATE node_cells SET fetched_at = now() WHERE cell = ANY(%s)", ([HOME, *R1],))
+    con.execute("UPDATE node_cells SET tried_at = now(), error = 'no answer' WHERE cell = %s", (R2[0],))
+body = keeper.get("/place/cells").json()
+rows = {r["cell"]: r for r in body["cells"]}
+check([rows[c]["map"] for c in (HOME, R1[0], R2[1], R2[0])] == ["here", "here", "coming", "failed"],
+      f"each cell says whether its map is here: {[rows[c]['map'] for c in (HOME, R1[0], R2[1], R2[0])]}")
+check(rows[HOME]["stays"] == cells.HOME_STAYS, "the node's own cell says why it stays")
+check(all(rows[c]["stays"] == cells.FLOOR for c in TWO_RINGS - {HOME}), "at nineteen nothing else may go, and says why")
+check({r["cell"] for r in body["beside"]} == set(R3) and all(r["ring"] == geo._row(r["cell"]) for r in body["beside"]),
+      "the cells touching the area, with their outlines")
+check(body["km2"] == round(sum(h3.cell_area(c, unit="km^2") for c in TWO_RINGS), 1), f"the ground it covers: {body['km2']}")
+change([T3, T4])
+rows = {r["cell"]: r for r in keeper.get("/place/cells").json()["cells"]}
+check(rows[T3]["stays"] == cells.CUT and rows[T4]["stays"] is None and rows[R2[1]]["stays"] is None,
+      f"only what may go may: {rows[T3]['stays']}, {rows[T4]['stays']}")
+change(remove=[T4])
+grown = keeper.get("/place/cells").json()["grown"]
+check(grown[-1]["removed_rows"] == [{"cell": T4, "ring": geo._row(T4)}], f"a cell taken away is still drawn: {grown[-1]}")
 
 # ---------------------------------------------------------------- the cap, and an id in capitals
 fresh({T4: "keeper", T5: "keeper"})                  # rows left from before, touching none of the nineteen

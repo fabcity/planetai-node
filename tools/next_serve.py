@@ -234,6 +234,7 @@ def answered(body: dict) -> tuple[int, dict]:
 
 
 TABS = answers.routes()                           # what each tab of the page asks, from tools/answers/
+TAKES = answers.sends()                           # and the changes a tab sends
 
 class H(preview.H):
     half = None
@@ -274,11 +275,26 @@ class H(preview.H):
             return self.send(*said)
         return super().do_GET()
 
+    def taken(self, body: dict) -> bool:
+        """Answer a change one of the tabs takes."""
+        path = urlparse(self.path).path
+        for under, take in TAKES.items():
+            if path == under or path.startswith(under + "/"):
+                self.send(*take(self.command, path, body))
+                return True
+        return False
+
+    def do_DELETE(self):                          # noqa: N802
+        if not self.taken({}):
+            self.send(404, {"detail": f"this node takes no {self.path}"})
+
     def do_POST(self):                            # noqa: N802
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}")
         except ValueError:
             return self.send(400, {"detail": "not JSON"})
+        if self.taken(body):
+            return None
         if urlparse(self.path).path != "/actions":
             return self.send(404, {"detail": f"this node takes no {self.path}"})
         return self.send(*answered(body))

@@ -1,0 +1,160 @@
+"""The Node tab (app/static/next-node.js): what the node says about itself, drawn.
+
+Run with node against a stand-in for the page. Every answer here is made up.
+"""
+import re
+import json
+import os
+import pathlib
+import subprocess
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+os.chdir(ROOT)
+STUB = (ROOT / "tests" / "nx_stub.js").read_text()
+
+SETUP = """
+const plain = s => s.replace(/<[^>]*>/g, ' ').replace(/&#39;/g, "'").replace(/\\s+/g, ' ').trim();
+const HEALTH = {node:'Test node', ok:true, stale:false, locale:'en', tz:'Asia/Makassar', version:'9.9.9', kind:'home',
+  last_poll:'2026-11-03T06:00:00Z', uptime_s:7200, polls:12, ingested:340, errors:0, release:{newer:false}, parent:null,
+  reticulum:{peers:[{}, {}], address:'aaaabbbbccccdddd', announcing:true}, mesh:{gateway:'!abcd1234'}};
+const SOURCES = {ok:true, missing:[], kept:{hours:24, readings:18658}, sources:[
+  {id:'a', name:'Sensors in <b>here</b>', state:'ok', age:'2 min', detail:'3 sensors heard', why:'What is around you.'}]};
+const row = (key, value, set = true) => ({key, value, set, choices:null});
+let SHARE = 'open', UNLOCKED = true;
+const settings = () => ({unlocked:UNLOCKED, runtime:[row('SHARE_LEVEL', SHARE), row('RETICULUM_PRESENCE', '1'), row('HA_DISCOVERY', '0'),
+  row('MESH_ALERTS', '0'), row('TELEGRAM_CHAT_IDS', '•••• set')], bootstrap:[row('EXPORT_ENABLED', '1')]});
+const PACKS = {packs:[{id:'one', name:'One <b>pack</b>', installed:true, on:true, loaded:true, why:null, shows:[{door:'data', at:'#data/one'}],
+  says:{en:'It shows on Data.'}}, {id:'two', name:'Two', installed:true, on:false, loaded:false, why:'switched off', shows:[],
+  says:{en:'It is switched off on this node.'}}]};
+const INDEX = {chosen:'', place:null, read:{at:null, ok:false}, score:null, indicators:[], links:null};
+Object.assign(ANSWERS, {health: HEALTH, layers: {layers: [], as_of:'2026-11-03T06:10:00Z'}, issues: {issues: []}, alerts: [], actions: [],
+  'health/sources': SOURCES, settings: opt => (opt.method === 'PUT' ? {changed:[]} : settings()),
+  sensors: [{sensor_id:'s1', name:'Porch <b>', indoor:false, local:true, kind:'sensor'}], trust: [{sensor_id:'s1', coverage_7d:50, frozen_channels:0}],
+  stats: [{sensor_id:'s1', metric:'m', last_ts:'2026-11-03T05:58:00Z'}], 'packs/all': PACKS, 'index/place': INDEX,
+  presence: {enabled:true, side_km:0.5, km2:0.7}, nodes: {nodes:[{name:'Elsewhere'}]}, reach: [], earth: {years:[], imagery:{credit:[]}}, exports: [],
+  household: {people:{older:true, lungs:false}, choices:{older:'someone over 65', lungs:'someone with a lung condition'}},
+  things: {things:[{name:'Drill', count:1, condition:'works', used:'never'}]}, children: [{name:'Garden node', last_seen:'2026-11-03T05:00:00Z'}]});
+const html = id => document.getElementById(id).innerHTML;
+const text = id => plain(html(id));
+const press = (attr, value) => { const el = {dataset: {[attr]: value}, classList:{toggle(){}, remove(){}}, closest:()=>null, setAttribute(){}};
+  const name = 'data-' + attr.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
+  return Promise.all((document.getElementById('nx-node').on.click || []).map(f => f({target: {closest: s => (s.includes(name) ? el : null)}, preventDefault() {}}))); };
+const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r => setTimeout(r, 0)); };
+const wake = async (token = true) => { if (token) STORE.planetai_admin = 't'; fire('DOMContentLoaded'); await settle(); location.hash = '#node'; await settle(); };
+const out = v => console.log(JSON.stringify(v));
+const PARTS = ['nx-node-h', 'nx-node-lead', 'nx-node-flow', 'nx-node-read', 'nx-node-sensors', 'nx-node-packs', 'nx-node-pack', 'nx-node-index', 'nx-node-reach', 'nx-node-around', 'nx-node-home', 'nx-node-take', 'nx-node-run', 'nx-node-limits'];
+const all = () => PARTS.map(id => html(id) + ' ' + document.getElementById(id).textContent).join(' ');
+"""
+
+
+def node(steps):
+    prog = (STUB + "\n(async () => {" + SETUP + "use('next-core.js', 'next-stack.js', 'next-node.js');" + steps
+            + "})().catch(e => { console.error(e); process.exit(1); });")
+    ran = subprocess.run(["node", "-"], input=prog, capture_output=True, text=True, check=False, timeout=60)
+    assert ran.returncode == 0, ran.stderr[-1500:]
+    return json.loads(ran.stdout.strip().splitlines()[-1])
+
+
+def every_part_is_drawn():
+    got = node("await wake(); out([document.getElementById('nx-node-h').textContent, all()]);")
+    assert got[0] == "Working.", got[0]
+    for want in ("18,658", "Test node", "Porch &lt;b&gt;", "One &lt;b&gt;pack&lt;/b&gt;", "Sensors in &lt;b&gt;here"):
+        assert want in got[1], want
+    assert "<b>here" not in got[1] and "Porch <b>" not in got[1] and "<b>pack" not in got[1]
+    assert node("ANSWERS.health = {...HEALTH, stale:true}; await wake(); out(document.getElementById('nx-node-h').textContent);") == "It needs a look."
+
+
+def share_unknown_shuts_every_gate():
+    got = node("ANSWERS.settings = 'down'; await wake(); out(text('nx-node-flow'));")
+    assert "Not known" in got, got
+    assert " Open " not in f" {got} " and "Pause" not in got, got
+
+
+def pause_shows_what_the_node_answered():
+    held = node("""await wake(); await press('nodePause', 'SHARE_LEVEL'); await settle();
+      const put = CALLS.find(c => c[0] === 'settings' && c[1].method === 'PUT'); out([put[1].body, text('nx-node-flow'), text('nx-node-read')]);""")
+    assert json.loads(held[0]) == {"SHARE_LEVEL": "off"}
+    assert "This page on your network Open" in held[1] and "still open" in held[2], held
+    shut = node("""ANSWERS.settings = opt => { if (opt.method === 'PUT') { SHARE = 'off'; return {changed:['SHARE_LEVEL']}; } return settings(); };
+      await wake(); await press('nodePause', 'SHARE_LEVEL'); await settle(); out([text('nx-node-flow'), text('nx-node-read')]);""")
+    assert "This page on your network Shut" in shut[0] and "Resume" in shut[0], shut
+    refused = node("""ANSWERS.body = {detail:'that <b> was refused'}; ANSWERS.settings = opt => (opt.method === 'PUT' ? 400 : settings());
+      await wake(); await press('nodePause', 'SHARE_LEVEL'); await settle(); out([html('nx-node-flow'), html('nx-node-read')]);""")
+    assert "that &lt;b&gt; was refused" in refused[1], refused[1]
+    locked = node("UNLOCKED = false; await wake(); out(text('nx-node-flow'));")
+    assert "Pause" not in locked
+
+
+def a_sensor_half_heard():
+    got = node("await wake(); out(text('nx-node-sensors'));")
+    assert "50 % of the week" in got, got
+    none = node("ANSWERS.trust = []; await wake(); out(text('nx-node-sensors'));")
+    assert "hours not counted" in none and "%" not in none, none
+
+
+def the_index_in_three_states():
+    no = node("await wake(); out(text('nx-node-index'));")
+    assert "No place is chosen" in no, no
+    never = node("""ANSWERS['index/place'] = {...INDEX, chosen:'x', place:{name:'Somewhere'}}; await wake(); out(text('nx-node-index'));""")
+    assert "Somewhere" in never and "has not been read yet" in never, never
+    failed = node("""ANSWERS['index/place'] = {chosen:'x', place:{name:'Somewhere'}, read:{at:'2026-11-01T04:00:00Z', ok:false},
+      score:{status_label:'Partial', fci:0.454, cells_measured:1, cells_total:20}, indicators:[{label:'Waste <b>', unit:'kg', source:'S', latest:{year:2022, value:91.3}}], links:null};
+      await wake(); out([text('nx-node-index'), html('nx-node-index')]);""")
+    assert "last read failed" in failed[0] and "Sun 1 Nov" in failed[0] and "91.3" in failed[0] and "0.454" in failed[0], failed
+    assert "Waste <b>" not in failed[1]
+
+
+def what_can_be_taken():
+    got = node("""await wake(); const rows = html('nx-node-take').split('class="nx-nd-row').slice(1); out(rows.map(r => [plain(r), /data-node-copy|download/.test(r)]));""")
+    assert len(got) >= 3 and all(acts for _, acts in got), got
+    private = [words for words, _ in got if "household's key" in words]
+    assert len(private) == 2, got
+    copied = node("await wake(); await press('nodeCopy', 'area'); await settle(); out(text('nx-node-take'));")
+    assert "/area" in copied and "Bearer" in copied and "'t'" not in copied and "Bearer t" not in copied
+    saved = node("ANSWERS.exports = [{node:'n', name:'2026-11-02.json', bytes:10}]; await wake(); out(html('nx-node-take'));")
+    assert 'href="/exports/n/2026-11-02.json"' in saved and "download" in saved
+
+
+def a_stranger():
+    got = node("await wake(false); out([all(), asked('household') + asked('things') + asked('children')]);")
+    for secret in ("over 65", "Drill", "Garden node", "!abcd1234", "aaaabbbb"):
+        assert secret not in got[0], secret
+    assert got[1] == 0
+    mine = node("await wake(); out(text('nx-node-home'));")
+    assert "someone over 65" in mine and "Drill" in mine and "Garden node" in mine, mine
+
+
+def around_without_presence():
+    got = node("ANSWERS.presence = {enabled:false, side_km:null, km2:null}; await wake(); out(html('nx-node-around'));")
+    assert "does not announce" in got and "<svg" not in got, got
+
+
+def a_pack_pressed():
+    got = node("await wake(); await press('nodePack', '0'); await settle(); out([html('nx-node-pack'), html('nx-node-packs')]);")
+    assert "It shows on Data." in got[0] and 'href="#data/one"' in got[0], got[0]
+    assert 'data-state="off"' in got[1]
+
+
+def the_packs_in_words_and_round():
+    got = node("await wake(); out([text('nx-node-packs'), html('nx-node-packs')]);")
+    n = got[1].count('class="nx-nd-pack"')
+    assert f"{n} packs on this node, each one a folder." in got[0], got[0][:200]
+    assert "takes its place here by itself" in got[0] and "nx-screen" not in got[1], got[1][:200]
+    # one middle cell, then rings round it: no two at one place, none further out than the ring it fills
+    at = re.findall(r'data-x="([-0-9.]+)" data-y="([-0-9.]+)"', got[1])
+    assert len(at) == n == len(set(at)) and float(at[0][0]) == 0 == float(at[0][1]), at
+    phone = node("NARROW = true; await wake(); out(html('nx-node-packs'));")
+    assert "data-x" not in phone and "nx-nd-comb-row" in phone, phone[:200]
+
+
+def a_community_node_has_no_house():
+    got = node("ANSWERS.health.kind = 'community'; await wake(); out(all() + ' ' + text('nx-node-home-sum') + ' ' + text('nx-node-take-sum'));")
+    assert not re.search(r"\b(house|household|home(?! Assistant))\b", got, re.I), re.findall(r".{40}\b(?:house|household|home(?! Assistant))\b.{20}", got, re.I)
+
+
+if __name__ == "__main__":
+    for t in (every_part_is_drawn, share_unknown_shuts_every_gate, pause_shows_what_the_node_answered, a_sensor_half_heard,
+              the_index_in_three_states, what_can_be_taken, a_stranger, around_without_presence, a_pack_pressed, the_packs_in_words_and_round, a_community_node_has_no_house):
+        t()
+        print(f"  ok  {t.__name__}")
+    print("test_next_node: ok")
