@@ -269,8 +269,9 @@ class H(preview.H):
             return self.send(200, ask.docs_search((q.get("q") or [""])[0]))
         if u.path == "/ask/status":
             return self.send(404, {"detail": "no model is set up"})
-        if u.path in TABS:
-            return self.send(200, TABS[u.path](q))
+        said = answers.ask(TABS, u.path, q)
+        if said:
+            return self.send(*said)
         return super().do_GET()
 
     def do_POST(self):                            # noqa: N802
@@ -296,3 +297,8 @@ if __name__ == "__main__":
     threading.Thread(target=server.serve_forever, daemon=True).start()
     while not told:
         time.sleep(.2)
+    # Its folder of packs goes, and then the program: Python's own way out waits for the log, or aborts, when a request's
+    # thread is writing in it.
+    if args.packs != "own":
+        shutil.rmtree(folder, ignore_errors=True)
+    os._exit(0)

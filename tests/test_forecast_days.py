@@ -24,7 +24,8 @@ TZ = "Asia/Makassar"                       # UTC+8
 Z = ZoneInfo(TZ)
 UTC = timezone.utc
 NOW = datetime(2026, 11, 3, 6, 20, tzinfo=UTC)          # 14:20 on 3 Nov in Bali
-LINES = {"air": {"value": 15, "unit": "µg/m³", "dp": 0}, "heat": {"value": 35, "unit": "°C", "dp": 1}}
+LINES = {"air": {"value": 15, "unit": "µg/m³", "dp": 0, "name": {"en": "Air", "id": "Udara", "es": "Aire"}},
+         "heat": {"value": 35, "unit": "°C", "dp": 1, "name": {"en": "Heat", "id": "Panas", "es": "Calor"}}}
 OM, CAMS, MAR, BMKG = "forecast-om", "forecast-cams", "forecast-marine", "forecast-bmkg"
 
 
@@ -186,7 +187,8 @@ def sensor(sid, name, lat=None, lon=None, **meta):
 
 def om_fns(k=0):
     return dict(fc_temp=lambda i: 26 + 7 * (1 if 10 <= hr(i) <= 16 else 0) + k, fc_humidity=lambda i: 75 - (10 if 10 <= hr(i) <= 16 else 0),
-                fc_wind_gusts=lambda i: 18 + (i % 9) * 3, fc_rain=lambda i: 3.0 if hr(i) in (16, 17, 18) and i < 30 else 0.0)
+                fc_wind_gusts=lambda i: 18 + (i % 9) * 3, fc_wind_speed=lambda i: 9 + i % 9, fc_wind_direction=lambda i: 120.0,
+                fc_rain=lambda i: 3.0 if hr(i) in (16, 17, 18) and i < 30 else 0.0)
 
 
 def cams_fns(k=0):
@@ -212,9 +214,9 @@ def bmkg_rows():
     return [r for r in synth(BMKG, 0, 72, **BM_FNS) if (r["ts"] > NOW.isoformat()) and int(r["ts"][11:13]) % 3 == 0]
 
 
-def answer(who, rows, lines=LINES, ahead=(), hours=24, openmeteo=True, coast=True):
+def answer(who, rows, lines=LINES, ahead=(), hours=24, openmeteo=True, coast=True, rules=()):
     return D.answer(who=who, rows=rows, issue_lines=lines, ahead=list(ahead), tz=TZ, now=NOW, point=POINT,
-                    hours=hours, openmeteo=openmeteo, coast=coast)
+                    hours=hours, openmeteo=openmeteo, coast=coast, rules=list(rules))
 
 
 def ahead_surf():
@@ -244,7 +246,8 @@ FIXTURES = {
 }
 
 # top level, and the nested names the page reads: this is the contract (tools/check_wire.py pins the top level)
-assert list(full) == ["point", "sources", "hours", "attribution", "far_from_node", "days", "lines", "openmeteo", "schema"], list(full)
+assert list(full) == ["point", "sources", "hours", "attribution", "far_from_node", "days", "figures", "watches", "lines", "openmeteo",
+                      "schema"], list(full)
 assert full["schema"] == "forecast-v0" and full["openmeteo"] is True
 assert [x["part"] for x in full["days"]] == ["rest", "day", "day"]
 assert all(set(x) == {"date", "part", "rows"} for x in full["days"])
@@ -298,8 +301,10 @@ assert max(h["ts"] for h in answer([W_OM], FULL_ROWS, hours=6)["hours"]) <= (NOW
 
 # a source whose switch is on and has no rows is named; Open-Meteo off says so (Review Focus 1)
 gone = answer([W_BMKG, W_OM], synth(OM, **om_fns()) + bmkg_rows())
-assert {"sensor_id": CAMS, "absent": True} in gone["sources"] and {"sensor_id": MAR, "absent": True} in gone["sources"]
-assert {"sensor_id": MAR, "absent": True} not in answer([W_OM], synth(OM, **om_fns()), coast=False)["sources"], "no coast, no sea asked"
+NO_CAMS = {"sensor_id": CAMS, "name": "Open-Meteo CAMS air forecast", "absent": True}
+NO_SEA = {"sensor_id": MAR, "name": "Open-Meteo Marine forecast", "absent": True}
+assert NO_CAMS in gone["sources"] and NO_SEA in gone["sources"], "a source that never answered still has its name"
+assert NO_SEA not in answer([W_OM], synth(OM, **om_fns()), coast=False)["sources"], "no coast, no sea asked"
 ALL_WHO = [W_BMKG, W_OM, W_CAMS, W_MAR, sensor("forecast-gap", "BMKG against Open-Meteo")]
 stale = answer(ALL_WHO, FULL_ROWS + synth("forecast-gap", fc_temp_gap=lambda i: 1.0), openmeteo=False, coast=False, hours=72)
 assert stale == FIXTURES["om_off"], "Open-Meteo switched off: the last fetch's om, cams, marine and gap rows are not drawn for 72 h"
@@ -316,6 +321,46 @@ assert all(set(x["rows"]) == {"heat", "wind_rain"} for x in off["days"])
 none = FIXTURES["none"]
 assert none["sources"] == [] and none["hours"] == [] and len(none["days"]) == 3 and all(x["rows"] == {} for x in none["days"])
 assert none["lines"] == [] and none["far_from_node"] is None
+
+# the figures the new page draws by the hour: one source each, with the issue's own line and the node's own "over"
+long = answer([W_OM, W_CAMS, W_MAR, W_BMKG], FULL_ROWS, hours=72)
+fig = {f["key"]: f for f in long["figures"]}
+assert list(fig) == ["heat", "air", "rain", "wind", "sea"], list(fig)
+assert {k: f["source"] for k, f in fig.items()} == {"heat": OM, "air": CAMS, "rain": OM, "wind": OM, "sea": MAR}
+assert {k: f["draw"] for k, f in fig.items()} == {"heat": "line", "air": "line", "rain": "drops", "wind": "arrows", "sea": "line"}
+assert fig["heat"]["line"] == 35 and fig["air"]["line"] == 15 and all(fig[k]["line"] is None for k in ("rain", "wind", "sea"))
+assert fig["heat"]["label"] == LINES["heat"]["name"] and all(set(f["label"]) == {"en", "id", "es"} for f in fig.values())
+assert all(("over" in h) == (f["line"] is not None) for f in fig.values() for h in f["hours"]), "no line, nothing to be over"
+assert all(("from" in h) == (k == "wind") for k, f in fig.items() for h in f["hours"])
+for f in fig.values():
+    ats = [h["at"] for h in f["hours"]]
+    assert ats == sorted(set(ats)) and f["step"] == 1 and None not in [h["value"] for h in f["hours"]], f["key"]
+# the hours over a line are the same hours the day's own row counts
+for key in ("heat", "air"):
+    for day in long["days"]:
+        row = day["rows"].get(key)
+        inside = [h for h in fig[key]["hours"] if h["over"] and datetime.fromisoformat(h["at"]).astimezone(ZoneInfo(TZ)).date().isoformat() == day["date"]
+                  and datetime.fromisoformat(h["at"]) > NOW]
+        assert not row or len(inside) == row["hours_over"], (key, day["date"], len(inside), row)
+short = answer([W_OM], FULL_ROWS, hours=6)
+assert max(h["at"] for f in short["figures"] for h in f["hours"]) <= (NOW + timedelta(hours=6)).isoformat(), "only as far as was asked"
+village = {f["key"]: f for f in FIXTURES["om_off"]["figures"]}
+assert village["heat"]["source"] == BMKG and village["heat"]["step"] == 3 and "air" not in village and "sea" not in village
+assert FIXTURES["none"]["figures"] == [] and FIXTURES["none"]["watches"] == []
+assert "heat" not in {f["key"] for f in answer([W_OM], FULL_ROWS, lines={})["figures"]}, "an issue that is off has no figure"
+
+# what the node watches for: the issues' own lines, and a community's rules in place of the line of the same name
+seen = {x["key"]: x for x in long["watches"]}
+assert list(seen) == ["heat", "air"] and seen["heat"]["line"] == 35 and seen["heat"]["unit"] == "°C"
+for key, x in seen.items():
+    assert x["crosses"] == [d["date"] for d in long["days"] if d["rows"].get(key, {}).get("state") == "over"], key
+    assert x["sources"] == [fig[key]["source"]] and x["label"] == LINES[key]["name"]
+assert seen["heat"]["crosses"], "the fixture has a hot day, or this test proves nothing"
+RULE = {"key": "heat", "label": {"en": "Heat", "id": "Panas", "es": "Heat"}, "line": 39, "unit": "°C", "sources": [BMKG, OM], "crosses": []}
+SWELL = {"key": "swell", "label": {"en": "Big swell", "id": "Ombak", "es": "Big swell"}, "line": 2.5, "unit": "m",
+         "sources": [MAR, "forecast-gfswave"], "crosses": [long["days"][1]["date"]]}
+ruled = answer([W_OM, W_CAMS, W_MAR, W_BMKG], FULL_ROWS, hours=72, rules=[RULE, SWELL])["watches"]
+assert ruled == [RULE, seen["air"], SWELL], ruled
 
 # the whole answers, as Task 6 reads them
 FX = os.path.join(ROOT, "tests", "data", "forecast")

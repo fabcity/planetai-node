@@ -148,7 +148,10 @@ async function serve(kind, packs) {
     new Promise((_, stop) => { late = setTimeout(() => stop(no(`gave no address in ${START / 1000} seconds`)), START); })]).finally(() => clearTimeout(late));
   const base = first.match(/http:\/\/[^\s/]+/)[0], answers = {};
   await Promise.all(['health', 'layers', 'issues', 'alerts', 'actions', 'packs'].map(async k => { answers[k] = await (await fetch(`${base}/${k}`)).json(); }));
-  return { kind, packs, base, answers, may: known(answers) };
+  /* what the foot of Now reads as well; a node without the pack, or without a model of its own, answers none */
+  const more = ['forecast?hours=72', 'insights', 'predict', ...answers.layers.layers.map(l => `layers/${l.key}/hours`)], also = {};
+  await Promise.all(more.map(async k => { const r = await fetch(`${base}/${k}`); if (r.ok) also[k] = await r.json(); }));
+  return { kind, packs, base, answers, may: known({ ...answers, ...also }) };
 }
 let outside = 0, opened = 0;
 async function open(browser, node, size, theme, more = {}, trouble = false) {
@@ -159,8 +162,9 @@ async function open(browser, node, size, theme, more = {}, trouble = false) {
   await context.addInitScript(([t]) => { localStorage.setItem('planetai_theme', t); localStorage.setItem('planetai_act', 'a-made-up-word'); }, [theme]);
   const page = await context.newPage();
   page.on('pageerror', e => fail(where, `threw ${e.message}`));
-  /* a node with no model says so with a 404 on this one route, and the browser writes that down as an error of its own */
-  const none = (url, status) => status === 404 && new URL(url).pathname === '/ask/status';
+  /* A node with no model says so with a 404 on this one route, and one with no forecast pack on the other. The browser writes each down as an error of its own. */
+  const quiet = node.packs === 'none' ? ['/ask/status', '/forecast'] : ['/ask/status'];
+  const none = (url, status) => status === 404 && quiet.includes(new URL(url).pathname);
   if (!trouble) page.on('console', m => { if (m.type() === 'error' && !(/\b404\b/.test(m.text()) && none(m.location().url || node.base, 404))) fail(where, `console: ${m.text().slice(0, 160)}`); });
   if (!trouble) page.on('response', r => { if (r.status() >= 400 && !none(r.url(), r.status())) fail(where, `${r.status()} for ${new URL(r.url()).pathname}`); });
   await page.goto(`${node.base}/?layout=next`);
@@ -304,11 +308,22 @@ async function doors(browser, node, size) {
    answers with what it found wrong, a line for each. The file has the door's name; one for a part of a door says which
    with `export const door = '<its door>'`. */
 const TABS = readdirSync(new URL('checks/', import.meta.url)).filter(f => f.endsWith('.mjs')).map(f => f.slice(0, -4));
-async function tab(browser, node, size, name) {
-  const { run, door = name } = await import(new URL(`checks/${name}.mjs`, import.meta.url)), { page, where, close } = await open(browser, node, size, 'dark');
+async function tab(browser, node, size, name, theme = 'dark') {
+  const { run, door = name } = await import(new URL(`checks/${name}.mjs`, import.meta.url)), { page, where, close } = await open(browser, node, size, theme);
   await page.click(`[data-door="${door}"]`);
   (await run(page, node.kind)).forEach(x => fail(`${where}, ${name}`, x));
   await close();
+}
+/* The faults a tab's own check says it finds, `export const spoils`, each made on a page just opened. */
+async function spoilTab(browser, node, name) {
+  const { run, door = name, spoils = {} } = await import(new URL(`checks/${name}.mjs`, import.meta.url));
+  for (const [fault, [change, want]] of Object.entries(spoils)) {
+    const { page, close } = await open(browser, node, 'laptop', 'dark');
+    await page.click(`[data-door="${door}"]`); await page.waitForLoadState('networkidle');
+    await page.evaluate(change);
+    if (!(await run(page, node.kind)).join(' ').includes(want)) fail(`the ${name} check itself`, `${fault} was not found`);
+    await close();
+  }
 }
 /* ---- the check checks itself: each of these is a fault somebody could make ---- */
 async function spoil(browser, node) {
@@ -335,7 +350,7 @@ async function spoil(browser, node) {
   }
   for (const [name, [style, want]] of Object.entries({
     'a link too short for a finger': ['.nx-note a::after { content: none; }', '"Leave this one" gives a finger'],
-    'a link that covers another': ['.nx-later .nx-in a::after { inset: -900px 0; }', 'partly under'],
+    'a link that covers another': ['.nx-note a::after { inset: -900px 0; }', 'partly under'],
   })) {
     await page.reload(); await page.waitForSelector('.nx-fig b'); await page.addStyleTag({ content: style });
     if (!(await page.evaluate(touch, [...FINGER, 'body'])).join(' ').includes(want)) fail('the check itself', `${name} was not found`);
@@ -358,8 +373,9 @@ try {
   const home = nodes[0], answering = await serve('home', 'own');
   const jobs = nodes.flatMap(n => Object.keys(SIZES).flatMap(s => ['dark', 'paper'].map(t => () => read(n, browser, s, t))));
   jobs.push(...nodes.map(n => () => finger(browser, n)));
-  jobs.push(() => keyboard(browser, answering), () => motion(browser, home), () => trouble(browser, home), () => zone(browser, home), () => spoil(browser, home));
+  jobs.push(() => keyboard(browser, answering), () => motion(browser, home), () => trouble(browser, home), () => zone(browser, home), () => spoil(browser, home), ...TABS.map(t => () => spoilTab(browser, home, t)));
   for (const n of nodes.filter(n => n.packs === 'own')) for (const w of Object.keys(WIDTHS)) jobs.push(() => doors(browser, n, w), ...TABS.map(t => () => tab(browser, n, w, t)));
+  for (const n of nodes.filter(n => n.packs !== 'own')) jobs.push(...['phone', 'laptop'].flatMap(w => ['dark', 'paper'].flatMap(theme => TABS.map(t => () => tab(browser, n, w, t, theme)))));
   /* No pack here fills the list, so nothing waits behind "more" on these nodes. This one is the first with its last two layers folded away. */
   const all = home.answers.layers.layers, folded = { ...home, packs: 'folded', folded: true, answers: { ...home.answers, layers: { ...home.answers.layers, layers: all.map((l, i) => ({ ...l, more: i >= all.length - 2 })) } } };
   jobs.push(() => read(folded, browser, 'phone', 'dark'), () => read(folded, browser, 'laptop', 'paper'));

@@ -99,7 +99,7 @@ heard(HOUSE, "compost_temp_c", 66.6, 1)
 heard(HOUSE, "turnout_pct", 61.6, 1)
 
 NEVER = (HOUSE, YARD, ROOM, "zz-", "-33.0", "-140.0", "777.7", "555")
-SHAPE = ("key", "unit", "dp", "model", "line", "hours", "heard", "of")
+SHAPE = ("key", "unit", "dp", "model", "line", "hours", "low", "high", "heard", "of")
 
 
 def ask(key, trusted):
@@ -128,6 +128,7 @@ for kind in ("community", ""):
         assert status == 200 and tuple(a) == SHAPE, (status, a)
         assert (a["key"], a["unit"], a["dp"], a["model"], a["line"]) == ("tide", "m", 1, True, None), a
         assert (a["heard"], a["of"], len(a["hours"])) == (23, 24, 23), a
+        assert (a["low"], a["high"]) == tuple(f(h["value"] for h in a["hours"]) for f in (min, max)), a
         assert [h["at"] for h in a["hours"]] == [at(k) for k in range(23, -1, -1) if k != 5], a["hours"]
         assert a["hours"][-1] == {"at": at(0), "value": 1.0, "over": False}, a["hours"][-1]
         assert all(h["value"] for h in a["hours"]), "a missing hour is not a zero"
@@ -136,6 +137,7 @@ for kind in ("community", ""):
         status, a = ask("minutes", trusted)
         assert status == 200 and tuple(a) == SHAPE + ("why",), (status, a)
         assert (a["hours"], a["heard"], a["of"]) == ([], 0, 0), a
+        assert (a["low"], a["high"]) == (None, None), a
         assert set(a["why"]) == {"en", "id", "es"} and all(a["why"].values()), a["why"]
         assert a["why"]["en"] == "This is read once a year, so it has no hours to show.", a["why"]
 

@@ -484,4 +484,28 @@ assert P.outcomes_job(at("2026-12-09T07:10"), c2) == 2 and {o["hazard"] for o in
 assert any("ZeroDivisionError" in line for line in cap.lines)
 print("  outcomes: nothing before 07:00; then one row per hazard that has one, once; yesterday's open heads lapse")
 
+# what the page says the node watches for: each rule with a forecast behind it, and the days its own agreement holds
+import feeds  # noqa: E402
+
+c4, now4, d1, d2 = Cur(), at("2026-12-09T09:00"), date(2026, 12, 10), date(2026, 12, 11)
+run = lambda hz, src, day, v, when=now4: c4.runs.append(dict(hazard=hz, source=src, day=day, value=v, peak_hour=14, lead_h=20, at=when))  # noqa: E731
+run("rain", "forecast-bmkg", d1, 60), run("rain", "forecast-om", d1, 30)      # one over its line, the other past half
+run("rain", "forecast-bmkg", d2, 60), run("rain", "forecast-om", d2, 5)       # only one of the two says so
+run("heat", "forecast-om", d1, 41)                                             # one source alone never agrees
+run("swell", "forecast-marine", d1, 3, now4 - timedelta(days=3))               # too old to be a forecast
+W_hazards, W.hazards = W.hazards, lambda *a, **k: [RAIN, HEAT, SWELL, SMOKE]
+seen = P.watching([d1, d2], now4, c4)
+assert [(x["key"], x["line"], x["unit"], x["crosses"]) for x in seen] == \
+    [("rain", 50, "mm", ["2026-12-10"]), ("heat", 39, "°C", [])], seen
+assert seen[0]["sources"] == ["forecast-bmkg", "forecast-om"] and seen[1]["sources"] == ["forecast-om"]
+labels = {f["name"]: f["label"] for f in feeds.catalogue("en")}
+assert seen[0]["label"]["en"] == labels["rain"] and set(seen[0]["label"]) == {"en", "id"}, seen[0]["label"]
+is_house, P.placewords.is_house = P.placewords.is_house, lambda: True
+assert P.watching([d1, d2], now4, c4) == [], "a home runs no warning rules"
+P.placewords.is_house = is_house
+W.hazards = lambda *a, **k: 1 / 0
+assert P.watching([d1, d2], now4, c4) == [], "a fault here never takes the forecast down"
+W.hazards = W_hazards
+print("  watching: a rule with a forecast behind it, the days both sources agree, nothing on a home")
+
 print("warn_pg: the record of every run, shadow heads-ups and the daily outcomes")

@@ -557,6 +557,19 @@ assert r[9].startswith("00:00") and "house 24.0" in r[9], r[9]
 r = now(f"show({D(series={'room': [None] * 5 + [21] + [None] * 18, 'yard': None, 'ring': None, 'region': None})}); console.log(JSON.stringify([/class=\"nx-lone\"/.test(out()), /NaN|undefined/.test(out())]))")
 assert r == [True, False], ("one hour alone is not a dot", r)
 # the figure of an opened layer that has no issue carries the same words as its key
+# a layer a model works out, with no issue of its own, shows its last day: an hour that is missing leaves a gap
+LASTDAY = """const d = """ + D() + """, l = d.layers.layers.find(x => x.key === 'other'); l.figure.model = MODEL;
+const hour = h => new Date(Date.parse(d.layers.as_of) - h * 36e5).toISOString().slice(0, 13) + ':00:00Z';
+ANSWERS['layers/other/hours'] = {key: 'other', unit: 'm', dp: 1, model: true, line: 3, low: 1, high: 5, heard: 4, of: 24, hours: [{at: hour(5), value: 1}, {at: hour(4), value: 2}, {at: hour(2), value: 5}, {at: hour(1), value: 4}]};
+show(d); NX.emit('layer', 'other'); await wait(); show(d); await wait();
+const path = (/class="nx-trace" d="([^"]*)"/.exec(out()) || [])[1] || ''; console.log(JSON.stringify([(path.match(/M/g) || []).length, text(out()), asked('layers/other/hours'), (out().match(/nx-daystrip/g) || []).length]))"""
+r = now(LASTDAY.replace("MODEL", "true"))
+assert r[0] == 2 and "last day: 1.0 to 5.0" in r[1] and "line at 3" in r[1], ("the missing hour was drawn over, or the last day is not there", r)
+assert r[2:] == [1, 1], ("the same day is asked for again on every redraw", r)
+r = now(LASTDAY.replace("MODEL", "false"))
+assert r[2:] == [0, 0], ("a layer nobody modelled asked for hours", r)
+print("  · a layer from a model shows its last day, and an hour that is missing leaves a gap")
+
 ALONE = """const alone = (hour, silent) => { const d = """ + D() + """, l = d.layers.layers.find(x => x.key === 'other'); NX.state.phase = silent ? 'silent' : 'live';
 Object.assign(l, {issue: null, state: 'live', figure: {value: 3, unit: 'm', dp: 0, model: false, label: {en: 'this hour'}}, time: {this_hour: hour, at: '2026-10-06T11:00:00Z', word: {en: 'today'}}});
 show(d); NX.emit('layer', 'other'); const m = /<dt>([^<]*)</.exec(out()); return m && m[1]; };
