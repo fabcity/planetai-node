@@ -185,6 +185,40 @@ async function read(node, browser, size, theme) {
   await close();
 }
 
+/* ---- what a finger can press, on a phone 390 px wide ---- */
+const FINGER = [24, 44], HAND = { viewport: { width: 390, height: 844 } };       // at least this wide and this high
+/* Runs in the browser. From the middle of each thing that can be pressed it walks out until something else would take the
+   press, so it measures what a finger finds and not what is drawn. The one pixel added is the middle. Then nine
+   points over what is drawn must not belong to another thing that can be pressed. */
+function touch([wide, high, inside]) {
+  const said = new Set(), press = ':is(a[href], button, summary, input, textarea)';
+  document.documentElement.style.scrollBehavior = 'auto';
+  for (const el of document.querySelectorAll(`${inside} ${press}`)) {
+    if (el.disabled || el.closest('.nx-skip') || !el.checkVisibility({ checkVisibilityCSS: true })) continue;
+    el.scrollIntoView({ block: 'center' });
+    const r = el.getClientRects()[0], x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const taker = (dx, dy) => { const hit = document.elementFromPoint(x + dx, y + dy); return hit && hit.closest(press); };
+    const reach = (dx, dy, most) => { let n = 0; while (n < most && taker(dx * (n + 1), dy * (n + 1)) === el) n += 1; return n; };
+    const across = reach(-1, 0, wide) + reach(1, 0, wide) + 1, up = reach(0, -1, high) + reach(0, 1, high) + 1;
+    const name = `"${(el.innerText || el.getAttribute('aria-label') || el.id).trim().split('\n')[0].slice(0, 40)}"`;
+    if (across < wide || up < high) said.add(`${name} gives a finger ${across < wide ? `${across} px across` : `${up} px up and down`}`);
+    const over = [-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => taker(i * (r.width / 2 - 1), j * (r.height / 2 - 1)))).find(t => t && t !== el);
+    if (over) said.add(`${name} is partly under "${over.innerText.trim().slice(0, 40)}"`);
+  }
+  return [...said];
+}
+async function finger(browser, node) {
+  const { page, where, close } = await open(browser, node, 'phone', 'dark', HAND), said = new Set();
+  const say = async inside => (await page.evaluate(touch, [...FINGER, inside])).forEach(x => said.add(x));
+  await say('body');
+  for (const { key } of node.answers.layers.layers) {
+    await page.evaluate(k => { const b = document.querySelector(`.nx-key[data-layer="${k}"]`); if (b) b.click(); }, key);
+    await say('#nx-open');
+  }
+  said.forEach(x => fail(`${where}, 390 px`, x));
+  await close();
+}
+
 /* ---- by keyboard alone, from the bar to an answered ask ---- */
 async function keyboard(browser, node) {
   const { page, close } = await open(browser, node, 'laptop', 'dark'), where = 'keyboard alone';
@@ -261,6 +295,13 @@ async function spoil(browser, node) {
     const said = faults(await page.evaluate(`${change};\n(${look})()`), node).join(' ');
     for (const w of want) if (!said.includes(w)) fail('the check itself', `${name} was not found`);
   }
+  for (const [name, [style, want]] of Object.entries({
+    'a link too short for a finger': ['.nx-note a::after { content: none; }', '"Leave this one" gives a finger'],
+    'a link that covers another': ['.nx-later .nx-in a::after { inset: -900px 0; }', 'partly under'],
+  })) {
+    await page.reload(); await page.waitForSelector('.nx-fig b'); await page.addStyleTag({ content: style });
+    if (!(await page.evaluate(touch, [...FINGER, 'body'])).join(' ').includes(want)) fail('the check itself', `${name} was not found`);
+  }
   await close();
 }
 
@@ -269,6 +310,7 @@ try {
   const nodes = await Promise.all(['home', 'community'].flatMap(k => ['own', 'all', 'none'].map(p => serve(k, p))));
   const home = nodes[0], answering = await serve('home', 'own');
   const jobs = nodes.flatMap(n => Object.keys(SIZES).flatMap(s => ['dark', 'paper'].map(t => () => read(n, browser, s, t))));
+  jobs.push(...nodes.map(n => () => finger(browser, n)));
   jobs.push(() => keyboard(browser, answering), () => motion(browser, home), () => trouble(browser, home), () => zone(browser, home), () => spoil(browser, home));
   /* No pack here fills the list, so nothing waits behind "more" on these nodes. This one is the first with its last two layers folded away. */
   const all = home.answers.layers.layers, folded = { ...home, packs: 'folded', folded: true, answers: { ...home.answers, layers: { ...home.answers.layers, layers: all.map((l, i) => ({ ...l, more: i >= all.length - 2 })) } } };

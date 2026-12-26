@@ -109,8 +109,7 @@ def adoptable(home_cell: str, local_points: list[tuple[float, float]]) -> set[st
 
 def _node_point(home_cell: str) -> tuple[float, float]:
     """NODE_LAT/NODE_LON when they fall in home_cell, else the cell's centre. Adoption measures the old 500 m from
-    the node's own point: node #1's two Smart Citizen kits are 250 and 273 m from it but 534 and 564 m from its
-    cell's centre."""
+    this point."""
     try:
         lat, lon = float(os.getenv("NODE_LAT") or "x"), float(os.getenv("NODE_LON") or "x")
         if home(lat, lon) == home_cell:
