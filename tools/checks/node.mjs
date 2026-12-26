@@ -6,7 +6,7 @@ const look = async () => {
   const said = [], all = (s, on = document) => [...on.querySelectorAll(s)], text = e => (e ? e.textContent.replace(/\s+/g, ' ').trim() : '');
   const num = v => Number(v).toLocaleString('en-US'), door = document.querySelector('#nx-node');
   all('.nx-nd-shut .nx-nd-fold').forEach(b => { if (b.checkVisibility()) b.click(); });
-  all('.nx-nd-more[aria-expanded="false"]').forEach(b => b.click());
+  all('[data-node-rest][aria-expanded="false"]').forEach(b => b.click());
   if (!text(document.querySelector('#nx-node-h'))) said.push('the tab has no heading');
   const kept = ((health || {}).kept || {}).readings;
   if (typeof kept === 'number' && !text(document.querySelector('#nx-node-flow')).includes(num(kept))) said.push(`${num(kept)} readings kept and the drawing does not say it`);

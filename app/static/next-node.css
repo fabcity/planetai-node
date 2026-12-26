@@ -115,21 +115,38 @@ a.nx-nd-key { border-bottom-color: var(--nx-cyan); color: var(--nx-cyan); }
 .nx-nd-feeds li b, .nx-nd-feeds li span { font-size: 14px; }
 
 /* the packs, a hexagon each */
-.nx-nd-hive { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 14px; align-items: start; }
+.nx-nd-hive { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); gap: 24px 36px; align-items: start; }
 @media (max-width: 1000px) { .nx-nd-hive { grid-template-columns: minmax(0, 1fr); } }
 .nx-nd-comb { display: flex; flex-direction: column; align-items: center; padding-bottom: 8px; }
+@media (min-width: 721px) {
+  .nx-nd-comb.nx-nd-round { display: block; position: relative; padding: 0; }
+  .nx-nd-comb.nx-nd-round .nx-nd-pack { position: absolute; transform: translate(-50%, -50%); }
+}
+.nx-nd-rest { display: block; margin: 12px auto 0; }
+.nx-nd-lead { margin: 0 0 16px; font-size: 16px; }
 .nx-nd-comb-row { display: flex; justify-content: center; gap: 4px; margin-top: -26px; }
 .nx-nd-comb-row:first-child { margin-top: 0; }
-.nx-nd-pack { position: relative; width: 112px; height: 129px; padding: 0; border: 0; background: none; cursor: pointer; }
+/* the press is on the drawn cell, so the corners of its box do not cover the cell beside it */
+.nx-nd-pack { position: relative; display: grid; place-items: center; pointer-events: none; place-items: center; width: 112px; height: 129px; padding: 0; border: 0; background: none; color: var(--nx-ink); cursor: pointer; }
 .nx-nd-pack svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.nx-nd-pack path { fill: var(--c, var(--nx-ink)); fill-opacity: .18; stroke: var(--c, var(--nx-ink)); stroke-width: 1.5; pointer-events: visiblePainted; }
-.nx-nd-pack span { position: relative; display: block; padding: 0 12px; font: 600 11px/1.3 var(--nx-text); }
-.nx-nd-pack[data-state="quiet"] path { fill-opacity: 0; }
-.nx-nd-pack[data-state="off"] path { fill-opacity: 0; stroke-dasharray: 4 5; stroke: var(--nx-wire-on); }
-.nx-nd-pack[data-state="off"] span { color: var(--nx-mute); }
-.nx-nd-pack[data-state="stopped"] path { fill-opacity: 0; stroke: var(--nx-amber); stroke-dasharray: 10 4; }
-.nx-nd-pack[aria-pressed="true"] { outline: none; }
-.nx-nd-pack[aria-pressed="true"] path { stroke: var(--nx-amber); stroke-width: 3.5; }
+.nx-nd-pack path { fill: var(--c, var(--nx-ink)); fill-opacity: .14; stroke: var(--c, var(--nx-ink)); stroke-width: 2.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: all; }
+.nx-nd-pack span { position: relative; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; max-width: 82%; overflow: hidden; font: 600 12.5px/1.2 var(--nx-display); text-align: center; overflow-wrap: anywhere; }
+.nx-nd-pack[data-state="quiet"] path { fill: var(--nx-key); fill-opacity: .4; stroke-width: 2; }
+.nx-nd-pack[data-state="off"] path, .nx-nd-pack[data-state="stopped"] path { fill: none; stroke: var(--nx-wire-on); stroke-dasharray: 4 5; stroke-linecap: round; }
+.nx-nd-pack[data-state="stopped"] path { stroke-dasharray: 12 6; }
+.nx-nd-pack[data-state="off"] span, .nx-nd-pack[data-state="stopped"] span { color: var(--nx-mute); }
+@media (hover: hover) { .nx-nd-pack:hover path { fill-opacity: .32; } }
+.nx-nd-pack:focus-visible { outline: none; }
+.nx-nd-pack:focus-visible path { stroke: var(--nx-ink); stroke-width: 6; stroke-dasharray: none; }
+.nx-nd-pack[aria-pressed="true"] path { stroke: var(--nx-amber); stroke-width: 5; stroke-dasharray: none; }
+.nx-nd-count { list-style: none; margin: 0 0 14px; padding: 0; }
+.nx-nd-count li { display: grid; grid-template-columns: 24px 44px minmax(0, 1fr); gap: 0 10px; align-items: center; min-height: 40px; color: var(--nx-mute); font-size: 14px; line-height: 1.35; }
+.nx-nd-count b { font: 600 22px/1 var(--mono); color: var(--nx-ink); }
+.nx-nd-count svg { width: 22px; height: 24px; }
+.nx-nd-count path { fill: none; stroke: var(--nx-ink); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.nx-nd-count li[data-state="on"] path { fill: var(--nx-ink); fill-opacity: .4; }
+.nx-nd-count li[data-state="off"] path { stroke: var(--nx-mute); stroke-dasharray: 3 3; }
+.nx-nd-count li[data-state="stopped"] path { stroke: var(--nx-mute); stroke-dasharray: 12 6; }
 [data-c="sky"] { --c: var(--layer-sky); }
 [data-c="satellite"] { --c: var(--layer-satellite); }
 [data-c="heat"] { --c: var(--layer-heat); }
@@ -145,14 +162,11 @@ a.nx-nd-key { border-bottom-color: var(--nx-cyan); color: var(--nx-cyan); }
 @media (max-width: 720px) {
   .nx-nd-comb-row { margin-top: -6vw; }
   .nx-nd-pack { width: 27vw; height: 31vw; max-width: 112px; max-height: 129px; }
-  .nx-nd-pack span { padding: 0 6px; font-size: 10px; }
+  .nx-nd-pack span { font-size: 10.5px; }
 }
 .nx-nd-legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .nx-nd-legend li { display: grid; grid-template-columns: 22px auto; column-gap: 8px; align-items: baseline; font-size: 13px; color: var(--nx-mute); }
 .nx-nd-legend li::before { content: ""; width: 16px; height: 18px; grid-row: span 2; align-self: center; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); background: var(--nx-key-on); }
-.nx-nd-legend li[data-state="on"]::before { background: var(--nx-ink); }
-.nx-nd-legend li[data-state="off"]::before { background: var(--nx-hair); }
-.nx-nd-legend li[data-state="stopped"]::before { background: var(--nx-amber); }
 .nx-nd-legend li[data-state="radio"]::before { background: var(--nx-cyan); }
 .nx-nd-legend li b { font: 700 18px/1.2 var(--mono); color: var(--nx-ink); }
 .nx-nd-legend li[data-state="radio"] b { font: 600 14px/1.3 var(--nx-text); }
@@ -217,7 +231,6 @@ a.nx-nd-key { border-bottom-color: var(--nx-cyan); color: var(--nx-cyan); }
 .nx-nd-pips path { fill: var(--nx-amber); }
 .nx-nd-feeds li[data-kind="model"] .nx-nd-pips path { fill: none; stroke: var(--nx-ink); }
 .nx-nd-feeds li[data-kind="map"] .nx-nd-pips path { fill: none; stroke: var(--nx-ink); stroke-dasharray: 2 2; }
-.nx-nd-more { align-self: flex-start; margin: 14px 0 4px; }
 /* stacked, each way in and each way out joins the line down the side */
 @media (max-width: 900px) {
   .nx-nd-col { position: relative; padding-left: 16px; }

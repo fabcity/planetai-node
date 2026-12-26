@@ -135,6 +135,18 @@ def a_pack_pressed():
     assert 'data-state="off"' in got[1]
 
 
+def the_packs_in_words_and_round():
+    got = node("await wake(); out([text('nx-node-packs'), html('nx-node-packs')]);")
+    n = got[1].count('class="nx-nd-pack"')
+    assert f"{n} packs on this node, each one a folder." in got[0], got[0][:200]
+    assert "takes its place here by itself" in got[0] and "nx-screen" not in got[1], got[1][:200]
+    # one middle cell, then rings round it: no two at one place, none further out than the ring it fills
+    at = re.findall(r'data-x="([-0-9.]+)" data-y="([-0-9.]+)"', got[1])
+    assert len(at) == n == len(set(at)) and float(at[0][0]) == 0 == float(at[0][1]), at
+    phone = node("NARROW = true; await wake(); out(html('nx-node-packs'));")
+    assert "data-x" not in phone and "nx-nd-comb-row" in phone, phone[:200]
+
+
 def a_community_node_has_no_house():
     got = node("ANSWERS.health.kind = 'community'; await wake(); out(all() + ' ' + text('nx-node-home-sum') + ' ' + text('nx-node-take-sum'));")
     assert not re.search(r"\b(house|household|home(?! Assistant))\b", got, re.I), re.findall(r".{40}\b(?:house|household|home(?! Assistant))\b.{20}", got, re.I)
@@ -142,7 +154,7 @@ def a_community_node_has_no_house():
 
 if __name__ == "__main__":
     for t in (every_part_is_drawn, share_unknown_shuts_every_gate, pause_shows_what_the_node_answered, a_sensor_half_heard,
-              the_index_in_three_states, what_can_be_taken, a_stranger, around_without_presence, a_pack_pressed, a_community_node_has_no_house):
+              the_index_in_three_states, what_can_be_taken, a_stranger, around_without_presence, a_pack_pressed, the_packs_in_words_and_round, a_community_node_has_no_house):
         t()
         print(f"  ok  {t.__name__}")
     print("test_next_node: ok")

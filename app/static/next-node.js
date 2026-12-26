@@ -184,22 +184,54 @@
   const packRows = () => ((got['packs/all'] || {}).packs || []).filter(p => p.installed !== false);
   const stateOf = p => (p.on === false ? 'off' : (p.shows || []).length ? 'on' : p.loaded === false ? 'stopped' : 'quiet');
 
+  /* the first n places of a honeycomb, from the middle out, in units of one cell's radius */
+  function places(n) {
+    const all = [];
+    for (let q = -12; q <= 12; q++) for (let r = -12; r <= 12; r++) all.push([Math.sqrt(3) * (q + r / 2), 1.5 * r]);
+    const far = c => Math.hypot(c[0], c[1] * 1.05) + 0.001 * Math.atan2(c[1], c[0]);
+    return all.sort((a, b) => far(a) - far(b)).slice(0, n);
+  }
+  /* how wide a cell can be when they all stand round one, and none when the names would no longer fit */
+  function radius(at) {
+    const reach = Math.max(...at.map(c => Math.abs(c[0]))) + 0.87, r = Math.min(66, ($('nx-node-packs').clientWidth || 860) * (narrow() ? 1 : 0.7) / (2 * reach));
+    return !narrow() && at.length <= 91 && r >= 55 ? r : 0;
+  }
+  function settle(at, r) {
+    const comb = $('nx-node-packs').querySelector('.nx-nd-comb'); if (!comb) return;
+    const top = Math.min(...at.map(c => c[1])) - 1, foot = Math.max(...at.map(c => c[1])) + 1;
+    comb.style.height = `${Math.ceil((foot - top) * r)}px`;
+    comb.querySelectorAll('[data-x]').forEach(el => {
+      el.style.width = `${(r * 1.732 - 4).toFixed(1)}px`; el.style.height = `${(r * 2 - 4).toFixed(1)}px`;
+      el.style.left = `calc(50% + ${(el.dataset.x * r).toFixed(1)}px)`; el.style.top = `${((el.dataset.y - top) * r).toFixed(1)}px`;
+    });
+  }
+
+  const SAID = { on: ['brings something today', 'bring something today'], quiet: ['has brought nothing yet', 'have brought nothing yet'],
+    off: ['is switched off', 'are switched off'], stopped: ['was not loaded', 'were not loaded'] };
+  const HEXAGON = 'M50 2L98 29.9V85.6L50 113.5L2 85.6V29.9Z';
+  let round = 0;
   function packs() {
     const list = packRows(), box = $('nx-node-packs');
     if (!list.length) { box.innerHTML = '<p class="nx-nd-quiet">The node did not list its packs.</p>'; $('nx-node-pack').innerHTML = ''; return; }
-    const cell = (p, i) => `<button type="button" class="nx-nd-pack" data-node-pack="${i}" data-state="${stateOf(p)}" data-c="${esc(colour(p.id))}" aria-pressed="${chosen === i}">`
-      + `<svg viewBox="0 0 100 115.47" aria-hidden="true" focusable="false"><path d="M50 2L98 29.9V85.6L50 113.5L2 85.6V29.9Z"/></svg><span>${esc(say(p.name))}</span></button>`;
-    const wide = narrow() ? [3, 2] : [6, 5], lines = [], order = ['on', 'quiet', 'off', 'stopped'];
-    const sorted = list.map((p, i) => [p, i]).sort((a, b) => order.indexOf(stateOf(a[0])) - order.indexOf(stateOf(b[0])));
-    const used = sorted.filter(([p]) => stateOf(p) === 'on'), rest = sorted.length - used.length, short = narrow() && used.length && rest;
-    const shown = short && !everyPack ? used : sorted;
-    for (let i = 0, r = 0; i < shown.length; r++) { const n = wide[r % 2]; lines.push(`<div class="nx-nd-comb-row">${shown.slice(i, i + n).map(([p, k]) => cell(p, k)).join('')}</div>`); i += n; }
-    const more = short ? `<button type="button" class="nx-nd-key nx-nd-more" data-node-rest aria-expanded="${everyPack}">${everyPack ? 'Only the ones in use' : `${num(rest, 0)} more, quiet or off`}</button>` : '';
-    const count = s => list.filter(p => stateOf(p) === s).length;
-    const legend = [['on', 'bring something'], ['quiet', 'have brought nothing yet'], ['off', 'are switched off'], ['stopped', 'were not loaded']]
-      .filter(([s]) => count(s)).map(([s, w]) => `<li data-state="${s}"><b>${num(count(s), 0)}</b><span>${w}</span></li>`).join('');
-    box.innerHTML = `<div class="nx-screen nx-nd-screen nx-nd-hive"><div class="nx-nd-comb">${lines.join('')}${more}</div><ul class="nx-nd-legend">${legend}</ul></div>`
-      + '<p class="nx-nd-note">Press a pack to see what it brings and where it shows.</p>';
+    const cell = (p, i, c) => `<button type="button" class="nx-nd-pack" data-node-pack="${i}" data-state="${stateOf(p)}" data-c="${esc(colour(p.id))}"${c ? ` data-x="${c[0].toFixed(3)}" data-y="${c[1].toFixed(3)}"` : ''} aria-pressed="${chosen === i}">`
+      + `<svg viewBox="0 0 100 115.47" aria-hidden="true" focusable="false"><path d="${HEXAGON}"/></svg><span>${esc(say(p.name))}</span></button>`;
+    const order = Object.keys(SAID), sorted = list.map((p, i) => [p, i]).sort((a, b) => order.indexOf(stateOf(a[0])) - order.indexOf(stateOf(b[0])));
+    const at = places(sorted.length), used = sorted.filter(([p]) => stateOf(p) === 'on'), rest = sorted.length - used.length;
+    let drawn = '', more = '';
+    round = radius(at);
+    if (round) drawn = sorted.map(([p, k], i) => cell(p, k, at[i])).join('');
+    else {
+      const short = used.length && rest, shown = short && !everyPack ? used : sorted, wide = narrow() ? 3 : 5;
+      for (let i = 0, r = 0; i < shown.length; r++) { const n = wide - r % 2; drawn += `<div class="nx-nd-comb-row">${shown.slice(i, i + n).map(([p, k]) => cell(p, k)).join('')}</div>`; i += n; }
+      if (short) more = `<button type="button" class="nx-nd-key nx-nd-rest" data-node-rest aria-expanded="${everyPack}">${everyPack ? 'Only the ones in use' : `${num(rest, 0)} more, quiet or off`}</button>`;
+    }
+    const counts = order.map(s => [s, list.filter(p => stateOf(p) === s).length]).filter(c => c[1]);
+    const said = ([s, n]) => SAID[s][n === 1 ? 0 : 1];
+    const legend = counts.map(c => `<li data-state="${c[0]}"><svg viewBox="0 0 100 115.47" aria-hidden="true" focusable="false"><path d="${HEXAGON}"/></svg><b>${num(c[1], 0)}</b><span>${said(c)}</span></li>`).join('');
+    box.innerHTML = `<p class="nx-nd-lead">${plural(list.length, 'pack on this node, a folder of its own', 'packs on this node, each one a folder')}. ${num(counts[0][1], 0)} ${said(counts[0])}.</p>`
+      + `<div class="nx-nd-hive"><div><div class="nx-nd-comb${round ? ' nx-nd-round' : ''}">${drawn}</div>${more}</div><div><ul class="nx-nd-count">${legend}</ul>`
+      + '<p class="nx-nd-note">Press a pack to see what it brings and where it shows. A new one takes its place here by itself, and on the other pages if it has figures.</p></div></div>';
+    if (round) settle(at, round);
     pack();
   }
   function pack() {
@@ -377,6 +409,11 @@
   $('nx-node').addEventListener('click', press);
   const width = matchMedia(NARROW);
   if (width.addEventListener) width.addEventListener('change', draw);
+  addEventListener('resize', () => {
+    const n = packRows().length; if ($('nx-node').hidden || narrow() || !n) return;
+    const at = places(n), r = radius(at);
+    if (!r !== !round) packs(); else if (r) { round = r; settle(at, r); }
+  });
   NX.on('data', () => { if (!$('nx-node').hidden) load(); });
   NX.door('node', { title: 'Node', open: () => { load(); }, draw: () => {} });
 })();
