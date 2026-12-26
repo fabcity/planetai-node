@@ -574,14 +574,33 @@ Access: token
 
 What each small cell of the node's kilometre holds, from the map and the satellite the place pack keeps. `?cells=small` (default, about 190 m on a side) or `street` (about 70 m). It takes every cell that touches the circle of `PLACE_RADIUS_M`, numbered from the middle outwards. The number is the only name a cell has: no cell id and no coordinate is in the answer. Outlines are metres from the middle of the node's own 497 m cell, as in `/frame/`.
 
-`{as_of, cells, edge_m, radius_m, map_at, satellite_at, whole, list, names, empty}`. `whole` is `{map, satellite, only_satellite, road_m, path_m}` for all the cells together. Each row of `list` is `{n, kind, inside, outline, map, satellite, only_satellite, road_m, path_m, names, share, less}`:
+`{as_of, cells, edge_m, sides, radius_m, map_at, satellite_at, whole, list, names, empty, kinds, sorted}`. `sides` is `{small, street}`, the side of a cell of each size in metres. `whole` is `{map, satellite, only_satellite, road_m, path_m, mapped_of_hundred}` for all the cells together; `mapped_of_hundred` is how many of every hundred buildings the satellite counts are on the map too, null with no count. Each row of `list` is `{n, kind, inside, outline, map, satellite, only_satellite, road_m, path_m, names, share, less}`:
 
 - `map`, `satellite`, `only_satellite`: buildings whose middle falls in the cell, so the cells add up.
 - `share`: `{roof, green, road, water, open}`, whole percent of the cell's area, adding up to 100. A road takes 6 m of ground, a footway or a track takes none.
 - `inside`: percent of the cell inside the circle. `kind`: `{key, en, id, es}`.
-- `less`: `{map, road_m, roof, green}`, how many of the other cells have less, counting the cells at least half inside. It is null for a cell that is less than half inside, or that the node's fetch did not cover in whole.
+- `less`: `{map, only_satellite, road_m, path_m, names, roof, green}`, how many of the other cells have less, counting the cells at least half inside. `only_satellite` is left out with no satellite count. It is null for a cell that is less than half inside, or that the node's fetch did not cover in whole.
+
+`kinds` counts the cells of each kind, `[{key, en, id, es, n}]`, leaving out the kinds with none. `sorted` holds, for each figure in `less`, the values of the ranked cells from least to most, so a cell's `less` is also its place in that line.
 
 `names` groups the named places, each with the number of its cell. `empty` lists the groups the map has nothing of. With no satellite count the satellite figures are null, and with no map for this kilometre `map_at` is null and the lists are empty. The answer is read once and kept ten minutes, or until the map or the satellite is fetched again.
+
+### GET /place/kilometre/plan
+Access: token
+
+The shapes of the node's kilometre, to draw it whole. Same token and same `no-store` as `GET /place/kilometre`, and read once and kept the same way. Every point is `[x, y]` in whole metres from the middle of the node's own 497 m cell, x to the east and y to the north, and everything is cut to the circle of `PLACE_RADIUS_M`. There is no coordinate, cell id or tile number in it.
+
+`{as_of, radius_m, map_at, satellite_at, cell, buildings, only_satellite, roads, paths, green, water, streams, places, left_out}`
+
+- `cell`: `{edge_m, outline}` of the node's own cell.
+- `buildings`, `green`, `water`: areas from the public map, each a list of rings, the outer one first.
+- `only_satellite`: the outlines of the buildings the satellite sees and the map lacks, as areas. Null with no satellite count.
+- `roads`, `paths`: lines from the public map. Footways, tracks and the like are in `paths`.
+- `streams`: river lines, when the hydro pack keeps them.
+- `places`: the named places, `{name, group, at}`, nearest first. `group` is one of the groups of `names` above.
+- `left_out`: how many shapes of a list are not sent, `{}` when all are. An answer carries at most 8,000 buildings of the map and 8,000 of the satellite, 6,000 roads and 6,000 paths, 3,000 green areas, 2,000 water areas, 2,000 streams and 600 places, the nearest the middle first.
+
+Outlines are simplified to about a metre. With no map for this kilometre `map_at` is null and the lists are empty.
 
 ### GET /place/kilometre/{small|street}/{n}.svg and .png
 Access: token
@@ -589,6 +608,11 @@ Access: token
 `GET /place/kilometre/{size}/{n}.svg` and `GET /place/kilometre/{size}/{n}.png`, `size` being `small` or `street`.
 
 Cell `n` of the list above, alone, as a file to save: `cell-12-188m.svg`, the number and the side in metres. It is drawn as `/frame/cell.svg` and `/frame/cell.png` are, with a scale bar under it and the credits under that. There is no figure, no name and no id in the file. A shape the node's fetch did not reach is left out and the file says so. 404 for a number with no cell, or a cell the node keeps nothing over.
+
+### GET /place/kilometre/{small|street}/{n}/request
+Access: token
+
+`GET /place/kilometre/{size}/{n}/request?layer=streams&pack=hydro` answers `{"text"}`: the `curl` call a program would send for that layer in cell `n`, with the cell's id already in it. `layer` and `pack` are keys; leave `pack` out for a layer of the node's own. The text names the cell, so the node never keeps it or logs it. 404 for a number with no cell.
 
 
 ### GET /place/gaps

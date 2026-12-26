@@ -70,16 +70,22 @@ assert set(kilometre.ONE) <= set(kilometre.GROUPS)
 
 # ---------------------------------------------------------------- how many of the other cells have less
 def cell(n, inside, map_, road_m, roof, green):
-    return row(inside=inside, roof=roof, green=green, n=n, map=map_, road_m=road_m)
+    return row(inside=inside, roof=roof, green=green, n=n, map=map_, road_m=road_m) | {
+        "only_satellite": None, "path_m": n, "names": [{"name": "x", "group": "eating"}] * (n % 3)}
 
 
 rows = [cell(1, 100, 5, 40, 10, 50), cell(2, 100, 5, 40, 10, 50), cell(3, 100, 2, 0, 0, 80),
         cell(4, 100, 9, 90, 30, 10), cell(5, 40, 0, 0, 0, 0), cell(6, 50, 1, 500, 1, 1),
         cell(7, 100, 0, 0, 0, 0) | {"held": False}]
-kilometre.rank(rows)
-assert rows[0]["less"] == rows[1]["less"] == {"map": 2, "road_m": 1, "roof": 2, "green": 2}, rows[0]["less"]
-assert rows[3]["less"] == {"map": 4, "road_m": 3, "roof": 4, "green": 1}
-assert rows[5]["less"] == {"map": 0, "road_m": 4, "roof": 1, "green": 0}, "half inside is counted"
+had = kilometre.rank(rows)
+base = lambda r: {k: r["less"][k] for k in ("map", "road_m", "roof", "green")}
+assert had["map"] == [1, 2, 5, 5, 9] and had["road_m"] == [0, 40, 40, 90, 500], "the ranked cells, in order"
+assert "only_satellite" not in had and "only_satellite" not in rows[0]["less"], "no count, no rank by it"
+assert had["names"] == [0, 0, 1, 1, 2] and had["path_m"] == [1, 2, 3, 4, 6]
+assert rows[0]["less"]["names"] == 2 and rows[1]["less"]["path_m"] == 1
+assert base(rows[0]) == base(rows[1]) == {"map": 2, "road_m": 1, "roof": 2, "green": 2}, rows[0]["less"]
+assert base(rows[3]) == {"map": 4, "road_m": 3, "roof": 4, "green": 1}
+assert base(rows[5]) == {"map": 0, "road_m": 4, "roof": 1, "green": 0}, "half inside is counted"
 assert rows[4]["less"] is None, "a cell less than half inside is not ranked"
 assert rows[6]["less"] is None, "nor one the node does not hold in whole"
 print("test_kilometre ok")

@@ -55,4 +55,6 @@ def ask(table: dict, path: str, query: dict) -> tuple[int, dict] | None:
     if not found:
         return None
     said = found({**query, **named})
+    if isinstance(said, tuple):                   # a file comes with its type
+        return (200, *said)
     return (404, {"detail": "Not Found"}) if said is None else (200, said)

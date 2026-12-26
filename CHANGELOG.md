@@ -41,9 +41,15 @@ one more feed for the board. There is also a new page you can try at its own add
   read stays with the area as a whole, because a sensor in one cell can be one household's. A house's report is as it
   was. See [the report](docs/site/report.md#the-two-reports).
 
+one more feed for the board. There is also a new page you can try at its own address, with its Now and its Place working so far.
+
+- **26 Dec: the new page draws your kilometre cell by cell.** The whole plan is there, with the buildings only the
+  satellite sees in their own colour, green, water, roads and the places with a name. Take a cell to see what stands in it, save it as a picture
+  or a drawing, and see the satellite years, the ground that changed and what the map still lacks. On a phone the lower
+  parts start folded. See [Place, on the new page](docs/site/dashboard.md#place-on-the-new-page).
+
 - **26 Dec: the node says what each small part of your kilometre holds.** Buildings, roof, green, road, water and the
-  named places, cell by cell, with the admin or act token, and any one cell as an SVG or PNG to save. No screen draws it
-  yet. It also counts what the map still lacks, at `GET /place/gaps`, and `planetai run place gaps` no longer prints or
+  named places, cell by cell, with the admin or act token, and any one cell as an SVG or PNG to save. It also counts what the map still lacks, at `GET /place/gaps`, and `planetai run place gaps` no longer prints or
   writes the node's latitude and longitude. See
   [the kilometre, cell by cell](docs/site/place.md#the-kilometre-cell-by-cell).
 - **26 Dec: the texts about the node's cells now say which cells they mean.** Some still said the node has seven. A
