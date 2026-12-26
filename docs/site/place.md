@@ -98,6 +98,11 @@ upstream. The first press says what goes, every drawing at its exact place with 
 who can see it upstream. Upstream the node is the map's owner, and who drew each drawing stays here. The second press sends it. If a drawing touches the cell the house stands in, a shared map stops sending until
 you press Share again. **Stop sharing** ends it, and this node asks the node upstream to delete the map.
 
+The notes of a map also come as a spreadsheet, with each one's number, day, words and how far it is from the middle of
+your cell. The page has no button for it yet, so you ask by the address, `/place/maps/<the map's number>/notes.csv`,
+with the act token or the admin token. It holds no coordinates, but a note left on your house still shows roughly where
+the house is.
+
 **A photo on a shared map** goes up as words. The node upstream gets what took it, its note, the words you gave it on
 Data › Images and the day it was taken, and the picture stays here, with where it was taken and who took it. The node
 upstream can ask for the picture. The ask reaches this node within the hour and sits at the top of your maps, with who
@@ -357,6 +362,21 @@ The grid, the rings and every distance are the node's own answers from `GET /geo
 the token, the house's marks say **withheld** where they would stand, the rows that need it say **token-only**, and the
 map opens on the published cell. The street map comes from `/ground/*` once `planetai run place basemap` has run; until
 then Set up lists **The map of this place** under what is left to finish.
+
+## Bring the map in again
+
+When the public map has changed, the node can fetch it again: the buildings and roads around you, and the street tiles
+if a newer build is out. It takes a few minutes, one run at a time and at most every ten minutes, and it says how many
+buildings, roads and names changed. If it stops half way, you keep the map you had. The page has no button for it yet,
+so you ask by the address, with the act token or the admin token:
+
+```bash
+curl -fsS -X POST -H "Authorization: Bearer $(grep '^ADMIN_TOKEN=' ~/planetai/.env | cut -d= -f2)" \
+  localhost:8080/place/redraw
+```
+
+Ask the same address without `-X POST` to see how it went. If you want one wider view, such as your whole island, set
+`GROUND_WIDE_KM` and `GROUND_WIDE_NAME` in Set up first, both of them.
 
 ## Save your cell as a picture or a drawing
 

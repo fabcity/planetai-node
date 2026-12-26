@@ -38,6 +38,7 @@ from zoneinfo import ZoneInfo
 import psycopg
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse
 from psycopg.types.json import Jsonb
 
@@ -411,7 +412,7 @@ _MAP = """SELECT p.id, p.name, p.owner, p.agent, p.shared, p.held, p.share_error
                  (SELECT count(*) FROM place_marks k WHERE k.map_id = p.id)::int AS marks
             FROM place_maps p"""
 _MARK = """SELECT id, map_id, kind, colour, label, note, capture_id, photo, length_m, area_m2, drawn_by, alert_id, event_id,
-                  updated_at, ST_AsGeoJSON(geom)::json AS geometry FROM place_marks"""
+                  created_at, updated_at, ST_AsGeoJSON(geom)::json AS geometry FROM place_marks"""
 # Measured from the geometry the row ends with; `g.geom` is the new one, NULL when the geometry did not change.
 _MEASURE = """length_m = CASE WHEN m.kind = 'line' THEN ST_Length(COALESCE(g.geom, m.geom)::geography) END,
               area_m2 = CASE WHEN m.kind = 'area' THEN ST_Area(COALESCE(g.geom, m.geom)::geography) END"""
@@ -450,21 +451,41 @@ def _yours(m: dict) -> None:
         raise HTTPException(403, f"This map came from {m['from_node']}; it is read-only here.")
 
 
+def _house_ring() -> str | None:
+    """The outline of the house's own res-10 cell, as GeoJSON. None for a node with no point, which has no house."""
+    try:
+        house = geo.home_cell(10)
+    except HTTPException:
+        return None
+    import h3  # noqa: PLC0415
+    ring = [[lng, lat] for lat, lng in h3.cell_to_boundary(house)]
+    return json.dumps({"type": "Polygon", "coordinates": [ring + ring[:1]]})
+
+
+def _flag(cur, shared: bool, marks: list[dict]) -> list[dict]:
+    """`on_house: true` on each drawing that touches the house's cell while its map is shared. The others are as
+    they were."""
+    ring = _house_ring() if shared and marks else None
+    if ring:
+        cur.execute("SELECT id FROM place_marks WHERE id = ANY(%s) AND ST_Intersects(geom, ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326))",
+                    ([k["id"] for k in marks], ring))
+        on = {r["id"] for r in cur.fetchall()}
+        for k in marks:
+            if k["id"] in on:
+                k["on_house"] = True
+    return marks
+
+
+def _drawing(cur, shared: bool, mark_id: int) -> dict:
+    """One drawing as the page reads it."""
+    return _flag(cur, shared, [_one(cur, _MARK + " WHERE id = %s", mark_id)])[0]
+
+
 def _house_hold(cur, shared: bool, map_id: int, mark_id: int) -> dict:
     """A drawing on the house's own res-10 cell holds a shared map: nothing goes up until Share is pressed again (§5).
     The hold is the `held` flag, which push_maps() never sends past; the sentence is only what the page shows.
     {"warn": …} or {}."""
-    try:
-        house = geo.home_cell(10) if shared else None
-    except HTTPException:
-        house = None                                       # a node with no point has no house to warn about
-    if not house:
-        return {}
-    import h3  # noqa: PLC0415
-    ring = [[lng, lat] for lat, lng in h3.cell_to_boundary(house)]
-    cur.execute("SELECT ST_Intersects(geom, ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326)) AS on_house FROM place_marks WHERE id = %s",
-                (json.dumps({"type": "Polygon", "coordinates": [ring + ring[:1]]}), mark_id))
-    if not cur.fetchone()["on_house"]:
+    if not _flag(cur, shared, [{"id": mark_id}])[0].get("on_house"):
         return {}
     cur.execute("UPDATE place_maps SET held = true WHERE id = %s", (map_id,))
     return {"warn": ON_HOUSE}
@@ -507,7 +528,7 @@ def map_marks(map_id: int):
     """A map's drawings, each with its id, as the page draws and edits them. Reading writes nothing to the ledger: a
     download (map_download) is a row, the screen drawing what it holds is not."""
     with db() as con, con.cursor() as cur:
-        m = _one(cur, "SELECT id, from_node FROM place_maps WHERE id = %s", map_id)
+        m = _one(cur, "SELECT id, from_node, shared FROM place_maps WHERE id = %s", map_id)
         if not m:
             raise HTTPException(404, "No such map.")
         cur.execute(_MARK + " WHERE map_id = %s ORDER BY id", (map_id,))
@@ -519,7 +540,7 @@ def map_marks(map_id: int):
             for k in marks:
                 if k["photo"]:
                     k["photo"]["ask"] = asks.get(k["photo"]["ref"])
-        return {"marks": marks}
+        return {"marks": _flag(cur, m["shared"], marks)}
 
 
 @router.post("/place/maps")
@@ -654,15 +675,41 @@ def mark_new(map_id: int, body: dict, request: Request):
         kid = cur.fetchone()["id"]
         cur.execute("UPDATE place_maps SET updated_at = now() WHERE id = %s", (map_id,))
         ledger(cur, actor, "drew", f"{f['label'] or kind} on {m['name']}", f"mark:{kid}")
-        return {"mark": _one(cur, _MARK + " WHERE id = %s", kid), **_house_hold(cur, m["shared"], map_id, kid)}
+        return {"mark": _drawing(cur, m["shared"], kid), **_house_hold(cur, m["shared"], map_id, kid)}
+
+
+# The es and id strings are ASSISTANT-WRITTEN and have not been read by a native speaker.
+CHANGED_SINCE = {"en": "Somebody else changed this note after you opened it. Nothing of yours was saved yet.",
+                 "es": "Otra persona cambió esta nota después de que la abriste. Lo tuyo todavía no se guardó.",
+                 "id": "Orang lain mengubah catatan ini setelah Anda membukanya. Milik Anda belum disimpan."}
+
+
+def _unchanged(cur, shared: bool, mark_id: int, seen) -> None:
+    """Refuse a change made on an older copy of the drawing. The row stays locked until this change is written, so
+    of two arriving together the second waits and is told."""
+    try:
+        had = datetime.fromisoformat(str(seen))
+    except ValueError:
+        had = None
+    if had is None or had.tzinfo is None:
+        raise HTTPException(422, "`seen` is the `updated_at` the drawing came with.")
+    cur.execute("SELECT updated_at FROM place_marks WHERE id = %s FOR UPDATE", (mark_id,))
+    now = cur.fetchone()
+    if not now:
+        raise HTTPException(404, "No such drawing.")
+    if now["updated_at"] != had:             # any other writing since, whatever its clock says
+        raise HTTPException(409, {"say": CHANGED_SINCE, "mark": jsonable_encoder(_drawing(cur, shared, mark_id))})
 
 
 @router.patch("/place/marks/{mark_id}")
 def mark_edit(mark_id: int, body: dict, request: Request):
     """{"geometry"?, "label"?, "note"?, "colour"?, "image"?, "issue"?, "words"?, "actor"} → {"mark": …}.
-    `issue` ties the drawing to an open issue ({"alert_id": A} or {"event_id": E}, with `words`), null unties it."""
+    `issue` ties the drawing to an open issue ({"alert_id": A} or {"event_id": E}, with `words`), null unties it.
+    `seen`, when sent, is the `updated_at` the page had: 409 with the present drawing if it was changed since."""
     with db() as con, con.transaction(), con.cursor() as cur:
         k = _mark(cur, mark_id)
+        if body.get("seen") is not None:
+            _unchanged(cur, k["shared"], mark_id, body["seen"])
         f = _fields(body)
         g = None
         if "geometry" in body:
@@ -671,7 +718,7 @@ def mark_edit(mark_id: int, body: dict, request: Request):
             g = _geometry(k["kind"], body["geometry"])
         actor = _actor(request, body)
         if not f and g is None and "issue" not in body:
-            return {"mark": _one(cur, _MARK + " WHERE id = %s", mark_id)}    # nothing to change: no row, no resend
+            return {"mark": _drawing(cur, k["shared"], mark_id)}              # nothing to change: no row, no resend
         if "issue" in body:
             if request.headers.get("x-agent"):
                 raise HTTPException(403, "Only a person ties a drawing to an issue.")   # §8: an agent's suggestion is kept first
@@ -683,7 +730,7 @@ def mark_edit(mark_id: int, body: dict, request: Request):
                         {**f, "g": g, "id": mark_id})
         cur.execute("UPDATE place_maps SET updated_at = now() WHERE id = %s", (k["map_id"],))
         ledger(cur, actor, "changed", f"{f.get('label') or k['label'] or k['kind']} on {k['name']}", f"mark:{mark_id}")
-        return {"mark": _one(cur, _MARK + " WHERE id = %s", mark_id),
+        return {"mark": _drawing(cur, k["shared"], mark_id),
                 **(_house_hold(cur, k["shared"], k["map_id"], mark_id) if g else {})}
 
 
