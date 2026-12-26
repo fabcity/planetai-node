@@ -126,6 +126,12 @@ one more feed for the board. There is also a new page you can try at its own add
   claim, and the node now fetches the maps of the ones you claim too. The page still says "the seven" in places, that
   comes separately. See [the cells it covers](docs/site/place.md#the-cells-it-covers) and
   [the API](docs/site/api.md#post-placecells).
+- **26 Dec: `/issues` keeps your private channels on the node.** A reading you have marked private goes from
+  `/issues` and `/issues/days` only to the admin token, the act token and a request made from inside the node, and
+  never to an agent. If the private channel is a temperature, a humidity or a PM2.5, everyone else also gets no alerts
+  or events from that sensor, and gets the others without their sentences, because the node writes those sentences from
+  every room. The written report you can pass on, the one without the rooms, has no private reading in it either. See
+  [the access rules](docs/site/api.md#access-rules).
 
 ## v0.94.0 — 2026-12-11 — A community node day to day
 

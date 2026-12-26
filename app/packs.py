@@ -214,6 +214,17 @@ def public_sql(alias: str = "r") -> str:
             f"WHERE ps.sensor_id = {alias}.sensor_id AND pc.metric = {alias}.metric AND pc.role = 'private')")
 
 
+# A sensor `ps` is in the room an event was written about: alert_events keeps names, or the id where there is none.
+IN_ROOMS = "(ps.sensor_id = ANY(alert_events.rooms) OR ps.name = ANY(alert_events.rooms))"
+
+
+def private_room_sql(match: str = "true") -> str:
+    """SQL: a sensor of this node with a private room channel satisfies `match` (`ps` is that sensor). Alerts and
+    events are written from these four; a private meter beside them opens none. With no `match`: the node has one."""
+    return ("EXISTS (SELECT 1 FROM sensors ps JOIN channel_roles pc ON pc.source = ps.source WHERE ps.local AND "
+            "pc.role = 'private' AND pc.metric IN ('temp', 'humidity', 'pm25', 'apparent') AND " + match + ")")
+
+
 def open_sql(alias: str = "r") -> str:
     """SQL: this row's sensor may be republished as open data. A sensor whose source is not open says so in
     `sensors.meta.licence` ('non-commercial': REE on the Balearic grid, ruled 9 Nov 2026). It shows on the node's own
