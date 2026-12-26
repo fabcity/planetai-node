@@ -7,8 +7,10 @@ A pack can add its own. There is nothing to set in Set up. The page looks as bef
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
 one more feed for the board. There is also a new page you can try at its own address, with only its Now working so far.
 
-- **26 Dec: the node says what each small part of your kilometre holds.** Buildings, roof, green, road, water and the It also counts what the map still lacks, at `GET /place/gaps`, and `planetai run place gaps` no longer prints or writes the node's latitude and longitude.
-  named places, cell by cell, with the admin or act token. No screen draws it yet. See
+- **26 Dec: the node says what each small part of your kilometre holds.** Buildings, roof, green, road, water and the
+  named places, cell by cell, with the admin or act token, and any one cell as an SVG or PNG to save. No screen draws it
+  yet. It also counts what the map still lacks, at `GET /place/gaps`, and `planetai run place gaps` no longer prints or
+  writes the node's latitude and longitude. See
   [the kilometre, cell by cell](docs/site/place.md#the-kilometre-cell-by-cell).
 - **26 Dec: the texts about the node's cells now say which cells they mean.** Some still said the node has seven. A
   community node covers nineteen or more, a private one up to seven. GBIF is asked about the cell the node stands in and

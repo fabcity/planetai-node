@@ -15,13 +15,14 @@ import json
 import logging
 import math
 import os
+import re
 import threading
 import time
 import types
 from datetime import datetime, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import JSONResponse
 
 import cells
@@ -455,3 +456,55 @@ def _asked(work):
 def read(size: Literal["small", "street"] = Query("small", alias="cells")):
     """What each small cell of the node's kilometre holds: `cells` is small or street."""
     return JSONResponse(_asked(lambda cur: _read(cur, size)), headers={"Cache-Control": "no-store"})
+
+
+# ---------------------------------------------------------------- one cell to take
+NO_CELL = "There is no such cell. GET /place/kilometre lists the cells and their numbers."
+NOTHING = "Nothing the node keeps covers this cell. Run `planetai place fetch`, then try again."
+_KEY = re.compile(r"[a-z0-9_-]+")
+_ASK = """# {name}
+curl -X POST "$NODE_URL/area" \\
+  -H "Authorization: Bearer $PLANETAI_TOKEN" \\
+  -H "Content-Type: application/json" \\
+  -d '{{"cells":["{{cell}}"]}}'"""
+
+
+def request(pack: str, layer: str) -> str:
+    """The call a program would make for a layer in one cell, with `{cell}` where the cell's id goes. `pack` is empty
+    for a layer of the node's own. The answer is POST /area's, read over the 497 m cell round the one given."""
+    if not (_KEY.fullmatch(layer) and (not pack or _KEY.fullmatch(pack))):
+        raise ValueError("A pack and a layer are named by their keys.")
+    return _ASK.format(name=f"{pack}/{layer}" if pack else layer)
+
+
+def _taken(size: str, n: int, shapes: tuple) -> tuple:
+    """(cuts, frame, side in metres) for cell `n` alone, numbered as GET /place/kilometre numbers them."""
+    def work(cur):
+        import h3
+        home = _home()
+        mid = ground.middle(*home)
+        ids = touching(mid, _radius(), SIZES[size])
+        if not 1 <= n <= len(ids):
+            raise HTTPException(404, NO_CELL)
+        fr = frame.frame(home, [ids[n - 1]])
+        # a shape the fetch did not reach is left out, and the file says it is not in the drawing
+        cuts = [c for c in (frame.cut(cur, fr, shape) for shape in shapes) if c is not None and c.reached != 0]
+        if not cuts:
+            raise HTTPException(404, NOTHING)
+        return cuts, fr, ground._edge_m(h3.latlng_to_cell(*mid, SIZES[size]))
+    return _asked(work)
+
+
+@router.get("/place/kilometre/{size}/{n}.svg")
+def cell_svg(size: Literal["small", "street"], n: int):
+    """One small cell as a drawing to save, with a scale bar and the credits."""
+    cuts, fr, side = _taken(size, n, frame.SHAPES[:-1])
+    return frame._file(f"cell-{n}-{side}m.svg", "image/svg+xml", frame.svg(cuts, fr, bar=True))
+
+
+@router.get("/place/kilometre/{size}/{n}.png")
+def cell_png(size: Literal["small", "street"], n: int):
+    """The same drawing as a picture, over the satellite when the node has one."""
+    cuts, fr, side = _taken(size, n, frame.SHAPES)
+    with frame._ONE:
+        return frame._file(f"cell-{n}-{side}m.png", "image/png", frame.png(cuts, fr, bar=True))

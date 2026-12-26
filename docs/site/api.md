@@ -577,6 +577,14 @@ What each small cell of the node's kilometre holds, from the map and the satelli
 
 `names` groups the named places, each with the number of its cell. `empty` lists the groups the map has nothing of. With no satellite count the satellite figures are null, and with no map for this kilometre `map_at` is null and the lists are empty. The answer is read once and kept ten minutes, or until the map or the satellite is fetched again.
 
+### GET /place/kilometre/{small|street}/{n}.svg and .png
+Access: token
+
+`GET /place/kilometre/{size}/{n}.svg` and `GET /place/kilometre/{size}/{n}.png`, `size` being `small` or `street`.
+
+Cell `n` of the list above, alone, as a file to save: `cell-12-188m.svg`, the number and the side in metres. It is drawn as `/frame/cell.svg` and `/frame/cell.png` are, with a scale bar under it and the credits under that. There is no figure, no name and no id in the file. A shape the node's fetch did not reach is left out and the file says so. 404 for a number with no cell, or a cell the node keeps nothing over.
+
+
 ### GET /place/gaps
 
 The place pack's counts of what the map lacks within `PLACE_RADIUS_M` of the node. It is on no sharing list, so at every `SHARE_LEVEL` it answers only this machine or a request carrying a token. The figures are the ones `planetai run place gaps` writes to its file. It names no place and gives no coordinate.

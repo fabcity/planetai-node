@@ -410,6 +410,12 @@ curl -H "Authorization: Bearer $ADMIN_TOKEN" "localhost:8080/place/kilometre?cel
 
 See [GET /place/kilometre](api.md#get-placekilometre).
 
+Any one cell can be saved as a drawing, `.svg` or `.png`, with a scale bar and the credits:
+
+```
+curl -OJ -H "Authorization: Bearer $ADMIN_TOKEN" localhost:8080/place/kilometre/small/1.svg
+```
+
 ## Images and species
 
 **The Image key** (token only) adds a picture. Press the map, or Enter for its centre, and a marker holds the image you

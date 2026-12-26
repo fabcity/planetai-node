@@ -249,5 +249,98 @@ assert all(sum(r["share"].values()) == 100 for r in full["list"])
 nowhere(json.dumps(full))
 cur.execute("ROLLBACK TO SAVEPOINT many")
 assert get(cells="large").status_code == 422
+# ---------------------------------------------------------------- one cell to take
+import frame                                        # noqa: E402
+from io import BytesIO                              # noqa: E402
+from PIL import Image                               # noqa: E402
+
+kilometre.forget()
+edge = get().json()["edge_m"]
+SVG = "{http://www.w3.org/2000/svg}"
+NAMES = ("school one", "warung one", "test-node")
+
+
+def drawing(n, size="small"):
+    """The SVG of cell `n`, checked for what a file that leaves must not hold: its words and its shapes' points."""
+    r = get(f"/place/kilometre/{size}/{n}.svg")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg+xml"), r.status_code
+    assert r.headers["cache-control"] == "no-store"
+    paths, words = [], []
+    for el in ET.fromstring(r.text).iter():
+        assert el.tag in (SVG + "svg", SVG + "path", SVG + "text"), "no title, metadata, image or link"
+        assert "id" not in el.attrib and "class" not in el.attrib
+        assert not any("href" in k or k.startswith("data-") for k in el.attrib)
+        if el.tag == SVG + "text":
+            words.append(el.text)
+        elif el.tag == SVG + "path":
+            assert re.fullmatch(r"(M-?\d+,-?\d+( -?\d+,-?\d+)+Z?)+", el.attrib["d"]), "whole metres"
+            paths.append([(int(x), -int(y)) for x, y in re.findall(r"(-?\d+),(-?\d+)", el.attrib["d"])])
+    nowhere(r.text)
+    assert not any(name in r.text for name in NAMES), "no name of a place"
+    return r, paths, words
+
+
+r, paths, words = drawing(A + 1)
+assert r.headers["content-disposition"] == f'attachment; filename="cell-{A + 1}-{edge}m.svg"'
+assert drawing(12)[0].headers["content-disposition"] == f'attachment; filename="cell-12-{edge}m.svg"'
+fr = frame.frame((LAT, LON), [SMALL[A]])
+bar, shapes = paths[-1], paths[:-1]
+assert all(frame.inside(fr, x, y) for path in shapes for x, y in path), "nothing outside the cell"
+assert len(shapes) >= 4, "the cell, its buildings, its road and its outline"
+# a scale bar under the drawing, with its length, and no other figure in the file
+long = max(x for x, _ in bar) - min(x for x, _ in bar)
+assert max(y for _, y in bar) < min(y for path in shapes for _, y in path), "under the drawing"
+assert long in (10, 20, 50, 100) and words.count(f"{long} m") == 1, (long, words)
+said = " ".join(w for w in words if w != f"{long} m")
+assert said.count(frame.OSM) == 1, "the credit, once"
+assert not re.search(r"\d", said.replace(frame.OSM, "").replace(frame.FOOTPRINTS, "")), "no figure"
+
+r = get(f"/place/kilometre/small/{A + 1}.png")
+assert r.status_code == 200 and r.headers["content-type"] == "image/png" and r.headers["cache-control"] == "no-store"
+assert r.headers["content-disposition"] == f'attachment; filename="cell-{A + 1}-{edge}m.png"'
+im = Image.open(BytesIO(r.content))
+assert im.format == "PNG" and im.info == {} and not im.getexif(), "nothing beside the pixels"
+assert not any(chunk in r.content for chunk in (b"tEXt", b"iTXt", b"zTXt", b"eXIf", b"iCCP"))
+assert im.width == 1600
+plain = frame.png([c for c in [frame.cut(con.cursor(), fr, s) for s in frame.SHAPES] if c], fr)
+assert r.content != plain, "the PNG has the scale bar too"
+
+street = get("/place/kilometre", cells="street").json()
+assert drawing(1, "street")[0].headers["content-disposition"] == \
+    f'attachment; filename="cell-1-{street["edge_m"]}m.svg"'
+
+# part 3's own files are as they were: no bar
+assert not any(re.fullmatch(r"\d+ m", w.text or "") for w in
+               ET.fromstring(client.get("/frame/cell.svg", headers=TOKEN).text).iter(SVG + "text"))
+
+for n in (0, len(SMALL) + 1, -1):
+    for kind in ("svg", "png"):
+        assert get(f"/place/kilometre/small/{n}.{kind}").status_code == 404, f"there is no cell {n}"
+assert get("/place/kilometre/large/1.svg").status_code == 422
+for kind in ("svg", "png"):
+    assert client.get(f"/place/kilometre/small/1.{kind}").status_code == 403
+    assert TestClient(bare).get(f"/place/kilometre/small/1.{kind}").status_code == 401
+# a cell the fetch did not reach is not handed out as blank ground
+fetched(600)
+cur.execute("UPDATE place_features SET fetched_at = now() + interval '2 seconds'")
+cur.execute("UPDATE place_buildings_sat SET fetched_at = now() + interval '2 seconds'")
+assert get(f"/place/kilometre/small/{len(SMALL)}.svg").status_code == 404
+
+# the request a program would send: a placeholder for the id, and it works once the id is filled in
+asked = kilometre.request("hydro", "streams")
+assert asked.startswith("# hydro/streams\n") and asked.count("{cell}") == 1
+assert kilometre.request("", "green").startswith("# green\n")
+nowhere(asked)
+body_ = re.search(r"-d '(.*)'", asked).group(1).replace("{cell}", SMALL[A])
+assert "POST" in asked and "/area" in asked
+r = client.post("/area", content=body_, headers=TOKEN | {"Content-Type": "application/json"})
+assert r.status_code == 200, r.status_code
+for bad in (("hydro", "a\nrm"), ("a b", "streams"), ("hydro", "")):
+    try:
+        kilometre.request(*bad)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("a name that is not a key went into the text")
 con.rollback()
 print("test_kilometre_pg ok")

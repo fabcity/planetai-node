@@ -291,4 +291,4 @@ included, owned by the node's ID), trust on first use, `/children`. Schema `0.63
 
 ## 7. The kilometre's cells on Place (26 December 2026)
 
-`GET /place/kilometre` answers, and Place does not draw it yet.
+`GET /place/kilometre` answers, each cell downloads at `/place/kilometre/small/1.svg` (or `.png`), and Place does not draw any of it yet.
