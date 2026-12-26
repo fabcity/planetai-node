@@ -89,8 +89,8 @@ def reach(cut):
     return max(abs(v) for path in cut["polygons"] + cut["lines"] for p in path for v in p)
 
 
-def seven(base):
-    """A node with seven cells has no square, and three of its shapes are kept for the home cell alone."""
+def several(base, cells=7, only="There are shapes for 1 of the 7 cells."):
+    """A node with several cells has no square. With seven, three of its shapes are kept for the home cell alone."""
     said = {}
     for x in ask(base, "/layers")[1]["layers"]:
         href = x["drawing"]["href"]
@@ -98,10 +98,9 @@ def seven(base):
             square, half = sheet(base, href)
             assert half is None, (href, "a square with several cells")
             if square:
-                assert square["half"] is None and square["cells"] == len(square["outline"]) == 7, (href, square["half"], square["cells"])
+                assert square["half"] is None and square["cells"] == len(square["outline"]) == cells, (href, square["half"], square["cells"])
                 assert {k: v for k, v in square.items() if k != "half"} == ask(base, href)[1], href
                 said[href.removeprefix("/frame/")] = (square.get("partly") or {}).get("en")
-    only = "There are shapes for 1 of the 7 cells."
     assert {"buildings", "contours"} <= set(said), said
     assert said == {k: only if k in ("buildings", "green", "roads") else None for k in said}, said
 
@@ -194,7 +193,8 @@ def stops_halfway(when):
 
 with ThreadPoolExecutor(8) as pool:
     sets = {(k, p): pool.submit(every, k, p) for k in ("home", "community") for p in ("own", "all", "none")}
-    more = [pool.submit(served, "home", "own", seven, "", "--cells", "7"), pool.submit(served, "home", "all", answers), pool.submit(served, "community", "own", nobody_answers),
+    more = [pool.submit(served, "home", "own", several, "", "--cells", "7"),
+            pool.submit(served, "community", "own", lambda base: several(base, 19, None), "", "--cells", "19"), pool.submit(served, "home", "all", answers), pool.submit(served, "community", "own", nobody_answers),
             pool.submit(stops_halfway, "server_bind"), pool.submit(stops_halfway, "process_request")]
     held = [pool.submit(served, "home", "own", not_now, "", "--capture", f"node1-2026-10-06-{c}") for c in ("events", "figures")]
     sets = {k: v.result() for k, v in sets.items()}

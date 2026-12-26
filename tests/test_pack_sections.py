@@ -56,7 +56,7 @@ assert declared({"id": "p", "sections": "sg-air"}) == [] and declared({"id": "p"
 print("  an id another pack took is refused, and sections that are not a list are ignored")
 
 # ---------------------------------------------------------------- the engine: the node's own numbers, or none
-from datetime import datetime, timezone  # noqa: E402
+from datetime import datetime, timedelta, timezone  # noqa: E402
 now = datetime(2026, 10, 2, 7, 0, tzinfo=timezone.utc)
 obs = [{"sensor_id": "nea-psi", "metric": "psi", "value": 61.4, "name": "NEA PSI (east region)", "kind": "model",
         "ts": "2026-10-02T06:40:00+00:00"}]
@@ -82,6 +82,64 @@ got = engine._sections(shipped, [fire_row], now)
 assert len(got) == 1 and got[0]["expected"] == 5 and "core" not in got[0] and "FIRMS" in got[0]["readouts"][0]["source"], got
 assert engine._sections([{**sec(), "pack": "p"}], [], now)[0]["readouts"] == []
 print("  fire's section stays out of /issues until a row of it exists; a wild pack's still says what has not arrived")
+
+# ---------------------------------------------------------------- what a drawing needs, sent by the node
+def drawn(readouts, rows, hourly=(), buckets=()):
+    return engine._sections([{**sec(readouts=readouts), "pack": "p"}], rows, now, hourly, buckets)[0]
+
+
+assert out[0]["missing"] == [{"label": RO2["label"], "unit": "kn", "place": 1}], out
+assert r[0]["status"] == "on_time" and r[0]["at"] == "2026-10-02T06:40:00+00:00", r
+assert drawn([RO], [{**obs[0], "ts": "2026-09-29T06:40:00+00:00"}])["readouts"][0]["status"] == "history"
+print("  a reading says when it was read and how that stands, and a declared one that has not arrived keeps its name")
+
+hours = [now - timedelta(hours=k) for k in (3, 2, 1, 0)]
+hour = lambda b, mean, **kw: {"sensor_id": "nea-psi", "metric": "psi", "bucket": b, "mean": mean, **kw}  # noqa: E731
+got = drawn([RO], obs, [hour(hours[0], 40), hour(hours[2], 52.4), hour(hours[3], 61)], hours)["readouts"][0]
+assert got["hours"] == [None] * 20 + [40, None, 52, 61] and (got["low"], got["high"]) == (40, 61), got
+# an hour no channel reported is not in `buckets` at all, and still keeps its place
+seen = [hours[0], hours[2], hours[3]]
+got = drawn([RO], obs, [hour(h, v) for h, v in zip([now - timedelta(hours=30), *seen], (9, 40, 52, 61))], seen)
+assert got["readouts"][0]["hours"] == [None] * 20 + [40, None, 52, 61], got     # and 30 hours ago is not the last day
+assert "hours" not in drawn([RO], obs, [hour(hours[0], 40)], hours)["readouts"][0], "one hour is not a day"
+for hidden in ({"may_leave": False}, {"indoor": True}):
+    got = drawn([RO], obs, [hour(h, 40, **hidden) for h in hours], hours)["readouts"][0]
+    assert "hours" not in got, hidden
+print("  its own last day keeps the gaps, and never carries an indoor or a private channel's hours")
+
+assert not {"range", "line", "bearing"} & set(r[0]), r
+got = drawn([{**RO, "range": [0, 500], "line": 100}], obs)["readouts"][0]
+assert got["range"] == [0, 500] and got["line"] == 100, got
+share = {**RO, "unit": "%"}
+assert drawn([share], obs)["readouts"][0]["range"] == [0, 100]
+assert "range" not in drawn([share], [{**obs[0], "value": 140}])["readouts"][0], "a figure over 100 % has no scale"
+turn = {**RO, "unit": "° from north"}
+got = drawn([turn], obs, [hour(h, 40) for h in hours], hours)["readouts"][0]
+assert got["bearing"] is True and "hours" not in got, got
+print("  a scale and a line are only what the pack declared, a share has its own, and a bearing has no average")
+
+for bad in ({"range": [5, 1]}, {"range": "0-5"}, {"range": [0, True]}, {"line": "55"}, {"line": float("inf")}):
+    assert declared({"id": "p", "sections": [sec(readouts=[{**RO, **bad}])]}) == [], bad
+assert declared({"id": "p", "sections": [sec(readouts=[{**RO, "range": [0, 14], "line": 7}])]})
+print("  a range that is not two rising numbers, or a line that is not one, is refused")
+
+pair = [{**RO, "metric": m} for m in ("psi", "other")]
+rows = [{**obs[0], "value": 118}, {**obs[0], "metric": "other", "value": 4}]
+assert [r["sign"] for r in drawn(pair, rows)["readouts"]] == [10, 10], "one unit on a card, one size of sign"
+for value, line, sign in ((0, None, 1), (61, 100, 5), (98765432109, None, 5000000000)):
+    got = drawn([{**RO, **({"line": line} if line else {})}], [{**obs[0], "value": value}])["readouts"][0]
+    assert got["sign"] == sign, (value, line, got)
+for other in (drawn([{**RO, "range": [0, 500]}], obs), drawn([RO], obs, [hour(h, 40) for h in hours], hours), drawn([turn], obs)):
+    assert "sign" not in other["readouts"][0], other
+for dp in (12, 400):
+    assert drawn([{**RO, "dp": dp}], [{**obs[0], "value": 0}])["readouts"][0]["sign"] == 1e-12, dp
+print("  a reading with no scale and no day is counted in signs, and the node says what one stands for")
+
+got = drawn([RO, {**RO, "scale": 2}, RO2, RO2], obs)
+assert [r["value"] for r in got["readouts"]] == [61, 123] and got["expected"] == 4, got
+assert [m["place"] for m in got["missing"]] == [2, 3], got
+assert [m["place"] for m in drawn([RO2, RO], obs)["missing"]] == [0]
+print("  two readouts of one sensor and metric are both kept, and a missing one says where it was declared")
 
 # ---------------------------------------------------------------- the page: declared(), lifted and run
 js = (ROOT / "app/static/dashboard.js").read_text()

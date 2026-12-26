@@ -173,4 +173,10 @@ here = {r["v"] for r in cur.fetchall() if r["sensor_id"] is None}
 assert here == {40.0}, here
 print("  the week's two reads give a stranger no indoor row, and the outdoor mean holds no indoor reading")
 
+# the hours a reading's day is drawn from each say whether they may leave the node
+hourly = engine._read(cur)["hourly"]
+may = {m: {r["may_leave"] for r in hourly if r["metric"] == m} for m in ("turnout_pct", "bird_species")}
+assert may == {"turnout_pct": {False}, "bird_species": {True}}, may
+print("  a private channel's hours say they may not leave, so no day is drawn for it")
+
 con.rollback()

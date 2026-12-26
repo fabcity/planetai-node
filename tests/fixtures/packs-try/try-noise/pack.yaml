@@ -10,3 +10,12 @@ domain: noise
 metrics: [noise_db]
 footprint: { key: try-noise, name: Where the lanterns hear, what: noise around the invented mast, setting: TRY_NOISE_RADIUS_M, default: 5000, unit: m, shape: circle }
 attribution: the invented Lantern listeners
+sections:
+  - id: try-yard
+    stage: observe
+    title: { en: "At the yard", id: "Di halaman", es: "En el patio" }
+    order: 62
+    note: { en: "The line is the one the yard agreed on.", id: "Garis itu disepakati warga halaman.", es: "La línea la acordó el patio." }
+    readouts:
+      - { metric: noise_db, sensor_id: try-noise-1, unit: "dB", dp: 0, line: 55,
+          label: { en: "noise now", id: "kebisingan", es: "ruido" } }

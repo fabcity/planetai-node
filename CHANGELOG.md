@@ -13,6 +13,13 @@ one more feed for the board. There is also a new page you can try at its own add
   under **Name species with GBIF** and the docs now say this, where they used to say an area about 2 km across. The docs
   also sent you to Village to print the node's cells, which are drawn at Cell scale, with the token. See
   [Place](docs/site/place.md#the-cells-it-covers).
+- **26 Dec: on the new page, a pack's readings are drawn.** Under the layers you see each pack reading as a drawing
+  first, then its figure. A pack you add yourself is drawn the same way, from what its `pack.yaml` declares. A readout
+  can also declare a `range` and a `line`, both optional. See [a declared section](docs/PACKS.md#a-declared-section). Readings from the
+  node's own devices don't show there yet.
+- **26 Dec: on the new page, a node with several cells draws the same ground on every sheet.** With 19 cells the
+  buildings were too small to see, so they have an edge now. An empty sheet no longer covers the one under it, and on
+  a wide screen the distances sit in one row.
 - **24 Dec: `GET /layers` lists every layer the node holds.** Each one has a name in three languages, and where the node
   has a figure for it you get the figure, its date and a verdict. Where it has none, the layer says why. It is open at
   `SHARE_LEVEL=open` and needs a token at `off`. See [the API](docs/site/api.md#get-layers).
