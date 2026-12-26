@@ -80,7 +80,8 @@ Access: token
 
 The sources every node needs, each running or not, and for each that is not, the one thing to do. `planetai doctor`, Set up and the MCP `health_check` all show it. The rows are `own-sensors`, `alerts` (Telegram), `nearby-stations`, `weather`, `satellite-air`, `backup` and `map`. `?backup_age=` passes the minutes since the newest dump where the backups really are (`-1` for none), as `planetai doctor` measures it on the host.
 
-Returns `{ok, missing, sources: [{id, name, state, ok, minutes, age, detail, fix, setup, command, why}]}`. `state` is `ok`, `missing`, `quiet` (nothing inside its window), `waiting` (no poll finished yet), `na` or `elsewhere` (backups the container cannot see). A row with `ok: false` carries a `fix`, the Set up section it is in (`setup`) and the `planetai` command that does it.
+Returns `{ok, missing, sources: [{id, name, state, ok, minutes, age, detail, fix, setup, command, why}], kept: {hours, readings}}`.
+`kept.readings` counts the readings timed in the last `kept.hours` (24) hours, none ahead of the clock. `state` is `ok`, `missing`, `quiet` (nothing inside its window), `waiting` (no poll finished yet), `na` or `elsewhere` (backups the container cannot see). A row with `ok: false` carries a `fix`, the Set up section it is in (`setup`) and the `planetai` command that does it.
 
 ### GET /llms.txt
 Access: public
@@ -90,7 +91,7 @@ Plain text for an agent handed the node's address: the purpose, the version, the
 ### GET /presence
 Access: public
 
-What the node announces about itself on Reticulum, read by the bridge container, which has no token. `{enabled: false}` unless `RETICULUM_PRESENCE=1`, then `{enabled: true, node, cell, res, version, kind, id}`, with `cell` coarsened to `RETICULUM_PRESENCE_RES` (default 3, never finer than 6). Either answer also carries `propagation` (whether this node keeps mail for others, `RETICULUM_PROPAGATION`) and `hub_propagation` (the hub's mailbox address from `registry.json`, or null), which the bridge uses and never announces.
+What the node announces about itself on Reticulum, read by the bridge container, which has no token. `{enabled: false, side_km: null, km2: null}` unless `RETICULUM_PRESENCE=1`, then `{enabled: true, node, cell, res, side_km, km2, version, kind, id}`, with `cell` coarsened to `RETICULUM_PRESENCE_RES` (default 3, never finer than 6). `side_km` is the mean length of a side at that resolution and `km2` the area of the announced cell, both null while the node has no place. The bridge does not announce either. Either answer also carries `propagation` (whether this node keeps mail for others, `RETICULUM_PROPAGATION`) and `hub_propagation` (the hub's mailbox address from `registry.json`, or null), which the bridge uses and never announces.
 
 ### GET /nodes
 Access: public

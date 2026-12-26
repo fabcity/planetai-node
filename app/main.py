@@ -1452,7 +1452,10 @@ def health_sources(backup_age: float | None = None):
     rows = fundamentals.assess(cfg, [{**r, "minutes": float(r["minutes"])} for r in seen], state["polls"] > 0,
                                state.get("last_error"), tg_state["ok"], age, here, own_known, stations=ring,
                                map_at=fundamentals.map_fetched(str(basemap.ground_dir())))
-    return {"ok": not any(r["ok"] is False for r in rows), "missing": sum(r["ok"] is False for r in rows), "sources": rows}
+    # what the node kept of the last day: a reading with a time ahead of the clock is a forecast, not one it kept
+    kept = q("SELECT count(*) AS n FROM readings WHERE ts > now() - interval '24 hours' AND ts <= now()")[0]["n"]
+    return {"ok": not any(r["ok"] is False for r in rows), "missing": sum(r["ok"] is False for r in rows), "sources": rows,
+            "kept": {"hours": 24, "readings": kept}}
 
 
 @app.get("/nodes")
