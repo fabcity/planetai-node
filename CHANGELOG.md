@@ -7,6 +7,9 @@ A pack can add its own. There is nothing to set in Set up. The page looks as bef
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
 one more feed for the board. There is also a new page you can try at its own address, with only its Now working so far.
 
+- **26 Dec: the forecast now comes by the hour too.** `/forecast` says how hot it will feel, the dust, the rain, the wind
+  and the waves for each hour, where each one comes from, and which hours go over the line. It also says what the node is
+  watching for and the days that cross it. Nothing on the page changes yet. See [the routes](docs/site/api.md).
 - **26 Dec: the texts about the node's cells now say which cells they mean.** Some still said the node has seven. A
   community node covers nineteen or more, a private one up to seven. GBIF is asked about the cell the node stands in and
   the six around it. With all seven, GBIF can work out which one is the node's own, a cell about 1 km across. The help
