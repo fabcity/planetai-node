@@ -87,6 +87,18 @@ const NXWall = (() => {
   }).join('');
   const window_ = (x, y, w, h, inside) => (w > 0 && h > 0 ? `<svg x="${x}" y="${y.toFixed(1)}" width="${w}" height="${h.toFixed(1)}" viewBox="${x} ${y.toFixed(1)} ${w} ${h.toFixed(1)}">${inside}</svg>` : '');
 
+  /* the words of the line, where the fewest hours go over it, and in two short lines on an upright screen */
+  function own(x0, x1, x, over, n, line) {
+    const words = tall() ? ['this place\u2019s', 'own line'] : ['this place\u2019s own line'], wide = tall() ? 135 : 250;
+    let best = x0 + 8, least = Infinity;
+    for (let at_ = x0 + 8; at_ + wide <= x1; at_ += 10) {
+      let hit = 0;
+      for (let i = 0; i < n; i++) if (over(i) && x(i) > at_ - 20 && x(i) < at_ + wide + 20) hit++;
+      if (hit < least) { least = hit; best = at_; }
+    }
+    return words.map((w, i) => under(best, line - 12 - 24 * (words.length - 1 - i), 'nx-wovert', w)).join('');
+  }
+
   /* the last day: the first place as hills with a line for each degree, the other as one line, this place's line across */
   function hills(d, label) {
     const all = d.places.flatMap(p => p.values).filter(v => v != null).concat(d.line == null ? [] : [d.line]);
@@ -110,7 +122,7 @@ const NXWall = (() => {
         } else inside += `<path class="nx-wstreet" d="${top}"/>` + window_(x0, y1 - 20, x1 - x0, line - y1 + 20, `<path class="nx-warea past" d="${area}"/><path class="nx-wstreet past" d="${top}"/>`);
       });
     });
-    if (d.line != null) inside += `<path class="nx-wown" d="M${x0 - 6} ${line.toFixed(1)}H${x1}"/>` + under(x0 - 12, line + 9, 'nx-waxis over', `${num(d.line)}${u}`) + under(x0 + (tall() ? 76 : 130), line - 12, 'nx-wovert', 'this place\u2019s own line');
+    if (d.line != null) inside += `<path class="nx-wown" d="M${x0 - 6} ${line.toFixed(1)}H${x1}"/>` + under(x0 - 12, line + 9, 'nx-waxis over', `${num(d.line)}${u}`)  + own(x0, x1, x, i => d.places.some(p => p.values[i] > d.line), n, line);
     d.hours.forEach((h, i) => { if (i % 6 === 0 && x1 - x(i) > 100) inside += under(x(i), y0 + 38, 'nx-waxis mid', `${String(h).padStart(2, '0')}:00`); });
     inside += under(x1, y0 + 38, 'nx-waxis now', 'now');
     const newest = p => p.values.filter(v => v != null).slice(-1)[0];

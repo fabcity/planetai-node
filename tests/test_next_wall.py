@@ -197,6 +197,22 @@ def test_the_last_day_is_hills_with_its_hours_its_degrees_and_its_line():
     assert "own line" in h and "22:00" in h and ">30°<" in h and "34° <tspan>in the street" in h and not got["big"], h
 
 
+def test_the_words_of_the_line_stand_where_no_curve_goes_over_it():
+    day = dict(DRAWN["hours"], hours=list(range(24)))
+    for first, upright in ((34, True), (28, True), (34, False), (28, False)):   # over the line in the first half of the day, then in the second
+        values = [first] * 12 + [62 - first] * 12
+        data = dict(day, places=[{"key": "yard", "label": {"en": "in the street"}, "values": values}])
+        h = node(ONE + f"""globalThis.innerWidth = {390 if upright else 1280}; globalThis.innerHeight = 800;
+          out(await only(scene('one', {{ data: {json.dumps(data)} }})));""")
+        words = re.findall(r'class="nx-wovert" x="(\d+)"[^>]*>([^<]*)', h)
+        end = 440 if upright else 740
+        half = 70 + (end - 70) / 2
+        size = 135 if upright else 250                                          # two short lines on a phone, one long one on a screen
+        assert len(words) == (2 if upright else 1), words
+        for x, _ in words:
+            assert (int(x) > half if first == 34 else int(x) + size < half + 20), (first, upright, words)
+
+
 def test_tomorrow_is_a_ring_of_the_hours_the_node_has():
     got = drawn("rings")
     assert (got["red"], got["fill"] >= 20, got["big"]) == (4 + 1, True, False) or got["red"] >= 4, got["h"][:300]
