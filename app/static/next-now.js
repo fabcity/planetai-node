@@ -454,11 +454,12 @@ const NXNow = (() => {
   /* ---- the tab of the part being read: the first at the top of the page, the last at its end, and between them the
      last part whose top has passed under the tabs. A pressed tab keeps its light where the press took the page. ---- */
   function tabs() {
-    const nav = $('nx-tabs'), links = () => [...nav.querySelectorAll('a')], parts = ['nx-now', 'nx-place', 'nx-next', 'nx-numbers'];
+    const nav = $('nx-tabs'), links = () => [...nav.querySelectorAll('a')], parts = ['nx-now', 'nx-layers', 'nx-next', 'nx-numbers'];
     const mark = id => links().forEach(x => (x.getAttribute('href') === '#' + id ? x.setAttribute('aria-current', 'true') : x.removeAttribute('aria-current')));
     let held = null;
     const end = () => document.documentElement.scrollHeight - innerHeight;
     function read() {
+      if ($('nx-now').hidden) return;
       if (held) {
         const to = Math.max(0, Math.min(end(), held.top)), there = Math.abs(scrollY - to) < 24;
         if (there) held.there = true;
@@ -513,7 +514,7 @@ const NXNow = (() => {
   }
   tabs();
   for (const query of [NARROW, PHONE]) { const width = matchMedia(query); if (width.addEventListener) width.addEventListener('change', draw); }
-  NX.on('data', draw);
+  NX.door('now', { title: 'now', draw });
   NX.on('layer', key => {
     if (key !== chosen) { chosen = key; lit = null; asked = null; fault = null; }
     draw();

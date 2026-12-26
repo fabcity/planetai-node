@@ -7,22 +7,38 @@
 <link rel="stylesheet" href="static/tokens.css">
 <link rel="stylesheet" href="static/planetai-theme.css">
 <link rel="stylesheet" href="static/next.css">
+<link rel="stylesheet" href="static/next-ahead.css">
+<link rel="stylesheet" href="static/next-place.css">
+<link rel="stylesheet" href="static/next-map.css">
+<link rel="stylesheet" href="static/next-notes.css">
+<link rel="stylesheet" href="static/next-node.css">
+<link rel="stylesheet" href="static/next-cells.css">
+<link rel="stylesheet" href="static/next-data.css">
+<link rel="stylesheet" href="static/next-wall.css">
 <!-- read here and not at the end: it sets paper or dark before anything is drawn -->
 <script defer src="static/next-core.js"></script>
 <script defer src="static/next-stack.js"></script>
 <script defer src="static/next-now.js"></script>
+<script defer src="static/next-ahead.js"></script>
+<script defer src="static/next-place.js"></script>
+<script defer src="static/next-map.js"></script>
+<script defer src="static/next-notes.js"></script>
+<script defer src="static/next-node.js"></script>
+<script defer src="static/next-cells.js"></script>
+<script defer src="static/next-data.js"></script>
+<script defer src="static/next-wall.js"></script>
 </head>
 <body>
 <a class="nx-skip" href="#nx-main">Skip to the readings</a>
 <header class="nx-bar">
   <p class="nx-name"><strong id="nx-node">This node</strong> <span id="nx-city"></span></p>
   <nav class="nx-doors" id="nx-doors" aria-label="The node's pages">
-    <a class="nx-door" aria-current="page" href="/?layout=next">now</a>
-    <a class="nx-door" href="/#place">place</a>
-    <a class="nx-door" href="/#place">map</a>
-    <a class="nx-door" href="/#node">node</a>
-    <a class="nx-door" href="/#data">data</a>
-    <a class="nx-door" href="/#wall">wall</a>
+    <a class="nx-go" data-door="now" aria-current="page" href="/?layout=next">now</a>
+    <a class="nx-go" data-door="place" href="/#place">place</a>
+    <a class="nx-go" data-door="map" href="/#place">map</a>
+    <a class="nx-go" data-door="node" href="/#node">node</a>
+    <a class="nx-go" data-door="data" href="/#data">data</a>
+    <a class="nx-go" data-door="wall" href="/#wall">wall</a>
   </nav>
   <p class="nx-age" id="nx-age"></p>
   <div class="nx-tools" id="nx-tools">
@@ -51,20 +67,20 @@
       <button type="submit" class="nx-tool">keep it here</button>
     </form>
   </div>
-  <section class="nx-now" id="nx-now" aria-labelledby="nx-head" hidden>
+  <section class="nx-door" id="nx-now" aria-labelledby="nx-head" hidden>
     <p class="nx-kick" id="nx-kick"></p>
-    <h1 id="nx-head">Now</h1>
+    <h1 id="nx-head" tabindex="-1">Now</h1>
     <p class="nx-lead" id="nx-lead" hidden></p>
     <div id="nx-first"></div>
     <nav class="nx-tabs" id="nx-tabs" aria-label="On this page">
       <a class="nx-tab" aria-current="true" href="#nx-now">now</a>
-      <a class="nx-tab" href="#nx-place">the place</a>
+      <a class="nx-tab" href="#nx-layers">the place</a>
       <a class="nx-tab" href="#nx-next">next</a>
       <a class="nx-tab" href="#nx-numbers">the numbers</a>
     </nav>
     <div class="nx-two">
-      <section class="nx-mod" id="nx-place" aria-labelledby="nx-place-h">
-        <h2 class="nx-mh"><span id="nx-place-h">THE PLACE, LAYER BY LAYER</span> <span class="nx-ix" aria-hidden="true">// MOD-01</span></h2>
+      <section class="nx-mod" id="nx-layers" aria-labelledby="nx-layers-h">
+        <h2 class="nx-mh"><span id="nx-layers-h">THE PLACE, LAYER BY LAYER</span> <span class="nx-ix" aria-hidden="true">// MOD-01</span></h2>
         <div class="nx-in"><div class="nx-stack nx-screen" id="nx-stack"></div></div>
       </section>
       <article class="nx-mod nx-open" id="nx-open" tabindex="-1" aria-label="The opened layer" hidden></article>
@@ -79,9 +95,24 @@
       <p class="nx-in">What the readings say together is not written on this page yet. <a href="/">Today's page has what the node holds</a></p>
     </section>
   </section>
+  <section class="nx-door" id="nx-place" aria-labelledby="nx-place-h" hidden>
+    <h1 id="nx-place-h" tabindex="-1">Place</h1>
+  </section>
+  <section class="nx-door" id="nx-map" aria-labelledby="nx-map-h" hidden>
+    <h1 id="nx-map-h" tabindex="-1">Map</h1>
+  </section>
+  <section class="nx-door" id="nx-node" aria-labelledby="nx-node-h" hidden>
+    <h1 id="nx-node-h" tabindex="-1">Node</h1>
+  </section>
+  <section class="nx-door" id="nx-data" aria-labelledby="nx-data-h" hidden>
+    <h1 id="nx-data-h" tabindex="-1">Data</h1>
+  </section>
+  <section class="nx-door" id="nx-wall" aria-labelledby="nx-wall-h" hidden>
+    <h1 id="nx-wall-h" tabindex="-1">Wall</h1>
+  </section>
 </main>
 <div id="nx-foot"></div>
-<p class="nx-note">Only Now is new here. The other doors open today's page. <a href="/">Leave this one</a></p>
+<p class="nx-note"><span id="nx-old">Place, Map, Node, Data and Wall open today's page.</span> <a href="/">Leave this one</a></p>
 <dialog class="nx-panel" id="nx-ask" aria-labelledby="nx-asktitle">
   <form method="dialog" class="nx-shut"><button class="nx-tool" aria-label="Close the question box">close</button></form>
   <h2 id="nx-asktitle">Ask the node</h2>

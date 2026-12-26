@@ -22,7 +22,7 @@
 
 * { box-sizing: border-box; }
 html { background: var(--nx-ground); -webkit-text-size-adjust: 100%; }
-body { margin: 0; padding: 0 clamp(16px, 2.8vw, 40px) 56px; background: var(--nx-ground); color: var(--nx-ink); font: 400 15px/1.5 var(--nx-text); overflow-wrap: break-word; }
+body { margin: 0; padding: 0 clamp(16px, 3vw, 40px) 36px; background: var(--nx-ground); color: var(--nx-ink); font: 400 15px/1.5 var(--nx-text); overflow-wrap: break-word; }
 h1, h2, h3, p, ol, ul, dl, dd, figure { margin: 0; padding: 0; }
 h1, h2, h3 { font-family: var(--nx-display); font-weight: 600; line-height: 1.12; text-wrap: balance; }
 a { color: var(--nx-cyan); text-underline-offset: 3px; }
@@ -35,36 +35,37 @@ a { color: var(--nx-cyan); text-underline-offset: 3px; }
 button, input, textarea { font: inherit; color: inherit; }
 code { font: 500 .92em/1.4 var(--mono); }
 :focus-visible { outline: 2px solid var(--nx-amber); outline-offset: 2px; }
-#nx-main:focus { outline: none; }
+#nx-main:focus, .nx-door h1:focus { outline: none; }
 #nx-main, #nx-foot, .nx-note { max-width: 1328px; margin-inline: auto; }
 
 /* anything a script hides stays hidden, whatever its class says about display */
-#nx-state[hidden], #nx-why[hidden], #nx-unlocker[hidden], #nx-unlock[hidden], #nx-asker[hidden], #nx-now[hidden],
+#nx-state[hidden], #nx-why[hidden], #nx-unlocker[hidden], #nx-unlock[hidden], #nx-asker[hidden], .nx-door[hidden],
 #nx-lead[hidden], #nx-open[hidden] { display: none; }
 
 .nx-skip { position: absolute; left: 16px; top: -60px; z-index: 5; padding: 10px 14px; background: var(--nx-ink); color: var(--nx-ground); }
 .nx-skip:focus { top: 8px; }
 
 /* ---- the bar ---- */
-.nx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin: 0 calc(-1 * clamp(16px, 2.8vw, 40px)); padding: 10px clamp(16px, 2.8vw, 40px); border-bottom: 1px solid var(--nx-hair); }
+.nx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin: 0 calc(-1 * clamp(16px, 3vw, 40px)); padding: 10px clamp(16px, 3vw, 40px); border-bottom: 1px solid var(--nx-hair); }
 .nx-name { margin: 0; font: 700 19px/1 var(--nx-display); letter-spacing: -.38px; }
 .nx-name span { margin-left: 6px; font: 400 14px/1 var(--nx-text); letter-spacing: 0; color: var(--nx-mute); }
 .nx-doors { display: flex; border: 1px solid var(--nx-key-edge); }
 .nx-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .nx-more { display: flex; gap: 8px; }
 .nx-registers { display: flex; border: 1px solid var(--nx-key-edge); }
-.nx-door, .nx-tool { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 13px; border: 0; background: var(--nx-key); box-shadow: inset 0 -2px 0 0 var(--nx-key-edge); color: var(--nx-ink); font: 600 13px/1 var(--mono); letter-spacing: .26px; text-decoration: none; white-space: nowrap; cursor: pointer; }
-.nx-door:hover, .nx-tool:hover { background: var(--nx-key-on); }
-.nx-door:active, .nx-tool:active { transform: translateY(1px); }
+.nx-go, .nx-tool { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 13px; border: 0; background: var(--nx-key); box-shadow: inset 0 -2px 0 0 var(--nx-key-edge); color: var(--nx-ink); font: 600 13px/1 var(--mono); letter-spacing: .26px; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.nx-go:hover, .nx-tool:hover { background: var(--nx-key-on); }
+.nx-go:active, .nx-tool:active { transform: translateY(1px); }
 .nx-tool:disabled { opacity: .5; cursor: default; }
-.nx-door { padding: 0 15px; border-right: 1px solid var(--nx-key-edge); font-size: 14px; letter-spacing: 0; }
-.nx-door[aria-current] { background: var(--nx-ink); box-shadow: inset 0 -4px 0 0 var(--nx-lamp); color: var(--nx-ground); }
-.nx-door[aria-current]::before { content: ""; width: 7px; height: 7px; background: var(--nx-lamp); }
+.nx-go { padding: 0 15px; border-right: 1px solid var(--nx-key-edge); font-size: 14px; letter-spacing: 0; }
+.nx-go[aria-current] { background: var(--nx-ink); box-shadow: inset 0 -4px 0 0 var(--nx-lamp); color: var(--nx-ground); }
+.nx-go[aria-current]::before { content: ""; width: 7px; height: 7px; background: var(--nx-lamp); }
 
 .nx-tool[aria-pressed="true"] { background: var(--nx-ink); box-shadow: inset 0 -4px 0 0 var(--nx-lamp); color: var(--nx-ground); }
 .nx-registers .nx-tool[aria-pressed="true"]::before { content: ""; width: 7px; height: 7px; background: var(--nx-lamp); }
 .nx-age { display: flex; align-items: center; gap: 8px; margin-left: auto; font: 500 12px/1.2 var(--mono); letter-spacing: 1.2px; color: var(--nx-mute); }
-.nx-note { margin-top: 24px; padding: 12px 0; border-top: 1px solid var(--nx-hair); font-size: 14px; color: var(--nx-mute); }
+.nx-note { position: relative; margin-top: 24px; padding: 17px 0 0; font-size: 14px; color: var(--nx-mute); }
+.nx-note::before { content: ""; position: absolute; inset: 0 0 auto; height: 1px; background: var(--nx-hair); box-shadow: 0 0 0 100vw var(--nx-hair); clip-path: inset(0 -100vw); }     /* the line runs to both sides of the window, and a shadow never makes the page scroll */
 
 /* ---- how the asking went ---- */
 .nx-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 14px 0 0; padding: 10px 14px; border-left: 3px solid var(--nx-wire-on); background: var(--nx-raise); font-size: 15px; }
@@ -98,7 +99,7 @@ input, textarea { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px 
 #nx-list details p { padding-bottom: 10px; }
 
 /* ---- Now: the stack beside the layer that is open ---- */
-.nx-now { padding-top: 14px; }
+.nx-door { padding-top: 14px; }
 .nx-kick { margin: 0; font: 700 12px/1.3 var(--mono); letter-spacing: 1.2px; color: var(--nx-mute); }
 .nx-lead { margin: 2px 0 0; font: 400 16px/1.45 var(--nx-text); color: var(--nx-mute); }
 .nx-two { display: grid; grid-template-columns: minmax(0, 53.3fr) minmax(0, 46.7fr); align-items: start; gap: 16px; margin-top: 16px; }
@@ -315,7 +316,7 @@ button.nx-dial[aria-pressed="true"] { border-color: var(--nx-amber); box-shadow:
 .nx-tab:first-child { border-left-width: 1px; }
 .nx-tab:hover { background: var(--nx-key); }
 .nx-tab[aria-current] { background: var(--nx-ink); box-shadow: inset 0 -2px 0 0 var(--nx-lamp); color: var(--nx-ground); }
-#nx-place, #nx-next, #nx-numbers, #nx-packs, .nx-open { scroll-margin-top: 70px; }
+#nx-layers, #nx-next, #nx-numbers, #nx-packs, .nx-open { scroll-margin-top: 70px; }
 
 /* A part of the page: a frame with its name on top and its number at the end of the line. */
 .nx-mod { min-width: 0; border: 1px solid var(--nx-hair); background: var(--nx-card); }
@@ -441,15 +442,15 @@ button.nx-dial[aria-pressed="true"] { border-color: var(--nx-amber); box-shadow:
 [data-colour="ground"] { --h: var(--layer-ground); }
 
 @media (max-width: 1180px) { .nx-more { padding-top: 20px; } }
-@media (max-width: 1010px) { .nx-doors { order: 3; flex-basis: 100%; } .nx-door { flex: 1 1 0; } }
+@media (max-width: 1010px) { .nx-doors { order: 3; flex-basis: 100%; } .nx-go { flex: 1 1 auto; } }
 @media (max-width: 720px) {
   .nx-bar { gap: 10px; }
   .nx-name { flex: 1 1 100%; }
-  .nx-door { min-width: 0; padding: 0 2px; font-size: 13px; gap: 5px; }
-  .nx-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
+  .nx-go { min-width: 0; padding: 0 6px; }
+  .nx-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding-block: 8px; }
   .nx-tools { grid-area: 1 / 2 / span 2 / auto; flex-wrap: nowrap; }
   .nx-tools #nx-worder span { display: none; }
-  .nx-doors { grid-column: 1 / -1; margin-top: 6px; }
+  .nx-doors { grid-column: 1 / -1; margin-top: 8px; }
   .nx-more .nx-tool { flex: 1 1 0; }
   .nx-tool { padding: 0 10px; }
   .nx-age { margin-left: 0; }
@@ -458,5 +459,6 @@ button.nx-dial[aria-pressed="true"] { border-color: var(--nx-amber); box-shadow:
   .nx-idle { flex-direction: column; align-items: stretch; }
   .nx-chip small { margin-left: auto; text-align: right; }
   .nx-in { padding: 10px; }
+  .nx-mh { padding-inline: 12px; letter-spacing: .39px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }

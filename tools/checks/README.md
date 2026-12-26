@@ -1,0 +1,10 @@
+# A tab's own check
+
+`tools/next_check.mjs` runs every `<tab>.mjs` in this folder, on a house and on a community, at 390, 768, 1280 and 1920 px
+wide. The file has the name of the door it checks and exports one function:
+
+```js
+export async function run(page, kind) { return []; }   // the page is open at that door; answer a line for each fault
+```
+
+What the tab asks the node for is answered in `tools/answers/<tab>.py`.

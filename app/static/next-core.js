@@ -14,12 +14,12 @@ const NX = (() => {
   const auth = () => (token() ? { authorization: 'Bearer ' + token() } : {});
 
   const data = { health: null, layers: null, issues: null, alerts: null, actions: null };
-  const state = { phase: 'loading', viewOnly: true, why: '' };
+  const state = { phase: 'loading', viewOnly: true, why: '', has: {} };   /* has: what a tab asked the node for and did not get, `map: false` */
   let fault = false;                                       /* silent, but it did answer: with an error of its own */
 
   const heard = {};
   const on = (name, fn) => { (heard[name] = heard[name] || []).push(fn); };
-  const emit = (name, value) => (heard[name] || []).forEach(fn => fn(value));
+  const emit = (name, value) => { (heard[name] || []).forEach(fn => fn(value)); if (name === 'data') paint(); };
 
   /* ---- words, hours and figures ---- */
   const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -149,7 +149,7 @@ const NX = (() => {
 
   function draw() {
     const h = data.health || {}, at = newest(), line = sentence();
-    if (h.node) { $('#nx-node').textContent = h.node; document.title = h.node + ' · now'; }
+    if (h.node) { $('#nx-node').textContent = h.node; entitle(); }
     $('#nx-city').textContent = h.city || '';
     $('#nx-age').textContent = at ? caps('as of ' + when(at)) : '';
     $('#nx-say').textContent = line; $('#nx-state').dataset.phase = state.phase;
@@ -158,8 +158,63 @@ const NX = (() => {
     $('#nx-unlocker').hidden = !can;
     if (!can) unlock(state.phase === 'refused');
     strip();
-    $('#nx-now').hidden = !data.layers;
+    show();
   }
+
+  /* ---- the doors: one section each, and the address says which is open. A tab puts its own name here. A door nobody
+     put here is not built yet, and its address leads to today's page. ---- */
+  const DOORS = ['now', 'place', 'map', 'node', 'data', 'wall'], TITLE = { now: 'Now', place: 'Place', map: 'Map', node: 'Node', data: 'Data', wall: 'Wall' };
+  const doors = { now: { title: 'now' } }, here = { name: 'now', rest: null };
+  const today = name => '/#' + (name === 'map' ? 'place' : name);
+  const section = name => $('#nx-' + name);
+  function door(name, does) { doors[name] = does; bar(); }
+  function paint() { const d = doors[here.name]; if (data.layers && d.draw) d.draw(); }
+  function show() { for (const name of DOORS) section(name).hidden = name !== here.name || !data.layers; }
+  function entitle() { const h = data.health || {}; if (h.node) document.title = h.node + ' · ' + doors[here.name].title; }
+  /* The links of the bar lead to today's page as they are written, so they still lead somewhere when a script fails. */
+  function bar() {
+    for (const a of document.querySelectorAll('[data-door]')) {
+      if (doors[a.dataset.door]) a.setAttribute('href', '#' + a.dataset.door);
+      if (a.dataset.door === here.name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    }
+    const old = DOORS.filter(n => !doors[n]).map(n => TITLE[n]), last = old.pop();
+    $('#nx-old').hidden = !last;
+    if (last) $('#nx-old').textContent = old.length ? `${old.join(', ')} and ${last} open today's page.` : `${last} opens today's page.`;
+  }
+  /* A part of the page (#nx-…) belongs to the door it stands in; one outside every door leaves the open door as it is. */
+  function route(person) {
+    const hash = location.hash, part = hash.startsWith('#nx-') ? document.getElementById(hash.slice(1)) : null, inside = part && part.closest('.nx-door');
+    const [word, ...rest] = hash.slice(1).split('/');
+    const name = inside ? inside.id.slice(3) : hash.startsWith('#nx-') ? here.name : DOORS.includes(word) ? word : 'now';
+    if (!doors[name]) { location.replace(today(name)); if (here.rest) return; }     /* replaced, so the back key does not bring a person here again */
+    const to = doors[name] ? name : 'now', was = here.name, first = !here.rest, same = to === was && !first;
+    if (same && (hash.startsWith('#nx-') || rest.join('/') === here.rest.join('/'))) return;
+    if (!first && !same && doors[was].close) doors[was].close();
+    here.name = to; here.rest = to === word ? rest : [];
+    show(); bar(); entitle();
+    if (doors[to].open) doors[to].open(section(to), here.rest);
+    paint();
+    if (same || !person) return;
+    const head = section(to).querySelector('h1');
+    if (head) head.focus({ preventScroll: true });
+    if (inside && part !== inside) part.scrollIntoView(); else scrollTo(0, 0);
+  }
+  function go(address) {
+    const to = address.replace(/^#/, ''), word = to.split('/')[0];
+    if (DOORS.includes(word) && !doors[word]) location.assign(today(word)); else location.hash = '#' + to;
+  }
+
+  /* What a tab lacks, and what would bring it, in the same words on every tab. Only what the node said it lacks counts. */
+  const LACKS = {
+    token: 'This screen can only read. Press unlock in the bar and type the word that whoever runs the node has.',
+    map: 'This node has no street map of the place yet. Whoever runs it brings one with: planetai run place basemap.',
+    satellite: 'This node has no satellite picture of the place yet. Whoever runs it brings one with: planetai run earth-engine basemap.',
+    sensor: 'This node has no sensor of its own yet. Add one in Set up and its readings show here.',
+    model: 'No model is set up on this node. Whoever runs it can choose one in Set up.',
+  };
+  const lacking = what => (what === 'token' ? state.viewOnly : state.has[what] === false);
+  const need = list => { const what = list.find(lacking); return what ? LACKS[what] : ''; };
+
   /* A node that shuts its readings gets the form at once. A screen that can only read has a key in the bar, and the
      sentence comes with the form. */
   function strip() {
@@ -202,6 +257,7 @@ const NX = (() => {
   let model = null;   /* 404 is the node's word for no model; after any other failure it is asked again */
   async function mode() {
     if (model === null) model = await get('ask/status').then(() => true, e => e.status === 404 ? false : null);
+    if (model !== null) state.has.model = model;
     $('#nx-mode').textContent = model ? 'The model set up for this node answers.' : model === false ? 'No model is set up here, so this searches the docs.'
       : 'The node did not say whether it has a model, so this searches the docs.';
     return model;
@@ -221,7 +277,7 @@ const NX = (() => {
     let cards = '';
     try {
       const r = await get('ask', { as: 'stream', method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ messages: [{ role: 'user', content: q }], view: 'now', mode: 'advanced', focus: null }) });
+        body: JSON.stringify({ messages: [{ role: 'user', content: q }], view: here.name, mode: 'advanced', focus: null }) });
       if (!r.body) throw new Error('empty');
       const piece = r.body.getReader(), decode = new TextDecoder();
       let rest = '', text = '', by = null;
@@ -296,8 +352,10 @@ const NX = (() => {
       if (act) keep('planetai_act', act);
       if (admin || act) { refusedTokens.clear(); model = null; $('#nx-admin').value = $('#nx-act').value = ''; unlock(false); again(); }
     });
+    addEventListener('hashchange', () => route(true));
+    route(false);
     return wake();
   });
 
-  return { data, state, answers, asks, get, load, recording, on, emit, say, caps, time, day, when, recent, readAt, labelOf, silent, num, esc, newest, sentence, theme, auth, events, docs };
+  return { data, state, answers, asks, get, load, recording, on, emit, say, caps, time, day, when, recent, readAt, labelOf, silent, num, esc, newest, sentence, theme, auth, events, docs, door, go, need };
 })();

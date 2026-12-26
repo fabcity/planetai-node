@@ -21,6 +21,9 @@ one more feed for the board. There is also a new page you can try at its own add
 - **26 Dec: on the new page, a pack's readings are drawn.** Under the layers you see each pack reading as a drawing
   first, then its figure. A pack you add yourself is drawn the same way, from what its `pack.yaml` declares. A readout
   can also declare a `range` and a `line`, both optional. See [a declared section](docs/PACKS.md#a-declared-section).
+- **26 Dec: the new page keeps the open door in its address.** You can send somebody the link to a door, and the back
+  key takes you to the one before. Only Now opens there so far, and the foot of the page says which doors still open
+  today's page. See [The new page, to try](docs/site/dashboard.md#the-new-page-to-try).
 - **26 Dec: on the new page, a node with several cells draws the same ground on every sheet.** With 19 cells the
   buildings were too small to see, so they have an edge now. An empty sheet no longer covers the one under it, and on
   a wide screen the distances sit in one row.

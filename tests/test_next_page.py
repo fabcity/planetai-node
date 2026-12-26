@@ -53,7 +53,7 @@ print(f"  · the node serves every file of the page ({len(refs)})")
 
 shown = re.sub(r"<!--.*?-->|<head>.*?</head>|<span class=.nx-ix.*?</span>|<[^>]+>", " ", HTML, flags=re.S)
 assert not re.search(r"\d", shown), f"next.html carries a figure of its own: {re.search(r'.{0,30}[0-9].{0,30}', shown, re.S).group()!r}"
-CSS = (STATIC / "next.css").read_text()
+CSS = "\n".join(f.read_text() for f in sorted(STATIC.glob("next*.css")))
 screen = re.search(r"^\[data-theme=\"dark\"\], \.nx-screen \{(.*?)^\}", CSS, re.S | re.M).group(1)
 assert "--satellite-only: #FF931E;" in screen, "on paper, the satellite is drawn on a dark screen in the orange meant for paper"
 drawn = "".join(p.read_text() for p in sorted(STATIC.glob("next-*.js")))
