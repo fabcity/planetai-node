@@ -117,7 +117,7 @@ button.nx-map-layer:hover { background: var(--nx-key-on); }
   .nx-map-big { overflow-y: auto; background: var(--nx-ground); padding: 8px; }
   .nx-map-stage { position: relative; flex: none; width: 100%; aspect-ratio: 1; border: 1px solid var(--nx-wire); }
   .nx-map-big .nx-map-stage { aspect-ratio: auto; height: 70vh; }
-  .nx-map-scale { left: 8px; }
+  .nx-map-scale { left: 8px; bottom: 8px; }
   .nx-map-top { flex-direction: column; align-items: stretch; }
   .nx-map-said { flex: none; }
   .nx-map-credit, .nx-map-shut .nx-map-credit { position: static; max-width: none; margin: 0; padding: 6px 10px; text-align: left; }
