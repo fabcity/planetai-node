@@ -15,6 +15,11 @@ one more feed for the board. There is also a new page you can try at its own add
   announces, and nothing while presence is off.
 - **26 Dec: each pack now says what it brings to the page.** `/packs` and `/packs/all` list the doors it opens, or say
   in one sentence why it brings nothing. A reader without a token is no longer sent a pack's keys or folders.
+- **27 Dec: a community's report now has figures for each cell.** For every cell the node holds, the report's map gets
+  the share of the ground under roofs and the share mapped as green, read off the map of that cell alone, and the same
+  two for all the cells together. A cell whose map is still being fetched says so and has no figure. What the sensors
+  read stays with the area as a whole, because a sensor in one cell can be one household's. A house's report is as it
+  was. See [the report](docs/site/report.md#the-two-reports).
 - **26 Dec: the texts about the node's cells now say which cells they mean.** Some still said the node has seven. A
   community node covers nineteen or more, a private one up to seven. GBIF is asked about the cell the node stands in and
   the six around it. With all seven, GBIF can work out which one is the node's own, a cell about 1 km across. The help
