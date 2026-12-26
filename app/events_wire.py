@@ -134,7 +134,7 @@ USUAL_SQL = """SELECT avg(u.median) AS usual FROM usual_by_hour u JOIN sensors s
                WHERE u.metric = %s AND u.hour = %s AND (s.name = ANY(%s) OR s.sensor_id = ANY(%s))"""
 
 
-def _context(cur, P, e: dict, metric: str | None, hour: int, now) -> dict:
+def _context(cur, P, e: dict, metric: str | None, hour: int, now, shows_private: bool) -> dict:
     """Inside and outside from the resolver that chose the action, and this room's usual for this local hour. Each is a
     savepoint of its own: usual_by_hour is empty from a start until the app's first refresh, and a context that cannot
     be read is null on the card, not a failed /issues."""
@@ -143,7 +143,7 @@ def _context(cur, P, e: dict, metric: str | None, hour: int, now) -> dict:
     try:
         with cur.connection.transaction():
             ctx = dict(P.context(cur, SimpleNamespace(rooms=set(rooms), where=set(e.get("places") or []),
-                                                      kind=e["kind"]), now))
+                                                      kind=e["kind"]), now, shows_private))
     except Exception as ex:  # noqa: BLE001
         log.warning("event %s: no context (%s)", e["id"], type(ex).__name__)
     ctx["usual"] = None
@@ -157,10 +157,11 @@ def _context(cur, P, e: dict, metric: str | None, hour: int, now) -> dict:
     return ctx
 
 
-def live(cur, decl: dict, locale: str, now: dt.datetime) -> dict:
+def live(cur, decl: dict, locale: str, now: dt.datetime, shows_private: bool = False) -> dict:
     """The block, read on the /issues route's cursor. The session runs in NODE_TZ (app/main.py), so the hour and the
     zone come from Postgres, the same clock usual_by_hour was bucketed on."""
     import events_pg as P            # noqa: PLC0415 — events_pg imports issues, whose route imports this module
+    from packs import IN_ROOMS, private_room_sql    # noqa: PLC0415
     engine = engine_of(settings.get("ALERT_ENGINE", "rules"))
     cur.execute("SELECT current_setting('TimeZone') AS tz, extract(hour FROM now())::int AS hour")
     r = cur.fetchone()
@@ -168,12 +169,18 @@ def live(cur, decl: dict, locale: str, now: dt.datetime) -> dict:
         tz = ZoneInfo(r["tz"])
     except Exception:  # noqa: BLE001 — an offset Postgres names that zoneinfo does not: fall back to now's own zone
         tz = None
-    cur.execute("SELECT id, issue, kind, level, opened_at, last_seen_at, cleared_at, peak, rooms, places, action_id "
+    cur.execute("SELECT id, issue, kind, level, opened_at, last_seen_at, cleared_at, peak, rooms, places, action_id, "
+                f"NOT {private_room_sql(IN_ROOMS)} AS may_leave, {private_room_sql()} AS guarded "
                 "FROM alert_events WHERE cleared_at IS NULL OR cleared_at > %s", (now - RECENT,))
     events = [dict(x) for x in cur.fetchall()]
+    if not shows_private:                              # an event a private room is in is the household's
+        events = [e for e in events if e.get("may_leave", True)]
     ids = [e["id"] for e in events]
     cur.execute("SELECT event_id, ts, text, sent, action_id FROM event_messages WHERE event_id = ANY(%s)", (ids,))
     messages = [dict(x) for x in cur.fetchall()]
+    if not shows_private and any(e.get("guarded") for e in events):
+        # A message and its action were filled when they went out, from every room of the house.
+        messages = [dict(m, text=None, action_id=None) for m in messages]
     cur.execute("SELECT event_id, ts, stage, actor, note FROM actions WHERE event_id = ANY(%s)", (ids,))
     answers = [dict(x) for x in cur.fetchall()]
     covered, contexts = {}, {}
@@ -184,7 +191,8 @@ def live(cur, decl: dict, locale: str, now: dt.datetime) -> dict:
                     "AND ts >= %s AND ts <= %s)", (e["id"], packs, e["opened_at"], e["cleared_at"] or now))
         covered[e["id"]] = [x["id"] for x in cur.fetchall()]
         if e["cleared_at"] is None and engine != "rules":
-            contexts[e["id"]] = _context(cur, P, e, (decl.get(e["issue"]) or {}).get("metric"), r["hour"], now)
+            contexts[e["id"]] = _context(cur, P, e, (decl.get(e["issue"]) or {}).get("metric"), r["hour"], now,
+                                         shows_private)
     out = build(engine, events, messages, answers, covered, contexts, decl, locale, now, tz)
     out["sent_24h"] = _sent(cur, engine, now)
     return out

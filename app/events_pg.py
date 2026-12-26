@@ -9,6 +9,7 @@ import logging
 import actions as A
 import events as E
 import issues
+import packs
 import placewords
 import settings
 
@@ -91,6 +92,7 @@ WITH t AS (
   FROM stats st JOIN sensors s USING (sensor_id)
   WHERE st.local AND (st.metric <> 'temp' OR NOT EXISTS (
           SELECT 1 FROM channel_roles c WHERE c.source = s.source AND c.metric = st.metric AND c.role <> 'ambient'))
+  {public}
 )
 SELECT
   coalesce((SELECT avg(mean_15m) FROM t WHERE indoor AND metric = 'temp' AND (name = ANY(%(rooms)s) OR sensor_id = ANY(%(rooms)s))),
@@ -106,8 +108,9 @@ SELECT
 """
 
 
-def context(cur, e: E.Event, now: dt.datetime) -> dict:
-    cur.execute(CTX_SQL, {"rooms": sorted(e.rooms)})
+def context(cur, e: E.Event, now: dt.datetime, shows_private: bool = True) -> dict:
+    public = "" if shows_private else "AND " + packs.public_sql("st")     # the household's own message reads it all
+    cur.execute(CTX_SQL.format(public=public), {"rooms": sorted(e.rooms)})
     ctx = dict(cur.fetchone())
     for k in ("inside_temp", "inside_pm25", "outside_temp", "outside_pm25"):
         if ctx[k] is not None:

@@ -26,8 +26,16 @@ from types import SimpleNamespace  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 LAT, LON = -33.012345, -140.067891                     # open ocean; nobody lives there
 shelf = tempfile.TemporaryDirectory()                  # the invented packs, and the real one whose issue has a line
-for d in [*(ROOT / "tests/fixtures/packs-try").glob("try-*"), ROOT / "packs/air-quality"]:
+for d in [*(ROOT / "tests/fixtures/packs-try").glob("try-*"), ROOT / "packs/air-quality", ROOT / "packs/heat"]:
     (Path(shelf.name) / d.name).symlink_to(d)
+# a pack section reads single sensors by name (engine._fed): a device out of `stats`, anything else out of
+# `observations`. This one reads both, a gauge of the same private source being put there for the one check below
+(Path(shelf.name) / "zz-cupboard").mkdir()
+(Path(shelf.name) / "zz-cupboard" / "pack.yaml").write_text(
+    "id: zz-cupboard\nname: Cupboard\nkind: data\ndomain: other\nmetrics: [pm25, temp, humidity]\nsections:\n"
+    "  - id: zz-cupboard\n    stage: observe\n    title: { en: Cupboard, id: Lemari, es: Armario }\n    readouts:\n"
+    + "".join(f"      - {{ metric: {m}, sensor_id: {s}, unit: x, dp: 1, label: {{ en: {m}, id: {m}, es: {m} }} }}\n"
+              for s in ("zz-gauge", "zz-hush") for m in ("pm25", "temp", "humidity")))
 os.environ.setdefault("DATABASE_URL", url)
 os.environ.update(PACKS_DIR=shelf.name, NODE_LAT=str(LAT), NODE_LON=str(LON), NODE_TZ="Asia/Makassar")
 import psycopg  # noqa: E402
@@ -58,7 +66,7 @@ for sid, src, name, kind, indoor, local, cadence in SENSORS:
                 "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (sid, src, name, LAT, LON, kind, indoor, local, cadence))
 cur.execute("INSERT INTO channel_roles (source, metric, role, declared_by) "
-            "VALUES ('zz-private-src', 'pm25', 'private', 'test')")
+            "SELECT 'zz-private-src', m, 'private', 'test' FROM unnest(ARRAY['pm25', 'temp']) m")
 cur.execute("SELECT now() AS n")
 NOW = cur.fetchone()["n"]                              # the transaction's clock stands still
 TOP = NOW.replace(minute=0, second=0, microsecond=0)
@@ -79,6 +87,12 @@ for k in range(24):
     heard("zz-hush", "pm25", 777.7, k)
     heard("cams-point", "pm25_model", 12.0, k)
     heard(HOUSE, "blank_ch7", 88.8, k)                 # a layer nothing outside the house reads
+# heat: today, and a day the usual hours are made of. The hush's temperature is private and its humidity is not.
+for k in [*range(24), *range(48, 72)]:
+    for sid, t_, rh in ((YARD, 27.0, 70.0), ("zz-hush", 49.9, 99.0)):   # "feels like" is derived from both
+        heard(sid, "temp", t_, k)
+        heard(sid, "humidity", rh, k)
+cur.execute("REFRESH MATERIALIZED VIEW usual_by_hour")
 heard("zz-peer-node", "fc_try_tide_m", 555.0, 5)       # another node's reading does not fill our gap
 heard("zz-council-desk", "minutes_pages", 17, 2)
 heard(HOUSE, "compost_temp_c", 66.6, 1)
@@ -154,6 +168,114 @@ for trusted in (True, False):
     assert bool(hours._heard(cur, inside, NOW, "Asia/Makassar", trusted)) is trusted, "the hours themselves"
     assert bool(hours._of_issue(cur, *room, NOW, "Asia/Makassar", trusted)) is trusted, "which sensor is read"
 print("  each of the two checks on the inside holds alone")
+
+# /issues and /issues/days, asked as a browser asks: a private channel is the household's (main._shows_private).
+# Anyone else gets the answer they would get if those readings had never been taken, figure for figure.
+from fastapi.testclient import TestClient  # noqa: E402
+
+os.environ.update(ADMIN_TOKEN="admin-tok", ACT_TOKEN="act-tok", AGGREGATE_TOKEN="agg-tok", SHARE_LEVEL="open")
+lan = TestClient(main.app)                                   # a stranger on the WiFi
+here = TestClient(main.app, client=("127.0.0.1", 51000))     # the machine the node runs on
+ADMIN = {"Authorization": "Bearer admin-tok"}
+READERS = {"no token": (lan, {}, False),
+           "another node's token": (lan, {"Authorization": "Bearer agg-tok"}, False),
+           "an agent with the admin token": (lan, {**ADMIN, "X-Agent": "t"}, False),
+           "an agent on the machine": (here, {"X-Agent": "t"}, False),
+           "the admin token": (lan, ADMIN, True),
+           "the act token": (lan, {"Authorization": "Bearer act-tok"}, True),
+           "the machine": (here, {}, True)}
+
+
+def said(client, headers, path):
+    main._INDOOR["at"] = 0.0
+    r = client.get(path, headers=headers)
+    assert r.status_code == 200, (path, r.status_code, r.text[:200])
+    text = re.sub(r"\d{4}-\d\d-\d\dT[0-9:.+-]+", "<time>", r.text)                  # two answers, one clock apart
+    return json.loads(re.sub(r'"(age|silent)_minutes":\s*[\d.]+', r'"\1_minutes":0', text))
+
+
+def never_read(client, headers, path):
+    with con.transaction():
+        cur.execute("DELETE FROM readings WHERE sensor_id = 'zz-hush' AND metric IN ('pm25', 'temp')")
+        cur.execute("REFRESH MATERIALIZED VIEW usual_by_hour")
+        body = said(client, headers, path)
+        raise psycopg.Rollback()
+    return body
+
+
+def cupboard(client, headers):
+    with con.transaction():
+        cur.execute("INSERT INTO sensors (sensor_id, source, name, lat, lon, kind, indoor, local, cadence) "
+                    "VALUES ('zz-gauge', 'zz-private-src', 'zz gauge', %s, %s, 'portal', false, false, 'PT1H')",
+                    (LAT, LON))
+        for metric, value in (("pm25", 777.7), ("temp", 49.9), ("humidity", 99.0)):
+            heard("zz-gauge", metric, value, 0)
+        body = said(client, headers, "/issues")
+        raise psycopg.Rollback()
+    return next(c for c in body["sections"] if c["id"] == "zz-cupboard")
+
+
+for kind in ("community", ""):
+    os.environ["NODE_KIND"] = kind
+    for who, (client, headers, private) in READERS.items():
+        card = cupboard(client, headers)
+        shown = {(r["sensor_id"], r["metric"]): r["value"] for r in card["readouts"]}
+        every = {(s, m): v for s in ("zz-gauge", "zz-hush")
+                 for m, v in (("pm25", 777.7), ("temp", 49.9), ("humidity", 99.0))}
+        # a private one is taken out of the card altogether: not shown, not counted and not waited for
+        kept = every if private else {k: v for k, v in every.items() if k[1] == "humidity"}
+        assert (shown, card["expected"], card["missing"]) == (kept, len(kept), []), (kind or "house", who, card)
+    for path in ("/issues", "/issues/days"):
+        for who, (client, headers, private) in READERS.items():
+            a = said(client, headers, path)
+            assert ("777.7" in json.dumps(a)) is private or path == "/issues/days", (kind or "house", path, who)
+            b = never_read(client, headers, path)
+            assert (a == b) is not private, (kind or "house", path, who)
+    hush = [s for s in said(lan, ADMIN, "/issues")["stations"] if s["sensor_id"] == "zz-hush"]
+    assert hush and hush[0]["read"]["pm25"]["value"] == 777.7, hush
+    assert {h["mean"] for h in hush[0]["series"]["pm25"]} == {777.7}, hush
+print("  /issues and /issues/days: a private channel is in the household's answer and in nobody else's")
+
+# The alert events carry figures too: a peak, an action filled with averages, a message with both. A room with a
+# private channel is in the household's events only; an event without one keeps its peak and loses the sentences,
+# which were filled from every sensor of the house.
+def event(issue, rooms, peak, said_):
+    cur.execute("INSERT INTO alert_events (issue, kind, level, opened_at, last_seen_at, peak, rooms) "
+                "VALUES (%s, 'sustained', 'act', now() - interval '1 hour', now(), %s, %s) RETURNING id",
+                (issue, peak, rooms))
+    eid = cur.fetchone()["id"]
+    cur.execute("INSERT INTO event_messages (event_id, reason, kind, sent, mode, text) "
+                "VALUES (%s, 'open', 'sustained', true, 'events', %s)", (eid, said_))
+    cur.execute("INSERT INTO alerts (rule_id, sensor_id, level, text, event_id) "
+                "VALUES ('zz/' || %s, %s, 'act', %s, %s)", (issue, rooms_ids[rooms[0]], said_, eid))
+    return eid
+
+
+rooms_ids = {"zz hush": "zz-hush", "zz gate": YARD}
+os.environ["ALERT_ENGINE"] = "events"
+HUSHED = event("air", ["zz hush"], 777.7, "hush says 777.7")
+MIXED = event("heat", ["zz gate", "zz hush"], 41.5, "the gate and the hush say 41.5")
+OPENLY = event("water", ["zz gate"], 12.3, "the gate says 12.3, inside 808.8")
+
+for kind in ("community", ""):
+    os.environ["NODE_KIND"] = kind
+    for who, (client, headers, private) in READERS.items():
+        body = said(client, headers, "/issues")
+        rows = {e["id"]: e for e in body["events"]["open"]}
+        days_ = [e["id"] for e in said(client, headers, "/issues/days")["events"]]
+        text = json.dumps(body)
+        if private:
+            assert set(rows) >= {HUSHED, MIXED, OPENLY} and set(days_) >= {HUSHED, MIXED, OPENLY}, (kind, who, rows)
+            assert rows[OPENLY]["message"]["text"].endswith("808.8") and rows[HUSHED]["peak"] == 777.7, (kind, who)
+            assert "hush says" in text, (kind, who)
+            continue
+        assert HUSHED not in rows and MIXED not in rows and HUSHED not in days_ and MIXED not in days_, (kind, who)
+        assert OPENLY in rows and OPENLY in days_, (kind or "house", who, sorted(rows))
+        assert rows[OPENLY]["peak"] == 12.3 and rows[OPENLY]["message"]["text"] is None, rows[OPENLY]
+        assert rows[OPENLY]["action"] is None and not any(rows[OPENLY]["context"].values()), rows[OPENLY]
+        for secret in ("hush says", "777.7", "808.8", "41.5"):
+            assert secret not in text, (kind or "house", who, secret)
+print("  the alert events: a private room's stay with the household, and no sentence is filled from one for others")
 
 # with no sensor outside, a reader without a token gets the model's hours, marked as a model's; with neither, a 404
 cur.execute("DELETE FROM readings WHERE sensor_id = %s", (YARD,))

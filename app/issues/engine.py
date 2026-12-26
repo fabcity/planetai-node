@@ -1393,7 +1393,7 @@ def _rows(cur, sql, *args) -> list[dict]:
 
 # usual_by_hour (init.sql): each sensor's median and p90 for each local hour, over the 14 complete days before today.
 USUAL_DAYS = 14
-USUAL_SQL = "SELECT sensor_id, metric, hour, median, p90 FROM usual_by_hour"
+USUAL_SQL = f"SELECT sensor_id, metric, hour, median, p90, {packs.public_sql('u')} AS may_leave FROM usual_by_hour u"
 
 # The archive of silence (docs/SPEC_dashboard_figures.md §3.3): stations heard within SILENT_DAYS and not in the last
 # day. `stats` holds the last 24 hours only, so without this a station silent for a day leaves /issues with no word.
@@ -1464,21 +1464,30 @@ def _usual(d: dict, dist: str, cell: dict | None, rows: list[dict] | None) -> tu
 WEEK_SQL = (
     # each sensor channel's hours of the last seven days, with what its sensor says of itself
     "SELECT s.sensor_id, s.local, s.indoor, s.cadence, s.meta, r.metric, array_agg(r.bucket) AS hours, "
+    f"{packs.public_sql('r')} AS may_leave, "
     "EXISTS (SELECT 1 FROM readings o WHERE o.sensor_id = s.sensor_id AND o.metric = r.metric "
     "AND o.ts < now() - interval '7 days') AS older "
     "FROM sensors s JOIN readings_1h r USING (sensor_id) "
     "WHERE s.kind = 'sensor' AND r.metric = ANY(%s) AND r.bucket > now() - interval '7 days' "
-    "GROUP BY s.sensor_id, r.metric")
-PAIRS_SQL = (
-    # hour by hour, the outdoor sensors together (no sensor_id) and each source that is not a sensor
-    "WITH here AS (SELECT r.bucket, r.metric, avg(r.mean) AS v FROM sensors s JOIN readings_1h r USING (sensor_id) "
-    "WHERE NOT s.indoor AND s.kind = 'sensor' AND r.metric = ANY(%s) AND r.bucket > now() - interval '7 days' "
-    "GROUP BY 1, 2) "
-    "SELECT NULL AS sensor_id, NULL AS local, false AS indoor, bucket, metric, v FROM here UNION ALL "
-    "SELECT s.sensor_id, s.local, s.indoor, date_trunc('hour', o.ts), o.metric, avg(o.value) "
-    "FROM sensors s JOIN readings o USING (sensor_id) "
-    "WHERE s.kind <> 'sensor' AND o.metric = ANY(%s) AND o.ts > now() - interval '7 days' "
-    "GROUP BY s.sensor_id, 4, 5")
+    "GROUP BY s.sensor_id, r.metric, r.sensor_id")
+
+
+def _pairs_sql(shows_private: bool) -> str:
+    """Hour by hour, the outdoor sensors together (no sensor_id) and each source that is not a sensor. The sensors are
+    averaged here, so a private channel is left out in the query itself for a caller who may not read it."""
+    mine, theirs = ("", "") if shows_private else (f"AND {packs.public_sql(a)} " for a in ("r", "o"))
+    return (
+        "WITH here AS (SELECT r.bucket, r.metric, avg(r.mean) AS v FROM sensors s JOIN readings_1h r USING (sensor_id) "
+        "WHERE NOT s.indoor AND s.kind = 'sensor' AND r.metric = ANY(%s) AND r.bucket > now() - interval '7 days' "
+        f"{mine}GROUP BY 1, 2) "
+        "SELECT NULL AS sensor_id, NULL AS local, false AS indoor, bucket, metric, v FROM here UNION ALL "
+        "SELECT s.sensor_id, s.local, s.indoor, date_trunc('hour', o.ts), o.metric, avg(o.value) "
+        "FROM sensors s JOIN readings o USING (sensor_id) "
+        "WHERE s.kind <> 'sensor' AND o.metric = ANY(%s) AND o.ts > now() - interval '7 days' "
+        f"{theirs}GROUP BY s.sensor_id, 4, 5")
+
+
+PAIRS_SQL = _pairs_sql(True)
 
 
 def _compared(d: dict) -> tuple[dict, dict] | None:
@@ -1586,19 +1595,27 @@ def _facts(d: dict, stack: dict, headline: str | None, data: dict, week, pairs, 
                                      _agrees(d, stack, pairs) if compared else None)}
 
 
+def _may(rows: list[dict], shows_private: bool) -> list[dict]:
+    """A private channel's rows are dropped for a caller who may not read private (`may_leave`, packs.public_sql):
+    what that caller is told is what the node would say had it never read them. A capture carries no such column."""
+    return rows if shows_private else [r for r in rows if r.get("may_leave", True)]
+
+
 def _read(cur) -> dict:
     """Five reads, once, for every issue. Nothing here is per-issue: an eighth issue costs no query."""
     return {
         "stats": _rows(cur, "SELECT sensor_id, metric, indoor, local, kind, scale, lat, lon, name, "
                             "last, last_ts, silent_minutes, mean_15m, mean_1h, mean_24h, "
-                            "(SELECT s.cadence FROM sensors s WHERE s.sensor_id = stats.sensor_id) AS cadence "
-                            "FROM stats"),
-        "obs": _rows(cur, "SELECT sensor_id, metric, value, ts, name, kind, scale, local, cadence, "
-                          "meta FROM observations"),
+                            "(SELECT s.cadence FROM sensors s WHERE s.sensor_id = stats.sensor_id) AS cadence, "
+                            f"{packs.public_sql('stats')} AS may_leave FROM stats"),
+        "obs": _rows(cur, "SELECT sensor_id, metric, value, ts, name, kind, scale, local, cadence, meta, "
+                          f"{packs.public_sql('observations')} AS may_leave FROM observations"),
         # Every act-level alert of the last 30 days, plus the last 200 of anything. The 200 alone
         # reached back ten days on node #1, so simple mode's "since" would have been ten days while
         # its sentence said thirty; info notes stay capped, because nothing here counts them.
-        "alerts": _rows(cur, "SELECT id, ts, rule_id, sensor_id, level, text FROM alerts "
+        "alerts": _rows(cur, "SELECT id, ts, rule_id, sensor_id, level, text, "
+                             f"NOT {packs.private_room_sql('ps.sensor_id = alerts.sensor_id')} AS may_leave, "
+                             f"{packs.private_room_sql()} AS guarded FROM alerts "
                              "WHERE (level = 'act' AND ts > now() - interval '30 days') "
                              "OR id IN (SELECT id FROM alerts ORDER BY ts DESC LIMIT 200) "
                              "ORDER BY ts DESC"),
@@ -1795,6 +1812,7 @@ def compute(cur, settings, decl: dict, earth: dict | None = None, now: datetime 
 
     `shows_private` and `shows_indoor` are what this caller may be told through a pack's readout, and both default to
     no. `unseen` is the sensors a filtered cursor never returns (a community node's indoor ones, to a stranger).
+    A private channel's rows are also dropped as they are read, before anything is worked out from them.
 
     `usual` maps an issue to the (usual, usual_absent) pair a capture carried; a replay passes it, because a snapshot
     holds the /issues answer and not usual_by_hour. None reads the view, on a savepoint of its own.
@@ -1812,6 +1830,10 @@ def compute(cur, settings, decl: dict, earth: dict | None = None, now: datetime 
                     "not measured from (0, 0). `planetai setup` sites it.")
         _said_unsited = True
     data = _read(cur)
+    for read in ("stats", "obs", "hourly", "alerts"):
+        data[read] = _may(data[read], shows_private)
+    if not shows_private:          # an alert's sentence was written when it was sent, from any room of the house
+        data["alerts"] = [dict(a, text=None) if a.get("guarded") else a for a in data["alerts"]]
     declared, dropped = order(settings.get("NODE_ISSUES", ""), decl)
     undeclared = [k for k in sorted(decl) if k not in declared]
     manifests = packs.manifests()
@@ -1853,12 +1875,14 @@ def compute(cur, settings, decl: dict, earth: dict | None = None, now: datetime 
 
     # The usual band (docs/SPEC_dashboard_figures.md §3.1): a replay hands it over as the capture carried it.
     usual_rows = None if usual is not None else _optional(cur, USUAL_SQL)
+    usual_rows = None if usual_rows is None else _may(usual_rows, shows_private)
     silent_rows = silent if silent is not None else _optional(cur, SILENT_SQL, SILENT_DAYS)
     sensed = sorted({m for d in decl.values() for s in (d.get("distances") or {}).values()
                      if s and s.get("from") == "stats" for m in s["metrics"]})
     week = _optional(cur, WEEK_SQL, sensed)
+    week = None if week is None else _may(week, shows_private)
     both = [b for b in (_compared(d) for d in decl.values()) if b]
-    pairs = _optional(cur, PAIRS_SQL, sorted({m for here, _ in both for m in here["metrics"]}),
+    pairs = _optional(cur, _pairs_sql(shows_private), sorted({m for here, _ in both for m in here["metrics"]}),
                       sorted({m for _, region in both for m in region["metrics"]}))
     tz = getattr(clock, "key", "UTC")      # a capture's clock can be a bare offset, which has no name
     out = {}
@@ -2027,23 +2051,28 @@ def _window(cur, n: int, now: datetime | None) -> tuple[list, dict, ZoneInfo, st
     # the repeated hour or invent one that does not exist. A fall-back day then holds 25 hours, a spring-forward 23.
     buckets = [(top - timedelta(hours=k)).astimezone(tz) for k in range(n * 24 - 1, -1, -1)]
     hourly: dict = {b: [] for b in buckets}
-    for r in _rows(cur, "SELECT h.bucket, h.sensor_id, h.metric, h.mean, s.indoor, s.local, s.kind "
-                        "FROM readings_1h h JOIN sensors s USING (sensor_id) WHERE h.bucket >= %s AND h.bucket <= %s", buckets[0], buckets[-1]):
+    for r in _rows(cur, f"SELECT h.bucket, h.sensor_id, h.metric, h.mean, s.indoor, s.local, s.kind, "
+                        f"{packs.public_sql('h')} AS may_leave FROM readings_1h h JOIN sensors s USING (sensor_id) "
+                        "WHERE h.bucket >= %s AND h.bucket <= %s", buckets[0], buckets[-1]):
         b = r["bucket"] if isinstance(r["bucket"], datetime) else datetime.fromisoformat(r["bucket"])
         if b in hourly:
             hourly[b].append(r)
     return buckets, hourly, tz, tzname
 
 
-def days(cur, settings, decl: dict, n: int, now: datetime | None = None, loc: str = "en") -> dict:
+def days(cur, settings, decl: dict, n: int, now: datetime | None = None, loc: str = "en",
+         shows_private: bool = False) -> dict:
     """GET /issues/days: each declared issue's hourly series over n local days, computed by the same `_series` that
     gives /issues its 24 hours, so a cell of the page's strip is what the lead's numeral said at that hour
     (docs/SPEC_dashboard_figures.md §3.4). The node counts the hours over the line, so the page prints a count it did
     not make. Buckets are generated, not observed: an hour with no row at all is a null, never a skipped column.
-    Node #1 reads 90 days of readings_1h in 164 ms (6 October 2026), so there is no cache."""
+    Node #1 reads 90 days of readings_1h in 164 ms (6 October 2026), so there is no cache.
+
+    `shows_private` as in compute(): no unless the route says this caller may read a private channel."""
     now = now or datetime.now(timezone.utc)
     n = max(1, min(int(n), DAYS_MAX))
     buckets, hourly, tz, tzname = _window(cur, n, now)
+    hourly = {b: _may(rows, shows_private) for b, rows in hourly.items()}
     declared, _ = order(settings.get("NODE_ISSUES", ""), decl)
     groups = _local_days(buckets, tz)
     issues: dict = {}
@@ -2069,14 +2098,15 @@ def days(cur, settings, decl: dict, n: int, now: datetime | None = None, loc: st
                                         for i in range(len(buckets))]}
                                  if d["kind"] == "sensed" and dist else None)}
     # rooms and places are read so a stranger's cursor (issues.api._NoIndoor) can leave out an indoor event; not sent
-    events = _rows(cur, "SELECT id, issue, kind, level, opened_at, cleared_at, rooms, places FROM alert_events "
-                        "WHERE opened_at >= %s OR cleared_at IS NULL OR cleared_at >= %s ORDER BY opened_at",
-                   buckets[0], buckets[0])
+    events = _may(_rows(cur, "SELECT id, issue, kind, level, opened_at, cleared_at, rooms, places, "
+                             f"NOT {packs.private_room_sql(packs.IN_ROOMS)} AS may_leave FROM alert_events "
+                             "WHERE opened_at >= %s OR cleared_at IS NULL OR cleared_at >= %s ORDER BY opened_at",
+                        buckets[0], buckets[0]), shows_private)
     iso = lambda v: v.isoformat() if hasattr(v, "isoformat") else v  # noqa: E731
     return {"schema": "days-v0", "as_of": now.isoformat(), "tz": tzname, "days": n,
             "buckets": [b.isoformat() for b in buckets],
             "issues": issues,
-            "events": [{**{k: v for k, v in e.items() if k not in ("rooms", "places")},
+            "events": [{**{k: v for k, v in e.items() if k not in ("rooms", "places", "may_leave")},
                         "opened_at": iso(e["opened_at"]), "cleared_at": iso(e["cleared_at"])} for e in events]}
 
 

@@ -151,6 +151,13 @@ check("8123" in said(report()), "a layer can show a reading that came from insid
 check("8123" not in said(report({"rooms": False})), "and never without the rooms")
 cur.execute("DELETE FROM readings WHERE metric = 'fc_wind_speed' AND sensor_id = %s", (INDOOR,))
 
+# A reading the household marked private: their own report has it, one that can be passed on never does.
+cur.execute("INSERT INTO channel_roles (source, metric, role, declared_by) VALUES ('zz-src', 'pm25', 'private', 'test')")
+check("137" in said(report()), "the house's own report still has a reading marked private")
+r = report({"rooms": False})
+check("137" not in said(r) and "777" not in said(r), "and a report that can be passed on has none of it")
+cur.execute("DELETE FROM channel_roles WHERE source = 'zz-src'")
+
 # The satellite's numbers for the household's own square would point at the house. A report that can be passed on
 # carries the public square's, as a reader without the token gets on the page. Two made-up shares stand for the two.
 kept = issues_api._earth
@@ -169,7 +176,7 @@ ROWS["ALERT_LOCALE"] = "id"
 check(report()["lang"] == "id", "left out, the report is in the node's own language")
 ROWS.pop("ALERT_LOCALE")
 asked, live = [], events_wire.live
-events_wire.live = lambda cur, decl, locale, now: (asked.append(locale), live(cur, decl, locale, now))[1]
+events_wire.live = lambda cur, decl, locale, now, **kw: (asked.append(locale), live(cur, decl, locale, now, **kw))[1]
 report({"lang": "id"})
 events_wire.live = live
 check("id" in asked, "what the node is asking about is read in the report's language")

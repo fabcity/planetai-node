@@ -66,13 +66,19 @@ def now_in(request: Request = None, lang: str | None = None, indoor: bool = True
         # nor the five reads the engine makes.
         cur.execute("SELECT sensor_id, name, lat, lon, local, kind, meta FROM sensors WHERE kind = 'facility'")
         facilities = [dict(r) for r in cur.fetchall()]
+        # A private channel goes to whom /stats would show it (admin or act token, or this machine), never to an
+        # agent, a backup's or a parent's token, or nobody. `outward` is for a report that can be passed on, so the
+        # household's own token opens nothing there. One answer, for the events and for every reading below.
+        private = (not outward and request is not None and hasattr(request, "headers")
+                   and main._shows_private(request, request.headers.get("authorization", ""), raw=False))
         # The alert events block. A node whose events cannot be read still draws every issue: the block then
         # carries the reason, which is a different fact from a node too old to have events (SPEC §5).
         import events_wire          # noqa: PLC0415 — events_wire imports events_pg, which imports this package
         now = datetime.now(timezone.utc)
         try:
             with con.transaction():
-                events = events_wire.live(cur, load(), lang or main.settings.get("ALERT_LOCALE", "en") or "en", now)
+                events = events_wire.live(cur, load(), lang or main.settings.get("ALERT_LOCALE", "en") or "en", now,
+                                          shows_private=private)
         except Exception as e:  # noqa: BLE001
             log.warning("issues: the events block did not read (%s: %s)", type(e).__name__, str(e)[:120])
             events = {"engine": events_wire.engine_of(main.settings.get("ALERT_ENGINE", "rules")),
@@ -81,11 +87,7 @@ def now_in(request: Request = None, lang: str | None = None, indoor: bool = True
         # ask.py calls this with no request to build a model's context, which a tokenless pane or the Wall may speak
         # from: that caller gets the nameless body too. Without the default, /ask answered 500 (node #1, 14 Oct).
         trusted = not outward and request is not None and bool(getattr(request.state, "share_trusted", False))
-        # A pack's readout can be fed by a sensor of this node's. Indoor goes to the household's readers only, a
-        # private channel to whom /stats would show it: never an agent, a backup's or a parent's token, or nobody.
-        # `outward` is for a report that can be passed on, so the household's own token opens nothing there.
-        private = (not outward and request is not None and hasattr(request, "headers")
-                   and main._shows_private(request, request.headers.get("authorization", ""), raw=False))
+        # A pack's readout can be fed by a sensor of this node's: an indoor one goes to the household's readers only.
         place = public = None
         lat, lon = float(main.settings.get("NODE_LAT", 0) or 0), float(main.settings.get("NODE_LON", 0) or 0)
         if not trusted and (lat or lon):
@@ -150,7 +152,8 @@ def issues_days(request: Request, days: int = Query(7, ge=1, le=engine.DAYS_MAX)
     with main.db() as con, con.cursor() as cur:
         if main._stranger_on_community(request):
             cur = _NoIndoor(cur, main._indoor_ids(), main._INDOOR["names"])
-        return engine.days(cur, main.settings, load(), days, loc=locale)
+        return engine.days(cur, main.settings, load(), days, loc=locale,
+                           shows_private=main._shows_private(request, request.headers.get("authorization", ""), raw=False))
 
 
 class _NoIndoor:
