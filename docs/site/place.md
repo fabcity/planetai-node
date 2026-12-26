@@ -411,6 +411,10 @@ curl -H "Authorization: Bearer $ADMIN_TOKEN" "localhost:8080/place/kilometre?cel
 
 See [GET /place/kilometre](api.md#get-placekilometre).
 
+The whole kilometre comes as shapes too, to draw the plan: buildings, the ones only the satellite sees, roads and
+paths, green, water and the named places, in metres from the middle of the node's cell with no coordinate. See
+[GET /place/kilometre/plan](api.md#get-placekilometreplan).
+
 Any one cell can be saved as a drawing, `.svg` or `.png`, with a scale bar and the credits:
 
 ```

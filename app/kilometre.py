@@ -275,6 +275,25 @@ def _held(cur, ids: list[str]) -> list[bool]:
     return [h3.cell_to_parent(c, 8) in own or reached(c) for c in ids]
 
 
+def _text(fr, points: list) -> str:
+    """The points of a WKT shape, in metres from the middle."""
+    return ",".join(f"{x:.2f} {y:.2f}" for x, y in (fr.metres(*p) for p in points))
+
+
+def _areas(fr, geometry: dict):
+    """The polygons of a GeoJSON area as WKT in metres."""
+    for polygon in _polygons(geometry):
+        yield f"POLYGON({','.join(f'({_text(fr, r)})' for r in polygon if len(r) > 3)})"
+
+
+def _group(thing: dict) -> str | None:
+    """The group of a named place, None for anything else: every named point of interest, and a named building that
+    says what it is used for."""
+    group = CATEGORIES.get(thing["category"] or "other", "other")
+    named = thing["name"] and (thing["kind"] == "poi" or (thing["kind"] != "road" and group != "other"))
+    return group if named else None
+
+
 def facts(cur, ids: list[str], mid: tuple, radius_m: int) -> list[dict]:
     """A row for each cell of `ids`, in that order and numbered from 1. `mid` is the middle of the node's 497 m cell."""
     import h3
@@ -297,15 +316,13 @@ def facts(cur, ids: list[str], mid: tuple, radius_m: int) -> list[dict]:
             rows[i][key] += 1
         return rows[i]
 
-    def text(points: list) -> str:
-        return ",".join(f"{x:.2f} {y:.2f}" for x, y in (fr.metres(*p) for p in points))
-
+    text = lambda points: _text(fr, points)      # noqa: E731
     kinds, shapes = [], []
 
     def area(k: str, geometry: dict):
-        for polygon in _polygons(geometry):
+        for wkt in _areas(fr, geometry):
             kinds.append(k)
-            shapes.append(f"POLYGON({','.join(f'({text(r)})' for r in polygon if len(r) > 3)})")
+            shapes.append(wkt)
 
     for thing in _map(cur, fr):
         what, geometry, tags = thing["kind"], thing["g"], thing["tags"]
@@ -321,9 +338,8 @@ def facts(cur, ids: list[str], mid: tuple, radius_m: int) -> list[dict]:
                 shapes.append(f"LINESTRING({text(points)})")
         if tags.get("natural") == "water":
             area("water", geometry)
-        # a named place: every point of interest, and a building that says what it is used for
-        group = CATEGORIES.get(thing["category"] or "other", "other")
-        if thing["name"] and (what == "poi" or (what != "road" and group != "other")):
+        group = _group(thing)
+        if group:
             row = count(geometry, "")
             if row is not None:
                 row["names"].append({"name": thing["name"], "group": group})
@@ -421,6 +437,95 @@ def answer(cur, home: tuple, size: str, radius_m: int, stamp: tuple) -> dict:
     return out
 
 
+# ---------------------------------------------------------------- the whole plan, shape by shape
+# the most of each the answer carries; past that the nearest to the middle are sent and the rest are counted
+PLAN_MOST = {"buildings": 8000, "only_satellite": 8000, "roads": 6000, "paths": 6000, "green": 3000, "water": 2000,
+             "streams": 2000, "places": 600}
+PLAN_STRAIGHT_M = 1.0       # a point this close to the line between its neighbours is left out of the outline
+_LINE_LISTS = ("roads", "paths", "streams")
+
+# cut to the circle, simplified, in whole metres; the nearest first
+_PLAN = """
+WITH o AS (SELECT ST_Buffer(ST_MakePoint(0, 0), %(radius)s, 64) AS g),
+s AS (SELECT k, ST_MakeValid(ST_GeomFromText(w)) AS g FROM unnest(%(kinds)s::text[], %(shapes)s::text[]) u(k, w)),
+cut AS (SELECT k, CASE WHEN ST_CoveredBy(s.g, o.g) THEN s.g ELSE ST_Intersection(s.g, o.g) END AS g
+        FROM s, o WHERE ST_Intersects(s.g, o.g)),
+parts AS (SELECT k, (ST_Dump(ST_SimplifyPreserveTopology(g, %(straight)s))).geom AS g FROM cut)
+SELECT k, row_number() OVER (PARTITION BY k ORDER BY ST_Distance(g, ST_MakePoint(0, 0)), ST_AsText(g)) AS i,
+       count(*) OVER (PARTITION BY k) AS of, ST_AsGeoJSON(g, 0) AS g
+FROM parts WHERE ST_Dimension(g) = CASE WHEN k = ANY(%(lines)s) THEN 1 ELSE 2 END
+ORDER BY k, i
+"""
+
+
+def plan(cur, home: tuple, radius_m: int, stamp: tuple) -> dict:
+    """The shapes of the node's kilometre in metres from the middle of its 497 m cell, cut to the circle. `home` is
+    used to find that cell and nothing else."""
+    import h3
+    mid = ground.middle(*home)
+    at = h3.latlng_to_cell(*mid, 8)
+    ids = touching(mid, radius_m, SIZES["small"])
+    fr = frame.frame(home, ids)
+    ring = [(lng, lat) for lng, lat in ground._ring(at)]
+    out = {"as_of": datetime.now(timezone.utc).isoformat(timespec="seconds"), "radius_m": radius_m,
+           "map_at": _date(stamp, frame.MAP_TABLES), "satellite_at": _date(stamp, frame.SEEN_TABLES),
+           "cell": {"edge_m": ground._edge_m(at), "outline": [fr.point(*p) for p in ring + ring[:1]]},
+           **{k: [] for k in PLAN_MOST}, "only_satellite": None, "left_out": {}}
+    held = frame._fetched(cur, types.SimpleNamespace(cells=[fr.home]))
+    held |= set().union(*(frame._covered(cur, fr, t) for t in frame.MAP_TABLES[:1] if frame._filled(cur, t)))
+    if fr.across or fr.home not in held:
+        return out | {"map_at": None}
+    road_exclude = packs.module("place", on_only=False).ROAD_EXCLUDE
+    kinds, shapes, places = [], [], []
+
+    def add(k: str, wkts):
+        for wkt in wkts:
+            kinds.append(k)
+            shapes.append(wkt)
+
+    def lines(geometry):
+        return (f"LINESTRING({_text(fr, points)})" for points in _lines(geometry))
+
+    for thing in _map(cur, fr):
+        what, geometry, tags = thing["kind"], thing["g"], thing["tags"]
+        if what in ("building", "green"):
+            add("buildings" if what == "building" else what, _areas(fr, geometry))
+        elif what == "road":
+            add("paths" if tags.get("highway") in road_exclude else "roads", lines(geometry))
+        if tags.get("natural") == "water":
+            add("water", _areas(fr, geometry))
+        group = _group(thing)
+        if group:
+            lng, lat = _middle(geometry)
+            x, y = fr.point(lng, lat)
+            if math.hypot(x, y) <= radius_m:
+                places.append({"name": thing["name"], "group": group, "at": [x, y]})
+    seen = _satellite(cur, fr)
+    if seen is not None:
+        out["only_satellite"] = []
+        for geometry in seen[1]:
+            add("only_satellite", _areas(fr, geometry))
+    rivers = frame._water(fr)
+    for geometry in rivers[0] if rivers else []:
+        add("streams", lines(geometry))
+
+    cur.execute(_PLAN, {"radius": radius_m, "kinds": kinds, "shapes": shapes, "straight": PLAN_STRAIGHT_M,
+                        "lines": list(_LINE_LISTS)})
+    for row in cur.fetchall():
+        key, most = row["k"], PLAN_MOST[row["k"]]
+        if row["of"] > most:
+            out["left_out"][key] = row["of"] - most
+        if row["i"] <= most:
+            got = json.loads(row["g"])["coordinates"]
+            points = lambda line: [[int(x), int(y)] for x, y in line]      # noqa: E731
+            out[key].append(points(got) if key in _LINE_LISTS else [points(r) for r in got])
+    places.sort(key=lambda p: (math.hypot(*p["at"]), p["name"]))
+    out["places"] = places[:PLAN_MOST["places"]]
+    if len(places) > PLAN_MOST["places"]:
+        out["left_out"]["places"] = len(places) - PLAN_MOST["places"]
+    return out
+
+
 # ---------------------------------------------------------------- read once, kept a while
 _KEPT: dict = {}
 _LOCK = threading.Lock()
@@ -436,6 +541,7 @@ def _home() -> tuple[float, float]:
 
 
 def _read(cur, size: str) -> dict:
+    """The answer for one size of cell, or the plan when `size` is "plan"."""
     home, radius = _home(), _radius()
     stamp = _stamp(cur)
     key, now = (size, radius, home, stamp), time.monotonic()
@@ -443,7 +549,7 @@ def _read(cur, size: str) -> dict:
         kept = _KEPT.get(size)
         if kept and kept[0] == key and now - kept[1] < KEPT_S:
             return kept[2]
-        out = answer(cur, home, size, radius, stamp)
+        out = plan(cur, home, radius, stamp) if size == "plan" else answer(cur, home, size, radius, stamp)
         _KEPT[size] = (key, now, out)
     return out
 
@@ -472,6 +578,12 @@ def _asked(work):
 def read(size: Literal["small", "street"] = Query("small", alias="cells")):
     """What each small cell of the node's kilometre holds: `cells` is small or street."""
     return JSONResponse(_asked(lambda cur: _read(cur, size)), headers={"Cache-Control": "no-store"})
+
+
+@router.get("/place/kilometre/plan")
+def read_plan():
+    """The shapes of the node's kilometre in metres from the middle of its cell, to draw the whole plan."""
+    return JSONResponse(_asked(lambda cur: _read(cur, "plan")), headers={"Cache-Control": "no-store"})
 
 
 # ---------------------------------------------------------------- one cell to take

@@ -579,6 +579,23 @@ What each small cell of the node's kilometre holds, from the map and the satelli
 
 `names` groups the named places, each with the number of its cell. `empty` lists the groups the map has nothing of. With no satellite count the satellite figures are null, and with no map for this kilometre `map_at` is null and the lists are empty. The answer is read once and kept ten minutes, or until the map or the satellite is fetched again.
 
+### GET /place/kilometre/plan
+Access: token
+
+The shapes of the node's kilometre, to draw it whole. Same token and same `no-store` as `GET /place/kilometre`, and read once and kept the same way. Every point is `[x, y]` in whole metres from the middle of the node's own 497 m cell, x to the east and y to the north, and everything is cut to the circle of `PLACE_RADIUS_M`. There is no coordinate, cell id or tile number in it.
+
+`{as_of, radius_m, map_at, satellite_at, cell, buildings, only_satellite, roads, paths, green, water, streams, places, left_out}`
+
+- `cell`: `{edge_m, outline}` of the node's own cell.
+- `buildings`, `green`, `water`: areas from the public map, each a list of rings, the outer one first.
+- `only_satellite`: the outlines of the buildings the satellite sees and the map lacks, as areas. Null with no satellite count.
+- `roads`, `paths`: lines from the public map. Footways, tracks and the like are in `paths`.
+- `streams`: river lines, when the hydro pack keeps them.
+- `places`: the named places, `{name, group, at}`, nearest first. `group` is one of the groups of `names` above.
+- `left_out`: how many shapes of a list are not sent, `{}` when all are. An answer carries at most 8,000 buildings of the map and 8,000 of the satellite, 6,000 roads and 6,000 paths, 3,000 green areas, 2,000 water areas, 2,000 streams and 600 places, the nearest the middle first.
+
+Outlines are simplified to about a metre. With no map for this kilometre `map_at` is null and the lists are empty.
+
 ### GET /place/kilometre/{small|street}/{n}.svg and .png
 Access: token
 
