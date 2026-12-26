@@ -87,7 +87,7 @@ docs/     getting a node running   START_HERE · PLATFORMS · REVIVE_A_LAPTOP ·
           when it goes wrong       TROUBLESHOOTING
           what it can tell you     USE_CASES · sensors · DOMAINS · COVERAGE · PREFILL · GUI · MODELS
           radios and reachability  NETWORKING · MESHTASTIC
-          extending it             PACKS · PACK_IDEAS · SOURCES · DEVELOPING
+          extending it             PACKS · PACK_IDEAS · SOURCES · DEVELOPING · retired
           testing a beta           BETA_TESTER_GUIDE · FAB26_EXPERIMENT
           releasing it             WORKFLOW · NEXT_RELEASE · SIGNING
           specs, each with status  SPEC_custody · SPEC_identity · SPEC_rho · SPEC_discovery · SPEC_decide · SPEC_alerts · SPEC_dashboard_events · SPEC_event_led_state · SPEC_dashboard_figures · SPEC_language · SPEC_journeys · SPEC_mobile · SPEC_hello · SPEC_hub · SPEC_eyes · SPEC_species · SPEC_inventory · SPEC_learn · SPEC_fablab · SPEC_radio · SPEC_place_microgis · SPEC_terrain · SPEC_sensors · SPEC_next_days · superpowers/specs/2026-11-04-place-light-gis-design
