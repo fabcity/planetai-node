@@ -9,6 +9,22 @@ const places = page => page.$$eval('.nx-pg-what b', a => a.map(b => b.textConten
 
 export async function run(page) {
   const said = [], base = new URL(page.url()).origin, name = 'The <b> garden by the back door';
+  /* With no page yet the key stands beside the doors, and the unlock key does not break a laptop's bar in two. */
+  const size = page.viewportSize();
+  if (size.width > 1180) await page.setViewportSize({ width: 1280, height: size.height });
+  const bar = await page.evaluate(() => {
+    const top = s => Math.round(document.querySelector(s).getBoundingClientRect().top), unlock = document.querySelector('#nx-unlocker'), was = unlock.hidden,
+      name = document.querySelector('.nx-name strong'), called = name.textContent;
+    unlock.hidden = false;
+    name.textContent = 'casa-del-mar-norte';
+    const at = { doors: top('#nx-doors'), pages: top('#nx-pages'), tools: top('#nx-tools') };
+    unlock.hidden = was;
+    name.textContent = called;
+    return { ...at, wide: innerWidth };
+  });
+  await page.setViewportSize(size);
+  if (Math.abs(bar.pages - bar.doors) > 4) said.push(`the key for a new page is ${bar.pages - bar.doors} px under the doors`);
+  if (bar.wide > 1180 && Math.abs(bar.tools - bar.doors) > 4) said.push(`with the unlock key the bar is in two rows, ${bar.tools - bar.doors} px apart`);
   await page.click('#nx-pages [data-newpage]');
   await page.fill('#nx-pg-new', name);
   await page.press('#nx-pg-new', 'Enter');
