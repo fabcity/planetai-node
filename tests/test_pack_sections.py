@@ -230,11 +230,11 @@ BEDS = [{"id": "beds", "stage": "observe", "title": L3("Beds"), "readouts": EVER
         {"id": "own", "stage": "observe", "title": L3("Ours"), "readouts": [beds("own-desk", "turnout_pct")], "pack": "p"}]
 
 
-def whole(**who):
+def whole(cursor=engine.Replay, **who):
     real = engine.pack_sections
     engine.pack_sections = lambda manifests: BEDS
     try:
-        out = engine.compute(engine.Replay(SNAP), type("S", (), {"get": lambda self, k, d="": d,
+        out = engine.compute(cursor(SNAP), type("S", (), {"get": lambda self, k, d="": d,
                                                                 "num": lambda self, k, d: d})(), I.load(), now=now, **who)
     finally:
         engine.pack_sections = real
@@ -284,5 +284,40 @@ day = {r["label"]["en"]: r.get("hours") for r in whole(shows_private=True, shows
 assert day["bed-out"] == [None] * 21 + [44, 45, 46] and day["bed-in"] is None and day["bed-own"] is None, day
 SNAP["readings_1h"] = []
 print("  a device's last day is drawn too, and an indoor or private one gets no day, whoever asks")
+
+# a device's clock can run ahead: `observations` already leaves such a row out, `stats` does not
+class Older(engine.Replay):
+    """A node that also holds an older reading of the device, which a snapshot cannot."""
+    asked = 0
+
+    def execute(self, sql, args=()):
+        if sql != getattr(engine, "EARLIER_SQL", None):
+            return super().execute(sql, args)
+        Older.asked += 1
+        self.rows = [{"value": 39.0, "ts": "2026-10-02T06:45:00+00:00"}]
+
+
+def out_of(**kw):
+    return {r["label"]["en"]: r for r in whole(**kw)["beds"]["readouts"]}["bed-out"]
+
+
+SNAP["stats"][0]["last_ts"] = "2036-01-01T00:00:00+00:00"
+ahead = out_of(cursor=Older)
+assert (ahead["value"], ahead["status"], round(ahead["age_minutes"])) == (39, "on_time", 15), ahead
+alone = out_of()
+assert (alone["value"], alone["status"]) == (41, "none"), ("nothing older: shown, and its date is not trusted", alone)
+SNAP["stats"][0]["last_ts"], Older.asked = "2026-10-02T07:04:00+00:00", 0
+assert out_of(cursor=Older)["value"] == 41 and not Older.asked, "a few minutes ahead is still the latest"
+SNAP["stats"][0]["last_ts"] = "2026-10-02T06:50:00+00:00"
+print("  a reading stamped ahead of the node's clock does not stand in for one that has happened")
+
+# `planetai snapshot` keeps a device's cadence on /sensors, not on /stats
+SNAP["sensors"] = [{"sensor_id": "bed-out", "cadence": "P1D"}]
+SNAP["stats"][0].pop("cadence", None)          # the `stats` view, as captured, has no such column
+SNAP["stats"][0]["last_ts"] = "2026-10-02T02:00:00+00:00"
+assert out_of()["status"] == "on_time", ("a replay dates it by the same beat", out_of())
+del SNAP["sensors"]
+SNAP["stats"][0]["last_ts"] = "2026-10-02T06:50:00+00:00"
+print("  a replay dates a device by the cadence its sensor declares")
 
 print("pack sections: declared as data, filled by the node, drawn by the page's own cards; shipped packs change nothing")

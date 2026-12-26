@@ -257,7 +257,7 @@ The sensor can be one a source reads or a device on your node, and a device show
 hours. `GET /issues` sends a readout from an indoor sensor only with one of the node's tokens or over loopback. A
 readout of a private channel goes only with the admin or act token or over loopback, and never to a request with
 `X-Agent`. Everyone else gets the answer without it. In a declared section it is not counted as late either, and a
-section with no readout left is not sent.
+section is left out of the answer when all of its readouts are held back for that caller.
 
 ### A layer
 

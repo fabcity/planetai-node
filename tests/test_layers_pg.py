@@ -17,6 +17,7 @@ if not url:
 import json  # noqa: E402
 import re  # noqa: E402
 from contextlib import nullcontext  # noqa: E402
+from datetime import datetime, timezone  # noqa: E402
 from pathlib import Path  # noqa: E402
 from types import SimpleNamespace  # noqa: E402
 
@@ -191,5 +192,13 @@ assert held == {(INDOOR, True, None), ("zz-council-desk", False, "turnout_pct"),
 cur.execute(engine.HELD_SQL, ([],))
 assert not cur.fetchall()
 print("  private and indoor are read from the sensors themselves, so a quiet one is kept back too")
+
+# a device clock ahead: the readout takes the newest reading that has happened, asked of `readings` itself
+read("try-beds-probe", "bed_moisture_pct", 7, "-2 days")
+beds = [{"id": "beds", "readouts": [{"sensor_id": "try-beds-probe", "metric": "bed_moisture_pct"}]}]
+rows, _ = engine._fed(cur, engine._read(cur), beds, True, True, set(), datetime.now(timezone.utc))
+got = [r["value"] for r in rows if (r["sensor_id"], r["metric"]) == ("try-beds-probe", "bed_moisture_pct")]
+assert got == [41.0], got
+print("  a reading stamped two days ahead does not stand in for the one the device sent today")
 
 con.rollback()

@@ -1162,12 +1162,35 @@ HELD_SQL = ("SELECT s.sensor_id, s.indoor, c.metric AS private FROM sensors s "
             "LEFT JOIN channel_roles c ON c.source = s.source AND c.role = 'private' WHERE s.sensor_id = ANY(%s)")
 
 
-def _fed(cur, data: dict, sections: list[dict], shows_private: bool, shows_indoor: bool, unseen) -> tuple:
+# A device's clock can run ahead, and `stats.last` is its newest stamp whatever that says. `observations` leaves such a
+# row out ("a forecast hour is not an observation yet"), so a readout takes the newest one that has happened.
+EARLIER_SQL = ("SELECT value, ts FROM readings WHERE sensor_id = %s AND metric = %s AND ts <= %s AND ts > %s "
+               "ORDER BY ts DESC LIMIT 1")
+
+
+def _latest(cur, stats: list[dict], sections: list[dict], now: datetime) -> list[dict]:
+    """The `stats` rows as readouts read them, with `value` and `ts` stamped no further ahead than a clock may run
+    (usable.AHEAD). A device with nothing older in the last day keeps its row, and that reading is marked undated."""
+    wanted = {(r["sensor_id"], r["metric"]) for s in sections for r in s["readouts"]}
+    out = []
+    for r in stats:
+        r = {**r, "value": r.get("last"), "ts": r.get("last_ts")}
+        age = _age_minutes(r["ts"], now)
+        if (r["sensor_id"], r["metric"]) in wanted and age is not None and age * 60 < -usable.AHEAD:
+            older = _rows(cur, EARLIER_SQL, r["sensor_id"], r["metric"], now + timedelta(seconds=usable.AHEAD),
+                          now - timedelta(days=1))
+            r.update(older[0] if older else {})
+        out.append(r)
+    return out
+
+
+def _fed(cur, data: dict, sections: list[dict], shows_private: bool, shows_indoor: bool, unseen,
+         now: datetime) -> tuple:
     """The latest rows a pack's readouts are filled from for one caller, and the sections as that caller is told of
     them. A source the node reads is a row of `observations`; a device on the node is a row of `stats`, which that view
     leaves out. A private channel goes to a caller who may read private, an indoor sensor to a trusted one. A readout
     kept back is taken out of its section too, so the page does not call it late, and a section with none left goes."""
-    rows = data["obs"] + [{**r, "value": r.get("last"), "ts": r.get("last_ts")} for r in data["stats"]]
+    rows = data["obs"] + _latest(cur, data["stats"], sections, now)
     held = []
     if not (shows_private and shows_indoor):
         ids = {r["sensor_id"] for r in rows} | {r["sensor_id"] for s in sections for r in s["readouts"]}
@@ -1616,6 +1639,9 @@ class Replay:
         if sql == HELD_SQL:     # not one of `_read`'s five: a fixture is public, so it needs to hold nothing back
             self.rows = [dict(r) for r in self.snapshot.get("held") or []]
             return
+        if sql == EARLIER_SQL:  # nor this: a snapshot holds each device's latest row and nothing before it
+            self.rows = []
+            return
         for needle, key in self.TABLES:
             if needle in sql:
                 # A table that is ABSENT and a table that is EMPTY are different facts, and reading
@@ -1629,6 +1655,10 @@ class Replay:
                         f"planetai snapshot did not fetch them; take a new one on a node running "
                         f"v0.67 or later. See docs/design/fixtures/README.md.")
                 self.rows = [dict(r) for r in (self.snapshot[key] or [])]
+                if key == "stats":      # `_read` asks each device its cadence; a snapshot keeps that on /sensors
+                    beat = {s["sensor_id"]: s.get("cadence") for s in self.snapshot.get("sensors") or []}
+                    for r in self.rows:
+                        r.setdefault("cadence", beat.get(r["sensor_id"]))
                 if key == "actions":
                     self.rows = [r for r in self.rows if r.get("alert_id") is not None]
                 if key == "readings_1h":
@@ -1786,7 +1816,7 @@ def compute(cur, settings, decl: dict, earth: dict | None = None, now: datetime 
     undeclared = [k for k in sorted(decl) if k not in declared]
     manifests = packs.manifests()
     domain_of = {m["id"]: m.get("domain") for m in manifests}
-    fed, asked = _fed(cur, data, pack_sections(manifests), shows_private, shows_indoor, unseen)
+    fed, asked = _fed(cur, data, pack_sections(manifests), shows_private, shows_indoor, unseen, now)
     # The packs the alert engine replaced: any pack that ships a kinded rule (app/main.py run_rules, #184). On shadow
     # and events their old rules' alerts are what the events stand for, so they are not asks of their own: not in
     # open_asks, not in uncovered_asks, and not what an issue's state is read from (docs/SPEC_event_led_state.md).
