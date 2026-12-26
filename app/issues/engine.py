@@ -1555,8 +1555,8 @@ def _read(cur) -> dict:
         # min/max/n ride along for the station series' min-max band (Task 3); readings_1h already
         # carries them, the same three columns app/main.py:452 and :1724 already select off it.
         "hourly": _rows(cur, "SELECT h.bucket, h.sensor_id, h.metric, h.mean, h.min, h.max, h.n, "
-                             "s.indoor, s.local, s.kind FROM readings_1h h JOIN sensors s "
-                             "USING (sensor_id) WHERE h.bucket > now() - interval '24 hours'"),
+                             f"s.indoor, s.local, s.kind, {packs.public_sql('h')} AS may_leave FROM readings_1h h "
+                             "JOIN sensors s USING (sensor_id) WHERE h.bucket > now() - interval '24 hours'"),
     }
 
 
@@ -1924,7 +1924,7 @@ def compute(cur, settings, decl: dict, earth: dict | None = None, now: datetime 
             "geometry": geom,
             # sections the enabled packs declare as data, with the node's own numbers in them; the page draws them
             # with its readout cards (docs/decisions/2026-10-01-packs.md, point 5)
-            "sections": _sections(pack_sections(manifests), data["obs"], now),
+            "sections": _sections(pack_sections(manifests), data["obs"], now, data["hourly"], buckets),
             # the alert events, one per issue per house, as the bot tells them (docs/SPEC_dashboard_events.md §3.1)
             "events": events}
 
@@ -2042,21 +2042,78 @@ def outdoor(cur, decl: dict, n: int, now: datetime | None = None, key: str = "ai
             "distance": dist, "tz": tzname}
 
 
-def _sections(decl: list[dict], obs: list[dict], now: datetime) -> list[dict]:
+def _sections(decl: list[dict], obs: list[dict], now: datetime, hourly=(), buckets=()) -> list[dict]:
     """Each declared section with its readouts computed the way an issue's are: the latest row of each sensor and
-    metric, and nothing for a pair with no row. `expected` is how many it declared, so the page can say how many have
-    not arrived rather than drawing a short card as if it were whole."""
+    metric, and nothing for a pair with no row. `expected` is how many it declared and `missing` names the ones that
+    have not arrived, each with its `place` among the declared, so the page never draws a short card as if it were
+    whole. A readout also says when it was read and how that stands against its cadence (`status`, app/usable.py),
+    what it can be drawn against (`range`, `line`, `bearing`), and its last day: `hours`, one mean for each of the
+    24 clock hours up to the last of `buckets`, from outdoor rows that may leave the house."""
+    days: dict = {}
+    last = _age_minutes(buckets[-1], now) if buckets else None
+    for h in hourly:
+        if last is None or h.get("mean") is None or h.get("indoor") or not h.get("may_leave", True):
+            continue
+        back = round((_age_minutes(h["bucket"], now) - last) / 60)     # whole hours before the last one
+        if 0 <= back < 24:
+            days.setdefault((h["sensor_id"], h["metric"]), [None] * 24)[23 - back] = h["mean"]
     out = []
     for sec in decl:
-        rows = _readouts(sec, obs)
-        if not rows and sec.get("core"):
+        shown, missing = [], []
+        for place, said in enumerate(sec["readouts"]):     # one at a time: two may name the same sensor and metric
+            found = _readouts({"readouts": [said]}, obs)
+            if not found:
+                missing.append({"label": said["label"], "unit": said["unit"], "place": place})
+                continue
+            r = found[0]
+            key = (r["_sid"], r["metric"])
+            row = next(o for o in obs if (o["sensor_id"], o["metric"]) == key)
+            shown.append({**{k: v for k, v in r.items() if not k.startswith("_")}, "sensor_id": r["_sid"],
+                          **_drawn(said, r, row, days.get(key, []), now)})
+        if not shown and sec.get("core"):
             continue          # a core pack nobody turned on: "none of its readings has arrived" would be noise
+        _sign_each(shown)
         out.append({"id": sec["id"], "pack": sec["pack"], "stage": sec["stage"], "title": sec["title"],
                     "order": sec.get("order", 50), "wall": bool(sec.get("wall")), "note": sec.get("note"),
-                    "expected": len(sec["readouts"]),
-                    "readouts": [{**{k: v for k, v in r.items() if not k.startswith("_")}, "sensor_id": r["_sid"],
-                                  "age_minutes": _age_minutes(r.get("_ts"), now)} for r in rows]})
+                    "expected": len(sec["readouts"]), "readouts": shown, "missing": missing})
     return out
+
+
+def _drawn(said: dict, r: dict, row: dict, day: list, now: datetime) -> dict:
+    """What a page needs to draw one section readout, and nothing it would have to guess."""
+    age = _age_minutes(r.get("_ts"), now)
+    at = None if age is None else now - timedelta(minutes=age)
+    out = {"age_minutes": age, "at": at and at.isoformat(), "status": usable.timing(at, row.get("cadence"), now)}
+    bearing = r["unit"].startswith("°") and "north" in r["unit"].lower()
+    hours = [None if v is None else round(v * float(said.get("scale", 1)), r["dp"]) for v in day]
+    had = [v for v in hours if v is not None]
+    if len(had) > 1 and not bearing:     # an hour's mean of bearings points nowhere
+        out.update(hours=hours, low=min(had), high=max(had))
+    span = said.get("range")
+    if span is None and r["unit"] == "%" and 0 <= r["value"] <= 100:
+        span = [0, 100]
+    if span is not None:
+        out["range"] = span
+    if said.get("line") is not None:
+        out["line"] = said["line"]
+    if bearing:
+        out["bearing"] = True
+    return out
+
+
+def _sign_each(shown: list[dict]) -> None:
+    """A readout with no scale, no day and no bearing is counted out in signs. `sign` is what one of them stands for:
+    the smallest of 1, 2, 5 and their tens that keeps the largest figure, or line, of that unit on the card within
+    two rows of ten."""
+    counted = [r for r in shown if math.isfinite(r["value"]) and not {"range", "hours", "bearing"} & set(r)]
+    for unit in {r["unit"] for r in counted}:
+        peers = [r for r in counted if r["unit"] == unit]
+        largest = max(max(abs(r["value"]), r.get("line") or 0) for r in peers)
+        want = max(largest / 20, 10.0 ** -min(max(r["dp"] for r in peers), 12))     # no sign finer than 1e-12
+        power = 10 ** math.floor(math.log10(want))
+        one = next(v for v in (float(f"{m * power:.1g}") for m in (1, 2, 5, 10)) if v >= want * (1 - 1e-9))
+        for r in peers:
+            r["sign"] = int(one) if one == int(one) else one
 
 
 STATE_RANK = {"act": 4, "notable": 3, "quiet": 2, "context": 1, "none": 0}
