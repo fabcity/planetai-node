@@ -7,6 +7,9 @@ A pack can add its own. There is nothing to set in Set up. The page looks as bef
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
 one more feed for the board. There is also a new page you can try at its own address, with only its Now working so far.
 
+- **26 Dec: on the new page, a node with several cells draws the same ground on every sheet.** With 19 cells the
+  buildings were too small to see, so they have an edge now. An empty sheet no longer covers the one under it, and on
+  a wide screen the distances sit in one row.
 - **24 Dec: `GET /layers` lists every layer the node holds.** Each one has a name in three languages, and where the node
   has a figure for it you get the figure, its date and a verdict. Where it has none, the layer says why. It is open at
   `SHARE_LEVEL=open` and needs a token at `off`. See [the API](docs/site/api.md#get-layers).

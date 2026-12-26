@@ -39,7 +39,7 @@ args.add_argument("--kind", choices=("home", "community"), default="home")
 args.add_argument("--packs", choices=("own", "all", "none"), default="own")
 args.add_argument("--port", type=int, default=8092, help="0 takes a free one")
 args.add_argument("--capture", default="node1-2026-10-06-events", help="a name in app/issues/fixtures")
-args.add_argument("--cells", type=int, choices=(1, 7), default=1, help="7 adds the ring round the home cell")
+args.add_argument("--cells", type=int, choices=(1, 7, 19), default=1, help="7 adds the ring round the home cell, 19 the ring round that")
 args = args.parse_args()
 os.environ["NODE_KIND"] = args.kind               # before preview too: the node's code asks here what it is for
 
@@ -128,15 +128,15 @@ def held() -> dict:
 SEA = (-21.5, 80.3)                               # the ground drawn here is made up, and lies in the open ocean
 HOME = h3.latlng_to_cell(*SEA, 8)
 CELL = frame.frame(SEA, [HOME])
-CUT = CELL if args.cells == 1 else frame.frame(SEA, sorted(h3.grid_disk(HOME, 1)))
+CUT = CELL if args.cells == 1 else frame.frame(SEA, sorted(h3.grid_disk(HOME, {7: 1, 19: 2}[args.cells])))
 SHEET = frame.frame(SEA, [HOME], frame.SHEET_M) if args.cells == 1 else CUT     # several cells have no square, as on a node
 
 
 def ground(shape: str, fr) -> dict:
     """GET /frame/<shape> with no database: made-up shapes, in the node's own answer and cut to its cells or its square.
-    With seven cells, what a map pack fetches cell by cell is there for the home cell alone."""
-    home = CELL if len(fr.cells) > 1 and shape in ("buildings", "green", "roads") else fr
-    far = frame.SHEET_M if len(home.cells) == 1 else 1500
+    With seven cells, what a map pack fetches cell by cell is there for the home cell alone; with nineteen it is there for all."""
+    home = CELL if len(fr.cells) == 7 and shape in ("buildings", "green", "roads") else fr
+    far = {1: frame.SHEET_M, 7: 1500, 19: 2600}[len(home.cells)]
 
     def held(x, y):
         return abs(x) <= fr.half and abs(y) <= fr.half if fr.half else frame.inside(home, x, y)
@@ -146,7 +146,7 @@ def ground(shape: str, fr) -> dict:
 
     def path(at):                                 # the part of a path that the cells or the square hold
         return [p for p in ([round(v) for v in at(t)] for t in range(-far, far + 1, 20)) if held(*p)]
-    across = range(-500, 501, 100)
+    across = range(-500, 501, 100) if far < 2600 else range(-far, far + 1, 100)
     rings = {"buildings": [box(x + y // 5, y, 12 + (x * y // 100) % 9) for x in across for y in across],
              "green": [box(x, y, 70) for x in (-250, 50, 530) for y in (-150, 200)], "water": [box(180, -60, 60), box(540, -540, 60)]}
     lines = {"roads": [path(lambda t, c=c: (t, c + t / 4)) for c in (-200, 60, 260)] + [path(lambda t: (40 - t / 5, t))],

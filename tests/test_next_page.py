@@ -409,6 +409,20 @@ assert r[1].count("M") == 2 and max(abs(float(n)) for n in re.findall(r"-?[\d.]+
 assert {k: r[2][k] for k in ("x", "y", "width", "height")} == {"x": "-378", "y": "-472", "width": "755", "height": "1652"}, ("the picture of the cells is not under their outline", r[2])
 print("  · a node with several cells has every one of them whole on its sheets")
 
+# the same node's sheets of hexagons: its own cells in place of the even grid, once a drawing has brought them, and its own cell marked
+# where it lies, whatever the order they come in. A node with one cell keeps the even grid and the mark in the middle
+r = stack(FRAMES + """(async () => { const hex = S('one', 'hexagons', ''), all = []; hex.drawing.href = null;
+  const away = CELL[0].map(([x, y]) => [x, y - 1000]), said = () => [tag(/<path class="nx-tiles"[^>]*>/).d, tag(/<path class="nx-hex[^>]*>/).d, EL.innerHTML.split('data-many').length - 1];
+  for (const [shape, outline] of [['green', CELL], ['buildings', [away, CELL[0]]]]) { const both = [hex, S('two', 'outlines', shape)];
+    NXStack.draw(EL, both, null); const before = said(); ok[`frame/${shape}?sheet=1`][0]({half: null, cells: outline.length, outline, polygons: [[[0, 0], [100, 0], [100, 100]]], lines: []}); await beat(); all.push([before, said()]); }
+  console.log(JSON.stringify(all)); })()""")
+one, (early, cells) = r
+assert early[0].count("M") > 30 and early[2] == 0, ("the even grid is not there before the cells are known", early[2])
+assert cells[0].count("M") == 2 and cells[2] == 1, ("a sheet of hexagons does not show the node's own cells", cells[0].count("M"), cells[2])
+assert cells[1] == "M" + cells[0].split("M")[2] and cells[1] != early[1], ("the node's own cell is not the one in the middle", cells[1], cells[0])
+assert one[0] == one[1] == early, ("a node with one cell lost its even grid", one[1][1:])
+print("  · a node with several cells has the same ground under every sheet")
+
 # some cells with no shapes: the key says for how many there are, in the node's words and the page's language, and nothing where every cell has them
 for tongue, words in (("en", "There are shapes for 1 of the 2 &lt;cells&gt;."), ("es", "Hay formas para 1 de las 2 celdas.")):
     r = stack(FRAMES + f"""(async () => {{ const both = [S('one', 'outlines', 'roads'), S('two', 'outlines', 'green')]; NX.data.health = {{...NX.data.health, locale: '{tongue}'}};
