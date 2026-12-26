@@ -144,7 +144,7 @@ NEW = {"state": "ok", "pack": "zz-new", "name": {"en": LONG, "id": LONG, "es": L
        "metric": "zz_count", "unit": "things", "dp": 0, "line": None, "title": None, "readouts": [],
        "provenance": "partial", "stack": {"room": None, "yard": {"value": 7, "n": 1, "provenance": "partial"},
                                           "ring": None, "region": None},
-       "time": {"at": NOW.isoformat(), "status": "on_time"}}
+       "time": {"at": NOW.isoformat(), "grain": "hour", "beat": "PT1H", "status": "on_time"}}
 
 
 def sheets_of(issues):

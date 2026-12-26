@@ -102,6 +102,11 @@ export async function run(page) {
   }
   await press('[data-do="ring"][data-v="1"]');
 
+  if (page.viewportSize().width <= 900) {                        // the tools go under the map here, so the bar sits at its foot
+    const gap = await page.evaluate(() => document.querySelector('.nx-map-stage').getBoundingClientRect().bottom - document.querySelector('#nx-map-scale').getBoundingClientRect().bottom);
+    if (gap < 0 || gap > 48) said.push(`the length bar is ${Math.round(gap)} px above the foot of the map`);
+  }
+
   if (page.viewportSize().width === 1280) {
     if (node.buildings < 5000 || node.marks < 200) said.push(`the map is timed with ${node.buildings} buildings and ${node.marks} notes`);
     for (const base of want.filter(b => b === 'plan' || b === 'satellite')) {
