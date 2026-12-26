@@ -296,6 +296,8 @@ async function doors(browser, node, size) {
   for (const [name] of all) if (told.includes(name) === built.includes(name)) fail(where, `the line about today's page is wrong about ${name}`);
   for (const name of [...built.filter(n => n !== 'now'), 'now']) {
     await page.click(`[data-door="${name}"]`);
+    /* the address changes on the press and the page follows a moment later */
+    await page.waitForSelector(`#nx-${name}`, { state: 'visible', timeout: 5000 }).catch(() => {});
     (await page.evaluate(atDoor, name)).forEach(x => fail(where, x));
   }
   await close();

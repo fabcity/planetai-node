@@ -67,6 +67,7 @@ import frame  # noqa: E402
 import h3  # noqa: E402
 import layers  # noqa: E402
 import packs  # noqa: E402
+import usable  # noqa: E402
 from PIL import Image  # noqa: E402
 
 TZ = "Asia/Makassar"
@@ -140,15 +141,16 @@ STORED = preview.snapshot
 preview.snapshot = lambda name: SNAP if name == args.capture else STORED(name)
 
 
-def held() -> dict:
-    """GET /layers, over the readings of the capture in place of a database."""
+def held(quiet: str = "") -> dict:
+    """GET /layers, over the readings of the capture in place of a database. `quiet` as the node reads it."""
     rows = [{"sensor_id": o["sensor_id"], "metric": o["metric"], "value": o["value"], "kind": o.get("kind") or "sensor",
              "ts": datetime.fromisoformat(o["ts"]), "cadence": o.get("cadence"),
              "nc": (o.get("meta") or {}).get("licence") == "non-commercial"}
             for o in SNAP["observations"] if o.get("value") is not None and o.get("ts")]
     told = packs.manifests()
     return json.loads(json.dumps(layers.build(layers.load(told), SNAP["issues"], rows, datetime.fromisoformat(SNAP["as_of"]),
-                                              args.kind, tz=TZ, manifests=told), default=str))
+                                              args.kind, tz=TZ, manifests=told,
+                                              quiet=timedelta(seconds=usable.beat_seconds(quiet) or 0)), default=str))
 
 
 SEA = (-21.5, 80.3)                               # the ground drawn here is made up, and lies in the open ocean
@@ -250,7 +252,10 @@ class H(preview.H):
         if u.path == "/" and "fixture" not in q:  # the page asks this node, never a capture by its name
             return self.send(200, preview.MAIN.ui((q.get("layout") or [""])[0]).body, "text/html")
         if u.path == "/layers":
-            return self.send(200, held())
+            quiet = (q.get("quiet") or [""])[0]
+            if quiet and quiet not in layers.QUIET:
+                return self.send(422, {"detail": f"quiet must be one of {', '.join(layers.QUIET)}"})
+            return self.send(200, held(quiet))
         if u.path.startswith("/frame/"):
             shape = u.path.removeprefix("/frame/")
             if shape not in frame.SHAPES:
