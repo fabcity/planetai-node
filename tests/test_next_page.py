@@ -173,9 +173,10 @@ assert r[0][0] == "silent" and "starting" in r[0][1] and "fault" not in r[0][1],
 assert len(r[0][2]) == 1 and 5000 <= r[0][2][0] <= 30000 and r[1] == "ready", f"a node that is starting is not asked again soon: {r}"
 assert r[2:] == [1, 1], f"a fault, or a page nobody looks at, asks again as if the node were starting: {r}"
 r = node(NODE + """const due = []; globalThis.setTimeout = (f, ms) => { due.push(f); return due.length; }; globalThis.clearTimeout = () => {};
-ANSWERS.layers = 503; await NX.load(); const n = CALLS.length; document.hidden = true; await due[0](); const a = CALLS.length - n;
-document.hidden = false; await due[0](); console.log(JSON.stringify([due.length > 0, a, CALLS.length > n]))""")
-assert r == [True, 0, True], f"a page hidden before the next asking still asks: {r}"
+const layers = ANSWERS.layers; ANSWERS.layers = 503; await NX.load(); const n = CALLS.length; document.hidden = true; await due[0](); const a = CALLS.length - n;
+ANSWERS.layers = layers; document.hidden = false; await fire('visibilitychange'); for (let i = 0; i < 200; i++) await null;
+console.log(JSON.stringify([due.length, a, CALLS.length > n, NX.state.phase]))""")
+assert r == [1, 0, True, "ready"], f"a page hidden before the next asking still asks, or stays on 'starting' once it is looked at again: {r}"
 r = node(NODE + "ANSWERS.layers = 401; await NX.load(); const a = NX.state.phase; ANSWERS.layers = {schema: 'layers-v0', kind: 'home', layers: []}; await NX.load(); console.log(JSON.stringify([a, NX.state.phase, NX.state.why]))")
 assert r == ["refused", "ready", ""], f"a node that opens again is still refused: {r}"
 # a node silent since yesterday: its figures say the day, because the page's own clock moved on
