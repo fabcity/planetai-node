@@ -7,6 +7,11 @@ A pack can add its own. There is nothing to set in Set up. The page looks as bef
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
 one more feed for the board. There is also a new page you can try at its own address, with only its Now working so far.
 
+- **26 Dec: the node now says how much it kept in the last day, and how wide its announced cell is.**
+  `/health/sources` counts the readings of the last 24 hours. `/presence` gives the side and area of the cell it
+  announces, and nothing while presence is off.
+- **26 Dec: each pack now says what it brings to the page.** `/packs` and `/packs/all` list the doors it opens, or say
+  in one sentence why it brings nothing. A reader without a token is no longer sent a pack's keys or folders.
 - **26 Dec: the texts about the node's cells now say which cells they mean.** Some still said the node has seven. A
   community node covers nineteen or more, a private one up to seven. GBIF is asked about the cell the node stands in and
   the six around it. With all seven, GBIF can work out which one is the node's own, a cell about 1 km across. The help

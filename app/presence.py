@@ -146,19 +146,21 @@ def presence():
     """
     on = settings.get("RETICULUM_PRESENCE", "0") == "1"
     if not on:
-        return {"enabled": False, **_mailbox()}
+        return {"enabled": False, "side_km": None, "km2": None, **_mailbox()}
     here = _node_cell()
     res = _presence_res()
-    cell = None
+    cell = side = km2 = None
     if here and here.get("id"):
         try:
             import h3  # noqa: PLC0415 — only this path needs it
             cell = h3.cell_to_parent(here["id"], res)
+            side = round(h3.average_hexagon_edge_length(res, unit="km"), 2)     # the mean side at this resolution
+            km2 = round(h3.cell_area(cell, unit="km^2"), 1)
         except Exception as e:  # noqa: BLE001
             log.warning("presence: could not coarsen %s to res %d (%s)", here.get("id"), res, e)
     # id: the node ID /health carries (SPEC_identity §2), so a node that hears this one can match it to the programme's
     # list by id rather than by a name anyone may pick (docs/SPEC_hub.md §7)
-    return {"enabled": True, "node": NODE, "cell": cell, "res": res,
+    return {"enabled": True, "node": NODE, "cell": cell, "res": res, "side_km": side, "km2": km2,
             "version": os.getenv("NODE_VERSION", "?"), "kind": os.getenv("NODE_KIND", "") or None,
             "id": identity.node_id(), **_mailbox()}
 
