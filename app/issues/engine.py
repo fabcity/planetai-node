@@ -2060,6 +2060,16 @@ def _window(cur, n: int, now: datetime | None) -> tuple[list, dict, ZoneInfo, st
     return buckets, hourly, tz, tzname
 
 
+def _over_window(values: list | None, buckets: list, lv: float | None) -> dict | None:
+    """One distance over the whole window: the hours past the line (None with no line), the highest hourly value and
+    the first hour it fell in. None where nothing was heard."""
+    got = [(v, b) for v, b in zip(values or [], buckets) if v is not None]
+    if not got:
+        return None
+    high, at = max(got, key=lambda x: x[0])
+    return {"past": None if lv is None else sum(1 for v, _ in got if v > lv), "high": high, "at": at.isoformat()}
+
+
 def days(cur, settings, decl: dict, n: int, now: datetime | None = None, loc: str = "en",
          shows_private: bool = False) -> dict:
     """GET /issues/days: each declared issue's hourly series over n local days, computed by the same `_series` that
@@ -2091,6 +2101,7 @@ def days(cur, settings, decl: dict, n: int, now: datetime | None = None, loc: st
         issues[key] = {"distance": dist, "series": series,
                        "provenance": {x: _word(x) for x in DISTANCES if series.get(x)},
                        "per_day": per_day, "line": line,
+                       "window": {x: _over_window(series.get(x), buckets, lv) for x in DISTANCES},
                        # One [title, tagline] per bucket, for the hours the page scrubs back to: the past hour
                        # speaks the engine's words too, and the page writes none. One locale, the one asked for —
                        # seven days in all three would be a thousand strings nobody reads.

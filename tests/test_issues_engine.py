@@ -1022,7 +1022,8 @@ _capnow = datetime.fromisoformat(_cap["as_of"])
 _capcur = _HourCur([dict(r, bucket=datetime.fromisoformat(r["bucket"])) for r in _cap["readings_1h"]],
                    tz="Asia/Makassar")
 _wire = engine.days(_capcur, _S(), DECL, 3, now=_capnow)
-check(hashlib.sha256(json.dumps(_wire, sort_keys=True, default=str).encode()).hexdigest()
+_before = {**_wire, "issues": {k: {f: v for f, v in it.items() if f != "window"} for k, it in _wire["issues"].items()}}
+check(hashlib.sha256(json.dumps(_before, sort_keys=True, default=str).encode()).hexdigest()
       == "439557aee96ecca034d0a8bbb80e236b485dc91369cb2d0738683adbe7bd0dce",
       "outdoor: days() is not the document it was")
 
@@ -1044,6 +1045,22 @@ _none = engine.outdoor(_hand([]), DECL, 1, _N)
 check(_none["distance"] is None and _none["series"] == [] and _none["counts"] == [], "outdoor: no rows, no distance")
 _air = engine.days(_hand(_RING_ROWS), _S(), DECL, 1, _N)["issues"]["air"]
 check(_air["series"]["ring"] == _o["series"], "outdoor: the series is the one /issues/days gives the air issue")
+
+# The week's own figures at each distance, counted on the node from the hourly means the series holds: hours over the
+# line, the highest value and the hour it fell in.
+_HOT = [(0, "r1", 40.0, _ring), (1, "r1", 90.0, _ring), (2, "r1", 90.0, _ring), (3, "r1", 15.0, _ring),
+        (4, "r1", 99.0, dict(_ring, may_leave=False)), (5, "r1", None, _ring)]
+_wk = engine.days(_hand(_HOT), _S(), DECL, 1, _N)
+_win = _wk["issues"]["air"]["window"]
+check(_win["ring"] == {"past": 3, "high": 90.0, "at": _wk["buckets"][-3]},
+      f"window: strictly over the line, the first hour of the highest, a private row left out: {_win['ring']}")
+check(_win["yard"] is None and _win["room"] is None and set(_win) == set(engine.DISTANCES),
+      f"window: null where nothing was heard: {_win}")
+check(engine.days(_hand(_HOT), _S(), DECL, 1, _N, shows_private=True)["issues"]["air"]["window"]["ring"]["high"] == 99.0,
+      "window: a caller who may read private gets the private hour")
+_noline = {**DECL, "air": {**DECL["air"], "line": None}}
+check(engine.days(_hand(_HOT), _S(), _noline, 1, _N)["issues"]["air"]["window"]["ring"]["past"] is None,
+      "window: with no line the node counts no hours past it")
 print("outdoor: the air issue's own ring series with a count of stations at each hour"
       if not [f for f in fails if f.startswith("outdoor")] else "\n".join(f for f in fails if f.startswith("outdoor")))
 

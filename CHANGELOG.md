@@ -7,6 +7,8 @@ A pack can add its own. There is nothing to set in Set up. The page looks as bef
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
 one more feed for the board. There is also a new page you can try at its own address, with only its Now and its Data working so far.
 
+- **27 Dec: the node sums up the week.** For each issue and distance, `/issues/days` now says how many hours went past the
+  line, the highest hourly value and the hour it fell in. See [the API](docs/site/api.md#get-issuesdays).
 - **27 Dec: Data works on the new page.** At `/?layout=next#data` you get everything the node reads, drawn: the week hour
   by hour, who sends each reading and from how far, what the models and satellites say, the ledger, which layers you can
   use and what still counts as now. See [Data](docs/site/dashboard.md#data).

@@ -367,7 +367,12 @@ Returns `{schema: "insights-v0", as_of, insights}`. One of them, with its series
 ### GET /issues/days
 Access: open
 
-Each issue hour by hour over several local days, by the same engine. `?days=` 1 to 90 (default 7) and `?locale=` `en`, `id` or `es`. For each issue: `distance`, `series` (room, yard, ring and region), `hours` (a title and tagline per hour), `provenance`, `per_day` (`date`, `over`, `read`, `of`) and `line`, plus the `events` of the window. Wire format `days-v0`.
+Each issue hour by hour over several local days, by the same engine. `?days=` 1 to 90 (default 7) and `?locale=` `en`, `id` or `es`. For each issue: `distance`, `series` (room, yard, ring and region), `hours` (a title and tagline per hour), `provenance`, `per_day` (`date`, `over`, `read`, `of`), `window` and `line`, plus the `events` of the window. Wire format `days-v0`.
+
+`window` sums up the whole span at each distance, from the same hourly values as `series`: `past`, the hours strictly over
+the line (null when the issue has no line); `high`, the highest hourly value; and `at`, the first hour it fell in. A
+distance where nothing was heard is null. It follows the same access rules as `series`, so a caller who may not read a
+private value gets figures counted without it.
 
 ### GET /issues/fixtures
 Access: open
