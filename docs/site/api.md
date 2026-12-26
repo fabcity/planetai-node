@@ -563,6 +563,20 @@ Access: open
 
 One year of real imagery, `?year=` required and `?source=` `sentinel` (default), `landsat` or `built` (Sentinel-2 with the buildings that are new since Open Buildings' first year outlined, from `planetai run earth-engine timelapse --outline`). `/earth`'s `imagery` lists the years of each. 404 names the years the node has.
 
+### GET /place/kilometre
+Access: token
+
+What each small cell of the node's kilometre holds, from the map and the satellite the place pack keeps. `?cells=small` (default, about 190 m on a side) or `street` (about 70 m). It takes every cell that touches the circle of `PLACE_RADIUS_M`, numbered from the middle outwards. The number is the only name a cell has: no cell id and no coordinate is in the answer. Outlines are metres from the middle of the node's own 497 m cell, as in `/frame/`.
+
+`{as_of, cells, edge_m, radius_m, map_at, satellite_at, whole, list, names, empty}`. `whole` is `{map, satellite, only_satellite, road_m, path_m}` for all the cells together. Each row of `list` is `{n, kind, inside, outline, map, satellite, only_satellite, road_m, path_m, names, share, less}`:
+
+- `map`, `satellite`, `only_satellite`: buildings whose middle falls in the cell, so the cells add up.
+- `share`: `{roof, green, road, water, open}`, whole percent of the cell's area, adding up to 100. A road takes 6 m of ground, a footway or a track takes none.
+- `inside`: percent of the cell inside the circle. `kind`: `{key, en, id, es}`.
+- `less`: `{map, road_m, roof, green}`, how many of the other cells have less, counting the cells at least half inside. It is null for a cell that is less than half inside, or that the node's fetch did not cover in whole.
+
+`names` groups the named places, each with the number of its cell. `empty` lists the groups the map has nothing of. With no satellite count the satellite figures are null, and with no map for this kilometre `map_at` is null and the lists are empty. The answer is read once and kept ten minutes, or until the map or the satellite is fetched again.
+
 ### GET /place/geojson
 Access: token
 

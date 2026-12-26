@@ -398,6 +398,18 @@ anybody.
 `/place/geojson` is a different thing. It is the whole plan with its coordinates, it is not cut, and it stays closed to
 strangers at every sharing level.
 
+## The kilometre, cell by cell
+
+The node can also say what each small part of its kilometre holds: how many buildings, how much roof, green, road and
+water, the named places, and how many of the other cells have less. Cells are about 190 m on a side, or 70 m, numbered
+from the middle outwards. It takes the admin or act token, and no screen draws it yet:
+
+```
+curl -H "Authorization: Bearer $ADMIN_TOKEN" "localhost:8080/place/kilometre?cells=small"
+```
+
+See [GET /place/kilometre](api.md#get-placekilometre).
+
 ## Images and species
 
 **The Image key** (token only) adds a picture. Press the map, or Enter for its centre, and a marker holds the image you
