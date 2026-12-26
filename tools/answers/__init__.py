@@ -10,6 +10,8 @@ An address may hold a name, "/layers/{key}/hours", and the name comes with the q
 A tab that sends changes adds a second:
 
     SENDS: dict[str, Callable[[str, str, dict], tuple[int, dict]]]    # "/address" and what is under it -> (method, path, body)
+
+or, where it takes one address at a time, WRITES: a list of (method, address pattern, answer(match, query, body) -> (code, body)).
 """
 from __future__ import annotations
 
@@ -58,3 +60,8 @@ def ask(table: dict, path: str, query: dict) -> tuple[int, dict] | None:
     if isinstance(said, tuple):                   # a file comes with its type
         return (200, *said)
     return (404, {"detail": "Not Found"}) if said is None else (200, said)
+
+
+def writes(folder: Path = Path(__file__).parent) -> list:
+    """Every address the tabs send to, one at a time."""
+    return [w for f in sorted(folder.glob("*.py")) if f.name != "__init__.py" for w in _read(f, f.read_text()).get("WRITES", [])]

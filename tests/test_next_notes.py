@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+"""The notes on the Map tab of the new page: drawn by hand or by keys, sent only when kept, taken away with time to
+undo it, and never written over somebody else's change without asking."""
+import json
+import os
+import pathlib
+import subprocess
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+os.chdir(ROOT)
+STUB = (ROOT / "tests" / "nx_stub.js").read_text()
+
+SETUP = r"""
+const out = v => console.log(JSON.stringify(v));
+const MADE = [], WAITING = [];
+globalThis.setTimeout = (f, ms) => { WAITING.push({ f, ms }); return WAITING.length; };
+globalThis.clearTimeout = n => { if (WAITING[n - 1]) WAITING[n - 1].f = null; };
+const later = async () => { for (const t of WAITING.splice(0)) if (t.f) t.f(); await tick(); };
+class FakeMap {
+  constructor(o) { this.o = o; this.on_ = {}; this.src = {}; this.layers = {}; MADE.push(this); this.touchZoomRotate = { disableRotation() {} };
+    Promise.resolve().then(() => this.emit('load')); }
+  on(n, a, b) { (this.on_[n] = this.on_[n] || []).push(b || a); } once(n, f) { this.on(n, f); }
+  emit(n, e) { for (const f of this.on_[n] || []) f(e || {}); }
+  getSource(id) { return { setData: d => { this.src[id] = d; } }; }
+  getLayer(id) { return this.layers[id]; } addLayer(l) { this.layers[l.id] = l; } addSource() {} setLayoutProperty() {} setPaintProperty() {}
+  zoomIn() {} zoomOut() {} fitBounds() {} jumpTo() {} getZoom() { return 14; } getCanvas() { return new El(); } resize() {} remove() {}
+  getCenter() { return { lng: CENTRE[0], lat: CENTRE[1] }; }
+  project([x, y]) { return { x: x * 1e5, y: y * 1e5 }; } unproject([x, y]) { return { lng: x / 1e5, lat: y / 1e5 }; }
+  queryRenderedFeatures() { return []; }
+}
+let CENTRE = [0, 0];
+globalThis.maplibregl = { Map: FakeMap };
+const WHEN = '2026-09-07T03:00:00+00:00';
+const point = (x, y) => [x / 1e5, y / 1e5];
+const mark = (id, more = {}) => ({ id, map_id: 1, kind: 'note', colour: 2, label: null, note: 'made-up <b>words</b>', capture_id: null, length_m: null, area_m2: null,
+  drawn_by: 'Ayu', created_at: WHEN, updated_at: WHEN, geometry: { type: 'Point', coordinates: point(10, 10) }, ...more });
+let MARKS = [mark(3)], MAPS = [{ id: 1, name: 'ours', agent: false, from_node: null }];
+const bodies = (path, method) => CALLS.filter(c => c[0] === path && (c[1].method || 'GET') === method).map(c => (typeof c[1].body === 'string' ? JSON.parse(c[1].body) : c[1].body || null));
+const sent = method => CALLS.filter(c => (c[1].method || 'GET') === method).map(c => c[0]);
+ANSWERS = { health: { node: 'Test node', locale: 'en' }, layers: { layers: [], as_of: WHEN }, issues: { issues: [] },
+  'ground/meta': { layers: {}, on_disk: {}, fetch: {} }, 'place/geojson': { type: 'FeatureCollection', center: [0.001, 0.001], features: [{ properties: { kind: 'building' }, geometry: { type: 'Point', coordinates: [0, 0] } }] },
+  'geo/grid': { res: 8, edge_m: 497, node: ['x', [0, 0], [0, .001], [.001, .001], [0, 0]], cells_ll: [] }, 'geo/rings': { rings: [] },
+  questions: { questions: [] }, captures: [{ id: 7, kind: 'phone', note: 'a gate', ts: WHEN }],
+  'place/maps': () => ({ maps: MAPS, palette: { 2: '#ffe600' } }), 'place/maps/1/marks': o => (o.method === 'POST'
+    ? { mark: mark(4, { note: JSON.parse(o.body).properties.note }) } : { marks: MARKS }),
+  'place/marks/3': o => (o.method === 'DELETE' ? { ok: true } : { mark: mark(3) }) };
+const $ = id => document.getElementById(id);
+const press = async (act, v) => { const t = new El(); t.dataset.do = act; if (v !== undefined) t.dataset.v = String(v); t.closest = () => t;
+  for (const f of $('nx-map').on.click || []) f({ target: t, preventDefault() {} }); await tick(); };
+const type = (id, value, what = 'input') => { for (const f of $('nx-map').on[what] || []) f({ target: { id, value } }); };
+const hit = async (k, more = {}) => { await fire('keydown', { key: k, target: { tagName: 'BODY' }, preventDefault() {}, stopPropagation() {}, ...more }); await tick(); };
+const tap = async (x, y) => { MADE[0].emit('click', { lngLat: { lng: x / 1e5, lat: y / 1e5 }, point: { x, y } }); await tick(); };
+const tick = async () => { for (let i = 0; i < 40; i++) await new Promise(r => setImmediate(r)); };
+const panel = () => $('nx-map-panel').innerHTML, dock = () => $('nx-map-dock').innerHTML;
+const boot = async () => { HISTORY[0] = '#map'; STORE.planetai_actor = 'Made'; await fire('DOMContentLoaded'); await tick(); await press('panel'); await press('tab', 'notes'); };
+"""
+
+
+def node(steps):
+    prog = STUB + "\nuse('next-core.js','next-map.js','next-notes.js');\n(async () => {" + SETUP + steps + "})().catch(e => { console.error(e); process.exit(1); });"
+    r = subprocess.run(["node", "-"], input=prog, capture_output=True, text=True, check=False, timeout=60)
+    assert r.returncode == 0, r.stderr[-1500:]
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+def test_one_row_of_tools_and_a_line_that_says_what_to_do():
+    row, after = node("await boot(); const a = dock(); await press('tool', 'area'); out([a, dock()]);")
+    words = [row.index(f">{w}<") for w in ("look", "measure", "point", "line", "area", "undo", "redo")]
+    assert words == sorted(words) and "Press a cell to read it." in row, row
+    assert "Press the map for each corner of the area" in after and 'data-v="area" aria-pressed="true"' in after, after
+
+
+def test_the_list_says_who_and_when_and_takes_the_words_as_text():
+    said = node("await boot(); out(panel());")
+    assert "made-up &lt;b&gt;words&lt;/b&gt;" in said and "<b>words</b>" not in said, said
+    assert "Ayu" in said and "7 Sep" in said and 'data-do="change" data-v="3"' in said, said
+    empty = node("MARKS = []; await boot(); out(panel());")
+    assert "No note yet" in empty, empty
+
+
+def test_an_agents_drawing_is_read_and_not_changed():
+    said = node("MAPS[0].agent = true; await boot(); out(panel());")
+    assert "Drawn by an agent." in said and 'data-do="change"' not in said and 'data-do="remove"' not in said, said
+
+
+def test_a_line_is_drawn_by_presses_and_sent_only_when_kept():
+    before, asked, after, said = node("""await boot(); await press('tool', 'line'); await tap(100, 100); await tap(200, 100); await tap(200, 100);
+      const before = sent('POST'); await press('keep'); const asked = panel(); type('nx-notes-words', 'a ditch'); await press('keep'); out([before, asked, bodies('place/maps/1/marks', 'POST'), panel()]);""")
+    assert before == [] and "needs its words" not in said, (before, said)
+    assert "a line in hand" in asked and 'id="nx-notes-words"' in asked, asked
+    assert after == [{"type": "Feature", "geometry": {"type": "LineString", "coordinates": [[0.001, 0.001], [0.002, 0.001]]}, "actor": "Made",
+                      "properties": {"kind": "line", "note": "a ditch"}}], after
+    assert "Note 4 is kept." in said, said
+
+
+def test_an_area_is_drawn_with_the_keyboard_alone():
+    body = node("""await boot(); await hit('a'); for (const c of [[100, 100], [200, 100], [200, 200]]) { CENTRE = point(...c); await hit('Enter'); }
+      await hit('Enter'); type('nx-notes-words', 'a yard'); await press('keep'); out(bodies('place/maps/1/marks', 'POST')[0]);""")
+    ring = body["geometry"]["coordinates"][0]
+    assert body["geometry"]["type"] == "Polygon" and len(ring) == 4 and ring[0] == ring[-1] and body["properties"]["kind"] == "area", body
+
+
+def test_a_drawing_begun_and_left_is_not_saved():
+    posts, said = node("await boot(); await press('tool', 'line'); await tap(1, 1); await hit('Escape'); await press('tool', 'point'); await tap(5, 5); location.hash = '#now'; await fire('pagehide'); await tick(); out([sent('POST'), panel()]);")
+    assert posts == [] and "a point in hand" in said, (posts, said)
+
+
+def test_a_corner_is_moved_added_and_taken_away_by_hand_and_by_keys():
+    moved, keys, added, fewer = node("""MARKS = [mark(3, { kind: 'line', geometry: { type: 'LineString', coordinates: [point(100, 100), point(200, 100), point(300, 100)] } })];
+      await boot(); await press('change', 3); const line = () => MADE[0].src.hand.features.filter(f => f.geometry.type === 'Point').map(f => f.geometry.coordinates.map(v => Math.round(v * 1e5)));
+      await tap(200, 100); await tap(200, 150); const moved = line(); await hit('.'); await hit('ArrowDown', { shiftKey: true }); const keys = line();
+      await press('between'); const added = line(); await hit('Backspace'); out([moved, keys, added, line()]);""")
+    assert moved == [[100, 100], [200, 150], [300, 100]], moved
+    assert keys == [[100, 110], [200, 150], [300, 100]], keys
+    assert added == [[100, 110], [150, 130], [200, 150], [300, 100]] and fewer == keys, (added, fewer)
+
+
+def test_undo_takes_back_a_corner_and_redo_puts_it_again():
+    one, two = node("""await boot(); await press('tool', 'line'); await tap(100, 100); await tap(200, 100); const n = () => MADE[0].src.hand.features.filter(f => f.geometry.type === 'Point').length;
+      await press('back'); const a = n(); await press('again'); out([a, n()]);""")
+    assert (one, two) == (1, 2)
+
+
+def test_escape_steps_back_once_each_time():
+    steps = node("""await boot(); await press('full'); await press('tool', 'line'); await tap(100, 100); const at = () => [MADE[0].src.hand.features.length,
+      /data-v="line" aria-pressed="true"/.test(dock()), /nx-map-tabs/.test(panel()), location.hash]; const s = [at()];
+      for (let i = 0; i < 4; i++) { await hit('Escape'); s.push(at()); } out(s);""")
+    assert steps == [[1, True, True, "#map/full"], [0, True, True, "#map/full"], [0, False, True, "#map/full"], [0, False, False, "#map/full"], [0, False, False, "#map"]], steps
+
+
+def test_undo_within_eight_seconds_gives_back_the_same_note_and_sends_nothing():
+    away, back, sends, waits = node("""await boot(); await press('remove', 3); const away = panel() + dock(); const waits = WAITING.map(t => t.ms); await press('undoremove'); await later();
+      out([away, panel(), sent('DELETE'), waits]);""")
+    assert "Note 3 is away" in away and "made-up" not in away and "Undo" in away and 8000 in waits, (away, waits)
+    assert "3 · a point" in back and "7 Sep" in back and sends == [], (back, sends)
+
+
+def test_the_delete_goes_when_undo_has_gone_and_at_once_when_the_page_is_left():
+    before, after = node("await boot(); await press('remove', 3); const a = sent('DELETE'); await later(); out([a, sent('DELETE')]);")
+    assert before == [] and after == ["place/marks/3"], (before, after)
+    for leave in ("await fire('pagehide');", "location.hash = '#now';"):
+        assert node("await boot(); await press('remove', 3); " + leave + " await tick(); out(sent('DELETE'));") == ["place/marks/3"], leave
+
+
+def test_somebody_elses_change_shows_both_texts_and_asks_which_to_keep():
+    said, first, again = node("""const theirs = mark(3, { note: 'their words', updated_at: '2026-09-07T04:00:00+00:00' });
+      let n = 0; ANSWERS['place/marks/3'] = () => (n++ ? { mark: theirs } : 409); ANSWERS.body = { detail: { say: { en: 'Somebody changed it.' }, mark: theirs } };
+      await boot(); await press('change', 3); type('nx-notes-words', 'my words'); await press('keep'); const said = panel(); await press('mine');
+      const b = bodies('place/marks/3', 'PATCH'); out([said, b[0], b[1]]);""")
+    for want in ("Somebody changed it.", "their words", "my words", "keep yours", "keep the one in the node"):
+        assert want in said, (want, said)
+    assert first["seen"] == "2026-09-07T03:00:00+00:00" and again["seen"] == "2026-09-07T04:00:00+00:00" and again["note"] == "my words", (first, again)
+
+
+def test_a_note_on_the_house_says_it_stays_in():
+    said = node("MARKS = [mark(3, { on_house: true })]; await boot(); out(panel());")
+    assert "stays in the node" in said, said
+    assert "stays in the node" not in node("await boot(); out(panel());")
+
+
+def test_a_network_lost_while_saving_keeps_the_words_and_says_they_are_not_saved():
+    said = node("""await boot(); await press('tool', 'point'); await tap(5, 5); type('nx-notes-words', 'keep me'); ANSWERS['place/maps/1/marks'] = 'down'; await press('keep'); out(panel());""")
+    assert "keep me" in said and "not saved" in said and "did not answer" in said, said
+
+
+def test_a_photo_the_node_holds_becomes_part_of_the_note():
+    body = node("""await boot(); await press('tool', 'point'); await tap(5, 5); type('nx-notes-words', 'the gate'); type('nx-notes-photo', '7', 'change'); await press('keep');
+      out(bodies('place/maps/1/marks', 'POST')[0]);""")
+    assert body["properties"] == {"kind": "note", "note": "the gate", "image": 7}, body
+
+
+def test_a_node_with_no_map_of_its_own_makes_one_for_the_first_note():
+    made = node("""MAPS = []; ANSWERS['place/maps'] = o => (o.method === 'POST' ? { map: { id: 1, name: 'Notes' } } : { maps: MAPS, palette: {} });
+      await boot(); await press('tool', 'point'); await tap(5, 5); type('nx-notes-words', 'first'); await press('keep'); out([bodies('place/maps', 'POST'), sent('POST')]);""")
+    assert made == [[{"name": "Notes", "actor": "Made"}], ["place/maps", "place/maps/1/marks"]], made
+
+
+FILES = r"""
+const SAVED = [], head = () => $('nx-map-head').innerHTML;
+document.createElement = () => { const a = new El(); a.click = () => SAVED.push([a.download, a.href]); return a; };
+URL.createObjectURL = () => 'blob:made'; URL.revokeObjectURL = () => {};
+const plain = globalThis.fetch;
+globalThis.fetch = async (url, opt) => Object.assign(await plain(url, opt), { blob: async () => 'the file' });
+const EDITOR = 'https://www.openstreetmap.org/edit#map=17/0.00000/0.00000';
+const view = (state, more = {}) => ({ state, at: WHEN, took_s: 3, changed: null, why: null, again_at: null, editor: EDITOR, ...more });
+const redraws = async (...answers) => { let n = 0; ANSWERS['place/redraw'] = o => (o.method === 'POST' ? view('running') : answers[Math.min(n++, answers.length - 1)]);
+  await boot(); await press('redraw'); const first = head(); await later(); return [first, head()]; };
+"""
+
+
+def test_the_editor_opens_only_after_the_line_has_been_read_and_pressed():
+    before, asked, after = node(FILES + "ANSWERS['place/redraw'] = view('idle'); await boot(); const a = head(); const n = sent('GET').filter(p => p === 'place/redraw').length; await press('missing'); out([a, n, head()]);")
+    assert "Add what the map is missing" in before and "openstreetmap" not in before and "href" not in before and asked == 0, before
+    assert "This change is public" in after and "in your own name" in after, after
+    assert 'href="https://www.openstreetmap.org/edit' in after and 'rel="noreferrer noopener"' in after and 'target="_blank"' in after, after
+
+
+def test_no_other_address_is_ever_made_into_the_editors_link():
+    for editor in ("null", "'https://example.org/edit'"):
+        said = node(FILES + f"ANSWERS['place/redraw'] = view('idle', {{ editor: {editor} }}); await boot(); await press('missing'); out(head());")
+        assert "href" not in said and "no editor to open" in said, (editor, said)
+
+
+def test_a_redraw_says_it_has_begun_and_then_what_changed():
+    first, last = node(FILES + "out(await redraws(view('done', { changed: { buildings: 3, roads: 1, names: 0 } })));")
+    assert "being brought in" in first, first
+    assert "Drawn again. Changed: 3 buildings, 1 road, 0 names." in last, last
+    _, none = node(FILES + "out(await redraws(view('done', { changed: { buildings: 0, roads: 0, names: 0 } })));")
+    assert "Nothing on the public map had changed" in none, none
+
+
+def test_a_redraw_that_fails_says_why_and_that_the_old_map_is_here():
+    _, last = node(FILES + "out(await redraws(view('failed', { why: { en: 'The public map could not be brought in.' }, changed: { buildings: 0, roads: 0, names: 0 } })));")
+    assert "could not be brought in" in last and "The old map is still here." in last, last
+    _, cut = node(FILES + "out(await redraws(view('idle')));")
+    assert "restarted" in cut and "Press Redraw" in cut, cut
+    _, lost = node(FILES + "out(await redraws('down'));")
+    assert "did not answer" in lost, lost
+
+
+def test_a_redraw_too_soon_or_already_running_says_so():
+    soon = node(FILES + """ANSWERS['place/redraw'] = () => 429; ANSWERS.body = { detail: { say: { en: 'It can be brought in again every ten minutes.' }, again_at: '2026-09-07T03:10:00+00:00' } };
+      await boot(); await press('redraw'); out(head());""")
+    assert "every ten minutes" in soon and "Try again at 03:10." in soon, soon
+    busy = node(FILES + """let n = 0; ANSWERS['place/redraw'] = o => (o.method === 'POST' ? 409 : n++ ? view('done', { changed: { buildings: 1, roads: 0, names: 0 } }) : view('running'));
+      ANSWERS.body = { detail: { say: { en: 'The map is being brought in already.' } } };
+      await boot(); await press('redraw'); const a = head(); await later(); out([a, head()]);""")
+    assert "already" in busy[0] and "1 building" in busy[1], busy
+
+
+def test_the_files_are_the_cell_and_the_notes_and_none_with_coordinates():
+    pane, saved, asked = node(FILES + """ANSWERS['frame/cell.svg'] = {}; ANSWERS['frame/cell.png'] = {}; ANSWERS['place/maps/1/notes.csv'] = {};
+      await boot(); await press('tab', 'files'); const a = panel(); for (const b of ['frame/cell.svg', 'frame/cell.png', 'place/maps/1/notes.csv']) await press('save', b);
+      out([a, SAVED, CALLS.filter(c => /^frame\\/cell|notes\\.csv$/.test(c[0])).map(c => c[2].replace(/\\?.*/, ''))]);""")
+    assert [s[0] for s in saved] == ["cell.svg", "cell.png", "notes-1.csv"], saved
+    assert asked == ["/frame/cell.svg", "/frame/cell.png", "/place/maps/1/notes.csv"], asked
+    assert "Off here: it would carry where the house is." in pane and "notes are not in it" in pane, pane
+    assert not any(f"data-v=\"place/geojson" in pane or f".{k}\"" in pane for k in ("geojson", "kml", "gpx")), pane
+
+
+def test_a_file_the_node_cannot_make_says_why():
+    said = node(FILES + """ANSWERS['frame/cell.png'] = () => 404; ANSWERS.body = { detail: 'No satellite picture covers these cells yet.' };
+      await boot(); await press('tab', 'files'); await press('save', 'frame/cell.png'); out([panel(), SAVED]);""")
+    assert "No satellite picture covers these cells yet." in said[0] and said[1] == [], said
+
+
+for name, fn in list(globals().items()):
+    if name.startswith("test_"):
+        fn()
+        print("ok", name)

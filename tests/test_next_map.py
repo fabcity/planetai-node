@@ -52,7 +52,7 @@ ANSWERS = {health: {node: 'Test node', city: 'Bali', locale: 'en'}, layers: {lay
   'geo/grid': {res: 8, edge_m: 497, node: ['SECRETCELL', ...NODE.slice(0, 6)], cells_ll: []},
   'geo/rings': {rings: [{km: 1, ring: [[-21.49, 80.29], [-21.51, 80.31]]}, {km: 10, ring: [[-21.4, 80.2], [-21.6, 80.4]]}]},
   'geo/measure': {legs_m: [231], total_m: 231.4, points: 2},
-  'place/maps': {maps: [{id: 1, name: 'ours'}]}, 'place/maps/1/marks': {marks: [{id: 3, kind: 'pin', colour_hex: '#ff0000', geometry: {type: 'Point', coordinates: [80.3, -21.5]}}]},
+  'place/maps': {maps: [{id: 1, name: 'ours'}], palette: {'2': '#ff0000'}}, 'place/maps/1/marks': {marks: [{id: 3, map_id: 1, kind: 'marker', colour: 2, geometry: {type: 'Point', coordinates: [80.3, -21.5]}}]},
   questions: {questions: [{key: 'walk-to', ask: {en: 'What can we walk to?'}, state: 'works', reads: ['green'], lacks: null, answer: {en: 'Three places <b>here</b>.'}},
     {key: 'trees', ask: {en: 'Trees near homes?'}, state: 'waits', reads: ['green'], lacks: 'green', answer: null}]}};
 const $ = id => document.getElementById(id);
@@ -149,7 +149,7 @@ ASKS = """ANSWERS.questions = {questions: [{key: 'one', ask: {en: 'First one?'},
 
 
 def test_a_question_is_a_tile_with_one_sheet_for_each_layer_it_reads():
-    panel = node(LAYERS + ASKS + "await boot(); out($('nx-map-panel').innerHTML);")
+    panel = node(LAYERS + ASKS + "await boot(); press('panel'); out($('nx-map-panel').innerHTML);")
     tile = panel.split('data-v="one"')[1].split("</button>")[0]
     sheets = re.findall(r'data-layer="(\w+)" data-held="(\w+)"', tile)
     assert list(reversed(sheets)) == [("a", "live"), ("b", "partial"), ("c", "absent"), ("gone", "absent")], sheets
@@ -157,13 +157,13 @@ def test_a_question_is_a_tile_with_one_sheet_for_each_layer_it_reads():
 
 
 def test_questions_that_wait_are_folded_behind_one_key_with_their_number():
-    shut, opened = node(LAYERS + ASKS + "await boot(); const a = $('nx-map-panel').innerHTML; press('waits'); out([a, $('nx-map-panel').innerHTML]);")
+    shut, opened = node(LAYERS + ASKS + "await boot(); press('panel'); const a = $('nx-map-panel').innerHTML; press('waits'); out([a, $('nx-map-panel').innerHTML]);")
     assert re.search(r'data-do="waits"[^>]*aria-expanded="false"[^>]*>waits for data <b>1</b>', shut) and "Second one?" not in shut, shut
     assert 'aria-expanded="true"' in opened and "Second one?" in opened and "needs Layer c &lt;b&gt;" in opened, opened
 
 
 def test_a_tile_pressed_opens_its_answer_under_the_tiles():
-    open_, shut = node(LAYERS + ASKS + "await boot(); press('ask', 'one'); const a = $('nx-map-panel').innerHTML; press('ask', 'one'); out([a, $('nx-map-panel').innerHTML]);")
+    open_, shut = node(LAYERS + ASKS + "await boot(); press('panel'); press('ask', 'one'); const a = $('nx-map-panel').innerHTML; press('ask', 'one'); out([a, $('nx-map-panel').innerHTML]);")
     answer = open_.split('id="nx-map-answer"')[1]
     assert "Said &lt;b&gt;so&lt;/b&gt;." in answer and "works in part" in answer, answer
     for want in ("Layer a &lt;b&gt;", "3 Sept a", "3 Sept b", "held", "held in part", "not held"):
@@ -172,7 +172,7 @@ def test_a_tile_pressed_opens_its_answer_under_the_tiles():
 
 
 def test_the_layers_part_switches_what_the_map_draws_and_names_what_it_cannot():
-    panel, off, on = node(LAYERS + """await boot(); press('tab', 'layers'); const a = $('nx-map-panel').innerHTML;
+    panel, off, on = node(LAYERS + """await boot(); press('panel'); press('tab', 'layers'); const a = $('nx-map-panel').innerHTML;
       const see = () => ['plan-bldg', 'plan-road'].map(i => (MADE[0].layers[i].layout || {}).visibility);
       press('layer', 'a'); const b = see(); press('layer', 'a'); out([a, b, see()]);""")
     assert 'data-do="layer" data-v="a" aria-pressed="true"' in panel and "Credit of a" in panel and "3 Sept a" in panel, panel
@@ -182,10 +182,20 @@ def test_the_layers_part_switches_what_the_map_draws_and_names_what_it_cannot():
 
 
 def test_the_satellite_layer_is_the_satellite_underneath():
-    before, after = node(LAYERS + """await boot(); press('tab', 'layers'); const c = () => [$('nx-map-credit').textContent, $('nx-map-panel').innerHTML];
+    before, after = node(LAYERS + """await boot(); press('panel'); press('tab', 'layers'); const c = () => [$('nx-map-credit').textContent, $('nx-map-panel').innerHTML];
       const a = c(); press('layer', 'b'); out([a, c()]);""")
     assert 'data-v="b" aria-pressed="false"' in before[1] and 'data-v="b" aria-pressed="true"' in after[1], after
     assert "Copernicus" not in before[0] and "Copernicus" in after[0], (before[0], after[0])
+
+
+def test_the_panel_is_shut_until_it_is_pressed():
+    a, b = node("await boot(); const a = $('nx-map-panel').innerHTML; press('panel'); out([a, $('nx-map-panel').innerHTML]);")
+    assert 'data-do="panel"' in a and "nx-map-tabs" not in a and "nx-map-tabs" in b, (a, b)
+
+
+def test_a_note_is_drawn_in_the_colour_the_node_gives_its_number():
+    colours = node("await boot(); out(MADE[0].o.style.sources.marks.data.features.map(f => f.properties.colour));")
+    assert colours == ["#ff0000"], colours
 
 
 for name, fn in list(globals().items()):

@@ -522,7 +522,28 @@ questions still waiting for data are folded behind one key, with their number.
 draws can be switched off and on, and switching the satellite on puts its picture underneath. The others are listed as
 having no drawing on this map.
 
-The notes on your maps are drawn too. Reading the cells and the notes needs one of your node's tokens.
+**Notes** are yours to write on the map. Under the drawing, press **point**, **line** or **area**, then press the map:
+once for a point, once for each corner of a line or an area. Write what is there and who you are, add a photo if you
+have one, and keep it. Nothing is sent to your node before you press **keep the note**. **Change** gives you the corners
+again, to move, add or take away. **Remove** waits eight seconds with **Undo** beside it. If somebody else changed the
+same note while you had it, you are shown both and asked which to keep. Drawings by an agent or by another node can be
+read and not changed.
+
+**Redraw**, beside the heading, asks your node to bring the public map in again. It says what changed, and if it fails it
+says why and the old map stays. It can run once every ten minutes. **Add what the map is missing** is for OpenStreetMap,
+which anyone can edit: a change there is public and is made by you in your own name. Once you have read that line you can
+open its editor, which starts at the middle of your node's cell. What you add can take a while to reach your node.
+
+**Files**, in the panel, saves your node's cells as a drawing (SVG) or a picture (PNG) and each map's notes as a
+spreadsheet (CSV). The drawing and the picture stop at the edge of your cells. The spreadsheet gives each note in metres
+from the middle of your cell, with no coordinates. A note that touches the cell your house stands in keeps its words, and
+its place and size are left blank. GeoJSON, KML and GPX are off on this page because they would carry where the house is.
+All of these need the household's token.
+
+It all works from the keyboard too: `p`, `l` and `a` start a point, a line or an area, Enter adds the middle of the map
+and Enter again finishes, `.` picks the next corner, the arrow keys move it, `+` adds a corner after it, Backspace takes
+it away and Escape steps back. `v` returns to looking and `m` measures. Reading the cells and the notes needs one of your
+node's tokens, and so does writing one.
 
 The other door, wall, opens today's page at the matching place.
 
