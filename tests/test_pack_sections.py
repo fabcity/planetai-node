@@ -196,4 +196,128 @@ console.log(JSON.stringify({ ids: a.map(x => x.id), same: a === again && again.l
     assert o["notes"][0]["text"].startswith("Por qué. Declared by the sg-test pack in its pack.yaml"), o["notes"]
     assert "None of the 3 readings the slow pack declares has arrived" in o["ebody"], o["ebody"]
     print("  its note says which pack declared it and that the pack ships no code; an empty one says nothing has arrived")
+# ---------------------------------------------------------------- the whole of /issues: a device feeds a readout
+def beds(sensor, metric="bed_moisture_pct"):
+    return {"metric": metric, "sensor_id": sensor, "unit": "%", "dp": 0, "label": L3(sensor)}
+
+
+def device(sensor, last, indoor=False):
+    """A row of the `stats` view: a sensor on the node, heard in the last day."""
+    return {"sensor_id": sensor, "metric": "bed_moisture_pct", "indoor": indoor, "local": True, "kind": "sensor",
+            "name": sensor + " by name", "last": last, "last_ts": "2026-10-02T06:50:00+00:00", "lat": None, "lon": None}
+
+
+def station(sensor, metric, value, **kw):
+    """A row of the `observations` view: a source the node reads."""
+    return {"sensor_id": sensor, "metric": metric, "value": value, "kind": "model", "name": sensor + " by name",
+            "ts": "2026-10-02T06:40:00+00:00", **kw}
+
+
+SNAP = {"stats": [device("bed-out", 41.0), device("bed-in", 37.0, indoor=True), device("bed-own", 23.0)],
+        "observations": [station("bed-public", "bed_moisture_pct", 12.0),
+                         station("own-desk", "turnout_pct", 88.0),
+                         station("child-room", "bed_moisture_pct", 64.0, kind="child", indoor=True)],
+        "alerts": [], "actions": [], "readings_1h": [],
+        # what the sensors themselves say (engine.HELD_SQL), so it holds for one that has said nothing today
+        "held": [{"sensor_id": sid, "indoor": indoor, "private": private} for sid, indoor, private in (
+            ("bed-in", True, None), ("child-room", True, None), ("quiet-in", True, None),
+            ("bed-own", False, "bed_moisture_pct"), ("own-desk", False, "turnout_pct"),
+            ("quiet-own", False, "bed_moisture_pct"))]}
+EVERY = [beds("bed-out"), beds("bed-in"), beds("bed-own"), beds("bed-public"), beds("own-desk", "turnout_pct"),
+         beds("child-room"), beds("bed-silent"),
+         beds("quiet-in"), beds("quiet-own")]
+BEDS = [{"id": "beds", "stage": "observe", "title": L3("Beds"), "readouts": EVERY, "pack": "p"},
+        {"id": "own", "stage": "observe", "title": L3("Ours"), "readouts": [beds("own-desk", "turnout_pct")], "pack": "p"}]
+
+
+def whole(cursor=engine.Replay, **who):
+    real = engine.pack_sections
+    engine.pack_sections = lambda manifests: BEDS
+    try:
+        out = engine.compute(cursor(SNAP), type("S", (), {"get": lambda self, k, d="": d,
+                                                                "num": lambda self, k, d: d})(), I.load(), now=now, **who)
+    finally:
+        engine.pack_sections = real
+    return {s["id"]: s for s in out["sections"]}
+
+
+def values(section):
+    return {r["label"]["en"]: r["value"] for r in section["readouts"]}
+
+
+got = whole(shows_private=True, shows_indoor=True)
+assert values(got["beds"]) == {"bed-out": 41, "bed-in": 37, "bed-own": 23, "bed-public": 12, "own-desk": 88,
+                               "child-room": 64}, values(got["beds"])
+assert got["beds"]["expected"] == 9 and values(got["own"]) == {"own-desk": 88}, got
+mine = {r["label"]["en"]: r for r in got["beds"]["readouts"]}["bed-out"]
+assert mine["sensor_id"] == "bed-out" and mine["source"] == "bed-out by name" and round(mine["age_minutes"]) == 10, mine
+print("  a device on the node feeds a declared readout, with its latest value and its age")
+
+SNAP["stats"][0].update(cadence="P1D", last_ts="2026-10-02T02:00:00+00:00")
+assert {r["label"]["en"]: r for r in whole()["beds"]["readouts"]}["bed-out"]["status"] == "on_time", "it reports daily"
+SNAP["stats"][0].update(cadence=None, last_ts="2026-10-02T06:50:00+00:00")
+
+SNAP["stats"][0]["name"] = None
+assert {r["label"]["en"]: r for r in whole()["beds"]["readouts"]}["bed-out"]["source"] == "", "no name is not its id"
+SNAP["stats"][0]["name"] = "bed-out by name"
+
+got = whole()
+assert values(got["beds"]) == {"bed-out": 41, "bed-public": 12}, values(got["beds"])
+assert got["beds"]["expected"] == 3, got["beds"]["expected"]        # out, public, and the one that is really silent
+assert "own" not in got, "a section with nothing this caller may see is left out, never called late"
+assert not [x for x in (37, 23, 88, 64) if x in values(got["beds"]).values()]
+sent = json.dumps(got)
+assert "bed-out by name" in sent and all(x not in sent for x in ("bed-in", "bed-own", "own-desk", "child-room")), sent
+print("  a caller who may not see them gets no private or indoor value, and no card saying one has not arrived")
+
+assert values(whole(shows_indoor=True)["beds"]) == {"bed-out": 41, "bed-in": 37, "bed-public": 12, "child-room": 64}
+assert values(whole(shows_private=True)["beds"]) == {"bed-out": 41, "bed-own": 23, "bed-public": 12, "own-desk": 88}
+print("  private and indoor are two gates: an agent holding the admin token reads indoor and no private channel")
+
+got = whole(unseen={"bed-out"})       # a community node's cursor never returns its indoor sensors to a stranger
+assert values(got["beds"]) == {"bed-public": 12} and got["beds"]["expected"] == 2, got["beds"]
+
+SNAP["readings_1h"] = [{"sensor_id": sid, "metric": "bed_moisture_pct", "bucket": f"2026-10-02T0{h}:00:00+00:00",
+                        "mean": 40 + h, "indoor": sid == "bed-in", "local": True, "kind": "sensor",
+                        "may_leave": sid != "bed-own"} for sid in ("bed-out", "bed-in", "bed-own") for h in (4, 5, 6)]
+day = {r["label"]["en"]: r.get("hours") for r in whole(shows_private=True, shows_indoor=True)["beds"]["readouts"]}
+assert day["bed-out"] == [None] * 21 + [44, 45, 46] and day["bed-in"] is None and day["bed-own"] is None, day
+SNAP["readings_1h"] = []
+print("  a device's last day is drawn too, and an indoor or private one gets no day, whoever asks")
+
+# a device's clock can run ahead: `observations` already leaves such a row out, `stats` does not
+class Older(engine.Replay):
+    """A node that also holds an older reading of the device, which a snapshot cannot."""
+    asked = 0
+
+    def execute(self, sql, args=()):
+        if sql != getattr(engine, "EARLIER_SQL", None):
+            return super().execute(sql, args)
+        Older.asked += 1
+        self.rows = [{"value": 39.0, "ts": "2026-10-02T06:45:00+00:00"}]
+
+
+def out_of(**kw):
+    return {r["label"]["en"]: r for r in whole(**kw)["beds"]["readouts"]}["bed-out"]
+
+
+SNAP["stats"][0]["last_ts"] = "2036-01-01T00:00:00+00:00"
+ahead = out_of(cursor=Older)
+assert (ahead["value"], ahead["status"], round(ahead["age_minutes"])) == (39, "on_time", 15), ahead
+alone = out_of()
+assert (alone["value"], alone["status"]) == (41, "none"), ("nothing older: shown, and its date is not trusted", alone)
+SNAP["stats"][0]["last_ts"], Older.asked = "2026-10-02T07:04:00+00:00", 0
+assert out_of(cursor=Older)["value"] == 41 and not Older.asked, "a few minutes ahead is still the latest"
+SNAP["stats"][0]["last_ts"] = "2026-10-02T06:50:00+00:00"
+print("  a reading stamped ahead of the node's clock does not stand in for one that has happened")
+
+# `planetai snapshot` keeps a device's cadence on /sensors, not on /stats
+SNAP["sensors"] = [{"sensor_id": "bed-out", "cadence": "P1D"}]
+SNAP["stats"][0].pop("cadence", None)          # the `stats` view, as captured, has no such column
+SNAP["stats"][0]["last_ts"] = "2026-10-02T02:00:00+00:00"
+assert out_of()["status"] == "on_time", ("a replay dates it by the same beat", out_of())
+del SNAP["sensors"]
+SNAP["stats"][0]["last_ts"] = "2026-10-02T06:50:00+00:00"
+print("  a replay dates a device by the cadence its sensor declares")
+
 print("pack sections: declared as data, filled by the node, drawn by the page's own cards; shipped packs change nothing")

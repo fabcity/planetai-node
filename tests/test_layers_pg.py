@@ -17,6 +17,7 @@ if not url:
 import json  # noqa: E402
 import re  # noqa: E402
 from contextlib import nullcontext  # noqa: E402
+from datetime import datetime, timezone  # noqa: E402
 from pathlib import Path  # noqa: E402
 from types import SimpleNamespace  # noqa: E402
 
@@ -178,5 +179,26 @@ hourly = engine._read(cur)["hourly"]
 may = {m: {r["may_leave"] for r in hourly if r["metric"] == m} for m in ("turnout_pct", "bird_species")}
 assert may == {"turnout_pct": {False}, "bird_species": {True}}, may
 print("  a private channel's hours say they may not leave, so no day is drawn for it")
+
+# a device's latest row says how often it speaks, so a readout of it is dated by its own beat
+beats = {r.get("cadence") for r in engine._read(cur)["stats"] if r["sensor_id"] == "try-beds-probe"}
+assert beats == {"P1D"}, beats
+print("  a device that reports once a day is not called late after an hour")
+
+# what a readout's sensor is comes from the sensor, so it is known with nothing heard today
+cur.execute(engine.HELD_SQL, ([INDOOR, "zz-council-desk", "try-beds-probe"],))
+held = {(r["sensor_id"], r["indoor"], r["private"]) for r in cur.fetchall()}
+assert held == {(INDOOR, True, None), ("zz-council-desk", False, "turnout_pct"), ("try-beds-probe", False, None)}, held
+cur.execute(engine.HELD_SQL, ([],))
+assert not cur.fetchall()
+print("  private and indoor are read from the sensors themselves, so a quiet one is kept back too")
+
+# a device clock ahead: the readout takes the newest reading that has happened, asked of `readings` itself
+read("try-beds-probe", "bed_moisture_pct", 7, "-2 days")
+beds = [{"id": "beds", "readouts": [{"sensor_id": "try-beds-probe", "metric": "bed_moisture_pct"}]}]
+rows, _ = engine._fed(cur, engine._read(cur), beds, True, True, set(), datetime.now(timezone.utc))
+got = [r["value"] for r in rows if (r["sensor_id"], r["metric"]) == ("try-beds-probe", "bed_moisture_pct")]
+assert got == [41.0], got
+print("  a reading stamped two days ahead does not stand in for the one the device sent today")
 
 con.rollback()

@@ -911,6 +911,45 @@ main.db, issues.api.issues_now = _ldb, _lissues
 level("off")
 print("layers: refused at off, answered at open, answered to a token at both")
 
+# ---------------------------------------------------------------- /issues: who a pack's readout may be told to
+# What the route hands the engine. tests/test_pack_sections.py holds what the engine does with it.
+_real, _icompute, _iids = (main.db, main._indoor_ids, main._INDOOR["names"]), issues.api.engine.compute, {"ag-in"}
+_told, _curs = [], []
+
+
+class _Cur(_EmptyCur):
+    def transaction(self): return self
+
+
+main.db, main._indoor_ids = lambda: _Cur(), lambda: _iids
+issues.api.engine.compute = lambda cur, *a, **k: (_curs.append(cur), _told.append(
+    (k["shows_private"], k["shows_indoor"], set(k["unseen"])))) and {}
+
+
+def told(client, **headers):
+    assert client.get("/issues", headers=headers).status_code == 200
+    return _told[-1]
+
+
+level("open")
+_kind = os.environ.get("NODE_KIND")
+os.environ["NODE_KIND"] = ""
+assert told(lan) == (False, False, set()), "a stranger is told no private and no indoor reading"
+assert told(lan, **ADMIN) == told(lan, **ACT) == told(local) == (True, True, set()), "the household's own reads both"
+assert told(lan, **ADMIN, **{"X-Agent": "mcp"}) == (False, True, set()), "what a model reads holds no private channel"
+assert issues.api.issues_now() is not None and _told[-1][:2] == (False, False), "/ask asks with no request"
+os.environ["NODE_KIND"] = "community"
+_at, main._INDOOR["at"] = main._INDOOR["at"], time.time()          # read once: until then a stranger is told nothing at all
+assert told(lan) == (False, False, _iids), "a community node's stranger is told nothing of an indoor sensor, not even that it is late"
+assert told(local)[2] == set()
+main._indoor_ids = lambda: set()
+assert told(lan)[2] == set() and isinstance(_curs[-1], issues.api._NoIndoor), "no indoor id on the books, and the stranger's cursor still drops them"
+os.environ.pop("NODE_KIND") if _kind is None else os.environ.update(NODE_KIND=_kind)
+(main.db, main._indoor_ids, main._INDOOR["names"]), issues.api.engine.compute = _real, _icompute
+main._INDOOR["at"] = _at
+level("off")
+print("/issues: a pack's readout is told indoor to the household, private to it and never to an agent")
+
 # ---------------------------------------------------------------- /frame: the shapes cut to the cell, the household's
 import auth                                                   # noqa: E402
 import frame                                                  # noqa: E402
