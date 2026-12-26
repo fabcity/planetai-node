@@ -204,6 +204,58 @@ def test_the_address_of_a_part_opens_it_once_it_is_drawn():
     assert len(seen) == 1 and "nx-d-cal" in seen[0], (len(seen), [x[:80] for x in seen])
 
 
+DIAL = """const DAY = 864e5, AT = Date.parse(AS_OF);
+  const aged = (i, age, due, status) => layer('L' + i, {time: {at: new Date(AT - age).toISOString(), due: due == null ? null : new Date(AT - age + due).toISOString(),
+    status, this_hour: age <= 36e5, beat: 'PT1H', word: {en: 'x'}}});"""
+
+
+def test_no_petal_and_no_hexagon_lies_on_the_ring_words_or_over_now():
+    for n in (1, 7, 15, 30):
+        page = node(DIAL + f"""ANSWERS.layers.layers = Array.from({{length: {n}}}, (_, i) => aged(i, [6e4, DAY / 3, 20 * DAY, 200 * DAY, 2000 * DAY][i % 5], 366 * DAY, 'on_time'));
+          await wake(); out(html('now'));""")
+        cx, cy, r0 = (float(x) for x in re.search(r'class="nx-d-mid" data-at="([\d.]+) ([\d.]+) ([\d.]+)"', page).groups())
+        shapes = re.findall(r'class="nx-d-(?:wedge|end)"[^>]* d="([^"]+)"', page)
+        assert len(shapes) == 2 * n, (n, len(shapes))
+        for d in shapes:
+            for x, y in ((float(a), float(b)) for a, b in re.findall(r'[ML](-?[\d.]+) (-?[\d.]+)', d)):
+                assert ((x - cx) ** 2 + (y - cy) ** 2) ** .5 > r0 - 7, (n, "over the middle word", d)
+                assert not (y < cy - r0 and abs(x - cx) < 14), (n, "on the ring words", d)
+
+
+def test_a_petal_runs_to_when_the_next_reading_is_due_and_a_very_old_one_is_due_again():
+    page = node(DIAL + """ANSWERS.layers.layers = [aged(0, 6e4, 36e5, 'on_time'), aged(1, 6e4, 40 * DAY, 'on_time'), aged(2, 90 * DAY, DAY, 'history'), aged(3, DAY, null, 'once')];
+      await wake(); out(html('now'));""")
+    cx, cy = (float(x) for x in re.search(r'class="nx-d-mid" data-at="([\d.]+) ([\d.]+)', page).groups())
+    reach = [max(((float(x) - cx) ** 2 + (float(y) - cy) ** 2) ** .5 for x, y in re.findall(r'[ML](-?[\d.]+) (-?[\d.]+)', d))
+             for d in re.findall(r'class="nx-d-wedge"[^>]* d="([^"]+)"', page)]
+    assert reach[1] > reach[0] + 30, reach
+    assert "1 is due again" in page and page.count("due again</span>") == 1, page[:300]
+
+
+def test_a_layer_with_nothing_to_judge_says_so_once():
+    page = node("""const no = {word: 'not_yet', dated: false, on_time: false, free: true, whole: null, agrees: null};
+      ANSWERS.layers.layers = [layer('a', {state: 'absent', time: null, usable: no}), layer('b', {time: null, usable: no})]; await wake(); out(html('use'));""")
+    cards = re.findall(r"<summary.*?</summary>", page, re.S)
+    assert cards[0].count("nothing to judge yet") == 1 and "nothing to judge yet" not in cards[1] and "not dated" in cards[1], cards
+
+
+def test_on_a_phone_the_open_key_stands_in_the_header():
+    shell, body, hidden, after, shut = node("""NARROW = true; await wake(); const key = document.getElementById('nx-data-open-use');
+      const shell = document.getElementById('nx-data').innerHTML, body = html('use'), hidden = key.hidden;
+      await press('open', 'use'); out([shell, body, hidden, html('use'), key.hidden]);""")
+    head = re.search(r'id="nx-data-use"><h2.*?</h2>', shell, re.S)[0]
+    assert 'data-open="use"' in head and 'id="nx-data-open-use"' in head, head
+    assert hidden is False and "<button" not in body and shut is True and "nx-d-group" in after, (hidden, body)
+
+
+def test_how_to_read_opens_in_place_and_stays_open():
+    before, after = node("""await wake(); const before = ['week', 'use', 'now'].map(html);
+      for (const k of ['week', 'use', 'now']) await press('how', k); NXData.draw(); await press('quiet', ''); out([before, ['week', 'use', 'now'].map(html)]);""")
+    for shut, opened in zip(before, after):
+        assert re.search(r'<details class="nx-d-read-this"><summary data-how="\w+">how to read this</summary><p>\w', shut), shut[-500:]
+        assert '<details class="nx-d-read-this" open>' in opened, opened[-500:]
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

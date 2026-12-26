@@ -185,7 +185,7 @@ const NXData = (() => {
     if (!list.length) return `<p class="nx-d-say">${esc(NX.need(['sensor']) || (extra.days ? 'This node has no hourly reading in the last seven days.' : 'The node did not send its week.'))}</p>`;
     return '<p class="nx-d-say">Seven days, hour by hour. Press or drag on a drawing, or use the arrow keys, to read an hour.</p>'
       + list.map(([k, v]) => `<div class="nx-screen nx-d-screen" data-colour="${esc(colourOf(k))}"><h3>${esc(NX.caps(issueName(k)))}${v.line && v.line.value != null ? ` <span>the line is ${esc(num(v.line.value, v.line.value % 1 ? 1 : 0))} ${esc(((issues().issues || {})[k] || {}).unit || '')}</span>` : ''}</h3>${hills(k, v)}</div>`).join('')
-      + '<p class="nx-d-key"><svg class="nx-d-mini" viewBox="0 0 34 16" aria-hidden="true" focusable="false"><path class="nx-d-area" d="M1 15L9 6L17 10L25 3L33 15Z"/><line class="nx-d-limit" x1="1" y1="8" x2="33" y2="8"/></svg> above the line in colour, below it pale <svg class="nx-d-mini" viewBox="0 0 34 16" aria-hidden="true" focusable="false"><circle class="nx-d-gap" cx="8" cy="12" r="1.6"/><circle class="nx-d-gap" cx="17" cy="12" r="1.6"/><circle class="nx-d-gap" cx="26" cy="12" r="1.6"/></svg> no reading that hour</p>';
+      + '<p class="nx-d-key"><svg class="nx-d-mini" viewBox="0 0 34 16" aria-hidden="true" focusable="false"><path class="nx-d-area" d="M1 15L9 6L17 10L25 3L33 15Z"/><line class="nx-d-limit" x1="1" y1="8" x2="33" y2="8"/></svg> above the line in colour, below it pale <svg class="nx-d-mini" viewBox="0 0 34 16" aria-hidden="true" focusable="false"><circle class="nx-d-gap" cx="8" cy="12" r="1.6"/><circle class="nx-d-gap" cx="17" cy="12" r="1.6"/><circle class="nx-d-gap" cx="26" cy="12" r="1.6"/></svg> no reading that hour</p>' + howTo('week');
   }
 
   /* ---- who reads what ---- */
@@ -408,13 +408,15 @@ const NXData = (() => {
       const u = l.usable, short = PETALS.filter(([k]) => u[k] !== true).map(([k, , not]) => (k === 'whole' && u[k] == null ? 'gaps not known' : k === 'agrees' && u[k] == null ? 'no second source' : not));
       const lines = PETALS.map(([k, yes]) => `<li data-v="${answer(u[k])}">${esc(yes)}: ${esc(u[k] === true ? 'yes' : u[k] === false ? 'no' : 'the source does not say')}</li>`).join('');
       const licence = l.licence && l.licence.name ? `<li>Terms: ${esc(l.licence.name)}${l.licence.credit ? `, ${esc(say(l.licence.credit))}` : ''}</li>` : '';
-      return `<li data-layer="${esc(l.key)}"><details class="nx-d-use"${more['use-' + l.key] ? ' open' : ''}><summary data-use="${esc(l.key)}">${bloom(u)}<b>${esc(say(l.name))}</b><span class="nx-d-ksub">${esc(say((l.figure || {}).label) || (l.time && say(l.time.word)) || 'nothing to judge yet')}</span><span class="nx-d-ksub">${esc(l.state === 'absent' ? 'nothing to judge yet' : short.length ? short.join(', ') : 'All five hold')}</span></summary><ul class="nx-d-terms">${lines}${licence}</ul></details></li>`;
+      const under = say((l.figure || {}).label) || (l.time && say(l.time.word));
+      const verdict = l.state === 'absent' || (!under && !u.dated) && !short.length ? 'nothing to judge yet' : short.length ? short.join(', ') : 'All five hold';
+      return `<li data-layer="${esc(l.key)}"><details class="nx-d-use"${more['use-' + l.key] ? ' open' : ''}><summary data-use="${esc(l.key)}">${bloom(u)}<b>${esc(say(l.name))}</b>${under ? `<span class="nx-d-ksub">${esc(under)}</span>` : ''}<span class="nx-d-ksub">${esc(verdict)}</span></summary><ul class="nx-d-terms">${lines}${licence}</ul></details></li>`;
     };
     const [a, b, c] = GROUPS.map(([w]) => of(w).length);
     const [first, ...others] = GROUPS.filter(([w]) => of(w).length).map(([w, title]) => `<section class="nx-d-group" data-word="${w}"><h3>${title} <span>${of(w).length}</span></h3><ul class="nx-d-uses">${of(w).map(card).join('')}</ul></section>`);
     return `<p class="nx-d-say">${a} of ${list.length} can be used as they are, ${b} with care, and ${c} not yet. Each flower has five petals, one for each question. Press a name to see more.</p>`
       + `<div class="nx-d-usetop"><div class="nx-d-flower"><svg class="nx-d-keyflower nx-chart" viewBox="-165 -14 400 132" role="img" aria-label="The five questions">${PETALS.map((p, i) => `<path class="nx-d-leaf" data-v="unsaid" d="${petal(i, 1)}"/>`).join('')}<path class="nx-d-core" d="${hex(50, 50, 4.4)}"/><text x="50" y="0" text-anchor="middle">it has a date</text><text x="96" y="40">it is on time</text><text x="80" y="106">it has no gaps</text><text x="22" y="106" text-anchor="end">a second source agrees</text><text x="4" y="40" text-anchor="end">you may use it</text></svg>`
-      + `<p class="nx-d-key">${[['yes', 'yes'], ['no', 'no'], ['unsaid', 'the source does not say']].map(([v, word]) => `<span><svg class="nx-d-one" viewBox="0 0 14 16" aria-hidden="true"><path class="nx-d-leaf" data-v="${v}" d="${hex(7, 8, 6.5)}"/></svg> ${word}</span>`).join('')}</p></div>${first || ''}</div>` + others.join('');
+      + `<p class="nx-d-key">${[['yes', 'yes'], ['no', 'no'], ['unsaid', 'the source does not say']].map(([v, word]) => `<span><svg class="nx-d-one" viewBox="0 0 14 16" aria-hidden="true"><path class="nx-d-leaf" data-v="${v}" d="${hex(7, 8, 6.5)}"/></svg> ${word}</span>`).join('')}</p></div>${first || ''}</div>` + others.join('') + howTo('use');
   }
 
   /* ---- what counts as now ---- */
@@ -423,31 +425,56 @@ const NXData = (() => {
     const t = l.time || {};
     if (!t.at) return { word: 'no reading', k: 'none' };
     if (t.status === 'once') return { word: 'once', k: 'held' };
-    if (t.status === 'due') return { word: 'due again', k: 'due' };
+    if (t.status === 'due' || t.status === 'history') return { word: 'due again', k: 'due' };
     return t.this_hour ? { word: 'this hour', k: 'hour' } : { word: 'on time', k: 'on' };
   };
+  /* The dial. Now is in the middle and age goes outwards, a ring for each of an hour, a day, a month, a year and older.
+     The top slot is left empty for the ring words. */
+  const EDGES = [0, 36e5, 864e5, 31 * 864e5, 367 * 864e5, 1500 * 864e5], BANDS = ['1 h', 'today', 'month', 'year', 'older'];
+  const C = 180, R0 = 30, BAND = 28;
+  function reach(ms) {
+    const k = EDGES.findIndex(e => ms <= e);
+    if (ms <= 0) return R0;
+    return R0 + BAND * (k < 0 ? BANDS.length : k - 1 + (ms - EDGES[k - 1]) / (EDGES[k] - EDGES[k - 1]));
+  }
+  function dialOf(all, states, as_of) {
+    const slots = Math.max(8, all.length + 1), widest = Math.tan(Math.PI / slots) * .85;
+    const top = Math.max(2 * Math.PI / slots, Math.PI / 5), step = (2 * Math.PI - 2 * top) / Math.max(slots - 2, 1);
+    const spokes = all.map((l, i) => {
+      const a = all.length > 1 ? top + i * step : Math.PI, sin = Math.sin(a), cos = -Math.cos(a);
+      const at = (along, side = 0) => `${fixed(C + along * sin - side * cos)} ${fixed(C + along * cos + side * sin)}`;
+      const age = Math.max(0, as_of - Date.parse(l.time.at)), due = Date.parse(l.time.due) - Date.parse(l.time.at);
+      const tip = Math.max(reach(due || 0), R0 + 9), read = Math.max(R0 + 6, reach(age)), len = tip - R0, w = Math.min((R0 + .7 * len) * widest, 30);
+      const petal_ = `M${at(R0)}L${at(R0 + .2 * len, -.6 * w)}L${at(R0 + .7 * len, -w)}L${at(tip)}L${at(R0 + .7 * len, w)}L${at(R0 + .2 * len, .6 * w)}Z`;
+      const r = Math.max(3.5, Math.min(6.5, R0 * widest * 1.2));
+      const [x, y] = at(read).split(' ').map(Number), [nx, ny] = at(R0 + BAND * BANDS.length + 14).split(' ').map(Number);
+      return `<path class="nx-d-wedge" data-state="${states[i].k}" d="${petal_}"/>`
+        + (read > tip + 2 ? `<path class="nx-d-spoke" data-state="${states[i].k}" d="M${at(tip)}L${at(read)}"/>` : '')
+        + `<path class="nx-d-end" data-state="${states[i].k}" d="${hex(x, y, r)}"/><text x="${fixed(nx)}" y="${fixed(ny + 4)}" text-anchor="middle">${i + 1}</text>`;
+    }).join('');
+    const rings = BANDS.map((name, i) => `<circle class="nx-d-ring" cx="${C}" cy="${C}" r="${R0 + (i + 1) * BAND}"/><text class="nx-d-ringname" x="${C}" y="${fixed(C - R0 - (i + .5) * BAND + 3.5)}" text-anchor="middle">${name}</text>`).join('');
+    return `<svg class="nx-d-radial nx-chart" viewBox="-12 -12 384 384" role="img" aria-label="How long ago each was read">${rings}`
+      + `<path class="nx-d-mid" data-at="${C} ${C} ${R0}" d="${hex(C, C, R0 - 7)}"/><text class="nx-d-ringname" x="${C}" y="${C + 3.5}" text-anchor="middle">now</text>${spokes}</svg>`;
+  }
+  const HOW = {
+    week: 'Each distance has its own height, so a quiet one is still seen beside a loud one. A dot is an hour with no reading. A ringed hexagon, where there is one, marks the top hour of the week.',
+    use: 'A layer is usable when it has a date, is on time, you are free to use it, and it either has no gaps or a second source agrees with it. With no date it is not yet. Any other one is to be used with care.',
+    now: 'Now is in the middle and time goes outwards. A petal runs to the moment a new reading is due. The hexagon is the last reading, and one past the tip of its petal is due again. A source read once has no such moment.',
+  };
+  const howTo = key => `<details class="nx-d-read-this"${more['how-' + key] ? ' open' : ''}><summary data-how="${key}">how to read this</summary><p>${HOW[key]}</p></details>`;
+
   function drawNow() {
     const body = nowBody(), all = (body.layers || []).filter(l => l.time && l.time.at), as_of = Date.parse(body.as_of);
     if (!all.length) return '<p class="nx-d-say">This node has nothing dated yet.</p>';
     const states = all.map(stateOf), count = k => states.filter(s => s.k === k).length, hour = count('hour'), on = count('on'), due = count('due');
-    const rings = [['now', 6e5], ['1 h', 36e5], ['today', 864e5], ['month', 31 * 864e5], ['year', 367 * 864e5], ['older', Infinity]];
-    const C = 160, radius = i => 30 + i * 22;
-    const spokes = all.map((l, i) => {
-      const age = as_of - Date.parse(l.time.at), ring = rings.findIndex(([, max]) => age <= max), a = i * 2 * Math.PI / all.length;
-      const p = r => [C + r * Math.sin(a), C - r * Math.cos(a)];
-      const [x, y] = p(radius(ring)), [nx, ny] = p(152);
-      const long = /Y|365/.test(l.time.beat || '') ? 5 : /M|30D|W/.test(l.time.beat || '') && !/PT/.test(l.time.beat) ? 3.5 : 2;
-      const side = d => { const b = a + d * Math.min(.34, Math.PI / all.length * .8), r = radius(ring) * .78; return `${fixed(C + r * Math.sin(b))} ${fixed(C - r * Math.cos(b))}`; };
-      return `<path class="nx-d-wedge" data-state="${states[i].k}" d="M${C} ${C}L${side(-1)}L${fixed(x)} ${fixed(y)}L${side(1)}Z"/><line class="nx-d-spoke" data-state="${states[i].k}" x1="${C}" y1="${C}" x2="${fixed(x)}" y2="${fixed(y)}" stroke-width="${long}"/><path class="nx-d-end" data-state="${states[i].k}" d="${hex(x, y, 5.5)}"/><text x="${fixed(nx)}" y="${fixed(ny + 4)}" text-anchor="middle">${i + 1}</text>`;
-    }).join('');
-    const dial = `<svg class="nx-d-radial nx-chart" viewBox="-6 -6 332 332" role="img" aria-label="How long ago each was read">${rings.map(([name], i) => `<circle class="nx-d-ring" cx="${C}" cy="${C}" r="${radius(i)}"/><text class="nx-d-ringname" x="${C + 3}" y="${C - radius(i) + 11}">${name}</text>`).join('')}${spokes}</svg>`;
+    const dial = dialOf(all, states, as_of);
     const rows = all.map((l, i) => `<li><span class="nx-d-num">${i + 1}</span><span class="nx-d-rname">${esc(say(l.name))}<span class="nx-d-ksub">${esc(COVER[l.time.beat] ? `covers ${COVER[l.time.beat]}` : say(l.time.word))}</span></span><span class="nx-d-state" data-state="${states[i].k}"><i class="nx-d-sw" data-state="${states[i].k}"></i> ${states[i].word}</span><span class="nx-d-ksub nx-d-last">last read ${esc(when(l.time.at))}</span></li>`).join('');
     return `<p class="nx-d-say">Right now ${hour} are from the last hour, ${on} are inside their own time and ${due} ${due === 1 ? 'is' : 'are'} due again.</p>`
       + '<p class="nx-d-note">On Now, fresh is the last hour. Everything else keeps the time its source sets, and says which.</p>'
       + `<fieldset class="nx-d-quiet"><legend>If they all went quiet for</legend>${QUIET.map(([q, name]) => `<button type="button" class="nx-chip" data-quiet="${q}" aria-pressed="${quiet === q}">${name}</button>`).join('')}</fieldset>`
       + (quietFail ? '<p class="nx-d-say">The node did not answer that question.</p>' : '')
       + `<div class="nx-d-two"><div>${dial}</div><ol class="nx-d-rows">${rows}</ol></div>`
-      + `<p class="nx-d-note">${stamp(NX.silent() ? 'held' : 'live', NX.caps('as of ' + when(body.as_of)))} A spoke reaches the ring of its last reading, and is thicker the longer the time it covers.</p>`;
+      + `<p class="nx-d-note">${stamp(NX.silent() ? 'held' : 'live', NX.caps('as of ' + when(body.as_of)))} </p>${howTo('now')}`;
   }
 
   /* ---- the page ---- */
@@ -459,17 +486,18 @@ const NXData = (() => {
     return `<header class="nx-d-head"><p class="nx-kick">DATA · EVERYTHING THIS NODE HOLDS, AS IT READS IT</p><h1 id="nx-data-h" tabindex="-1">Every reading, drawn.</h1>`
       + `<p class="nx-small">One day of it is an open file: <a href="/export?day=${yesterday}">GET /export?day=${yesterday}</a></p></header>`
       + `<nav class="nx-tabs nx-d-jump" aria-label="Parts of Data">${PARTS.map(([k, , short]) => `<a class="nx-tab" data-open="${k}" href="#nx-data-${k}">${short}</a>`).join('')}</nav>`
-      + PARTS.map(([k, title], i) => `<section class="nx-mod nx-d-mod" id="nx-data-${k}"><h2 class="nx-mh"><span>${NX.caps(title)}</span><span class="nx-ix">// MOD-0${i + 1}</span></h2><div class="nx-in" id="nx-data-in-${k}"></div></section>`).join('')
+      + PARTS.map(([k, title], i) => `<section class="nx-mod nx-d-mod" id="nx-data-${k}"><h2 class="nx-mh"><span>${NX.caps(title)}</span><span class="nx-ix">// MOD-0${i + 1}</span>${FOLD.includes(k) ? `<button type="button" class="nx-chip nx-d-open" id="nx-data-open-${k}" data-open="${k}" aria-expanded="false" aria-label="Open ${title}" hidden>Open</button>` : ''}</h2><div class="nx-in" id="nx-data-in-${k}"></div></section>`).join('')
       + `<ul class="nx-d-more"><li><a href="/#data/report">The weekly report</a></li>${kind === 'community' ? '<li><a href="/#data/workbench">The Workbench</a></li>' : ''}</ul>`;
   }
   function part(k) {
     let html = DRAWS[k]();
     const el = drawnBy('in-' + k), lede = html.match(/<p class="nx-d-say"[\s\S]*?<\/p>/);
     /* on a phone the longer parts stay shut under their first sentence until somebody asks */
-    if (FOLD.includes(k) && !more['open-' + k] && matchMedia('(max-width: 720px)').matches && lede && html.length > lede[0].length)
-      html = `${lede[0]}<button type="button" class="nx-chip nx-d-open" data-open="${k}" aria-expanded="false">Open</button>`;
+    const shut = FOLD.includes(k) && !more['open-' + k] && matchMedia('(max-width: 720px)').matches && !!lede && html.length > lede[0].length;
+    if (FOLD.includes(k)) drawnBy('open-' + k).hidden = !shut;
+    if (shut) html = lede[0];
     if (drawn[k] === html) return;
-    const at = document.activeElement, key = at && at.dataset && el.contains && el.contains(at) ? ['kind', 'more', 'rule', 'quiet', 'week', 'use'].map(n => (at.dataset[n] != null ? `[data-${n}="${CSS.escape(at.dataset[n])}"]` : '')).join('') : '';
+    const at = document.activeElement, key = at && at.dataset && el.contains && el.contains(at) ? ['kind', 'more', 'rule', 'quiet', 'week', 'use', 'how'].map(n => (at.dataset[n] != null ? `[data-${n}="${CSS.escape(at.dataset[n])}"]` : '')).join('') : '';
     el.innerHTML = drawn[k] = html;
     if (key) { const back = el.querySelector(key); if (back) back.focus({ preventScroll: true }); }
   }
@@ -514,7 +542,7 @@ const NXData = (() => {
     part('now');
   }
   function click(e) {
-    const on = e.target.closest('[data-open], [data-kind], [data-more], [data-rule], [data-quiet], [data-use], [data-plot]');
+    const on = e.target.closest('[data-open], [data-kind], [data-more], [data-rule], [data-quiet], [data-use], [data-how], [data-plot]');
     if (!on) return;
     const d = on.dataset;
     if (d.plot != null) return point(e);
@@ -524,6 +552,7 @@ const NXData = (() => {
     else if (d.rule != null) { openAlert = openAlert === d.rule ? null : d.rule; part('ledger'); }
     else if (d.quiet != null) wait(d.quiet);
     else if (d.use != null) more['use-' + d.use] = !more['use-' + d.use];          /* the card opens itself; this remembers it */
+    else if (d.how != null) more['how-' + d.how] = !more['how-' + d.how];
   }
   function point(e) {
     const on = e.target.closest('[data-plot]');

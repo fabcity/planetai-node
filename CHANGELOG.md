@@ -14,7 +14,7 @@ one more feed for the board. There is also a new page you can try at its own add
   line, the highest hourly value and the hour it fell in. See [the API](docs/site/api.md#get-issuesdays).
 - **27 Dec: Data works on the new page.** At `/?layout=next#data` you get everything the node reads, drawn: the week hour
   by hour, who sends each reading and from how far, what the models and satellites say, the ledger, which layers you can
-  use and what still counts as now. See [Data](docs/site/dashboard.md#data).
+  use and what still counts as now, with a few lines on how to read the harder drawings. See [Data](docs/site/dashboard.md#data).
 - **27 Dec: the node says when each figure falls due.** `/layers`, `/issues` and `/health/sources` now carry the moment
   a reading stops being on time, three beats after its date. You can also ask `/layers?quiet=PT5H` how it would answer
   if every sensor and source had gone silent five hours ago. It takes 90 minutes, five hours, a day, 30 days or a year,

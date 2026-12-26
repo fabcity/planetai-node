@@ -435,7 +435,8 @@ page keeps its last figures and says which day and hour they are from.
 ### Data
 
 `/?layout=next#data` draws what the node has read, in seven parts, with a row of links to them at the top. On a phone the
-parts from the third one on open when you press **Open**.
+parts from the third one on open when you press **Open** in their header. **how to read this**, at the foot of the week,
+what can be used and what counts as now, opens a few lines that explain the drawing.
 
 - **What this node reads.** Every kind of reading with its latest figure, how many sources send it and from where, and
   when it is from.
@@ -447,7 +448,8 @@ parts from the third one on open when you press **Open**.
   A screen with no token sees only what the node would tell a stranger.
 - **What can be used.** A flower for each layer with five petals: it has a date, it is on time, it has no gaps, a second
   source agrees, you are free to use it.
-- **What counts as now.** How long each layer stays on time. Under **If they all went quiet for** the node answers what
+- **What counts as now.** How long each layer stays on time. A dial has now in the middle and older readings further
+  out. Each layer is a petal that runs to the moment its next reading is due, with a hexagon at its last reading. Under **If they all went quiet for** the node answers what
   it would say if every sensor and source had been silent that long, and it writes nothing. On Now, fresh still means
   the last hour.
 

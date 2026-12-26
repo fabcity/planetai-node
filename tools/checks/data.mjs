@@ -7,8 +7,8 @@ export async function run(page) {
   await page.waitForSelector('#nx-data-in-week .nx-d-out, #nx-data-in-week p', { timeout: 10000 }).catch(() => fault('the week never arrived'));
   await settled();
   for (const k of PARTS) {
-    const open = page.locator(`#nx-data-in-${k} button[data-open]`);
-    if (await open.count()) await open.click();
+    const open = page.locator(`#nx-data-${k} button[data-open]`);
+    if (await open.isVisible()) await open.click();
   }
   await settled();
   for (const k of PARTS) {
