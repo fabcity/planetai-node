@@ -128,7 +128,7 @@ const NX = (() => {
       if (shut(e)) Object.assign(data, { layers: null, issues: null, alerts: null, actions: null });   /* what it took back is not kept on a screen */
     }
     draw(); emit('data', data);
-    if (starting && !document.hidden) soon = setTimeout(() => round(), SOON);
+    if (starting && !document.hidden) soon = setTimeout(() => (document.hidden ? null : round()), SOON);   /* one that is hidden by then asks when it is looked at again */
   }
   let going = null;
   const load = () => (going = going || ask().finally(() => { going = null; }));
@@ -153,7 +153,7 @@ const NX = (() => {
 
   function draw() {
     const h = data.health || {}, at = newest(), line = sentence();
-    if (h.node) { $('#nx-node').textContent = h.node; entitle(); }
+    if (h.node) { $('#nx-nodename').textContent = h.node; entitle(); }
     $('#nx-city').textContent = h.city || '';
     $('#nx-age').textContent = at ? caps('as of ' + when(at)) : '';
     $('#nx-say').textContent = line; $('#nx-state').dataset.phase = state.phase;
