@@ -7,7 +7,7 @@ nobody can describe. Four places hold the state, and each has one job:
 |---|---|
 | a pull request | one change, with its CHANGELOG line, its milestone and its testing label |
 | `main` | everything merged: the upcoming release, already running on node #1 |
-| the release milestone on GitHub (now `v0.77`) | the list of what the next release carries, and what is still untested |
+| the release milestone, the one open on GitHub | the list of what the next release carries, and what is still untested |
 | `CHANGELOG.md`, `## Unreleased` | the release notes a tester reads, one line per change |
 
 `docs/NEXT_RELEASE.md` stays what it is: the larger work that is owed and the rules for staging it.
@@ -21,7 +21,8 @@ open a pull request and give it three things:
   CI fails a pull request that changes what a node runs (`app/`, `bin/`, `packs/`, `config/`, `presets/`,
   `init.sql`, the installers, `docker-compose.yml`) without one. A change that truly needs none carries the label
   `no changelog`.
-- **The release milestone**: `gh pr edit <n> --milestone v0.77`. Assign it when the pull request opens, not when the
+- **The release milestone**, the one open on GitHub: `gh api repos/{owner}/{repo}/milestones -q '.[].title'` prints its
+  name, and `gh pr edit <n> --milestone <name>` sets it. Assign it when the pull request opens, not when the
   release is cut. That is the moment to see whether the release is getting too big or breaks one of
   `docs/NEXT_RELEASE.md`'s rules (one large change per release; the page and the packs in separate releases). Moving
   a pull request to the next milestone before it merges is easy; splitting a release after is not.
