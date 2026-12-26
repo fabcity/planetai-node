@@ -53,6 +53,28 @@ def test_tab_answers():
         else:
             raise AssertionError("two tabs answered the same address and nobody said so")
     assert "answers.routes()" in (ROOT / "tools/next_serve.py").read_text(), "next_serve.py never reads them"
+    table = {"/tree/{key}/hours": lambda q: {"asked": q["key"][0]} if q["key"] != ["gone"] else None,
+             "/tree/oak/hours": lambda q: {"asked": "by its own address"}}
+    assert answers.ask(table, "/tree/fig/hours", {"d": ["1"]}) == (200, {"asked": "fig"}), "a name in an address is not read"
+    assert answers.ask(table, "/tree/oak/hours", {}) == (200, {"asked": "by its own address"}), "the exact address goes first"
+    assert answers.ask(table, "/tree/gone/hours", {})[0] == 404, "a tab with nothing to say answers 404, as the node does"
+    assert answers.ask(table, "/tree/a/b/hours", {}) is None and answers.ask(table, "/tree", {}) is None, "nobody's address"
+
+
+def foot(base):
+    """The foot of Now: 72 hours ahead, what the node said, no model, and a layer's last day, or 404 for no such layer."""
+    code, f = ask(base, "/forecast?hours=72")
+    assert code == 200 and len({h["ts"] for h in f["hours"]}) == 72 and f["figures"] and f["days"], (code, list(f))
+    assert f["point"] is None or f["point"]["lat"] < -15, "the forecast is made up over the open ocean"
+    assert ask(base, "/insights")[1]["insights"] and ask(base, "/predict")[1]["state"] == "off"
+    got = [ask(base, f"/layers/{x['key']}/hours") for x in ask(base, "/layers")[1]["layers"]]
+    assert all(code == 200 for code, _ in got) and any(x["value"] is not None for _, h in got for x in h["hours"]), got[:2]
+    assert ask(base, "/layers/nothing-here/hours")[0] == 404
+
+
+def bare(base):
+    """Every pack off: the forecast's address is not there, and nothing is said."""
+    assert ask(base, "/forecast?hours=72")[0] == 404 and ask(base, "/insights")[1]["insights"] == []
 
 
 def served(kind, packs, look, role="", *also):
@@ -216,6 +238,7 @@ with ThreadPoolExecutor(8) as pool:
     sets = {(k, p): pool.submit(every, k, p) for k in ("home", "community") for p in ("own", "all", "none")}
     more = [pool.submit(served, "home", "own", several, "", "--cells", "7"),
             pool.submit(served, "community", "own", lambda base: several(base, 19, None), "", "--cells", "19"), pool.submit(served, "home", "all", answers), pool.submit(served, "community", "own", nobody_answers),
+            *(pool.submit(served, k, "own", foot) for k in ("home", "community")), pool.submit(served, "home", "none", bare),
             pool.submit(stops_halfway, "server_bind"), pool.submit(stops_halfway, "process_request")]
     held = [pool.submit(served, "home", "own", not_now, "", "--capture", f"node1-2026-10-06-{c}") for c in ("events", "figures")]
     sets = {k: v.result() for k, v in sets.items()}

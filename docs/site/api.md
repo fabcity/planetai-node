@@ -302,18 +302,19 @@ Access: open
 
 The last 24 hours of one layer, hour by hour, on the node's own clock. `key` is the layer's `key` in `/layers`. At `SHARE_LEVEL=off` it answers only with a token or from this machine.
 
-Returns `{key, unit, dp, model, line, hours, heard, of}`, and `why` when `hours` is empty:
+Returns `{key, unit, dp, model, line, hours, low, high, heard, of}`, and `why` when `hours` is empty:
 
 ```json
 {
   "key": "well", "unit": "m", "dp": 1, "model": false, "line": null,
   "hours": [{"at": "2026-05-04T06:00:00+08:00", "value": 1.8, "over": false},
             {"at": "2026-05-04T08:00:00+08:00", "value": 1.7, "over": false}],
-  "heard": 2, "of": 24
+  "low": 1.7, "high": 1.8, "heard": 2, "of": 24
 }
 ```
 
 - `hours` starts with the oldest and ends with the hour it is now. An hour nobody heard is missing from the list, like 07:00 above, so leave a gap there when you draw it.
+- `low` and `high` are the lowest and the highest of those hours, or `null` when there are none.
 - `heard` counts the hours in the list. `of` is how many there could be: 24, or 0 for a layer read once a day or less.
 - `line` is the layer's line, or null. `over` says whether that hour was over it.
 - `why` is one sentence in English, Indonesian and Spanish. Either the layer is read once a day or less, or nobody heard it in the last 24 hours.

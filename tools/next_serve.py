@@ -269,8 +269,9 @@ class H(preview.H):
             return self.send(200, ask.docs_search((q.get("q") or [""])[0]))
         if u.path == "/ask/status":
             return self.send(404, {"detail": "no model is set up"})
-        if u.path in TABS:
-            return self.send(200, TABS[u.path](q))
+        said = answers.ask(TABS, u.path, q)
+        if said:
+            return self.send(*said)
         return super().do_GET()
 
     def do_POST(self):                            # noqa: N802
