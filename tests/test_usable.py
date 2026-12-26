@@ -5,7 +5,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, "app")
-from usable import beat_seconds, span, this_hour, time_word, timing, verdict  # noqa: E402
+from usable import beat_seconds, due, due_at, span, this_hour, time_word, timing, verdict  # noqa: E402
 
 
 def utc(*a):
@@ -115,3 +115,21 @@ assert verdict(None, "none", True, True, None) == {
 assert verdict(ago(-10), "none", True, True, None)["word"] == "not_yet"       # a date nobody can trust
 assert verdict(None, "once", True, True, None)["word"] == "not_yet"
 print("  ok - verdict")
+
+# the moment a reading stops being on time: three beats on, and a beat never counts for less than 20 minutes
+second = timedelta(seconds=1)
+for beat, stays in (("PT5M", timedelta(minutes=60)), ("PT1H", timedelta(hours=3)), ("P1D", timedelta(days=3)),
+                    ("P30D", timedelta(days=90)), (None, timedelta(minutes=60)), ("often", timedelta(minutes=60))):
+    at = ago(5)
+    end = due(at, beat, "on_time")
+    assert end == at + stays, (beat, end)
+    assert end == due_at(at, timedelta(seconds=beat_seconds(beat) or 0)), beat
+    assert timing(at, beat, end - second) == "on_time" and timing(at, beat, end + second) == "due", beat
+    assert verdict(at, timing(at, beat, end - second), True, True, None)["word"] == "usable", beat
+    assert verdict(at, timing(at, beat, end + second), True, True, None)["word"] == "with_care", beat
+    assert not this_hour(at, end + second), beat                       # fresh is never said once due has passed
+assert due(ago(5).replace(tzinfo=None), "P1D", "on_time") == ago(5) + timedelta(days=3)
+assert due(None, "P1D", "none") is None and due(ago(-10), "P1D", "none") is None
+assert due(ago(5), "once", "once") is None
+assert due(ago(5), "P99999999Y", "on_time") is None                    # a pack's beat too long to write as a date
+print("  ok - due")

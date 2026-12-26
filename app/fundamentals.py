@@ -14,6 +14,9 @@ States, one per source:
             the first reading is minutes away, and calling that a fault would put a cross on every new node.
   na        does not apply here (public stations where no installed pack reads a network yet)
   elsewhere the backups are kept outside this container (BACKUP_DIR); the doctor on the machine judges them
+Each row's `time` is {at, due}: its newest reading, and when the last of the sensors behind it falls due by the rule
+in app/usable.py. Both null for a row that is not judged on readings.
+
 The map is fetched once, not read: ok with the day it was fetched, or missing.
 `ok` is true, false or null (waiting, na, elsewhere): only false asks somebody to do something.
 """
@@ -24,6 +27,8 @@ import json
 import os
 import time
 from pathlib import Path
+
+import usable
 
 HOUR = 60
 
@@ -106,7 +111,8 @@ def assess(cfg: dict, seen: list[dict], polled: bool, last_error: str | None = N
     """Pure: the state of every fundamental source.
 
     cfg            the effective settings this needs (settings.get), plus NODE_LAT/NODE_LON and MQTT_HOST
-    seen           rows {source, own, indoor, minutes}: the youngest reading in two days, per source and kind
+    seen           rows {source, own, indoor, minutes, at, beat}: the youngest reading in two days, per source, kind
+                   and beat
     polled         the node has finished at least one poll since it started
     telegram_ok    the last message to Telegram went through (True), was refused (False), or none was sent yet (None)
     backup_minutes the age of the newest dump the app can see, None when there is none
@@ -118,6 +124,12 @@ def assess(cfg: dict, seen: list[dict], polled: bool, last_error: str | None = N
     on = lambda k: (cfg.get(k) or "").strip() not in ("", "0")  # noqa: E731
     errs = _errors(last_error)
 
+    def times(pred):
+        read = [r for r in seen if pred and pred(r) and r.get("at") is not None]
+        dues = [d for r in read if (d := usable.due(r["at"], r.get("beat"), "on_time"))]
+        return {"at": max(r["at"] for r in read).isoformat() if read else None,
+                "due": max(dues).isoformat() if dues else None}
+
     def youngest(pred):
         ages = [r["minutes"] for r in seen if pred(r) and r.get("minutes") is not None]
         return min(ages) if ages else None
@@ -126,9 +138,11 @@ def assess(cfg: dict, seen: list[dict], polled: bool, last_error: str | None = N
     for f in FUNDAMENTALS:
         fid, fresh = f["id"], f["fresh_minutes"]
         minutes, detail, configured, applies, adapter, words = None, "", True, True, ADAPTER.get(fid, ""), {}
+        judged = None                                                   # which of `seen` this source is
         if fid == "own-sensors":
             configured = any(on(k) for k in f["settings"]) or on("MQTT_HOST") or own_known
-            minutes = youngest(lambda r: r["own"])
+            judged = lambda r: r["own"]  # noqa: E731
+            minutes = youngest(judged)
             inside, outside = youngest(lambda r: r["own"] and r["indoor"]), youngest(lambda r: r["own"] and not r["indoor"])
             detail = ("inside and outside" if inside is not None and outside is not None else
                       "inside only; one outside would tell the house from the street" if inside is not None else
@@ -145,12 +159,14 @@ def assess(cfg: dict, seen: list[dict], polled: bool, last_error: str | None = N
             on = [s for s in here if s.get("on")]
             applies, configured = bool(here), bool(on)
             mine = {s["source"] for s in on}
-            minutes = youngest(lambda r: r["source"] in mine)
+            judged = lambda r: r["source"] in mine  # noqa: E731
+            minutes = youngest(judged)
             first = (on or here or [{}])[0]
             adapter, words = first.get("pack", ""), {"name": first.get("name", ""), "switch": first.get("switch", "")}
         elif fid in ("weather", "satellite-air"):
             configured = (cfg.get("OPENMETEO_ENABLED") or "1") == "1"
-            minutes = youngest(lambda r: r["source"] == SOURCE[fid])
+            judged = lambda r: r["source"] == SOURCE[fid]  # noqa: E731
+            minutes = youngest(judged)
         elif fid == "backup":
             minutes, configured = backup_minutes, backup_minutes is not None
         elif fid == "map":
@@ -181,7 +197,7 @@ def assess(cfg: dict, seen: list[dict], polled: bool, last_error: str | None = N
         if state == "quiet" and err:
             detail = f"last error: {err}"
         out.append({"id": fid, "name": f["name"], "state": state, "ok": ok,
-                    "minutes": None if minutes is None else round(minutes, 1),
+                    "minutes": None if minutes is None else round(minutes, 1), "time": times(judged),
                     "age": _age(minutes) if state in ("ok", "quiet") and fid not in ("alerts", "map") else None,
                     "detail": detail or None,
                     "fix": None if ok is not False else (f["fix"] if state == "missing" else f["fix_quiet"]).format(**words),
