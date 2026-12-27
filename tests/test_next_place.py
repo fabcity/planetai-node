@@ -497,12 +497,32 @@ def a_size_that_fails_says_nothing_of_the_other_one():
       ANSWERS['place/kilometre'] = () => new Promise((_, no) => { land = no; });
       location.hash = '#place/street/12'; await settle(); location.hash = '#place/cell/1'; await settle();
       land(Object.assign(new Error('no'), {status: 503})); await settle(); const block = [el('nx-place-mods').hidden, el('nx-place-none').hidden];
-      await press(pick('size')('street')); const street = [el('nx-place-mods').hidden, html('none')];
-      await press(pick('size')('small')); out([block, street, el('nx-place-mods').hidden]);""")
+      await press(pick('size')('street')); land(Object.assign(new Error('no'), {status: 503})); await settle();
+      const street = [el('nx-place-mods').hidden, html('none')]; await press(pick('size')('small')); out([block, street, el('nx-place-mods').hidden]);""")
     block, street, back = got
     assert block == [False, True], block
     assert street[0] and "did not answer for the kilometre" in street[1], street
     assert back is False, back
+
+
+def a_size_that_fails_leaves_the_way_back_to_the_one_that_is_held():
+    got = node("""await wake(); ANSWERS['place/kilometre'] = 'down'; await press(pick('size')('street')); out(html('none'));""")
+    assert 'data-size="small"' in got and 'data-size="street"' not in got, got
+
+
+def a_size_refused_before_the_key_is_asked_again_when_it_is_pressed():
+    got = node("""const real = ANSWERS['place/kilometre']; await wake(); ANSWERS['place/kilometre'] = 403; await press(pick('size')('street'));
+      await press(pick('size')('small')); ANSWERS['place/kilometre'] = real; STORE.planetai_act = 't'; await NX.load(); await settle();
+      await press(pick('size')('street')); out([el('nx-place-mods').hidden, el('nx-place-none').hidden]);""", token=False)
+    assert got == [False, True], got
+
+
+def an_older_round_that_lands_last_writes_nothing_over_the_newer_one():
+    got = node("""const real = ANSWERS['place/kilometre/plan']; let land; ANSWERS['place/kilometre/plan'] = () => new Promise((_, no) => { land = no; });
+      await wake(); ANSWERS['place/kilometre/plan'] = real; STORE.planetai_act = 't'; await NX.load(); await settle();
+      const before = el('nx-place-meta').textContent; land(Object.assign(new Error('no'), {status: 401})); await settle();
+      await press(pick('size')('small')); out([before, el('nx-place-meta').textContent]);""", token=False)
+    assert "own cell" in got[0] and got[1] == got[0], got
 
 
 def a_year_pressed_twice_is_asked_for_once():
