@@ -7,7 +7,8 @@
 `--packs own` is what this repository carries, `all` adds the invented ones the tests keep, each with a few readings,
 and `none` is a node without a pack. `--kind community` is the same capture without its indoor sensors. The routes
 are the preview's (tools/preview.py), and this adds what the new page asks beyond them: /layers, /packs, the
-documentation search and the answers a person sends, which last as long as the server does.
+documentation search and the answers a person sends, which last as long as the server does. What a single tab asks
+is in tools/answers/, a file for each.
 
 The address is printed on the first line. It listens on this machine only, and every reader is this machine, so
 nothing here asks for a token.
@@ -55,6 +56,7 @@ if args.packs != "own":                           # before preview: the node's c
     os.environ["PACKS_DIR"] = str(folder)
 
 sys.path.insert(0, str(ROOT / "tools"))
+import answers  # noqa: E402
 import preview  # noqa: E402
 
 import ask  # noqa: E402 — these are the node's own, and preview put app/ on the path
@@ -231,6 +233,8 @@ def answered(body: dict) -> tuple[int, dict]:
     return 200, {"ok": True}
 
 
+TABS = answers.routes()                           # what each tab of the page asks, from tools/answers/
+
 class H(preview.H):
     half = None
 
@@ -265,6 +269,8 @@ class H(preview.H):
             return self.send(200, ask.docs_search((q.get("q") or [""])[0]))
         if u.path == "/ask/status":
             return self.send(404, {"detail": "no model is set up"})
+        if u.path in TABS:
+            return self.send(200, TABS[u.path](q))
         return super().do_GET()
 
     def do_POST(self):                            # noqa: N802
