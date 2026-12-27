@@ -13,6 +13,15 @@ one more feed for the board. There is also a new page you can try at its own add
 - **26 Dec: each pack now says what it brings to the page.** `/packs` and `/packs/all` list the doors it opens, or say
   in one sentence why it brings nothing. Without a token the answer leaves out a pack's settings and folder, and
   packs whose channels are all private.
+- **27 Dec: the node says when each figure falls due.** `/layers`, `/issues` and `/health/sources` now carry the moment
+  a reading stops being on time, three beats after its date. You can also ask `/layers?quiet=PT5H` how it would answer
+  if every sensor and source had gone silent five hours ago. It takes 90 minutes, five hours, a day, 30 days or a year,
+  and it writes nothing.
+- **27 Dec: a community's report now has figures for each cell.** For every cell the node holds, the report's map gets
+  the share of the ground under roofs and the share mapped as green, read off the map of that cell alone, and the same
+  two for all the cells together. A cell whose map is still being fetched says so and has no figure. What the sensors
+  read stays with the area as a whole, because a sensor in one cell can be one household's. A house's report is as it
+  was. See [the report](docs/site/report.md#the-two-reports).
 - **26 Dec: the node says what each small part of your kilometre holds.** Buildings, roof, green, road, water and the
   named places, cell by cell, with the admin or act token, and any one cell as an SVG or PNG to save. No screen draws it
   yet. It also counts what the map still lacks, at `GET /place/gaps` and with `planetai run place gaps`. See

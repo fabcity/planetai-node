@@ -493,6 +493,7 @@ for shape in whole:
     assert got["note"] == {k: f"{frame.NOTE[k]} {v}" for k, v in MORE.items()}, "and the note says for how many"
     assert got["partly"] == MORE and "partly" not in whole[shape], "and by itself, where some cells have none"
     assert got["cells"] == 2 and len(got["outline"]) == 2
+    assert got.held_at == [two_.cells.index(HOME)] and "held_at" not in got, "which cell is held, beside the answer"
 refetched(limit(max(h3.great_circle_distance((LAT, LON), v, unit="m") for v in h3.cell_to_boundary(beside))) + 4)
 got = frame.cut(cur, two_, "roads")
 assert got["lines"] == whole["roads"]["lines"], "a neighbour in reach of this house but not of every house: left out"
