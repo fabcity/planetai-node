@@ -288,3 +288,7 @@ included, owned by the node's ID), trust on first use, `/children`. Schema `0.63
 1. **The two registry entries have no key.** Each gets one when its keeper says `planetai hello` after updating.
 2. **Refusing unsigned pushes outright** is a setting for the release after every listed node has a key. Not built.
 
+
+## 7. The kilometre's cells on Place (26 December 2026)
+
+`GET /place/kilometre` answers, each cell downloads at `/place/kilometre/small/1.svg` (or `.png`), and Place does not draw any of it yet.

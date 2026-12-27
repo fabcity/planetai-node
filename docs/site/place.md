@@ -398,6 +398,24 @@ anybody.
 `/place/geojson` is a different thing. It is the whole plan with its coordinates, it is not cut, and it stays closed to
 strangers at every sharing level.
 
+## The kilometre, cell by cell
+
+The node can also say what each small part of its kilometre holds: how many buildings, how much roof, green, road and
+water, the named places, and how many of the other cells have less. Cells are about 190 m on a side, or 70 m, numbered
+from the middle outwards. It takes the admin or act token, and no screen draws it yet:
+
+```
+curl -H "Authorization: Bearer $ADMIN_TOKEN" "localhost:8080/place/kilometre?cells=small"
+```
+
+See [GET /place/kilometre](api.md#get-placekilometre).
+
+Any one cell can be saved as a drawing, `.svg` or `.png`, with a scale bar and the credits:
+
+```
+curl -OJ -H "Authorization: Bearer $ADMIN_TOKEN" localhost:8080/place/kilometre/small/1.svg
+```
+
 ## Images and species
 
 **The Image key** (token only) adds a picture. Press the map, or Enter for its centre, and a marker holds the image you
@@ -418,6 +436,8 @@ places within its kilometre, and no school, which is OpenStreetMap's coverage of
 buildings, the categories with nothing, the named places without hours, the unnamed streets. StreetComplete, Every
 Door and iD over Bing or Esri imagery fix the map, never Google's. `planetai run place refresh` brings the edits to
 the node within minutes.
+
+The same counts answer at `GET /place/gaps`, for the household only.
 
 ## Where this leads
 

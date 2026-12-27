@@ -12,6 +12,10 @@ one more feed for the board. There is also a new page you can try at its own add
   two for all the cells together. A cell whose map is still being fetched says so and has no figure. What the sensors
   read stays with the area as a whole, because a sensor in one cell can be one household's. A house's report is as it
   was. See [the report](docs/site/report.md#the-two-reports).
+- **26 Dec: the node says what each small part of your kilometre holds.** Buildings, roof, green, road, water and the
+  named places, cell by cell, with the admin or act token, and any one cell as an SVG or PNG to save. No screen draws it
+  yet. It also counts what the map still lacks, at `GET /place/gaps` and with `planetai run place gaps`. See
+  [the kilometre, cell by cell](docs/site/place.md#the-kilometre-cell-by-cell).
 - **26 Dec: the ids of a node's own sensors now follow the kind of node.** A private node doesn't share them, a reader
   without a token gets a stand-in for each one, the same on every route that gives an id, with no link to the sensor's
   own page. A community node with sharing on gives the outdoor sensors it lists with their real ids, on every route,
