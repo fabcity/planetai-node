@@ -32,12 +32,12 @@ def tree():
               "signs.svg", "node-ground.svg", "tokens.css"):
         shutil.copy(ROOT / "app" / "static" / f, tmp / "app" / "static" / f)
     # the doors mark their parts in their own markup, and the learn check reads those marks too
-    for pattern in ("doors*.*", "next*.*"):
+    for pattern in ("doors*.*", "next*.*", "setup*.*", "planetai-theme.css"):
         for f in (ROOT / "app" / "static").glob(pattern):
             shutil.copy(f, tmp / "app" / "static" / f.name)
     shutil.copy(ROOT / "app" / "main.py", tmp / "app" / "main.py")
     for f in (ROOT / "app").glob("*.py"):                   # every core router (GET /ground/*, /geo/*, ...)
-        if "APIRouter()" in f.read_text():
+        if "APIRouter(" in f.read_text():
             shutil.copy(f, tmp / "app" / f.name)
     for f in (ROOT / "packs").glob("*/routes.py"):          # a pack's own routes are the node's too (/forecast)
         (tmp / "packs" / f.parent.name).mkdir(parents=True, exist_ok=True)
@@ -291,11 +291,13 @@ rc, out = run(tmp, tmp / "check_ui.py")
 assert rc == 0, f"the new page does not pass the gates it is about to be broken against:\n{out}"
 # Which rules ran on which page is printed, so a rule that stopped reading a page is seen.
 ran = {m.group(1): set(m.group(2).split(", ")) for m in re.finditer(r"^  (\S+\.html): (.+)$", out, re.M)}
-assert set(ran) == {"index.html", "next.html"}, f"the script does not print what it ran on each page:\n{out}"
+assert set(ran) == {"index.html", "next.html", "setup.html"}, f"the script does not print what it ran on each page:\n{out}"
 assert ran["index.html"] - ran["next.html"] == {"reads", "stats view", "prose in a shout"}, ran
 assert ran["next.html"] - ran["index.html"] == {"colours are variables", "no pack or metric named",
                                                 "no figure worked out", "nothing outside the node",
                                                 "nothing inline", "every file listed"}, ran
+# Set up moved out of the older page as it was: its capitals, its words for packs and its links out stay
+assert ran["next.html"] - ran["setup.html"] == {"capitals", "no pack or metric named", "nothing outside the node"}, ran
 shutil.rmtree(tmp, ignore_errors=True)
 print("  · the new page passes, and the script says which rules ran on it")
 

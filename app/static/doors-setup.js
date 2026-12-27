@@ -80,11 +80,13 @@ const sHolds = g => {
   if (!names.length) return '';
   return names.length > 6 ? `${names.slice(0, 6).join(', ')} and ${names.length - 6} more` : names.join(', ');
 };
+/* the section the address asks for: #<section> on Set up's own page */
+const sWant = () => location.hash.slice(1).replace(/^setup\/?/, '').split('/')[0];
 const sName = g => ({ screen: 'This screen', updates: 'Updates', machine: 'Machine', rooms: 'Rooms' })[g] || sTitle(g);
 
 VIEWS.setup = async function () {
   if (!SETUP.desc) await setupLoad();
-  const want = location.hash.split('/')[1];                 /* #setup/<section> opens at that section */
+  const want = sWant();
   if (want && SECTIONS().includes(want) && want !== SETUP.group) { SETUP.group = want; SETUP.dirty = false; }
   setupDraw();
 };
@@ -92,6 +94,8 @@ VIEWS.setup = async function () {
 async function setupLoad() {
   const tok = (() => { try { return localStorage.getItem('planetai_admin') || ''; } catch (e) { return ''; } })();
   SETUP.desc = await fetch('/settings', { headers: tok ? { authorization: 'Bearer ' + tok } : {} }).then(r => r.json()).catch(() => null);
+  /* a screen without the token is shown the key's form and nothing else, so nothing else is asked for */
+  if (SETUP.desc && !SETUP.desc.unlocked) { SETUP.group = 'screen'; return; }
   /* every pack this node could run: what is on its disk, and the wild list's packs that are not (app/wild.py) */
   const all = await doorsFetch('/packs/all').then(r => r.ok ? r.json() : null).catch(() => null);
   SETUP.packs = all ? all.packs.filter(p => p.installed) : []; SETUP.listed = all ? all.packs.filter(p => !p.installed) : []; SETUP.wild = all ? all.list : null;
@@ -101,7 +105,7 @@ async function setupLoad() {
   SETUP.history = tok ? await doorsFetch('/actions?stage=settings&limit=40').then(r => r.ok ? r.json() : null).catch(() => null) : null;
   SETUP.sources = tok ? await doorsFetch('/health/sources').then(r => r.ok ? r.json() : null).catch(() => null) : null;
   SETUP.children = tok ? await doorsFetch('/children').then(r => r.ok ? r.json() : null).catch(() => null) : null;
-  const hash = location.hash.split('/')[1];
+  const hash = sWant();
   if (hash && SECTIONS().includes(hash)) SETUP.group = hash;
   if (!SETUP.group || !SECTIONS().includes(SETUP.group)) SETUP.group = SETUP.desc && SETUP.desc.unlocked ? (sGroups(SETUP.desc)[0] || 'screen') : 'screen';
 }
@@ -114,18 +118,25 @@ function setupDraw() {
     el.innerHTML = `<header class="sh"><div class="k">Set up · ${esc(typeof D !== 'undefined' && D && D.node ? D.node.name : 'this node')}</div><h1>This page belongs to whoever keeps this node.</h1>`
       + `<p class="lede">Set up holds the node's settings, its packs and who may read it. This screen cannot read them: GET /settings did not answer it. `
       + `The keeper opens it on the node's own network, with the node's token.</p></header>`
-      + `<div class="lrow"><span class="t">What the node reads around it, now and over the week.</span><a class="c" href="#now">Now →</a></div>`
-      + `<div class="lrow"><span class="t">The place on paper, to print or keep.</span><a class="c" href="#place/report">The Place report →</a></div>`
+      + `<div class="lrow"><span class="t">What the node reads around it, now and over the week.</span><a class="c" href="?#now">Now →</a></div>`
+      + `<div class="lrow"><span class="t">The place on paper, to print or keep.</span><a class="c" href="?#place/report">The Place report →</a></div>`
       + `<div class="lrow"><span class="t">How the node works, page by page.</span><a class="c" href="https://planetai.fab.city/docs/" target="_blank" rel="noopener">Documentation →</a></div>`;
     return;
   }
   const unlocked = !!d.unlocked, rows = d.runtime || [], g = SETUP.group;
+  const head = `<header class="sh" data-learn="settings" data-reads="/settings" data-pack="core"><div class="k">Set up · ${esc(D.node.name)}</div><h1>How this node was told to behave.</h1>`;
+  if (!unlocked) {
+    el.innerHTML = `<header class="sh"><div class="k">Set up · ${esc(D.node.name)}</div><h1>How this node was told to behave.</h1></header><section class="spane" aria-live="polite">${sScreen(false)}</section>`;
+    const form = sq('#sunlock'); if (form) form.onsubmit = sUnlock;
+    const lock = sq('#slock'); if (lock) lock.onclick = sLock;
+    return;
+  }
   const setHere = k => rows.filter(r => r.group === k && r.source === 'gui' && r.key !== 'AUTO_UPDATE').length;   /* the Updates switch is not a Sharing row */
-  el.innerHTML = `<header class="sh" data-learn="settings" data-reads="/settings" data-pack="core"><div class="k">Set up · ${esc(D.node.name)}</div><h1>How this node was told to behave.</h1>`
+  el.innerHTML = head
     + `<p class="lede">Everything here is live within about twenty seconds; nothing needs a restart. Leave a field blank to use the value the node was installed with; a value set here takes its place.</p></header>`
     + `<div class="sgrid" data-learn="setup-sections" data-reads="/settings /health/sources"><nav class="snav" aria-label="Set up sections">${sCats().map(([cat, secs]) => `<div class="scat" aria-hidden="true">${esc(cat)}</div>`
       + secs.map(s => { const holds = sHolds(s);
-        return `<a href="#setup/${s}" class="${s === g ? 'on' : ''}" data-s="${s}" aria-describedby="tip-${s}">`
+        return `<a href="#${s}" class="${s === g ? 'on' : ''}" data-s="${s}" aria-describedby="tip-${s}">`
         + `<span>${esc(sName(s))}</span>${s === 'screen' ? `<i>${unlocked ? 'unlocked' : 'view only'}</i>` : s === 'updates' ? (D.health.release || {}).newer ? '<i>new</i>' : '' : s === 'machine' ? (SETUP.storage && SETUP.storage.days_left != null ? `<i>${sDays(SETUP.storage.days_left)}</i>` : '') : s === 'packs' && SETUP.listed.some(p => p.new) ? '<i>new</i>' : setHere(s) ? `<i>${setHere(s)} set</i>` : ''}`
         + `<span class="tip" role="tooltip" id="tip-${s}"><b>${esc(sName(s))}</b>${esc(SETUP_TIPS[s] || (SETUP_GROUPS[s] || [])[1] || '')}${holds ? `<em>Holds: ${esc(holds)}</em>` : ''}</span></a>`; }).join('')).join('')}</nav>`
     + `<section class="spane" aria-live="polite" data-learn="setup-save" data-reads="/settings /actions">${sTodo()}${g === 'screen' ? sScreen(unlocked) : g === 'updates' ? sUpdates() : g === 'machine' ? sMachine() : g === 'rooms' ? sRooms(unlocked) : g === 'subscribers' ? sSubs(unlocked) : sGroup(g, unlocked)}</section></div>`
@@ -133,14 +144,14 @@ function setupDraw() {
   sqa('.snav a').forEach(a => a.onclick = ev => {
     ev.preventDefault();
     if (SETUP.dirty && !confirm('This section has a change you have not saved. Leave it and lose the change?')) return;
-    SETUP.group = a.dataset.s; SETUP.dirty = false; history.replaceState(null, '', '#setup/' + a.dataset.s); setupDraw(); window.scrollTo(0, 0);
+    SETUP.group = a.dataset.s; SETUP.dirty = false; history.replaceState(null, '', '#' + a.dataset.s); setupDraw(); window.scrollTo(0, 0);
   });
   SETUP.drawnPacks = sPackSwitches(); SETUP.loaded = sValues(); SETUP.dirty = false; sCount();
   const tokForm = sq('#sunlock'); if (tokForm) tokForm.onsubmit = sUnlock;
   if (g !== 'updates') sUpdStop();
   if (g === 'updates') { const un = sq('#updnow'); if (un) un.onclick = sUpdNow; sUpdLoad(); }
   const qrB = sq('#sqrb'); if (qrB) qrB.onclick = sQR;
-  const lockB = sq('#slock'); if (lockB) lockB.onclick = () => { try { localStorage.removeItem('planetai_admin'); localStorage.removeItem('planetai_act'); } catch (e) { /* none */ } location.reload(); };
+  const lockB = sq('#slock'); if (lockB) lockB.onclick = sLock;
   sq('#ssave').onclick = () => sSave(); sq('#sdiscard').onclick = () => { SETUP.dirty = false; setupDraw(); };
   sqa('[data-room]').forEach(f => f.onsubmit = sRoom);
   if (g === 'subscribers' && unlocked) sSubsLoad();
@@ -153,6 +164,7 @@ function setupDraw() {
     setupDraw(); };
   sqa('[data-install]').forEach(b => b.onclick = () => sInstall(b.dataset.install));
 }
+const sLock = () => { try { localStorage.removeItem('planetai_admin'); localStorage.removeItem('planetai_act'); } catch (e) { /* none */ } location.reload(); };
 const sOpenAll = () => { try { return localStorage.getItem('planetai_setup_packs_open') === '1'; } catch (e) { return !!SETUP.openAll; } };
 
 /* INSTALL A WILD PACK (docs/decisions/2026-10-27-pack-install-from-the-page.md). Before anything is fetched the keeper
@@ -224,7 +236,7 @@ function sTodo() {
   const todo = ((SETUP.sources || {}).sources || []).filter(r => r.ok === false);
   if (!todo.length) return '';
   return `<div class="gate"><b>To finish setting up</b><ol>${todo.map(r => { const g = (r.setup || '').split('/')[1];
-    return `<li><b>${esc(r.name)}.</b> ${esc(r.fix)}${g && g !== SETUP.group ? ` <a href="#setup/${esc(g)}" data-go="${esc(g)}">Go to ${esc(sName(g))}</a>` : ''}</li>`; }).join('')}</ol></div>`;
+    return `<li><b>${esc(r.name)}.</b> ${esc(r.fix)}${g && g !== SETUP.group ? ` <a href="#${esc(g)}" data-go="${esc(g)}">Go to ${esc(sName(g))}</a>` : ''}</li>`; }).join('')}</ol></div>`;
 }
 
 /* Rooms (Tomas, 14 Oct 2026): the household's word for where each of its own sensors is. The node makes it the
@@ -238,7 +250,7 @@ function sRoomRows() {
       + `<p class="err" role="status"></p></form>`).join('') || '<p class="fine">This node has no sensors of its own yet.</p>'}</div>`;
 }
 function sRooms(unlocked) {
-  if (!unlocked) return `<h2>Rooms</h2><p class="gate">Which room is which is the household’s: <a href="#setup/screen" data-go="screen">unlock this screen</a> with the admin token to name them.</p>`;
+  if (!unlocked) return `<h2>Rooms</h2><p class="gate">Which room is which is the household’s: <a href="#screen" data-go="screen">unlock this screen</a> with the admin token to name them.</p>`;
   return `<h2>Rooms</h2><p class="blurb">Name the room each of this node’s own sensors is in. Every alert, the report and every page use the name you give; the Wall never shows one. Leave it empty to use the sensor’s own name again.</p>` + sRoomRows();
 }
 async function sRoom(ev) {
@@ -264,7 +276,7 @@ function sSubsHtml(c) {
       + `<div class="srow"><div class="sl">Total</div><div class="sc"><b>${Number(c.total) || 0}</b></div></div>` : '<p class="fine">Reading the counts…</p>'}</div>`;
 }
 function sSubs(unlocked) {
-  if (!unlocked) return `<h2>Subscribers</h2><p class="gate">How many people subscribe is the keeper’s: <a href="#setup/screen" data-go="screen">unlock this screen</a> with the admin token to see it.</p>`;
+  if (!unlocked) return `<h2>Subscribers</h2><p class="gate">How many people subscribe is the keeper’s: <a href="#screen" data-go="screen">unlock this screen</a> with the admin token to see it.</p>`;
   return sSubsHtml(SETUP.subs);
 }
 async function sSubsLoad() {
@@ -303,7 +315,7 @@ function sRow(r, unlocked) {
 
 function sGroup(g, unlocked) {
   const d = SETUP.desc, rows = (d.runtime || []).filter(r => r.group === g), mine = rows.filter(r => !r.pack && r.key !== 'AUTO_UPDATE');   /* AUTO_UPDATE is drawn as a switch in Set up › Updates, which knows when it cannot work */
-  const gate = unlocked ? '' : `<p class="gate">This screen reads the settings the node makes public and cannot change any of them. <a href="#setup/screen" data-go="screen">Unlock it with the admin token</a> to change them.</p>`;
+  const gate = unlocked ? '' : `<p class="gate">This screen reads the settings the node makes public and cannot change any of them. <a href="#screen" data-go="screen">Unlock it with the admin token</a> to change them.</p>`;
   let body = mine.map(r => sRow(r, unlocked)).join('');
   if (g === 'sharing') body = sIdentity() + body;
   if (g === 'packs') {
@@ -352,8 +364,8 @@ function sScreen(unlocked) {
     + (unlocked ? `<div class="srow"><div class="sl"><label>A phone</label><p class="help">Scan this with the phone's camera. It opens the phone page `
       + `holding the reply token, so it can answer the node; it cannot change a setting. Anyone who scans it can answer, so show it to the household only.</p></div>`
       + `<div class="sc" id="sqr"><button type="button" class="sbtn" id="sqrb">Show the code</button></div></div>` : '')
-    + `<div class="srow"><div class="sl"><label>The new page</label><p class="help">Only its Now works so far. The other doors open this page.</p></div>`
-    + `<div class="sc"><a href="/?layout=next">Try the new page</a></div></div>`;
+    + (unlocked ? `<div class="srow"><div class="sl"><label>The new page</label><p class="help">All six doors open there. This page stays as it is.</p></div>`
+    + `<div class="sc"><a href="/?layout=next">Try the new page</a></div></div>` : '');
 }
 /* the phone's unlock, drawn here only: GET /settings/phone answers the admin token, and the code is made in this page */
 async function sQR() {
@@ -363,7 +375,7 @@ async function sQR() {
   if (!window.qrcode) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = '/static/qrcode.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
   const far = /^(localhost|127\.|\[::1\])/.test(location.host) ? '<p class="help">This screen is on the node itself, so the code points at localhost, which a phone cannot reach. Open Set up at the address the phone uses.</p>' : '';
   const q = qrcode(0, 'M'); q.addData(location.origin + '/?layout=mobile#act=' + encodeURIComponent(r.act)); q.make();
-  sq('#sqr').innerHTML = q.createSvgTag({ cellSize: 5, margin: 4, scalable: true }).replace('<svg ', '<svg style="width:220px;height:220px;background:#fff" ') + far;
+  sq('#sqr').innerHTML = q.createSvgTag({ cellSize: 5, margin: 4, scalable: true }).replace('<svg ', '<svg class="sqrsvg" ') + far;
 }
 async function sUnlock(ev) {
   ev.preventDefault();
@@ -395,7 +407,7 @@ function sIdentity() {
    All three are the node's answers; the page only lays them out. */
 function sMachine() {
   const S = SETUP.storage, M = SETUP.machine, h = D.health;
-  if (!S || !M) return `<h2>Machine</h2><p class="gate">What the machine holds is the keeper’s: <a href="#setup/screen" data-go="screen">unlock this screen</a> with the admin token to read it.</p>`;
+  if (!S || !M) return `<h2>Machine</h2><p class="gate">What the machine holds is the keeper’s: <a href="#screen" data-go="screen">unlock this screen</a> with the admin token to read it.</p>`;
   const mem = M.memory || {}, used = mem.total_bytes && mem.available_bytes != null ? mem.total_bytes - mem.available_bytes : null;
   const upFor = s => s == null ? '—' : s >= 86400 ? `${Math.floor(s / 86400)} days ${Math.floor(s % 86400 / 3600)} h` : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`;
   const meter = (v, T, label) => T ? `<div class="dbar thin" role="img" aria-label="${esc(label)}"><i class="mine" style="width:${Math.min(100, v / T * 100).toFixed(1)}%"></i></div>` : '';
@@ -680,8 +692,4 @@ async function sSave(confirmed) {
   }
   toast2('Saved. Live within about twenty seconds.');
   await setupLoad(); setupDraw();
-}
-function toast2(msg, bad) {
-  let t = document.getElementById('stoast'); if (!t) { t = document.createElement('div'); t.id = 'stoast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
-  t.textContent = msg; t.className = bad ? 'bad' : ''; t.hidden = false; clearTimeout(t._h); t._h = setTimeout(() => { t.hidden = true; }, 5200);
 }

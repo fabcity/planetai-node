@@ -291,7 +291,7 @@ OLD_WATCHED = {"state", "watched", "reason", "reason_text", "name", "kind", "met
 OLD_UNWATCHED = (OLD_WATCHED - {"metric", "about", "headline", "trend", "moved", "buckets"})
 NEW = {"pack", "time", "usable"}
 CELL = {"value", "n", "source", "provenance", "age_minutes", "sensors", "outliers"}
-TIME = {"at", "from", "to", "grain", "beat", "status", "this_hour", "word"}
+TIME = {"at", "from", "to", "grain", "beat", "status", "due", "this_hour", "word"}
 
 FIXTURES = sorted((ROOT / "app/issues/fixtures").glob("*.json"))
 seen = 0
@@ -317,7 +317,7 @@ for f in FIXTURES:
             assert u == U.verdict(at, t["status"], u["free"], u["whole"], u["agrees"]), where
             assert u["agrees"] is None and u["whole"] in (None, False), (where, u)     # a capture has no week
             if not it["watched"]:
-                assert t == {"at": None, "from": None, "to": None, "grain": "hour", "beat": None, "status": "none",
+                assert t == {"at": None, "from": None, "to": None, "grain": "hour", "beat": None, "status": "none", "due": None,
                              "this_hour": False, "word": None}, (where, t)
                 assert u == U.verdict(None, "none", True, None, None), where
             elif it["stack"][it["headline"]] is None:
@@ -423,7 +423,7 @@ _NO = {"pm25": lambda i: 20 - i % 9}                      # the model moves agai
 it = _air()
 assert it["headline"] == "room" and it["time"]["at"] == _AT.isoformat(), it["time"]
 assert it["time"] == {"at": _AT.isoformat(), "from": None, "to": None, "grain": "hour", "beat": "PT5M",
-                      "status": "on_time", "this_hour": True,
+                      "status": "on_time", "due": "2026-01-09T13:28:00+00:00", "this_hour": True,
                       "word": {"en": "today", "id": "hari ini", "es": "hoy"}}, it["time"]
 # a room's figure: the outdoor sensors agreeing with the model says nothing about it
 assert it["usable"] == U.verdict(_AT, "on_time", True, True, None) and it["usable"]["word"] == "usable", it["usable"]

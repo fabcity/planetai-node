@@ -70,19 +70,19 @@ ASK_LEVEL = "act"
 # The metrics a station may show on the dashboard, with the unit, the places and the issue each belongs to. A
 # 15-minute mean is the coarsest thing a snapshot carries and the finest a page may show per station.
 METRICS = {
-    "pm25": {"unit": "µg/m³", "dp": 1, "issue": "air", "label": "PM2.5"},
-    "pm10": {"unit": "µg/m³", "dp": 1, "issue": "air", "label": "PM10"},
-    "pm1": {"unit": "µg/m³", "dp": 1, "issue": "air", "label": "PM1"},
-    "aqi": {"unit": "AQI", "dp": 0, "issue": "air", "label": "AQI"},
-    "temp": {"unit": "°C", "dp": 1, "issue": "heat", "label": "temperature"},
-    "humidity": {"unit": "%", "dp": 0, "issue": "heat", "label": "humidity"},
+    "pm25": {"unit": "µg/m³", "dp": 1, "issue": "air", "label": "PM2.5", "short": "PM2.5", "words": "fine dust"},
+    "pm10": {"unit": "µg/m³", "dp": 1, "issue": "air", "label": "PM10", "short": "PM10", "words": "coarse dust"},
+    "pm1": {"unit": "µg/m³", "dp": 1, "issue": "air", "label": "PM1", "short": "PM1", "words": "the finest dust"},
+    "aqi": {"unit": "AQI", "dp": 0, "issue": "air", "label": "AQI", "short": "AQI", "words": "an air index"},
+    "temp": {"unit": "°C", "dp": 1, "issue": "heat", "label": "temperature", "short": "T", "words": "temperature"},
+    "humidity": {"unit": "%", "dp": 0, "issue": "heat", "label": "humidity", "short": "RH", "words": "humidity"},
     # kPa: every source stores pressure in kPa (app/sources.py divides hPa by ten). This said hPa, and the Data door
     # printed node #1's 99.8 as "99.8 hPa" beside the model's 996 hPa (14 Oct 2026).
-    "pressure": {"unit": "kPa", "dp": 1, "issue": None, "label": "pressure"},
-    "noise": {"unit": "dB", "dp": 0, "issue": None, "label": "noise"},
-    "light": {"unit": "lux", "dp": 0, "issue": None, "label": "light"},
-    "gas_resistance": {"unit": "kΩ", "dp": 0, "issue": None, "label": "gas resistance"},
-    "battery_v": {"unit": "V", "dp": 2, "issue": None, "label": "battery"},
+    "pressure": {"unit": "kPa", "dp": 1, "issue": None, "label": "pressure", "short": "P", "words": "pressure"},
+    "noise": {"unit": "dB", "dp": 0, "issue": None, "label": "noise", "short": "dB", "words": "noise"},
+    "light": {"unit": "lux", "dp": 0, "issue": None, "label": "light", "short": "lx", "words": "light"},
+    "gas_resistance": {"unit": "kΩ", "dp": 0, "issue": None, "label": "gas resistance", "short": "Ω", "words": "gas resistance"},
+    "battery_v": {"unit": "V", "dp": 2, "issue": None, "label": "battery", "short": "V", "words": "battery"},
 }
 
 
@@ -1590,7 +1590,7 @@ def _facts(d: dict, stack: dict, headline: str | None, data: dict, week, pairs, 
     def iso(t):
         return t.isoformat() if t else None
     return {"time": {"at": iso(at), "from": iso(start), "to": iso(end), "grain": grain, "beat": beat, "status": status,
-                     "this_hour": usable.this_hour(at, now), "word": usable.time_word(at, grain, now, tz)},
+                     "due": iso(usable.due(at, beat, status)), "this_hour": usable.this_hour(at, now), "word": usable.time_word(at, grain, now, tz)},
             "usable": usable.verdict(at, status, free, _whole(spec, cell, week, data["hourly"]),
                                      _agrees(d, stack, pairs) if compared else None)}
 
@@ -1619,8 +1619,9 @@ def _read(cur) -> dict:
                              "WHERE (level = 'act' AND ts > now() - interval '30 days') "
                              "OR id IN (SELECT id FROM alerts ORDER BY ts DESC LIMIT 200) "
                              "ORDER BY ts DESC"),
-        "actions": _rows(cur, "SELECT ts, alert_id, stage, actor, note FROM actions "
-                              "WHERE alert_id IS NOT NULL"),
+        "actions": _rows(cur, "SELECT actions.ts, alert_id, stage, actor, note, "
+                              f"NOT {packs.private_room_sql('ps.sensor_id = alerts.sensor_id')} AS may_leave "
+                              "FROM actions LEFT JOIN alerts ON alerts.id = alert_id WHERE alert_id IS NOT NULL"),
         # min/max/n ride along for the station series' min-max band (Task 3); readings_1h already
         # carries them, the same three columns app/main.py:452 and :1724 already select off it.
         "hourly": _rows(cur, "SELECT h.bucket, h.sensor_id, h.metric, h.mean, h.min, h.max, h.n, "
@@ -1830,7 +1831,7 @@ def compute(cur, settings, decl: dict, earth: dict | None = None, now: datetime 
                     "not measured from (0, 0). `planetai setup` sites it.")
         _said_unsited = True
     data = _read(cur)
-    for read in ("stats", "obs", "hourly", "alerts"):
+    for read in ("stats", "obs", "hourly", "alerts", "actions"):
         data[read] = _may(data[read], shows_private)
     if not shows_private:          # an alert's sentence was written when it was sent, from any room of the house
         data["alerts"] = [dict(a, text=None) if a.get("guarded") else a for a in data["alerts"]]
@@ -2060,6 +2061,16 @@ def _window(cur, n: int, now: datetime | None) -> tuple[list, dict, ZoneInfo, st
     return buckets, hourly, tz, tzname
 
 
+def _over_window(values: list | None, buckets: list, lv: float | None) -> dict | None:
+    """One distance over the whole window: the hours past the line (None with no line), the highest hourly value and
+    the first hour it fell in. None where nothing was heard."""
+    got = [(v, b) for v, b in zip(values or [], buckets) if v is not None]
+    if not got:
+        return None
+    high, at = max(got, key=lambda x: x[0])
+    return {"past": None if lv is None else sum(1 for v, _ in got if v > lv), "high": high, "at": at.isoformat()}
+
+
 def days(cur, settings, decl: dict, n: int, now: datetime | None = None, loc: str = "en",
          shows_private: bool = False) -> dict:
     """GET /issues/days: each declared issue's hourly series over n local days, computed by the same `_series` that
@@ -2091,6 +2102,7 @@ def days(cur, settings, decl: dict, n: int, now: datetime | None = None, loc: st
         issues[key] = {"distance": dist, "series": series,
                        "provenance": {x: _word(x) for x in DISTANCES if series.get(x)},
                        "per_day": per_day, "line": line,
+                       "window": {x: _over_window(series.get(x), buckets, lv) for x in DISTANCES},
                        # One [title, tagline] per bucket, for the hours the page scrubs back to: the past hour
                        # speaks the engine's words too, and the page writes none. One locale, the one asked for —
                        # seven days in all three would be a thousand strings nobody reads.
@@ -2180,7 +2192,9 @@ def _drawn(said: dict, r: dict, row: dict, day: list, now: datetime) -> dict:
     """What a page needs to draw one section readout, and nothing it would have to guess."""
     age = _age_minutes(r.get("_ts"), now)
     at = None if age is None else now - timedelta(minutes=age)
-    out = {"age_minutes": age, "at": at and at.isoformat(), "status": usable.timing(at, row.get("cadence"), now)}
+    status = usable.timing(at, row.get("cadence"), now)
+    due = usable.due(at, row.get("cadence"), status)
+    out = {"age_minutes": age, "at": at and at.isoformat(), "status": status, "due": due and due.isoformat()}
     bearing = r["unit"].startswith("°") and "north" in r["unit"].lower()
     hours = [None if v is None else round(v * float(said.get("scale", 1)), r["dp"]) for v in day]
     had = [v for v in hours if v is not None]

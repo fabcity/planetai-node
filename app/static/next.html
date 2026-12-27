@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="static/next-cells.css">
 <link rel="stylesheet" href="static/next-data.css">
 <link rel="stylesheet" href="static/next-wall.css">
+<link rel="stylesheet" href="static/next-pages.css">
 <!-- read here and not at the end: it sets paper or dark before anything is drawn -->
 <script defer src="static/next-core.js"></script>
 <script defer src="static/next-stack.js"></script>
@@ -27,11 +28,12 @@
 <script defer src="static/next-cells.js"></script>
 <script defer src="static/next-data.js"></script>
 <script defer src="static/next-wall.js"></script>
+<script defer src="static/next-pages.js"></script>
 </head>
 <body>
 <a class="nx-skip" href="#nx-main">Skip to the readings</a>
 <header class="nx-bar">
-  <p class="nx-name"><strong id="nx-node">This node</strong> <span id="nx-city"></span></p>
+  <p class="nx-name"><strong id="nx-nodename">This node</strong> <span id="nx-city"></span></p>
   <nav class="nx-doors" id="nx-doors" aria-label="The node's pages">
     <a class="nx-go" data-door="now" aria-current="page" href="/?layout=next">now</a>
     <a class="nx-go" data-door="place" href="/#place">place</a>
@@ -40,11 +42,12 @@
     <a class="nx-go" data-door="data" href="/#data">data</a>
     <a class="nx-go" data-door="wall" href="/#wall">wall</a>
   </nav>
+  <nav class="nx-pages" id="nx-pages" aria-label="Your pages"></nav>
   <p class="nx-age" id="nx-age"></p>
   <div class="nx-tools" id="nx-tools">
     <div class="nx-more" id="nx-more">
       <button type="button" class="nx-tool" id="nx-unlocker" aria-expanded="false" aria-controls="nx-unlock" hidden>unlock</button>
-      <a class="nx-tool" href="/#setup">set up</a>
+      <a class="nx-tool" href="/?layout=setup">set up</a>
       <button type="button" class="nx-tool" id="nx-asker" aria-haspopup="dialog" hidden>ask</button>
     </div>
     <button type="button" class="nx-tool" id="nx-worder" aria-haspopup="dialog">? <span>words</span></button>
@@ -96,20 +99,95 @@
     </section>
   </section>
   <section class="nx-door" id="nx-place" aria-labelledby="nx-place-h" hidden>
+    <p class="nx-kick" id="nx-place-kick"></p>
     <h1 id="nx-place-h" tabindex="-1">Place</h1>
+    <div id="nx-place-in"></div>
   </section>
   <section class="nx-door" id="nx-map" aria-labelledby="nx-map-h" hidden>
     <h1 id="nx-map-h" tabindex="-1">Map</h1>
   </section>
   <section class="nx-door" id="nx-node" aria-labelledby="nx-node-h" hidden>
-    <h1 id="nx-node-h" tabindex="-1">Node</h1>
+    <header class="nx-nd-head">
+      <p class="nx-nd-kick" id="nx-node-kick"></p>
+      <h1 id="nx-node-h" tabindex="-1">Node</h1>
+      <p class="nx-nd-lead" id="nx-node-lead"></p>
+      <p class="nx-nd-meta" id="nx-node-meta"></p>
+    </header>
+    <nav class="nx-nd-nav" aria-label="Parts of this page"><a href="#nx-node-flow-card" data-node-to="flow">In and out</a><a href="#nx-node-sensors-card" data-node-to="sensors">Sensors</a><a href="#nx-node-packs-card" data-node-to="packs">Packs</a><a href="#nx-node-index-card" data-node-to="index">Index</a><a href="#nx-node-reach-card" data-node-to="reach">History</a><a href="#nx-node-around-card" data-node-to="around">Around</a><a href="#nx-node-home-card" data-node-to="home">Kept here</a><a href="#nx-node-take-card" data-node-to="take">Take</a><a href="#nx-node-run-card" data-node-to="run">Running</a><a href="#nx-node-limits-card" data-node-to="limits">Limits</a></nav>
+    <section class="nx-nd-card" id="nx-node-flow-card" aria-labelledby="nx-node-flow-h">
+      <h2 id="nx-node-flow-h"><span>WHAT COMES IN, WHAT GOES OUT</span><button type="button" class="nx-nd-fold" data-node-fold="flow" aria-expanded="true">Close</button></h2>
+      <div class="nx-nd-body">
+        <div id="nx-node-flow"></div>
+        <p class="nx-nd-read" id="nx-node-read" aria-live="polite"></p>
+      </div>
+    </section>
+    <section class="nx-nd-card nx-nd-shut" id="nx-node-sensors-card" aria-labelledby="nx-node-sensors-h">
+      <h2 id="nx-node-sensors-h"><span>ITS SENSORS, AND EVERY FEED</span><button type="button" class="nx-nd-fold" data-node-fold="sensors" aria-expanded="false">Open</button></h2>
+      <p class="nx-nd-sum">Its own sensors, and every other feed it reads.</p>
+      <div class="nx-nd-body"><div id="nx-node-sensors"></div></div>
+    </section>
+    <section class="nx-nd-card" id="nx-node-packs-card" aria-labelledby="nx-node-packs-h">
+      <h2 id="nx-node-packs-h"><span>THE PACKS IT HOLDS</span><button type="button" class="nx-nd-fold" data-node-fold="packs" aria-expanded="true">Close</button></h2>
+      <div class="nx-nd-body">
+        <div id="nx-node-packs"></div>
+        <div id="nx-node-pack" aria-live="polite"></div>
+      </div>
+    </section>
+    <section class="nx-nd-card nx-nd-shut" id="nx-node-index-card" aria-labelledby="nx-node-index-h">
+      <h2 id="nx-node-index-h"><span>FAB CITY INDEX</span><button type="button" class="nx-nd-fold" data-node-fold="index" aria-expanded="false">Open</button></h2>
+      <p class="nx-nd-sum">Figures the Index holds for the place this node names.</p>
+      <div class="nx-nd-body"><div id="nx-node-index"></div></div>
+    </section>
+    <div id="nx-node-cells"></div>
+    <section class="nx-nd-card nx-nd-shut" id="nx-node-reach-card" aria-labelledby="nx-node-reach-h">
+      <h2 id="nx-node-reach-h"><span>HOW FAR BACK IT REACHES</span><button type="button" class="nx-nd-fold" data-node-fold="reach" aria-expanded="false">Open</button></h2>
+      <p class="nx-nd-sum">The first and the last reading of every source.</p>
+      <div class="nx-nd-body"><div id="nx-node-reach"></div></div>
+    </section>
+    <section class="nx-nd-card nx-nd-shut" id="nx-node-around-card" aria-labelledby="nx-node-around-h">
+      <h2 id="nx-node-around-h"><span>THE NODES AROUND IT</span><button type="button" class="nx-nd-fold" data-node-fold="around" aria-expanded="false">Open</button></h2>
+      <p class="nx-nd-sum">Its radio cell, and the other nodes it knows of.</p>
+      <div class="nx-nd-body"><div id="nx-node-around"></div></div>
+    </section>
+    <section class="nx-nd-card nx-nd-shut" id="nx-node-home-card" aria-labelledby="nx-node-home-h">
+      <h2 id="nx-node-home-h"><span>KEPT HERE</span><button type="button" class="nx-nd-fold" data-node-fold="home" aria-expanded="false">Open</button></h2>
+      <p class="nx-nd-sum" id="nx-node-home-sum">Things and the nodes linked below.</p>
+      <div class="nx-nd-body"><div id="nx-node-home"></div></div>
+    </section>
+    <section class="nx-nd-card nx-nd-shut" id="nx-node-take-card" aria-labelledby="nx-node-take-h">
+      <h2 id="nx-node-take-h"><span>WHAT YOU CAN TAKE FROM THIS NODE</span><button type="button" class="nx-nd-fold" data-node-fold="take" aria-expanded="false">Open</button></h2>
+      <p class="nx-nd-sum" id="nx-node-take-sum">Files and requests, and which of them need a key.</p>
+      <div class="nx-nd-body"><div id="nx-node-take"></div></div>
+    </section>
+    <section class="nx-nd-card nx-nd-shut" id="nx-node-run-card" aria-labelledby="nx-node-run-h">
+      <h2 id="nx-node-run-h"><span>RUNNING</span><button type="button" class="nx-nd-fold" data-node-fold="run" aria-expanded="false">Open</button></h2>
+      <p class="nx-nd-sum">How long it has been up, and what it has done since.</p>
+      <div class="nx-nd-body"><div id="nx-node-run"></div></div>
+    </section>
+    <section class="nx-nd-card nx-nd-shut" id="nx-node-limits-card" aria-labelledby="nx-node-limits-h">
+      <h2 id="nx-node-limits-h"><span>WHAT THIS NODE WILL NOT DO</span><button type="button" class="nx-nd-fold" data-node-fold="limits" aria-expanded="false">Open</button></h2>
+      <p class="nx-nd-sum">Five things it refuses, with the reason.</p>
+      <div class="nx-nd-body"><div id="nx-node-limits"></div></div>
+    </section>
   </section>
   <section class="nx-door" id="nx-data" aria-labelledby="nx-data-h" hidden>
     <h1 id="nx-data-h" tabindex="-1">Data</h1>
   </section>
   <section class="nx-door" id="nx-wall" aria-labelledby="nx-wall-h" hidden>
-    <h1 id="nx-wall-h" tabindex="-1">Wall</h1>
+    <div class="nx-wview" id="nx-wview" data-bar="0">
+      <h1 class="nx-wh" id="nx-wall-h" tabindex="-1">Wall</h1>
+      <div class="nx-wstage" id="nx-wstage"></div>
+      <nav class="nx-wbar" aria-label="Wall keys">
+        <button type="button" class="nx-wkey" id="nx-wpause" aria-pressed="false">Pause</button>
+        <button type="button" class="nx-wkey" id="nx-wprev">Back</button>
+        <button type="button" class="nx-wkey" id="nx-wnext">Next</button>
+        <button type="button" class="nx-wkey" id="nx-wpaper" data-a="dark" data-b="light">Paper</button>
+        <a class="nx-wkey nx-wleave" id="nx-wleave" href="#now">Back to Now</a>
+      </nav>
+      <div class="nx-wcover" id="nx-wcover" aria-hidden="true"></div>
+    </div>
   </section>
+  <section class="nx-door nx-pg" id="nx-p" aria-label="Your page" hidden></section>
 </main>
 <div id="nx-foot"></div>
 <p class="nx-note"><span id="nx-old">Place, Map, Node, Data and Wall open today's page.</span> <a href="/">Leave this one</a></p>

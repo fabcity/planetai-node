@@ -60,7 +60,7 @@ const NODE = '/static/';                           // the node's own frozen laye
 // The node's own words are never uppercased (µ uppercases to M): anything the node wrote goes in .said.
 const said = x => `<span class="said">${esc(x)}</span>`;
 // Where a screen is unlocked: Set up › This screen, as a link wherever a door says it is locked.
-const UNLOCK_AT = '<a href="#setup/screen">Set up › This screen</a>';
+const UNLOCK_AT = '<a href="?layout=setup#screen">Set up › This screen</a>';
 // A sign from the node's signs.svg; counting signs repeat, never grow, and never draw under --sign-floor (12 px).
 const sign = (id, cls = '') => `<svg class="sg ${cls}" aria-hidden="true"><use href="${NODE}signs.svg#${id}"/></svg>`;
 // Provenance is ink only and square: the glyph, then one of the five words. Anything else is an absence, not a provenance.
@@ -103,7 +103,7 @@ function lastRaw(id, metric) {
   const s = ((D.raw.series[id] || {})[metric]) || []; for (let i = s.length - 1; i >= 0; i--) if (s[i]) return s[i][0]; return null;
 }
 
-const DOORS = ['now', 'place', 'node', 'data', 'wall', 'setup', 'p'];   /* setup is a page, opened by the gear, not a door in the menu; p is a page the household made (#p/<id>, round 4) */
+const DOORS = ['now', 'place', 'node', 'data', 'wall', 'setup', 'p'];   /* setup is a document of its own (setup.html), and here only the way to it; p is a page the household made (#p/<id>, round 4) */
 /* #data/<sensor-id> opens a door at one thing: the part after the slash is the door's to read */
 const view = () => { const d = location.hash.slice(1).split('/')[0]; return DOORS.includes(d) ? d : 'now'; };
 const VIEWS = {};
@@ -113,9 +113,9 @@ let userTheme = (() => { try { const t = localStorage.getItem('planetai_theme');
 document.querySelectorAll('.bar .reg button').forEach(o => o.classList.toggle('on', o.dataset.r === userTheme));
 function route() {
   const v = view();
+  if (v === 'setup') { const part = location.hash.slice(7); location.replace('?layout=setup' + (part ? '#' + part : '')); return; }
   document.querySelectorAll('.view').forEach(el => { el.hidden = el.dataset.view !== v; });
   document.querySelectorAll('.doors a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
-  const gear = $('#gear'); if (v === 'setup') gear.setAttribute('aria-current', 'page'); else gear.removeAttribute('aria-current');   /* Set up is open */
   document.body.dataset.view = v;
   if (v !== 'wall' && typeof flowStop === 'function') { const w = $('#wfield'); w && flowStop(w); }
   if (v !== 'wall' && typeof WALL !== 'undefined' && WALL.map) { WALL.map.destroy(); WALL.map = null; }   /* no WebGL context left running on another door */
@@ -124,6 +124,11 @@ function route() {
   const drawn = VIEWS[v]();
   learnList(); window.scrollTo(0, 0);
   if (drawn && drawn.then) drawn.then(() => learnList());   /* Set up and the Wall draw after they have asked the node */
+}
+
+function toast2(msg, bad) {
+  let t = document.getElementById('stoast'); if (!t) { t = document.createElement('div'); t.id = 'stoast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+  t.textContent = msg; t.className = bad ? 'bad' : ''; t.hidden = false; clearTimeout(t._h); t._h = setTimeout(() => { t.hidden = true; }, 5200);
 }
 
 const ASKING = (function () {
@@ -503,7 +508,7 @@ function foot() {
     + (rel.newer ? `<p>${esc(rel.latest)} is out: <code>planetai update</code> on the node.</p>` : '') + `</div>`   /* the second sentence said the first again, and called every node a home (review, 7 Dec) */
     + `<div><b>Read</b><a href="${esc(docs)}" target="_blank" rel="noopener">Documentation</a><a href="${esc(docs)}dashboard/" target="_blank" rel="noopener">These pages, explained</a>`
     + `<a href="${esc(h.llms || '/llms.txt')}">For agents: llms.txt</a>${D.askOff ? '' : '<button class="linkish" type="button" id="footask">Ask the node</button>'}</div>`
-    + `<div><b>${asHouse('This house')}</b><a href="#setup">Set up</a><a href="#setup/screen">Unlock this screen</a><a href="/export?day=${esc(dayOf(D.as_of))}">Today’s open data, CC BY 4.0</a></div>`
+    + `<div><b>${asHouse('This house')}</b><a href="?layout=setup">Set up</a><a href="?layout=setup#screen">Unlock this screen</a><a href="/export?day=${esc(dayOf(D.as_of))}">Today’s open data, CC BY 4.0</a></div>`
     + `<div><b>Fab City</b><a href="https://planetai.fab.city/" target="_blank" rel="noopener">PLANETAI</a><a href="https://fab.city/" target="_blank" rel="noopener">Fab City</a>`
     + `<a href="https://github.com/fabcity/planetai-node" target="_blank" rel="noopener">Source, Apache-2.0</a></div>`;
   if (!D.askOff) $('#footask').onclick = () => $('#askbtn').click();

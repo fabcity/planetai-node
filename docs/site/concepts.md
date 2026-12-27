@@ -218,7 +218,8 @@ boundary conditions, context published downward and never rolled up, which is th
 the layout and the sharing level. At `open` it is the whole read API, which is what a wall screen without a
 token needs, plus the map's public layers under `/ground/*`, `/geo/cell` without its node-relative fields and `/wall`, the Wall's map, cut round the centre of the house's cell.
 Two more levels, `cell` and `means`, are named and refused. Every untrusted JSON answer names the house's rooms
-and sensors only as "Room A" and "Sensor 1", and a community node shows no indoor sensor to such a reader at all. See [Sharing](sharing.md).
+and sensors only as "Room A" and "Sensor 1". A private node gives such a reader a stand-in for the id of each of its own
+sensors. A community node gives the real ids of the outdoor ones and shows no indoor sensor at all. See [Sharing](sharing.md).
 
 **Tokens.** `ADMIN_TOKEN` unlocks every write and the agent surface. `BACKUP_TOKEN` is read-only, for a NAS
 pulling dumps and the report bundle. `ACT_TOKEN` closes a loop, from a phone or from the dashboard's **I did
@@ -253,7 +254,7 @@ sentence explaining why. Provenance words are drawn in ink, in a square box, and
 Each issue's headline figure in `/issues`, and each figure in `/layers`, carries a date and a verdict. The node counts
 its age in beats, the time between two readings from that source (a sensor's cadence, five minutes for an AirGradient,
 a month for the map). A beat is never counted as less than 20 minutes, and a sensor that says no cadence is judged on
-those 20 minutes.
+those 20 minutes. The answers also say when a figure stops being on time (`due`), three beats after its date.
 
 - **this hour** (`this_hour`): the reading is no more than an hour old.
 - **on time** (`on_time`): the figure is no older than three beats.
