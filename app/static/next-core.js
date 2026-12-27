@@ -4,7 +4,7 @@
 'use strict';
 const NX = (() => {
   const $ = s => document.querySelector(s);
-  const EVERY = 5 * 60 * 1000, PATIENCE = 20 * 1000;
+  const EVERY = 5 * 60 * 1000, SOON = 15 * 1000, PATIENCE = 20 * 1000;
   const held = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
   const keep = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* a private window keeps nothing */ } };
 
@@ -15,6 +15,7 @@ const NX = (() => {
 
   const data = { health: null, layers: null, issues: null, alerts: null, actions: null };
   const state = { phase: 'loading', viewOnly: true, why: '', has: {} };   /* has: what a tab asked the node for and did not get, `map: false` */
+  let starting = false, soon = 0;                          /* a 503: just after a restart, for a moment */
   let fault = false;                                       /* silent, but it did answer: with an error of its own */
 
   const heard = {};
@@ -117,15 +118,17 @@ const NX = (() => {
   }
   async function ask() {
     const name = recording();
+    clearTimeout(soon); starting = false;
     try {
       await (name ? recorded(name) : live());
       Object.assign(state, { why: '' }); fault = false;
     } catch (e) {
-      fault = !!e.status && !shut(e);
+      starting = e.status === 503; fault = !!e.status && !starting && !shut(e);
       Object.assign(state, { phase: shut(e) ? 'refused' : 'silent', why: e.status ? e.message : '' });
       if (shut(e)) Object.assign(data, { layers: null, issues: null, alerts: null, actions: null });   /* what it took back is not kept on a screen */
     }
     draw(); emit('data', data);
+    if (starting && !document.hidden) soon = setTimeout(() => (document.hidden ? null : round()), SOON);   /* one that is hidden by then asks when it is looked at again */
   }
   let going = null;
   const load = () => (going = going || ask().finally(() => { going = null; }));
@@ -134,6 +137,7 @@ const NX = (() => {
   const sentence = () => ({
     loading: () => 'Asking the node for its readings.',
     silent: () => {
+      if (starting) return 'The node is starting. This page asks again in a moment.';
       const last = newest(), what = fault ? 'The node answered with a fault' : 'The node did not answer';
       if (last) return `${what}, so these are its figures from ${when(last)}.`;
       return fault ? `${what}. This page asks again in a few minutes.` : `${what}. Check that this screen is on the same network as the node.`;
@@ -149,7 +153,7 @@ const NX = (() => {
 
   function draw() {
     const h = data.health || {}, at = newest(), line = sentence();
-    if (h.node) { $('#nx-node').textContent = h.node; entitle(); }
+    if (h.node) { $('#nx-nodename').textContent = h.node; entitle(); }
     $('#nx-city').textContent = h.city || '';
     $('#nx-age').textContent = at ? caps('as of ' + when(at)) : '';
     $('#nx-say').textContent = line; $('#nx-state').dataset.phase = state.phase;
@@ -165,10 +169,12 @@ const NX = (() => {
      put here is not built yet, and its address leads to today's page. ---- */
   const DOORS = ['now', 'place', 'map', 'node', 'data', 'wall'], TITLE = { now: 'Now', place: 'Place', map: 'Map', node: 'Node', data: 'Data', wall: 'Wall' };
   const doors = { now: { title: 'now' } }, here = { name: 'now', rest: null };
-  const today = name => '/#' + (name === 'map' ? 'place' : name);
+  const today = (name, rest = []) => '/#' + (name === 'map' ? 'place' : [name, ...rest].join('/'));   /* today's map is a part of its Place */
   const section = name => $('#nx-' + name);
   function door(name, does) { doors[name] = does; bar(); }
-  function paint() { const d = doors[here.name]; if (data.layers && d.draw) d.draw(); }
+  /* A fault in one tab stays in that tab: the page still asks the node, and the other doors still open. */
+  function tell(name, what, ...said) { try { if (doors[name][what]) doors[name][what](...said); } catch (e) { console.error(e); } }
+  function paint() { if (data.layers) tell(here.name, 'draw'); }
   function show() { for (const name of DOORS) section(name).hidden = name !== here.name || !data.layers; }
   function entitle() { const h = data.health || {}; if (h.node) document.title = h.node + ' · ' + doors[here.name].title; }
   /* The links of the bar lead to today's page as they are written, so they still lead somewhere when a script fails. */
@@ -186,13 +192,13 @@ const NX = (() => {
     const hash = location.hash, part = hash.startsWith('#nx-') ? document.getElementById(hash.slice(1)) : null, inside = part && part.closest('.nx-door');
     const [word, ...rest] = hash.slice(1).split('/');
     const name = inside ? inside.id.slice(3) : hash.startsWith('#nx-') ? here.name : DOORS.includes(word) ? word : 'now';
-    if (!doors[name]) { location.replace(today(name)); if (here.rest) return; }     /* replaced, so the back key does not bring a person here again */
+    if (!doors[name]) { location.replace(today(name, rest)); if (here.rest) return; }     /* replaced, so the back key does not bring a person here again */
     const to = doors[name] ? name : 'now', was = here.name, first = !here.rest, same = to === was && !first;
     if (same && (hash.startsWith('#nx-') || rest.join('/') === here.rest.join('/'))) return;
-    if (!first && !same && doors[was].close) doors[was].close();
+    if (!first && !same) tell(was, 'close');
     here.name = to; here.rest = to === word ? rest : [];
     show(); bar(); entitle();
-    if (doors[to].open) doors[to].open(section(to), here.rest);
+    tell(to, 'open', section(to), here.rest);
     paint();
     if (same || !person) return;
     const head = section(to).querySelector('h1');
@@ -200,8 +206,8 @@ const NX = (() => {
     if (inside && part !== inside) part.scrollIntoView(); else scrollTo(0, 0);
   }
   function go(address) {
-    const to = address.replace(/^#/, ''), word = to.split('/')[0];
-    if (DOORS.includes(word) && !doors[word]) location.assign(today(word)); else location.hash = '#' + to;
+    const to = address.replace(/^#/, ''), [word, ...rest] = to.split('/');
+    if (DOORS.includes(word) && !doors[word]) location.assign(today(word, rest)); else location.hash = '#' + to;
   }
 
   /* What a tab lacks, and what would bring it, in the same words on every tab. Only what the node said it lacks counts. */
@@ -322,7 +328,9 @@ const NX = (() => {
 
   /* ---- when it asks, and what the bar does ---- */
   let beat = 0;
-  const round = () => Promise.all([load(), asking()]);
+  /* whether a model is set up here is known without anybody asking it, so a tab that needs one can say it has none */
+  async function modelled() { const was = state.has.model; await mode(); if (state.has.model !== was) paint(); }
+  const round = () => Promise.all([load(), asking(), modelled()]);
   /* with a token just typed: what is on its way was asked without it, so the page asks again once that is in */
   const again = () => (going ? going.then(() => { refusedTokens.clear(); return round(); }) : round());
   function wake() {

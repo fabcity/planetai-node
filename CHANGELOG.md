@@ -12,6 +12,15 @@ one more feed for the board. There is also a new page you can try at its own add
   announces, and nothing while presence is off.
 - **26 Dec: each pack now says what it brings to the page.** `/packs` and `/packs/all` list the doors it opens, or say
   in one sentence why it brings nothing. A reader without a token is no longer sent a pack's keys or folders.
+- **26 Dec: the node says what each small part of your kilometre holds.** Buildings, roof, green, road, water and the
+  named places, cell by cell, with the admin or act token, and any one cell as an SVG or PNG to save. No screen draws it
+  yet. It also counts what the map still lacks, at `GET /place/gaps` and with `planetai run place gaps`. See
+  [the kilometre, cell by cell](docs/site/place.md#the-kilometre-cell-by-cell).
+- **26 Dec: the ids of a node's own sensors now follow the kind of node.** A private node doesn't share them, a reader
+  without a token gets a stand-in for each one, the same on every route that gives an id, with no link to the sensor's
+  own page. A community node with sharing on gives the outdoor sensors it lists with their real ids, on every route,
+  and leaves the indoor ones out. With a token you read everything as it is. See
+  [Rooms and sensor names](docs/site/sharing.md#rooms-and-sensor-names-stay-in-the-house).
 - **26 Dec: the texts about the node's cells now say which cells they mean.** Some still said the node has seven. A
   community node covers nineteen or more, a private one up to seven. GBIF is asked about the cell the node stands in and
   the six around it. With all seven, GBIF can work out which one is the node's own, a cell about 1 km across. The help
@@ -28,7 +37,8 @@ one more feed for the board. There is also a new page you can try at its own add
   can also declare a `range` and a `line`, both optional. See [a declared section](docs/PACKS.md#a-declared-section).
 - **26 Dec: the new page keeps the open door in its address.** You can send somebody the link to a door, and the back
   key takes you to the one before. Only Now opens there so far, and the foot of the page says which doors still open
-  today's page. See [The new page, to try](docs/site/dashboard.md#the-new-page-to-try).
+  today's page. See [The new page, to try](docs/site/dashboard.md#the-new-page-to-try). While
+  the node answers that it is still starting, the page says so and asks it again every fifteen seconds.
 - **26 Dec: on the new page, a node with several cells draws the same ground on every sheet.** With 19 cells the
   buildings were too small to see, so they have an edge now. An empty sheet no longer covers the one under it, and on
   a wide screen the distances sit in one row.

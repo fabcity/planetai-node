@@ -27,6 +27,7 @@ ROWS = {"PACKS_ENABLED": "", "SHARE_LEVEL": "open"}
 settings._cache = {"at": time.time() + 1e9, "rows": ROWS}
 
 import main  # noqa: E402
+main._HOUSE["at"] = 1e12     # there is no database here to read the node's own sensors from
 import packs  # noqa: E402
 
 RT = packs.ROUTES["terrain"]

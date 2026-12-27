@@ -7,4 +7,10 @@ wide. The file has the name of the door it checks and exports one function:
 export async function run(page, kind) { return []; }   // the page is open at that door; answer a line for each fault
 ```
 
+A file for one part of a door, like the foot of Now, has the part's name and says where it stands:
+
+```js
+export const door = 'now';
+```
+
 What the tab asks the node for is answered in `tools/answers/<tab>.py`.

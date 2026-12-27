@@ -104,13 +104,7 @@ def _salt(make: bool = True) -> str:
     s = settings.get(SALT_KEY, "")
     if s or not make:
         return s
-    import psycopg
-    with psycopg.connect(settings.DB, autocommit=True) as con:
-        con.execute("INSERT INTO settings (key, value) VALUES (%s, %s) ON CONFLICT (key) DO NOTHING",
-                    (SALT_KEY, secrets.token_hex(32)))
-        s = con.execute("SELECT value FROM settings WHERE key = %s", (SALT_KEY,)).fetchone()[0]
-    settings._cache["at"] = 0.0
-    return s
+    return settings.own_secret(SALT_KEY)
 
 
 def who(chat: str) -> str:
