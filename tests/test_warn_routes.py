@@ -217,7 +217,7 @@ RT = packs.ROUTES["forecast"]
 RT.q = lambda *a, **k: []
 RT._issue_lines = lambda: {}
 RT.warn_pg.open_heads = lambda days: P.heads_by_day(cur, days)
-RULE = {"key": "rain", "label": {"en": "Rain"}, "line": 50, "unit": "mm", "sources": ["forecast-om"], "crosses": []}
+RULE = {"key": "rain", "label": {"en": "Rain"}, "line": 50, "unit": "mm", "sources": ["forecast-om"], "day_starts": 6, "crosses": []}
 RT.warn_pg.watching = lambda days, now, cur=None, off=frozenset(): [RULE]
 today = datetime.now(TZ).date()
 cur.heads[:] = [head("rain", today + timedelta(days=1), "possible", "2026-12-09T09:00")]
