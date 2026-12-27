@@ -838,7 +838,7 @@ Access: token
 - `at`: when the run started while it runs, and when it ended after. Null while idle.
 - `took_s`: seconds the last run took, or null.
 - `changed`: how many buildings, roads and names were added, taken away or changed. 0 when nothing did, null before a run ends.
-- `why`: `{en, es, id}`, one sentence, when `failed`. What the node held is still there, whole.
+- `why`: `{en, es, id}`, one sentence, when `failed`. The parts that finished stay, and the part that failed leaves what the node had.
 - `again_at`: when a new run may start, or null when it may now.
 - `editor`: OpenStreetMap's editor, framed on the middle of the node's cell and never on the house. Null without `NODE_LAT` and `NODE_LON`. Edits there are public and are made in the person's own name.
 

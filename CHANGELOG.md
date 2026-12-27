@@ -13,7 +13,7 @@ one more feed for the board. There is also a new page you can try at its own add
   [`notes.csv`](docs/site/api.md#get-placemapsmap-idintnotescsv). What touches your house's cell has its
   words there and no place. On a shared map the node marks what sits on your house.
 - **27 Dec: the node can bring the public map in again when you ask.** It fetches the buildings and roads around you,
-  and the street tiles if a newer build is out, and says what changed. If it stops half way you keep the map you had.
+  and the street tiles if a newer build is out, and says what changed. If a part fails, the node keeps what it had of that part.
   You can also set one wider view in Set up, such as your whole island, with `GROUND_WIDE_KM` and `GROUND_WIDE_NAME`.
   The button comes later, for now it is [`POST /place/redraw`](docs/site/api.md#post-placeredraw).
 - **27 Dec: the node lists the questions it can answer about your ground.** Each one says whether it works, works in

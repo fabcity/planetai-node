@@ -367,7 +367,7 @@ then Set up lists **The map of this place** under what is left to finish.
 
 When the public map has changed, the node can fetch it again: the buildings and roads around you, and the street tiles
 if a newer build is out. It takes a few minutes, one run at a time and at most every ten minutes, and it says how many
-buildings, roads and names changed. If it stops half way, you keep the map you had. The page has no button for it yet,
+buildings, roads and names changed. If a part fails, the node keeps what it had of that part. The page has no button for it yet,
 so you ask by the address, with the act token or the admin token:
 
 ```bash
