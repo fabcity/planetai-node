@@ -340,6 +340,7 @@ assert len(steps) == 24 and steps[-1].isoformat() == "2026-07-01T15:00:00+05:30"
 
 # the hour that comes twice when the clocks go back is two hours, each with its own readings
 cur.execute("SET LOCAL TIME ZONE 'America/New_York'")  # as the node's own connection does with its zone
+cur.execute("DELETE FROM readings WHERE sensor_id = 'zz-tide-cast'")   # whatever day it is today, only this night's two readings
 for hour, value in ((5, 10.0), (6, 20.0)):             # 01:00 before the change, and 01:00 after it
     cur.execute("INSERT INTO readings (ts, sensor_id, metric, value) VALUES (%s, %s, 'fc_try_tide_m', %s)",
                 (datetime(2026, 11, 1, hour, 10, tzinfo=timezone.utc), "zz-tide-cast", value))

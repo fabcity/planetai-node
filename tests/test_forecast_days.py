@@ -51,6 +51,10 @@ assert next_utc(5, 30) == "06:00", "01:30 before the clocks go back: the next ho
 assert next_utc(6, 30) == "07:00" and next_utc(6, 0) == "06:00" and next_utc(5, 0) == "05:00"
 assert next_utc(6, 30, month=3, day=8) == "07:00", "01:30 before the clocks go forward: 03:00 is the next hour"
 assert D._next_hour(datetime(2026, 11, 3, 6, 40, tzinfo=UTC), "Asia/Kolkata").strftime("%H:%M") == "13:00", "a half-hour zone keeps its own whole hours"
+# Lord Howe goes back by half an hour: at 15:15 UTC it is 01:45 for the second time, and the next whole hour is 02:00, 15:30 UTC
+assert next_utc(15, 15, "Australia/Lord_Howe", 4, 4) == "15:30", "a step of one hour lands on 01:30, which is over"
+assert next_utc(14, 45, "Australia/Lord_Howe", 4, 4) == "15:30", "01:45 the first time: 02:00 comes 45 minutes later"
+assert next_utc(15, 15, "Australia/Lord_Howe", 10, 3) == "16:00", "forward by half an hour: 01:45 is followed by 02:30, and 03:00 is the next whole hour"
 
 # the clocks go back in New York at 06:00 UTC on 1 November 2026: 05:00 UTC and 06:00 UTC are both 01:00, and that day has 25 hours
 def back(now, hours, zone=UTC, **m):
