@@ -97,7 +97,9 @@ dashboard's map to draw with nothing sent anywhere:
   It stops 1.5 km east of the house: no open sub-metre imagery covers node #1's own cell.
 
 The fetch tells build.protomaps.com and OpenAerialMap which square the node is in, once, and says so before it
-runs. `--only vector` or `--only drone` runs one half; `--dry-run` counts without fetching. The 10 m satellite
+runs. `--only vector` or `--only drone` runs one half; `--dry-run` counts without fetching. `--if-newer` leaves the
+streets alone when they came from the newest build, and `--wide` also cuts the wider square of `GROUND_WIDE_KM`, to
+zoom 11, when set. `POST /place/redraw` runs `place refresh` and then these. The 10 m satellite
 layer is the earth-engine pack's (`planetai run earth-engine basemap`).
 
 ## Next source

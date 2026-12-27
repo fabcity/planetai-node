@@ -252,7 +252,7 @@ class H(preview.H):
             return self.send(200, preview.MAIN.ui((q.get("layout") or [""])[0]).body, "text/html")
         if u.path == "/layers":
             return self.send(200, held())
-        if u.path.startswith("/frame/"):
+        if u.path.startswith("/frame/") and not (SHEET.half and q.get("sheet") == ["1"] and u.path in TABS):
             shape = u.path.removeprefix("/frame/")
             if shape not in frame.SHAPES:
                 return self.send(404, {"detail": "There is no such shape."})
@@ -271,7 +271,8 @@ class H(preview.H):
         if u.path == "/ask/status":
             return self.send(404, {"detail": "no model is set up"})
         if u.path in TABS:
-            return self.send(200, TABS[u.path](q))
+            out = TABS[u.path](q)                  # a file comes with its type
+            return self.send(200, *out) if isinstance(out, tuple) else self.send(200, out)
         return super().do_GET()
 
     def taken(self, body: dict) -> bool:

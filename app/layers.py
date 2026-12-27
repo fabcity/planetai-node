@@ -13,7 +13,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 
 import cells
 import could
@@ -280,7 +280,7 @@ def _iso(at: datetime | None) -> str | None:
 def _time(at: datetime | None, grain: str | None, beat: str | None, status: str, hour: bool, now, tz) -> dict:
     lo, hi = usable.span(at, grain, tz)
     return {"at": _iso(at), "from": _iso(lo), "to": _iso(hi), "grain": grain, "beat": beat, "status": status,
-            "this_hour": hour, "word": usable.time_word(at, grain, now, tz)}
+            "due": _iso(usable.due(at, beat, status)), "this_hour": hour, "word": usable.time_word(at, grain, now, tz)}
 
 
 def _whole(d: dict, newest: dict, reaches: dict) -> bool | None:
@@ -336,18 +336,18 @@ def _from_issue(d: dict, issue: dict, newest: dict, now: datetime, tz: str, reac
         lines = [x for x in (issue.get("title"), issue.get("tagline")) if x and any(x.values())]
     time = issue.get("time") or _time(None, None, None, "none", False, now, tz)
     verdict = issue.get("usable") or usable.verdict(None, "none", True, None, None)
-    # What the layer's file says about time, reach or licence wins; the words are worked out again from the same date.
-    if any(d.get(k) for k in ("time", "whole", "licence")):
-        over = d.get("time") or {}
-        beat = over.get("beat") or time["beat"]
-        grain = over.get("grain") or (usable.grain_of(over["beat"]) if over.get("beat") else time["grain"])
-        at = datetime.fromisoformat(time["at"]) if time["at"] else None
-        status = usable.timing(at, beat, now)
-        time = _time(at, grain, beat, status, time["this_hour"], now, tz)
-        # a file can close what the reading leaves open, never the other way
-        free = verdict["free"] and _map(d.get("licence")).get("open") is not False
-        whole = _whole(d, newest, reaches) if d.get("whole") else verdict["whole"]
-        verdict = usable.verdict(at, status, free, whole, verdict["agrees"])
+    # Judged at this answer's own moment, which /layers?quiet= moves on. What the layer's file says about time, reach
+    # or licence wins. A date /issues did not trust stays untrusted.
+    over = d.get("time") or {}
+    beat = over.get("beat") or time["beat"]
+    grain = over.get("grain") or (usable.grain_of(over["beat"]) if over.get("beat") else time["grain"])
+    at = datetime.fromisoformat(time["at"]) if time["at"] else None
+    status = "none" if time["status"] == "none" else usable.timing(at, beat, now)
+    time = _time(at, grain, beat, status, usable.this_hour(at, now), now, tz)
+    # a file can close what the reading leaves open, never the other way
+    free = verdict["free"] and _map(d.get("licence")).get("open") is not False
+    whole = _whole(d, newest, reaches) if d.get("whole") else verdict["whole"]
+    verdict = usable.verdict(at, status, free, whole, verdict["agrees"])
     return _layer(d, newest, state=state, reason=reason, figure=figure, lines=lines, time=time, usable=verdict)
 
 
@@ -376,12 +376,14 @@ def _own(d: dict, newest: dict, now: datetime, tz: str, reaches: dict) -> dict:
 
 
 def build(declared: list[dict], issues: dict, latest: list[dict], now: datetime, kind: str, tz: str = "UTC",
-          manifests=(), reaches: dict | None = None) -> dict:
+          manifests=(), reaches: dict | None = None, quiet: timedelta = timedelta(0)) -> dict:
     """The answer, from what is handed in: no database, settings or clock.
 
     `issues` is the /issues body, `latest` what latest() read, `manifests` the packs' (domain and attribution for an
-    issue with no declared layer), `reaches` which packs cover every cell the node holds."""
+    issue with no declared layer), `reaches` which packs cover every cell the node holds. `quiet` judges the same
+    readings that much later, as if nothing had spoken since."""
     newest, reaches = _newest(latest, now), reaches or {}
+    now += quiet                                   # after _newest: waiting brings in no reading dated ahead
     body = (issues or {}).get("issues") or {}
     about = {_folder(m): m for m in manifests}
     own = []
@@ -454,20 +456,29 @@ def reaches(manifests: list[dict], settings_, home: str | None, held: set) -> di
     return out
 
 
+QUIET = ("PT90M", "PT5H", "P1D", "P30D", "P365D")
+
+
 @router.get("/layers")
-def layers(request: Request = None):
+def layers(request: Request = None, quiet: str | None = None):
     """Every layer this node holds: what it is, its figure, how old it is and whether it can be used. A reader
-    without a token gets no indoor sensor, no private channel, no place and no cell."""
+    without a token gets no indoor sensor, no private channel, no place and no cell.
+
+    `quiet`, one of QUIET, answers as if every source had gone silent that long ago. Nothing is written."""
+    if quiet is not None and quiet not in QUIET:
+        raise HTTPException(422, f"quiet must be one of {', '.join(QUIET)}")
     import main                                    # noqa: PLC0415 — main imports the routers
     import placewords                              # noqa: PLC0415
     from issues.api import issues_now              # noqa: PLC0415
     body = issues_now(request)
     trusted = request is not None and bool(getattr(request.state, "share_trusted", False))
     manifests = packs.manifests()
-    return answer(body, trusted, load(manifests), manifests)[0]
+    later = timedelta(seconds=usable.beat_seconds(quiet) or 0)
+    return answer(body, trusted, load(manifests), manifests, later)[0]
 
 
-def answer(issues: dict, trusted: bool, declared: list[dict], manifests: list) -> tuple[dict, set[str]]:
+def answer(issues: dict, trusted: bool, declared: list[dict], manifests: list,
+           quiet: timedelta = timedelta(0)) -> tuple[dict, set[str]]:
     """GET /layers' answer from what /issues answered, and the cells the node holds. A reader who is not trusted
     hears no indoor sensor."""
     import main                                    # noqa: PLC0415 — main imports the routers
@@ -482,4 +493,4 @@ def answer(issues: dict, trusted: bool, declared: list[dict], manifests: list) -
             held = cells.own(home, {r["cell"] for r in cur.fetchall()})
     return build(declared, issues, rows, datetime.now(timezone.utc), "home" if placewords.is_house() else "community",
                  tz=os.getenv("NODE_TZ", "").strip() or "UTC", manifests=manifests,
-                 reaches=reaches(manifests, settings, home, held)), held
+                 reaches=reaches(manifests, settings, home, held), quiet=quiet), held

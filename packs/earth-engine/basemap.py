@@ -124,7 +124,7 @@ def main():
     m = json.loads(mp.read_text()) if mp.exists() else {}
     m["imagery"] = {"source": "Sentinel-2 L2A median composite (Copernicus), this node's Earth Engine", "collection": S2,
                     "passes": passes, "from": d0, "to": d1, "licence": "Copernicus open data", "attribution": credit,
-                    "tiles": kept, "missing": len(jobs) - kept, "bytes": size, "maxzoom": 15, "metres_per_pixel": 10,
+                    "radius_km": R_KM, "tiles": kept, "missing": len(jobs) - kept, "bytes": size, "maxzoom": 15, "metres_per_pixel": 10,
                     "fetched": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     mp.write_text(json.dumps(m, indent=1))
     print(f"earth-engine basemap: {kept} of {len(jobs)} tiles, {size / 1e6:.1f} MB, in {time.time() - t0:.0f}s. "

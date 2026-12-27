@@ -8,6 +8,7 @@ author: PLANETAI core (official, prototype)
 version: 0.1.0
 requires: { node: ">=0.26.0" }
 kind: code
+# GET /place/gaps is on no share: list, so it answers only the household, this machine or a token.
 domain: place
 metrics: [sat_buildings, sat_confidence, osm_building_coverage, sat_buildings_yearly, sat_height_m_yearly, buildings, built_share, commercial_share, businesses_per_km2, poi_food, poi_retail, poi_education, poi_health, poi_worship, poi_lodging, poi_services, roads_km, green_share, green_ha, nearest_school_m, nearest_health_m, nearest_market_m, nearest_worship_m]
 scales: [community]
@@ -22,6 +23,9 @@ env:
   - "GROUND_RADIUS_KM=12"
   - "GROUND_DRONE_RADIUS_KM=4"
   - "GROUND_DRONE_MAXZ=18"
+  - "# a wider cut of the streets for one more view on the map, such as the whole island: its half-width in km, and the name the map shows for it. Both empty = none. Fetched with the map's redraw, or planetai run place basemap --wide"
+  - "GROUND_WIDE_KM="
+  - "GROUND_WIDE_NAME="
 pip: [earthengine-api]
 attribution: "© OpenStreetMap contributors, ODbL, via Overpass; Google Open Buildings V3 and Temporal v1 (CC BY 4.0) via Earth Engine"
 # Where this pack's word reaches (app/issues/geometry.py::claims): the kilometre it draws.
