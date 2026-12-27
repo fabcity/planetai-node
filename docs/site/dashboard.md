@@ -418,6 +418,12 @@ earlier page.
 The bar has all six doors: Now, Place, Map, Node, Data and Wall. Each one opens inside the page, and its name goes in
 the address, as in `/?layout=next#now`, so you can keep the link and the back key works.
 
+While the page asks your node for the first time, it shows a pile of sheets beside the names of your node's layers. A
+sheet is drawn when the node has answered for it, from the ground up, and then each one moves to its place on Now. It
+stays for about three seconds. A click, a tap, a key or a scroll shows the page at once, and with less motion switched on
+in your system there is no wait. After five seconds without an answer it says it is still asking, and after eight that
+the node did not answer. It does not come back when the page checks for new readings.
+
 Now begins with one sentence about how the place is at this moment. Under it every layer your node can hold is a sheet
 in a stack, and beside the stack each layer has a key with its name, its figure, when that figure is from and how it
 stands: live, a model, partial or not read. A layer with nothing to show says why. When a drawing has shapes for some of

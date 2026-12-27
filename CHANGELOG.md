@@ -7,6 +7,8 @@ A pack can add its own. There is nothing to set in Set up. The page looks as bef
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
 one more feed for the board. Your node also opens on a new page, with its Now, Place, Map, Node, Data and Wall.
 
+- **27 Dec: the new page shows your layers while it asks the node.** The sheets are drawn from the ground up as the
+  answers arrive, and then move to their places on Now. Any click, tap or key shows the page straight away.
 - **27 Dec: the new page is now what `/` opens.** The earlier one stays for one more release at `/?layout=doors`, and
   Set up, **This screen**, can put it back at `/` (or `planetai config set UI_PAGE doors`). Your old links open the same
   thing. A phone opening `/` stays on the new page. If you shared a public link, share it as `/ui?layout=doors#wall` and
