@@ -190,6 +190,7 @@ const NX = (() => {
     if (busy) return;
     busy = true;
     status('The node is writing the report.');
+    $('rp-status').innerHTML = '<nx-pile data-v="key"></nx-pile>The node is writing the report.';
     try {
       let answer;
       for (;;) {

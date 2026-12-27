@@ -4,6 +4,7 @@
 .nx-map-head { display: flex; flex-wrap: wrap; gap: 8px; }
 .nx-map-head:empty { display: none; }
 .nx-map-said { flex: 1 1 320px; }
+.nx-map-wait { padding: 40px 12px; text-align: center; color: var(--nx-mute); }
 .nx-map-frame { --h: var(--nx-cyan); position: relative; height: calc(100vh - 100px); min-height: 560px; margin-top: 14px; border: 1px solid var(--nx-wire); background: var(--nx-ground); color: var(--nx-ink); overflow: hidden; }
 .nx-map-frame[hidden], .nx-map-over[hidden], .nx-map-year[hidden], .nx-map-seam[hidden] { display: none; }
 .nx-map-big { position: fixed; inset: 0; z-index: 20; height: auto; min-height: 0; margin: 0; border: 0; }

@@ -161,6 +161,7 @@ const NX = (() => {
     $('#nx-city').textContent = h.city || '';
     $('#nx-age').textContent = at ? caps('as of ' + when(at)) : '';
     $('#nx-say').textContent = line; $('#nx-state').dataset.phase = state.phase;
+    $('#nx-again').hidden = state.phase !== 'silent' || starting || !!recording();
     $('#nx-why').textContent = state.why; $('#nx-why').hidden = !state.why;
     const can = state.phase === 'ready' && state.viewOnly;
     $('#nx-unlocker').hidden = !can;
@@ -313,7 +314,7 @@ const NX = (() => {
     ev.preventDefault();
     const q = $('#nx-q').value.trim(), send = $('#nx-qsend');
     if (!q || send.disabled || $('#nx-asker').hidden) return;
-    $('#nx-thread').insertAdjacentHTML('beforeend', `<p class="nx-mine">${esc(q)}</p><div class="nx-said said">…</div>`);
+    $('#nx-thread').insertAdjacentHTML('beforeend', `<p class="nx-mine">${esc(q)}</p><div class="nx-said said"><nx-pile data-v="key"></nx-pile>…</div>`);
     const out = $('#nx-thread').lastElementChild;
     $('#nx-q').value = ''; send.disabled = true;
     try { await answer(q, out); } finally { send.disabled = false; out.scrollIntoView({ block: 'nearest' }); $('#nx-q').focus(); }
@@ -340,6 +341,14 @@ const NX = (() => {
   const round = () => Promise.all([load(), asking(), modelled()]);
   /* with a token just typed: what is on its way was asked without it, so the page asks again once that is in */
   const again = () => (going ? going.then(() => { refusedTokens.clear(); return round(); }) : round());
+  /* A person asks again, or the network is back. A poll never comes this way. */
+  let busy = false;
+  function askNow() {
+    if (busy) return null;
+    busy = true; emit('again', !!going);                  /* told first, and whether an older asking is still on its way */
+    $('#nx-again').setAttribute('aria-disabled', 'true');   /* not `disabled`: a keyboard stays on the key while it waits */
+    return again().finally(() => { busy = false; $('#nx-again').removeAttribute('aria-disabled'); });
+  }
   function wake() {
     clearInterval(beat);
     if (document.hidden) return null;
@@ -347,6 +356,7 @@ const NX = (() => {
     return round();
   }
   document.addEventListener('visibilitychange', wake);
+  addEventListener('online', () => { if (state.phase === 'silent' && !recording()) askNow(); });
   document.addEventListener('DOMContentLoaded', () => {
     theme(document.documentElement.dataset.theme);
     for (const b of document.querySelectorAll('[data-register]')) b.addEventListener('click', () => theme(b.dataset.register));
@@ -355,6 +365,7 @@ const NX = (() => {
     $('#nx-q').addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229) question(ev); });
     $('#nx-worder').addEventListener('click', () => { $('#nx-words').showModal(); words(); });
     $('#nx-find').addEventListener('input', words);
+    $('#nx-again').addEventListener('click', ev => { ev.stopPropagation(); askNow(); });   /* the drawing it starts must not take this press for one that ends it */
     /* A bar with no room for all keeps the name, the doors, the words and the two registers; the other keys stand at the foot. */
     const narrow = matchMedia('(max-width: 1180px)');
     const place = () => (narrow.matches ? $('#nx-foot') : $('#nx-tools')).prepend($('#nx-more'));

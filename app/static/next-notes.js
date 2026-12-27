@@ -297,6 +297,7 @@
   let asked = false, door = undefined, state = '';
   const count = (n, one) => `${num(n)} ${n === 1 ? one : `${one}s`}`;
   const whyNot = r => (r.why && r.why.say ? say(r.why.say) : refused(r));
+  const ASKING = 'Asking the node.';
   const tell = words => { state = words; the.draw(); };
   async function missing() {
     asked = !asked;
@@ -325,7 +326,7 @@
     await the.reload();
   }
   async function redrawAsked() {
-    tell('Asking the node.');
+    tell(ASKING);
     const r = await send('POST', 'place/redraw');
     if (r.ok) { tell('The map is being brought in. It can take a few minutes, and the old one stays until it is done.'); return watch(); }
     if (r.status === 429 && r.why) return tell(`${say(r.why.say)} Try again at ${NX.time(r.why.again_at)}.`);
@@ -339,12 +340,12 @@
     let line = '';
     if (asked) {
       line = '<div class="nx-notes-missing"><p>This change is public, and you make it in your own name, on OpenStreetMap.</p>'
-        + (door === undefined ? '<p class="nx-small">Asking the node.</p>'
+        + (door === undefined ? '<p class="nx-small"><nx-pile data-v="key"></nx-pile>Asking the node.</p>'
           : door ? `<a class="nx-tool" target="_blank" rel="noreferrer noopener" href="${esc(door)}">I have read this, open the editor</a>`
             : '<p class="nx-small">The node cannot say where its cell is, so there is no editor to open.</p>') + '</div>';
     }
     return key('redraw', '', 'Redraw') + `<button type="button" class="nx-tool" data-do="missing" aria-expanded="${asked}">Add what the map is missing</button>`
-      + line + (state ? `<p class="nx-small nx-notes-state" role="status">${esc(state)}</p>` : '');
+      + line + (state ? `<p class="nx-small nx-notes-state" role="status">${state === ASKING ? '<nx-pile data-v="key"></nx-pile>' : ''}${esc(state)}</p>` : '');
   }
 
   /* ---- files: the node's own cells and the notes, and nothing that holds a coordinate ---- */
