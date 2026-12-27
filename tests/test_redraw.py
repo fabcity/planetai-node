@@ -33,6 +33,7 @@ settings._cache = {"at": time.time() + 1e9, "rows": {"ACT_TOKEN": "acttok", "SHA
 import basemap as B          # noqa: E402
 import ground                # noqa: E402
 import main                  # noqa: E402
+main._HOUSE["at"] = 1e12     # there is no database here to read the node's own sensors from
 import redraw as R           # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 

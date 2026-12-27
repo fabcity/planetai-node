@@ -7,7 +7,7 @@ a zone is read as UTC.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 FLOOR = 20 * 60          # the shortest beat counted, so a quick sensor still has an hour to be on time
@@ -41,7 +41,8 @@ def beat_seconds(beat: str | None) -> int | None:
 
 
 def _utc(at: datetime) -> datetime:
-    return at if at.tzinfo else at.replace(tzinfo=timezone.utc)
+    """In UTC, where a sum or a difference is time that passed: in a named zone Python moves the wall clock instead."""
+    return at.astimezone(timezone.utc) if at.tzinfo else at.replace(tzinfo=timezone.utc)
 
 
 def _zone(tz: str) -> ZoneInfo:
@@ -55,13 +56,34 @@ def _age(at: datetime, now: datetime) -> float:
     return (_utc(now) - _utc(at)).total_seconds()
 
 
+def _every(seconds: float) -> float:
+    """The beat a figure is judged on, in seconds: its own, and never under FLOOR."""
+    return max(seconds, FLOOR)
+
+
+def due_at(at: datetime, beat: timedelta) -> datetime:
+    """The last moment a reading is on time, ON_TIME beats after it was read."""
+    return _utc(at) + timedelta(seconds=ON_TIME * _every(beat.total_seconds()))
+
+
+def due(at: datetime | None, beat: str | None, status: str) -> datetime | None:
+    """`due_at` for a source's beat as written. None with no date to trust, for a figure read once, and for a beat
+    so long that the moment cannot be written as a date. `status` is what `timing` said."""
+    if at is None or status in ("none", "once"):
+        return None
+    try:
+        return due_at(at, timedelta(seconds=beat_seconds(beat) or 0))
+    except OverflowError:
+        return None
+
+
 def timing(at: datetime | None, beat: str | None, now: datetime) -> str:
     """on_time, due, history, once or none. none means there is no date anyone can trust."""
     if at is None or _age(at, now) < -AHEAD:
         return "none"
     if beat == "once":
         return "once"
-    every = max(beat_seconds(beat) or 0, FLOOR)
+    every = _every(beat_seconds(beat) or 0)
     age = _age(at, now)
     if age <= ON_TIME * every:
         return "on_time"

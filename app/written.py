@@ -139,6 +139,9 @@ W = {
 
     "cells_figure": _w("cells covered", "sel yang dicakup"),
     "reached_figure": _w("cells the public map reaches", "sel yang dijangkau peta publik"),
+    "roof_figure": _w("ground under roofs, all the cells the map reaches", "tanah di bawah atap, semua sel yang dijangkau peta"),
+    "green_figure": _w("ground mapped as green, all the cells the map reaches", "tanah yang dipetakan hijau, semua sel yang dijangkau peta"),
+    "cell_waiting": _w("The map of this cell is still being fetched.", "Peta sel ini masih diambil."),
     "quiet_figure": _w("outdoor sensors that have gone quiet", "sensor luar yang berhenti mengirim"),
     "sent_figure": _w("messages sent in the last 24 hours", "pesan terkirim dalam 24 jam terakhir"),
     "over_figure": _w("{name}, hours over the line in the last 24 hours", "{name}, jam di atas garis batas dalam 24 jam terakhir"),
@@ -247,6 +250,58 @@ def _clock(at: datetime, zone: ZoneInfo) -> str:
     return at.astimezone(zone).strftime("%H:%M")
 
 
+def _ring_area(ring: list) -> float:
+    """Shoelace, in the unit of the points squared; the sign says which way round the ring goes."""
+    return sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:] + ring[:1])) / 2
+
+
+def _inside(ring: list, cell: list) -> list:
+    """The part of a ring inside a convex one (Sutherland and Hodgman's clip)."""
+    turn = 1 if _ring_area(cell) >= 0 else -1
+    for a, b in zip(cell, cell[1:] + cell[:1]):
+        if a == b:
+            continue
+        side = [turn * ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) for p in ring]
+        kept = []
+        for i, p in enumerate(ring):
+            q, here, before = ring[i - 1], side[i], side[i - 1]
+            if (here >= 0) != (before >= 0):
+                t = before / (before - here)
+                kept.append([q[0] + (p[0] - q[0]) * t, q[1] + (p[1] - q[1]) * t])
+            if here >= 0:
+                kept.append(p)
+        ring = kept
+        if not ring:
+            break
+    return ring
+
+
+def _covered_by(polygons: list, cells: list, held: set, step: int = 1000) -> list[float]:
+    """For each cell, the ground of it that the polygons cover. A square grid says which cells a polygon can touch."""
+    def squares(ring):
+        xs, ys = [p[0] for p in ring], [p[1] for p in ring]
+        return [(x, y) for x in range(int(min(xs) // step), int(max(xs) // step) + 1)
+                for y in range(int(min(ys) // step), int(max(ys) // step) + 1)]
+
+    grid: dict = {}
+    for i in held:
+        for square in squares(cells[i]):
+            grid.setdefault(square, []).append(i)
+    out = [0.0] * len(cells)
+    for ring in polygons:
+        for i in {i for square in squares(ring) for i in grid.get(square, ())}:
+            out[i] += abs(_ring_area(_inside(ring, cells[i])))
+    return out
+
+
+def _parts(covered: float, ground: float) -> int:
+    """In parts of a hundred, to one decimal. Something on the ground never reads as none, and two green areas of the map
+    can lie over one another, so it stops at the whole."""
+    if not covered or not ground:
+        return 0
+    return min(100, max(0.1, round(100 * covered / ground, 1)))
+
+
 class _Writer:
     def __init__(self, kind, lang, rooms, layers, issues, doc, cuts, kept, now):
         self.kind, self.lang = kind, lang if lang in ("en", "id") else "en"
@@ -307,7 +362,38 @@ class _Writer:
                 self.figures.add(self.say("reached_figure"), reached, "", self.stamp)
                 text.append(self.say("where_reached", n=reached))
         drawing = {"cuts": {k: dict(c) for k, c in self.cuts.items()}} if self.cuts else {}
-        return {"cells": held, "reached": reached, "outline": outline, "drawing": drawing, "text": text}
+        out = {"cells": held, "reached": reached, "outline": outline, "drawing": drawing, "text": text}
+        if self.kind == "community":
+            out["places"], out["ground"] = self.per_cell(outline)
+        return out
+
+    def per_cell(self, outline: list) -> tuple[list, dict]:
+        """What the map says of each cell, in the order of the outline, and of all of them together. A share is of that
+        ground alone, in parts of a hundred, and the whole's is its own sum over its own ground, never the mean of the
+        cells. Nothing here comes from a sensor: one in one cell would be one household's."""
+        shapes = {name: (self.cuts[cut], set(self.cuts[cut].held_at)) for name, cut in (("roof", "buildings"), ("green", "green"))
+                  if getattr(self.cuts.get(cut), "held_at", None) is not None}
+        if not shapes or not outline:
+            return [], {}
+        ground = [abs(_ring_area(r)) for r in outline]
+        places: list[dict] = [{} for _ in outline]
+        whole: dict = {}
+        for name, (cut, held) in shapes.items():
+            covered = _covered_by(cut["polygons"], outline, held)
+            for i in held:
+                places[i][name] = _parts(covered[i], ground[i])
+            if held:
+                whole[name] = _parts(sum(covered[i] for i in held), sum(ground[i] for i in held))
+        model = "roof" in shapes and "Google Open Buildings" in str(shapes["roof"][0].get("credit"))
+        for name, value in whole.items():
+            self.figures.add(self.say(f"{name}_figure"), value, "%", self.stamp, "cached", model and name == "roof")
+        out = []
+        for p in places:
+            if not p:
+                out.append({"state": "waiting", "text": self.say("cell_waiting")})
+                continue
+            out.append({"state": "map", **p, **({"model": True} if model and "roof" in p else {})})
+        return out, {**whole, **({"model": True} if model and "roof" in whole else {})}
 
     def current(self) -> list[str]:
         out = []
@@ -537,7 +623,7 @@ class _Writer:
         name = _loc(layer.get("name"), self.lang) or key
         time = dict(layer.get("time") or {})
         time["word"] = _loc(time.get("word"), self.lang) or None
-        for when in ("at", "from", "to"):
+        for when in ("at", "from", "to", "due"):
             if isinstance(time.get(when), str):
                 time[when] = _seconds(time[when])
         at = time.get("at") or ""

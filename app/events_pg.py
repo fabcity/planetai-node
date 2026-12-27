@@ -100,8 +100,8 @@ SELECT
   coalesce((SELECT avg(mean_15m) FROM t WHERE indoor AND metric = 'pm25' AND (name = ANY(%(rooms)s) OR sensor_id = ANY(%(rooms)s))),
            (SELECT avg(mean_15m) FROM t WHERE indoor AND metric = 'pm25')) AS inside_pm25,
   coalesce((SELECT avg(mean_1h) FROM t WHERE NOT indoor AND metric = 'temp'),
-           (SELECT value FROM observations WHERE sensor_id = 'om-point' AND metric = 'temp_model'
-              AND ts <= now() AND ts > now() - INTERVAL '2 hours')) AS outside_temp,
+           (SELECT value FROM observations o WHERE sensor_id = 'om-point' AND metric = 'temp_model'
+              AND ts <= now() AND ts > now() - INTERVAL '2 hours' {model})) AS outside_temp,
   (SELECT avg(mean_1h) FROM t WHERE NOT indoor AND metric = 'pm25') AS outside_pm25,
   CASE WHEN EXISTS (SELECT 1 FROM t WHERE NOT indoor AND metric = 'temp' AND mean_1h IS NOT NULL)
        THEN 'outside'::text ELSE 'the forecast model'::text END AS outside_source  -- ::text, or psycopg hands back bytes
@@ -109,8 +109,9 @@ SELECT
 
 
 def context(cur, e: E.Event, now: dt.datetime, shows_private: bool = True) -> dict:
-    public = "" if shows_private else "AND " + packs.public_sql("st")     # the household's own message reads it all
-    cur.execute(CTX_SQL.format(public=public), {"rooms": sorted(e.rooms)})
+    public, model = ("", "") if shows_private else (    # the household's own message reads it all
+        "AND " + packs.public_sql("st"), "AND " + packs.public_sql("o"))
+    cur.execute(CTX_SQL.format(public=public, model=model), {"rooms": sorted(e.rooms)})
     ctx = dict(cur.fetchone())
     for k in ("inside_temp", "inside_pm25", "outside_temp", "outside_pm25"):
         if ctx[k] is not None:
