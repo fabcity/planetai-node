@@ -40,21 +40,28 @@
 
   /* ---- asking ---- */
   const sig = () => `${NX.state.viewOnly}|${Math.floor(Date.parse((NX.data.layers || {}).as_of || 0) / TEN_MINUTES)}`;
-  const waits = new Set();   /* the sizes asked for and not yet here */
-  async function km(size) {
-    waits.add(size);
+  const waits = new Map();   /* the sizes asked for and not yet here, each with its request */
+  function km(size) {
+    const mine = read(size).finally(() => { if (waits.get(size) === mine) waits.delete(size); });
+    waits.set(size, mine);
     if (!got.km[size]) fill();                                      /* the first answer is slow: say so until it lands */
+    return mine;
+  }
+  async function read(size) {
     try { got.km[size] = await NX.get('place/kilometre?cells=' + size); got.status = 0; return false; }
     catch (e) {
       const missed = !e.status || e.status >= 500;
       if (missed && got.km[size]) { got.status = 0; return true; }   /* the one it sent before stays */
       got.km[size] = null; got.status = e.status || 1; got.why = e.message;
       return missed;
-    } finally { waits.delete(size); }
+    }
   }
-  async function ask() {
-    if (st.asked === sig()) return;
-    const round = st.asked = sig();
+  let running = null;   /* the round under way, so whoever asks meanwhile waits for the same answers */
+  function ask() {
+    if (st.asked !== sig()) running = asking(st.asked = sig());
+    return running;
+  }
+  async function asking(round) {
     const [earth, gaps, ground, missed] = await Promise.all([NX.kept('earth', got.earth), NX.kept('place/gaps', got.gaps), NX.kept('place/kilometre/plan', got.plan), km(st.size)]);
     if (!ground[1]) { got.frame = {}; got.paths = {}; }
     got.earth = earth[0]; got.gaps = gaps[0]; got.plan = ground[0];
@@ -76,14 +83,18 @@
   const shapeOf = key => ((layers().find(l => l.key === key) || {}).drawing || {}).shape;
   async function shape(name) {
     if (!name || got.frame[name] !== undefined) return;
-    got.frame[name] = null;
+    const held = got.frame;                                         /* a newer round starts a new one */
+    held[name] = null;
     try {
-      if (name !== 'picture') got.frame[name] = await NX.get(`frame/${name}?sheet=1`);
+      if (name !== 'picture') held[name] = await NX.get(`frame/${name}?sheet=1`);
       else {
         const p = await NX.get(`frame/${name}?sheet=1`, { as: 'picture' });
-        if (globalThis.createImageBitmap) got.frame[name] = { image: await createImageBitmap(p.pixels), half: p.half };
+        if (globalThis.createImageBitmap) held[name] = { image: await createImageBitmap(p.pixels), half: p.half };
       }
-    } catch (e) { /* the node keeps none of it, or this screen may not ask */ }
+    } catch (e) {
+      /* A refusal stands: the node keeps none of it, or this screen may not ask. A fault is asked again. */
+      if (!e.status || e.status >= 500) delete held[name];
+    }
   }
 
   /* ---- the cells ---- */
@@ -393,9 +404,9 @@
     plan();
   }
   async function resize(to) {
-    if (to === st.size) return;
-    st.size = to; st.n = st.at = null; st.view = null;
-    if (got.km[to] === undefined) await km(to);
+    if (to === st.size && got.km[to] !== undefined) return;
+    if (to !== st.size) { st.size = to; st.n = st.at = null; st.view = null; }
+    if (got.km[to] === undefined) await (waits.get(to) || km(to));
     fill();
   }
   async function lay(to) {
@@ -457,20 +468,33 @@
   function lit() {
     for (const c of changes()) if (c.year_b - c.year_a === 1) drawnBy(`yb-${c.year_b}`).classList.toggle('nx-pl-inhand', c.year_b === st.year);
   }
+  const MISSING = "The node did not send this year's picture. Press the year to ask again.";
+  function shown(url, said) {
+    const img = drawnBy('year');
+    img.hidden = !url;
+    if (url) img.src = url; else img.removeAttribute('src');
+    drawnBy('yearsaid').textContent = said;
+  }
   async function picture() {
     const y = st.year, path = `earth/frame.png?year=${y}&source=sentinel`;
     drawnBy('yearname').textContent = `The satellite, ${y}`;
     for (const x of frames()) drawnBy(`y-${x}`).setAttribute('aria-pressed', String(x === y));
     lit();
     if (got.pics[path] === undefined) {
+      shown('', '');                                                /* the year before is not this one */
       try { const p = await NX.get(path, { as: 'picture' }); got.pics[path] = globalThis.URL && URL.createObjectURL ? URL.createObjectURL(p.pixels) : ''; }
       catch (e) { /* asked again the next time the year is wanted */ }
     }
     if (st.year !== y) return;
-    const img = drawnBy('year');
+    drawnBy('year').alt = `The ground round the node from the satellite, ${y}`;
+    drawnBy('year').onerror = () => {                               /* it came, and it is no picture */
+      if (st.year !== y || !got.pics[path]) return;
+      URL.revokeObjectURL(got.pics[path]);
+      delete got.pics[path];
+      stop(); shown('', MISSING);
+    };
     if (!got.pics[path]) stop();
-    drawnBy('yearsaid').textContent = got.pics[path] ? '' : "The node did not send this year's picture. Press the year to ask again.";
-    img.src = got.pics[path] || ''; img.hidden = !got.pics[path]; img.alt = `The ground round the node from the satellite, ${y}`;
+    shown(got.pics[path], got.pics[path] ? '' : MISSING);
   }
   const showYear = y => { st.year = y; picture(); };
   const onward = by => { const f = frames(); showYear(f[(f.indexOf(st.year) + by + f.length) % f.length]); };
@@ -661,7 +685,7 @@
   }
   NX.door('place', {
     title: 'place',
-    open(section, rest) { if (!built) { skeleton(); built = true; } wanted = rest || []; if (got.km[st.size] !== undefined) goTo(wanted); },
+    open(section, rest) { if (!built) { skeleton(); built = true; } wanted = rest || []; if (got.km[st.size] !== undefined || st.asked) goTo(wanted); },
     draw() {
       const at = (NX.data.layers || {}).as_of;
       drawnBy('kick').textContent = NX.caps(['Place', (NX.data.health || {}).city, at ? `${NX.day(at)}, ${NX.time(at)}` : ''].filter(Boolean).join(' · '));

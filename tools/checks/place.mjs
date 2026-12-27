@@ -99,6 +99,16 @@ export async function run(page, kind) {
   }
   want(await page.locator('#nx-place-years-in [data-year]').count() > 1, 'no year to press');
   await page.locator('#nx-place-year').waitFor({ state: 'visible', timeout: 5000 }).catch(() => said.push('no satellite picture'));
+  /* a year whose picture comes and is no picture: the page says so, and asks again when the year is pressed */
+  const other = page.locator('#nx-place-years-in [data-year][aria-pressed="false"]').first(), frames = '**/earth/frame.png*', junk = route => route.fulfill({ contentType: 'image/png', body: 'no picture' });
+  const year = await other.getAttribute('data-year'), key = page.locator(`#nx-place-years-in [data-year="${year}"]`);
+  await page.route(frames, junk);
+  await key.click();
+  await page.getByText("The node did not send this year's picture.").waitFor({ timeout: 5000 }).catch(() => said.push('a picture that cannot be read is not said'));
+  want(await page.locator('#nx-place-year').isHidden(), 'a picture that cannot be read stays on the page');
+  await page.unroute(frames, junk);
+  await key.click();
+  await page.locator('#nx-place-year').waitFor({ state: 'visible', timeout: 5000 }).catch(() => said.push('the year is not asked for again'));
   want(await page.locator('#nx-place-compare-in polygon').count() === 100, 'the comparison is not a hundred hexagons');
   want(await page.locator('#nx-place-names-in .nx-pl-go').count() > 0, 'no named place to press');
   const wide = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);

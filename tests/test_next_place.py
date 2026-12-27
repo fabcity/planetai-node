@@ -396,6 +396,53 @@ def a_year_the_node_did_not_send_is_said_and_asked_for_again():
     assert now == [False, ""] and times == 2, got
 
 
+def a_drawing_the_node_could_not_send_is_asked_for_again_and_one_it_refused_is_not():
+    for first, want in (("'down'", [2, True]), (503, [2, True]), (404, [1, False])):
+        got = node(f"""await wake(); ANSWERS['frame/streams'] = {first}; const n = asked('frame/streams');
+          await press(pick('lay')('drainage')); await press(pick('lay')('plan'));
+          ANSWERS['frame/streams'] = {{ polygons: [], lines: [[[0, 0], [90, 60]]], credit: 'lines made up' }};
+          await press(pick('lay')('drainage')); out([asked('frame/streams') - n, html('legend').includes('lines made up')]);""",
+                   plan=RIVERS, layers=[*LAYERS, STREAMS])
+        assert got == want, (first, got)
+
+
+def a_picture_that_cannot_be_read_is_said_and_asked_for_again():
+    got = node("""const gone = []; globalThis.URL.createObjectURL = () => 'blob:year'; globalThis.URL.revokeObjectURL = u => gone.push(u);
+      ANSWERS['earth/frame.png'] = {}; await wake(); const img = el('nx-place-year');
+      await press(pick('do')('play')); const playing = el('nx-place-play').textContent;
+      img.onerror(); const was = [img.hidden, el('nx-place-yearsaid').textContent, el('nx-place-play').textContent, gone];
+      await press(pick('year')('2025')); out([playing, was, [img.hidden, el('nx-place-yearsaid').textContent], asked('earth/frame.png')]);""")
+    playing, was, now, times = got
+    assert playing == "Stop", got
+    assert was == [True, "The node did not send this year's picture. Press the year to ask again.", "Play", ["blob:year"]], was
+    assert now == [False, ""] and times == 2, got
+
+
+def the_year_before_is_put_away_while_another_is_on_its_way():
+    got = node("""globalThis.URL.createObjectURL = () => 'blob:year'; ANSWERS['earth/frame.png'] = {}; await wake();
+      const img = el('nx-place-year'), shown = img.hidden; let land; ANSWERS['earth/frame.png'] = () => new Promise(r => { land = r; });
+      await press(pick('year')('2024')); const waiting = [img.hidden, el('nx-place-yearname').textContent];
+      land({}); await settle(); const there = img.hidden; await press(pick('year')('2025'));
+      out([shown, waiting, there, img.hidden]);""")
+    assert got == [False, [True, "The satellite, 2024"], False, False], got
+
+
+def a_newer_address_during_the_first_answer_is_the_one_that_opens():
+    got = node("""const real = ANSWERS['place/kilometre'], land = []; ANSWERS['place/kilometre'] = () => new Promise(r => { land.push(() => r(real)); });
+      await wake('#place/cell/1'); location.hash = '#place/cell/12'; await settle();
+      const times = land.length; land.forEach(f => f()); await settle();
+      out([times, el('nx-place-cell-1').focused || 0, el('nx-place-cell-12').focused || 0]);""")
+    assert got[0] == 1 and not got[1] and got[2], got
+
+
+def a_newer_address_during_another_size_is_the_one_that_opens():
+    got = node("""await wake(); const real = ANSWERS['place/kilometre'], land = []; ANSWERS['place/kilometre'] = () => new Promise(r => { land.push(() => r(real)); });
+      location.hash = '#place/street/1'; await settle(); location.hash = '#place/street/12'; await settle();
+      const times = land.length; land.forEach(f => f()); await settle();
+      out([times, el('nx-place-cell-1').focused || 0, el('nx-place-cell-12').focused || 0]);""")
+    assert got[0] == 1 and not got[1] and got[2], got
+
+
 def the_ground_that_changed_is_told_without_yearly_rows_and_without_pictures():
     far = {"year_a": 2018, "year_b": 2025, "hectares_over_threshold": 91, "share_over_threshold": .29, "radius_m": 1000}
     page = node("ANSWERS.earth = %s; await wake(); out(html('years-in'));"
