@@ -146,6 +146,7 @@ STYLES = (("green", "#C9D9B4", None, 0, None),
           ("buildings", "#45403C", None, 0, None))
 OVER = {"contours": "#6E4420"}       # over the picture the contours' own colour is that of the ground
 OUTLINE = 2.5
+BARS = (10, 20, 50, 100, 200, 500)     # the lengths a scale bar can have, in metres
 LETTERS = 19             # the words' size, in the same thousandths
 FONT = Path(__file__).parent / "static" / "fonts" / "Figtree-VariableFont_wght.ttf"
 SHARP = 2                # the PNG is drawn this many times larger, then reduced, for smooth lines
@@ -307,7 +308,8 @@ def _covered(cur, fr: Frame, table: str) -> set[str]:
     import h3
     if not _exists(cur, "place_runs"):
         return set()
-    cur.execute(f"SELECT * FROM place_runs WHERE run_at <= (SELECT max(fetched_at) FROM {table}) "
+    # a fetch that found nothing leaves the table empty, and the newest run is then the one behind it
+    cur.execute(f"SELECT * FROM place_runs WHERE run_at <= coalesce((SELECT max(fetched_at) FROM {table}), 'infinity') "
                 "ORDER BY run_at DESC LIMIT 1")
     run = cur.fetchone()
     if not run or run.get("lat") is None or run.get("lon") is None:
@@ -329,12 +331,16 @@ def _covered(cur, fr: Frame, table: str) -> set[str]:
 
 
 def _fetched(cur, fr: Frame) -> set[str]:
-    """The cells whose own map the node holds in whole (node_cells.fetched_at, written by the place pack)."""
+    """The cells whose own map the node holds in whole (node_cells.fetched_at, written by the place pack). It is kept by
+    497 m cell, so a smaller cell is asked for through the one it lies in."""
+    import h3
     cur.execute("SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('node_cells') AND attname = 'fetched_at') AS ok")
     if not cur.fetchone()["ok"]:
         return set()
-    cur.execute("SELECT cell FROM node_cells WHERE cell = ANY(%s) AND fetched_at IS NOT NULL", (list(fr.cells),))
-    return {r["cell"] for r in cur.fetchall()}
+    kept = {c: h3.cell_to_parent(c, 8) if h3.get_resolution(c) > 8 else c for c in {*fr.cells, fr.home}}
+    cur.execute("SELECT cell FROM node_cells WHERE cell = ANY(%s) AND fetched_at IS NOT NULL", (sorted(set(kept.values())),))
+    got = {r["cell"] for r in cur.fetchall()}
+    return {c for c, whole in kept.items() if whole in got}
 
 
 def _footprints(cur, fr: Frame, tables: list[str]) -> list[str]:
@@ -459,7 +465,7 @@ def _drawn(fr: Frame, shape: str) -> tuple[list, str] | None:
                 return None
             if not _number(d.get("half_m")) or d["half_m"] < fr.half:         # an older drawing does not say
                 return None
-        elif not set(fr.cells) <= set(d["cells"]):
+        elif not {h3.cell_to_parent(c, 8) if h3.get_resolution(c) > 8 else c for c in fr.cells} <= set(d["cells"]):
             return None
         geoms = [f["geometry"] for f in d[shape]["features"]]
     except (KeyError, TypeError):                 # it parses, but it is not what the pack writes
@@ -650,7 +656,7 @@ def _font(size: int) -> ImageFont.FreeTypeFont:
     return font
 
 
-def _page(fr: Frame, cuts: list[dict], pictured: bool) -> dict:
+def _page(fr: Frame, cuts: list[dict], pictured: bool, bar: bool = False) -> dict:
     """The one extent of both files, in the metres of the cuts with y southward: the box round the cells, a margin,
     and under it the words. Both files are made to be saved, so neither is ever drawn from the square."""
     if fr.half or any("half" in c for c in cuts):
@@ -663,10 +669,19 @@ def _page(fr: Frame, cuts: list[dict], pictured: bool) -> dict:
     # a tenth to spare: the SVG is set in whatever plain face the reader's machine has, which may run wider
     lines = [line for text in _words(cuts, pictured) for line in _wrapped(text, _font(size), (width - 2 * margin) * 0.9)]
     step = round(size * 1.4)
-    words = [(box[0], box[3] + margin + size + step * i, line) for i, line in enumerate(lines)]
-    bottom = words[-1][1] + margin if words else box[3] + margin
+    start, scale = box[3] + margin, None
+    if bar:
+        # the longest round length that takes no more than a third of the drawing
+        long = max((n for n in BARS if n <= (box[2] - box[0]) / 3), default=BARS[0])
+        thick = max(1, round(6 * unit))
+        x, y = round(box[0]), round(start)
+        scale = {"ring": [(x, y), (x + long, y), (x + long, y + thick), (x, y + thick)],
+                 "label": (x + long + margin, y + size // 2, f"{long} m")}
+        start += step
+    words = [(box[0], start + size + step * i, line) for i, line in enumerate(lines)]
+    bottom = words[-1][1] + margin if words else start + margin
     return {"box": box, "left": left, "top": top, "width": width, "height": bottom - top, "unit": unit,
-            "size": size, "words": words}
+            "size": size, "words": words, "bar": scale}
 
 
 def _layers(cuts: list[dict]):
@@ -679,10 +694,10 @@ def _layers(cuts: list[dict]):
             yield style, rings, lines
 
 
-def svg(cuts: list[dict], fr: Frame) -> str:
+def svg(cuts: list[dict], fr: Frame, bar: bool = False) -> str:
     """The cuts as an SVG: whole metres from the middle of the home cell, north up, the credits underneath. Nothing
     but paths and words, and no picture: that would need a link."""
-    page = _page(fr, cuts, False)
+    page = _page(fr, cuts, False, bar)
 
     def path(rings: list, closed: bool, **attrs) -> str:
         d = "".join(f"M{' '.join(f'{x},{y}' for x, y in r)}{'Z' if closed else ''}" for r in rings)
@@ -703,15 +718,20 @@ def svg(cuts: list[dict], fr: Frame) -> str:
             out.append(path(lines, False, fill="none", stroke=stroke, stroke_width=pen(width),
                             stroke_linejoin="round", **extra))
     out.append(path(outline, True, fill="none", stroke=INK, stroke_width=pen(OUTLINE), stroke_linejoin="round"))
+    words = page["words"]
+    if page["bar"]:
+        words = [page["bar"]["label"], *words]
     out += [f'<text x="{x}" y="{y}" fill="{INK}" font-family="Helvetica, Arial, sans-serif" '
-            f'font-size="{page["size"]}">{escape(line)}</text>' for x, y, line in page["words"]]
+            f'font-size="{page["size"]}">{escape(line)}</text>' for x, y, line in words]
+    if page["bar"]:
+        out.append(path([page["bar"]["ring"]], True, fill=INK))
     return "\n".join(out + ["</svg>"])
 
 
-def png(cuts: list[dict], fr: Frame, width: int = 1600) -> bytes:
+def png(cuts: list[dict], fr: Frame, width: int = 1600, bar: bool = False) -> bytes:
     """The same drawing as a PNG `width` pixels wide, over the satellite when `cuts` holds a picture."""
     kept = _picture(fr) if any(c["shape"] == "picture" for c in cuts) else None
-    page = _page(fr, cuts, kept is not None)
+    page = _page(fr, cuts, kept is not None, bar)
     scale = SHARP * width / page["width"]
     height = round(page["height"] * width / page["width"])
     im = Image.new("RGB", (SHARP * width, SHARP * height), PAPER)
@@ -740,9 +760,13 @@ def png(cuts: list[dict], fr: Frame, width: int = 1600) -> bytes:
     for ring in fr.outline:
         points = at([(x, -y) for x, y in ring])
         draw.line(points + points[1:2], fill=INK, width=pen(OUTLINE), joint="curve")
-    if page["words"]:
+    words = page["words"]
+    if page["bar"]:
+        draw.polygon(at(page["bar"]["ring"]), fill=INK)
+        words = [page["bar"]["label"], *words]
+    if words:
         font = _font(round(page["size"] * scale))
-        for x, y, line in page["words"]:
+        for x, y, line in words:
             draw.text(at([(x, y)])[0], line, font=font, fill=INK, anchor="ls")
     return _png(im.resize((width, height), Image.Resampling.LANCZOS))
 
