@@ -347,6 +347,17 @@ assert max(h["at"] for f in short["figures"] for h in f["hours"]) <= (NOW + time
 village = {f["key"]: f for f in FIXTURES["om_off"]["figures"]}
 assert village["heat"]["source"] == BMKG and village["heat"]["step"] == 3 and "air" not in village and "sea" not in village
 assert FIXTURES["none"]["figures"] == [] and FIXTURES["none"]["watches"] == []
+# a source whose last run ended in the hours just gone has nothing left to say: the one that does is drawn, as in the row
+ended = [r for r in FULL_ROWS if r["sensor_id"] != OM] + synth(OM, -2, 0, **om_fns())
+late = answer([W_OM, W_CAMS, W_MAR, W_BMKG], ended, hours=72)
+assert any(r["sensor_id"] == OM for r in ended), "the ended run still has its last hours"
+assert {f["key"]: f["source"] for f in late["figures"]} == {"heat": BMKG, "air": CAMS, "rain": BMKG, "sea": MAR}, \
+    {f["key"]: f["source"] for f in late["figures"]}
+assert late["days"][0]["rows"]["heat"]["source"] == BMKG
+assert answer([W_OM], [r for r in ended if r["sensor_id"] == OM], hours=72)["figures"] == [], "only hours gone: no figure"
+# the switches that say which sources are off, one answer for the page and for the warning rules
+assert D.switched_off(True, True) == set() and D.switched_off(True, False) == {MAR, "forecast-gfswave"}
+assert D.switched_off(False, True) == {OM, CAMS, MAR, "forecast-gap", "forecast-gfswave"} == D.switched_off(False, False)
 assert "heat" not in {f["key"] for f in answer([W_OM], FULL_ROWS, lines={})["figures"]}, "an issue that is off has no figure"
 
 # what the node watches for: the issues' own lines, and a community's rules in place of the line of the same name
@@ -457,6 +468,21 @@ else:
     finally:
         issues.load = real
     assert set(routes._issue_lines()) == {"air", "heat"}
+
+    # a source switched off is left out of what the node watches for as well as of the drawing
+    asked, kept = [], {n: getattr(routes, n) for n in ("q", "settings", "warn_pg", "packs")}
+    from types import SimpleNamespace as NS  # noqa: E402
+    routes.q = lambda *a, **k: []
+    routes.packs = NS(ahead_lines=lambda *a, **k: [], _enabled=lambda: [NS(name="coast")])
+    routes.warn_pg = NS(watching=lambda days, now, off=frozenset(): asked.append(set(off)) or [], open_heads=lambda days: {})
+    try:
+        for on in ("1", "0"):
+            routes.settings = NS(get=lambda key, default=None, on=on: on if key == "FORECAST_OPENMETEO" else default)
+            routes.forecast(24, trusted=True)
+    finally:
+        for n, was in kept.items():
+            setattr(routes, n, was)
+    assert asked == [set(), {OM, CAMS, MAR, "forecast-gap", "forecast-gfswave"}], asked
 
     # R25: /forecast is open, and the house's point beside BMKG's and the sea's km from it crossed at the house
     import copy  # noqa: E402

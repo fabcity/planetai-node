@@ -91,11 +91,13 @@ def forecast(hours: int = 24, trusted: bool = False) -> dict:
     # a community's warning rules say what the node has not sent yet, so only the keeper's screen gets them, as with the
     # heads-ups below; everyone gets the issues' own lines
     today = now.astimezone(ZoneInfo(NODE_TZ)).date()
-    rules = warn_pg.watching([today + timedelta(days=k) for k in range(3)], now) if trusted else []
+    openmeteo = settings.get("FORECAST_OPENMETEO", "0") == "1"
+    coast = "coast" in {d.name for d in packs._enabled()}
+    rules = warn_pg.watching([today + timedelta(days=k) for k in range(3)], now,
+                             off=days.switched_off(openmeteo, coast)) if trusted else []
     body = days.answer(who=who, rows=rows, issue_lines=_issue_lines(), ahead=packs.ahead_lines(now, NODE_TZ), tz=NODE_TZ,
                        now=now, point={"lat": lat, "lon": lon}, hours=hours,
-                       openmeteo=settings.get("FORECAST_OPENMETEO", "0") == "1",
-                       coast="coast" in {d.name for d in packs._enabled()}, rules=rules)
+                       openmeteo=openmeteo, coast=coast, rules=rules)
     if not trusted:
         return _for_a_stranger(body)
     # the keeper's own screen also gets each day's open heads-ups (warnings ahead), the ones not yet sent as well
