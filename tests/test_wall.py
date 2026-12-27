@@ -471,4 +471,97 @@ os.environ["NODE_KIND"] = "district"
 assert c.get("/wall").json()["own"] == "city"
 os.environ.pop("NODE_KIND", None)
 print("  /wall: the node's own size and whether it is a house, from NODE_KIND")
+# ------------------------------------------------------------ the scenes are kept, one copy for each reader
+import threading                                          # noqa: E402
+from types import SimpleNamespace                         # noqa: E402
+
+real_work, real_key = wall._work, wall._key
+worked: list = []
+slow = {"s": 0.0, "ok": True}
+
+
+def fake_work(trusted, private, body, now):
+    worked.append((trusted, private))
+    time.sleep(slow["s"])
+    return [{"k": f"{trusted}-{private}-{len(worked)}"}], slow["ok"]
+
+
+def asks(trusted=False, bearer="", host="203.0.113.9"):
+    return SimpleNamespace(state=SimpleNamespace(share_trusted=trusted), client=SimpleNamespace(host=host),
+                           headers={"authorization": bearer} if bearer else {})
+
+
+def told(**kw):
+    return wall._scenes(asks(**kw), {"home": HOME, "roofs": None}, datetime.now(timezone.utc))[0]["k"]
+
+
+def aged(seconds):
+    with wall._GUARD:
+        for k, (at, got) in list(wall._KEPT.items()):
+            wall._KEPT[k] = (at - seconds, got)
+
+
+def settled():
+    for t in threading.enumerate():
+        if t.name == "wall-scenes":
+            t.join(5)
+
+
+wall._work = fake_work
+wall.forget()
+mine, theirs = told(trusted=True, bearer="Bearer admin-tok"), told()
+assert mine == "True-True-1" and theirs == "False-False-2", (mine, theirs)
+assert told(trusted=True) == "True-False-3", "a reader with a share token has no private channel, and a copy of their own"
+assert (told(), told(trusted=True, bearer="Bearer admin-tok")) == (theirs, mine) and len(worked) == 3, worked
+assert told(host="127.0.0.1") == theirs, "this machine without a share is told what a visitor is told"
+
+indoor = main._indoor_ids
+main._indoor_ids = lambda: {"zz-newly-indoor"}
+assert told() == "False-False-4", "a sensor made indoor waits for no copy to run out"
+main._indoor_ids = indoor
+level = wall.SHARE_LEVEL
+wall.SHARE_LEVEL = lambda: "another"
+assert told() == "False-False-5", "nor does a change of what is shared"
+wall.SHARE_LEVEL = level
+main._WRITES["n"] += 1
+assert told() == "False-False-6", "nor does a sensor that was written to"
+
+wall.forget()
+worked.clear()
+slow["s"] = 0.2
+got: list = []
+crowd = [threading.Thread(target=lambda: got.append(told())) for _ in range(4)]
+[t.start() for t in crowd]
+[t.join() for t in crowd]
+assert got == ["False-False-1"] * 4 and len(worked) == 1, (got, worked)
+
+aged(wall.FRESH_S + 1)
+t0 = time.monotonic()
+assert told() == told() == "False-False-1" and time.monotonic() - t0 < 0.15, "a copy a little old answers at once"
+settled()
+assert told() == "False-False-2" and worked == [(False, False)] * 2, ("one refresh, for the reader it is kept for", worked)
+aged(wall.KEEP_S + 1)
+assert told() == "False-False-3", "a copy past its time is never answered"
+
+slow.update(s=0.0, ok=False)
+aged(wall.FRESH_S + 1)
+assert told() == "False-False-3"
+settled()
+assert told() == "False-False-3", "an answer short of its figures does not replace a whole one"
+settled()
+wall.forget()
+n = len(worked)
+told(), told()
+assert len(worked) == n + 2, "nor is it kept"
+
+slow["ok"] = True
+moved = iter([("a",), ("b",), ("a",)])
+wall._key = lambda *a: next(moved)
+wall.forget()
+told()
+assert not wall._KEPT, "what may be told changed while it was worked out: this copy answers once and is not kept"
+wall._work, wall._key = real_work, real_key
+wall.forget()
+print("  /wall: the scenes are kept a while, never one reader's copy for another")
+
 print("wall: one tokenless route, nothing finer than the house's cell")
