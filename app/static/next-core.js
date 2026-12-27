@@ -4,7 +4,8 @@
 'use strict';
 const NX = (() => {
   const $ = s => document.querySelector(s);
-  const EVERY = 5 * 60 * 1000, PATIENCE = 20 * 1000;
+  const EVERY = 5 * 60 * 1000, PATIENCE = 20 * 1000,
+    LONG = 90 * 1000;   /* for the kilometre: the node works it out from the whole map, then keeps it */
   const held = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
   const keep = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* a private window keeps nothing */ } };
 
@@ -79,7 +80,7 @@ const NX = (() => {
   /* ---- asking ---- */
   async function get(path, opt = {}) {
     const stream = opt.as === 'stream';   /* a model writes for longer than any other answer takes */
-    const patience = !stream && globalThis.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(PATIENCE) } : {};
+    const patience = !stream && globalThis.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(path.startsWith('place/kilometre') ? LONG : PATIENCE) } : {};
     const sent = token(), r = await fetch('/' + path, { cache: 'no-store', ...patience, ...opt, headers: { ...auth(), ...opt.headers } });
     if (sent && !opt.mayRefuse && (r.status === 401 || r.status === 403)) {   /* some paths are the holder's own: a no there says nothing of the key */
       refusedTokens.add(sent);

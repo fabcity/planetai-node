@@ -7,6 +7,7 @@
   const FINGER = 44, TEN_MINUTES = 6e5, FRAME_HALF = 600;
   const SHARES = { roof: 'under a roof', green: 'green cover', road: 'road', water: 'water', open: 'open ground' };
   const NO_MAP = 'This node has no map of the place yet. Whoever runs it fetches one with: <code>planetai run place refresh</code>';
+  const WORKING = 'The node is working out the kilometre from its map. The first time takes longer than the rest of the page.';
   const NO_KEY = "The household's key opens this. Press unlock in the bar and type it.";
   const NO_SAT = 'No satellite count here yet.';
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -39,14 +40,17 @@
 
   /* ---- asking ---- */
   const sig = () => `${NX.state.viewOnly}|${Math.floor(Date.parse((NX.data.layers || {}).as_of || 0) / TEN_MINUTES)}`;
+  const waits = new Set();   /* the sizes asked for and not yet here */
   async function km(size) {
+    waits.add(size);
+    if (!got.km[size]) fill();                                      /* the first answer is slow: say so until it lands */
     try { got.km[size] = await NX.get('place/kilometre?cells=' + size); got.status = 0; return false; }
     catch (e) {
       const missed = !e.status || e.status >= 500;
       if (missed && got.km[size]) { got.status = 0; return true; }   /* the one it sent before stays */
       got.km[size] = null; got.status = e.status || 1; got.why = e.message;
       return missed;
-    }
+    } finally { waits.delete(size); }
   }
   async function ask() {
     if (st.asked === sig()) return;
@@ -593,7 +597,7 @@
   }
   function fill() {
     const k = got.km[st.size], none = drawnBy('none');
-    const why = got.status === 401 || got.status === 403 ? NO_KEY : got.status === 404 ? esc(got.why)
+    const why = waits.has(st.size) && !k ? WORKING : got.status === 401 || got.status === 403 ? NO_KEY : got.status === 404 ? esc(got.why)
       : got.status ? 'The node did not answer for the kilometre. This page asks again in a few minutes.' : k && !k.map_at ? NO_MAP : '';
     none.innerHTML = why || (got.late ? NX.LATE : ''); none.hidden = !none.innerHTML;
     drawnBy('mods').hidden = !!why;

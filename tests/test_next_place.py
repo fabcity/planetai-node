@@ -347,6 +347,22 @@ def a_round_that_fails_keeps_the_kilometre():
     assert got[4], "a round that failed is asked again with the next one, not in ten minutes"
 
 
+def the_first_answer_is_waited_for_and_the_page_says_so():
+    """The node works the kilometre out from the whole map the first time, which takes longer than any other answer."""
+    got = node("""const said = () => [el('nx-place-none').hidden, el('nx-place-none').textContent || html('none'), el('nx-place-mods').hidden];
+      const kept = ANSWERS['place/kilometre']; let land; AbortSignal.timeout = ms => ({ ms });
+      ANSWERS['place/kilometre'] = () => new Promise(r => { land = r; });
+      await wake(); const a = said(); land(typeof kept === 'function' ? kept({}) : kept); await settle(); const b = said();
+      await press(pick('size')('street')); const c = said(); land(typeof kept === 'function' ? kept({}) : kept); await settle();
+      const ms = p => CALLS.filter(x => x[0] === p).map(x => x[1].signal.ms);
+      out([a, b, c, said(), ms('place/kilometre'), ms('earth')]);""")
+    for waiting in (got[0], got[2]):
+        assert not waiting[0] and "working out" in waiting[1] and waiting[2], waiting
+    for there in (got[1], got[3]):
+        assert there[0] and not there[2], there
+    assert min(got[4]) >= 60_000 and got[5] == [20_000], got[4:]
+
+
 if __name__ == "__main__":
     for name, test in list(globals().items()):
         if callable(test) and not name.startswith("_") and name not in ("square", "cell", "node", "plain_", "named", "legend_"):
