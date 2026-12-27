@@ -62,12 +62,17 @@ jobs:
           RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_smoke_arriving_pg.py   # smoke arriving: the stations it reads, the wind, once an hour
           RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_layers_pg.py   # layers: what a reader without a token is never given
           RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_place_radius_pg.py   # the shapes go to 1500 m and every figure stays in its own circle; invented ground, dropped at the end
+          RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_redraw_pg.py   # redraw: a refresh of the map that dies half way leaves every row
+          RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_notes_pg.py   # notes: the number and first day stay, and the second of two changes is told
           RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_frame_pg.py   # frame: nothing outside the cells held is in an answer
+          RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_kilometre_pg.py   # kilometre: cells that add up, and no id or coordinate in the answer
+          RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_place_lacks_pg.py   # place gaps: the command and the route agree, and neither says where
           RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_report_write_pg.py   # the report written on demand: what it counts, sends and keeps
           RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_choose_cells_pg.py   # cells: what a person may add to the node and take away
           RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_fetch_cells_pg.py   # cells: the place pack fetches one cell's map at a time
           RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_hours_pg.py   # hours: a stranger never reads the inside of the house
           RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_insights_pg.py   # insights: a pack's query only reads, for two seconds, and only what is public
+          RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_node_figures_pg.py   # the readings the last day kept, on a real database
           RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_own_ids_pg.py   # own ids: what a reader without a token gets for a sensor, by kind of node
           RHO_PG_URL=postgresql://planetai:x@127.0.0.1:5432/planetai PYTHONPATH=app PACKS_DIR=packs python3 tests/test_scenes_pg.py   # scenes: the Wall's figures, and none of the house for a stranger
           docker rm -f pg

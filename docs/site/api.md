@@ -50,7 +50,7 @@ The middlewares answer `{"error": "..."}`. A share-level 403 names the level and
 
 For a path no level opens it ends "No share level opens this one, so it always needs a token from anywhere but the node itself." `/mcp` without the admin token is 401 `{"error": "the agent surface needs Authorization: Bearer <ADMIN_TOKEN>"}`.
 
-Some routes are a pack's, served from `packs/<id>/routes.py`: `/forecast` (forecast), `/nearby` (nearby), `/index/place` (index), `/energy` (energy), `/predict` (predict), `/earth`, `/earth/change.png`, `/earth/year.png` and `/earth/wall.png` (earth), `/earth/frame.png` (earth-engine), `/hydro` (hydro), `/terrain/low` (terrain), `/supply` (supply), `/calibrate` (calibrate), `/smoke` (fire), every `/captures` route and `/species` (eyes), and `/things` and `/offers` (things). While its pack is off on the node, such a route answers 404 `{"detail": "the <pack> pack is off on this node"}`.
+Some routes are a pack's, served from `packs/<id>/routes.py`: `/forecast` (forecast), `/nearby` (nearby), `/index/place` (index), `/energy` (energy), `/predict` (predict), `/earth`, `/earth/change.png`, `/earth/year.png` and `/earth/wall.png` (earth), `/earth/frame.png` (earth-engine), `/hydro` (hydro), `/terrain/low` (terrain), `/supply` (supply), `/place/gaps` (place), `/calibrate` (calibrate), `/smoke` (fire), every `/captures` route and `/species` (eyes), and `/things` and `/offers` (things). While its pack is off on the node, such a route answers 404 `{"detail": "the <pack> pack is off on this node"}`.
 
 Handlers answer `{"detail": "..."}`. The token checks:
 
@@ -84,7 +84,7 @@ Access: token
 
 The sources every node needs, each running or not, and for each that is not, the one thing to do. `planetai doctor`, Set up and the MCP `health_check` all show it. The rows are `own-sensors`, `alerts` (Telegram), `nearby-stations`, `weather`, `satellite-air`, `backup` and `map`. `?backup_age=` passes the minutes since the newest dump where the backups really are (`-1` for none), as `planetai doctor` measures it on the host.
 
-Returns `{ok, missing, sources: [{id, name, state, ok, minutes, age, detail, fix, setup, command, why}]}`. `state` is `ok`, `missing`, `quiet` (nothing inside its window), `waiting` (no poll finished yet), `na` or `elsewhere` (backups the container cannot see). A row with `ok: false` carries a `fix`, the Set up section it is in (`setup`) and the `planetai` command that does it.
+Returns `{ok, missing, sources: [{id, name, state, ok, minutes, age, time, detail, fix, setup, command, why}], kept: {hours, readings}}`. `time` is `{at, due}`: the newest reading, and when the last of the sensors behind the row is [due again](concepts.md#how-old-a-figure-is-and-whether-you-can-use-it). Both are null where nothing was read in two days, and for `alerts`, `backup` and `map`. `kept.readings` counts the readings timed in the last `kept.hours` (24) hours, none ahead of the clock. `state` is judged on the row's own window, so a row can still be `ok` after its `due`. `state` is `ok`, `missing`, `quiet` (nothing inside its window), `waiting` (no poll finished yet), `na` or `elsewhere` (backups the container cannot see). A row with `ok: false` carries a `fix`, the Set up section it is in (`setup`) and the `planetai` command that does it.
 
 ### GET /llms.txt
 Access: public
@@ -94,7 +94,7 @@ Plain text for an agent handed the node's address: the purpose, the version, the
 ### GET /presence
 Access: public
 
-What the node announces about itself on Reticulum, read by the bridge container, which has no token. `{enabled: false}` unless `RETICULUM_PRESENCE=1`, then `{enabled: true, node, cell, res, version, kind, id}`, with `cell` coarsened to `RETICULUM_PRESENCE_RES` (default 3, never finer than 6). Either answer also carries `propagation` (whether this node keeps mail for others, `RETICULUM_PROPAGATION`) and `hub_propagation` (the hub's mailbox address from `registry.json`, or null), which the bridge uses and never announces.
+What the node announces about itself on Reticulum, read by the bridge container, which has no token. `{enabled: false, side_km: null, km2: null}` unless `RETICULUM_PRESENCE=1`, then `{enabled: true, node, cell, res, side_km, km2, version, kind, id}`, with `cell` coarsened to `RETICULUM_PRESENCE_RES` (default 3, never finer than 6). `side_km` is the mean length of a side at that resolution and `km2` the area of the announced cell, both null while the node has no place. The bridge does not announce either. Either answer also carries `propagation` (whether this node keeps mail for others, `RETICULUM_PROPAGATION`) and `hub_propagation` (the hub's mailbox address from `registry.json`, or null), which the bridge uses and never announces.
 
 ### GET /nodes
 Access: public
@@ -265,7 +265,7 @@ Returns `{schema: "issues-v0", order, undeclared, dropped, headline, as_of, lead
 - `digest` holds a sentence per stage and locale, the ask pane's `prompts` and the `simple` paragraph.
 - `sections` are the readouts enabled packs declare under `sections:`, such as the shipped `fire` and `surface-heat`. A readout from an indoor sensor, here or on an issue, is sent only with a node token or from loopback.
 - `events` is the alert events (see [Alerts](alerts.md)): the engine (`rules`, `shadow` or `events`), the button labels, the `open` events with `asking`, the `recent` ones and `sent_24h`.
-- Each issue also carries `pack`, the pack that declares it or null, and `time` and `usable`, both about its headline figure. `time` is `{at, from, to, grain, beat, status, this_hour, word}`, where `status` is `on_time`, `due`, `history`, `once` or `none`, and `usable` is `{word, dated, on_time, free, whole, agrees}`, as [the words](concepts.md#how-old-a-figure-is-and-whether-you-can-use-it) say. `from` and `to` are filled only for a yearly figure. `agrees` compares the sensors outside with the region's model over the last seven days, and is true when their correlation over the hours they share is at least 0.6. It is null under 48 shared hours, when either side never moves, and when the headline figure comes from neither of the two. A figure measured in a room is one of those, so it is `usable` only when its own week is whole.
+- Each issue also carries `pack`, the pack that declares it or null, and `time` and `usable`, both about its headline figure. `time` is `{at, from, to, grain, beat, status, due, this_hour, word}`. `due` is the last moment the figure is on time, or null when it has no date or was read once, and `status` is `on_time`, `due`, `history`, `once` or `none`, and `usable` is `{word, dated, on_time, free, whole, agrees}`, as [the words](concepts.md#how-old-a-figure-is-and-whether-you-can-use-it) say. `from` and `to` are filled only for a yearly figure. `agrees` compares the sensors outside with the region's model over the last seven days, and is true when their correlation over the hours they share is at least 0.6. It is null under 48 shared hours, when either side never moves, and when the headline figure comes from neither of the two. A figure measured in a room is one of those, so it is `usable` only when its own week is whole.
 
 ### GET /layers
 Access: open
@@ -284,7 +284,7 @@ Returns `{schema: "layers-v0", as_of, tz, kind, layers}`, where `kind` is `home`
              "label": {"en": "water in the well", "id": "air di sumur", "es": "agua en el pozo"}},
   "lines": [{"en": "The well holds 1.8 m of water.", "id": "Air di sumur setinggi 1.8 m.", "es": "El pozo tiene 1.8 m de agua."}],
   "time": {"at": "2026-05-04T09:00:00+00:00", "from": null, "to": null, "grain": "hour", "beat": "PT1H",
-           "status": "on_time", "this_hour": true, "word": {"en": "today", "id": "hari ini", "es": "hoy"}},
+           "status": "on_time", "due": "2026-05-04T12:00:00+00:00", "this_hour": true, "word": {"en": "today", "id": "hari ini", "es": "hoy"}},
   "usable": {"word": "usable", "dated": true, "on_time": true, "free": true, "whole": true, "agrees": null},
   "licence": {"name": "CC BY 4.0", "credit": "The people who keep the well"},
   "drawing": {"kind": "rings", "shape": null, "href": null, "values": {"depth": 1.8}},
@@ -295,6 +295,7 @@ Returns `{schema: "layers-v0", as_of, tz, kind, layers}`, where `kind` is `home`
 - `state` is `live`, `partial` or `absent`. An absent layer has no `figure` and no `lines`, and `reason` says why in three languages.
 - `partial`, on a layer tied to an issue, means the headline figure does not come from the room or the yard. On a layer with a figure of its own it means the figure does not come from a sensor (it is a model's, a portal's or the map's), or does not cover the node's whole ground, or is no longer on time.
 - `more` is true for the issues without a declared layer after the first six.
+- `?quiet=` answers as if every source had gone silent that long ago, so you can see what the node would still stand behind. It takes `PT90M`, `PT5H`, `P1D`, `P30D` or `P365D`, and anything else is a 422. The figures stay the last ones read, while `as_of`, `time` and `usable` are worked out at that later moment. A layer's `due` does not move with it. Nothing is written.
 - `time` and `usable` read as in `/issues`. A layer tied to an issue takes its figure, date and verdict from there, and where its file says something about `time`, `whole` or `licence`, the file wins, so the two can give different verdicts. `licence.open` in the file can close a figure the reading leaves open, and cannot open a closed one.
 - `licence.name` is what the layer's file names, or empty. `credit` is the pack's `attribution`.
 - `drawing.values` is null when no value has arrived, and `href` is the address of the shape's own frame on a node that can draw it, else null. `could` is null.
@@ -460,7 +461,7 @@ Writes a full report of the place from what the node holds now, sends it to nobo
 
 The body is `{"rooms": true, "lang": "en"}`, and both keys can be left out. `lang` is `en` or `id`. Left out it is the node's own language, and English while that is Spanish. `rooms` counts only in a house: `false` writes the report without the rooms, which can be passed on, and only `true` keeps them. A report written without the rooms, a community node's included, has no private value in it, whatever token asks for it. A report without the rooms, and a community node's, takes its distances and satellite figures the way `GET /layers` gives them to a reader without the token. A node writes one kind of report, the one `NODE_KIND` sets, and a `kind` in the body that is not the node's own answers 409 with a sentence.
 
-Returns `{schema: "report-v1", kind, lang, rooms, written_at, tz, title, where, now, last24, do, ask, layers, around, hours, ideas, missing, figures, credits, unread, unread_text, text}`. `text` is the whole report as plain text. `where` is `{cells, reached, outline, drawing, text}`, and `outline` counts metres from the middle of the node's own cell. `do` is one thing for today, `{text, layer}`. `ask` is a house's one question to a neighbour, null on a community node. `layers` are the ones `GET /layers` lists, each with its sentences and `could`, `{id, text, read}`, or null. `ideas` are what could be started. `figures` lists every number in the report with its unit and time. `unread` says that nobody who lives there has read the suggestions yet, and `unread_text` is the sentence saying so. A layer with no figure says it has no figure yet, and a modelled figure says it is one.
+Returns `{schema: "report-v1", kind, lang, rooms, written_at, tz, title, where, now, last24, do, ask, layers, around, hours, ideas, missing, figures, credits, unread, unread_text, text}`. `text` is the whole report as plain text. `where` is `{cells, reached, outline, drawing, text}`, and `outline` counts metres from the middle of the node's own cell. A community's `where` also has `places` and `ground`. `places` is one entry for each ring of `outline`, in the same order: `{state: "map", roof, green, model}`, or `{state: "waiting", text}` for a cell whose map is still being fetched. `roof` and `green` are parts of a hundred of that cell's ground, and one the node has no map for is left out. `ground` is `{roof, green, model}` for all the cells with a map, total over total ground. `model` is there only when a roof figure counts roofs a model found. No sensor reading is in either. Both are empty while there is no map. `do` is one thing for today, `{text, layer}`. `ask` is a house's one question to a neighbour, null on a community node. `layers` are the ones `GET /layers` lists, each with its sentences and `could`, `{id, text, read}`, or null. `ideas` are what could be started. `figures` lists every number in the report with its unit and time. `unread` says that nobody who lives there has read the suggestions yet, and `unread_text` is the sentence saying so. A layer with no figure says it has no figure yet, and a modelled figure says it is one.
 
 No coordinate, cell id or tile number is in the answer.
 
@@ -566,6 +567,42 @@ The Wall's land-change image, for the pair `/wall` picks (the newest year-over-y
 Access: open
 
 One year of real imagery, `?year=` required and `?source=` `sentinel` (default), `landsat` or `built` (Sentinel-2 with the buildings that are new since Open Buildings' first year outlined, from `planetai run earth-engine timelapse --outline`). `/earth`'s `imagery` lists the years of each. 404 names the years the node has.
+
+### GET /place/kilometre
+Access: act
+
+What each small cell of the node's kilometre holds, from the map and the satellite the place pack keeps. `?cells=small` (default, about 190 m on a side) or `street` (about 70 m). It takes every cell that touches the circle of `PLACE_RADIUS_M`, numbered from the middle outwards. The number is the only name a cell has: no cell id and no coordinate is in the answer. Outlines are metres from the middle of the node's own 497 m cell, as in `/frame/`.
+
+`{as_of, cells, edge_m, radius_m, map_at, satellite_at, whole, list, names, empty}`. `whole` is `{map, satellite, only_satellite, road_m, path_m}` for all the cells together. Each row of `list` is `{n, kind, inside, outline, map, satellite, only_satellite, road_m, path_m, names, share, less}`:
+
+- `map`, `satellite`, `only_satellite`: buildings whose middle falls in the cell, so the cells add up.
+- `share`: `{roof, green, road, water, open}`, whole percent of the cell's area, adding up to 100. A road takes 6 m of ground, a footway or a track takes none.
+- `inside`: percent of the cell inside the circle. `kind`: `{key, en, id, es}`.
+- `less`: `{map, road_m, roof, green}`, how many of the other cells have less, counting the cells at least half inside. It is null for a cell that is less than half inside, or that the node's fetch did not cover in whole.
+
+`names` groups the named places, each with the number of its cell. `empty` lists the groups the map has nothing of. With no satellite count the satellite figures are null, and with no map for this kilometre `map_at` is null and the lists are empty. The answer is read once and kept ten minutes, or until the map or the satellite is fetched again.
+
+### GET /place/kilometre/{size}/{n}.svg
+Access: act
+
+`size` is `small` or `street`. Cell `n` of the list above, alone, as a file to save: `cell-12-188m.svg`, the number and the side in metres. It is drawn as `/frame/cell.svg` and `/frame/cell.png` are, with a scale bar under it and the credits under that. There is no figure, no name and no id in the file. A shape the node's fetch did not reach is left out and the file says so. 404 for a number with no cell, or a cell the node keeps nothing over.
+
+### GET /place/kilometre/{size}/{n}.png
+Access: act
+
+The same drawing as a PNG.
+
+### GET /place/gaps
+Access: token
+
+The place pack's counts of what the map lacks within `PLACE_RADIUS_M` of the node. It is on no sharing list, so at every `SHARE_LEVEL` it answers only this machine or a request carrying a token. The figures are the ones `planetai run place gaps` writes to its file. It names no place and gives no coordinate.
+
+```json
+{"map": 214, "satellite": 260, "only_satellite": 71, "untyped": 190, "no_hours": 12, "unnamed_places": 3,
+ "unnamed_roads": 9, "empty": ["worship", "staying"], "map_at": "2026-12-01", "satellite_at": "2026-11-28"}
+```
+
+`map` and `satellite` count buildings. `only_satellite` counts satellite footprints with no building drawn within 3 m. `untyped` counts buildings the map does not say the use of, `no_hours` named places without opening hours. `empty` lists the groups with nothing on the map at all, by the same keys as `/place/kilometre`: `eating`, `market`, `shops`, `school`, `health`, `worship`, `services`, `staying`. With no satellite count, `satellite`, `only_satellite` and `satellite_at` are null, never 0. With no map yet, every figure is null and `empty` is `[]`.
 
 ### GET /place/geojson
 Access: token
@@ -678,7 +715,24 @@ The household's maps, which `BACKUP_TOKEN` does not open (401 `Maps need the hou
 ### GET /place/maps/{map_id}/marks
 Access: act
 
-A map's drawings as the Place screen draws them: `{marks: [{id, map_id, kind, colour, label, note, capture_id, length_m, area_m2, drawn_by, alert_id, event_id, updated_at, geometry}]}`, `geometry` as GeoJSON in WGS84 and the measures PostGIS's. Any map may be read, an agent's or a child's too. Reading writes nothing to the ledger.
+A map's drawings as the Place screen draws them: `{marks: [{id, map_id, kind, colour, label, note, capture_id, length_m, area_m2, drawn_by, alert_id, event_id, created_at, updated_at, geometry}]}`, `geometry` as GeoJSON in WGS84 and the measures PostGIS's. A drawing keeps its `id` and its `created_at` through every change. While the map is shared, a drawing that touches the house's own res-10 cell also has `on_house: true`; the others have no such key. Any map may be read, an agent's or a child's too. Reading writes nothing to the ledger.
+
+### GET /place/maps/{map_id:int}/notes.csv
+Access: act
+
+The map's drawings as a spreadsheet, for carrying away. `?actor=<who>` goes in the ledger. The file is named `<node>-<map>-<date>.csv` and has one row for each drawing, with these columns:
+
+| column | what it holds |
+|---|---|
+| `number` | the drawing's `id`, which a change keeps |
+| `day` | the day it was first drawn, in `NODE_TZ` |
+| `kind` | `marker`, `line`, `area` or `note` |
+| `words` | the label, then the note on a new line |
+| `east_m`, `north_m` | metres east and north of the middle of the node's res-8 cell; a line or an area is placed at its middle |
+| `length_m` | a line's length, else empty |
+| `area_m2` | an area's surface, else empty |
+
+No column holds a latitude, a longitude or a cell id. A drawing that touches the cell the house stands in keeps its number, day, kind and words, and its four measures are empty, so the file does not show where the house is. Words that start with `=`, `+`, `-`, `@` or a tab get a `'` in front, so a spreadsheet shows them and runs nothing. 409 without `NODE_LAT` and `NODE_LON`, 404 for no such map.
 
 ### POST /place/maps
 Access: act
@@ -703,17 +757,21 @@ The map as `.geojson`, `.kml` or `.dxf` (R12, in metres of the UTM zone the node
 ### POST /place/maps/{map_id}/marks
 Access: act
 
-A drawing, as a GeoJSON Feature whose `properties` are `{kind: marker | line | area | note, label?, note?, colour?: 1-6, image?}`. Returns `{mark}`, measured by PostGIS. On a shared map, a drawing on the house's own res-10 cell also returns `warn` and holds the map until it is shared again.
+A drawing, as a GeoJSON Feature whose `properties` are `{kind: marker | line | area | note, label?, note?, colour?: 1-6, image?}`. Returns `{mark}` with the keys of the list above, measured by PostGIS. On a shared map, a drawing on the house's own res-10 cell also returns `warn` and holds the map until it is shared again.
 
 ### PATCH /place/marks/{mark_id}
 Access: act
 
 Any of `geometry`, `label`, `note`, `colour`, `image`, and `issue` with `words` to tie the drawing to an open issue as its acted step. Tying it again to the same issue keeps the act's time. Returns `{mark}`, and `warn` when a new geometry on a shared map touches the house's own res-10 cell.
 
+`seen`, when sent, is the `updated_at` the caller had. If the drawing was changed since, nothing is written and the answer is 409 with `detail: {say: {en, es, id}, mark}`, `mark` being the drawing as it is now. Send the change again with its `updated_at` to keep yours. 422 for a `seen` that is not a time with its zone. Without `seen` the change is written as before.
+
 ### DELETE /place/marks/{mark_id}
 Access: act
 
 `?actor=<who>`. A tie to an issue stays in the ledger.
+
+`&seen=<updated_at>` may be added, the `updated_at` the caller had. If the drawing was changed since, it is kept and the answer is the same 409 as for a change. Without `seen` it is deleted as before.
 
 ### POST /place/marks/{mark_id}/ask
 Access: act
@@ -738,12 +796,58 @@ On a child, the answer: `{"answer": "send" | "no", "actor": "Tomas"}`. Only a pe
 ### GET /ground/meta
 Access: open
 
-Which of the node's map layers (`vector`, `drone`, `imagery`, glyphs, wind) are in `out/ground/`, with source, licence, size and the command that fetches each.
+Which of the node's map layers (`vector`, `drone`, `imagery`, glyphs, wind) are in `out/ground/`, with source, licence, size and the command that fetches each. A base map that is on the disk also says `reach_km`: how many kilometres it holds in full detail, each way from the middle of the node's cell.
+
+### GET /questions
+Access: token
+
+The questions the node can answer about its ground. It takes `ADMIN_TOKEN`, `ACT_TOKEN` or a request from the node itself, at every `SHARE_LEVEL`: an answer says how far it is to the nearest school.
+
+Returns `{schema: "questions-v0", questions}`:
+
+```json
+{
+  "key": "walk-to",
+  "ask": { "en": "How far is it to walk to a shop or a school?", "es": "...", "id": "..." },
+  "state": "works",
+  "reads": ["built"],
+  "lacks": null,
+  "answer": { "en": "In a straight line, the nearest school on the map is 340 m away and the nearest shop for food 1210 m.", "es": "...", "id": "..." }
+}
+```
+
+`reads` are keys of layers in [`GET /layers`](#get-layers). `state` comes from their verdicts: `works` when every one is `usable`, `part` when some are, `waits` when none is. `lacks` is the key of the first layer it reads that is not usable, or null. `answer` is a sentence in the three languages, or null when the question waits or the node holds no figure for it.
+
+The node asks `in-the-cells`, `trees-near-homes`, `roofed-or-paved`, `walk-to`, `where-the-rain-goes` and `missing-from-the-map`. A pack [adds its own](packs-reference.md#a-packs-layers).
+
+### POST /place/redraw
+Access: token
+
+Brings the public map in again. It runs `planetai run place refresh` (the map around the node, from OpenStreetMap) and then the street tiles where Protomaps has a newer build than the node holds, plus the wider cut when `GROUND_WIDE_KM` is set. It takes `ADMIN_TOKEN`, `ACT_TOKEN` or a request from the node itself. Answers 202 with the same keys as the GET. One run at a time: 409 while one runs. A run can start at most every ten minutes: 429 with `Retry-After`. 409 too when the place pack is off. The refusals carry `detail: {say: {en, es, id}}`, and the 429 also `detail.again_at`.
+
+### GET /place/redraw
+Access: token
+
+```json
+{ "state": "done", "at": "2026-12-26T09:14:02+00:00", "took_s": 74,
+  "changed": { "buildings": 3, "roads": 0, "names": 1 }, "why": null,
+  "again_at": "2026-12-26T09:22:48+00:00", "editor": "https://www.openstreetmap.org/edit#map=17/.../..." }
+```
+
+- `state`: `idle`, `running`, `done` or `failed`. It is kept in memory, so it reads `idle` after a restart.
+- `at`: when the run started while it runs, and when it ended after. Null while idle.
+- `took_s`: seconds the last run took, or null.
+- `changed`: how many buildings, roads and names were added, taken away or changed. 0 when nothing did, null before a run ends.
+- `why`: `{en, es, id}`, one sentence, when `failed`. The parts that finished stay, and the part that failed leaves what the node had.
+- `again_at`: when a new run may start, or null when it may now.
+- `editor`: OpenStreetMap's editor, framed on the middle of the node's cell and never on the house. Null without `NODE_LAT` and `NODE_LON`. Edits there are public and are made in the person's own name.
+
+A node with `GROUND_WIDE_KM` and `GROUND_WIDE_NAME` set, once fetched, also has `layers.wide` (with `name` and `reach_km`), `on_disk.wide` and `fetch.wide` in [`GET /ground/meta`](#get-groundmeta), and its tiles at `/ground/wide/{z}/{x}/{y}`.
 
 ### GET /ground/{layer}/{z}/{x}/{y}
 Access: open
 
-One tile of the node's own map: `vector` (OpenStreetMap, gzipped), `drone` (OpenAerialMap) or `imagery` (Sentinel-2). 204 where there is no tile.
+One tile of the node's own map: `vector` (OpenStreetMap, gzipped), `wide` (the same, over a larger square, when the node has one), `drone` (OpenAerialMap) or `imagery` (Sentinel-2). 204 where there is no tile.
 
 ### GET /ground/glyphs/{font}/{span}
 Access: open
@@ -905,7 +1009,16 @@ One registry entry, such as `economic/community/fablabs-io`.
 ### GET /packs
 Access: open
 
-The packs this node has loaded: each `pack.yaml` as parsed, with `id`, `path` and `kind` (`data` or `code`).
+The packs this node has loaded: each `pack.yaml` as parsed, with `id`, `path` and `kind` (`data` or `code`), and
+`shows` and `says`, below. Without a token or from another machine, a pack whose channels are all `private` is left
+out, and no entry holds `secrets`, `switch`, `env` or `path`. `/packs/all` does the same.
+
+`shows` is `[{door, at}]`: the doors of the page that the pack's files open (`now`, `data`, `wall`, `place`, `map`), and
+the address in each, such as `#now/air`. An issue gives all of Now, Data and the Wall. A layer gives Now, and Place when
+its drawing has a shape. A section goes to Now or Data by its stage, and to the Wall when it says `wall: true`. A
+readout for an issue gives that issue's place on Now, and a question opens the Map. `says` is one sentence in `en`,
+`id` and `es`: where the pack shows, or why it brings nothing (switched off, nothing yet, refused, waiting for a key
+or a setting, or files the node cannot read).
 
 ### GET /packs/all
 Access: open
@@ -913,7 +1026,7 @@ Access: open
 Every pack this node could run: each pack folder on its disk and each pack on the wild list that is not, under
 `packs`, with `tier` (`core` or `wild`), `installed`, `on` (in `PACKS_ENABLED`, or that list is empty), `loaded`, and
 `why` when it is not loaded (`switched off`, a code pack waiting, a `requires:` it does not meet, `not installed`).
-Wild packs carry `source`, `commit`, `added` and `status`. `list` says whether the wild list was read (once an hour).
+An installed pack also carries `shows` and `says`. Wild packs carry `source`, `commit`, `added` and `status`. `list` says whether the wild list was read (once an hour).
 
 ### GET /packs/preview?id=
 Access: admin token

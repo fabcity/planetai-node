@@ -53,6 +53,7 @@ import packs
 import registry
 import report
 import settings
+import shows
 import sources
 import store
 import warn_pg
@@ -1604,11 +1605,11 @@ def health_sources(backup_age: float | None = None):
     rows timestamped in the future, and one of those would make any source look as if it had just spoken."""
     ring = packs.stations()
     seen = q("""SELECT s.source, (s.custody AND s.kind IN ('sensor', 'child')) AS own, s.indoor,
-                       extract(epoch FROM now() - max(r.ts)) / 60 AS minutes
+                       extract(epoch FROM now() - max(r.ts)) / 60 AS minutes, max(r.ts) AS at, s.cadence AS beat
                 FROM readings r JOIN sensors s USING (sensor_id)
                 WHERE r.ts > now() - interval '2 days' AND r.ts <= now()
                   AND ((s.custody AND s.kind IN ('sensor', 'child')) OR s.source = ANY(%s))
-                GROUP BY 1, 2, 3""", ["open-meteo", "open-meteo-cams"] + [x["source"] for x in ring])
+                GROUP BY 1, 2, 3, s.cadence""", ["open-meteo", "open-meteo-cams"] + [x["source"] for x in ring])
     own_known = bool(q("SELECT 1 FROM sensors WHERE custody AND kind IN ('sensor', 'child') LIMIT 1"))
     cfg = {k: settings.get(k, "") for f in fundamentals.FUNDAMENTALS for k in f["settings"]}
     cfg.update(OPENMETEO_ENABLED=settings.get("OPENMETEO_ENABLED", "1"), NODE_LAT=os.getenv("NODE_LAT", ""),
@@ -1616,10 +1617,14 @@ def health_sources(backup_age: float | None = None):
     # `backup_age`: minutes since the newest dump, measured by `planetai doctor` where BACKUP_DIR really is (-1: none)
     here = backup_age is not None or fundamentals.backup_is_here()
     age = fundamentals.backup_age() if backup_age is None else (None if backup_age < 0 else backup_age)
-    rows = fundamentals.assess(cfg, [{**r, "minutes": float(r["minutes"])} for r in seen], state["polls"] > 0,
+    seen = [{**r, "minutes": float(r["minutes"]), "at": datetime.fromisoformat(r["at"])} for r in seen]     # q: ISO
+    rows = fundamentals.assess(cfg, seen, state["polls"] > 0,
                                state.get("last_error"), tg_state["ok"], age, here, own_known, stations=ring,
                                map_at=fundamentals.map_fetched(str(basemap.ground_dir())))
-    return {"ok": not any(r["ok"] is False for r in rows), "missing": sum(r["ok"] is False for r in rows), "sources": rows}
+    # what the node kept of the last day: a reading with a time ahead of the clock is a forecast, not one it kept
+    kept = q("SELECT count(*) AS n FROM readings WHERE ts > now() - interval '24 hours' AND ts <= now()")[0]["n"]
+    return {"ok": not any(r["ok"] is False for r in rows), "missing": sum(r["ok"] is False for r in rows), "sources": rows,
+            "kept": {"hours": 24, "readings": kept}}
 
 
 @app.get("/nodes")
@@ -2267,6 +2272,8 @@ import written  # noqa: E402
 app.include_router(written.router)  # POST /report/write: the report written on demand (app/written.py)
 import maps  # noqa: E402 — /place/maps, /place/marks: the household's drawings (app/maps.py)
 app.include_router(maps.router)
+import notes  # noqa: E402 — GET /place/maps/{id}/notes.csv, the household's (app/notes.py)
+app.include_router(notes.router)
 app.include_router(maps.received)  # POST /place/maps/received: a child's shared map, on AGGREGATE_TOKEN
 import machine  # noqa: E402 — GET /machine, /storage (app/machine.py)
 app.include_router(machine.router)
@@ -2281,8 +2288,14 @@ import wall  # noqa: E402 — GET /wall: what the Wall's map draws, tokenless at
 app.include_router(wall.router)
 import layers  # noqa: E402 — GET /layers: every layer the node holds, open at SHARE_LEVEL=open (app/layers.py)
 app.include_router(layers.router)
+import questions  # noqa: E402 — GET /questions: what the node can answer about its ground, the household's (app/questions.py)
+app.include_router(questions.router)
+import redraw  # noqa: E402 — POST and GET /place/redraw: the public map brought in again, the household's (app/redraw.py)
+app.include_router(redraw.router)
 import frame  # noqa: E402 — GET /frame/{shape}, /frame/cell.svg and .png: the cells drawn, the household's (app/frame.py)
 app.include_router(frame.router)
+import kilometre          # noqa: E402
+app.include_router(kilometre.router)
 import could                      # noqa: E402
 app.include_router(could.router)
 import hours  # noqa: E402 — GET /layers/{key}/hours: the last day of a layer, open at SHARE_LEVEL=open (app/hours.py)
@@ -2665,6 +2678,14 @@ COMPANIONS = {
     "next-core.js": (STATIC / "next-core.js", "application/javascript"),
     "next-stack.js": (STATIC / "next-stack.js", "application/javascript"),
     "next-now.js": (STATIC / "next-now.js", "application/javascript"),
+    "next-ahead.js": (STATIC / "next-ahead.js", "application/javascript"), "next-ahead.css": (STATIC / "next-ahead.css", "text/css"),
+    "next-place.js": (STATIC / "next-place.js", "application/javascript"), "next-place.css": (STATIC / "next-place.css", "text/css"),
+    "next-map.js": (STATIC / "next-map.js", "application/javascript"), "next-map.css": (STATIC / "next-map.css", "text/css"),
+    "next-notes.js": (STATIC / "next-notes.js", "application/javascript"), "next-notes.css": (STATIC / "next-notes.css", "text/css"),
+    "next-node.js": (STATIC / "next-node.js", "application/javascript"), "next-node.css": (STATIC / "next-node.css", "text/css"),
+    "next-cells.js": (STATIC / "next-cells.js", "application/javascript"), "next-cells.css": (STATIC / "next-cells.css", "text/css"),
+    "next-data.js": (STATIC / "next-data.js", "application/javascript"), "next-data.css": (STATIC / "next-data.css", "text/css"),
+    "next-wall.js": (STATIC / "next-wall.js", "application/javascript"), "next-wall.css": (STATIC / "next-wall.css", "text/css"),
     # The drawing library (docs/SPEC_dashboard_figures.md §4.1): Observable Plot and the d3 it is built on, vendored
     # for the same reason as the fonts. ISC; the licences are in app/static/licences/. data/vendor.sha256 pins both.
     "d3.min.js": (STATIC / "d3.min.js", "application/javascript"),
@@ -2888,9 +2909,10 @@ def source_(pillar: str, scale: str, slug: str):
 
 
 @app.get("/packs")
-def packs_():
-    """What this node has loaded beyond the core. data packs are rules/cells only; code packs run Python."""
-    return packs.manifests()
+def packs_(request: Request):
+    """What this node has loaded beyond the core, and the doors each pack opens. data packs are rules/cells only;
+    code packs run Python."""
+    return shows.told(packs.manifests(), request.state.share_trusted)
 
 
 @app.get("/rho")

@@ -36,7 +36,7 @@ def presence_with(setting=None, registry=None):
 
 chk("presence off still tells the bridge the hub's mailbox",
     presence_with(setting={"RETICULUM_PRESENCE": "0"}, registry={"propagation": "ab" * 16})
-    == {"enabled": False, "propagation": False, "hub_propagation": "ab" * 16})
+    == {"enabled": False, "side_km": None, "km2": None, "propagation": False, "hub_propagation": "ab" * 16})
 chk("a hub with the setting on asks for the mailbox", presence_with(setting={"RETICULUM_PROPAGATION": "1"})["propagation"] is True)
 chk("and any other value does not", presence_with(setting={"RETICULUM_PROPAGATION": "yes"})["propagation"] is False)
 chk("a malformed registry value reaches nobody", presence_with(registry={"propagation": "nope"})["hub_propagation"] is None)
