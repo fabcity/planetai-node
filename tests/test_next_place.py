@@ -363,6 +363,22 @@ def the_first_answer_is_waited_for_and_the_page_says_so():
     assert min(got[4]) >= 60_000 and got[5] == [20_000], got[4:]
 
 
+def the_box_stands_beside_the_wait_for_the_kilometre():
+    got = node("""const kept = ANSWERS['place/kilometre']; let land; ANSWERS['place/kilometre'] = () => new Promise(r => { land = r; });
+      await wake(); const a = el('nx-place-none').innerHTML; land(kept); await settle(); out([a, el('nx-place-none').innerHTML]);""")
+    assert "working out" in got[0] and '<nx-pile data-v="box">' in got[0] and "nx-pile" not in got[1], got
+
+
+def a_layer_asked_on_its_own_has_the_small_pile_until_it_is_in():
+    got = node("""let land; ANSWERS['frame/green'] = () => new Promise(r => { land = r; }); await wake();
+      const a = html('legend'); await press(pick('lay')('green')); const b = html('legend');
+      land({ shapes: [] }); await settle(); const c = html('legend');
+      ANSWERS['frame/picture'] = 'down'; await press(pick('lay')('heat')); await settle();
+      out([a, b, c, html('legend')]);""", plan=PLAN | {"green": None})
+    assert "nx-pile" not in got[0] and '<nx-pile data-v="one" data-layer="green">' in got[1] and "Asking the node for this layer." in got[1], got[1]
+    assert "nx-pile" not in got[2] and "nx-pile" not in got[3], got[2:]
+
+
 if __name__ == "__main__":
     for name, test in list(globals().items()):
         if callable(test) and not name.startswith("_") and name not in ("square", "cell", "node", "plain_", "named", "legend_"):

@@ -12,7 +12,7 @@ function watch() {
     if (!root) { if (seen.shown && !seen.gone) seen.gone = now; return; }
     seen.shown ||= now;
     if (root.getAttribute('aria-hidden') !== 'true') note('the drawing is read aloud');
-    if (document.activeElement && document.activeElement !== document.body) note('the drawing moved the focus');
+    if (document.activeElement && document.activeElement !== document.body && document.activeElement.id !== 'nx-again') note('the drawing moved the focus');
     if (document.documentElement.scrollWidth > innerWidth) note('the drawing runs off the side');
     const names = [...root.querySelectorAll('.nx-load-n')];
     seen.names = Math.max(seen.names, names.length);
@@ -83,5 +83,41 @@ export async function run(page) {
   await still.waitForTimeout(200);
   if (await there(still)) said.push('with less motion the drawing still holds the page');
   await still.context().close();
+
+  /* the node goes quiet and is asked again by hand: the page's own pile steps out to the middle */
+  const quiet = await fresh();
+  await quiet.waitForFunction(() => window.seen.gone, null, { timeout: 15000 }).catch(() => {});
+  const asked = /\/(health|layers|issues)(\?|$)/;
+  if (await quiet.evaluate(() => !document.getElementById('nx-again').hidden)) said.push('the key to ask again shows while the node answers');
+  await quiet.route(asked, r => r.abort());
+  await quiet.evaluate(() => NX.load());
+  if (!await quiet.isVisible('#nx-again')) said.push('a silent node has no key to ask it again');
+  else {
+    await quiet.unroute(asked);
+    let let_go; const held = new Promise(r => { let_go = r; });
+    await quiet.route(asked, async r => { await held; await r.continue(); });
+    const from = await quiet.evaluate(() => { scrollTo(0, 0); const b = document.querySelector('#nx-stack .nx-plate[data-layer]').closest('svg').getBoundingClientRect(); return { left: b.left, top: b.top, stack: document.getElementById('nx-stack').getBoundingClientRect().top }; });
+    await quiet.focus('#nx-again');
+    await quiet.keyboard.press('Enter');
+    const start = await quiet.evaluate(() => { const e = document.querySelector('.nx-load-s'); if (!e) return null; const b = e.getBoundingClientRect(); return { left: b.left, top: b.top }; });
+    if (!start) said.push('asking again draws nothing');
+    else if (from.stack <= size.height * .75) {
+      await quiet.waitForTimeout(700);
+      const mid = await quiet.evaluate(() => { const e = document.querySelector('.nx-load-s'); if (!e) return null; const b = e.getBoundingClientRect(); return { left: b.left, top: b.top, full: document.querySelectorAll('.nx-load-s:not(.wait)').length }; });
+      if (!mid) said.push('the drawing left before the node answered');
+      else {
+        if (Math.abs(mid.left - start.left) + Math.abs(mid.top - start.top) < 8) said.push('the pile does not step out of the page');
+        if (mid.full) said.push(`${mid.full} sheets still hold the old figures while the node is asked`);
+      }
+    }
+    let_go();
+    await quiet.waitForFunction(() => !document.querySelector('.nx-load'), null, { timeout: 15000 }).catch(() => said.push('the drawing never leaves after asking again'));
+    await quiet.waitForTimeout(300);
+    const after = await quiet.evaluate(() => ({ left: document.querySelectorAll('[class*="nx-load"]').length, key: !document.getElementById('nx-again').hidden, focus: document.activeElement && document.activeElement.tagName }));
+    if (after.left) said.push(`asking again left ${after.left} pieces of the drawing behind`);
+    if (after.key) said.push('the key to ask again stays after the node answers');
+    if (after.focus !== 'H1') said.push(`asking again left the focus on ${after.focus}`);
+  }
+  await quiet.context().close();
   return [...new Set(said)];
 }

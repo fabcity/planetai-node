@@ -424,6 +424,13 @@ stays for about three seconds. A click, a tap, a key or a scroll shows the page 
 in your system there is no wait. After five seconds without an answer it says it is still asking, and after eight that
 the node did not answer. It does not come back when the page checks for new readings.
 
+When the node has stopped answering, the page says so and has an **Ask the node again** button. Press it and your layers
+step out of the page to the middle, empty, and are read again. The same happens when your network comes back. If the node
+still does not answer, the page goes back to the figures it had.
+
+A smaller pile of sheets shows beside some other waits, such as the map being fetched or the report being written. It
+appears only when the wait is longer than a moment.
+
 Now begins with one sentence about how the place is at this moment. Under it every layer your node can hold is a sheet
 in a stack, and beside the stack each layer has a key with its name, its figure, when that figure is from and how it
 stands: live, a model, partial or not read. A layer with nothing to show says why. When a drawing has shapes for some of

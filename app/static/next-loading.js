@@ -1,12 +1,15 @@
-/* The drawing shown while the node is asked for the first time: a pile of sheets, one for each layer it names, beside a
-   list of their names. A sheet takes the page's own drawing once the node's answer for that layer is in, from the ground
-   up. When all are read the pile opens out, and each sheet, line, square and name steps to its place on Now. It is
-   decoration: the page under it is drawn as usual, and a press, a key or a scroll shows it. A poll never plays it. */
+/* The drawing shown while the node is asked: a pile of sheets, one for each layer it names, beside a list of their
+   names. A sheet takes the page's own drawing once the node's answer for that layer is in, from the ground up. When all
+   are read the pile opens out, and each sheet, line, square and name steps to its place on Now. It plays on the first
+   asking, after a token is typed, when a person presses `Ask the node again` and when the network comes back to a silent
+   page; asked again, the page's own pile first steps out to the middle. It is decoration: the page under it is drawn as
+   usual, and a press, a key or a scroll shows it. A poll never plays it. */
 const NXLoad = (() => {
   const { esc, say, caps } = NX;
-  const TICK = 1000 / 12, REST = 2, WHOLE = 4, LAND = 7, SHOW = 4, CUT = 5;   /* ticks: a sheet's climb, opening out, stepping to the page, the cards, shutting */
+  const REST = 2, WHOLE = 4, LAND = 7, SHOW = 4, CUT = 5;   /* ticks: a sheet's climb, opening out, stepping to the page, the cards, shutting */
   const SLOW = 5000, SILENT = 8000, LATE = 2000;      /* said at five and eight seconds; how long past the hold a drawing is waited for */
-  const A = 175, B = 66.5, SHEET = `M0 ${-B}L${A} 0L0 ${B}L${-A} 0Z`, MID = 'M0.0 -3.0L2.6 -1.5L2.6 1.5L0.0 3.0L-2.6 1.5L-2.6 -1.5Z';
+  const OUT = 5, STEP = 60;                           /* the steps out of the page to the middle, when the node is asked again */
+  const { TICK, A, B, SHEET, lift, ease, drawing } = NXPile;
   const READS = ['the node', 'its layers', 'its readings'], KEPT = ['health', 'layers', 'issues'];
   let run = null;
 
@@ -24,21 +27,11 @@ const NXLoad = (() => {
   const show = (e, is) => { e.style.visibility = is ? '' : 'hidden'; };
   const holding = () => { const t = String(getComputedStyle(document.documentElement).getPropertyValue('--motion-asking-hold')).trim(), n = parseFloat(t) || 0; return /ms$/.test(t) ? n : n * 1000; };
   const lerp = (a, b, q) => Object.fromEntries(Object.keys(b).map(k => [k, a[k] + (b[k] - a[k]) * q]));
-  const ease = x => x * x * (3 - 2 * x);
 
-  /* ---- the pile. y counts up from the ground sheet's middle, in the sheet's own units. The sheets near the open one, f, stand apart. ---- */
-  const SHUT = 9, OPEN = [104, 46, 15];
-  const lift = (n, f) => { const y = [0]; for (let i = 0; i < n - 1; i++) { const d = Math.abs(i - f), k = Math.floor(d), a = OPEN[k] || 0, b = OPEN[k + 1] || 0; y.push(y[i] + SHUT + a + (b - a) * (d - k)); } return y; };
-  const tall = n => Math.max(0, ...Array.from({ length: n * 3 }, (_, i) => lift(n, i / 3)[n - 1]));
+  /* ---- the pile. Its shape is in next-pile.js ---- */
+  const tall = n => NXPile.tall(n);
   const even = n => Array.from({ length: n }, (_, i) => (n > 1 ? i * tall(n) / (n - 1) : 0));
 
-  /* the page's own drawing of a sheet, without pictures; nothing while the node's shapes are still on their way */
-  function drawing(l) {
-    if (l.more) return '';
-    const inside = NXStack.face(l);
-    if (NXStack.waits(l)) return null;
-    return inside.replace(/<clipPath[\s\S]*?<\/clipPath>/g, '').replace(/<image\b[^>]*>(<\/image>)?/g, '') + (l.figure ? `<path class="nx-mid" d="${MID}"/>` : '');
-  }
   const svg = inside => `<svg class="nx-load-svg" viewBox="${-A} ${-B} ${2 * A} ${2 * B}" aria-hidden="true" focusable="false"><path class="nx-plate" d="${SHEET}"/>${inside}<path class="nx-edge" d="${SHEET}"/></svg>`;
 
   function start() {
@@ -53,7 +46,8 @@ const NXLoad = (() => {
     const stop = new AbortController(), opt = { signal: stop.signal, passive: true };
     run = { t0: Date.now(), root, stage, back, scr, said, p, read, lead, stop, sheets: [el('nx-load-s wait', stage)], rows: [], layers: null, f: 0, q: 0, phase: 'open', step: 0 };
     run.sheets[0].innerHTML = svg('');
-    for (const name of ['click', 'keydown', 'wheel', 'touchmove', 'scroll', 'resize', 'hashchange']) addEventListener(name, end, opt);
+    for (const name of ['click', 'keydown', 'wheel', 'touchmove', 'resize', 'hashchange']) addEventListener(name, end, opt);
+    addEventListener('scroll', () => { if (!(run.scrolled && !scrollY)) end(); }, opt);      /* its own step to the top is nobody's scroll */
     root.addEventListener('pointerdown', ev => ev.preventDefault());     /* focus stays where it was */
     document.addEventListener('visibilitychange', () => { if (document.hidden) end(); }, opt);
     document.body.append(root);
@@ -65,15 +59,73 @@ const NXLoad = (() => {
     const r = run; run = null;
     clearInterval(r.id); r.stop.abort(); r.root.remove();
     for (const row of r.rows) row.classList.remove('nx-load-off');
+    if (r.held) focusBack();
+  }
+  /* to the key that was pressed, where the page still shows it, or else to the heading */
+  function focusBack() {
+    const key = $('#nx-again'), to = !key.hidden ? key : $('.nx-door:not([hidden]) h1') || $('#nx-head');
+    if (!to.hasAttribute || !to.hasAttribute('tabindex')) to.setAttribute('tabindex', '-1');
+    to.focus({ preventScroll: true });
+  }
+
+  /* asked again from the page: its own pile steps out of its place to the middle, and the asking starts from there */
+  function again(stale) {
+    if (run) return;
+    const held = document.activeElement === $('#nx-again'), stack = $('#nx-stack');
+    const box = stack && !$('#nx-now').hidden ? rect(stack) : null;
+    start();
+    if (!run) return;
+    Object.assign(run, { again: true, skip: !!stale, held });
+    if (!box) return;                                 /* no pile on this tab */
+    const seen = box.width && box.top >= 0 && box.top <= innerHeight * .75;
+    if (seen && holding() && ((NX.data.layers || {}).layers || []).length) stepOut(box); else top();
+  }
+  function top() {
+    if (!scrollY) return;
+    run.scrolled = true; scrollTo({ top: 0, behavior: 'instant' });
+  }
+  /* The exact way of `land`, backwards. What the page knew leaves its sheets from the sky down on the way. */
+  function stepOut(box) {
+    const r = run;
+    clearInterval(r.id);
+    parts([...NX.data.layers.layers].reverse());
+    r.white = true; r.phase = 'ask'; r.f = 0;
+    r.layers.forEach((l, i) => read(i));
+    draw();                                           /* where each thing stands in the middle */
+    places(box);
+    r.phase = 'out'; r.step = 0;
+    show(r.said, false); place(1);
+    r.id = setInterval(stepping, STEP);
+  }
+  function stepping() {
+    const r = run, n = r.layers.length, step = ++r.step;
+    const many = Math.max(3, Math.ceil(n / OUT));                 /* three a step, more where the pile is too tall for that */
+    for (let i = n - 1 - (step - 1) * many; i >= 0 && i > n - 1 - step * many; i--) {
+      r.got[i] = false; r.sheets[i].innerHTML = svg(''); r.sheets[i].className = 'nx-load-s wait';
+      r.marks[i].className = 'nx-load-q'; r.cut[i] = true;
+    }
+    place(1 - ease(step / OUT));
+    if (step < OUT) return;
+    clearInterval(r.id);
+    r.phase = 'ask'; r.back.style.clipPath = ''; show(r.said, true); top();
+    for (const list of [r.sheets, r.names, r.marks]) list.forEach(e => show(e, true));
+    draw();
+    r.id = setInterval(tick, TICK);
   }
 
   /* the layers are in: a sheet and a line of the list for each, the ground first */
   function begin(now) {
     const r = run, layers = [...(NX.data.layers.layers || [])].reverse(), n = layers.length, short = !!$('#nx-now').hidden;
-    r.layers = layers; r.short = short; r.at = now; r.hold = short ? 0 : holding(); r.still = !holding();
+    r.short = short; r.at = now; r.hold = short ? 0 : holding(); r.still = !holding();
     if (!n || r.still) return end();
+    r.phase = 'open';
     r.dur = short ? n * TICK : Math.max(n * REST * TICK, r.hold - (now - r.t0) - 2 * WHOLE * TICK);
-    r.sheets[0].remove();
+    parts(layers);
+  }
+  function parts(layers) {
+    const r = run, n = layers.length;
+    for (const list of [r.sheets, r.names, r.marks, r.rules]) (list || []).forEach(e => e.remove());
+    r.layers = layers; r.cut = [];
     r.sheets = layers.map(l => { const e = el('nx-load-s wait', r.stage); e.dataset.layer = l.key; e.dataset.colour = l.colour; e.innerHTML = svg(''); return e; });
     const part = (cls, l) => { const e = el(cls, r.stage); e.dataset.colour = l.colour; return e; };
     r.names = layers.map(l => { const e = part('nx-load-n', l); e.textContent = caps(say(l.name)); return e; });
@@ -96,7 +148,7 @@ const NXLoad = (() => {
 
   function tick() {
     const r = run, now = Date.now(), past = now - r.t0;
-    if (!r.layers) {
+    if (!r.layers || r.phase === 'ask') {
       if (!r.answered) {
         if (past >= SILENT) say2('The node did not answer. This page asks it again by itself.');
         else if (past >= SLOW) say2('Still asking the node.');
@@ -148,19 +200,19 @@ const NXLoad = (() => {
     const r = run, n = r.layers ? r.layers.length : 1, L = layout(n);
     put(r.scr, { left: L.x, top: L.y, width: L.W, height: L.H });
     put(r.said, L.side ? { left: L.x + L.W + L.gap, top: L.y + L.H - 150, width: L.words, height: 150 } : { left: L.x, top: L.y + L.H + 22, width: L.W, height: 'auto' });
-    r.read.forEach((e, i) => { e.dataset.in = NX.data[KEPT[i]] ? '1' : ''; });
+    r.read.forEach((e, i) => { e.dataset.in = NX.data[KEPT[i]] && (!r.again || r.answered) ? '1' : ''; });   /* asked again, what it had before is not an answer */
     const whole = r.phase !== 'open', flat = even(n);
     const y = !r.layers ? [0] : whole ? lift(n, r.f).map((v, i) => v + (flat[i] - v) * r.q) : lift(n, r.f);
     const box = i => ({ left: L.cx - L.a, top: L.base - y[i] * L.k - B * L.k, width: 2 * L.a, height: 2 * B * L.k });
     r.sheets.forEach((e, i) => { put(e, box(i)); });
     r.lead.forEach(e => show(e, false));
     if (!r.layers) return;
-    const on = whole ? -1 : Math.round(r.f), tx = L.cx + L.a + 2 * L.go;
+    const on = whole || r.phase === 'ask' ? -1 : Math.round(r.f), tx = L.cx + L.a + 2 * L.go;
     r.sheets.forEach((e, i) => { e.className = 'nx-load-s' + (r.got[i] ? '' : ' wait') + (i === on ? ' on' : ''); });
     for (let i = 0; i < n; i++) {
       const row = L.list - (n > 1 ? i * L.pitch : 0), mine = r.rules[i], q = Math.min(7, Math.max(4, L.line - 6));
       const type = L.line < 16 ? { fontSize: Math.max(8, L.line - 2), lineHeight: L.line.toFixed(1) + 'px' } : { fontSize: '', lineHeight: '' };
-      r.names[i].className = 'nx-load-n' + (r.got[i] ? ' got' : '') + (i === on ? ' on' : '');
+      r.names[i].className = 'nx-load-n' + (r.got[i] || r.white ? ' got' : '') + (i === on ? ' on' : '');
       r.marks[i].className = 'nx-load-q' + (r.got[i] ? ' got' : '') + (i === on ? ' on' : '');
       put(r.names[i], { left: tx + 14, top: row - Math.min(16, L.line) / 2, maxWidth: L.room, ...type });
       put(r.marks[i], { left: tx, top: row - q / 2, width: q, height: q });
@@ -177,10 +229,9 @@ const NXLoad = (() => {
 
   /* all read: to the places on Now where they are shown, or else the pile shuts and the names go with it */
   const rect = e => { const b = e.getBoundingClientRect(); return { left: b.left, top: b.top, width: b.width, height: b.height }; };
-  function leave() {
-    const r = run, stack = $('#nx-stack'), to = stack && !r.short ? rect(stack) : null;
-    r.step = 0;
-    if (!to || !to.height || to.top > innerHeight) { r.phase = 'shut'; return; }
+  /* where each sheet, name and card edge stands on the page; none for a layer that is folded away there */
+  function places(box) {
+    const r = run, stack = $('#nx-stack');
     const found = sel => new Map([...stack.querySelectorAll(sel)].map(e => [e.dataset.layer, e]));
     const plates = found('.nx-plate[data-layer]'), keys = found('button.nx-key[data-layer]');
     r.to = r.layers.map(l => {
@@ -191,12 +242,11 @@ const NXLoad = (() => {
     });
     r.to.forEach((t, i) => { if (!t) for (const e of [r.sheets[i], r.names[i], r.marks[i]]) show(e, false); });
     r.rules.forEach(e => show(e, false));
-    show(r.said, false);
-    r.stack = to; r.phase = 'land';
+    r.stack = box;
   }
-  function land() {
-    const r = run, q = ease(++r.step / LAND), to = r.stack;
-    const now = lerp(r.box, to, q);
+  /* between the middle (q 0) and the page (q 1): the screen, the sheets, the names, the card edges and the lines */
+  function place(q) {
+    const r = run, now = lerp(r.box, r.stack, q);
     put(r.scr, now);
     r.back.style.clipPath = `inset(${now.top.toFixed(1)}px ${(innerWidth - now.left - now.width).toFixed(1)}px ${(innerHeight - now.top - now.height).toFixed(1)}px ${now.left.toFixed(1)}px)`;
     r.to.forEach((t, i) => {
@@ -205,8 +255,20 @@ const NXLoad = (() => {
       put(r.sheets[i], sheet); put(r.names[i], { ...lerp(from.name, t.name, q), maxWidth: 'none', fontSize: '', lineHeight: '' }); put(r.marks[i], mark);
       const x0 = sheet.left + sheet.width, y0 = sheet.top + sheet.height / 2;
       put(r.rules[i], { left: x0, top: y0, width: Math.max(0, mark.left - x0), height: 1.25 });
-      show(r.rules[i], mark.left > x0);
+      show(r.rules[i], mark.left > x0 && !r.cut[i]);
     });
+  }
+  function leave() {
+    const r = run, stack = $('#nx-stack'), to = stack && !r.short ? rect(stack) : null;
+    r.step = 0;
+    if (!to || !to.height || to.top > innerHeight) { r.phase = 'shut'; return; }
+    places(to);
+    show(r.said, false);
+    r.phase = 'land';
+  }
+  function land() {
+    const r = run;
+    place(ease(++r.step / LAND));
     if (r.step < LAND) return;
     r.rows = [...$('#nx-stack').querySelectorAll('.nx-lay')];
     for (const row of r.rows) row.classList.add('nx-load-off');
@@ -233,11 +295,12 @@ const NXLoad = (() => {
     r.root.style.clipPath = `inset(${(step - WHOLE) * 100 / CUT}% 0 0 0)`;
   }
 
-  NX.on('data', () => { if (run) run.answered = true; });
+  NX.on('data', () => { if (!run) return; if (run.skip) run.skip = false; else run.answered = true; });
+  NX.on('again', again);
   /* A node that shut its readings is asked again with the token a person typed: the one other time they are asked for. */
   document.getElementById('nx-unlock').addEventListener('submit', () => {
-    if (NX.state.phase === 'refused' && (document.getElementById('nx-admin').value.trim() || document.getElementById('nx-act').value.trim())) start();
+    if (NX.state.phase === 'refused' && (document.getElementById('nx-admin').value.trim() || document.getElementById('nx-act').value.trim())) again();
   });
   start();
-  return { end };
+  return { end, small: NXPile.small };
 })();

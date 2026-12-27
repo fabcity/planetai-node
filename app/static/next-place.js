@@ -41,6 +41,7 @@
   /* ---- asking ---- */
   const sig = () => `${NX.state.viewOnly}|${Math.floor(Date.parse((NX.data.layers || {}).as_of || 0) / TEN_MINUTES)}`;
   const waits = new Set();   /* the sizes asked for and not yet here */
+  const asking = new Set();  /* the single drawings asked for and not yet here */
   async function km(size) {
     waits.add(size);
     if (!got.km[size]) fill();                                      /* the first answer is slow: say so until it lands */
@@ -74,7 +75,7 @@
   const shapeOf = key => ((layers().find(l => l.key === key) || {}).drawing || {}).shape;
   async function shape(name) {
     if (!name || got.frame[name] !== undefined) return;
-    got.frame[name] = null;
+    got.frame[name] = null; asking.add(name);
     try {
       if (name !== 'picture') got.frame[name] = await NX.get(`frame/${name}?sheet=1`);
       else {
@@ -82,6 +83,7 @@
         if (globalThis.createImageBitmap) got.frame[name] = { image: await createImageBitmap(p.pixels), half: p.half };
       }
     } catch (e) { /* the node keeps none of it, or this screen may not ask */ }
+    finally { asking.delete(name); }
   }
 
   /* ---- the cells ---- */
@@ -305,6 +307,7 @@
     const credit = [...new Set(credits.flatMap(x => [(x.licence || {}).credit, (got.frame[x.drawing && x.drawing.shape] || {}).credit].flat()).filter(Boolean))];
     const when = (got.km[st.size] || {}).map_at;
     return `<ul class="nx-pl-legend">${signs.join('')}</ul>`
+      + (l && asking.has(framed()) ? `<p class="nx-pl-one"><nx-pile data-v="one" data-layer="${esc(l.key)}"></nx-pile>Asking the node for this layer.</p>` : '')
       + (left.length ? `<p class="nx-small">Not all of it is drawn. Left out here: ${left.join(', ')}.</p>` : '')
       + `<p class="nx-small nx-pl-credit">${when ? `Map of ${NX.day(when)}. ` : ''}${esc(credit.join(' '))}</p>`;
   }
@@ -398,8 +401,10 @@
   }
   async function lay(to) {
     st.lay = to;
-    drawnBy('lays').innerHTML = column(); views();
-    await shape(framed());
+    drawnBy('lays').innerHTML = column();
+    const sent = shape(framed());
+    views();                                          /* the legend says the layer is on its way */
+    await sent;
     views();
     paint();
   }
@@ -599,7 +604,7 @@
     const k = got.km[st.size], none = drawnBy('none');
     const why = waits.has(st.size) && !k ? WORKING : got.status === 401 || got.status === 403 ? NO_KEY : got.status === 404 ? esc(got.why)
       : got.status ? 'The node did not answer for the kilometre. This page asks again in a few minutes.' : k && !k.map_at ? NO_MAP : '';
-    none.innerHTML = why || (got.late ? NX.LATE : ''); none.hidden = !none.innerHTML;
+    none.innerHTML = why === WORKING ? why + '<nx-pile data-v="box"></nx-pile>' : why || (got.late ? NX.LATE : ''); none.hidden = !none.innerHTML;
     drawnBy('mods').hidden = !!why;
     drawnBy('report').hidden = !!why;
     if (why || !k) return;

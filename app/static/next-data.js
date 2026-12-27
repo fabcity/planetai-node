@@ -182,7 +182,7 @@ const NXData = (() => {
       + (wide ? '' : `<ul class="nx-d-past">${list.slice().reverse().filter(d => sums[d]).map(d => `<li><span>${esc(distName(d))}</span><b>${sums[d].past != null ? esc(pastWords(sums[d])) : ''}</b>${(v.provenance || {})[d] ? stamp(v.provenance[d]) : ''}<span class="nx-d-ksub">${esc(highWords(sums[d], dp, about.unit))}, ${esc(atWords(sums[d]))}</span></li>`).join('')}</ul>`);
   }
   function drawWeek() {
-    if (!extra) return '<p class="nx-d-say">Asking the node for its week.</p>';
+    if (!extra) return '<p class="nx-d-say"><nx-pile data-v="key"></nx-pile>Asking the node for its week.</p>';
     const list = weekIssues();
     if (!list.length) return `<p class="nx-d-say">${esc(NX.need(['sensor']) || (extra.days ? 'This node has no hourly reading in the last seven days.' : 'The node did not send its week.'))}</p>`;
     return '<p class="nx-d-say">Seven days, hour by hour. Press or drag on a drawing, or use the arrow keys, to read an hour.</p>'
@@ -295,7 +295,7 @@ const NXData = (() => {
     return `<p class="nx-d-say">${esc((p.model || {}).name || 'A model')} forecasts this node’s own readings.</p>${rows ? `<ul class="nx-d-fore">${rows}</ul>` : ''}`;
   }
   function drawAge() {
-    if (!extra) return '<p class="nx-d-say">Asking the node for its models.</p>';
+    if (!extra) return '<p class="nx-d-say"><nx-pile data-v="key"></nx-pile>Asking the node for its models.</p>';
     const list = sources(), as_of = Date.parse((NX.data.layers || {}).as_of);
     if (!list.length) return `<p class="nx-d-say">${esc(NX.need(['model']) || 'This node holds no model, map or satellite figure yet.')}</p>` + forecast();
     const hue = new Map(list.map((s, i) => [s.id, SOURCE_HUES[i % SOURCE_HUES.length]]));

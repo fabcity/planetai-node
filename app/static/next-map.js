@@ -374,7 +374,7 @@
   function measuring() {
     if (state.tool !== 'measure') return '';
     const said = !points.length ? 'Press the map where you start.' : points.length < 2 ? 'Press where you want to measure to.'
-      : !measured ? 'Asking the node.' : measured.failed ? 'The node did not measure it. Press once more.' : '';
+      : !measured ? '<nx-pile data-v="key"></nx-pile>Asking the node.' : measured.failed ? 'The node did not measure it. Press once more.' : '';
     return `<div class="nx-map-measure"><p class="nx-kick">Measure</p>${said ? `<p class="nx-small">${said}</p>` : `<p class="nx-map-total">${esc(long(measured.total_m))}</p>`}`
       + (points.length ? key('clear', '', 'start again', null) : '') + '</div>';
   }
@@ -450,7 +450,8 @@
     if (state.base !== 'satellite') state.year = '';
     const locked = NX.state.viewOnly && !got.node, frame = drawnBy('frame');
     const none = !locked && got.meta && got.plan && !bases().length;
-    const empty = locked ? `<p>${esc(NX.need(['token']))}</p>` : none ? '<p>This node holds nothing to draw the map with yet.</p>' : '';
+    const empty = locked ? `<p>${esc(NX.need(['token']))}</p>` : none ? '<p>This node holds nothing to draw the map with yet.</p>'
+      : loading && !bases().length ? '<div class="nx-map-wait"><nx-pile data-v="box"></nx-pile><p class="nx-small">Asking the node for its map.</p></div>' : '';
     drawnBy('meta').textContent = note();
     set('empty', empty); set('missing', locked ? '' : missing());
     frame.hidden = !!empty || !bases().length || !middle();
@@ -578,7 +579,9 @@
   }
   async function draw() {
     drawnBy('kick').textContent = NX.caps(['Map', (NX.data.health || {}).city].filter(Boolean).join(' · '));
-    await read();
+    const asked = read();
+    render();                                        /* the empty pane says it is waiting */
+    await asked;
     render(); redraw();
     await start();
     render();

@@ -38,8 +38,11 @@ code { font: 500 .92em/1.4 var(--mono); }
 #nx-main:focus, .nx-door h1:focus { outline: none; }
 #nx-main, #nx-foot, .nx-note { max-width: 1328px; margin-inline: auto; }
 
+/* asked again by a person: it says so while the node has not answered */
+#nx-again[aria-disabled="true"] { opacity: .55; cursor: progress; }
+
 /* anything a script hides stays hidden, whatever its class says about display */
-#nx-state[hidden], #nx-why[hidden], #nx-unlocker[hidden], #nx-unlock[hidden], #nx-asker[hidden], .nx-door[hidden],
+#nx-state[hidden], #nx-again[hidden], #nx-why[hidden], #nx-unlocker[hidden], #nx-unlock[hidden], #nx-asker[hidden], .nx-door[hidden],
 #nx-lead[hidden], #nx-open[hidden], #nx-back[hidden] { display: none; }
 
 .nx-skip { position: absolute; left: 16px; top: -60px; z-index: 5; padding: 10px 14px; background: var(--nx-ink); color: var(--nx-ground); }
@@ -468,3 +471,12 @@ button.nx-dial[aria-pressed="true"] { border-color: var(--nx-amber); box-shadow:
   .nx-mh { padding-inline: 12px; letter-spacing: .39px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+
+/* the small pile beside a sentence that says the page is waiting (next-pile.js) */
+nx-pile { display: block; width: max-content; max-width: 100%; margin: 0 auto 8px; color: var(--nx-ink); }
+nx-pile[data-v="key"] { display: inline-block; vertical-align: middle; margin: 0 8px 0 0; }
+.nx-pile { display: block; max-width: 100%; height: auto; overflow: visible; }
+.nx-pile .nx-plate { cursor: auto; pointer-events: none; }
+.nx-pile-s .nx-edge { stroke-opacity: .75; vector-effect: non-scaling-stroke; stroke-width: 1px; }
+.nx-pile-s.wait .nx-edge { fill-opacity: 0; stroke-dasharray: 3 3; }
+.nx-pile-s.on .nx-edge { stroke-width: 2px; stroke-opacity: 1; }

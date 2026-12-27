@@ -214,6 +214,7 @@ aside.nx-pl-hand { display: grid; gap: 8px; align-content: start; width: auto; h
 .nx-pl-key { padding: 0 10px 10px; background: var(--nx-ground); color: var(--nx-ink); }
 .nx-pl-key .nx-pl-legend { border-top: 0; }
 .nx-pl-key p { margin: 8px 0 0; }
+.nx-pl-one { text-align: center; }
 /* the fold of the lower parts, for a narrow screen only */
 .nx-pl-fold, .nx-pl-sum { display: none; }
 @media (max-width: 760px) {

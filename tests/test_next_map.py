@@ -236,6 +236,13 @@ def test_a_note_is_drawn_in_the_colour_the_node_gives_its_number():
     assert colours == ["#ff0000"], colours
 
 
+def test_the_empty_pane_has_the_box_while_the_map_is_fetched():
+    before, after = node("""const lands = []; const hold = (path, v) => { ANSWERS[path] = () => new Promise(r => lands.push(() => r(v))); };
+      hold('ground/meta', META); hold('place/geojson', ANSWERS['place/geojson']);
+      await boot(); const a = $('nx-map-empty').innerHTML; for (const land of lands) land(); await tick(); out([a, $('nx-map-empty').innerHTML]);""")
+    assert '<nx-pile data-v="box">' in before and "Asking the node for its map." in before and after == "", (before, after)
+
+
 for name, fn in list(globals().items()):
     if name.startswith("test_"):
         fn()

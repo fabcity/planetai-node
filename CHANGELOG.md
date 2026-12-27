@@ -13,7 +13,8 @@ one more feed for the board. Your node also opens on a new page, with its Now, P
   `/ui?layout=doors#place/report` for now, see [Sharing](docs/site/sharing.md#a-public-link-for-the-report-and-the-wall).
 
 - **27 Dec: the new page shows your layers while it asks the node.** The sheets are drawn from the ground up as the
-  answers arrive, and then move to their places on Now. Any click, tap or key shows the page straight away.
+  answers arrive, and then move to their places on Now. Any click, tap or key shows the page straight away. A silent
+  page now has an **Ask the node again** button, and other waits show a small pile of sheets.
 - **27 Dec: the printed report is checked.** Each change now prints it from a made-up place and looks for room names,
   coordinates and drawings that leave their frame.
 - **27 Dec: the report's sentences have a place in Set up.** Under **Suggestions** you can read every sentence the long
