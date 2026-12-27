@@ -12,6 +12,15 @@ one more feed for the board. Your node also opens on a new page, with its Now, P
   thing. A phone opening `/` stays on the new page. If you shared a public link, share it as `/ui?layout=doors#wall` and
   `/ui?layout=doors#place/report` for now, see [Sharing](docs/site/sharing.md#a-public-link-for-the-report-and-the-wall).
 
+- **27 Dec: the printed report is checked.** Each change now prints it from a made-up place and looks for room names,
+  coordinates and drawings that leave their frame.
+- **27 Dec: the report's sentences have a place in Set up.** Under **Suggestions** you can read every sentence the long
+  report may put under a layer, change it, add your own, switch one off and mark the list as read. See
+  [the two reports](docs/site/report.md#the-two-reports).
+- **27 Dec: the long report has its own page, and it prints.** Press **write a report** at the top of
+  the new page, or go to `/?layout=report`. A house can write it without the rooms and pass that one on. Print it,
+  or save it as a PDF, and it comes out on four pages, more with many layers. See
+  [the two reports](docs/site/report.md#the-two-reports).
 - **27 Dec: your own pages work on the new page too.** Press **+** after the doors at `/?layout=next`. A page there is a
   list of layers, each with its sheet, and it is the same page you have at `/`. See
   [A page of your own](docs/site/dashboard.md#a-page-of-your-own).

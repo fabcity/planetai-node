@@ -186,6 +186,7 @@ for kind, lang, rooms in BOTH:
     check(r["written_at"] == iso(NOW.replace(microsecond=0)), f"{tag}: written_at {r['written_at']}")
     check((given, b) == before, f"{tag}: writing changes nothing it was given")
     check([x["key"] for x in r["layers"]] == [x["key"] for x in given["layers"]] and len(r["layers"]) >= 12, f"{tag}: every layer of /layers")
+    check([x["colour"] for x in r["layers"]] == [x["colour"] for x in given["layers"]], f"{tag}: each layer keeps its own colour")
     for x in r["layers"]:
         check(x["name"] and (x["could"] and x["could"]["text"] or x["reason"]), f"{tag}: {x['key']} has a suggestion or says why not")
         check(x["figure"] or x["reason"] or x["line"], f"{tag}: {x['key']} says something")

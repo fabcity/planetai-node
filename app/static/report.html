@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Report</title>
+<link rel="stylesheet" href="static/tokens.css">
+<link rel="stylesheet" href="static/planetai-theme.css">
+<link rel="stylesheet" href="static/next.css">
+<link rel="stylesheet" href="static/report.css">
+<script defer src="static/report.js"></script>
+<script defer src="static/next-stack.js"></script>
+</head>
+<body>
+<header class="rp-top">
+  <a class="nx-tool" href="?layout=next#place">Back to Place</a>
+  <div class="rp-keys">
+    <button type="button" class="nx-tool" id="rp-rooms" hidden>Without the rooms</button>
+    <button type="button" class="nx-tool" id="rp-again" hidden>Write it again</button>
+    <button type="button" class="nx-tool" id="rp-download" hidden>Download the text</button>
+    <button type="button" class="nx-tool rp-print" id="rp-print" hidden>Print, or save as PDF</button>
+  </div>
+</header>
+<main id="rp-main">
+  <p class="rp-note" id="rp-note" hidden></p>
+  <p class="rp-status" id="rp-status" role="status">The node is writing the report.</p>
+  <form id="rp-unlock" class="nx-unlock" hidden>
+    <p>Whoever runs the node has both words. <code>planetai ui</code>, typed on the node, prints the admin one. They stay in this browser.</p>
+    <label for="rp-admin">Admin token, to read and to answer</label>
+    <input id="rp-admin" type="password" autocomplete="off">
+    <label for="rp-act">Reply token, only to answer</label>
+    <input id="rp-act" type="password" autocomplete="off">
+    <button type="submit" class="nx-tool">keep it here</button>
+  </form>
+  <article class="rp-sheet" id="rp-sheet" hidden></article>
+</main>
+</body>
+</html>

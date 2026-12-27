@@ -277,8 +277,8 @@ button to answer it.
 
 ## Set up
 
-The gear opens Set up, a page of its own with a sticky list of its twelve sections under five headings: This place
-(Basics, and on a private node Rooms), What it reads (Sources, Packs), How it speaks (Alerts, Model, and on a community node Subscribers), Who can see it (Sharing, Keys, This
+The gear opens Set up, a page of its own with a sticky list of its sections under five headings: This place
+(Basics, and on a private node Rooms), What it reads (Sources, Packs), How it speaks (Alerts, Model, Suggestions, and on a community node Subscribers), Who can see it (Sharing, Keys, This
 screen) and The machine (System, Machine, Updates). Point at a section, or tab to it, and it says what it is for and
 which settings it holds.
 
@@ -295,6 +295,7 @@ The sections below appear once the screen is unlocked.
 | **Alerts** | reports at the hours you choose, what interrupts between them, quiet hours, which engine sends the heat and air messages (`ALERT_ENGINE`), how many it may send a day (`ALERT_MAX_PER_DAY`), what this home has (`HOME_HAS`), mesh alerts, and whether an act needs a decision first |
 | **Model** | which model answers, on the ask pane and on Telegram alike |
 | **Packs** | every pack on the disk, one line each, a switched-off pack included: its switch, its name and how many settings it has. **+** opens what it does and its settings, and **Open all packs** opens every one, remembered by this browser; a key the pack lists under `secrets:` is masked once saved. Under them are the packs on the wild list this node does not have yet, each with **Install**, which shows who wrote the pack, where it comes from and what it brings before anything is fetched. Only the admin token can install |
+| **Suggestions** | the sentences the long report puts under each layer, saying what somebody could do. Change their words, add your own, switch one off, and mark them as read once somebody who lives there has read them all, see [the two reports](report.md#the-two-reports). Admin token to change |
 | **Subscribers** | a community node only: how many people get each of the feeds its Telegram bot offers, a pack's included, from `GET /subscribers/counts` (admin token) |
 | **Keys** | every secret, masked once saved and never shown again |
 | **Sharing** | who may read this node, and everything it sends or announces beyond this machine |

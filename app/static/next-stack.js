@@ -195,5 +195,11 @@ const NXStack = (() => {
   });
 
   /* one sheet's drawing alone, for a screen that lays the sheets out its own way */
-  return { draw, sheets, badge: w => badge(badged(w)), face: l => onSheet(l, '') };
+  /* One sheet's drawing from shapes already in hand, for a page that was sent them with its figures. Nothing is asked. */
+  const cut = (l, cuts) => {
+    frames = new Map(Object.entries(cuts || {}));
+    const k = kind(l), f = l.figure && k !== 'picture' && frames.get((l.drawing || {}).shape);
+    return sheet('', ((f && shapes(f, k)) || plain(l, '')) + (l.figure ? `<path class="nx-mid" d="${mark(3)}"/>` : ''), k);
+  };
+  return { draw, sheets, badge: w => badge(badged(w)), face: l => onSheet(l, ''), cut };
 })();
