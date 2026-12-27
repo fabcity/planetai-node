@@ -30,11 +30,13 @@ def base(sid: str) -> str:
 
 
 def _dt(ts) -> datetime:
-    return ts if isinstance(ts, datetime) else datetime.fromisoformat(ts)
+    """A moment, in UTC. Hours are compared, counted and stepped in UTC and turned local only to be printed: Python takes
+    the two 01:00s of the night the clocks go back for one, when both are written in the same zone."""
+    return (ts if isinstance(ts, datetime) else datetime.fromisoformat(ts)).astimezone(timezone.utc)
 
 
 def _utc(ts) -> str:
-    return _dt(ts).astimezone(timezone.utc).isoformat()
+    return _dt(ts).isoformat()
 
 
 def _hrs(x: float):
@@ -73,7 +75,7 @@ def _judge(x: float, line: dict) -> tuple:
     return _r(x, line.get("dp", 0)), _line_key({"kind": "sensed"}, x, line)
 
 
-def _wettest(rain: list, end: datetime) -> str | None:
+def _wettest(rain: list, end: datetime, zone: ZoneInfo) -> str | None:
     """The 3 hours with the most rain, "HH:00–HH:00" local; a block stops at the day's end. None with no rain."""
     best, at = 0.0, None
     for t0, _ in rain:
@@ -82,7 +84,8 @@ def _wettest(rain: list, end: datetime) -> str | None:
             best, at = s, t0
     if at is None:
         return None
-    return f"{at:%H:00}–{min(at + timedelta(hours=3), end):%H:00}"
+    till = min(at + timedelta(hours=3), end)
+    return f"{at.astimezone(zone):%H:00}–{till.astimezone(zone):%H:00}"
 
 
 def _next_hour(now: datetime, tz: str) -> datetime:
@@ -107,20 +110,19 @@ def build(hours: list[dict], lines: dict, tz: str, now: datetime, grid: dict) ->
     `grid` is {sensor_id: the model grid point it answered from} (`answered_at`), which is what counts a territory's cells."""
     zone = ZoneInfo(tz)
     first = now.astimezone(zone).date()
-    start = _next_hour(now, tz)
+    timed = [(_dt(h["ts"]), h) for h in hours]
     days, step = [], _cadence(hours)
     for k in range(3):
         d = first + timedelta(days=k)
-        end = datetime.combine(d + timedelta(days=1), time(0), tzinfo=zone)
-        lo = start if k == 0 else datetime.combine(d, time(0), tzinfo=zone)
-        mine = [(_dt(h["ts"]).astimezone(zone), h) for h in hours]
-        mine = [(t, h) for t, h in mine if lo <= t < end]
+        end = _dt(datetime.combine(d + timedelta(days=1), time(0), tzinfo=zone))
+        lo = _dt(_next_hour(now, tz) if k == 0 else datetime.combine(d, time(0), tzinfo=zone))
+        mine = [(t, h) for t, h in timed if lo <= t < end]
         days.append({"date": d.isoformat(), "part": "rest" if k == 0 else "day",
-                     "rows": _rows(mine, lines, end, grid, step)})
+                     "rows": _rows(mine, lines, end, grid, step, zone)})
     return days
 
 
-def _rows(steps, lines, end, grid, step) -> dict:
+def _rows(steps, lines, end, grid, step, zone) -> dict:
     def series(source, metric):
         return [(t, h[metric]) for t, h in steps if h["source"] == source and h.get(metric) is not None]
 
@@ -145,7 +147,7 @@ def _rows(steps, lines, end, grid, step) -> dict:
         value, state = _judge(mean, line)
         per = {s: (lambda x: sum(v for _, v in x) / len(x))(series(s, "fc_pm25")) for s in sids(CAMS, "fc_pm25")}
         rows["air"] = {"value": value, "unit": line.get("unit"), "metric": "fc_pm25", "of": "mean",
-                       "peak": _r(peak, line.get("dp", 0)), "peak_at": f"{peak_t:%H:%M}", "source": CAMS,
+                       "peak": _r(peak, line.get("dp", 0)), "peak_at": f"{peak_t.astimezone(zone):%H:%M}", "source": CAMS,
                        "line": line["value"], "state": state,
                        "hours_over": _hrs(sum(v > line["value"] for _, v in vals) * step[CAMS]),
                        "n": _hrs(len(vals) * step[CAMS]), **over(per, line)}
@@ -176,7 +178,7 @@ def _rows(steps, lines, end, grid, step) -> dict:
         other = [s for s in (OM, BMKG) if s != src and any(wr(s))]
         rows["wind_rain"] = {"gust": _r(max(v for _, v in gust), 0) if gust else None,
                              "rain_mm": round(total, 1) if rain else None,
-                             "rain_hours": _wettest(rain, end), "source": src,
+                             "rain_hours": _wettest(rain, end, zone), "source": src,
                              "n": _hrs(len({t for t, _ in gust + rain}) * step[src]), **({"also": other} if other else {})}
 
     wave = series(MARINE, "fc_wave_m")

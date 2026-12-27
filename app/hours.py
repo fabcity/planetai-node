@@ -62,12 +62,14 @@ def _heard(cur, reads: dict, now: datetime, tz: str, trusted: bool) -> list[tupl
         "WHERE h.bucket >= %s AND h.bucket <= %s AND h.metric = ANY(%s) " + one + indoor +
         f"AND COALESCE(s.kind, 'sensor') NOT IN ('peer', 'facility') AND {packs.public_sql('h')}",
         (buckets[0], buckets[-1], list(reads["metrics"]), *([reads["sensor_id"]] if one else [])))
-    by: dict = {b: [] for b in buckets}
+    keys = [b.astimezone(timezone.utc) for b in buckets]    # in one local zone the two 01:00s would be the same key
+    by: dict = {k: [] for k in keys}
     for r in cur.fetchall():
-        if r["bucket"] in by:
-            by[r["bucket"]].append(dict(r))
+        k = r["bucket"].astimezone(timezone.utc)
+        if k in by:
+            by[k].append(dict(r))
     place = reads.get("place")
-    values = engine._values({"aggregate": "mean", **reads}, by, buckets,
+    values = engine._values({"aggregate": "mean", **reads}, by, keys,
                             lambda r: place is None or engine._ambient(r, place))
     return [(b, v) for b, v in zip(buckets, values) if v is not None]
 
