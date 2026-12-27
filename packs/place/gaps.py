@@ -9,46 +9,38 @@ import sys
 import psycopg
 sys.path.insert(0, os.path.dirname(__file__))
 import adapter as A
+import lacks
 
-lat, lon = float(os.environ["NODE_LAT"]), float(os.environ["NODE_LON"])
 radius = int(os.getenv("PLACE_RADIUS_M", "1000"))
 node = os.getenv("NODE_NAME", "node")
 out_dir = os.getenv("PACK_OUT", "/app/out")
 
 def say(m): print(f"  · {m}", flush=True)
 
-print(f"place gaps for {node}, {radius} m around {lat:.4f}, {lon:.4f}", flush=True)
+print(f"place gaps for {node}, {radius} m around the node", flush=True)
 with psycopg.connect(os.environ["DATABASE_URL"]) as con, con.cursor() as cur:
     cur.execute("SET statement_timeout = '120s'")
     cur.execute("SELECT to_regclass('place_features') IS NOT NULL")
     if not cur.fetchone()[0]:
         raise SystemExit("no place data yet: enable the place pack and let it poll once (or: planetai run place refresh)")
     cur.execute(A.DDL); con.commit()       # `counted` below: what is within the radius, of the shapes that reach further
-    cur.execute("SELECT count(*) FROM place_features WHERE counted AND kind='building'"); osm_b = cur.fetchone()[0]; say(f"{osm_b:,} buildings on the map")
-    cur.execute("SELECT to_regclass('place_buildings_sat') IS NOT NULL"); has_sat = cur.fetchone()[0]
-    sat_b, sat_conf = 0, 0.0
-    if has_sat:
-        cur.execute("SELECT count(*), coalesce(avg(confidence),0) FROM place_buildings_sat WHERE counted AND source='open_buildings_v3'"); sat_b, sat_conf = cur.fetchone(); say(f"{sat_b:,} satellite footprints")
-    # satellite buildings with no OSM building within 3 m: the ones to draw
-    unmapped = 0
+    got = lacks.counts(cur, radius)
+    osm_b, sat_b = got["map"] or 0, got["satellite"] or 0
+    unmapped, untyped = got["only_satellite"] or 0, got["untyped"] or 0
+    no_hours, unnamed_poi, unnamed_roads = got["no_hours"] or 0, got["unnamed_places"] or 0, got["unnamed_roads"] or 0
+    say(f"{osm_b:,} buildings on the map")
+    sat_conf = None                                # footprints from another source carry no confidence
     if sat_b:
-        say("comparing the two (indexed; a few seconds)")
-        # geometry, not geography: geography casts skip the spatial index and this becomes millions of distance calculations
-        cur.execute("""SELECT count(*) FROM place_buildings_sat s WHERE s.counted AND source='open_buildings_v3' AND NOT EXISTS (
-                         SELECT 1 FROM place_features f WHERE f.counted AND f.kind='building' AND ST_DWithin(f.geom, s.geom, 0.00003))""")
-        unmapped = cur.fetchone()[0]; say(f"{unmapped:,} footprints with nothing drawn near them")
-    cur.execute("SELECT count(*) FROM place_features WHERE counted AND kind='building' AND coalesce(tags->>'building','yes')='yes'"); untyped = cur.fetchone()[0]
-    cur.execute("SELECT category, count(*) FROM place_features WHERE counted AND kind='poi' GROUP BY category"); by_cat = dict(cur.fetchall())
-    cur.execute("SELECT count(*) FROM place_features WHERE counted AND kind='poi' AND name IS NOT NULL AND NOT (tags ? 'opening_hours')"); no_hours = cur.fetchone()[0]
-    cur.execute("SELECT count(*) FROM place_features WHERE counted AND kind='poi' AND name IS NULL"); unnamed_poi = cur.fetchone()[0]
-    cur.execute("SELECT count(*) FROM place_features WHERE counted AND kind='road' AND name IS NULL AND tags->>'highway' IN ('residential','tertiary','secondary','primary','unclassified')"); unnamed_roads = cur.fetchone()[0]
+        say(f"{sat_b:,} satellite footprints")
+        cur.execute("SELECT avg(confidence) FROM place_buildings_sat WHERE counted AND source='open_buildings_v3'"); sat_conf = cur.fetchone()[0]
+        say(f"{unmapped:,} footprints with nothing drawn near them")
     cur.execute("SELECT name FROM place_features WHERE counted AND kind='poi' AND name IS NOT NULL AND NOT (tags ? 'opening_hours') ORDER BY name LIMIT 15"); sample = [r[0] for r in cur.fetchall()]
 
-expected = ["food", "market", "retail", "education", "health", "worship", "services", "lodging"]
-zero = [c for c in expected if not by_cat.get(c)]
-lines = [f"# What is unmapped around {node}", "", f"Within {radius} m of {lat:.4f}, {lon:.4f}. OpenStreetMap against Google Open Buildings.", ""]
+zero = [category for category, group in lacks.GROUPS.items() if group in got["empty"]]
+lines = [f"# What is unmapped around {node}", "", f"Within {radius} m of the node. OpenStreetMap against Google Open Buildings.", ""]
 if sat_b:
-    lines += [f"- **Buildings.** The satellite sees about **{sat_b:,}** (confidence ≥ 0.65, mean {sat_conf:.2f}); the map has **{osm_b:,}**. "
+    sure = "" if sat_conf is None else f", mean {sat_conf:.2f}"
+    lines += [f"- **Buildings.** The satellite sees about **{sat_b:,}** (confidence ≥ 0.65{sure}); the map has **{osm_b:,}**. "
               f"About **{unmapped:,}** satellite footprints have no building drawn within 3 m: those are the ones to trace."]
 else:
     lines += [f"- **Buildings.** The map has **{osm_b:,}**. No satellite footprints yet (Earth Engine not configured, or the monthly fetch has not run)."]

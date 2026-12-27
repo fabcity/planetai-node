@@ -4,7 +4,8 @@
 'use strict';
 const NX = (() => {
   const $ = s => document.querySelector(s);
-  const EVERY = 5 * 60 * 1000, PATIENCE = 20 * 1000;
+  const EVERY = 5 * 60 * 1000, SOON = 15 * 1000, PATIENCE = 20 * 1000,
+    LONG = 90 * 1000;   /* for the kilometre: the node works it out from the whole map, then keeps it */
   const held = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
   const keep = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* a private window keeps nothing */ } };
 
@@ -15,6 +16,7 @@ const NX = (() => {
 
   const data = { health: null, layers: null, issues: null, alerts: null, actions: null };
   const state = { phase: 'loading', viewOnly: true, why: '', has: {} };   /* has: what a tab asked the node for and did not get, `map: false` */
+  let starting = false, soon = 0;                          /* a 503: just after a restart, for a moment */
   let fault = false;                                       /* silent, but it did answer: with an error of its own */
 
   const heard = {};
@@ -79,7 +81,7 @@ const NX = (() => {
   /* ---- asking ---- */
   async function get(path, opt = {}) {
     const stream = opt.as === 'stream';   /* a model writes for longer than any other answer takes */
-    const patience = !stream && globalThis.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(PATIENCE) } : {};
+    const patience = !stream && globalThis.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(path.startsWith('place/kilometre') ? LONG : PATIENCE) } : {};
     const sent = token(), r = await fetch('/' + path, { cache: 'no-store', ...patience, ...opt, headers: { ...auth(), ...opt.headers } });
     if (sent && !opt.mayRefuse && (r.status === 401 || r.status === 403)) {   /* some paths are the holder's own: a no there says nothing of the key */
       refusedTokens.add(sent);
@@ -120,15 +122,17 @@ const NX = (() => {
   }
   async function ask() {
     const name = recording();
+    clearTimeout(soon); starting = false;
     try {
       await (name ? recorded(name) : live());
       Object.assign(state, { why: '' }); fault = false;
     } catch (e) {
-      fault = !!e.status && !shut(e);
+      starting = e.status === 503; fault = !!e.status && !starting && !shut(e);
       Object.assign(state, { phase: shut(e) ? 'refused' : 'silent', why: e.status ? e.message : '' });
       if (shut(e)) Object.assign(data, { layers: null, issues: null, alerts: null, actions: null });   /* what it took back is not kept on a screen */
     }
     draw(); emit('data', data);
+    if (starting && !document.hidden) soon = setTimeout(() => (document.hidden ? null : round()), SOON);   /* one that is hidden by then asks when it is looked at again */
   }
   let going = null;
   const load = () => (going = going || ask().finally(() => { going = null; }));
@@ -137,6 +141,7 @@ const NX = (() => {
   const sentence = () => ({
     loading: () => 'Asking the node for its readings.',
     silent: () => {
+      if (starting) return 'The node is starting. This page asks again in a moment.';
       const last = newest(), what = fault ? 'The node answered with a fault' : 'The node did not answer';
       if (last) return `${what}, so these are its figures from ${when(last)}.`;
       return fault ? `${what}. This page asks again in a few minutes.` : `${what}. Check that this screen is on the same network as the node.`;

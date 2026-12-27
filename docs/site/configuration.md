@@ -309,6 +309,8 @@ switch, which run on `BAD_ENABLED=1`, on `INDEX_PLACE` being set, on `PREDICT_MO
 | `GROUND_RADIUS_KM` | place | `12` | Half-width in km of the street map kept on disk by `planetai run place basemap`; the earth-engine basemap uses it too. |
 | `GROUND_DRONE_RADIUS_KM` | place | `4` | How far round the node to look for OpenAerialMap drone imagery, in km. |
 | `GROUND_DRONE_MAXZ` | place | `18` | The finest zoom of drone tiles kept. |
+| `GROUND_WIDE_KM` | place | blank = none | Half-width in km of one wider cut of the streets, to zoom 11, such as the whole island. |
+| `GROUND_WIDE_NAME` | place | blank = none | The name the map shows for that view. It needs `GROUND_WIDE_KM` too. |
 | `EE_PROJECT` | earth-engine | blank = from the key file | Earth Engine project id, not the service account number. Also a runtime key. |
 | `EE_SERVICE_ACCOUNT` | earth-engine | blank = from the key file | The Earth Engine service account. |
 | `EE_KEY_FILE` | earth-engine | `/app/config/ee-key.json` | The service-account key; copy it to `config/ee-key.json`. Also a runtime key. |
