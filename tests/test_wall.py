@@ -524,7 +524,25 @@ wall.SHARE_LEVEL = lambda: "another"
 assert told() == "False-False-5", "nor does a change of what is shared"
 wall.SHARE_LEVEL = level
 main._WRITES["n"] += 1
-assert told() == "False-False-6", "nor does a sensor that was written to"
+assert told() == theirs and len(worked) == 5, ("a sensor's ordinary row, written with the lists as they were", worked)
+labels, own = main._house_labels, main._own_ids
+main._house_labels = lambda: [("The new study", "Room A")]
+assert told() == "False-False-6", "a room or a sensor called something else waits for no copy to run out"
+main._house_labels = labels
+main._own_ids = lambda: {"zz-new": "sensor-00000000"}
+assert told() == "False-False-7", "nor does a sensor of the node's own that joins"
+main._own_ids = own
+
+
+def unread():
+    main._MISS["last"] = object()
+    return labels()
+
+
+main._house_labels = unread
+assert (told(), told()) == ("False-False-8", "False-False-9"), "lists that could not be read vouch for no copy"
+main._house_labels = labels
+assert told() == theirs, "and leave the kept ones alone"
 
 wall.forget()
 worked.clear()
@@ -534,6 +552,16 @@ crowd = [threading.Thread(target=lambda: got.append(told())) for _ in range(4)]
 [t.start() for t in crowd]
 [t.join() for t in crowd]
 assert got == ["False-False-1"] * 4 and len(worked) == 1, (got, worked)
+
+wall.forget()
+worked.clear()
+got.clear()
+crowd = [threading.Thread(target=lambda: got.append(told())) for _ in range(4)]
+[t.start() for t in crowd]
+time.sleep(0.1)
+main._WRITES["n"] += 1
+[t.join() for t in crowd]
+assert got == ["False-False-1"] * 4 and len(worked) == 1, ("a row written meanwhile sends no one to work it out again", got, worked)
 
 aged(wall.FRESH_S + 1)
 t0 = time.monotonic()

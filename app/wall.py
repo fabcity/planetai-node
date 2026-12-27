@@ -431,8 +431,14 @@ def _key(trusted: bool, private: bool, home: str) -> tuple:
     with db() as con, con.cursor() as cur:
         cur.execute("SELECT source, metric FROM channel_roles WHERE role = 'private'")
         shut = frozenset((r["source"], r["metric"]) for r in cur.fetchall())
-    return (trusted, private, home, placewords.kind(), SHARE_LEVEL(), frozenset(main._indoor_ids()), main._WRITES["n"],
-            shut, *(settings.get(k, "") for k in ("NODE_ISSUES", "ALERT_LOCALE", "PACKS_ENABLED")))
+    # What the lists of sensors say, and not how often a sensor was written: a node writes one about every minute.
+    miss = main._MISS["last"]
+    lists = (frozenset(main._indoor_ids()), frozenset(main._INDOOR["names"]), tuple(main._house_labels()),
+             frozenset(main._own_ids().items()))
+    if main._MISS["last"] is not miss:
+        raise LookupError("the lists of sensors could not be read")
+    return (trusted, private, home, placewords.kind(), SHARE_LEVEL(), lists, shut,
+            *(settings.get(k, "") for k in ("NODE_ISSUES", "ALERT_LOCALE", "PACKS_ENABLED")))
 
 
 def _copy(key: tuple) -> tuple[float, list | None]:
