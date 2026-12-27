@@ -7,6 +7,19 @@ A pack can add its own. There is nothing to set in Set up. The page looks as bef
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
 one more feed for the board. There is also a new page you can try at its own address, with only its Now working so far.
 
+- **27 Dec: a note keeps its number and its first day.** Every drawing now says when it was first made and when it was
+  last changed. If two people change the same one, or one deletes what the other has just changed, the second is told
+  and sees what is there now. A map's notes also come as a spreadsheet, in metres from the middle of your cell and without coordinates, at
+  [`notes.csv`](docs/site/api.md#get-placemapsmap-idintnotescsv). What touches your house's cell has its
+  words there and no place. On a shared map the node marks what sits on your house.
+- **27 Dec: the node can bring the public map in again when you ask.** It fetches the buildings and roads around you,
+  and the street tiles if a newer build is out, and says what changed. If a part fails, the node keeps what it had of that part.
+  You can also set one wider view in Set up, such as your whole island, with `GROUND_WIDE_KM` and `GROUND_WIDE_NAME`.
+  The button comes later, for now it is [`POST /place/redraw`](docs/site/api.md#post-placeredraw).
+- **27 Dec: the node lists the questions it can answer about your ground.** Each one says whether it works, works in
+  part or waits for data, and which layers it reads. Three of them already come with a sentence, such as how far the
+  nearest school is. A pack can add its own. They are for your household's tokens only. The page for them comes later,
+  for now it is [`GET /questions`](docs/site/api.md#get-questions).
 - **26 Dec: the node now says how much it kept in the last day, and how wide its announced cell is.**
   `/health/sources` counts the readings of the last 24 hours. `/presence` gives the side and area of the cell it
   announces, and nothing while presence is off.
