@@ -23,6 +23,8 @@ def counts(cur, radius_m: int) -> dict:
     out.update(empty=[], map_at=None, satellite_at=None)
     if held("place_features"):
         at = row("SELECT max(fetched_at) FROM place_features")[0]
+        if at is None and held("place_runs"):          # a fetch that found nothing is still a fetch
+            at = row("SELECT max(run_at) FROM place_runs")[0]
         if at is not None:
             out["map_at"] = at.date().isoformat()
             (out["map"], out["untyped"], out["no_hours"], out["unnamed_places"], out["unnamed_roads"]) = row("""

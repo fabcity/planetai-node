@@ -9,8 +9,7 @@ one more feed for the board. There is also a new page you can try at its own add
 
 - **26 Dec: the node says what each small part of your kilometre holds.** Buildings, roof, green, road, water and the
   named places, cell by cell, with the admin or act token, and any one cell as an SVG or PNG to save. No screen draws it
-  yet. It also counts what the map still lacks, at `GET /place/gaps`, and `planetai run place gaps` no longer prints or
-  writes the node's latitude and longitude. See
+  yet. It also counts what the map still lacks, at `GET /place/gaps` and with `planetai run place gaps`. See
   [the kilometre, cell by cell](docs/site/place.md#the-kilometre-cell-by-cell).
 - **26 Dec: the ids of a node's own sensors now follow the kind of node.** A private node doesn't share them, a reader
   without a token gets a stand-in for each one, the same on every route that gives an id, with no link to the sensor's

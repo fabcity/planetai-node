@@ -308,7 +308,8 @@ def _covered(cur, fr: Frame, table: str) -> set[str]:
     import h3
     if not _exists(cur, "place_runs"):
         return set()
-    cur.execute(f"SELECT * FROM place_runs WHERE run_at <= (SELECT max(fetched_at) FROM {table}) "
+    # a fetch that found nothing leaves the table empty, and the newest run is then the one behind it
+    cur.execute(f"SELECT * FROM place_runs WHERE run_at <= coalesce((SELECT max(fetched_at) FROM {table}), 'infinity') "
                 "ORDER BY run_at DESC LIMIT 1")
     run = cur.fetchone()
     if not run or run.get("lat") is None or run.get("lon") is None:
@@ -330,12 +331,16 @@ def _covered(cur, fr: Frame, table: str) -> set[str]:
 
 
 def _fetched(cur, fr: Frame) -> set[str]:
-    """The cells whose own map the node holds in whole (node_cells.fetched_at, written by the place pack)."""
+    """The cells whose own map the node holds in whole (node_cells.fetched_at, written by the place pack). It is kept by
+    497 m cell, so a smaller cell is asked for through the one it lies in."""
+    import h3
     cur.execute("SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('node_cells') AND attname = 'fetched_at') AS ok")
     if not cur.fetchone()["ok"]:
         return set()
-    cur.execute("SELECT cell FROM node_cells WHERE cell = ANY(%s) AND fetched_at IS NOT NULL", (list(fr.cells),))
-    return {r["cell"] for r in cur.fetchall()}
+    kept = {c: h3.cell_to_parent(c, 8) if h3.get_resolution(c) > 8 else c for c in {*fr.cells, fr.home}}
+    cur.execute("SELECT cell FROM node_cells WHERE cell = ANY(%s) AND fetched_at IS NOT NULL", (sorted(set(kept.values())),))
+    got = {r["cell"] for r in cur.fetchall()}
+    return {c for c, whole in kept.items() if whole in got}
 
 
 def _footprints(cur, fr: Frame, tables: list[str]) -> list[str]:
@@ -460,7 +465,7 @@ def _drawn(fr: Frame, shape: str) -> tuple[list, str] | None:
                 return None
             if not _number(d.get("half_m")) or d["half_m"] < fr.half:         # an older drawing does not say
                 return None
-        elif not set(fr.cells) <= set(d["cells"]):
+        elif not {h3.cell_to_parent(c, 8) if h3.get_resolution(c) > 8 else c for c in fr.cells} <= set(d["cells"]):
             return None
         geoms = [f["geometry"] for f in d[shape]["features"]]
     except (KeyError, TypeError):                 # it parses, but it is not what the pack writes

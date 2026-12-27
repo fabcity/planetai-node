@@ -320,6 +320,74 @@ assert get("/place/kilometre/large/1.svg").status_code == 422
 for kind in ("svg", "png"):
     assert client.get(f"/place/kilometre/small/1.{kind}").status_code == 403
     assert TestClient(bare).get(f"/place/kilometre/small/1.{kind}").status_code == 401
+# ---------------------------------------------------------------- six states a node can be in
+F = 5                                  # a cell with nothing in it so far
+
+
+def home_fetched():
+    cur.execute("INSERT INTO node_cells (cell, claimed_by, fetched_at) VALUES (%s, 'home', now()) "
+                "ON CONFLICT (cell) DO UPDATE SET fetched_at = now()", (h3.latlng_to_cell(LAT, LON, 8),))
+
+
+def moved():
+    """A building the node's own fetch has in F, and a cell's later fetch has five kilometres away."""
+    add("building", square(*CENTRE[F], 20), building="yes")
+    cur.execute("INSERT INTO place_cell_features (cell, osm_id, osm_type, kind, tags, geom, fetched_at) VALUES "
+                "('far', %s, 'way', 'building', '{}', ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326), now() + interval '1 hour')",
+                (N[0], json.dumps(square(5000, 5000, 20))))
+
+
+def own_fetch_draws_its_small_cells():
+    fetched(100)
+    home_fetched()
+    assert get("/place/kilometre/small/1.svg").status_code == 200, "the home cell's own fetch holds this small cell"
+    assert get(f"/place/kilometre/small/{len(SMALL)}.svg").status_code == 404, "and not one outside it"
+
+
+def overlapping_roofs_count_once():
+    for dx in (-5, 5):
+        add("building", square(CENTRE[F][0] + dx, CENTRE[F][1], 50), building="yes")
+    share = get().json()["list"][F]["share"]["roof"]
+    assert abs(share - 100 * 110 * 100 / h3.cell_area(SMALL[F], unit="m^2")) <= 1, f"{share}% roof"
+
+
+def a_moved_thing_is_counted_where_it_is():
+    moved()
+    assert get().json()["list"][F]["map"] == 0, "an old copy is counted"
+
+
+def a_moved_building_hides_no_roof():
+    moved()
+    seen(square(*CENTRE[F], 5))
+    assert get().json()["list"][F]["only_satellite"] == 1, "an old copy hides a roof the satellite sees"
+
+
+def a_cell_fetched_is_read_again():
+    fetched(100)
+    assert get().json()["list"] == []
+    home_fetched()
+    assert get().json()["list"], "the answer kept from before the cell was fetched"
+
+
+def fetched_and_empty_is_zero():
+    cur.execute("DELETE FROM place_features")
+    bare_map = get().json()
+    assert len(bare_map["list"]) == len(SMALL) and bare_map["map_at"], "a fetch that found nothing is a fetch"
+    assert bare_map["whole"]["map"] == 0 and {r["map"] for r in bare_map["list"]} == {0}
+    assert len(bare_map["empty"]) == 8 and bare_map["names"] == []
+    cur.execute("DELETE FROM place_runs")
+    kilometre.forget()
+    assert get().json()["map_at"] is None and get().json()["list"] == [], "never fetched is not zero"
+
+
+for state in (own_fetch_draws_its_small_cells, overlapping_roofs_count_once, a_moved_thing_is_counted_where_it_is,
+              a_moved_building_hides_no_roof, a_cell_fetched_is_read_again, fetched_and_empty_is_zero):
+    cur.execute("SAVEPOINT state")
+    kilometre.forget()
+    state()
+    cur.execute("ROLLBACK TO SAVEPOINT state")
+    kilometre.forget()
+
 # a cell the fetch did not reach is not handed out as blank ground
 fetched(600)
 cur.execute("UPDATE place_features SET fetched_at = now() + interval '2 seconds'")

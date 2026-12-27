@@ -568,7 +568,7 @@ Access: open
 One year of real imagery, `?year=` required and `?source=` `sentinel` (default), `landsat` or `built` (Sentinel-2 with the buildings that are new since Open Buildings' first year outlined, from `planetai run earth-engine timelapse --outline`). `/earth`'s `imagery` lists the years of each. 404 names the years the node has.
 
 ### GET /place/kilometre
-Access: token
+Access: act
 
 What each small cell of the node's kilometre holds, from the map and the satellite the place pack keeps. `?cells=small` (default, about 190 m on a side) or `street` (about 70 m). It takes every cell that touches the circle of `PLACE_RADIUS_M`, numbered from the middle outwards. The number is the only name a cell has: no cell id and no coordinate is in the answer. Outlines are metres from the middle of the node's own 497 m cell, as in `/frame/`.
 
@@ -581,12 +581,15 @@ What each small cell of the node's kilometre holds, from the map and the satelli
 
 `names` groups the named places, each with the number of its cell. `empty` lists the groups the map has nothing of. With no satellite count the satellite figures are null, and with no map for this kilometre `map_at` is null and the lists are empty. The answer is read once and kept ten minutes, or until the map or the satellite is fetched again.
 
-### GET /place/kilometre/{small|street}/{n}.svg and .png
-Access: token
+### GET /place/kilometre/{size}/{n}.svg
+Access: act
 
-`GET /place/kilometre/{size}/{n}.svg` and `GET /place/kilometre/{size}/{n}.png`, `size` being `small` or `street`.
+`size` is `small` or `street`. Cell `n` of the list above, alone, as a file to save: `cell-12-188m.svg`, the number and the side in metres. It is drawn as `/frame/cell.svg` and `/frame/cell.png` are, with a scale bar under it and the credits under that. There is no figure, no name and no id in the file. A shape the node's fetch did not reach is left out and the file says so. 404 for a number with no cell, or a cell the node keeps nothing over.
 
-Cell `n` of the list above, alone, as a file to save: `cell-12-188m.svg`, the number and the side in metres. It is drawn as `/frame/cell.svg` and `/frame/cell.png` are, with a scale bar under it and the credits under that. There is no figure, no name and no id in the file. A shape the node's fetch did not reach is left out and the file says so. 404 for a number with no cell, or a cell the node keeps nothing over.
+### GET /place/kilometre/{size}/{n}.png
+Access: act
+
+The same drawing as a PNG.
 
 ### GET /place/gaps
 Access: token
