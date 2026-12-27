@@ -435,6 +435,13 @@ def a_newer_address_during_the_first_answer_is_the_one_that_opens():
     assert got[0] == 1 and not got[1] and got[2], got
 
 
+def a_section_asked_for_during_the_first_answer_is_not_taken_back_to_the_cell():
+    got = node("""const real = ANSWERS['place/kilometre'], land = []; ANSWERS['place/kilometre'] = () => new Promise(r => { land.push(() => r(real)); });
+      await wake('#place/cell/12'); location.hash = '#place/years'; await settle(); land.forEach(f => f()); await settle();
+      out([location.hash, el('nx-place-cell-12').focused || 0]);""")
+    assert got == ["#place/years", 0], got
+
+
 def a_newer_address_during_another_size_is_the_one_that_opens():
     got = node("""await wake(); const real = ANSWERS['place/kilometre'], land = []; ANSWERS['place/kilometre'] = () => new Promise(r => { land.push(() => r(real)); });
       location.hash = '#place/street/1'; await settle(); location.hash = '#place/street/12'; await settle();
