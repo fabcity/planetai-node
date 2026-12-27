@@ -388,7 +388,7 @@ def answer(cur, home: tuple, size: str, radius_m: int, stamp: tuple) -> dict:
            "edge_m": ground._edge_m(h3.latlng_to_cell(*mid, res)), "radius_m": radius_m,
            "map_at": _date(stamp, frame.MAP_TABLES) or _date(stamp, ("node_cells", "place_runs")), "satellite_at": _date(stamp, frame.SEEN_TABLES),
            "whole": dict.fromkeys(("map", "satellite", "only_satellite", "road_m", "path_m")),
-           "list": [], "names": [], "empty": []}
+           "list": [], "names": [], "empty": [], "kinds": []}
     ids = touching(mid, radius_m, res)
     fr = frame.frame(home, ids)
     # a map fetched round another cell, or none at all, is not this kilometre's
@@ -406,6 +406,8 @@ def answer(cur, home: tuple, size: str, radius_m: int, stamp: tuple) -> dict:
     for row in rows:
         row["kind"] = {"key": kind(row), **KINDS[kind(row)]}
     out["list"] = [{k: row[k] for k in order} for row in rows]
+    of = [row["kind"]["key"] for row in rows]
+    out["kinds"] = [{"key": k, **w, "n": of.count(k)} for k, w in KINDS.items() if k in of]
     for group, word in GROUPS.items():
         places = [{"name": p["name"], "cell": r["n"]} for r in rows for p in r["names"] if p["group"] == group]
         if places:

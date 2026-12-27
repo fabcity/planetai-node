@@ -574,14 +574,14 @@ Access: act
 
 What each small cell of the node's kilometre holds, from the map and the satellite the place pack keeps. `?cells=small` (default, about 190 m on a side) or `street` (about 70 m). It takes every cell that touches the circle of `PLACE_RADIUS_M`, numbered from the middle outwards. The number is the only name a cell has: no cell id and no coordinate is in the answer. Outlines are metres from the middle of the node's own 497 m cell, as in `/frame/`.
 
-`{as_of, cells, edge_m, radius_m, map_at, satellite_at, whole, list, names, empty}`. `whole` is `{map, satellite, only_satellite, road_m, path_m}` for all the cells together. Each row of `list` is `{n, kind, inside, outline, map, satellite, only_satellite, road_m, path_m, names, share, less}`:
+`{as_of, cells, edge_m, radius_m, map_at, satellite_at, whole, list, names, empty, kinds}`. `whole` is `{map, satellite, only_satellite, road_m, path_m}` for all the cells together. Each row of `list` is `{n, kind, inside, outline, map, satellite, only_satellite, road_m, path_m, names, share, less}`:
 
 - `map`, `satellite`, `only_satellite`: buildings whose middle falls in the cell, so the cells add up.
 - `share`: `{roof, green, road, water, open}`, whole percent of the cell's area, adding up to 100. A road takes 6 m of ground, a footway or a track takes none.
 - `inside`: percent of the cell inside the circle. `kind`: `{key, en, id, es}`.
 - `less`: `{map, road_m, roof, green}`, how many of the other cells have less, counting the cells at least half inside. It is null for a cell that is less than half inside, or that the node's fetch did not cover in whole.
 
-`names` groups the named places, each with the number of its cell. `empty` lists the groups the map has nothing of. With no satellite count the satellite figures are null, and with no map for this kilometre `map_at` is null and the lists are empty. The answer is read once and kept ten minutes, or until the map or the satellite is fetched again.
+`kinds` lists the kinds that occur in `list`, each `{key, en, id, es, n}`, `n` being how many cells are of that kind. `names` groups the named places, each with the number of its cell. `empty` lists the groups the map has nothing of. With no satellite count the satellite figures are null, and with no map for this kilometre `map_at` is null and the lists are empty. The answer is read once and kept ten minutes, or until the map or the satellite is fetched again.
 
 ### GET /place/kilometre/{size}/{n}.svg
 Access: act
@@ -864,7 +864,7 @@ The forecast pack's Open-Meteo wind field over the node's square, hourly for the
 ### GET /wall
 Access: open
 
-Everything the Wall's map draws, in one read: `{home, centre, house, own, scales, hours, stations, island, roofs, lab, rivers, basin, river, grid, change, smoke}`. `home` is the node's res-8 cell and `centre` its middle, `[lon, lat]`. `house` is false on a `community` or `district` node (`NODE_KIND`), and `own` is the size the node is, `community`, `city` for a district, or `base`, and the Wall opens there.
+Everything the Wall's map draws, in one read: `{home, centre, house, own, scales, hours, stations, island, roofs, lab, rivers, basin, river, grid, change, smoke, scenes}`. `home` is the node's res-8 cell and `centre` its middle, `[lon, lat]`. `house` is false on a `community` or `district` node (`NODE_KIND`), and `own` is the size the node is, `community`, `city` for a district, or `base`, and the Wall opens there.
 
 - `scales`: the three node sizes, base, community and city, each `{k, res, km2, cells}`: the res-8 cell the node stands in and the six touching it, then the same at res 7 and res 6. Each cell is `{id, own, ring}`: `own` is true on the cell that holds the node, and `ring` is closed, its first point repeated at the end.
 - `hours`: the 24 hours `/issues` draws, as `buckets`, and for each hour the Open-Meteo wind (`wind_kmh`, `wind_from`) and the sea's wave direction and swell (`wave_from`, `swell_m`, `swell_s`). A direction is where it comes from, in degrees. `buckets` holds only the hours the node has rows for, so an hour with no row at all is missing from it, and the next value belongs to the hour after: read the timestamps, never count one slot per elapsed hour. A null is an hour that is in `buckets` with no reading of that series.
@@ -876,6 +876,19 @@ Everything the Wall's map draws, in one read: `{home, centre, house, own, scales
 - `grid`: `{fossil_low_pct, substation_km, plants, sun}` from the energy pack. `substation_km` is null while the pack's result was computed for another res-8 cell, until its next poll. `plants` are the plants of 1 MW or more within 30 km, each `{name, fuel, mw, lat, lon, km, large}`, nearest first; `large` is the energy pack's own cut, 100 MW or more. `sun` is `{kwh_m2, roof_kwh, panel_kw}`: the sun on each square metre of the cell today, what a panel of the size the house set would make with it, and that size. It is null when the pack has no `today`.
 - `change`: the newest land-change pair the Wall may show, `{a, b, ha, corners, png}`, where `png` is `/earth/wall.png?pair=<a>_<b>` and `corners` its four corners, `[lon, lat]` from the north-west round (the earth pack, after `planetai run earth change`).
 - `smoke`: the side smoke is arriving from, `{sector, from, to}`: `sector` is one of eight directions, 0 for north and on clockwise to 7 for north-west, and `from` and `to` are the ends of a distance band in whole km from the middle of the cell. Null unless the fire pack's last look, under two hours old, says smoke is arriving and could tell the direction. It gives no bearing and no point, and names no station.
+- `scenes`: what the Wall tells, in the order it is shown, each `{k, hue, title, figure, word, says, src, at, layers, data}`. `title`, `says` and `src` are `{en, id, es}`. `figure` is `{value, unit}`; a smoke distance is the band as text. `word` is how the figure was got: `live`, `partial`, `model`, `cached` or `example`. `hue` names a colour variable of the page, `at` is the day of the reading where there is one, and `layers` are the layers the scene belongs to, each `{key, figure, state, at}` as in [`GET /layers`](#get-layers). The first scene, `sheets`, carries every layer. Then come `feels`, `day`, `kilometre`, `tomorrow`, `line` and `dust`, then `built`, `sun`, `ground`, `rain`, `around`, `smoke`, `change`, `lab`, `rivers`, `grid`, `basin`, `sea` and `island`, then `issue-<key>` for an issue none of those shows and `section-<id>` for a pack's section marked for the wall. A scene with nothing to show is left out. When no figure of the node is current, `sheets` is the only scene. `data` holds the scene's further figures, or is null. Its `shape` says how they are laid out: The node keeps the scenes for up to ten minutes, one copy for each kind of reader, and works out the next ones after it has answered, so a figure here can be a few minutes older than on [`GET /issues`](#get-issues). A copy stops being used as soon as a sensor, a private channel or what the node shares changes.
+  - `hours`: `{line, unit, hours, places}`: the local hour of each value, and for each place `{key, label, values}`, the hours of the last day (`day`).
+  - `rings`: `{line, unit, date, places}`, 24 values a place, the usual value of each hour of the day (`tomorrow`).
+  - `week`: `{line, unit, places}`, each place `{key, label, over, n, of}`: one true, false or null for each hour of the week, how many are past the line and how many were read (`line`).
+  - `fill`: `{line, unit, places}`, each `{key, label, value}`, the newest reading at each distance (`dust`).
+  - `dots`: `{dots, line}`, each dot `{value, over, ringed}`, one a station with no name and no point (`around`, `island`). `ringed` marks an official station.
+  - `rose`: `{sector, parts}`, the side something comes from, 0 for north and on clockwise (`smoke`, `sea`).
+  - `parts`: `{parts}`, up to four further figures, each `{figure: {value, unit}, label}`.
+
+  `label` is `{en, id, es}`. Without a token no `data` holds an indoor or private reading.
+  - `kilometre` counts, among the H3 res-9 cells within 1 km of the middle of the node's cell (less where the mapped radius is shorter), those where OpenStreetMap's roofs cover more ground than its green, and those where green covers more.
+  - `tomorrow` is the usual value of each hour over the last seven days (three days at least for an hour, twenty hours at least for a place), held against the heat line. It is marked `model`.
+  - Without a token the figures are worked out with no indoor sensor and no private channel. On a `community` or `district` node the sentences say "this place" where a house node says "house".
 
 Each of `island`, `roofs`, `lab`, `rivers`, `basin`, `river`, `grid` and `change` is null while its pack is off or has nothing yet, and a pack file the route cannot read costs only its own block.
 

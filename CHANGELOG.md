@@ -7,6 +7,12 @@ A pack can add its own. There is nothing to set in Set up. The page looks as bef
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
 one more feed for the board. There is also a new page you can try at its own address, with only its Now working so far.
 
+- **27 Dec: the node now puts the Wall's scenes together.** `GET /wall` carries a `scenes` list, each scene with a
+  title, one figure, a sentence, its source and its layers, in English, Spanish and Indonesian. A pack you add gets a
+  scene of its own. A screen with no token gets no indoor figure and nothing from a private channel. A scene also
+  brings the further figures it needs to be drawn, such as the hours of the day, and `/place/kilometre` now counts its
+  cells by kind. The node keeps the scenes for up to ten minutes so the Wall gets its answer quickly, and only the first
+  one after a restart takes longer. The Wall on your screen looks as before for now. See [GET /wall](docs/site/api.md#get-wall).
 - **27 Dec: the forecast now comes by the hour too.** `/forecast` says how hot it will feel, the dust, the rain, the wind
   and the waves for each hour, where each one comes from, and which hours go over the line. It also says what the node is
   watching for and the days that cross it. See [the routes](docs/site/api.md).

@@ -251,7 +251,7 @@ print("  /wall: 403 without a token at SHARE_LEVEL=off, 200 at open")
 
 # ---- shape
 assert set(W) == {"home", "centre", "scales", "hours", "stations", "island", "roofs", "lab", "rivers", "basin", "river",
-                  "grid", "change", "house", "own", "smoke"}, sorted(W)
+                  "grid", "change", "house", "own", "smoke", "scenes"}, sorted(W)
 assert W["smoke"] is None, W["smoke"]            # no look for smoke yet
 _look = [{"metric": "smoke_local", "value": 1.0}, {"metric": "smoke_local_sector", "value": 7.0},
          {"metric": "smoke_local_km_from", "value": 2.0}, {"metric": "smoke_local_km_to", "value": 5.0},
@@ -275,7 +275,7 @@ assert H["swell_m"] == [None] * 23 + [1.23] and H["wave_from"] == [None] * 24
 assert [s["lat"] for s in W["stations"]] == [-8.812, -8.7] and W["stations"][0]["lon"] == 115.123, W["stations"]
 assert h3.great_circle_distance((LAT, LON), (LAT - 14.9 / 111.32, LON), unit="km") < 15, "the far one is inside BAD's ring"
 assert h3.great_circle_distance((LAT, LON), (LAT + 0.16 / 111.32, LON), unit="m") > 150, "and BAD keeps the near one"
-ids = next(a[0][0] for q, a in reversed(SEEN) if "readings_1h h" in q)
+ids = next(a[0][0] for q, a in reversed(SEEN) if q == wall_mod._HOURLY)
 assert "bad-far" not in ids and "bad-near" not in ids and "bad-1" in ids, "dropped before their hours are read"
 assert "msh-64e0bfd1" not in ids and "sc-19898" not in ids, "only the station packs' sources are stations"
 assert (-8.79, 115.15) not in [(s["lat"], s["lon"]) for s in W["stations"]] and len(W["stations"]) == 2
@@ -286,7 +286,7 @@ assert W["island"]["at"] == iso(NOW) and len(W["island"]["items"]) == 1, "the st
 assert W["island"]["items"][0]["place"] == "Kabupaten Badung Sempidi" and W["island"]["items"][0]["official"] is True
 assert W["roofs"] == {"osm_in_cells": 214, "mapped_radius_m": int(1000 - wall.circum_m(HOME)) // 100 * 100}, W["roofs"]
 assert W["roofs"]["mapped_radius_m"] == 400, "the run's 1000 m less the cell, never the 5000 m Set up row, whole 100 m"
-roof_r = next(a[0][2] for q, a in reversed(SEEN) if "place_features" in q)
+roof_r = next(a[0][2] for q, a in reversed(SEEN) if q == wall_mod._ROOFS)
 assert roof_r == 400, ("the roofs are counted over the radius the Wall says", roof_r)
 assert W["lab"] == {"name": "Fab Lab Bali", "lat": -8.681, "lon": 115.231,
                     "km": wall.km_from((clon, clat), 115.2312345, -8.6812345)}, W["lab"]
@@ -363,7 +363,7 @@ def round_the_cell():
         assert h3.latlng_to_cell(la, lo, 8) == HOME
         os.environ.update(NODE_LAT=str(la), NODE_LON=str(lo))
         w_ = c.get("/wall").json()
-        out.append((w_["roofs"], next(a[0] for q, a in reversed(SEEN) if "place_features" in q), w_["river"]))
+        out.append((w_["roofs"], next(a[0] for q, a in reversed(SEEN) if q == wall_mod._ROOFS), w_["river"]))
     os.environ.update(NODE_LAT=str(LAT), NODE_LON=str(LON))
     assert all(x == out[0] for x in out), out
     return out[0]
@@ -471,4 +471,125 @@ os.environ["NODE_KIND"] = "district"
 assert c.get("/wall").json()["own"] == "city"
 os.environ.pop("NODE_KIND", None)
 print("  /wall: the node's own size and whether it is a house, from NODE_KIND")
+# ------------------------------------------------------------ the scenes are kept, one copy for each reader
+import threading                                          # noqa: E402
+from types import SimpleNamespace                         # noqa: E402
+
+real_work, real_key = wall._work, wall._key
+worked: list = []
+slow = {"s": 0.0, "ok": True}
+
+
+def fake_work(trusted, private, body, now):
+    worked.append((trusted, private))
+    time.sleep(slow["s"])
+    return [{"k": f"{trusted}-{private}-{len(worked)}"}], slow["ok"]
+
+
+def asks(trusted=False, bearer="", host="203.0.113.9"):
+    return SimpleNamespace(state=SimpleNamespace(share_trusted=trusted), client=SimpleNamespace(host=host),
+                           headers={"authorization": bearer} if bearer else {})
+
+
+def told(**kw):
+    return wall._scenes(asks(**kw), {"home": HOME, "roofs": None}, datetime.now(timezone.utc))[0]["k"]
+
+
+def aged(seconds):
+    with wall._GUARD:
+        for k, (at, got) in list(wall._KEPT.items()):
+            wall._KEPT[k] = (at - seconds, got)
+
+
+def settled():
+    for t in threading.enumerate():
+        if t.name == "wall-scenes":
+            t.join(5)
+
+
+wall._work = fake_work
+wall.forget()
+mine, theirs = told(trusted=True, bearer="Bearer admin-tok"), told()
+assert mine == "True-True-1" and theirs == "False-False-2", (mine, theirs)
+assert told(trusted=True) == "True-False-3", "a reader with a share token has no private channel, and a copy of their own"
+assert (told(), told(trusted=True, bearer="Bearer admin-tok")) == (theirs, mine) and len(worked) == 3, worked
+assert told(host="127.0.0.1") == theirs, "this machine without a share is told what a visitor is told"
+
+indoor = main._indoor_ids
+main._indoor_ids = lambda: {"zz-newly-indoor"}
+assert told() == "False-False-4", "a sensor made indoor waits for no copy to run out"
+main._indoor_ids = indoor
+level = wall.SHARE_LEVEL
+wall.SHARE_LEVEL = lambda: "another"
+assert told() == "False-False-5", "nor does a change of what is shared"
+wall.SHARE_LEVEL = level
+main._WRITES["n"] += 1
+assert told() == theirs and len(worked) == 5, ("a sensor's ordinary row, written with the lists as they were", worked)
+labels, own = main._house_labels, main._own_ids
+main._house_labels = lambda: [("The new study", "Room A")]
+assert told() == "False-False-6", "a room or a sensor called something else waits for no copy to run out"
+main._house_labels = labels
+main._own_ids = lambda: {"zz-new": "sensor-00000000"}
+assert told() == "False-False-7", "nor does a sensor of the node's own that joins"
+main._own_ids = own
+
+
+def unread():
+    main._MISS["last"] = object()
+    return labels()
+
+
+main._house_labels = unread
+assert (told(), told()) == ("False-False-8", "False-False-9"), "lists that could not be read vouch for no copy"
+main._house_labels = labels
+assert told() == theirs, "and leave the kept ones alone"
+
+wall.forget()
+worked.clear()
+slow["s"] = 0.2
+got: list = []
+crowd = [threading.Thread(target=lambda: got.append(told())) for _ in range(4)]
+[t.start() for t in crowd]
+[t.join() for t in crowd]
+assert got == ["False-False-1"] * 4 and len(worked) == 1, (got, worked)
+
+wall.forget()
+worked.clear()
+got.clear()
+crowd = [threading.Thread(target=lambda: got.append(told())) for _ in range(4)]
+[t.start() for t in crowd]
+time.sleep(0.1)
+main._WRITES["n"] += 1
+[t.join() for t in crowd]
+assert got == ["False-False-1"] * 4 and len(worked) == 1, ("a row written meanwhile sends no one to work it out again", got, worked)
+
+aged(wall.FRESH_S + 1)
+t0 = time.monotonic()
+assert told() == told() == "False-False-1" and time.monotonic() - t0 < 0.15, "a copy a little old answers at once"
+settled()
+assert told() == "False-False-2" and worked == [(False, False)] * 2, ("one refresh, for the reader it is kept for", worked)
+aged(wall.KEEP_S + 1)
+assert told() == "False-False-3", "a copy past its time is never answered"
+
+slow.update(s=0.0, ok=False)
+aged(wall.FRESH_S + 1)
+assert told() == "False-False-3"
+settled()
+assert told() == "False-False-3", "an answer short of its figures does not replace a whole one"
+settled()
+wall.forget()
+n = len(worked)
+told(), told()
+assert len(worked) == n + 2, "nor is it kept"
+
+slow["ok"] = True
+moved = iter([("a",), ("b",), ("a",)])
+wall._key = lambda *a: next(moved)
+wall.forget()
+told()
+assert not wall._KEPT, "what may be told changed while it was worked out: this copy answers once and is not kept"
+wall._work, wall._key = real_work, real_key
+wall.forget()
+print("  /wall: the scenes are kept a while, never one reader's copy for another")
+
 print("wall: one tokenless route, nothing finer than the house's cell")
