@@ -67,6 +67,7 @@
   }
   async function asking(round) {
     const [earth, gaps, ground, missed] = await Promise.all([NX.kept('earth', got.earth), NX.kept('place/gaps', got.gaps), NX.kept('place/kilometre/plan', got.plan), km(st.size)]);
+    if (st.asked !== round) return running;   /* a newer round went out meanwhile: what this one holds is older */
     if (!ground[1]) { got.frame = {}; got.paths = {}; }
     got.earth = earth[0]; got.gaps = gaps[0]; got.plan = ground[0];
     got.late = missed || [earth, gaps, ground].some(([, not]) => not);
@@ -410,7 +411,7 @@
   async function resize(to) {
     if (to === st.size && got.km[to] !== undefined) return;
     if (to !== st.size) { st.size = to; st.n = st.at = null; st.view = null; }
-    if (got.km[to] === undefined) await km(to);
+    if (!got.km[to]) await km(to);   /* nothing held, a refusal included: asked again when pressed */
     fill();
   }
   async function lay(to) {
@@ -641,7 +642,9 @@
     const k = got.km[st.size], none = drawnBy('none'), no = got.no[st.size] || { status: 0 };
     const why = waits.has(st.size) && !k ? WORKING : no.status === 401 || no.status === 403 ? NO_KEY : no.status === 404 ? esc(no.why)
       : no.status ? 'The node did not answer for the kilometre. This page asks again in a few minutes.' : k && !k.map_at ? NO_MAP : '';
-    none.innerHTML = why || (got.late ? NX.LATE : ''); none.hidden = !none.innerHTML;
+    const other = st.size === 'small' ? 'street' : 'small';   /* the size keys go with the drawing: the one already held keeps a way back */
+    const way = why && got.km[other] ? ` <button type="button" class="nx-tool" data-size="${other}">${drawnBy(other).textContent}</button>` : '';
+    none.innerHTML = (why ? why + way : got.late ? NX.LATE : ''); none.hidden = !none.innerHTML;
     drawnBy('mods').hidden = !!why;
     drawnBy('report').hidden = !!why;
     if (why || !k) return;
