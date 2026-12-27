@@ -84,7 +84,7 @@ Access: token
 
 The sources every node needs, each running or not, and for each that is not, the one thing to do. `planetai doctor`, Set up and the MCP `health_check` all show it. The rows are `own-sensors`, `alerts` (Telegram), `nearby-stations`, `weather`, `satellite-air`, `backup` and `map`. `?backup_age=` passes the minutes since the newest dump where the backups really are (`-1` for none), as `planetai doctor` measures it on the host.
 
-Returns `{ok, missing, sources: [{id, name, state, ok, minutes, age, time, detail, fix, setup, command, why}]}`. `time` is `{at, due}`: the newest reading, and when the last of the sensors behind the row is [due again](concepts.md#how-old-a-figure-is-and-whether-you-can-use-it). Both are null where nothing was read in two days, and for `alerts`, `backup` and `map`. `state` is judged on the row's own window, so a row can still be `ok` after its `due`. `state` is `ok`, `missing`, `quiet` (nothing inside its window), `waiting` (no poll finished yet), `na` or `elsewhere` (backups the container cannot see). A row with `ok: false` carries a `fix`, the Set up section it is in (`setup`) and the `planetai` command that does it.
+Returns `{ok, missing, sources: [{id, name, state, ok, minutes, age, time, detail, fix, setup, command, why}], kept: {hours, readings}}`. `time` is `{at, due}`: the newest reading, and when the last of the sensors behind the row is [due again](concepts.md#how-old-a-figure-is-and-whether-you-can-use-it). Both are null where nothing was read in two days, and for `alerts`, `backup` and `map`. `kept.readings` counts the readings timed in the last `kept.hours` (24) hours, none ahead of the clock. `state` is judged on the row's own window, so a row can still be `ok` after its `due`. `state` is `ok`, `missing`, `quiet` (nothing inside its window), `waiting` (no poll finished yet), `na` or `elsewhere` (backups the container cannot see). A row with `ok: false` carries a `fix`, the Set up section it is in (`setup`) and the `planetai` command that does it.
 
 ### GET /llms.txt
 Access: public
@@ -94,7 +94,7 @@ Plain text for an agent handed the node's address: the purpose, the version, the
 ### GET /presence
 Access: public
 
-What the node announces about itself on Reticulum, read by the bridge container, which has no token. `{enabled: false}` unless `RETICULUM_PRESENCE=1`, then `{enabled: true, node, cell, res, version, kind, id}`, with `cell` coarsened to `RETICULUM_PRESENCE_RES` (default 3, never finer than 6). Either answer also carries `propagation` (whether this node keeps mail for others, `RETICULUM_PROPAGATION`) and `hub_propagation` (the hub's mailbox address from `registry.json`, or null), which the bridge uses and never announces.
+What the node announces about itself on Reticulum, read by the bridge container, which has no token. `{enabled: false, side_km: null, km2: null}` unless `RETICULUM_PRESENCE=1`, then `{enabled: true, node, cell, res, side_km, km2, version, kind, id}`, with `cell` coarsened to `RETICULUM_PRESENCE_RES` (default 3, never finer than 6). `side_km` is the mean length of a side at that resolution and `km2` the area of the announced cell, both null while the node has no place. The bridge does not announce either. Either answer also carries `propagation` (whether this node keeps mail for others, `RETICULUM_PROPAGATION`) and `hub_propagation` (the hub's mailbox address from `registry.json`, or null), which the bridge uses and never announces.
 
 ### GET /nodes
 Access: public
@@ -938,7 +938,16 @@ One registry entry, such as `economic/community/fablabs-io`.
 ### GET /packs
 Access: open
 
-The packs this node has loaded: each `pack.yaml` as parsed, with `id`, `path` and `kind` (`data` or `code`).
+The packs this node has loaded: each `pack.yaml` as parsed, with `id`, `path` and `kind` (`data` or `code`), and
+`shows` and `says`, below. Without a token or from another machine, a pack whose channels are all `private` is left
+out, and no entry holds `secrets`, `switch`, `env` or `path`. `/packs/all` does the same.
+
+`shows` is `[{door, at}]`: the doors of the page that the pack's files open (`now`, `data`, `wall`, `place`, `map`), and
+the address in each, such as `#now/air`. An issue gives all of Now, Data and the Wall. A layer gives Now, and Place when
+its drawing has a shape. A section goes to Now or Data by its stage, and to the Wall when it says `wall: true`. A
+readout for an issue gives that issue's place on Now, and a question opens the Map. `says` is one sentence in `en`,
+`id` and `es`: where the pack shows, or why it brings nothing (switched off, nothing yet, refused, waiting for a key
+or a setting, or files the node cannot read).
 
 ### GET /packs/all
 Access: open
@@ -946,7 +955,7 @@ Access: open
 Every pack this node could run: each pack folder on its disk and each pack on the wild list that is not, under
 `packs`, with `tier` (`core` or `wild`), `installed`, `on` (in `PACKS_ENABLED`, or that list is empty), `loaded`, and
 `why` when it is not loaded (`switched off`, a code pack waiting, a `requires:` it does not meet, `not installed`).
-Wild packs carry `source`, `commit`, `added` and `status`. `list` says whether the wild list was read (once an hour).
+An installed pack also carries `shows` and `says`. Wild packs carry `source`, `commit`, `added` and `status`. `list` says whether the wild list was read (once an hour).
 
 ### GET /packs/preview?id=
 Access: admin token
