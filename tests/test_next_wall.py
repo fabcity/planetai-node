@@ -255,6 +255,14 @@ def test_the_kilometre_is_cell_by_cell_in_the_nodes_words_asked_once_an_answer()
     assert 'data-kind="green"' in h and "Fields and &lt;trees&gt;" in h and "M0 -90L80 40" in h, h
 
 
+def test_the_first_kilometre_is_waited_for_longer_than_the_rest():
+    """The node works the cells out from its whole map the first time, which takes longer than the page gives a reading."""
+    kilometre, rest = node("AbortSignal.timeout = ms => ({ ms });" + KMS + """localStorage.setItem("planetai_act", "x"); await start(); await advance(60000);
+      const ms = p => CALLS.filter(x => x[0].startsWith(p)).map(x => x[1].signal.ms); out([ms('place/kilometre'), ms('wall')]);""")
+    assert kilometre and min(kilometre) >= 60_000, kilometre
+    assert rest and set(rest) == {20_000}, rest
+
+
 def test_with_no_token_the_kilometre_is_not_asked_for():
     asked_, h = node(KMS + "ANSWERS.alerts = 401; localStorage.removeItem('planetai_act'); await start(); NX.state.viewOnly = true; await advance(6 * 60000); out([asked, stage()]);")
     assert asked_ == 0 and 'data-kind=' not in h, (asked_, h)
