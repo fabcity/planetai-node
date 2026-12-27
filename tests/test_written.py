@@ -456,6 +456,92 @@ for words in written.W.values():
         check(words["en"] not in r_id["text"], f"English in the Indonesian report: {words['en']!r}")
 print("  every sentence exists in English and in Indonesian")
 
+# ---------------------------------------------------------------- a community's map has its own figures for every cell
+def square(x, y, side):
+    ring = [[x, y], [x + side, y], [x + side, y + side], [x, y + side]]
+    return ring + ring[:1]
+
+
+def shape(name, rings, polygons, held, credit="© OpenStreetMap contributors (ODbL)"):
+    got = Cut(schema="frame-v0", shape=name, unit="m", cells=len(rings), outline=rings, polygons=polygons, lines=[],
+              note={"en": "A note.", "id": "Catatan."}, credit=credit)
+    got.held_at = held
+    return got
+
+
+# nineteen places, the last still being fetched. The first is four times the others, so that the area's share and the
+# mean of the places cannot come out alike. Each roof is a square inside its place.
+RINGS = [square(0, 0, 200)] + [square(1000 + 200 * i, 0, 100) for i in range(18)]
+ROOFS = [square(10, 10, 160)] + [square(1010 + 200 * i, 10, 10) for i in range(16)]     # the eighteenth has none
+ROOFS.append(square(1010 + 200 * 17, 10, 90))              # a shape standing where nothing is held yet counts nowhere
+GREEN = [square(1010, 40, 50)]
+HELD = list(range(18))
+
+
+def nineteen(**more):
+    got = {"buildings": shape("buildings", RINGS, ROOFS, HELD), "green": shape("green", RINGS, GREEN, HELD), **more}
+    for c in got.values():
+        c.reached = len(HELD)
+    return got
+
+
+def community(lang="en", pieces=None, held=19):
+    doc = figures_doc()
+    doc["where"] = {"cells": held}
+    return report(kind="community", lang=lang, doc=doc, pieces=nineteen() if pieces is None else pieces)
+
+
+for lang in ("en", "id"):
+    w = community(lang)["where"]
+    places = w.get("places") or []
+    check(len(places) == 19, f"one place for every cell, in the order of the outline: {len(places)}")
+    places = places or [{"state": None}] * 19
+    check(sum(1 for p in places if p["state"] == "map") == 18, "eighteen places have figures")
+    check([p["state"] for p in places][-1:] == ["waiting"], "and the one with nothing held says it is waiting")
+    last = places[-1] if places else {}
+    check(set(last) == {"state", "text"} and ("fetched" if lang == "en" else "diambil") in last.get("text", ""),
+          f"it says so in the report's language and has no figure, not even a zero: {last}")
+    check(places[0] == {"state": "map", "roof": 64, "green": 0}, f"a place's figures are its own: {places[:1]}")
+    check(places[1] == {"state": "map", "roof": 1, "green": 25}, f"and the next one's: {places[1:2]}")
+    check(places[18 - 1] == {"state": "map", "roof": 0, "green": 0}, "a cell that is held and has no roof says none")
+    own = [p["roof"] for p in places if "roof" in p]
+    total = (160 * 160 + 16 * 100) / (200 * 200 + 17 * 100 * 100) * 100
+    ground = w.get("ground") or {}
+    check(ground.get("roof") == round(total, 1) and ground.get("roof") != round(sum(own) / len(own), 1),
+          f"the area's roof share is the area's own and not the mean of the places: {ground}")
+    names = {f["name"]: f for f in community(lang)["figures"]}
+    roof = names.get(written.W.get("roof_figure", {}).get(lang)) or {}
+    check(roof.get("value") == ground.get("roof") and roof.get("unit") == "%" and roof.get("state") == "cached",
+          f"and it is among the figures: {roof}")
+    check(roof.get("model") is False, "roofs off the public map alone are not modelled")
+
+seen = shape("buildings", RINGS, ROOFS, HELD, "© OpenStreetMap contributors (ODbL) · Google Open Buildings (CC BY 4.0)")
+r = community(pieces=nineteen(buildings=seen))
+check((r["where"].get("places") or [{}])[0].get("model") is True and r["where"].get("ground", {}).get("model") is True, "a roof a model found says so")
+check({f["name"]: f for f in r["figures"]}.get(written.W.get("roof_figure", {}).get("en"), {}).get("model") is True, "and so does its figure")
+
+r = community(pieces={"green": nineteen()["green"]})
+check((r["where"].get("places") or [{}, {}])[1] == {"state": "map", "green": 25} and "roof" not in r["where"].get("ground", {"roof": 0}),
+      f"a shape the node lacks gives no figure and no zero: {r['where'].get('places', [])[1:2]}")
+r = community(pieces=nineteen(buildings=shape("buildings", RINGS, [square(1010, 10, 1)], HELD)))
+check(r["where"]["places"][1]["roof"] == 0.1, f"a roof too small to count still is not none: {r['where']['places'][1]}")
+
+r = community(pieces={})
+check(r["where"].get("places") == [] and r["where"].get("ground") == {}, "no map, no places")
+
+r = report(pieces=nineteen())
+check("places" not in r["where"] and "ground" not in r["where"] and list(r["where"]) == ["cells", "reached", "outline", "drawing", "text"],
+      "a house's report is as it was")
+
+whole = dumped(community())
+check(not re.search(r"\b8[0-9a-f]{14}\b", whole) and CELL not in whole, "no cell id in the answer")
+keys = set(re.findall(r'"(\w+)":', whole))
+check(not keys & {"lat", "lon", "latitude", "longitude", "tile", "sensor_id", "cell", "h3", "held_at"},
+      f"no coordinate, cell, tile or sensor in the answer: {keys}")
+check(all(set(p) <= {"state", "roof", "green", "model", "text"} for p in community()["where"].get("places", [{"missing": 1}])),
+      "a place holds what the map says of it and nothing a sensor read")
+print("  every cell of a community has its own figures, and the area keeps its own")
+
 if fails:
     print(f"\n{len(fails)} failed:")
     for f in dict.fromkeys(fails):

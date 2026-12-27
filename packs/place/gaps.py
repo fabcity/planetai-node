@@ -29,7 +29,7 @@ with psycopg.connect(os.environ["DATABASE_URL"]) as con, con.cursor() as cur:
     unmapped, untyped = got["only_satellite"] or 0, got["untyped"] or 0
     no_hours, unnamed_poi, unnamed_roads = got["no_hours"] or 0, got["unnamed_places"] or 0, got["unnamed_roads"] or 0
     say(f"{osm_b:,} buildings on the map")
-    sat_conf = 0.0
+    sat_conf = None                                # footprints from another source carry no confidence
     if sat_b:
         say(f"{sat_b:,} satellite footprints")
         cur.execute("SELECT avg(confidence) FROM place_buildings_sat WHERE counted AND source='open_buildings_v3'"); sat_conf = cur.fetchone()[0]
@@ -39,7 +39,8 @@ with psycopg.connect(os.environ["DATABASE_URL"]) as con, con.cursor() as cur:
 zero = [category for category, group in lacks.GROUPS.items() if group in got["empty"]]
 lines = [f"# What is unmapped around {node}", "", f"Within {radius} m of the node. OpenStreetMap against Google Open Buildings.", ""]
 if sat_b:
-    lines += [f"- **Buildings.** The satellite sees about **{sat_b:,}** (confidence ≥ 0.65, mean {sat_conf:.2f}); the map has **{osm_b:,}**. "
+    sure = "" if sat_conf is None else f", mean {sat_conf:.2f}"
+    lines += [f"- **Buildings.** The satellite sees about **{sat_b:,}** (confidence ≥ 0.65{sure}); the map has **{osm_b:,}**. "
               f"About **{unmapped:,}** satellite footprints have no building drawn within 3 m: those are the ones to trace."]
 else:
     lines += [f"- **Buildings.** The map has **{osm_b:,}**. No satellite footprints yet (Earth Engine not configured, or the monthly fetch has not run)."]

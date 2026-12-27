@@ -24,7 +24,7 @@ LAT, LON = -33.012345, -140.067891                     # open ocean; nobody live
 SCHEMA = "notes_test"
 DSN = url + ("&" if "?" in url else "?") + f"options=-csearch_path%3D{SCHEMA},public"
 os.environ.update(DATABASE_URL=DSN, NODE_LAT=str(LAT), NODE_LON=str(LON), NODE_NAME="invented", ADMIN_TOKEN="admin-tok",
-                  ACT_TOKEN="act-tok", PACKS_ENABLED="")
+                  ACT_TOKEN="act-tok", PACKS_ENABLED="", NODE_TZ="UTC")
 
 import h3  # noqa: E402
 import psycopg  # noqa: E402
@@ -33,7 +33,7 @@ from psycopg.rows import dict_row  # noqa: E402
 with psycopg.connect(url, autocommit=True) as con:
     con.execute(f"DROP SCHEMA IF EXISTS {SCHEMA} CASCADE")
     con.execute(f"CREATE SCHEMA {SCHEMA}")
-    for t in ("place_maps", "place_marks", "place_maps_unshared", "actions"):
+    for t in ("place_maps", "place_marks", "place_maps_unshared", "actions", "readings", "sensors"):
         con.execute(f"CREATE TABLE {SCHEMA}.{t} (LIKE public.{t} INCLUDING ALL)")
 atexit.register(lambda: psycopg.connect(url, autocommit=True).execute(f"DROP SCHEMA IF EXISTS {SCHEMA} CASCADE"))
 
@@ -122,6 +122,21 @@ t.join(20)
 assert said and said[0].status_code == 409 and said[0].json()["detail"]["mark"]["note"] == "theirs", said[0].text
 print("  two changes arriving together: the second waits and is told")
 
+# --- one deletes what another has just changed ------------------------------------------------------
+b = draw("note", "Point", at(120, 0), note="first words")
+had = b["updated_at"]
+assert patch(b["id"], note="somebody else's words").status_code == 200
+r = c.delete(f"/place/marks/{b['id']}", params={"actor": "Ana", "seen": had}, headers=H)
+assert r.status_code == 409, (r.status_code, r.text)
+d = r.json()["detail"]
+assert set(d) == {"say", "mark"} and set(d["say"]) == {"en", "es", "id"} and d["mark"]["note"] == "somebody else's words", d
+assert "not deleted" in d["say"]["en"], d["say"]
+assert marks()[b["id"]]["note"] == "somebody else's words"
+assert c.delete(f"/place/marks/{b['id']}", params={"seen": "2026-03-04T05:06:07"}, headers=H).status_code == 422, "a time needs its zone"
+r = c.delete(f"/place/marks/{b['id']}", params={"actor": "Ana", "seen": d["mark"]["updated_at"]}, headers=H)
+assert r.status_code == 200 and b["id"] not in marks(), r.text
+print("  a note changed since the page read it is not deleted")
+
 for headers, code in (({}, 403), ({"Authorization": "Bearer nope"}, 403), ({"Authorization": "Bearer backup-tok"}, 401)):
     r = c.patch(f"/place/marks/{a['id']}", json={"note": "z", "seen": had}, headers=headers)
     assert r.status_code == code and "words" not in r.text, (r.status_code, r.text)
@@ -186,4 +201,16 @@ for headers in ({}, {"Authorization": "Bearer backup-tok"}):
     assert r.status_code in (401, 403) and "Puddle" not in r.text, (r.status_code, r.text)
 assert c.get(f"/place/maps/{mid}.geojson", headers=H).status_code == 200, "today's files keep their addresses"
 print("  notes.csv: metres from the middle of the cell, words whole, no coordinate or cell id, no formula, no place for what touches the house")
+
+# --- the figures of GET /questions: one reading of the map, never one figure of today beside another of last month ---
+import questions  # noqa: E402
+
+db.execute("INSERT INTO sensors (sensor_id, source, name) VALUES ('place-point', 'openstreetmap', 'Around here')")
+for ts, held in (("2026-02-01", {"nearest_school_m": 300, "nearest_market_m": 900}),
+                 ("2026-03-01", {"nearest_school_m": 400})):
+    for metric, value in held.items():
+        db.execute("INSERT INTO readings (ts, sensor_id, metric, value) VALUES (%s, 'place-point', %s, %s)", (ts, metric, value))
+db.commit()
+assert questions.figures() == {"nearest_school_m": 400}, questions.figures()
+print("  a figure the newest reading of the map left out is not filled in from an older one")
 db.close()

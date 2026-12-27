@@ -269,6 +269,31 @@ for path in ("packs/terrain/adapter.py", "packs/eyes/routes.py", "app/layers.py"
     src = open(os.path.join(ROOT, path)).read()
     check("cells.own(" in src or "cells.load(" in src or "_cells.own(" in src, f"{path} takes its cells from cells.own")
 
+# what a new cell is sent to, which the page says before the last press
+import importlib.util  # noqa: E402
+import tempfile  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+import packs  # noqa: E402
+
+packs.PACKS_DIR = Path(ROOT) / "packs"
+for k in ("PACKS_ALLOW_CODE", "PACKS_ENABLED", "EE_KEY_FILE", "PLACE_REFRESH_DAYS", "POLL_SECONDS"):
+    os.environ.pop(k, None)
+said = cells._outside()
+check(said == {"map": False, "satellite": False, "days": 30, "seconds": 300}, f"with the pack off nobody is asked: {said}")
+os.environ["PACKS_ALLOW_CODE"] = "1"
+check(cells._outside()["map"] is True and cells._outside()["satellite"] is False, "the map alone without a key")
+found = importlib.util.find_spec
+importlib.util.find_spec = lambda name, *a: True if name == "ee" else found(name, *a)
+with tempfile.NamedTemporaryFile() as made:
+    os.environ["EE_KEY_FILE"] = made.name
+    check(cells._outside()["satellite"] is True, "a readable key and the library: Earth Engine is asked too")
+    os.environ["PACKS_ENABLED"] = "heat"
+    check(cells._outside() == {"map": False, "satellite": False, "days": 30, "seconds": 300}, "place left out: nobody")
+importlib.util.find_spec = found
+for k in ("PACKS_ALLOW_CODE", "PACKS_ENABLED", "EE_KEY_FILE"):
+    os.environ.pop(k, None)
+
 if fails:
     print("\n".join(f"  ✗ {f}" for f in fails))
 print("  ✓ own cells: private one to seven, community nineteen and up, filled at start" if not fails

@@ -682,9 +682,12 @@ def mark_new(map_id: int, body: dict, request: Request):
 CHANGED_SINCE = {"en": "Somebody else changed this note after you opened it. Nothing of yours was saved yet.",
                  "es": "Otra persona cambió esta nota después de que la abriste. Lo tuyo todavía no se guardó.",
                  "id": "Orang lain mengubah catatan ini setelah Anda membukanya. Milik Anda belum disimpan."}
+CHANGED_SO_KEPT = {"en": "Somebody else changed this note after you opened it, so it was not deleted.",
+                   "es": "Otra persona cambió esta nota después de que la abriste, así que no se borró.",
+                   "id": "Orang lain mengubah catatan ini setelah Anda membukanya, jadi catatan ini tidak dihapus."}
 
 
-def _unchanged(cur, shared: bool, mark_id: int, seen) -> None:
+def _unchanged(cur, shared: bool, mark_id: int, seen, words: dict = CHANGED_SINCE) -> None:
     """Refuse a change made on an older copy of the drawing. The row stays locked until this change is written, so
     of two arriving together the second waits and is told."""
     try:
@@ -698,7 +701,7 @@ def _unchanged(cur, shared: bool, mark_id: int, seen) -> None:
     if not now:
         raise HTTPException(404, "No such drawing.")
     if now["updated_at"] != had:             # any other writing since, whatever its clock says
-        raise HTTPException(409, {"say": CHANGED_SINCE, "mark": jsonable_encoder(_drawing(cur, shared, mark_id))})
+        raise HTTPException(409, {"say": words, "mark": jsonable_encoder(_drawing(cur, shared, mark_id))})
 
 
 @router.patch("/place/marks/{mark_id}")
@@ -735,10 +738,13 @@ def mark_edit(mark_id: int, body: dict, request: Request):
 
 
 @router.delete("/place/marks/{mark_id}")
-def mark_delete(mark_id: int, request: Request, actor: str = Query("")):
-    """?actor=<who>. An act it was tied to stays in the ledger."""
+def mark_delete(mark_id: int, request: Request, actor: str = Query(""), seen: str | None = Query(None)):
+    """?actor=<who>&seen=<updated_at>. An act it was tied to stays in the ledger. `seen` may be left out; when sent it
+    is the `updated_at` the page had, and a note changed since is kept: 409 with the present drawing."""
     with db() as con, con.transaction(), con.cursor() as cur:
         k = _mark(cur, mark_id)
+        if seen is not None:
+            _unchanged(cur, k["shared"], mark_id, seen, CHANGED_SO_KEPT)
         cur.execute("DELETE FROM place_marks WHERE id = %s", (mark_id,))
         cur.execute("UPDATE place_maps SET updated_at = now() WHERE id = %s", (k["map_id"],))
         ledger(cur, _actor(request, {"actor": actor}), "deleted", f"{k['label'] or k['kind']} on {k['name']}", f"mark:{mark_id}")

@@ -11,7 +11,8 @@ nobody anything:
   drone    OpenAerialMap mosaics (CC BY 4.0, flown by named providers) that cross the node's close ring, at up to
            GROUND_DRONE_MAXZ. Centimetre imagery where somebody flew, nothing where nobody did.
 
-`--if-newer` leaves the street tiles alone when they were cut from the newest build. `--wide` also cuts wide.mbtiles,
+`--if-newer` leaves the street tiles alone when they were cut from the newest build around
+this same cell. `--wide` also cuts wide.mbtiles,
 zoom 0-11 in a square GROUND_WIDE_KM each way, when that is set: the whole of an island, say.
 
 The 10 m satellite base is the earth-engine pack's: planetai run earth-engine basemap.
@@ -39,7 +40,8 @@ import h3  # in the app image, where `planetai run` runs this
 # Centred on the res-8 cell's centre, not the house: /ground/* is on the `open` list, and which edge tiles exist would
 # otherwise say where the house is to ~0.6 km (R25, main._published_position). The cut is the same wherever in the
 # cell the house is. A set fetched before 18 Nov 2026 was cut round the house; fetching again re-centres it.
-LAT, LON = h3.cell_to_latlng(h3.latlng_to_cell(float(os.environ["NODE_LAT"]), float(os.environ["NODE_LON"]), 8))
+CELL = h3.latlng_to_cell(float(os.environ["NODE_LAT"]), float(os.environ["NODE_LON"]), 8)
+LAT, LON = h3.cell_to_latlng(CELL)
 OUT = Path(os.getenv("PACK_OUT", "out")) / "ground"
 R_KM = float(os.getenv("GROUND_RADIUS_KM", "12"))
 DRONE_KM = float(os.getenv("GROUND_DRONE_RADIUS_KM", "4"))
@@ -209,13 +211,18 @@ def write_meta(key, value):
 
 
 def newest(name, build, rings):
-    """Whether `name`.mbtiles on the disk was already cut from this build, to these distances."""
+    """Whether `name`.mbtiles on the disk was already cut from this build, to these distances, around this cell. The
+    cell is written in the tiles' own file and not in meta.json, which the node serves."""
     try:
         have = json.loads((OUT / "meta.json").read_text())[name]
-    except (OSError, ValueError, KeyError):
+        db = sqlite3.connect(f"{(OUT / f'{name}.mbtiles').resolve().as_uri()}?mode=ro", uri=True)
+        try:
+            cell = db.execute("SELECT value FROM metadata WHERE name = 'cell'").fetchone()
+        finally:
+            db.close()
+    except (OSError, ValueError, KeyError, sqlite3.Error):
         return False
-    return ((OUT / f"{name}.mbtiles").is_file() and have.get("build") == build
-            and have.get("rings_km") == [km for _, km in rings])
+    return cell == (CELL,) and have.get("build") == build and have.get("rings_km") == [km for _, km in rings]
 
 
 # ---------------------------------------------------------------- the parts
@@ -244,7 +251,8 @@ def cut(name, rings, dry, if_newer):
     tiles, reqs = fetch_spans(pm, locs)
     tmp = OUT / f"{name}.mbtiles.part"
     db = mbtiles(tmp, {"name": name, "format": "pbf", "minzoom": 0, "maxzoom": max(z for z, _, _ in locs),
-                       "attribution": "© OpenStreetMap contributors (ODbL), Protomaps basemap", "build": build["key"]})
+                       "attribution": "© OpenStreetMap contributors (ODbL), Protomaps basemap", "build": build["key"],
+                       "cell": CELL})
     for (z, x, y), data in tiles.items():
         put(db, z, x, y, data)                              # kept gzipped, as Protomaps ships them; served as such
     db.commit(); db.close()

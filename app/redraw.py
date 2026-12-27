@@ -1,8 +1,8 @@
 """Bring the public map in again: POST /place/redraw starts one run, GET /place/redraw says how it went.
 
 The run is the two scripts of the place pack, each a process of its own, as `planetai run` would start them: the map
-around the node from OpenStreetMap, then the street tiles where a newer build exists. Each keeps what the node held
-until the new copy is whole, so a run that stops half way leaves the old one.
+around the node from OpenStreetMap, then the street tiles where a newer build exists. Each file is replaced
+only when its new copy is whole. What finished before a failure stays, and the part that failed leaves what it had.
 
 What the scripts print is not logged or answered: an error from the map's server can quote the question, which holds
 the node's position. The state is kept in memory, so after a restart it reads idle.
@@ -43,9 +43,12 @@ WHY = {
     "map": _say("The public map could not be brought in, so what the node held is unchanged.",
                 "No se pudo traer el mapa público, así que lo que guardaba el nodo sigue igual.",
                 "Peta publik tidak bisa diambil, jadi yang disimpan node tidak berubah."),
-    "tiles": _say("The map came in but the street tiles did not, and the tiles the node held are unchanged.",
-                  "El mapa llegó pero las calles no, y las que guardaba el nodo siguen igual.",
-                  "Peta sudah masuk tetapi ubin jalan tidak, dan ubin yang disimpan node tidak berubah."),
+    "tiles": _say("The map came in but not all of the street tiles did. The node keeps what it had of the rest, "
+                  "and asking again finishes it.",
+                  "El mapa llegó pero no todas las calles. El nodo conserva lo que tenía del resto, "
+                  "y pedirlo otra vez lo termina.",
+                  "Peta sudah masuk tetapi belum semua ubin jalan. Node tetap menyimpan sisanya yang lama, "
+                  "dan meminta lagi akan menyelesaikannya."),
 }
 RUNNING = _say("The map is being brought in already.", "El mapa ya se está trayendo.", "Peta sedang diambil.")
 TOO_SOON = _say("The map was brought in a short while ago. It can be brought in again every ten minutes.",

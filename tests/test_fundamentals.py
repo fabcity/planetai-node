@@ -137,13 +137,32 @@ off = by(F.assess({**madrid, "OPENMETEO_ENABLED": "0"}, [], polled=True))
 check(off["weather"]["state"] == "missing" and "OPENMETEO_ENABLED 1" in off["weather"]["fix"], "models turned off: missing, how to turn them on")
 nas = by(F.assess(dict(madrid), [], polled=True, backup_here=False))
 check(nas["backup"]["state"] == "elsewhere" and nas["backup"]["ok"] is None, "a BACKUP_DIR the container cannot see is not judged in it")
-keys = {"id", "name", "state", "ok", "minutes", "age", "detail", "fix", "setup", "command", "why"}
+keys = {"id", "name", "state", "ok", "minutes", "age", "detail", "fix", "setup", "command", "why", "time"}
 check(all(set(r) == keys for r in good), "every row carries the same keys (the route's shape)", [sorted(r) for r in good][:1])
 check([r["id"] for r in good] == ids, "rows come in the list's order, most important first")
 for rows in (new.values(), bad.values(), good):
     for r in rows:
         if r["ok"] is False and not r["fix"]:
             check(False, f"{r['id']}: a cross with no fix")
+
+# ---- 2b. when a source's readings fall due: three beats on (app/usable.py)
+from datetime import datetime, timedelta, timezone  # noqa: E402
+NOW = datetime(2026, 1, 2, 12, 0, tzinfo=timezone.utc)
+ago = lambda m: NOW - timedelta(minutes=m)  # noqa: E731
+
+
+def heard(source, own, minutes, beat):
+    return {"source": source, "own": own, "indoor": False, "minutes": minutes, "at": ago(minutes), "beat": beat}
+
+
+due = by(F.assess(dict(madrid), [heard("zz-kit", True, 10, "PT5M"), heard("zz-post", True, 40, "PT1H"),
+                                 heard("open-meteo", False, 30, "PT1H")], polled=True))
+check(due["own-sensors"]["time"] == {"at": ago(10).isoformat(), "due": (ago(40) + timedelta(hours=3)).isoformat()},
+      "own sensors: the newest reading, and when the last of them falls due", due["own-sensors"])
+check(due["weather"]["time"] == {"at": ago(30).isoformat(), "due": (ago(30) + timedelta(hours=3)).isoformat()},
+      "weather: three beats of an hour", due["weather"])
+check(all(due[i]["time"] == {"at": None, "due": None} for i in ("alerts", "satellite-air", "backup", "map")),
+      "no reading, no date", due)
 
 # ---- 3. the route
 main = open(os.path.join(ROOT, "app/main.py")).read() + open(os.path.join(ROOT, "app/auth.py")).read()

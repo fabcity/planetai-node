@@ -234,6 +234,7 @@ def answered(body: dict) -> tuple[int, dict]:
 
 
 TABS = answers.routes()                           # what each tab of the page asks, from tools/answers/
+TAKES = answers.sends()                           # and the changes a tab sends
 
 class H(preview.H):
     half = None
@@ -251,7 +252,7 @@ class H(preview.H):
             return self.send(200, preview.MAIN.ui((q.get("layout") or [""])[0]).body, "text/html")
         if u.path == "/layers":
             return self.send(200, held())
-        if u.path.startswith("/frame/"):
+        if u.path.startswith("/frame/") and not (SHEET.half and q.get("sheet") == ["1"] and u.path in TABS):
             shape = u.path.removeprefix("/frame/")
             if shape not in frame.SHAPES:
                 return self.send(404, {"detail": "There is no such shape."})
@@ -278,11 +279,26 @@ class H(preview.H):
             return self.send(200, *out) if isinstance(out, tuple) else self.send(200, out)
         return super().do_GET()
 
+    def taken(self, body: dict) -> bool:
+        """Answer a change one of the tabs takes."""
+        path = urlparse(self.path).path
+        for under, take in TAKES.items():
+            if path == under or path.startswith(under + "/"):
+                self.send(*take(self.command, path, body))
+                return True
+        return False
+
+    def do_DELETE(self):                          # noqa: N802
+        if not self.taken({}):
+            self.send(404, {"detail": f"this node takes no {self.path}"})
+
     def do_POST(self):                            # noqa: N802
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}")
         except ValueError:
             return self.send(400, {"detail": "not JSON"})
+        if self.taken(body):
+            return None
         if urlparse(self.path).path != "/actions":
             return self.send(404, {"detail": f"this node takes no {self.path}"})
         return self.send(*answered(body))

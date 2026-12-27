@@ -82,8 +82,9 @@ def get(path="/place/kilometre", **params):
 got = get()
 assert got.status_code == 200, got.status_code
 none = got.json()
-assert none["map_at"] is None and none["list"] == [] and none["names"] == [] and none["empty"] == []
-assert none["whole"] == {"map": None, "satellite": None, "only_satellite": None, "road_m": None, "path_m": None}
+assert none["map_at"] is None and none["list"] == [] and none["names"] == [] and none["empty"] == [] == none["kinds"]
+assert none["whole"] == {"map": None, "satellite": None, "only_satellite": None, "road_m": None, "path_m": None,
+                         "mapped_of_hundred": None}
 # a stranger is refused by the share level; the backup token passes that and is refused by the router itself
 assert client.get("/place/kilometre").status_code == 403, "nobody without a token"
 os.environ["BACKUP_TOKEN"] = "test-backup"
@@ -93,6 +94,19 @@ assert r.status_code == 401, f"the household's token is needed, not {r.status_co
 bare = FastAPI()
 bare.include_router(kilometre.router)
 assert TestClient(bare).get("/place/kilometre").status_code == 401, "the router asks for the token by itself"
+
+# ---------------------------------------------------------------- the whole plan, with no map
+PLAN = "/place/kilometre/plan"
+LISTS = ("buildings", "only_satellite", "roads", "paths", "green", "water", "streams", "places")
+got = get(PLAN)
+assert got.status_code == 200 and got.headers["cache-control"] == "no-store", got.status_code
+flat = got.json()
+assert list(flat) == ["as_of", "radius_m", "map_at", "satellite_at", "cell", *LISTS, "left_out"], list(flat)
+assert flat["map_at"] is None and flat["only_satellite"] is None and flat["left_out"] == {}
+assert all(flat[k] == [] for k in LISTS if k != "only_satellite")
+assert flat["cell"]["edge_m"] > 400 and flat["cell"]["outline"][0] == flat["cell"]["outline"][-1]
+assert client.get(PLAN).status_code == 403
+assert TestClient(bare).get(PLAN).status_code == 401, "the plan asks for the token too"
 
 # ---------------------------------------------------------------- twelve squares and three roads
 SMALL = kilometre.touching(MID, 1000, 9)
@@ -134,13 +148,22 @@ kilometre.forget()
 got = get()
 assert got.status_code == 200 and got.headers["cache-control"] == "no-store"
 body = got.json()
-assert list(body) == ["as_of", "cells", "edge_m", "radius_m", "map_at", "satellite_at", "whole", "list", "names", "empty"]
+assert list(body) == ["as_of", "cells", "edge_m", "sides", "radius_m", "map_at", "satellite_at", "whole", "list", "names",
+                      "empty", "kinds", "sorted"]
+assert sum(k["n"] for k in body["kinds"]) == len(body["list"]) and all(k["n"] for k in body["kinds"])
+assert {(k["key"], k["en"]) for k in body["kinds"]} == {(r["kind"]["key"], r["kind"]["en"]) for r in body["list"]}
 assert body["cells"] == "small" and body["radius_m"] == 1000 and 150 < body["edge_m"] < 230 and body["map_at"]
 rows = body["list"]
 assert [r["n"] for r in rows] == list(range(1, len(SMALL) + 1))
 assert list(rows[0]) == ["n", "kind", "inside", "outline", "map", "satellite", "only_satellite", "road_m", "path_m",
                          "names", "share", "less"], list(rows[0])
 assert set(rows[0]["kind"]) == {"key", "en", "id", "es"}
+assert body["sides"]["small"] == body["edge_m"] > body["sides"]["street"] > 0, body["sides"]
+assert sum(k["n"] for k in body["kinds"]) == len(rows) and all(set(k) == {"key", "en", "id", "es", "n"} and k["n"] for k in body["kinds"])
+for r in rows:
+    for key, place in (r["less"] or {}).items():
+        have = {"roof": r["share"]["roof"], "green": r["share"]["green"], "names": len(r["names"])}.get(key, r.get(key))
+        assert body["sorted"][key][place] == have, (r["n"], key, place)
 for r, c in zip(rows, SMALL):
     ring = [at(*p) for p in h3.cell_to_boundary(c)]
     assert r["outline"][0] == r["outline"][-1] and len(r["outline"]) == len(ring) + 1
@@ -152,6 +175,7 @@ for r, c in zip(rows, SMALL):
 assert [r["map"] for r in rows[:5]] == [3, 2, 2, 2, 1] and sum(r["map"] for r in rows[5:]) == 0
 assert body["whole"]["map"] == sum(r["map"] for r in rows) == 10
 assert body["whole"]["satellite"] is None and body["satellite_at"] is None
+assert body["whole"]["mapped_of_hundred"] is None, "no count, no share of it"
 assert abs(body["whole"]["road_m"] - 660) <= 2, body["whole"]
 assert abs(body["whole"]["path_m"] - 50) <= 1, body["whole"]
 for key in ("road_m", "path_m"):
@@ -195,8 +219,54 @@ def nowhere(text):
 
 nowhere(got.text)
 
+# ---------------------------------------------------------------- the plan: the same map, shape by shape
+def points(shape):
+    """Every [x, y] of a line or an area."""
+    return [p for part in shape for p in points(part)] if isinstance(shape[0], list) else [shape]
+
+
+def shapes_of(plan):
+    return [p for k in LISTS[:-1] for p in points(plan[k] or [[0, 0]])] + [p["at"] for p in plan["places"]]
+
+
+got = get(PLAN)
+plan = got.json()
+nowhere(got.text)
+assert plan["map_at"] == body["map_at"] and plan["left_out"] == {} and plan["only_satellite"] is None
+assert [len(plan[k]) for k in ("buildings", "roads", "paths", "green", "water", "streams")] == [10, 2, 1, 1, 1, 0]
+assert all(isinstance(v, int) for p in shapes_of(plan) for v in p), "whole metres"
+assert all(math.hypot(*p) <= 1001 for p in shapes_of(plan)), "nothing past the circle"
+assert all(a[0] == ring[-1] for a, ring in [(ring[0:1], ring) for b in plan["buildings"] for ring in b])
+corner = (CENTRE[D][0] + 60, CENTRE[D][1])
+assert any(math.dist((sum(p[0] for p in b[0][:-1]) / (len(b[0]) - 1), sum(p[1] for p in b[0][:-1]) / (len(b[0]) - 1)),
+                     corner) <= 2 for b in plan["buildings"]), "the school stands where it was put"
+assert [(p["name"], p["group"]) for p in sorted(plan["places"], key=lambda p: p["name"])] == [
+    ("school one", "school"), ("warung one", "eating")]
+assert all(list(p) == ["name", "group", "at"] for p in plan["places"])
+assert math.dist([p for p in plan["places"] if p["name"] == "warung one"][0]["at"], CENTRE[B]) <= 2
+# a road that runs past the circle stops at it
+cur.execute("SAVEPOINT long")
+add("road", line((-3000, 0), (3000, 0)), highway="primary")
+add("building", square(2000, 0, 20), building="yes")
+kilometre.forget()
+long_ = get(PLAN).json()
+assert len(long_["roads"]) == 3 and len(long_["buildings"]) == 10 and long_["left_out"] == {}
+assert 995 <= max(abs(p[0]) for p in points(long_["roads"])) <= 1001
+# more than the answer carries is counted, and the nearest are the ones sent
+kept_cap = kilometre.PLAN_MOST["buildings"]
+kilometre.PLAN_MOST["buildings"] = 4
+kilometre.forget()
+short = get(PLAN).json()
+kilometre.PLAN_MOST["buildings"] = kept_cap
+assert len(short["buildings"]) == 4 and short["left_out"] == {"buildings": 6}
+assert max(math.hypot(*b[0][0]) for b in short["buildings"]) <= max(math.hypot(*b[0][0]) for b in plan["buildings"])
+cur.execute("ROLLBACK TO SAVEPOINT long")
+kilometre.forget()
+
 # ---------------------------------------------------------------- read once, until the map is fetched again
-assert get().json()["as_of"] == body["as_of"]
+first = get().json()["as_of"]
+time.sleep(1.1)                                              # past the second it was read in, so a second read would show
+assert get().json()["as_of"] == first
 cur.execute("UPDATE place_features SET fetched_at = now() + interval '1 hour'")
 add("building", square(*CENTRE[C], 5), building="yes")
 after = get().json()
@@ -216,8 +286,15 @@ seen(square(CENTRE[A][0], CENTRE[A][1], 5))                  # a roof the map ha
 seen(square(CENTRE[A][0], CENTRE[A][1] - 40, 5))             # and one it lacks
 sat = get().json()
 assert sat["satellite_at"] and sat["whole"]["satellite"] == 2 and sat["whole"]["only_satellite"] == 1
+assert sat["whole"]["mapped_of_hundred"] == 50, "of the satellite's two, one is drawn"
 assert (sat["list"][A]["satellite"], sat["list"][A]["only_satellite"], sat["list"][B]["satellite"]) == (2, 1, 0)
 assert abs(sat["list"][A]["share"]["roof"] - 100 * 4900 / cell_m2) <= 1, "a roof only the satellite sees is a roof"
+
+kilometre.forget()
+plan = get(PLAN).json()
+assert plan["satellite_at"] == sat["satellite_at"]
+assert len(plan["only_satellite"]) == 1 and len(plan["buildings"]) == 11, "apart from the map's own"
+assert math.hypot(plan["only_satellite"][0][0][0][0] - CENTRE[A][0], plan["only_satellite"][0][0][0][1] - CENTRE[A][1] + 40) < 9
 
 # ---------------------------------------------------------------- a cell the fetch did not reach says so
 fetched(900)
@@ -247,6 +324,13 @@ assert full["cells"] == "street" and 55 < full["edge_m"] < 90 and len(full["list
 assert full["whole"]["map"] == sum(r["map"] for r in full["list"]) == 5011
 assert all(sum(r["share"].values()) == 100 for r in full["list"])
 nowhere(json.dumps(full))
+started = time.perf_counter()
+big = get(PLAN)
+took = time.perf_counter() - started
+assert big.status_code == 200 and took < 2, f"{took:.1f} s"
+assert len(big.json()["buildings"]) == 5011 and big.json()["left_out"] == {}
+assert len(big.content) < 700_000, len(big.content)
+nowhere(big.text)
 cur.execute("ROLLBACK TO SAVEPOINT many")
 assert get(cells="large").status_code == 422
 # ---------------------------------------------------------------- one cell to take
@@ -320,6 +404,76 @@ assert get("/place/kilometre/large/1.svg").status_code == 422
 for kind in ("svg", "png"):
     assert client.get(f"/place/kilometre/small/1.{kind}").status_code == 403
     assert TestClient(bare).get(f"/place/kilometre/small/1.{kind}").status_code == 401
+# ---------------------------------------------------------------- six states a node can be in
+F = 5                                  # a cell with nothing in it so far
+
+
+def home_fetched():
+    cur.execute("INSERT INTO node_cells (cell, claimed_by, fetched_at) VALUES (%s, 'home', now()) "
+                "ON CONFLICT (cell) DO UPDATE SET fetched_at = now()", (h3.latlng_to_cell(LAT, LON, 8),))
+
+
+def moved():
+    """A building the node's own fetch has in F, and a cell's later fetch has five kilometres away."""
+    add("building", square(*CENTRE[F], 20), building="yes")
+    cur.execute("INSERT INTO place_cell_features (cell, osm_id, osm_type, kind, tags, geom, fetched_at) VALUES "
+                "('far', %s, 'way', 'building', '{}', ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326), now() + interval '1 hour')",
+                (N[0], json.dumps(square(5000, 5000, 20))))
+
+
+def own_fetch_draws_its_small_cells():
+    fetched(100)
+    home_fetched()
+    assert get("/place/kilometre/small/1.svg").status_code == 200, "the home cell's own fetch holds this small cell"
+    assert get(f"/place/kilometre/small/{len(SMALL)}.svg").status_code == 404, "and not one outside it"
+
+
+def overlapping_roofs_count_once():
+    for dx in (-5, 5):
+        add("building", square(CENTRE[F][0] + dx, CENTRE[F][1], 50), building="yes")
+    share = get().json()["list"][F]["share"]["roof"]
+    assert abs(share - 100 * 110 * 100 / h3.cell_area(SMALL[F], unit="m^2")) <= 1, f"{share}% roof"
+
+
+def a_moved_thing_is_counted_where_it_is():
+    moved()
+    assert get().json()["list"][F]["map"] == 0, "an old copy is counted"
+
+
+def a_moved_building_hides_no_roof():
+    moved()
+    seen(square(*CENTRE[F], 5))
+    assert get().json()["list"][F]["only_satellite"] == 1, "an old copy hides a roof the satellite sees"
+
+
+def a_cell_fetched_is_read_again():
+    fetched(100)
+    assert get().json()["list"] == []
+    home_fetched()
+    assert get().json()["list"], "the answer kept from before the cell was fetched"
+
+
+def fetched_and_empty_is_zero():
+    cur.execute("DELETE FROM place_features")
+    bare_map = get().json()
+    assert len(bare_map["list"]) == len(SMALL) and bare_map["map_at"], "a fetch that found nothing is a fetch"
+    assert bare_map["whole"]["map"] == 0 and {r["map"] for r in bare_map["list"]} == {0}
+    assert len(bare_map["empty"]) == 8 and bare_map["names"] == []
+    drawn = get(PLAN).json()
+    assert drawn["map_at"] == bare_map["map_at"] and drawn["buildings"] == [], "the plan counts that fetch too"
+    cur.execute("DELETE FROM place_runs")
+    kilometre.forget()
+    assert get().json()["map_at"] is None and get().json()["list"] == [], "never fetched is not zero"
+
+
+for state in (own_fetch_draws_its_small_cells, overlapping_roofs_count_once, a_moved_thing_is_counted_where_it_is,
+              a_moved_building_hides_no_roof, a_cell_fetched_is_read_again, fetched_and_empty_is_zero):
+    cur.execute("SAVEPOINT state")
+    kilometre.forget()
+    state()
+    cur.execute("ROLLBACK TO SAVEPOINT state")
+    kilometre.forget()
+
 # a cell the fetch did not reach is not handed out as blank ground
 fetched(600)
 cur.execute("UPDATE place_features SET fetched_at = now() + interval '2 seconds'")
@@ -342,5 +496,19 @@ for bad in (("hydro", "a\nrm"), ("a b", "streams"), ("hydro", "")):
         pass
     else:
         raise AssertionError("a name that is not a key went into the text")
+# ---------------------------------------------------------------- the same request, whole, for one cell
+ASKED = f"/place/kilometre/small/{A + 1}/request"
+kept = io.StringIO()
+heard = logging.StreamHandler(kept)
+logging.getLogger().addHandler(heard)
+r = get(ASKED, pack="hydro", layer="streams")
+logging.getLogger().removeHandler(heard)
+assert r.status_code == 200 and r.headers["cache-control"] == "no-store", r.status_code
+assert r.json() == {"text": kilometre.request("hydro", "streams").replace("{cell}", SMALL[A])}, "the text, whole"
+assert SMALL[A] not in kept.getvalue(), "the id is not logged"
+assert client.get(ASKED, params={"layer": "streams"}).status_code == 403
+assert TestClient(bare).get(ASKED, params={"layer": "streams"}).status_code == 401
+assert get(ASKED, layer="a b").status_code == 422 and get(ASKED).status_code == 422
+assert get("/place/kilometre/small/999/request", layer="streams").status_code == 404
 con.rollback()
 print("test_kilometre_pg ok")

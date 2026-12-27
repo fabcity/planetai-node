@@ -28,9 +28,12 @@ os.environ.update(PACKS_DIR=str(ROOT / "tests/fixtures/packs-try"), NODE_LAT=str
 os.environ.pop("NODE_TZ", None)
 import h3  # noqa: E402
 import psycopg  # noqa: E402
+from fastapi import HTTPException  # noqa: E402
 from psycopg.rows import dict_row  # noqa: E402
 
 import settings  # noqa: E402
+import usable  # noqa: E402
+import db as database  # noqa: E402
 settings._cache = {"at": time.time() + 1e9, "rows": {}}
 import cells  # noqa: E402
 import layers  # noqa: E402
@@ -200,5 +203,100 @@ rows, _ = engine._fed(cur, engine._read(cur), beds, True, True, set(), datetime.
 got = [r["value"] for r in rows if (r["sensor_id"], r["metric"]) == ("try-beds-probe", "bed_moisture_pct")]
 assert got == [41.0], got
 print("  a reading stamped two days ahead does not stand in for the one the device sent today")
+
+# when each figure falls due, in the three answers
+SECONDS = {"PT90M": 5400, "PT5H": 18000, "P1D": 86400, "P30D": 2592000, "P365D": 31536000}
+
+
+def when(t):
+    return datetime.fromisoformat(t)
+
+
+def falls_due(t):
+    """The `due` a time block should carry, worked from its own date and beat."""
+    if t["at"] is None or t["status"] in ("none", "once"):
+        return None
+    return usable.due(when(t["at"]), t["beat"], t["status"])
+
+
+def judged(a):
+    """What each layer's age and use come to, without the dates, which a really older reading moves."""
+    return {x["key"]: (x["state"], x["time"]["status"], x["time"]["this_hour"], x["usable"]) for x in a["layers"]}
+
+
+def said(quiet=None):
+    main._INDOOR["at"] = 0.0
+    return layers.layers(request(True), quiet=quiet)
+
+
+def rows():
+    cur.execute("SELECT (SELECT count(*) FROM readings) r, (SELECT count(*) FROM sensors) s, "
+                "(SELECT count(*) FROM node_cells) c, (SELECT max(ts) FROM readings) t")
+    return cur.fetchone()
+
+
+cur.execute("DELETE FROM readings WHERE ts > now()")          # a date ahead is not moved into the past by waiting
+before, first = rows(), said()
+seen = [x["time"] for x in first["layers"] if x["time"]["at"]]
+assert seen and all("due" in x["time"] for x in first["layers"])
+for x in first["layers"]:
+    t = x["time"]
+    assert (t["due"] and when(t["due"])) == falls_due(t), (x["key"], t)
+cur.execute("SAVEPOINT region")          # the fixture's garden issue reads an observation: the probe stands as one here
+cur.execute("UPDATE sensors SET kind = 'model' WHERE sensor_id = 'try-beds-probe'")
+main._INDOOR["at"] = 0.0
+body = api.issues_now(request(True))
+def garden(quiet=None):
+    return next(x for x in said(quiet)["layers"] if x["key"] == "garden-soil")
+
+
+now_, month = garden(), garden("P30D")           # an issue's layer is judged again at the later moment too
+assert now_["time"]["this_hour"] is False and now_["time"]["status"] == "on_time", now_["time"]
+assert month["time"]["status"] == "history" and month["usable"]["on_time"] is False, month
+assert month["time"]["due"] == now_["time"]["due"] and month["time"]["at"] == now_["time"]["at"], month["time"]
+cur.execute("ROLLBACK TO SAVEPOINT region")
+times = [i["time"] for i in body["issues"].values()]
+assert any(t["due"] for t in times), times
+assert all((t["due"] and when(t["due"])) == falls_due(t) for t in times), times
+print("  /layers and /issues say when each figure falls due")
+
+for quiet, secs in SECONDS.items():
+    later = said(quiet)
+    assert abs((when(later["as_of"]) - when(first["as_of"])).total_seconds() - secs) < 60, later["as_of"]
+    for x in later["layers"]:
+        t = x["time"]
+        if t["due"] and when(t["due"]) < when(later["as_of"]):
+            assert not t["this_hour"] and not x["usable"]["on_time"] and x["usable"]["word"] != "usable", (quiet, x)
+    cur.execute("SAVEPOINT aged")
+    cur.execute("CREATE TEMP TABLE was ON COMMIT DROP AS SELECT * FROM readings")    # moved as a whole: in place,
+    cur.execute("UPDATE was SET ts = ts - make_interval(secs => %s)", (secs,))      # one row lands on another
+    cur.execute("DELETE FROM readings")
+    cur.execute("INSERT INTO readings SELECT * FROM was")
+    old, got = judged(said()), judged(later)
+    cur.execute("ROLLBACK TO SAVEPOINT aged")
+    # an issue's figure comes from the last day of readings, so only a layer's own figure is compared past that
+    keys = [x["key"] for x in first["layers"] if not x["issue"] or secs < 86400]
+    assert keys and {k: got[k] for k in keys} == {k: old[k] for k in keys}, \
+        (quiet, {k: (got[k], old[k]) for k in keys if got[k] != old[k]})
+    assert rows() == before and judged(said()) == judged(first), ("quiet left something behind", quiet)
+for no in ("PT1H", "PT6H", "P2D", "", "pt5h", "5h"):
+    try:
+        said(no)
+        raise AssertionError(f"quiet={no!r} was answered")
+    except HTTPException as e:
+        assert e.status_code == 422, (no, e.status_code)
+print("  quiet= judges the same figures later, writes nothing and takes five lengths")
+
+database.db = main.db                                  # db.q, which the route reads through
+health = {r["id"]: r for r in main.health_sources()["sources"]}
+t = health["own-sensors"]["time"]
+assert t["at"] and t["due"] and when(t["due"]) > when(t["at"]), t
+cur.execute("SELECT max(r.ts + 3 * greatest(s.cadence::interval, interval '20 minutes')) AS due, max(r.ts) AS at "
+            "FROM readings r JOIN sensors s USING (sensor_id) WHERE s.custody AND s.kind IN ('sensor', 'child') "
+            "AND r.ts <= now() AND r.ts > now() - interval '2 days'")
+want = cur.fetchone()
+assert when(t["at"]) == want["at"] and when(t["due"]) == want["due"], (t, want)
+assert health["map"]["time"] == {"at": None, "due": None}, health["map"]
+print("  /health/sources says when its readings fall due")
 
 con.rollback()

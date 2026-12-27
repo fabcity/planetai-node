@@ -87,6 +87,15 @@ assert list(none) == KEYS and all(none[k] is None for k in KEYS if k != "empty")
 
 # ---------------------------------------------------------------- a map, and no satellite table
 cur.execute(packs.module("place", on_only=False).DDL)
+# fetched, and nothing there: that is nought, and before any fetch it is not known
+assert route() == none, "tables with nothing fetched into them"
+cur.execute("SAVEPOINT blank")
+cur.execute("INSERT INTO place_runs (run_at, radius_m, n_features, source, lat, lon) VALUES "
+            "(now(), 1000, 0, 'overpass', %s, %s)", (LAT, LON))
+blank = route()
+assert blank["map_at"] and [blank[k] for k in ("map", "untyped", "no_hours", "unnamed_places", "unnamed_roads")] == [0] * 5, blank
+assert len(blank["empty"]) == 8, blank["empty"]
+cur.execute("ROLLBACK TO SAVEPOINT blank")
 N = [0]
 
 
@@ -165,6 +174,13 @@ assert "- warung 0" in wrote
 for text in (said, wrote):
     for number in re.findall(r"-?\d+\.\d+", text):
         assert not any(abs(abs(float(number)) - abs(v)) < 0.05 for v in (LAT, LON)), "a coordinate"
+
+# footprints that came without a confidence are still counted, with no mean to give
+cur.execute("SAVEPOINT unsure")
+cur.execute("UPDATE place_buildings_sat SET confidence = NULL")
+printed, written = command()
+assert "satellite footprints" in printed and "The satellite sees about" in written and "mean" not in written, written
+cur.execute("ROLLBACK TO SAVEPOINT unsure")
 
 # ---------------------------------------------------------------- a stranger gets nothing, at any sharing level
 for level in ("off", "open"):

@@ -69,7 +69,8 @@ def declared() -> set[str]:
     out = set()
     for f in files:
         try:
-            out |= {x["key"] for x in packs.read_yaml(f)["layers"] if isinstance(x.get("key"), str)}
+            out |= {x["key"] for x in packs.read_yaml(f)["layers"] 
+                    if isinstance(x, dict) and isinstance(x.get("key"), str)}
         except Exception:  # noqa: BLE001 — layers.load says what is wrong with a file; here it only declares nothing
             pass
     return out
@@ -129,12 +130,14 @@ def answer(asked: list[dict], layers_: list[dict], figures: dict) -> list[dict]:
 
 
 def figures() -> dict:
-    """The latest of each figure the node's own answers are filled with, from the map around the node."""
+    """The figures the node's own answers are filled with, from the newest reading of the map around the node. A figure
+    that reading left out is absent: an older one beside it would tell of two different maps in one sentence."""
     import main                                    # noqa: PLC0415 — main imports the routers
     wanted = sorted({metric for q in CORE for metric, _, _ in q.get("figures", {}).values()})
     with main.db() as con, con.cursor() as cur:
-        cur.execute("SELECT DISTINCT ON (metric) metric, value FROM readings WHERE sensor_id = 'place-point' "
-                    "AND metric = ANY(%s) ORDER BY metric, ts DESC", (wanted,))
+        cur.execute("SELECT metric, value FROM readings WHERE sensor_id = 'place-point' AND metric = ANY(%s) AND ts = "
+                    "(SELECT max(ts) FROM readings WHERE sensor_id = 'place-point' AND metric = ANY(%s))",
+                    (wanted, wanted))
         return {r["metric"]: r["value"] for r in cur.fetchall()}
 
 
