@@ -352,6 +352,7 @@ settings._cache = {"at": time.time() + 1e9, "rows": {"SHARE_LEVEL": "open", "BAC
 import agent_loop  # noqa: E402
 import auth  # noqa: E402
 import main  # noqa: E402 — importing the app starts nothing
+main._HOUSE["at"] = 1e12     # there is no database here to read the node's own sensors from
 from fastapi.testclient import TestClient  # noqa: E402
 
 online = agent_loop.Rung("online", "https://api.anthropic.com/v1", "claude", "key")

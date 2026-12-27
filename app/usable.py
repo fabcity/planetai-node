@@ -41,7 +41,8 @@ def beat_seconds(beat: str | None) -> int | None:
 
 
 def _utc(at: datetime) -> datetime:
-    return at if at.tzinfo else at.replace(tzinfo=timezone.utc)
+    """In UTC, where a sum or a difference is time that passed: in a named zone Python moves the wall clock instead."""
+    return at.astimezone(timezone.utc) if at.tzinfo else at.replace(tzinfo=timezone.utc)
 
 
 def _zone(tz: str) -> ZoneInfo:

@@ -22,7 +22,8 @@ from pathlib import Path
 import h3
 
 import placewords
-from fastapi import APIRouter, HTTPException
+import scenes
+from fastapi import APIRouter, HTTPException, Request
 
 import packs
 import settings
@@ -342,6 +343,60 @@ _ROOFS = ("SELECT count(*) AS n FROM place_features WHERE kind = 'building' AND 
           "ST_DWithin(ST_Centroid(geom)::geography, ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography, %s)")
 
 
+# The ground of each res-9 patch under roofs and under green, in square metres: the shapes cut to the patch.
+_COVER = ("SELECT p.i, f.kind, sum(ST_Area(ST_Intersection(ST_MakeValid(f.geom), p.g)::geography)) AS m2 "
+          "FROM (SELECT i, ST_SetSRID(ST_GeomFromText(w), 4326) AS g FROM unnest(%s::text[]) WITH ORDINALITY AS t(w, i)) p "
+          "JOIN place_features f ON f.kind IN ('building', 'green') AND ST_Intersects(f.geom, p.g) GROUP BY p.i, f.kind")
+
+
+def _kilometre(cur, home: str, radius_m: int) -> dict | None:
+    """In how many of the patches within `radius_m` of the cell's middle roofs cover more ground than green, and in
+    how many green covers more: counted round the cell, so nothing of the house's own point enters it."""
+    centre = h3.cell_to_latlng(home)
+    near = sorted(c for c in h3.grid_disk(h3.cell_to_center_child(home, 9), 6)
+                  if h3.great_circle_distance(centre, h3.cell_to_latlng(c), unit="m") <= radius_m)
+    if not near:
+        return None
+    rings = [[*h3.cell_to_boundary(c)] for c in near]
+    cur.execute(_COVER, (["POLYGON((%s))" % ", ".join(f"{lo} {la}" for la, lo in [*r, r[0]]) for r in rings],))
+    area: dict = {}
+    for r in cur.fetchall():
+        area.setdefault(r["i"], {})[r["kind"]] = float(r["m2"] or 0)
+    roofs = sum(a.get("building", 0) > a.get("green", 0) for a in area.values())
+    green = sum(a.get("green", 0) > a.get("building", 0) for a in area.values())
+    cur.execute("SELECT max(run_at) AS at FROM place_runs")
+    at = next(iter(cur.fetchall()), {}).get("at")
+    return {"radius_m": radius_m, "patches": len(near), "roofs": roofs, "green": green,
+            "at": at.isoformat() if at else None}
+
+
+def _scenes(request: Request | None, body: dict, now: datetime) -> list[dict]:
+    """app/scenes.py handed what this caller may see: without a token, issues worked out with no indoor sensor and no
+    private channel. A part that cannot be read is logged and left out."""
+    import layers                   # noqa: PLC0415
+    import main                     # noqa: PLC0415 — main imports this module
+    from issues import api, engine, load      # noqa: PLC0415
+    trusted = bool(request is not None and getattr(request.state, "share_trusted", False))
+    issues, sheets = [], []
+    try:
+        got = api.now_in(request, indoor=trusted, outward=not trusted)
+        manifests = packs.manifests()
+        sheets = layers.answer(got, trusted, layers.load(manifests), manifests)[0]["layers"]
+        with main.db() as con, con.cursor() as cur:
+            if not trusted:
+                cur = api._NoIndoor(cur, main._indoor_ids(), main._INDOOR["names"])
+            private = trusted and main._shows_private(request, request.headers.get("authorization", ""), raw=False)
+            week = engine.days(cur, main.settings, load(), 7, now, shows_private=private)
+        for key, it in (got.get("issues") or {}).items():
+            series = (week["issues"].get(key) or {}).get("series")
+            issues.append({**it, "key": key,
+                           "week": {"tz": week["tz"], "buckets": week["buckets"], "series": series} if series else None})
+        issues += [{**s, "section": True} for s in got.get("sections") or []]
+    except Exception as e:  # noqa: BLE001
+        log.warning("wall: the scenes are short of their figures (%s: %s)", type(e).__name__, str(e)[:160])
+    return scenes.scenes(body, sheets, issues, now, placewords.kind())
+
+
 # The newest look for smoke arriving (packs/fire), when it is under two hours old: every row of that one instant.
 _SMOKE = ("SELECT r.metric, r.value FROM readings r WHERE r.sensor_id = 'smoke-local' AND r.ts = "
           "(SELECT max(ts) FROM readings WHERE sensor_id = 'smoke-local' AND metric = 'smoke_local' "
@@ -359,9 +414,10 @@ def smoke(rows: list[dict]) -> dict | None:
 
 
 @router.get("/wall")
-def wall():
+def wall(request: Request = None):
     """What the Wall's map draws (docs/site/wall.md): the three sizes, the 24 hours /issues draws, the air stations
-    around and across the island, the roofs, the lab, the water, the grid, the land that changed and the side smoke is arriving from."""
+    around and across the island, the roofs, the lab, the water, the grid, the land that changed and the side smoke is arriving from; and the
+    scenes the Wall tells them in (app/scenes.py)."""
     lat, lon = float(os.getenv("NODE_LAT", 0) or 0), float(os.getenv("NODE_LON", 0) or 0)
     if not (lat or lon):
         raise HTTPException(409, "this node has no NODE_LAT and NODE_LON yet, so there is no place to draw")
@@ -385,7 +441,7 @@ def wall():
     def ok(la, lo):
         return kept(la, lo, centre, far_km * 1000 - circ, near_m)
 
-    roofs = lab = None
+    roofs = lab = kilometre = None
     with db() as con, con.cursor() as cur:
         cur.execute(_SMOKE)
         arriving = smoke(cur.fetchall())
@@ -417,6 +473,11 @@ def wall():
                     roofs = {"osm_in_cells": int(got[0]["n"]), "mapped_radius_m": r_m} if got else None
             except Exception:  # noqa: BLE001
                 roofs = None
+            if roofs:       # last in this transaction: a failed statement takes nothing else with it
+                try:
+                    kilometre = _kilometre(cur, home, min(roofs["mapped_radius_m"], 1000))
+                except Exception as e:  # noqa: BLE001
+                    log.warning("wall: the kilometre's ground did not read (%s)", type(e).__name__)
 
     out_dir = Path(os.getenv("PACK_OUT", "/app/out"))
     try:
@@ -427,7 +488,7 @@ def wall():
     hydro, energy, earth = packs.module("hydro"), packs.module("energy"), packs.module("earth")
     rivers, basin, river = (_safe(lambda: water(hydro.result(near=False), frame, centre, hydro.inside, hydro.square),
                                   empty=(None, None, None)) if hydro else (None, None, None))
-    return {
+    out = {
         "home": home, "centre": [round(clon, 5), round(clat, 5)], "scales": sc,
         # what the node is for (NODE_KIND): a community node opens at its own size and does not call itself a house
         "house": placewords.is_house(), "own": placewords.own_scale(),
@@ -442,3 +503,5 @@ def wall():
         "change": _safe(change, earth, (clat, clon)),
         "smoke": arriving,
     }
+    out["scenes"] = _scenes(request, {**out, "kilometre": kilometre}, now)
+    return out

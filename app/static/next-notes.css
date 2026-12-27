@@ -1,1 +1,18 @@
-/* The notes on Map: nothing here yet. */
+/* The notes on the Map: the tools at the foot, the drawing in hand, and the list of what is kept. */
+.nx-notes-form { display: grid; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--nx-wire); }
+.nx-notes-form label { font: 500 12px/1.4 var(--mono); color: var(--nx-mute); }
+.nx-notes-form textarea, .nx-notes-form input, .nx-notes-form select { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--nx-wire); background: var(--nx-key); color: var(--nx-ink); font: inherit; }
+.nx-notes-keys { display: flex; flex-wrap: wrap; gap: 4px; }
+.nx-notes-keys .nx-tool { flex: 1 1 96px; min-width: 0; white-space: normal; line-height: 1.2; }
+.nx-notes-clash { display: grid; gap: 6px; padding: 10px; border: 2px solid var(--nx-amber); }
+.nx-notes-clash p:not([class]) { overflow-wrap: anywhere; }
+.nx-notes-list { margin: 0; padding: 0; list-style: none; }
+.nx-notes-list li { position: relative; display: grid; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--nx-hair); overflow-wrap: anywhere; }
+.nx-notes-words { font-weight: 600; }
+@media (max-width: 900px) { .nx-notes-list { max-height: 70vh; overflow-y: auto; position: relative; } }
+.nx-notes-missing { flex-basis: 100%; display: grid; gap: 8px; justify-items: start; padding: 10px; border: 2px solid var(--nx-amber); background: var(--nx-ground); }
+.nx-notes-missing p { margin: 0; }
+.nx-notes-state { flex-basis: 100%; margin: 0; }
+.nx-notes-files { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.nx-notes-files .nx-tool { width: 100%; min-height: 44px; white-space: normal; }
+.nx-notes-files p { margin: 4px 0 0; }
