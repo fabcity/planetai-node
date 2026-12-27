@@ -68,7 +68,9 @@
   }
   const whole_ = () => st.lay === 'plan' || st.lay === 'cells';
   /* The layers the plan's own answer draws over the whole circle; any other is asked of its own drawing. */
-  const covered = name => (got.plan || {})[name] !== undefined && got.plan[name] !== null;
+  /* The plan's streams are the rivers on the map. The layer that draws streams is where rain runs over the ground: its own drawing. */
+  const apart = name => name === 'streams';
+  const covered = name => !apart(name) && (got.plan || {})[name] !== undefined && got.plan[name] !== null;
   const framed = () => { const open = whole_() ? null : shapeOf(st.lay); return open && !covered(open) ? open : null; };
   const layers = () => ((NX.data.layers || {}).layers || []).filter(l => (l.drawing || {}).href && (l.drawing || {}).shape);
   const shapeOf = key => ((layers().find(l => l.key === key) || {}).drawing || {}).shape;
@@ -140,14 +142,14 @@
     return got.paths[key];
   }
   const TONE = { houses: '--nx-ink', built: '--nx-ink', mixed: '--layer-built', green: '--layer-plants', water: '--layer-water' };
-  const HUE = { contours: '--layer-ground' };
+  const HUE = { contours: '--layer-ground', streams: '--layer-water' };
   const KINDS = { houses: 'houses and built', built: 'houses and built', mixed: 'houses and open', green: 'planted', water: 'water' };
   /* What a view of the plan draws, in its order: everything, or one layer with the roads under it. */
   function drawn() {
     if (whole_()) return Object.keys(DRAW).filter(has);
     const open = shapeOf(st.lay), mine = open === 'buildings' ? Object.keys({ buildings: 1, only_satellite: 1 }) : open === 'roads' ? Object.keys({ roads: 1, paths: 1 }) : [open];
     const under = Object.keys({ roads: 1, paths: 1 }).filter(k => !mine.includes(k));
-    return [...under, ...mine.filter(k => DRAW[k])].filter(has);
+    return [...under, ...mine.filter(k => DRAW[k] && !apart(k))].filter(has);
   }
   function paint() {
     const cv = drawnBy('cv'), over = drawnBy('over'), v = view();
@@ -301,7 +303,7 @@
     if (st.n != null && cell(st.n)) signs.push(sign('hand', 'the cell in hand'));
     if (plan) signs.push(sign('circle', `${num(plan.radius_m)} m around the node`));
     const left = Object.entries((plan || {}).left_out || {}).map(([key, n]) => `${num(n)} ${LEFT[key] || esc(key)}`);
-    const credits = whole_() ? layers().filter(x => shown.includes(x.drawing.shape)) : [l || {}];
+    const credits = whole_() ? layers().filter(x => shown.includes(x.drawing.shape) && !apart(x.drawing.shape)) : [l || {}];
     const credit = [...new Set(credits.flatMap(x => [(x.licence || {}).credit, (got.frame[x.drawing && x.drawing.shape] || {}).credit].flat()).filter(Boolean))];
     const when = (got.km[st.size] || {}).map_at;
     return `<ul class="nx-pl-legend">${signs.join('')}</ul>`
@@ -417,7 +419,7 @@
   async function use() {
     const c = cell(st.n), side = (got.km[st.size] || {}).edge_m, dialog = drawnBy('use');
     dialog.innerHTML = `<form method="dialog"><h2 class="nx-pl-no">Cell ${num(c.n)}, ${num(side)} m a side</h2>
-      <p class="nx-note">Shapes only. No figure leaves with it.</p>
+      <p class="nx-note">The drawing holds shapes, a scale bar and the credits. The picture lays the same drawing over the satellite when the node has it. Neither carries the cell's figures.</p>
       <div class="nx-pl-keys"><button type="button" class="nx-tool" data-save="png">Picture (PNG)</button><button type="button" class="nx-tool" data-save="svg">Drawing (SVG)</button>
       <a class="nx-tool" href="#map/cell/${st.size}/${num(c.n)}" data-do="map">On the Map</a></div>
       <label class="nx-pl-ask">The request a program would send<textarea id="nx-place-request" readonly rows="6">Asking the node.</textarea></label>
@@ -462,11 +464,13 @@
     lit();
     if (got.pics[path] === undefined) {
       try { const p = await NX.get(path, { as: 'picture' }); got.pics[path] = globalThis.URL && URL.createObjectURL ? URL.createObjectURL(p.pixels) : ''; }
-      catch (e) { got.pics[path] = ''; }
+      catch (e) { /* asked again the next time the year is wanted */ }
     }
     if (st.year !== y) return;
     const img = drawnBy('year');
-    img.src = got.pics[path]; img.hidden = !got.pics[path]; img.alt = `The ground round the node from the satellite, ${y}`;
+    if (!got.pics[path]) stop();
+    drawnBy('yearsaid').textContent = got.pics[path] ? '' : "The node did not send this year's picture. Press the year to ask again.";
+    img.src = got.pics[path] || ''; img.hidden = !got.pics[path]; img.alt = `The ground round the node from the satellite, ${y}`;
   }
   const showYear = y => { st.year = y; picture(); };
   const onward = by => { const f = frames(); showYear(f[(f.indexOf(st.year) + by + f.length) % f.length]); };
@@ -493,18 +497,19 @@
   function years() {
     const f = frames(), into = drawnBy('years-in'), rows = changes().filter(c => c.year_b - c.year_a === 1), long = changes().filter(c => c.year_b - c.year_a > 1).pop();
     stop();
-    if (!f.length && !rows.length) { into.innerHTML = '<p class="nx-lead">No satellite years are kept here yet.</p>'; return; }
+    if (!f.length && !rows.length && !long) { into.innerHTML = '<p class="nx-lead">No satellite years are kept here yet.</p>'; return; }
     if (st.year == null || !f.includes(st.year)) st.year = f[f.length - 1];
     const big = c => `<div class="nx-pl-big nx-pl-amber nx-pl-boxed"><b>${num(c.hectares_over_threshold)}<small> ha</small></b><span>changed between ${c.year_a} and ${c.year_b}${ofGround(c)}</span></div>`;
     const last = rows[rows.length - 1];
     into.innerHTML = `<div class="nx-pl-chg">${f.length ? `<div class="nx-pl-years">
       <p class="nx-pl-yn" id="nx-place-yearname"></p><div class="nx-pl-frame nx-screen"><img id="nx-place-year" alt="" hidden></div>
+      <p class="nx-small" id="nx-place-yearsaid" role="status"></p>
       <div class="nx-pl-keys nx-pl-each">${f.map(y => `<button type="button" class="nx-tool" id="nx-place-y-${y}" data-year="${y}" aria-pressed="false">${y}</button>`).join('')}</div>
-      <div class="nx-pl-keys"><button type="button" class="nx-tool" data-do="back">Back</button><button type="button" class="nx-tool" id="nx-place-play" data-do="play" aria-pressed="false">Play</button><button type="button" class="nx-tool" data-do="on">Forward</button></div></div>` : ''}
-      <div class="nx-pl-moved">${last ? `<div class="nx-pl-bigs">${big(last)}${long ? big(long) : ''}</div>
-      <div class="nx-screen nx-pl-yscr"><ul class="nx-pl-ybars">${rows.map(hectares).join('')}</ul>
-      <p class="nx-pl-foot"><span>One cell, ten hectares</span>${last.radius_m == null ? '' : `<span>within ${num(last.radius_m)} m</span>`}</p></div>
-      <p class="nx-small">Ground that changed since the year before. A model reads it from the satellite. ${esc((got.earth || {}).attribution || '')}</p>`
+      <div class="nx-pl-keys"><button type="button" class="nx-tool" data-do="back">Back</button><button type="button" class="nx-tool" id="nx-place-play" data-do="play" aria-pressed="false">Play</button><button type="button" class="nx-tool" data-do="on">Forward</button></div></div>` : '<p class="nx-note">No satellite pictures of the years are kept here yet.</p>'}
+      <div class="nx-pl-moved">${last || long ? `<div class="nx-pl-bigs">${last ? big(last) : ''}${long ? big(long) : ''}</div>
+      ${last ? `<div class="nx-screen nx-pl-yscr"><ul class="nx-pl-ybars">${rows.map(hectares).join('')}</ul>
+      <p class="nx-pl-foot"><span>One cell, ten hectares</span>${last.radius_m == null ? '' : `<span>within ${num(last.radius_m)} m</span>`}</p></div>` : ''}
+      <p class="nx-small">${last ? 'Ground that changed since the year before. ' : ''}A model reads it from the satellite. ${esc((got.earth || {}).attribution || '')}</p>`
       : '<p class="nx-lead">No change between years has been worked out here yet.</p>'}</div></div>`;
     if (f.length) picture(); else lit();
   }
@@ -644,12 +649,14 @@
   }
 
   /* #place/cell/12, #place/street/140 and #place/years open the same thing again. */
+  let turn = 0;   /* a newer address, or leaving the tab, calls off the one still waiting for the node */
   async function goTo(rest) {
-    const [what, n] = rest;
+    const [what, n] = rest, mine = ++turn;
     await ask();
+    if (mine !== turn) return;
     if (what === 'cell' || what === 'street') {
       await resize(what === 'cell' ? 'small' : 'street');
-      if (cell(Number(n))) take(Number(n));
+      if (mine === turn && cell(Number(n))) take(Number(n));
     } else if (PART[what]) { fold(PART[what][0], true); drawnBy(PART[what][0]).scrollIntoView(); }
   }
   NX.door('place', {
@@ -661,6 +668,6 @@
       const first = got.km[st.size] === undefined && !st.asked;
       if (first) goTo(wanted); else ask();
     },
-    close() { stop(); const d = drawnBy('use'); if (d.open) d.close(); },
+    close() { turn++; stop(); const d = drawnBy('use'); if (d.open) d.close(); },
   });
 })();

@@ -82,7 +82,7 @@ const out = v => console.log(JSON.stringify(v));
 
 def node(steps, km=KM, narrow=False, token=True, plan=PLAN, layers=None):
     prog = (STUB + "\n(async () => {" + SETUP % (json.dumps(layers or LAYERS), json.dumps(EARTH), json.dumps(km), json.dumps(plan))
-            + ("NARROW = true;" if narrow else "") + ("STORE.planetai_token = 't';" if token else "")
+            + ("NARROW = true;" if narrow else "") + ("STORE.planetai_act = 't';" if token else "")
             + "use('next-core.js', 'next-place.js');" + steps + "})().catch(e => { console.error(e); process.exit(1); });")
     ran = subprocess.run(["node", "-"], input=prog, capture_output=True, text=True, check=False, timeout=60)
     assert ran.returncode == 0, ran.stderr[-1500:]
@@ -214,11 +214,16 @@ def legend_(page):
 
 
 def the_legend_names_what_is_drawn_each_with_its_own_mark():
-    got = legend_(node("await wake(); out(html('legend'));"))
+    page = node("await wake(); out(html('legend'));")
+    got = legend_(page)
     for words in ("building on the map", "building only the satellite sees", "green ground", "water", "road", "path",
                   "place with a name on the map", "the node's cell, 497 m a side", "1,000 m around the node"):
         assert words in got, (words, got)
-    assert len(set(got.values())) == len(got) and "the cell in hand" not in got and "stream" not in got, got
+    assert "the cell in hand" not in got and "stream" not in got, got
+    css = open(os.path.join(ROOT, "app", "static", "next-place.css")).read()
+    shapes = dict(re.findall(r'<li><svg class="nx-pl-sign (nx-pl-m-[\w-]+)[^>]*>(.*?)</svg>', page))
+    looks = {words: (shapes[mark], *re.findall(rf"\.{mark}(?![\w-])[^{{]*{{([^}}]*)}}", css)) for words, mark in got.items()}
+    assert len(set(looks.values())) == len(got), looks          # the shape and its rule, whatever the class is called
     hand = legend_(node("await wake(); await press(pick('n')(1)); out(html('legend'));"))
     assert "the cell in hand" in hand, hand
 
@@ -304,7 +309,7 @@ def use_this_cell():
       globalThis.navigator.clipboard = { writeText: async t => { copied = t; } }; await press(pick('do')('copy'));
       await key('Escape', null, true); out([box, text, copied, open, el('nx-place-use').open, el('nx-place-cell-1').focused]);""")
     box, text, copied, was, now, focus = got
-    assert "Shapes only. No figure leaves with it." in box and 'href="#map/cell/small/1"' in box
+    assert "Neither carries the cell's figures." in box and "scale bar" in box and "satellite" in box and 'href="#map/cell/small/1"' in box
     for kind in ("png", "svg"):
         assert f'data-save="{kind}"' in box
     assert text == copied == 'curl "$NODE_URL/area" -d CELL-AS-SENT'
@@ -361,6 +366,58 @@ def the_first_answer_is_waited_for_and_the_page_says_so():
     for there in (got[1], got[3]):
         assert there[0] and not there[2], there
     assert min(got[4]) >= 60_000 and got[5] == [20_000], got[4:]
+
+
+STREAMS = {"key": "drainage", "pack": "terrain", "group": "water", "name": {"en": "Where rain runs"}, "state": "live",
+           "time": {"word": {"en": "once"}}, "licence": {"credit": "ground model made up"}, "usable": {"word": "usable"},
+           "drawing": {"shape": "streams", "href": "/frame/streams"}}
+RIVERS = {**PLAN, "streams": [[[-300, 0], [300, 40]]]}
+
+
+def the_drainage_layer_is_its_own_drawing_and_never_the_rivers_of_the_plan():
+    got = node("""ANSWERS['frame/streams'] = { polygons: [], lines: [[[0, 0], [90, 60]]], credit: 'ground model made up' };
+      await wake(); const whole = html('legend'); await press(pick('lay')('drainage'));
+      out([whole, html('legend'), CALLS.map(c => c[2]).filter(u => u.includes('frame/streams?sheet=1')).length]);""",
+               plan=RIVERS, layers=[*LAYERS, STREAMS])
+    whole, own, asked = got
+    assert "stream" in legend_(whole) and "ground model" not in whole, "the rivers on the plan are not the drainage"
+    assert asked == 1 and "Where rain runs" in own and "nx-pl-hue-streams" in own and "ground model" in own, got
+    assert "stream" not in legend_(own), legend_(own)
+
+
+def a_year_the_node_did_not_send_is_said_and_asked_for_again():
+    got = node("""globalThis.URL.createObjectURL = () => 'blob:year'; globalThis.URL.revokeObjectURL = () => {};
+      ANSWERS['earth/frame.png'] = 'down'; await wake();
+      const was = [el('nx-place-year').hidden, el('nx-place-yearsaid').textContent];
+      ANSWERS['earth/frame.png'] = {}; await press(pick('year')('2025'));
+      out([was, [el('nx-place-year').hidden, el('nx-place-yearsaid').textContent], asked('earth/frame.png')]);""")
+    was, now, times = got
+    assert was == [True, "The node did not send this year's picture. Press the year to ask again."], was
+    assert now == [False, ""] and times == 2, got
+
+
+def the_ground_that_changed_is_told_without_yearly_rows_and_without_pictures():
+    far = {"year_a": 2018, "year_b": 2025, "hectares_over_threshold": 91, "share_over_threshold": .29, "radius_m": 1000}
+    page = node("ANSWERS.earth = %s; await wake(); out(html('years-in'));"
+                % json.dumps({"imagery": {"sentinel": []}, "attribution": "made up", "changes": [far]}))
+    told = plain_(page)
+    assert "91 ha" in told and "between 2018 and 2025" in told and "made up" in told, told
+    assert "No satellite pictures of the years are kept here yet." in told and "nx-pl-ybars" not in page, told
+    assert "No satellite years are kept here yet." not in told and "since the year before" not in told, told
+
+
+def a_link_that_answers_after_the_tab_was_left_changes_nothing():
+    got = node("""await wake(); const real = ANSWERS['place/kilometre']; let send;
+      ANSWERS['place/kilometre'] = () => new Promise(r => { send = () => r(real); });
+      location.hash = '#place/street/1'; await settle(); const waiting = !!send;
+      location.hash = '#now'; await settle(); send(); await settle();
+      out([waiting, location.hash, el('nx-place-cell-1').focused || 0]);""")
+    assert got[0] and got[1] == "#now" and not got[2], got
+
+
+def the_kilometre_is_asked_for_with_the_key():
+    got = node("await wake(); out(CALLS.filter(c => c[0].startsWith('place/kilometre')).map(c => ((c[1] || {}).headers || {}).authorization));")
+    assert got and set(got) == {"Bearer t"}, got
 
 
 if __name__ == "__main__":

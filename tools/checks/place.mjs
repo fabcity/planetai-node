@@ -19,7 +19,10 @@ export async function run(page, kind) {
   want(await page.locator('#nx-place-view-plan[aria-pressed="true"]').count() === 1, 'the plan is not the view that opens');
   want(/the node's cell, \d+ m a side/.test(await page.locator('#nx-place-mine').innerText().catch(() => '')), "the node's cell is not named on the plan");
   want(await page.locator('#nx-place-scale').isVisible() && await page.locator('#nx-place-north').isVisible(), 'no scale or north mark');
-  const marks = () => page.locator('#nx-place-legend .nx-pl-sign').evaluateAll(all => all.map(e => e.getAttribute('class') + e.innerHTML + getComputedStyle(e).fill + getComputedStyle(e).stroke));
+  const marks = () => page.locator('#nx-place-legend .nx-pl-sign').evaluateAll(all => all.map(e => {
+    const s = getComputedStyle(e);
+    return [e.innerHTML, s.fill, s.fillOpacity, s.stroke, s.strokeWidth, s.strokeDasharray, s.opacity].join('|');
+  }));
   const all = await marks();
   want(all.length > 5 && new Set(all).size === all.length, 'two entries of the legend share a mark');
   const picture = () => page.evaluate(() => document.querySelector('#nx-place-cv').toDataURL());
@@ -63,7 +66,11 @@ export async function run(page, kind) {
   await page.waitForFunction(w => { const t = document.querySelector('#nx-place-request'); return t && t.value.includes(w); }, answer, { timeout: 5000 })
     .catch(() => said.push('the request never came'));
   const box = await page.locator('#nx-place-use').innerText();
-  for (const w of ['Shapes only. No figure leaves with it.', 'On the Map']) want(box.includes(w), `the dialog lacks "${w}"`);
+  for (const w of ["Neither carries the cell's figures.", 'On the Map']) want(box.includes(w), `the dialog lacks "${w}"`);
+  for (const kind of ['svg', 'png']) {
+    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }).catch(() => null), page.click(`#nx-place-use [data-save="${kind}"]`)]);
+    want(file && file.suggestedFilename().endsWith('.' + kind) && !await file.failure(), `the ${kind} key saves no file`);
+  }
   await page.keyboard.press('Escape');
   want(!await page.locator('#nx-place-use[open]').count(), 'Escape left the dialog open');
   want(await page.evaluate(() => document.activeElement.id) === at, 'focus did not return to the cell from the dialog');
