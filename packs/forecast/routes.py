@@ -90,10 +90,12 @@ def forecast(hours: int = 24, trusted: bool = False) -> dict:
     lat, lon = float(os.getenv("NODE_LAT", 0) or 0), float(os.getenv("NODE_LON", 0) or 0)
     # a community's warning rules say what the node has not sent yet, so only the keeper's screen gets them, as with the
     # heads-ups below; everyone gets the issues' own lines
-    today = now.astimezone(ZoneInfo(NODE_TZ)).date()
+    # their days run 06:00 to 06:00, so before 06:00 the one still running has yesterday's date and is asked for too
+    zone = ZoneInfo(NODE_TZ)
+    first, last = warn_pg.warn.day_of(now, zone), now.astimezone(zone).date() + timedelta(days=2)
     openmeteo = settings.get("FORECAST_OPENMETEO", "0") == "1"
     coast = "coast" in {d.name for d in packs._enabled()}
-    rules = warn_pg.watching([today + timedelta(days=k) for k in range(3)], now,
+    rules = warn_pg.watching([first + timedelta(days=k) for k in range((last - first).days + 1)], now,
                              off=days.switched_off(openmeteo, coast)) if trusted else []
     body = days.answer(who=who, rows=rows, issue_lines=_issue_lines(), ahead=packs.ahead_lines(now, NODE_TZ), tz=NODE_TZ,
                        now=now, point={"lat": lat, "lon": lon}, hours=hours,

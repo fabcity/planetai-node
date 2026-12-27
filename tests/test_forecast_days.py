@@ -42,6 +42,16 @@ def build(steps, lines=LINES, own=None, now=NOW):
     return D.build(steps, lines, TZ, now, own or {})
 
 
+# ---- the next whole hour is an hour of the clock that passes, also on the night the clocks change
+def next_utc(h, m, tz="America/New_York", month=11, day=1):
+    return D._next_hour(datetime(2026, month, day, h, m, tzinfo=UTC), tz).astimezone(UTC).strftime("%H:%M")
+
+
+assert next_utc(5, 30) == "06:00", "01:30 before the clocks go back: the next hour is the second 01:00, not 02:00"
+assert next_utc(6, 30) == "07:00" and next_utc(6, 0) == "06:00" and next_utc(5, 0) == "05:00"
+assert next_utc(6, 30, month=3, day=8) == "07:00", "01:30 before the clocks go forward: 03:00 is the next hour"
+assert D._next_hour(datetime(2026, 11, 3, 6, 40, tzinfo=UTC), "Asia/Kolkata").strftime("%H:%M") == "13:00", "a half-hour zone keeps its own whole hours"
+
 # ---- the cuts: local days in Asia/Makassar, "rest" from the next whole hour to midnight
 steps = [step(3, 13, CAMS, fc_pm25=10), step(3, 14, CAMS, fc_pm25=20), step(3, 15, CAMS, fc_pm25=30),
          step(3, 23, CAMS, fc_pm25=40), step(4, 0, CAMS, fc_pm25=50), step(4, 23, CAMS, fc_pm25=60),
@@ -366,10 +376,12 @@ assert list(seen) == ["heat", "air"] and seen["heat"]["line"] == 35 and seen["he
 for key, x in seen.items():
     assert x["crosses"] == [d["date"] for d in long["days"] if d["rows"].get(key, {}).get("state") == "over"], key
     assert x["sources"] == [fig[key]["source"]] and x["label"] == LINES[key]["name"]
+    assert x["day_starts"] == 0, "an issue's line is read against calendar dates"
 assert seen["heat"]["crosses"], "the fixture has a hot day, or this test proves nothing"
-RULE = {"key": "heat", "label": {"en": "Heat", "id": "Panas", "es": "Heat"}, "line": 39, "unit": "°C", "sources": [BMKG, OM], "crosses": []}
+RULE = {"key": "heat", "label": {"en": "Heat", "id": "Panas", "es": "Heat"}, "line": 39, "unit": "°C", "sources": [BMKG, OM], "day_starts": 6,
+        "crosses": []}
 SWELL = {"key": "swell", "label": {"en": "Big swell", "id": "Ombak", "es": "Big swell"}, "line": 2.5, "unit": "m",
-         "sources": [MAR, "forecast-gfswave"], "crosses": [long["days"][1]["date"]]}
+         "sources": [MAR, "forecast-gfswave"], "day_starts": 6, "crosses": [long["days"][1]["date"]]}
 ruled = answer([W_OM, W_CAMS, W_MAR, W_BMKG], FULL_ROWS, hours=72, rules=[RULE, SWELL])["watches"]
 assert ruled == [RULE, seen["air"], SWELL], ruled
 
@@ -474,7 +486,7 @@ else:
     from types import SimpleNamespace as NS  # noqa: E402
     routes.q = lambda *a, **k: []
     routes.packs = NS(ahead_lines=lambda *a, **k: [], _enabled=lambda: [NS(name="coast")])
-    routes.warn_pg = NS(watching=lambda days, now, off=frozenset(): asked.append(set(off)) or [], open_heads=lambda days: {})
+    routes.warn_pg = NS(warn=kept["warn_pg"].warn, watching=lambda days, now, off=frozenset(): asked.append(set(off)) or [], open_heads=lambda days: {})
     try:
         for on in ("1", "0"):
             routes.settings = NS(get=lambda key, default=None, on=on: on if key == "FORECAST_OPENMETEO" else default)
@@ -483,6 +495,24 @@ else:
         for n, was in kept.items():
             setattr(routes, n, was)
     assert asked == [set(), {OM, CAMS, MAR, "forecast-gap", "forecast-gfswave"}], asked
+
+    # a warning day runs 06:00 to 06:00, so before 06:00 the one still running carries yesterday's date
+    days_asked = []
+    routes.q = lambda *a, **k: []
+    routes.packs = NS(ahead_lines=lambda *a, **k: [], _enabled=lambda: [])
+    routes.warn_pg = NS(warn=kept["warn_pg"].warn, watching=lambda days, now, off=frozenset(): days_asked.append([x.isoformat() for x in days]) or [], open_heads=lambda days: {})
+    zone, clock = ZoneInfo(routes.NODE_TZ), routes.datetime
+    try:
+        for hour in (2, 5, 6, 14):
+            at = datetime(2026, 11, 3, hour, 30, tzinfo=zone)
+            routes.datetime = type("Clock", (datetime,), {"now": classmethod(lambda cls, tz=None, at=at: at.astimezone(tz))})
+            routes.forecast(24, trusted=True)
+    finally:
+        routes.datetime = clock
+        for n, was in kept.items():
+            setattr(routes, n, was)
+    night, day = ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05"], ["2026-11-03", "2026-11-04", "2026-11-05"]
+    assert days_asked == [night, night, day, day], days_asked
 
     # R25: /forecast is open, and the house's point beside BMKG's and the sea's km from it crossed at the house
     import copy  # noqa: E402

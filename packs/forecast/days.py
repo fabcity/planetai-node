@@ -86,10 +86,11 @@ def _wettest(rain: list, end: datetime) -> str | None:
 
 
 def _next_hour(now: datetime, tz: str) -> datetime:
-    """The first whole local hour from `now` on: where today's row starts, and what a figure's source must reach."""
+    """The first whole local hour from `now` on: where today's row starts, and what a figure's source must reach. The
+    step is taken in UTC, so the hour that comes twice when the clocks go back is not passed over."""
     local = now.astimezone(ZoneInfo(tz))
     start = local.replace(minute=0, second=0, microsecond=0)
-    return start if start >= local else start + timedelta(hours=1)
+    return start if start >= local else (start.astimezone(timezone.utc) + timedelta(hours=1)).astimezone(start.tzinfo)
 
 
 def switched_off(openmeteo: bool, coast: bool) -> set[str]:
@@ -228,13 +229,14 @@ def figures(hours: list[dict], lines: dict, start: datetime) -> list[dict]:
 def watches(days: list[dict], lines: dict, rules: list[dict]) -> list[dict]:
     """What the node watches for in these days, and the days that cross it. An issue's line crosses on the days its own
     row says "over"; a pack's warning rule (`rules`, worked out by warn_pg.watching) takes the place of the line of the
-    same name. A line with no forecast behind it is not here."""
+    same name. `day_starts` is the local hour the dates in `crosses` begin: 0 for an issue's line, 6 for a rule, whose day
+    is a warning day. A line with no forecast behind it is not here."""
     out = []
     for key in ("heat", "air"):
         rows = [(d["date"], d["rows"][key]) for d in days if d["rows"].get(key)]
         if key in lines and rows:
             out.append({"key": key, "label": _name(key, lines[key]), "line": lines[key]["value"], "unit": lines[key].get("unit"),
-                        "sources": list(dict.fromkeys(r["source"] for _, r in rows)),
+                        "sources": list(dict.fromkeys(r["source"] for _, r in rows)), "day_starts": 0,
                         "crosses": [date for date, r in rows if r["state"] == "over"]})
     named = {r["key"]: r for r in rules}
     return [named.pop(x["key"], x) for x in out] + list(named.values())

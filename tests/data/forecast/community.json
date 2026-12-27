@@ -3672,6 +3672,7 @@
       "sources": [
         "forecast-om"
       ],
+      "day_starts": 0,
       "crosses": [
         "2026-11-03",
         "2026-11-04",
@@ -3690,6 +3691,7 @@
       "sources": [
         "forecast-cams"
       ],
+      "day_starts": 0,
       "crosses": []
     }
   ],

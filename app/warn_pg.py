@@ -349,7 +349,7 @@ def watching(days: list, now: datetime, cur=None, off=frozenset()) -> list[dict]
             heard = [s for s in h.sources if any(src == s for src, _ in runs)]
             if heard:
                 out.append({"key": h.id, "label": {lang: at.get(h.feed, h.id) for lang, at in labels.items()},
-                            "line": h.line, "unit": h.unit, "sources": heard,
+                            "line": h.line, "unit": h.unit, "sources": heard, "day_starts": warn.DAY_STARTS,
                             "crosses": [d.isoformat() for d in days if warn.agrees(h, {s: runs.get((s, d)) for s in h.sources})]})
         return out
     except Exception as e:  # noqa: BLE001 — Next days draws without them
