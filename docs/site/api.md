@@ -307,18 +307,19 @@ Access: open
 
 The last 24 hours of one layer, hour by hour, on the node's own clock. `key` is the layer's `key` in `/layers`. At `SHARE_LEVEL=off` it answers only with a token or from this machine.
 
-Returns `{key, unit, dp, model, line, hours, heard, of}`, and `why` when `hours` is empty:
+Returns `{key, unit, dp, model, line, hours, low, high, heard, of}`, and `why` when `hours` is empty:
 
 ```json
 {
   "key": "well", "unit": "m", "dp": 1, "model": false, "line": null,
   "hours": [{"at": "2026-05-04T06:00:00+08:00", "value": 1.8, "over": false},
             {"at": "2026-05-04T08:00:00+08:00", "value": 1.7, "over": false}],
-  "heard": 2, "of": 24
+  "low": 1.7, "high": 1.8, "heard": 2, "of": 24
 }
 ```
 
 - `hours` starts with the oldest and ends with the hour it is now. An hour nobody heard is missing from the list, like 07:00 above, so leave a gap there when you draw it.
+- `low` and `high` are the lowest and the highest of those hours, or `null` when there are none.
 - `heard` counts the hours in the list. `of` is how many there could be: 24, or 0 for a layer read once a day or less.
 - `line` is the layer's line, or null. `over` says whether that hour was over it.
 - `why` is one sentence in English, Indonesian and Spanish. Either the layer is read once a day or less, or nobody heard it in the last 24 hours.
@@ -509,7 +510,7 @@ What the Fab City Index says about the place this node belongs to (`INDEX_PLACE`
 ### GET /forecast
 Access: open
 
-Official and model weather for this point, from `forecast-bmkg`, `forecast-om`, `forecast-cams`, `forecast-marine` and `forecast-gap`. `?hours=` 1 to 72 (default 24). Returns `{point, sources, hours, attribution, far_from_node, days, lines, openmeteo, schema}`, where `far_from_node` lists any source more than 10 km away (the sea is left out), `days` and `lines` are what [Next days](next-days.md) draws, and `schema` is `forecast-v0`. A reader with a token also gets `warnings` in each day, the open heads-ups of [Warnings ahead](warnings.md) for that date, as `{hazard, state, sent, live, texts}`. Without a token `point` is the middle of the node's res-8 cell (null before the node has a place) and each source's `km_from_node` is whole kilometres from that middle, so `far_from_node` is judged from it too; this machine and a token get the node's own point and distances from it.
+Official and model weather for this point, from `forecast-bmkg`, `forecast-om`, `forecast-cams`, `forecast-marine` and `forecast-gap`. `?hours=` 1 to 72 (default 24). Returns `{point, sources, hours, attribution, far_from_node, days, figures, watches, lines, openmeteo, schema}`, where `far_from_node` lists any source more than 10 km away (the sea is left out), `days` and `lines` are what [Next days](next-days.md) draws, and `schema` is `forecast-v0`. `figures` is the same forecast by the hour, as far as `hours` goes: heat, air, rain, wind and sea, each from one source, as `{key, label, unit, dp, draw, line, step, source, hours}`. Each of its hours is `{at, value}`, with `over` where the figure has a line and `from` in degrees for the wind. `watches` are the lines the node checks these days against, as `{key, label, line, unit, sources, day_starts, crosses}`. `crosses` lists the dates that go over, and `day_starts` is the local hour those dates begin: `0` for an issue's line, `6` for a warning rule, whose day runs from 06:00 to 06:00. Before 06:00 a rule can list yesterday's date, because that day is still running. Without a token they are the heat and air lines of the issues. A community node adds its own warning rules for a reader with a token. A reader with a token also gets `warnings` in each day, the open heads-ups of [Warnings ahead](warnings.md) for that date, as `{hazard, state, sent, live, texts}`. Without a token `point` is the middle of the node's res-8 cell (null before the node has a place) and each source's `km_from_node` is whole kilometres from that middle, so `far_from_node` is judged from it too; this machine and a token get the node's own point and distances from it.
 
 ### GET /predict
 Access: token

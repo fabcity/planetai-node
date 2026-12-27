@@ -5,11 +5,13 @@
     "attribution",
     "days",
     "far_from_node",
+    "figures",
     "hours",
     "lines",
     "openmeteo",
     "point",
     "schema",
-    "sources"
+    "sources",
+    "watches"
   ]
 }
