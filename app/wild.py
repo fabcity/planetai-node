@@ -17,11 +17,12 @@ import time
 from pathlib import Path
 
 import yaml
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Request
 
 import packs
 import requires
 import settings
+import shows
 from auth import _admin
 from db import db
 
@@ -111,7 +112,7 @@ def all_packs(new_since: dict | None = None) -> dict:
 
 
 @router.get("/packs/all")
-def packs_all():
+def packs_all(request: Request):
     """Every pack this node could run: core and wild, installed or not, on or not, and why one is not loaded."""
     try:   # the packs said new in the last fortnight (check_wild in app/main.py), for the Packs section's mark
         with db() as con, con.cursor() as cur:
@@ -120,7 +121,8 @@ def packs_all():
             new = {r[0]: True for r in cur.fetchall()}
     except Exception:  # noqa: BLE001 — the list does not need the database to be drawn
         new = {}
-    return all_packs(new)
+    out = all_packs(new)
+    return {**out, "packs": shows.told(out["packs"], request.state.share_trusted)}
 
 
 def _entry(pid: str) -> dict:

@@ -1022,7 +1022,8 @@ _capnow = datetime.fromisoformat(_cap["as_of"])
 _capcur = _HourCur([dict(r, bucket=datetime.fromisoformat(r["bucket"])) for r in _cap["readings_1h"]],
                    tz="Asia/Makassar")
 _wire = engine.days(_capcur, _S(), DECL, 3, now=_capnow)
-check(hashlib.sha256(json.dumps(_wire, sort_keys=True, default=str).encode()).hexdigest()
+_before = {**_wire, "issues": {k: {f: v for f, v in it.items() if f != "window"} for k, it in _wire["issues"].items()}}
+check(hashlib.sha256(json.dumps(_before, sort_keys=True, default=str).encode()).hexdigest()
       == "439557aee96ecca034d0a8bbb80e236b485dc91369cb2d0738683adbe7bd0dce",
       "outdoor: days() is not the document it was")
 
@@ -1044,6 +1045,22 @@ _none = engine.outdoor(_hand([]), DECL, 1, _N)
 check(_none["distance"] is None and _none["series"] == [] and _none["counts"] == [], "outdoor: no rows, no distance")
 _air = engine.days(_hand(_RING_ROWS), _S(), DECL, 1, _N)["issues"]["air"]
 check(_air["series"]["ring"] == _o["series"], "outdoor: the series is the one /issues/days gives the air issue")
+
+# The week's own figures at each distance, counted on the node from the hourly means the series holds: hours over the
+# line, the highest value and the hour it fell in.
+_HOT = [(0, "r1", 40.0, _ring), (1, "r1", 90.0, _ring), (2, "r1", 90.0, _ring), (3, "r1", 15.0, _ring),
+        (4, "r1", 99.0, dict(_ring, may_leave=False)), (5, "r1", None, _ring)]
+_wk = engine.days(_hand(_HOT), _S(), DECL, 1, _N)
+_win = _wk["issues"]["air"]["window"]
+check(_win["ring"] == {"past": 3, "high": 90.0, "at": _wk["buckets"][-3]},
+      f"window: strictly over the line, the first hour of the highest, a private row left out: {_win['ring']}")
+check(_win["yard"] is None and _win["room"] is None and set(_win) == set(engine.DISTANCES),
+      f"window: null where nothing was heard: {_win}")
+check(engine.days(_hand(_HOT), _S(), DECL, 1, _N, shows_private=True)["issues"]["air"]["window"]["ring"]["high"] == 99.0,
+      "window: a caller who may read private gets the private hour")
+_noline = {**DECL, "air": {**DECL["air"], "line": None}}
+check(engine.days(_hand(_HOT), _S(), _noline, 1, _N)["issues"]["air"]["window"]["ring"]["past"] is None,
+      "window: with no line the node counts no hours past it")
 print("outdoor: the air issue's own ring series with a count of stations at each hour"
       if not [f for f in fails if f.startswith("outdoor")] else "\n".join(f for f in fails if f.startswith("outdoor")))
 
@@ -1075,6 +1092,10 @@ check(not _left, f"NODE_KIND=community: no house word in the replay ({len(_left)
 os.environ.pop("NODE_KIND", None)
 if _kind0 is not None:
     os.environ["NODE_KIND"] = _kind0
+# A page names each kind of reading in a short form and in plain words, both said by the node.
+assert all(m.get("short") and m.get("words") for m in engine.METRICS.values()), engine.METRICS
+print("  metrics: each has a short name and words")
+
 print("kinds: a house replays as it did; a community node's replay has no house word"
       if not [f for f in fails if "NODE_KIND" in f] else "\n".join(f for f in fails if "NODE_KIND" in f))
 sys.exit(1 if [f for f in fails if f] else 0)
@@ -1090,3 +1111,13 @@ for _loc in ("en", "id", "es"):
         assert f"({_k})" not in _s and _RW[_loc][f"kind_{_k}"] in _s, (_loc, _k, _s)
 assert engine._reason_text({"code": "alert_today", "at": "2026-10-06T14:03:00+08:00", "level": "warn"}, "en").startswith("a warning at ")
 print("  reason: a level and a kind are said in words, in en, id and es")
+
+# a row carries the words a pack declared for it, and nothing where none did
+_decl = {"land": {"readouts": [{"metric": "built_frac", "sensor_id": "ee", "unit": "%", "scale": 100, "dp": 0,
+                                "label": {"en": "built", "es": "construido"}}]}}
+_rows = [{"sensor_id": "ee", "metric": "built_frac", "value": 0.906}, {"sensor_id": "other", "metric": "built_frac", "value": 0.5},
+         {"sensor_id": "t", "metric": "fc_try_tide_m", "value": 1.2}, {"sensor_id": "ee", "metric": "crop_frac", "value": 0.5}]
+_got = I.worded(_rows, "en", _decl, [], [{"metric": "fc_try_tide_m", "unit": "m"}])
+assert _got[0] == {**_rows[0], "label": "built", "unit": "%", "shown": "91"}, _got
+assert _got[1] == _rows[1] and _got[2] == {**_rows[2], "unit": "m"} and _got[3] == _rows[3], _got
+print("  words: a reading takes the label, unit and share a pack declared, and keeps its id where none did")

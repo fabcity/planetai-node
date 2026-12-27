@@ -37,7 +37,7 @@ def tree():
             shutil.copy(f, tmp / "app" / "static" / f.name)
     shutil.copy(ROOT / "app" / "main.py", tmp / "app" / "main.py")
     for f in (ROOT / "app").glob("*.py"):                   # every core router (GET /ground/*, /geo/*, ...)
-        if "APIRouter()" in f.read_text():
+        if "APIRouter(" in f.read_text():
             shutil.copy(f, tmp / "app" / f.name)
     for f in (ROOT / "packs").glob("*/routes.py"):          # a pack's own routes are the node's too (/forecast)
         (tmp / "packs" / f.parent.name).mkdir(parents=True, exist_ok=True)
