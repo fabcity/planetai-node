@@ -81,7 +81,7 @@ const NX = (() => {
     const stream = opt.as === 'stream';   /* a model writes for longer than any other answer takes */
     const patience = !stream && globalThis.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(PATIENCE) } : {};
     const sent = token(), r = await fetch('/' + path, { cache: 'no-store', ...patience, ...opt, headers: { ...auth(), ...opt.headers } });
-    if (sent && (r.status === 401 || r.status === 403)) {
+    if (sent && !opt.mayRefuse && (r.status === 401 || r.status === 403)) {   /* some paths are the holder's own: a no there says nothing of the key */
       refusedTokens.add(sent);
       if (token()) return get(path, opt);
       state.viewOnly = true; draw();
@@ -94,6 +94,9 @@ const NX = (() => {
     if (opt.as !== 'picture') return r.json();
     return { pixels: await r.blob(), half: Number(r.headers.get('x-half')) || null };   /* metres from the middle to the square's edge, when it is the square */
   }
+  /* A read that did not arrive takes nothing away: what was held stays, and undefined says nothing ever came. A no is an answer. */
+  const kept = (path, was, opt) => get(path, opt).then(v => [v, false], e => (e.status && e.status < 500 ? [null, false] : [was, true]));
+  const LATE = 'The node did not answer everything this page asked just now. What it sent before stays, and the page asks again in a few minutes.';
   const recording = () => new URLSearchParams(location.search).get('fixture');
 
   const shut = e => e.status === 401 || e.status === 403;
@@ -361,5 +364,5 @@ const NX = (() => {
     return wake();
   });
 
-  return { data, state, answers, asks, get, load, recording, on, emit, say, caps, time, day, when, recent, readAt, labelOf, silent, num, esc, newest, sentence, theme, auth, events, docs, door, go, need };
+  return { data, state, answers, asks, get, kept, LATE, load, recording, on, emit, say, caps, time, day, when, recent, readAt, labelOf, silent, num, esc, newest, sentence, theme, auth, events, docs, door, go, need };
 })();

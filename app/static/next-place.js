@@ -39,17 +39,23 @@
 
   /* ---- asking ---- */
   const sig = () => `${NX.state.viewOnly}|${Math.floor(Date.parse((NX.data.layers || {}).as_of || 0) / TEN_MINUTES)}`;
-  const soft = path => NX.get(path).catch(() => null);
   async function km(size) {
-    try { got.km[size] = await NX.get('place/kilometre?cells=' + size); got.status = 0; }
-    catch (e) { got.km[size] = null; got.status = e.status || 1; got.why = e.message; }
+    try { got.km[size] = await NX.get('place/kilometre?cells=' + size); got.status = 0; return false; }
+    catch (e) {
+      const missed = !e.status || e.status >= 500;
+      if (missed && got.km[size]) { got.status = 0; return true; }   /* the one it sent before stays */
+      got.km[size] = null; got.status = e.status || 1; got.why = e.message;
+      return missed;
+    }
   }
   async function ask() {
     if (st.asked === sig()) return;
-    st.asked = sig();
-    got.frame = {}; got.paths = {};
-    const [earth, gaps, ground] = await Promise.all([soft('earth'), soft('place/gaps'), soft('place/kilometre/plan'), km(st.size)]);
-    got.earth = earth; got.gaps = gaps; got.plan = ground;
+    const round = st.asked = sig();
+    const [earth, gaps, ground, missed] = await Promise.all([NX.kept('earth', got.earth), NX.kept('place/gaps', got.gaps), NX.kept('place/kilometre/plan', got.plan), km(st.size)]);
+    if (!ground[1]) { got.frame = {}; got.paths = {}; }
+    got.earth = earth[0]; got.gaps = gaps[0]; got.plan = ground[0];
+    got.late = missed || [earth, gaps, ground].some(([, not]) => not);
+    if (got.late && st.asked === round) st.asked = 'late';          /* so the next round asks again, whatever the hour */
     fill();
     years();
     await shape(framed());
@@ -589,7 +595,7 @@
     const k = got.km[st.size], none = drawnBy('none');
     const why = got.status === 401 || got.status === 403 ? NO_KEY : got.status === 404 ? esc(got.why)
       : got.status ? 'The node did not answer for the kilometre. This page asks again in a few minutes.' : k && !k.map_at ? NO_MAP : '';
-    none.innerHTML = why; none.hidden = !why;
+    none.innerHTML = why || (got.late ? NX.LATE : ''); none.hidden = !none.innerHTML;
     drawnBy('mods').hidden = !!why;
     drawnBy('report').hidden = !!why;
     if (why || !k) return;

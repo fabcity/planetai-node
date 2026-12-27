@@ -335,6 +335,18 @@ def on_a_phone_the_lower_parts_are_folded_under_the_nodes_own_line():
     assert node("await wake('#place/years'); out(el('nx-place-years').classList.contains('nx-pl-shut'));") is False
 
 
+def a_round_that_fails_keeps_the_kilometre():
+    got = node("""await wake(); const parts = ['tally', 'lays', 'compare-in', 'years-in'], a = parts.map(html);
+      for (const k of Object.keys(ANSWERS)) if (k.startsWith('place/') || k === 'earth' || k.startsWith('frame')) ANSWERS[k] = 'down';
+      const later = new Date(Date.parse(ANSWERS.layers.as_of) + 36e5).toISOString(); ANSWERS.layers = {...ANSWERS.layers, as_of: later};
+      await NX.load(); await settle();
+      const n = CALLS.length; await NX.load(); await settle();
+      out([a, parts.map(html), el('nx-place-mods').hidden, html('none') || el('nx-place-none').textContent, CALLS.slice(n).some(c => String(c[0]).startsWith('place/kilometre'))]);""")
+    assert got[0] == got[1], [b[:300] for a, b in zip(*got[:2]) if a != b]
+    assert not got[2] and "did not answer everything" in got[3], got[2:4]
+    assert got[4], "a round that failed is asked again with the next one, not in ten minutes"
+
+
 if __name__ == "__main__":
     for name, test in list(globals().items()):
         if callable(test) and not name.startswith("_") and name not in ("square", "cell", "node", "plain_", "named", "legend_"):
