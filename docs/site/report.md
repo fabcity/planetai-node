@@ -19,6 +19,12 @@ could be done for each. It is sent to nobody and no copy is kept. In a house it 
 that version can be passed on. It takes its distances and its satellite figures from the middle of the node's cell,
 the way a reader without the token gets them, and so does a community node's report, which never names a room. `app/written.py` writes it.
 
+A community's report also has figures for every cell, in `where.places`: the share of that cell's ground under roofs
+and the share the public map shows as green. `where.ground` has the same two for all the cells whose map the node has,
+taken as the total over that total ground, so it is not the average of the cells. Roofs a model found in satellite
+imagery count too, and the figure then says it is modelled. A cell whose map is still being fetched says so and shows
+nothing. No sensor reading is given per cell.
+
 ## When
 
 `REPORT_EVERY` takes 3, 4, 6, 8, 12 or 24. Each divides 24, so the rhythm does not walk round the clock, and
