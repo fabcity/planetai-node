@@ -26,13 +26,17 @@ Tokens travel in the `Authorization` header only, never in a query string, and a
 
 Loopback is the socket's peer address, never a header: `X-Forwarded-For` is not read, so a proxy in front of the node does not make its clients loopback. Inside Docker that is the node's own MCP tools and a shell in the container. A browser on the machine hosting the node arrives from the Docker bridge and is treated like any other client on the network.
 
-An untrusted caller gets less, in four ways:
+An untrusted caller gets less, in these ways:
 
 - Room names: each local sensor's `room`, `name` and `source_name` become `Room A`, `Room B`, `Sensor 1` and so on, in every field and sentence. Alert sentences written under older names are left out: `/alerts` answers `text: null` and `buttons: null`, and so do the alert texts in `/issues`.
+- Ids of the node's own sensors: they follow the kind of node. A private node answers with a stand-in, `sensor-` and eight characters, the same on every route that gives an id and from one day to the next, and with no link to the sensor's own page (`url` is null). `/readings`, `/history` and `/weekly` take the stand-in where they take a sensor id. A community node gives its outdoor sensors with their real ids and links, on every route that lists sensors.
 - Positions: nothing finer than the node's resolution-8 cell: `/health` and `/export` carry its centre, the household's own sensors in `/sensors`, `/stats` and `/issues` stand there (a child's at its own cell's centre), and other sensors are rounded to 3 decimals. `/earth` gives the cell's centre too, and cuts its pictures and numbers around it. `/forecast` carries the exact point and is `open`, while `/place/geojson` and most `/geo/` routes are `token`.
-- Private values: a channel a pack declares `private`, such as the counts of what a home keeps, is in `/readings`, `/history`, `/series`, `/sparks` and `/observations` only for `ADMIN_TOKEN`, and in `/stats`, `/issues` (pack readouts included) and `/issues/days` for `ADMIN_TOKEN`, `ACT_TOKEN` or loopback. A request carrying `X-Agent` never gets one. Where one of the node's own sensors has a private `temp`, `humidity`, `pm25` or `apparent`, both `/issues` routes also leave its alerts and events out for everyone else, and `/issues` sends the other alerts and messages with no sentence.
+- Private values: a channel a pack declares `private`, such as the counts of what a home keeps, is in `/readings`, `/history`, `/series`, `/sparks` and `/observations` only for `ADMIN_TOKEN`, and in `/stats`, `/issues` (pack readouts included) and `/issues/days` for `ADMIN_TOKEN`, `ACT_TOKEN` or loopback. A request carrying `X-Agent` never gets one. Where one of the node's own sensors has a private `temp`, `humidity`, `pm25` or `apparent`, both `/issues` routes also leave its alerts, their answers and its events out for everyone else, `sent_24h` does not count them, and `/issues` sends the other alerts and messages with no sentence.
 - Who answered: the `actor` and `note` of every answer in `/issues` are null.
-- Indoor sensors on a community node: a request with no token and not from this machine never reads a room. Every JSON answer drops the indoor sensors, and the node answers 503 `{"error": "the node is starting; try again in a moment"}`, `/health` aside, until it has read its indoor sensors once. At `SHARE_LEVEL=open` such a request also reads `GET /place/reading`, `GET /supply`, `GET /aggregates` and `GET` or `HEAD /place/report.pdf`, which a house keeps to its own screens.
+- Indoor sensors on a community node: a request with no token and not from this machine never reads a room. Every JSON answer drops the indoor sensors.
+- While it starts: such a request gets 503 `{"error": "the node is starting; try again in a moment"}`, `/health` and the page's own files under `/static/` aside, until the node has read its own sensors once.
+
+At `SHARE_LEVEL=open` a community node also opens to such a request `GET /place/reading`, `GET /supply`, `GET /aggregates` and `GET` or `HEAD /place/report.pdf`, which a house keeps to its own screens.
 
 Timestamps are ISO 8601 with an offset: `NODE_TZ` for what comes from the database, UTC for what the node stamps itself (`last_poll`, `generated`, `as_of`, `observed_at`).
 
@@ -584,8 +588,8 @@ Access: token
 
 Cell `n` of the list above, alone, as a file to save: `cell-12-188m.svg`, the number and the side in metres. It is drawn as `/frame/cell.svg` and `/frame/cell.png` are, with a scale bar under it and the credits under that. There is no figure, no name and no id in the file. A shape the node's fetch did not reach is left out and the file says so. 404 for a number with no cell, or a cell the node keeps nothing over.
 
-
 ### GET /place/gaps
+Access: token
 
 The place pack's counts of what the map lacks within `PLACE_RADIUS_M` of the node. It is on no sharing list, so at every `SHARE_LEVEL` it answers only this machine or a request carrying a token. The figures are the ones `planetai run place gaps` writes to its file. It names no place and gives no coordinate.
 

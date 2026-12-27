@@ -1619,8 +1619,9 @@ def _read(cur) -> dict:
                              "WHERE (level = 'act' AND ts > now() - interval '30 days') "
                              "OR id IN (SELECT id FROM alerts ORDER BY ts DESC LIMIT 200) "
                              "ORDER BY ts DESC"),
-        "actions": _rows(cur, "SELECT ts, alert_id, stage, actor, note FROM actions "
-                              "WHERE alert_id IS NOT NULL"),
+        "actions": _rows(cur, "SELECT actions.ts, alert_id, stage, actor, note, "
+                              f"NOT {packs.private_room_sql('ps.sensor_id = alerts.sensor_id')} AS may_leave "
+                              "FROM actions LEFT JOIN alerts ON alerts.id = alert_id WHERE alert_id IS NOT NULL"),
         # min/max/n ride along for the station series' min-max band (Task 3); readings_1h already
         # carries them, the same three columns app/main.py:452 and :1724 already select off it.
         "hourly": _rows(cur, "SELECT h.bucket, h.sensor_id, h.metric, h.mean, h.min, h.max, h.n, "
@@ -1830,7 +1831,7 @@ def compute(cur, settings, decl: dict, earth: dict | None = None, now: datetime 
                     "not measured from (0, 0). `planetai setup` sites it.")
         _said_unsited = True
     data = _read(cur)
-    for read in ("stats", "obs", "hourly", "alerts"):
+    for read in ("stats", "obs", "hourly", "alerts", "actions"):
         data[read] = _may(data[read], shows_private)
     if not shows_private:          # an alert's sentence was written when it was sent, from any room of the house
         data["alerts"] = [dict(a, text=None) if a.get("guarded") else a for a in data["alerts"]]
