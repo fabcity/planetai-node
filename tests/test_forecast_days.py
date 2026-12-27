@@ -52,6 +52,25 @@ assert next_utc(6, 30) == "07:00" and next_utc(6, 0) == "06:00" and next_utc(5, 
 assert next_utc(6, 30, month=3, day=8) == "07:00", "01:30 before the clocks go forward: 03:00 is the next hour"
 assert D._next_hour(datetime(2026, 11, 3, 6, 40, tzinfo=UTC), "Asia/Kolkata").strftime("%H:%M") == "13:00", "a half-hour zone keeps its own whole hours"
 
+# the clocks go back in New York at 06:00 UTC on 1 November 2026: 05:00 UTC and 06:00 UTC are both 01:00, and that day has 25 hours
+def back(now, hours, zone=UTC, **m):
+    """That day's answer, with hour 0 at 04:00 UTC (midnight there); `m` gives a metric's value for each hour."""
+    midnight = datetime(2026, 11, 1, 4, tzinfo=UTC)
+    return D.build([{"ts": (midnight + timedelta(hours=k)).astimezone(zone), "source": OM, **{n: f(k) for n, f in m.items()}}
+                    for k in hours], LINES, "America/New_York", now, {})[0]
+
+
+NIGHT = datetime(2026, 11, 1, 5, 30, tzinfo=UTC)       # half past the first 01:00
+first, second = ({"fc_rain": lambda k, at=at: 9.0 if k == at else 0.0} for at in (1, 2))
+assert back(NIGHT, range(1, 4), **first)["rows"]["wind_rain"]["rain_mm"] == 0, "the first 01:00 is behind us"
+assert back(NIGHT, range(1, 4), **second)["rows"]["wind_rain"]["rain_mm"] == 9, "the second 01:00 is still to come"
+whole = back(datetime(2026, 11, 1, 4, tzinfo=UTC), range(-2, 27), fc_rain=lambda k: 1.0)["rows"]["wind_rain"]
+assert (whole["rain_mm"], whole["n"]) == (25, 25), f"the day has 25 hours: {whole}"
+wet = back(datetime(2026, 11, 1, 4, tzinfo=UTC), range(25), fc_rain=lambda k: {0: 1.0, 1: 5.0, 2: 5.0, 3: 5.0}.get(k, 0.0))
+assert wet["rows"]["wind_rain"]["rain_hours"] == "01:00–03:00", f"01:00, 01:00 and 02:00 are three hours: {wet}"
+zoned = back(datetime(2026, 11, 1, 4, tzinfo=UTC), (1, 2, 4), ZoneInfo("America/New_York"), fc_rain=lambda k: 1.0)
+assert zoned["rows"]["wind_rain"]["n"] == 3, f"the two 01:00s are an hour apart, whatever zone the store hands back: {zoned}"
+
 # ---- the cuts: local days in Asia/Makassar, "rest" from the next whole hour to midnight
 steps = [step(3, 13, CAMS, fc_pm25=10), step(3, 14, CAMS, fc_pm25=20), step(3, 15, CAMS, fc_pm25=30),
          step(3, 23, CAMS, fc_pm25=40), step(4, 0, CAMS, fc_pm25=50), step(4, 23, CAMS, fc_pm25=60),
