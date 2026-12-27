@@ -11,6 +11,10 @@ one more feed for the board. There is also a new page you can try at its own add
   a reading stops being on time, three beats after its date. You can also ask `/layers?quiet=PT5H` how it would answer
   if every sensor and source had gone silent five hours ago. It takes 90 minutes, five hours, a day, 30 days or a year,
   and it writes nothing.
+- **26 Dec: the node says what each small part of your kilometre holds.** Buildings, roof, green, road, water and the
+  named places, cell by cell, with the admin or act token, and any one cell as an SVG or PNG to save. No screen draws it
+  yet. It also counts what the map still lacks, at `GET /place/gaps` and with `planetai run place gaps`. See
+  [the kilometre, cell by cell](docs/site/place.md#the-kilometre-cell-by-cell).
 - **26 Dec: the ids of a node's own sensors now follow the kind of node.** A private node doesn't share them, a reader
   without a token gets a stand-in for each one, the same on every route that gives an id, with no link to the sensor's
   own page. A community node with sharing on gives the outdoor sensors it lists with their real ids, on every route,
