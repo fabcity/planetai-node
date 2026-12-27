@@ -3,6 +3,7 @@ Run: PYTHONPATH=app python3 tests/test_usable.py
 """
 import sys
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 sys.path.insert(0, "app")
 from usable import beat_seconds, due, due_at, span, this_hour, time_word, timing, verdict  # noqa: E402
@@ -133,3 +134,14 @@ assert due(None, "P1D", "none") is None and due(ago(-10), "P1D", "none") is None
 assert due(ago(5), "once", "once") is None
 assert due(ago(5), "P99999999Y", "on_time") is None                    # a pack's beat too long to write as a date
 print("  ok - due")
+
+# a reading's date comes with the node's own zone: beats are counted in hours that passed, over a clock change too
+madrid = ZoneInfo("Europe/Madrid")
+for name, at, end in (
+        ("spring", datetime(2026, 3, 29, 1, 30, tzinfo=madrid), utc(2026, 3, 29, 3, 30)),
+        ("autumn", datetime(2026, 10, 25, 1, 30, tzinfo=madrid), utc(2026, 10, 25, 2, 30))):
+    assert due(at, "PT1H", "on_time") == end, (name, due(at, "PT1H", "on_time").isoformat())
+    for zone in (timezone.utc, madrid):
+        assert timing(at, "PT1H", (end - second).astimezone(zone)) == "on_time", (name, zone)
+        assert timing(at, "PT1H", (end + second).astimezone(zone)) == "due", (name, zone)
+print("  ok - due over a clock change")
