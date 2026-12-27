@@ -264,7 +264,9 @@ cur.execute("ROLLBACK TO SAVEPOINT long")
 kilometre.forget()
 
 # ---------------------------------------------------------------- read once, until the map is fetched again
-assert get().json()["as_of"] == body["as_of"]
+first = get().json()["as_of"]
+time.sleep(1.1)                                              # past the second it was read in, so a second read would show
+assert get().json()["as_of"] == first
 cur.execute("UPDATE place_features SET fetched_at = now() + interval '1 hour'")
 add("building", square(*CENTRE[C], 5), building="yes")
 after = get().json()
