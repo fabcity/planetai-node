@@ -152,6 +152,32 @@ def test_somebody_elses_change_shows_both_texts_and_asks_which_to_keep():
     assert first["seen"] == "2026-09-07T03:00:00+00:00" and again["seen"] == "2026-09-07T04:00:00+00:00" and again["note"] == "my words", (first, again)
 
 
+def test_two_quick_presses_keep_one_note():
+    during, sends, after = node("""await boot(); await press('tool', 'point'); await tap(5, 5); type('nx-notes-words', 'once');
+      const a = press('keep'), b = press('keep'); const during = panel(); await a; await b; await tick(); out([during, bodies('place/maps/1/marks', 'POST').length, panel()]);""")
+    assert sends == 1, sends
+    assert "keeping" in during and 'data-do="keep"' not in during, during
+    assert "keeping" not in after, after
+
+
+def test_a_drawing_begun_while_the_last_one_is_being_kept_stays_in_hand():
+    said = node("""let answer; await boot(); await press('tool', 'point'); await tap(5, 5); type('nx-notes-words', 'the first');
+      const plain = globalThis.fetch; globalThis.fetch = async (url, o) => { if (o && o.method === 'POST') await new Promise(r => { answer = r; }); return plain(url, o); };
+      const a = press('keep'); await tick(); await press('drop'); await press('tool', 'point'); await tap(9, 9); type('nx-notes-words', 'the second');
+      answer(); await a; await tick(); out(panel());""")
+    assert "the second" in said and 'data-do="keep"' in said, said
+
+
+def test_a_note_changed_since_it_was_read_is_not_deleted_and_says_so():
+    asked, said = node("""const theirs = mark(3, { note: 'their words', updated_at: '2026-09-07T04:00:00+00:00' });
+      ANSWERS['place/marks/3'] = 409; ANSWERS.body = { detail: { say: { en: 'Somebody else changed it.' }, mark: theirs } };
+      await boot(); await press('remove', 3); MARKS = [theirs]; await later(); await tick(); out([CALLS.filter(c => c[1].method === 'DELETE').map(c => c[2]), panel() + dock()]);""")
+    assert len(asked) == 1 and "seen=2026-09-07T03%3A00%3A00%2B00%3A00" in asked[0], asked
+    assert "Note 3 is still here." in said and "Somebody else changed it." in said and "their words" in said, said
+    left = node("""await boot(); await press('remove', 3); await fire('pagehide'); await tick(); out(CALLS.filter(c => c[1].method === 'DELETE').map(c => c[2]));""")
+    assert "seen=" in left[0], left
+
+
 def test_a_note_on_the_house_says_it_stays_in():
     said = node("MARKS = [mark(3, { on_house: true })]; await boot(); out(panel());")
     assert "stays in the node" in said, said

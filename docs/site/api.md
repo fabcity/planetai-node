@@ -763,6 +763,8 @@ Access: act
 
 `?actor=<who>`. A tie to an issue stays in the ledger.
 
+`&seen=<updated_at>` may be added, the `updated_at` the caller had. If the drawing was changed since, it is kept and the answer is the same 409 as for a change. Without `seen` it is deleted as before.
+
 ### POST /place/marks/{mark_id}/ask
 Access: act
 

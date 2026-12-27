@@ -17,8 +17,8 @@ one more feed for the board. There is also a new page you can try at its own add
   Its questions show which layers they read and how far your node holds them, and you can switch layers on and off.
   See [Map](docs/site/dashboard.md#map).
 - **26 Dec: a note keeps its number and its first day.** Every drawing now says when it was first made and when it was
-  last changed. If two people change the same one, the second is told and sees what is there now. A map's notes also come
-  as a spreadsheet, in metres from the middle of your cell and without coordinates, at
+  last changed. If two people change the same one, or one deletes what the other has just changed, the second is told
+  and sees what is there now. A map's notes also come as a spreadsheet, in metres from the middle of your cell and without coordinates, at
   [`notes.csv`](docs/site/api.md#get-placemapsmap-idintnotescsv). What touches your house's cell has its
   words there and no place. On a shared map the node marks what sits on your house.
 - **26 Dec: the node can bring the public map in again when you ask.** It fetches the buildings and roads around you,

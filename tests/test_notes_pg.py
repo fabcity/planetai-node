@@ -122,6 +122,21 @@ t.join(20)
 assert said and said[0].status_code == 409 and said[0].json()["detail"]["mark"]["note"] == "theirs", said[0].text
 print("  two changes arriving together: the second waits and is told")
 
+# --- one deletes what another has just changed ------------------------------------------------------
+b = draw("note", "Point", at(120, 0), note="first words")
+had = b["updated_at"]
+assert patch(b["id"], note="somebody else's words").status_code == 200
+r = c.delete(f"/place/marks/{b['id']}", params={"actor": "Ana", "seen": had}, headers=H)
+assert r.status_code == 409, (r.status_code, r.text)
+d = r.json()["detail"]
+assert set(d) == {"say", "mark"} and set(d["say"]) == {"en", "es", "id"} and d["mark"]["note"] == "somebody else's words", d
+assert "not deleted" in d["say"]["en"], d["say"]
+assert marks()[b["id"]]["note"] == "somebody else's words"
+assert c.delete(f"/place/marks/{b['id']}", params={"seen": "2026-03-04T05:06:07"}, headers=H).status_code == 422, "a time needs its zone"
+r = c.delete(f"/place/marks/{b['id']}", params={"actor": "Ana", "seen": d["mark"]["updated_at"]}, headers=H)
+assert r.status_code == 200 and b["id"] not in marks(), r.text
+print("  a note changed since the page read it is not deleted")
+
 for headers, code in (({}, 403), ({"Authorization": "Bearer nope"}, 403), ({"Authorization": "Bearer backup-tok"}, 401)):
     r = c.patch(f"/place/marks/{a['id']}", json={"note": "z", "seen": had}, headers=headers)
     assert r.status_code == code and "words" not in r.text, (r.status_code, r.text)
