@@ -11,7 +11,8 @@ one more feed for the board. There is also a new page you can try at its own add
   `/health/sources` counts the readings of the last 24 hours. `/presence` gives the side and area of the cell it
   announces, and nothing while presence is off.
 - **26 Dec: each pack now says what it brings to the page.** `/packs` and `/packs/all` list the doors it opens, or say
-  in one sentence why it brings nothing. A reader without a token is no longer sent a pack's keys or folders.
+  in one sentence why it brings nothing. Without a token the answer leaves out a pack's settings and folder, and
+  packs whose channels are all private.
 - **26 Dec: the node says what each small part of your kilometre holds.** Buildings, roof, green, road, water and the
   named places, cell by cell, with the admin or act token, and any one cell as an SVG or PNG to save. No screen draws it
   yet. It also counts what the map still lacks, at `GET /place/gaps` and with `planetai run place gaps`. See
