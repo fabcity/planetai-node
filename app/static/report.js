@@ -71,8 +71,8 @@ const NX = (() => {
   };
   const shares = x => [['roofs', x.roof], ['green cover', x.green]].filter(([, v]) => v != null).map(([k, v]) => `${k} ${num(v)}%`).join(' · ');
   const whereIs = where => {
-    const places = list(where.places).map(p => (p.state === 'waiting' ? p.text : shares(p) + (p.model ? ' (model)' : '')));
-    const ground = where.ground ? `<p class="rp-mono">All the cells: ${esc(shares(where.ground))}${where.ground.model ? ' (model)' : ''}</p>` : '';
+    const places = list(where.places).map(p => (p.state === 'waiting' ? p.text : shares(p) ? shares(p) + (p.model ? ' (model)' : '') : 'no share of roofs or green cover yet'));
+    const ground = where.ground && shares(where.ground) ? `<p class="rp-mono">All the cells: ${esc(shares(where.ground))}${where.ground.model ? ' (model)' : ''}</p>` : '';
     return part('Where it is', `<div class="rp-where">${map(where)}<div>${lines('rp-p', where.text)}`
       + (places.length ? `<ol class="rp-rings">${places.map(t => `<li>${esc(t)}</li>`).join('')}</ol>` : '') + `${ground}</div></div>`);
   };

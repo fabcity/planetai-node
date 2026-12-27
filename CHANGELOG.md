@@ -5,7 +5,7 @@
 I have put the node's layers in one place, and for each one the node now says how old it is and whether you can use it.
 A pack can add its own. There is nothing to set in Set up. The page looks as before, only that the workbench and the
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
-one more feed for the board. There is also a new page you can try at its own address, with its Now, Place, Map, Node, Data and Wall.
+one more feed for the board. There is also a new page you can try at its own address, with its Now, its Place, its Node, its Data, its Map and its Wall working so far.
 
 - **27 Dec: the printed report is checked.** Each change now prints it from a made-up place and looks for room names,
   coordinates and drawings that leave their frame.
@@ -16,35 +16,63 @@ one more feed for the board. There is also a new page you can try at its own add
   `/?layout=next`, or go to `/?layout=report`. A house can write it without the rooms and pass that one on. Print it,
   or save it as a PDF, and it comes out on four pages, more with many layers. See
   [the two reports](docs/site/report.md#the-two-reports).
+- **27 Dec: the new page shows the next three days.** On Now you can go hour by hour, with what was measured in a full
+  line and what is expected in dots, and see which days cross a line the node is watching. Under that are cards where the
+  node puts several readings together and says what they mean for you. You need the forecast pack for the days ahead, and
+  the page at `/` stays the same. See [the new page](docs/site/dashboard.md#the-new-page-to-try).
+
+- **27 Dec: the forecast now comes by the hour too.** `/forecast` says how hot it will feel, the dust, the rain, the wind
+  and the waves for each hour, where each one comes from, and which hours go over the line. It also says what the node is
+  watching for and the days that cross it. See [the routes](docs/site/api.md).
 - **27 Dec: your own pages work on the new page too.** Press **+** after the doors at `/?layout=next`. A page there is a
   list of layers, each with its sheet, and it is the same page you have at `/`. See
   [A page of your own](docs/site/dashboard.md#a-page-of-your-own).
 - **27 Dec: Set up has its own address, `/?layout=setup`.** It looks and works as it did, and your old links still get
   you there. One change: on a screen without a token it now shows only the two token fields, and the sections appear
   once you unlock it. See [Set up](docs/site/dashboard.md#set-up).
-
-- `/wall` scenes carry their further figures as `data`, and `/place/kilometre` counts its cells by kind (`kinds`).
 - **27 Dec: the new page has its Wall.** I made it for a screen that stays on. At `/?layout=next#wall` the layers of your
-  place land one at a time and then the scenes follow. It keeps the last ones up if the node goes quiet. Each scene draws the node's own figures: the hours, the week, the distances and the cells of your kilometre. See [The new page, to try](docs/site/dashboard.md#the-new-page-to-try).
+  place land one at a time and then the scenes follow. It keeps the last ones up if the node goes quiet. See
+  [The new page, to try](docs/site/dashboard.md#the-new-page-to-try).
+- **27 Dec: the ledger says whose alerts it counts.** `/rho` answers `counts`, and on a community node the new page
+  says the figure is the member nodes' and the list under it is the node's own. Readings and rules also show by the
+  words their packs give them, a share as per cent. See [the API](docs/site/api.md#get-rho).
+- **27 Dec: the node sums up the week.** For each issue and distance, `/issues/days` now says how many hours went past the
+  line, the highest hourly value and the hour it fell in. See [the API](docs/site/api.md#get-issuesdays).
+- **27 Dec: Data works on the new page.** At `/?layout=next#data` you get everything the node reads, drawn: the week hour
+  by hour, who sends each reading and from how far, what the models and satellites say, the ledger, which layers you can
+  use and what still counts as now, with a few lines on how to read the harder drawings. See [Data](docs/site/dashboard.md#data).
+- **27 Dec: the new Map can redraw itself and give you its files.** **Redraw** brings the public map in again and says
+  what changed. **Add what the map is missing** takes you to OpenStreetMap's editor, after telling you the change is
+  public and in your own name. Your cells save as a drawing or a picture, and your notes as a spreadsheet.
+- **27 Dec: you can write notes on the new Map.** Draw a point, a line or an area, say what is there, add a photo, and
+  take it back within eight seconds if you change your mind. It works with the keyboard alone as well.
+- **27 Dec: the new page has its Map.** You can move around your ground on the plan, the streets, the satellite or a drone
+  picture, press a cell to read it and measure a distance. A base your node has not fetched says which command brings it.
+  Its questions show which layers they read and how far your node holds them, and you can switch layers on and off.
+  See [Map](docs/site/dashboard.md#map).
+- **26 Dec: the new page draws your kilometre cell by cell.** The whole plan is there, with the buildings only the
+  satellite sees in their own colour, green, water, roads and the places with a name. Take a cell to see what stands in it, save it as a picture
+  or a drawing, and see the satellite years, the ground that changed and what the map still lacks. On a phone the lower
+  parts start folded. See [Place, on the new page](docs/site/dashboard.md#place-on-the-new-page).
+
 - **27 Dec: the node now puts the Wall's scenes together.** `GET /wall` carries a `scenes` list, each scene with a
   title, one figure, a sentence, its source and its layers, in English, Spanish and Indonesian. A pack you add gets a
-  scene of its own. A screen with no token gets no indoor figure and nothing from a private channel. The Wall at `/`
-  looks as before for now. See [GET /wall](docs/site/api.md#get-wall).
-- **26 Dec: the ids of a node's own sensors now follow the kind of node.** A private node doesn't share them, a reader
-  without a token gets a stand-in for each one, the same on every route that gives an id, with no link to the sensor's
-  own page. A community node with sharing on gives the outdoor sensors it lists with their real ids, on every route,
-  and leaves the indoor ones out. With a token you read everything as it is. See
-  [Rooms and sensor names](docs/site/sharing.md#rooms-and-sensor-names-stay-in-the-house).
-
-- **26 Dec: the new page shows the next three days.** On Now you can go hour by hour, with what was measured in a full
-  line and what is expected in dots, and see which days cross a line the node is watching. Under that are cards where the
-  node puts several readings together and says what they mean for you. You need the forecast pack for the days ahead, and
-  the page at `/` stays the same. See [the new page](docs/site/dashboard.md#the-new-page-to-try).
-
-- **26 Dec: the forecast now comes by the hour too.** `/forecast` says how hot it will feel, the dust, the rain, the wind
-  and the waves for each hour, where each one comes from, and which hours go over the line. It also says what the node is
-  watching for and the days that cross it. See [the routes](docs/site/api.md).
-
+  scene of its own. A screen with no token gets no indoor figure and nothing from a private channel. A scene also
+  brings the further figures it needs to be drawn, such as the hours of the day, and `/place/kilometre` now counts its
+  cells by kind. The Wall on your screen looks as before for now. See [GET /wall](docs/site/api.md#get-wall).
+- **27 Dec: a note keeps its number and its first day.** Every drawing now says when it was first made and when it was
+  last changed. If two people change the same one, or one deletes what the other has just changed, the second is told
+  and sees what is there now. A map's notes also come as a spreadsheet, in metres from the middle of your cell and without coordinates, at
+  [`notes.csv`](docs/site/api.md#get-placemapsmap-idintnotescsv). What touches your house's cell has its
+  words there and no place. On a shared map the node marks what sits on your house.
+- **27 Dec: the node can bring the public map in again when you ask.** It fetches the buildings and roads around you,
+  and the street tiles if a newer build is out, and says what changed. If a part fails, the node keeps what it had of that part.
+  You can also set one wider view in Set up, such as your whole island, with `GROUND_WIDE_KM` and `GROUND_WIDE_NAME`.
+  The button is on the new page's Map. See [`POST /place/redraw`](docs/site/api.md#post-placeredraw).
+- **27 Dec: the node lists the questions it can answer about your ground.** Each one says whether it works, works in
+  part or waits for data, and which layers it reads. Three of them already come with a sentence, such as how far the
+  nearest school is. A pack can add its own. They are for your household's tokens only, and the new page's
+  Map shows them. See [`GET /questions`](docs/site/api.md#get-questions).
 - **26 Dec: the new page has its Node.** It shows whether the node is working, what comes in and what goes out, its
   sensors, its packs, how far back it reaches and what you can take from it. See
   [Its Node](docs/site/dashboard.md#its-node).
@@ -52,7 +80,12 @@ one more feed for the board. There is also a new page you can try at its own add
   `/health/sources` counts the readings of the last 24 hours. `/presence` gives the side and area of the cell it
   announces, and nothing while presence is off.
 - **26 Dec: each pack now says what it brings to the page.** `/packs` and `/packs/all` list the doors it opens, or say
-  in one sentence why it brings nothing. A reader without a token is no longer sent a pack's keys or folders.
+  in one sentence why it brings nothing. Without a token the answer leaves out a pack's settings and folder, and
+  packs whose channels are all private.
+- **27 Dec: the node says when each figure falls due.** `/layers`, `/issues` and `/health/sources` now carry the moment
+  a reading stops being on time, three beats after its date. You can also ask `/layers?quiet=PT5H` how it would answer
+  if every sensor and source had gone silent five hours ago. It takes 90 minutes, five hours, a day, 30 days or a year,
+  and it writes nothing.
 - **27 Dec: you can now change the node's cells on the new page.** A community node draws its area and grows it, by a
   limit you draw or one cell at a time, and a private node adds or gives back the six around its own. Nothing changes
   until the last press, and you can undo it. `planetai role community` now ends with how many cells the node covers and
@@ -63,51 +96,15 @@ one more feed for the board. There is also a new page you can try at its own add
   two for all the cells together. A cell whose map is still being fetched says so and has no figure. What the sensors
   read stays with the area as a whole, because a sensor in one cell can be one household's. A house's report is as it
   was. See [the report](docs/site/report.md#the-two-reports).
-
-- **26 Dec: the new page draws your kilometre cell by cell.** The whole plan is there, with the buildings only the
-  satellite sees in their own colour, green, water, roads and the places with a name. Take a cell to see what stands in it, save it as a picture
-  or a drawing, and see the satellite years, the ground that changed and what the map still lacks. On a phone the lower
-  parts start folded. See [Place, on the new page](docs/site/dashboard.md#place-on-the-new-page).
-
-- **27 Dec: the new Map can redraw itself and give you its files.** **Redraw** brings the public map in again and says
-  what changed. **Add what the map is missing** takes you to OpenStreetMap's editor, after telling you the change is
-  public and in your own name. Your cells save as a drawing or a picture, and your notes as a spreadsheet.
-- **27 Dec: you can write notes on the new Map.** Draw a point, a line or an area, say what is there, add a photo, and
-  take it back within eight seconds if you change your mind. It works with the keyboard alone as well.
-- **27 Dec: the new page has its Map.** You can move around your ground on the plan, the streets, the satellite or a drone
-  picture, press a cell to read it and measure a distance. A base your node has not fetched says which command brings it.
-  Its questions show which layers they read and how far your node holds them, and you can switch layers on and off.
-  See [Map](docs/site/dashboard.md#map).
-- **26 Dec: a note keeps its number and its first day.** Every drawing now says when it was first made and when it was
-  last changed. If two people change the same one, the second is told and sees what is there now. A map's notes also come
-  as a spreadsheet, in metres from the middle of your cell and without coordinates, at
-  [`notes.csv`](docs/site/api.md#get-placemapsmap-idintnotescsv). What touches your house's cell has its
-  words there and no place. On a shared map the node marks what sits on your house.
-- **26 Dec: the node can bring the public map in again when you ask.** It fetches the buildings and roads around you,
-  and the street tiles if a newer build is out, and says what changed. If it stops half way you keep the map you had.
-  You can also set one wider view in Set up, such as your whole island, with `GROUND_WIDE_KM` and `GROUND_WIDE_NAME`.
-  The new Map has a button for it, and there is also [`POST /place/redraw`](docs/site/api.md#post-placeredraw).
-- **26 Dec: the node lists the questions it can answer about your ground.** Each one says whether it works, works in
-  part or waits for data, and which layers it reads. Three of them already come with a sentence, such as how far the
-  nearest school is. A pack can add its own. They are for your household's tokens only. You can read them on the new Map, or at [`GET /questions`](docs/site/api.md#get-questions).
 - **26 Dec: the node says what each small part of your kilometre holds.** Buildings, roof, green, road, water and the
-  named places, cell by cell, with the admin or act token, and any one cell as an SVG or PNG to save. It also counts what the map still lacks, at `GET /place/gaps`, and `planetai run place gaps` no longer prints or
-  writes the node's latitude and longitude. See
+  named places, cell by cell, with the admin or act token, and any one cell as an SVG or PNG to save. It also counts
+  what the map still lacks, at `GET /place/gaps` and with `planetai run place gaps`. See
   [the kilometre, cell by cell](docs/site/place.md#the-kilometre-cell-by-cell).
-
-- **27 Dec: the ledger says whose alerts it counts.** `/rho` answers `counts`, and on a community node the new page
-  says the figure is the member nodes' and the list under it is the node's own. Readings and rules also show by the
-  words their packs give them, a share as per cent. See [the API](docs/site/api.md#get-rho).
-- **27 Dec: the node sums up the week.** For each issue and distance, `/issues/days` now says how many hours went past the
-  line, the highest hourly value and the hour it fell in. See [the API](docs/site/api.md#get-issuesdays).
-- **27 Dec: Data works on the new page.** At `/?layout=next#data` you get everything the node reads, drawn: the week hour
-  by hour, who sends each reading and from how far, what the models and satellites say, the ledger, which layers you can
-  use and what still counts as now, with a few lines on how to read the harder drawings. See [Data](docs/site/dashboard.md#data).
-- **27 Dec: the node says when each figure falls due.** `/layers`, `/issues` and `/health/sources` now carry the moment
-  a reading stops being on time, three beats after its date. You can also ask `/layers?quiet=PT5H` how it would answer
-  if every sensor and source had gone silent five hours ago. It takes 90 minutes, five hours, a day, 30 days or a year,
-  and it writes nothing.
-
+- **26 Dec: the ids of a node's own sensors now follow the kind of node.** A private node doesn't share them, a reader
+  without a token gets a stand-in for each one, the same on every route that gives an id, with no link to the sensor's
+  own page. A community node with sharing on gives the outdoor sensors it lists with their real ids, on every route,
+  and leaves the indoor ones out. With a token you read everything as it is. See
+  [Rooms and sensor names](docs/site/sharing.md#rooms-and-sensor-names-stay-in-the-house).
 - **26 Dec: the texts about the node's cells now say which cells they mean.** Some still said the node has seven. A
   community node covers nineteen or more, a private one up to seven. GBIF is asked about the cell the node stands in and
   the six around it. With all seven, GBIF can work out which one is the node's own, a cell about 1 km across. The help
@@ -123,7 +120,8 @@ one more feed for the board. There is also a new page you can try at its own add
   first, then its figure. A pack you add yourself is drawn the same way, from what its `pack.yaml` declares. A readout
   can also declare a `range` and a `line`, both optional. See [a declared section](docs/PACKS.md#a-declared-section).
 - **26 Dec: the new page keeps the open door in its address.** You can send somebody the link to a door, and the back
-  key takes you to the one before. See [The new page, to try](docs/site/dashboard.md#the-new-page-to-try). While
+  key takes you to the one before. Only Now opens there so far, and the foot of the page says which doors still open
+  today's page. See [The new page, to try](docs/site/dashboard.md#the-new-page-to-try). While
   the node answers that it is still starting, the page says so and asks it again every fifteen seconds.
 - **26 Dec: on the new page, a node with several cells draws the same ground on every sheet.** With 19 cells the
   buildings were too small to see, so they have an edge now. An empty sheet no longer covers the one under it, and on

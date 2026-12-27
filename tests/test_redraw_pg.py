@@ -97,13 +97,17 @@ print("  the real refresh: changed counts what differs, and 0 when nothing did")
 die = TMP / "die.py"
 die.write_text(f"""
 import os, runpy, sys, psycopg
-psycopg.Cursor.executemany = lambda *a, **k: os._exit(9)
+def dies(*a, **k):
+    open({str(TMP / "died-here")!r}, "w").close()
+    os._exit(9)
+psycopg.Cursor.executemany = dies
 sys.path.insert(0, {str(ROOT / "packs/place")!r})
 runpy.run_path({MAP[1]!r}, run_name="__main__")
 """)
 said["elements"] = [house(9)]
 got = run([[sys.executable, str(die)]])
 assert got["state"] == "failed" and got["why"] == R.WHY["map"] and rows() == had, (got, rows())
+assert (TMP / "died-here").is_file(), "it stopped somewhere else, before the old rows were deleted"
 print("  a refresh that dies with the old rows deleted leaves them all")
 
 os.environ["OVERPASS_URL"] = "http://127.0.0.1:1/"

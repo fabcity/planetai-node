@@ -13,7 +13,7 @@ The address `/` opens one of four pages:
 | `/` | the five doors, Now, Place, Node, Data and Wall, with Set up behind the gear. The default |
 | `/?layout=mobile` | the phone page, one column. A phone opening `/` is moved here on its own, see [The phone page](#the-phone-page) |
 | `/?layout=classic` | the classic dashboard, with its ladder, its three modes and its six views, see [The classic dashboard](#the-classic-dashboard) |
-| `/?layout=next` | the new page, to try. Now, Place, Map, Node, Data and Wall, see [The new page, to try](#the-new-page-to-try) |
+| `/?layout=next` | the new page, to try. Now, Place, Node, Data, Map and Wall work so far, see [The new page, to try](#the-new-page-to-try) |
 
 All four read the same routes with the same token, kept in the browser as `planetai_admin` (the admin token) or
 `planetai_act` (the reply token, for closing a loop, which can answer the node and change nothing). Every file the pages load,
@@ -402,12 +402,12 @@ is more than five minutes old.
 
 ## The new page, to try
 
-There is a new page at `/?layout=next`, with Now, Place, Map, Node, Data and Wall. The page at `/` is the same as before. To open the
+There is a new page at `/?layout=next`, and so far Now, Place, Node, Data, Map and Wall work. The page at `/` is the same as before. To open the
 new one, add `/?layout=next` to your node's address, or press **Try the new page** in Set up › This screen. **Leave this
 one**, at the foot, takes you back to `/`, and your browser does not remember the visit.
 
-The bar has all six doors: Now, Place, Map, Node, Data and Wall. Each one opens inside the page, and its name goes in
-the address, as in `/?layout=next#now`, so you can keep the link and the back key works.
+The bar has all six doors: Now, Place, Map, Node, Data and Wall. Each opens inside the page and its name goes in the
+address, as in `/?layout=next#now`, so you can keep the link and the back key works.
 
 Now begins with one sentence about how the place is at this moment. Under it every layer your node can hold is a sheet
 in a stack, and beside the stack each layer has a key with its name, its figure, when that figure is from and how it
@@ -479,6 +479,24 @@ node asks gets the outline of each new cell, and Google Earth Engine gets it too
 one cell at a time, every five minutes unless you changed how often it polls, and again every 30 days. Taking a cell back
 stops that, and what was already sent can't be called back. With the place pack off, nothing is sent.
 
+### Place, on the new page
+
+Open `/?layout=next#place`. It draws the whole kilometre around the node as a plan: buildings, the ones only the
+satellite sees in their own colour, green, water, roads and paths, the places with a name, the node's own cell, a scale
+bar and north. The legend under it lists what is drawn. Over the plan are the cells, about 188 m or 71 m across, and you take
+one by pressing it, or with the arrow keys and Enter. Esc puts it down. Beside the plan you get what the node counts in
+that cell: buildings on the map and the ones only the satellite sees, road and path, the named places, how much is roof,
+green, road, water and open ground, and how many of the other cells have less, with a line showing where it stands
+among them. The **cells** key fills each cell by what it mostly holds, and **plan** brings the plan back. Under the plan the cells are counted by kind. **Use this cell** gives you a picture, a
+drawing, the request a program would send, and a link to the cell on the Map. The files carry shapes only.
+
+Under the plan are the satellite years, which you can play or step through, the ground that changed each year, the map
+against the satellite as a hundred hexagons filled from the middle, and the names the map has. On a phone these three start folded, press
+**Open** to see one. You can keep a link to a cell, as in `/?layout=next#place/cell/12`.
+
+It needs the household's key. Without the map on the node it says which command fetches it, `planetai run place
+refresh`, and without a satellite count it says so and draws no comparison.
+
 ### Data
 
 `/?layout=next#data` draws what the node has read, in seven parts, with a row of links to them at the top. On a phone the
@@ -549,20 +567,6 @@ and Enter again finishes, `.` picks the next corner, the arrow keys move it, `+`
 it away and Escape steps back. `v` returns to looking and `m` measures. Reading the cells and the notes needs one of your
 node's tokens, and so does writing one.
 
-### A page of your own
-
-Press **+** after the doors, type a name and you have a page of your own. It is kept in that browser, at `#p/` and the
-page's id, and your node does not get a copy. A browser holds four.
-
-A page is a list of layers. Each one shows the same sheet it has on Now, and pressing it opens the layer there. Add a
-layer from the list under your sheets, move it up or down, or take it off. You can rename the page or delete it. What you
-took off or deleted can be brought back until you close or reload the page. All of it works with a finger or with the keys.
-
-The pages you made at `/` are the same pages, with the same names and addresses, and what you change here changes there.
-A box from one of those pages shows as its layer's sheet. When the node has no single layer for what the box reads, the
-page lists it by name and says it has no sheet, and it stays on your page. The line, bars, dial and value drawings of a
-box, and its width, are set at `/`.
-
 ### Its Wall
 
 The Wall, at `/?layout=next#wall`, is made for a screen that stays on. It takes the whole screen, without the bar.
@@ -580,6 +584,20 @@ each in its own hexagon.
 The screen asks the node again every five minutes. If the node stops answering, the Wall keeps the last scenes with
 their day, and after an hour it says so. A screen with no token shows plain hexagons in place of the sheets' shapes. A
 screen that asks for less motion, or one too old to move well, shows one still picture that you change by key.
+
+### A page of your own
+
+Press **+** after the doors, type a name and you have a page of your own. It is kept in that browser, at `#p/` and the
+page's id, and your node does not get a copy. A browser holds four.
+
+A page is a list of layers. Each one shows the same sheet it has on Now, and pressing it opens the layer there. Add a
+layer from the list under your sheets, move it up or down, or take it off. You can rename the page or delete it. What you
+took off or deleted can be brought back until you close or reload the page. All of it works with a finger or with the keys.
+
+The pages you made at `/` are the same pages, with the same names and addresses, and what you change here changes there.
+A box from one of those pages shows as its layer's sheet. When the node has no single layer for what the box reads, the
+page lists it by name and says it has no sheet, and it stays on your page. The line, bars, dial and value drawings of a
+box, and its width, are set at `/`.
 
 ## Times, languages and fixtures
 
@@ -773,21 +791,3 @@ The page answers when somebody is looking at it. [The report](report.md) is the 
 household chose, and [Alerts](alerts.md) and [Channels](channels.md) are how an alert reaches a person who is not
 looking. What Measure counts is [ρ](rho.md). A screen on the wall is [Wall mode](wall.md), and how the page is drawn is
 [Design](design.md).
-
-### Place, on the new page
-
-Open `/?layout=next#place`. It draws the whole kilometre around the node as a plan: buildings, the ones only the
-satellite sees in their own colour, green, water, roads and paths, the places with a name, the node's own cell, a scale
-bar and north. The legend under it lists what is drawn. Over the plan are the cells, about 188 m or 71 m across, and you take
-one by pressing it, or with the arrow keys and Enter. Esc puts it down. Beside the plan you get what the node counts in
-that cell: buildings on the map and the ones only the satellite sees, road and path, the named places, how much is roof,
-green, road, water and open ground, and how many of the other cells have less, with a line showing where it stands
-among them. The **cells** key fills each cell by what it mostly holds, and **plan** brings the plan back. Under the plan the cells are counted by kind. **Use this cell** gives you a picture, a
-drawing, the request a program would send, and a link to the cell on the Map. The files carry shapes only.
-
-Under the plan are the satellite years, which you can play or step through, the ground that changed each year, the map
-against the satellite as a hundred hexagons filled from the middle, and the names the map has. On a phone these three start folded, press
-**Open** to see one. You can keep a link to a cell, as in `/?layout=next#place/cell/12`.
-
-It needs the household's key. Without the map on the node it says which command fetches it, `planetai run place
-refresh`, and without a satellite count it says so and draws no comparison.

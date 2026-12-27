@@ -256,6 +256,22 @@ def test_how_to_read_opens_in_place_and_stays_open():
         assert '<details class="nx-d-read-this" open>' in opened, opened[-500:]
 
 
+def test_a_round_that_fails_keeps_what_was_drawn():
+    got = node("""ANSWERS.predict = {state: 'learning'}; await wake(); const keys = ['week', 'age', 'ledger', 'use', 'read'].filter(k => html(k)), a = keys.map(html);
+      for (const k of ['issues/days', 'observations', 'rho', 'effect', 'predict', 'series']) ANSWERS[k] = 'down';
+      ANSWERS.layers = {...ANSWERS.layers, as_of: new Date(Date.parse(AS_OF) + 6e5).toISOString()}; await NX.load(); await settle();
+      out([keys, a, keys.map(html), text('nx-data-late')]);""")
+    assert len(got[0]) >= 2, got[0]
+    assert got[1] == got[2], [b[:300] for a, b in zip(got[1], got[2]) if a != b]
+    assert "did not answer everything" in got[3], got[3]
+
+
+def test_a_forecast_that_did_not_arrive_is_not_a_node_without_one():
+    down, none = node("ANSWERS.predict = 'down'; await wake(); out(document.getElementById('nx-data').innerHTML + html('age'));"), node("await wake(); out(html('age'));")
+    assert "runs no forecast" not in down and "did not send its forecast" in down, down[:300]
+    assert "runs no forecast" in none
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

@@ -326,13 +326,13 @@ class H(preview.H):
             body = {} if form else json.loads(raw or b"{}")
         except ValueError:
             return self.send(400, {"detail": "not JSON"})
+        if method == "POST" and u.path == "/actions":
+            return self.send(*answered(body))
         for under, take in TAKES.items():
             if u.path == under or u.path.startswith(under + "/"):
                 return self.send(*take(method, u.path, body))
         if method == "POST" and u.path == "/report/write":
             return self.send(200, json.loads(json.dumps(report(body), default=str)))
-        if method == "POST" and u.path == "/actions":
-            return self.send(*answered(body))
         for verb, address, answer in WRITES:
             found = verb == method and re.fullmatch(address, u.path)
             if found:

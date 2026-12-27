@@ -739,7 +739,7 @@ assert asked_for.index("report.js") < asked_for.index("next-stack.js"), "the she
 for name in asked_for:
     assert web.get(f"/static/{name}").status_code == 200, name
 assert "next-core.js" not in PAGE, "the report's page reads the script that asks the node for everything"
-assert re.search(r'<a [^>]*href="/\?layout=report"[^>]*>write a report</a>', HTML), "no key writes a report"
+assert re.search(r'<a [^>]*href="\?layout=report"[^>]*>write a report</a>', HTML), "no key writes a report"
 
 
 def layer(key, colour, read=True, figure=True):
@@ -808,6 +808,12 @@ got = written_page("""
 """, report={**REPORT, "kind": "community", "rooms": False, "ask": None})
 assert got["rooms"] is True, "a community is offered its rooms"
 assert "sent nothing" in got["note"] and "recognise" in got["note"], got["note"]
+
+got = written_page("""
+  console.log(JSON.stringify({ html: el('rp-sheet').innerHTML }));
+""", report={**REPORT, "where": {**REPORT["where"], "ground": {}, "places": [{"state": "read"}, {"state": "read", "roof": 12}]}})
+assert "Where it is" in got["html"] and "All the cells" not in got["html"], "ground with no share prints a label with nothing after it"
+assert "roofs 12%" in got["html"] and "<li></li>" not in got["html"], "a cell with no share is a number with nothing after it"
 
 got = written_page("""
   STORE.planetai_admin = 'old'; await press('rp-again');

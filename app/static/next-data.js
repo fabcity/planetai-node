@@ -283,6 +283,7 @@ const NXData = (() => {
   const dated = iso => { const p = new Intl.DateTimeFormat('en-GB', { timeZone: zone(), day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso)); return p; };
   function forecast() {
     const p = extra && extra.predict;
+    if (p === undefined) return extra ? '<p class="nx-d-say">The node did not send its forecast.</p>' : '';
     if (!p) return '<p class="nx-d-say">This node runs no forecast of its own readings.</p>';
     if (p.state !== 'ok') return `<p class="nx-d-say">${esc(PREDICT[p.state] || 'The node sent no forecast.')}</p>`;
     const rows = (p.rows || []).map(r => {
@@ -484,7 +485,7 @@ const NXData = (() => {
     const kind = (NX.data.layers || {}).kind;
     const yesterday = local(new Date(Date.parse((NX.data.layers || {}).as_of) - 864e5).toISOString());
     return `<header class="nx-d-head"><p class="nx-kick">DATA · EVERYTHING THIS NODE HOLDS, AS IT READS IT</p><h1 id="nx-data-h" tabindex="-1">Every reading, drawn.</h1>`
-      + `<p class="nx-small">One day of it is an open file: <a href="/export?day=${yesterday}">GET /export?day=${yesterday}</a></p></header>`
+      + `<p class="nx-small">One day of it is an open file: <a href="/export?day=${yesterday}">GET /export?day=${yesterday}</a></p><p class="nx-small" id="nx-data-late" role="status" hidden></p></header>`
       + `<nav class="nx-tabs nx-d-jump" aria-label="Parts of Data">${PARTS.map(([k, , short]) => `<a class="nx-tab" data-open="${k}" href="#nx-data-${k}">${short}</a>`).join('')}</nav>`
       + PARTS.map(([k, title], i) => `<section class="nx-mod nx-d-mod" id="nx-data-${k}"><h2 class="nx-mh"><span>${NX.caps(title)}</span><span class="nx-ix">// MOD-0${i + 1}</span>${FOLD.includes(k) ? `<button type="button" class="nx-chip nx-d-open" id="nx-data-open-${k}" data-open="${k}" aria-expanded="false" aria-label="Open ${title}" hidden>Open</button>` : ''}</h2><div class="nx-in" id="nx-data-in-${k}"></div></section>`).join('')
       + `<ul class="nx-d-more"><li><a href="/#data/report">The weekly report</a></li>${kind === 'community' ? '<li><a href="/#data/workbench">The Workbench</a></li>' : ''}</ul>`;
@@ -508,14 +509,17 @@ const NXData = (() => {
     if (asked !== NX.data.layers.as_of) load();
     for (const k of Object.keys(DRAWS)) part(k);
   }
-  const ask = path => NX.get(path).catch(() => null);
   async function load() {
     const mine = asked = NX.data.layers.as_of;
     const names = Object.keys(metrics());
-    const [days, obs, rho, effect, predict, ...series] = await Promise.all([...'issues/days?days=7 observations rho effect predict'.split(' ').map(ask),
-      ...names.map(m => ask(`series?metric=${encodeURIComponent(m)}&hours=24`))]);
+    const was = extra || { series: {} }, reads = 'days obs rho effect predict'.split(' '), at = { days: 'issues/days?days=7', obs: 'observations' };
+    const [own, series] = await Promise.all([Promise.all(reads.map(k => NX.kept(at[k] || k, was[k]))),
+      Promise.all(names.map(m => NX.kept(`series?metric=${encodeURIComponent(m)}&hours=24`, was.series[m])))]);
     if (mine !== asked) return;
-    extra = { days, obs, rho, effect, predict, series: Object.fromEntries(names.map((m, i) => [m, series[i]])) };
+    extra = { ...Object.fromEntries(reads.map((k, i) => [k, own[i][0]])), series: Object.fromEntries(names.map((m, i) => [m, series[i][0]])) };
+    const late = drawnBy('late');
+    late.hidden = !own.concat(series).some(([, missed]) => missed);
+    late.textContent = late.hidden ? '' : NX.LATE;
     for (const k of Object.keys(DRAWS)) part(k);
     arrive();
   }

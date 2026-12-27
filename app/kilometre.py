@@ -97,7 +97,7 @@ green AS MATERIALIZED (
   FROM (SELECT coalesce(ST_Union(g), 'POLYGON EMPTY'::geometry) AS g FROM shape WHERE k = 'green') x, water, road)
 SELECT c.n, ST_Area(c.g) AS area,
        ST_Area(ST_Intersection(c.g, ST_Buffer(ST_MakePoint(0, 0), %(radius)s, 64))) AS inside,
-       (SELECT coalesce(sum(ST_Area(ST_Intersection(r.g, c.g))), 0) FROM roof r WHERE r.g && c.g) AS roof,
+       (SELECT coalesce(ST_Area(ST_Union(ST_Intersection(r.g, c.g))), 0) FROM roof r WHERE r.g && c.g) AS roof,
        ST_Area(ST_Intersection(green.g, c.g)) AS green,
        ST_Area(ST_Intersection(road.g, c.g)) AS road,
        ST_Area(ST_Intersection(water.g, c.g)) AS water,
@@ -235,9 +235,10 @@ def _map(cur, fr) -> list[dict]:
     tables = [t for t in frame.MAP_TABLES if frame._filled(cur, t)]
     if not tables:
         return []
+    newest = "".join(frame.NEWEST.format(table=t, row="m") for t in tables)
     rows = " UNION ALL ".join(
-        f"SELECT osm_type, osm_id, kind, category, name, tags, geom, fetched_at FROM {t} "
-        "WHERE geom && ST_Expand(ST_SetSRID(ST_GeomFromGeoJSON(%(frame)s), 4326), 0.003)" for t in tables)
+        f"SELECT osm_type, osm_id, kind, category, name, tags, geom, fetched_at FROM {t} m "
+        f"WHERE geom && ST_Expand(ST_SetSRID(ST_GeomFromGeoJSON(%(frame)s), 4326), 0.003){newest}" for t in tables)
     cur.execute("SELECT DISTINCT ON (osm_type, osm_id) kind, category, name, tags, ST_AsGeoJSON(geom, 9) AS g "
                 f"FROM ({rows}) a ORDER BY osm_type, osm_id, fetched_at DESC", {"frame": fr.geojson})
     return [r | {"g": json.loads(r["g"]), "tags": r["tags"] or {}} for r in cur.fetchall()]
@@ -249,8 +250,9 @@ def _satellite(cur, fr) -> tuple[list, list] | None:
     if not tables:
         return None
     every = frame._footprints(cur, fr, tables)
-    lacking = frame.SATELLITE + "".join(frame.UNMAPPED.format(table=t, newest="")
-                                        for t in frame.MAP_TABLES if frame._exists(cur, t))
+    maps = [t for t in frame.MAP_TABLES if frame._exists(cur, t)]
+    newest = "".join(frame.NEWEST.format(table=t, row="p") for t in maps)
+    lacking = frame.SATELLITE + "".join(frame.UNMAPPED.format(table=t, newest=newest) for t in maps)
     cur.execute(f"SELECT ST_AsGeoJSON(geom, 9) AS g FROM ({lacking}) x", {"footprints": every})
     return [json.loads(g) for g in every], [json.loads(r["g"]) for r in cur.fetchall()]
 
@@ -260,7 +262,7 @@ def _held(cur, ids: list[str]) -> list[bool]:
     497 m cell it lies in."""
     import h3
     parents = sorted({h3.cell_to_parent(c, 8) for c in ids})
-    own = frame._fetched(cur, types.SimpleNamespace(cells=parents))
+    own = frame._fetched(cur, types.SimpleNamespace(cells=parents, home=parents[0])) if parents else set()
     run = None
     if frame._exists(cur, "place_runs"):
         cur.execute("SELECT lat, lon, radius_m FROM place_runs ORDER BY run_at DESC LIMIT 1")
@@ -383,14 +385,35 @@ def _stamp(cur) -> tuple:
             got = cur.fetchone()
             out.append((table, got["n"], got["at"]))
     if frame._exists(cur, "place_runs"):
-        cur.execute("SELECT run_at, radius_m, lat, lon FROM place_runs ORDER BY run_at DESC LIMIT 1")
-        out.append(("place_runs", *((cur.fetchone() or {}).values())))
+        cur.execute("SELECT radius_m, run_at, lat, lon FROM place_runs ORDER BY run_at DESC LIMIT 1")
+        run = cur.fetchone()
+        if run:
+            out.append(("place_runs", run["radius_m"], run["run_at"], run["lat"], run["lon"]))
+    cur.execute("SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('node_cells') "
+                "AND attname = 'fetched_at') AS ok")
+    if cur.fetchone()["ok"]:
+        cur.execute("SELECT count(fetched_at) AS n, max(fetched_at) AS at FROM node_cells")
+        got = cur.fetchone()
+        out.append(("node_cells", got["n"], got["at"]))
     return tuple(out)
 
 
 def _date(stamp: tuple, tables: tuple) -> str | None:
     at = [row[2] for row in stamp if row[0] in tables and row[2] is not None]
     return max(at).date().isoformat() if at else None
+
+
+def _map_at(stamp: tuple) -> str | None:
+    """The day of the map: its newest row, or the fetch itself when that found nothing."""
+    return _date(stamp, frame.MAP_TABLES) or _date(stamp, ("node_cells", "place_runs"))
+
+
+def _whole(cur, fr) -> bool:
+    """Whether the node holds the map of its own cell. One fetched round another cell, or none at all, is not this
+    kilometre's."""
+    held = frame._fetched(cur, types.SimpleNamespace(cells=[fr.home], home=fr.home))
+    held |= set().union(*(frame._covered(cur, fr, t) for t in frame.MAP_TABLES[:1] if frame._exists(cur, t)))
+    return not fr.across and fr.home in held
 
 
 def _radius() -> int:
@@ -404,15 +427,12 @@ def answer(cur, home: tuple, size: str, radius_m: int, stamp: tuple) -> dict:
     out = {"as_of": datetime.now(timezone.utc).isoformat(timespec="seconds"), "cells": size,
            "edge_m": ground._edge_m(h3.latlng_to_cell(*mid, res)),
            "sides": {k: ground._edge_m(h3.latlng_to_cell(*mid, r)) for k, r in SIZES.items()}, "radius_m": radius_m,
-           "map_at": _date(stamp, frame.MAP_TABLES), "satellite_at": _date(stamp, frame.SEEN_TABLES),
+           "map_at": _map_at(stamp), "satellite_at": _date(stamp, frame.SEEN_TABLES),
            "whole": dict.fromkeys(("map", "satellite", "only_satellite", "road_m", "path_m", "mapped_of_hundred")),
            "list": [], "names": [], "empty": [], "kinds": [], "sorted": {}}
     ids = touching(mid, radius_m, res)
     fr = frame.frame(home, ids)
-    # a map fetched round another cell, or none at all, is not this kilometre's
-    held = frame._fetched(cur, types.SimpleNamespace(cells=[fr.home]))
-    held |= set().union(*(frame._covered(cur, fr, t) for t in frame.MAP_TABLES[:1] if frame._filled(cur, t)))
-    if fr.across or fr.home not in held:
+    if not _whole(cur, fr):
         return out | {"map_at": None}
     rows = facts(cur, ids, mid, radius_m)
     out["sorted"] = rank(rows)
@@ -468,12 +488,10 @@ def plan(cur, home: tuple, radius_m: int, stamp: tuple) -> dict:
     fr = frame.frame(home, ids)
     ring = [(lng, lat) for lng, lat in ground._ring(at)]
     out = {"as_of": datetime.now(timezone.utc).isoformat(timespec="seconds"), "radius_m": radius_m,
-           "map_at": _date(stamp, frame.MAP_TABLES), "satellite_at": _date(stamp, frame.SEEN_TABLES),
+           "map_at": _map_at(stamp), "satellite_at": _date(stamp, frame.SEEN_TABLES),
            "cell": {"edge_m": ground._edge_m(at), "outline": [fr.point(*p) for p in ring + ring[:1]]},
            **{k: [] for k in PLAN_MOST}, "only_satellite": None, "left_out": {}}
-    held = frame._fetched(cur, types.SimpleNamespace(cells=[fr.home]))
-    held |= set().union(*(frame._covered(cur, fr, t) for t in frame.MAP_TABLES[:1] if frame._filled(cur, t)))
-    if fr.across or fr.home not in held:
+    if not _whole(cur, fr):
         return out | {"map_at": None}
     road_exclude = packs.module("place", on_only=False).ROAD_EXCLUDE
     kinds, shapes, places = [], [], []
