@@ -7,6 +7,11 @@ A pack can add its own. There is nothing to set in Set up. The page looks as bef
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
 one more feed for the board. There is also a new page you can try at its own address, with only its Now working so far.
 
+- **27 Dec: a community's report now has figures for each cell.** For every cell the node holds, the report's map gets
+  the share of the ground under roofs and the share mapped as green, read off the map of that cell alone, and the same
+  two for all the cells together. A cell whose map is still being fetched says so and has no figure. What the sensors
+  read stays with the area as a whole, because a sensor in one cell can be one household's. A house's report is as it
+  was. See [the report](docs/site/report.md#the-two-reports).
 - **26 Dec: the node says what each small part of your kilometre holds.** Buildings, roof, green, road, water and the
   named places, cell by cell, with the admin or act token, and any one cell as an SVG or PNG to save. No screen draws it
   yet. It also counts what the map still lacks, at `GET /place/gaps` and with `planetai run place gaps`. See

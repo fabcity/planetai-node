@@ -265,14 +265,18 @@ def cut(cur, fr: Frame, shape: str) -> dict | None:
         found, shapes = _run(cur, fr, LINES if lines else POLYGONS, " UNION ALL ".join(sources), 2 if lines else 3,
                              cells, **params)
     credits = ([OSM] if mapped else []) + ([FOOTPRINTS] if "sat" in found else [])
-    return _answer(fr, shape, [] if lines else shapes, shapes if lines else [], credits,
-                   None if fr.half else len(cells))
+    ans = _answer(fr, shape, [] if lines else shapes, shapes if lines else [], credits,
+                  None if fr.half else len(cells))
+    if not fr.half:
+        ans.held_at = [i for i, c in enumerate(fr.cells) if c in covered]
+    return ans
 
 
 class _Cut(dict):
     """An answer. `reached` is how many of the cells have shapes, when not all of them do: beside the answer, for the
     words under a drawing, and not in it."""
     reached: int | None = None
+    held_at: list | None = None      # which of the cells those are, as places in the outline's order, and no more
 
 
 def _answer(fr: Frame, shape: str, polygons: list, lines: list, credits: list[str], reached: int | None = None) -> dict:

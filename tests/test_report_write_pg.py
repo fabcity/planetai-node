@@ -256,6 +256,10 @@ check(r["kind"] == "community" and r["rooms"] is False and r["ask"] is None, "a 
 check(ROOM not in said(r) and "777" not in said(r) and "137" in said(r),
       "it names no room and uses nothing from inside, whatever is asked")
 check(gives_nothing_away(r), "no sensor id, coordinate or cell id is in it")
+places = r["where"]["places"]
+check(len(places) == r["where"]["cells"] == len(r["where"]["outline"]) and places[0]["state"] == "map"
+      and places[0]["roof"] >= 0 and r["where"]["ground"].get("roof") == places[0]["roof"],
+      "each cell held has its own figures off the map")
 check("44.4" not in said(r) and "11.1" in said(r), "and the satellite's figure is the public square's")
 issues_api._earth = kept
 check(write({"kind": "home"}).status_code == 409, "and is not asked for a house's report")
