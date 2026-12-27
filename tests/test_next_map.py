@@ -71,6 +71,44 @@ def node(steps):
     return json.loads(r.stdout.strip().splitlines()[-1])
 
 
+def test_the_map_opens_while_the_node_is_still_working_out_the_cells():
+    """The first read of the cells takes far longer than the rest, and the map is there to be used meanwhile."""
+    waits, there, patience = node("""AbortSignal.timeout = ms => ({ ms }); const lands = [];
+      ANSWERS['place/kilometre'] = o => new Promise(r => lands.push(() => r(KM(o.url))));
+      await boot(); press('seam', '50'); await tick(); for (const m of MADE) m.src = m.o.style.sources;
+      const now = () => [MADE.map(m => m.src.cells.data.features.length), $('nx-map-dock').innerHTML];
+      const a = now(); for (const land of lands) land(); await tick();
+      const ms = p => CALLS.filter(x => x[0] === p).map(x => x[1].signal.ms);
+      out([a, now(), [ms('place/kilometre'), ms('ground/meta')]]);""")
+    assert waits[0] == [0, 0] and "working out" in waits[1], waits
+    assert there[0] == [2, 2] and "working out" not in there[1], there
+    assert min(patience[0]) >= 60_000 and len(patience[0]) == 2 and patience[1] == [20_000], patience
+
+
+def test_cells_that_land_while_the_map_is_still_drawing_itself_are_on_it_when_it_is_done():
+    got = node("""let land; ANSWERS['place/kilometre'] = o => new Promise(r => { const was = land; land = () => { if (was) was(); r(KM(o.url)); }; });
+      const loads = []; const Fake = maplibregl.Map; const on = Fake.prototype.on;
+      Fake.prototype.on = function (what, ...a) { if (what === 'load') { loads.push(a[a.length - 1]); return this; } return on.call(this, what, ...a); };
+      await boot(); const m = MADE[0]; m.src = m.o.style.sources; const n = () => m.src.cells.data.features.length;
+      const before = n(); land(); await tick(); for (const f of loads) f(); out([before, n()]);""")
+    assert got == [0, 2], got
+
+
+def test_a_map_that_could_not_be_opened_says_so_and_can_be_tried_again():
+    shut, opened = node("""delete globalThis.maplibregl; let there = false;
+      document.createElement = () => new El();
+      document.head = { appendChild: el => setImmediate(() => { if (there) { globalThis.maplibregl = { Map: FakeMap }; el.onload(); } else el.onerror(); }) };
+      await boot(); const a = $('nx-map-missing').innerHTML; there = true; press('reopen'); await tick(); out([a, [$('nx-map-missing').innerHTML, MADE.length]]);""")
+    assert "The map could not be opened" in shut and 'data-do="reopen"' in shut and "What is drawn" not in shut, shut
+    assert "could not be opened" not in opened[0] and opened[1] == 1, opened
+
+
+def test_a_browser_that_cannot_draw_the_map_is_told_so():
+    said = node("""globalThis.maplibregl = { Map: class { constructor() { throw new Error('no webgl'); } } }; console.error = () => {};
+      await boot(); out($('nx-map-missing').innerHTML);""")
+    assert "This browser cannot draw the map" in said and "The node did not send" not in said and "What is drawn" not in said, said
+
+
 def test_a_cell_reads_the_same_here_and_on_place():
     said = node("await boot('#map/cell/small/12'); out(shown());")
     for want in ("Cell 12", "Houses among green", "buildings on the map", ">109<", "more only the satellite counts", ">57<", ">1,012<", ">512<", "places the map names",

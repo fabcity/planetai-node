@@ -11,6 +11,7 @@ const NXStack = (() => {
   const WORDS = { live: 'live', partial: 'partial', absent: 'not read' };
   let open = false, last = null, drawn = null, wired = null;
   let frames = new Map(), may = 0;
+  const pending = new Set();   /* the drawings on their way */
 
   /* ---- the sheet's plane, seen from a corner: metres from the middle of the node's own cell, x east and y south ---- */
   const HALF = 1180, A = 175, B = 66.5, C = A / (2 * HALF), S = C * B / A;
@@ -92,6 +93,7 @@ const NXStack = (() => {
     if (!frames.has(href)) {
       const kept = frames;
       kept.set(href, null);
+      pending.add(href);
       NX.get(href.slice(1) + '?sheet=1', pixels ? { as: 'picture' } : {})
         .then(got => {
           if (kept !== frames) return;                     /* the screen was locked while this was on its way */
@@ -100,7 +102,8 @@ const NXStack = (() => {
           NX.emit('sheets');     /* for a stack that is not Now's */
           NX.emit('frame');                                /* the Wall draws the same sheets */
         })
-        .catch(e => { if (e.status !== 404) kept.delete(href); });
+        .catch(e => { if (e.status !== 404) kept.delete(href); })
+        .finally(() => pending.delete(href));
     }
     return frames.get(href);
   }
@@ -194,6 +197,14 @@ const NXStack = (() => {
     may = now;
   });
 
-  /* one sheet's drawing alone, for a screen that lays the sheets out its own way */
-  return { draw, sheets, badge: w => badge(badged(w)), face: l => onSheet(l, '') };
+  /* One sheet's drawing from shapes already in hand, for a page that was sent them with its figures. Nothing is asked. */
+  const cut = (l, cuts) => {
+    frames = new Map(Object.entries(cuts || {}));
+    const k = kind(l), f = l.figure && k !== 'picture' && frames.get((l.drawing || {}).shape);
+    return sheet('', ((f && shapes(f, k)) || plain(l, '')) + (l.figure ? `<path class="nx-mid" d="${mark(3)}"/>` : ''), k);
+  };
+  /* whether a sheet's drawing is still on its way */
+  const waits = l => !!l.figure && pending.has((l.drawing || {}).href);
+  /* `face` is one sheet's drawing alone, for a screen that lays the sheets out its own way */
+  return { draw, sheets, badge: w => badge(badged(w)), face: l => onSheet(l, ''), waits, cut };
 })();

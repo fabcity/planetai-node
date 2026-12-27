@@ -126,6 +126,21 @@ n = len(said)
 ask(every)
 assert len(said) == n, "a warning once, not one a request"
 print("  a pack's question joins; an undeclared layer or a missing language leaves it out, said once")
+# one line of `layers:` that is no layer does not take the pack's good ones with it
+whole = (mine / "layers.yml").read_text()
+(mine / "layers.yml").write_text("""
+layers:
+  - key: well
+  - null
+  - just a line
+questions:
+  - key: how-deep
+    ask: { en: How deep?, es: Que hondo?, id: Seberapa dalam? }
+    reads: [well]
+""")
+assert "well" in Q.declared() and "how-deep" in ask(every), sorted(Q.declared())
+(mine / "layers.yml").write_text(whole)
+print("  a broken line in a pack's layers leaves its good layers declared")
 
 settings._cache["rows"]["PACKS_ENABLED"] = "place"
 os.environ["PACKS_ENABLED"] = "place"

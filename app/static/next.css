@@ -446,6 +446,8 @@ button.nx-dial[aria-pressed="true"] { border-color: var(--nx-amber); box-shadow:
 [data-colour="ground"] { --h: var(--layer-ground); }
 
 @media (max-width: 1180px) { .nx-more { padding-top: 20px; } }
+/* just over the width where the keys leave for the foot, the bar is tighter so they all stay on its one row */
+@media (min-width: 1181px) and (max-width: 1260px) { .nx-bar { column-gap: 10px; } .nx-tools, .nx-more { gap: 5px; } .nx-bar :is(.nx-go, .nx-tool) { padding: 0 9px; } }
 @media (max-width: 1010px) { .nx-doors { order: 3; flex-basis: 100%; } .nx-go { flex: 1 1 auto; } }
 @media (max-width: 720px) {
   .nx-bar { gap: 10px; }

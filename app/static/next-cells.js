@@ -262,10 +262,11 @@
   }
   async function change(sent, reverse) {
     const got = await send('/place/cells', 'POST', sent);     /* what moved and the new `seen`; the cells are asked again */
-    body = await NX.get('place/cells');
     changed = true; note = '';
     undo = reverse(got);
     clear(); mode = null;
+    try { body = await NX.get('place/cells'); }
+    catch (e) { note = 'The change is made. The node did not send the cells again, so this drawing is the one from before.'; }
   }
   async function claim(id, give) {
     body = await send(`/place/cells/${encodeURIComponent(id)}/claim`, give ? 'DELETE' : 'POST');

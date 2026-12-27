@@ -2516,7 +2516,7 @@ def _front_page() -> str:
 def ui(layout: str = ""):
     """The dashboard: one HTML file, no build step, reads the same API everything else does. UI_PAGE says which page
     opens here: `next`, the new page, when it is empty, or `doors`, the earlier one. `?layout=next` and `?layout=doors`
-    serve theirs whatever it says, `?layout=report` serves the earlier one, `?layout=classic` the legacy dashboard,
+    serve theirs whatever it says, `?layout=report` the written report, `?layout=classic` the legacy dashboard,
     `?layout=mobile` the phone page (`?layout=walk` is the same page) and `?layout=setup` Set up. All of them share the
     same shell route, so the same share rule, and all read the same routes with the same token.
 
@@ -2526,7 +2526,7 @@ def ui(layout: str = ""):
     depends on the page following the version."""
     from fastapi.responses import HTMLResponse
     named = {"classic": "index.html", "mobile": "mobile.html", "walk": "mobile.html", "next": "next.html",
-             "setup": "setup.html", "doors": "doors.html", "report": "doors.html"}
+             "setup": "setup.html", "doors": "doors.html", "report": "report.html"}
     f = STATIC / (named.get(layout) or _front_page())
     body = f.read_text() if f.exists() else "<h1>planetai-node</h1><p>GUI not shipped in this build.</p>"
     return HTMLResponse(body, headers={"cache-control": "no-cache, must-revalidate"})
@@ -2662,6 +2662,8 @@ What answers without a token depends on SHARE_LEVEL, which the household sets. A
 # and the mono is a font. Named one by one rather than served from a directory — this port is open to a
 # household LAN, and a path parameter that reaches the filesystem is the usual way that ends badly.
 COMPANIONS = {
+    "report.js": (STATIC / "report.js", "application/javascript"),
+    "report.css": (STATIC / "report.css", "text/css"),
     "node-ground.svg": (STATIC / "node-ground.svg", "image/svg+xml"),
     "jetbrains-mono-latin.woff2": (STATIC / "fonts" / "jetbrains-mono-latin.woff2", "font/woff2"),
     # Funnel Sans and Figtree, self-hosted for the same reason as the mono: a node serves this page
@@ -2694,6 +2696,7 @@ COMPANIONS = {
     "next-data.js": (STATIC / "next-data.js", "application/javascript"), "next-data.css": (STATIC / "next-data.css", "text/css"),
     "next-wall.js": (STATIC / "next-wall.js", "application/javascript"), "next-wall.css": (STATIC / "next-wall.css", "text/css"),
     "next-pages.js": (STATIC / "next-pages.js", "application/javascript"), "next-pages.css": (STATIC / "next-pages.css", "text/css"),
+    "next-loading.js": (STATIC / "next-loading.js", "application/javascript"), "next-loading.css": (STATIC / "next-loading.css", "text/css"),
     "setup-core.js": (STATIC / "setup-core.js", "application/javascript"), "setup.css": (STATIC / "setup.css", "text/css"), "doors-setup.js": (STATIC / "doors-setup.js", "application/javascript"),
     # The drawing library (docs/SPEC_dashboard_figures.md §4.1): Observable Plot and the d3 it is built on, vendored
     # for the same reason as the fonts. ISC; the licences are in app/static/licences/. data/vendor.sha256 pins both.

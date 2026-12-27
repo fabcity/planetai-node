@@ -162,6 +162,8 @@ async function open(browser, node, size, theme, more = {}, trouble = false) {
   await context.route('**/*', r => { if (new URL(r.request().url()).origin === node.base) return r.continue(); outside += 1; fail(where, `asked ${new URL(r.request().url()).host}`); return r.abort(); });
   if (node.folded) await context.route('**/layers*', r => r.fulfill({ json: node.answers.layers }));
   await context.addInitScript(([t]) => { localStorage.setItem('planetai_theme', t); localStorage.setItem('planetai_act', 'a-made-up-word'); }, [theme]);
+  /* The drawing shown while the node is asked is ended the way a person ends it, with a key. checks/loading.mjs watches it whole. */
+  await context.addInitScript(() => document.addEventListener('DOMContentLoaded', () => setTimeout(() => dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' })))));
   const page = await context.newPage();
   page.on('pageerror', e => fail(where, `threw ${e.message}`));
   /* A node with no model says so with a 404 on this one route, and one with no forecast pack on the other. The browser writes each down as an error of its own. */

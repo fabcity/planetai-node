@@ -156,6 +156,10 @@ assert c.post("/place/redraw", headers=KEY).status_code == 202
 got = settle()
 assert got["state"] == "failed" and set(got["why"]) == {"en", "es", "id"}, got
 assert got["why"] == R.WHY["tiles"], got
+# the street tiles, the letters and the wider view are three files, and the first can be in when the next one fails
+assert "not all of the street tiles" in got["why"]["en"], got["why"]
+for word in ("unchanged", "siguen igual", "tidak berubah"):
+    assert not any(word in text for text in got["why"].values()), got["why"]
 assert tiles.read_bytes() == b"the tiles it had" and (G / "vector.mbtiles.part").is_file()
 assert json.loads(meta.read_text())["vector"]["build"] == "old.pmtiles"
 print("  a fetch that dies half way leaves the tiles it had, and says so in one sentence")
@@ -202,6 +206,15 @@ def script():
 
 
 bm = script()
+CELL = bm.h3.latlng_to_cell(*HOME, 8)
+
+
+def tiles_of(cell):
+    bm.mbtiles(tiles, {"name": "vector", **({"cell": cell} if cell else {})}).commit()
+
+
+tiles_of(CELL)
+before = (tiles.read_bytes(), meta.read_text())
 asked = []
 
 
@@ -215,6 +228,27 @@ bm.get = builds
 bm.vector(False, True)
 assert len(asked) == 1 and (tiles.read_bytes(), meta.read_text()) == before
 print("  --if-newer fetches nothing when the node holds the newest build")
+
+
+class Fetching(Exception):
+    pass
+
+
+def fetches(url):
+    raise Fetching
+
+
+bm.PMTiles = fetches
+for why, cell in (("another cell", bm.h3.latlng_to_cell(HOME[0] + 1, HOME[1], 8)), ("no cell written down", None)):
+    tiles_of(cell)
+    try:
+        bm.vector(False, True)
+    except Fetching:
+        continue
+    raise AssertionError(f"the tiles were cut around {why} and count as this node's")
+tiles.write_bytes(b"not a database")
+assert not bm.newest("vector", "old.pmtiles", bm.VECTOR_RINGS), "a file that cannot be read is cut again"
+print("  tiles cut around another place are cut again, whatever their build")
 
 # --- the wider view ------------------------------------------------------------------------------
 with sqlite3.connect(G / "wide.mbtiles") as made:
@@ -253,7 +287,10 @@ bm.PMTiles, bm.fetch_spans = P, lambda pm, locs: ({k: b"tile" for k in locs}, 1)
 bm.wide(False, True)
 db = sqlite3.connect(G / "wide.mbtiles")
 assert db.execute("SELECT min(zoom_level), max(zoom_level) FROM tiles").fetchone() == (0, 11)
+assert db.execute("SELECT value FROM metadata WHERE name = 'cell'").fetchone() == (CELL,)
 db.close()
+# anyone may read /ground/meta, so the cell stays in the tiles' own file
+assert CELL not in meta.read_text() and CELL not in c.get("/ground/meta").text
 assert json.loads(meta.read_text())["wide"]["rings_km"] == [70.0]
 os.environ.update(GROUND_WIDE_KM="", GROUND_WIDE_NAME="")
 bm = script()

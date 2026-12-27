@@ -647,7 +647,7 @@ class _Writer:
                            bool(figure and figure["model"]))
         drawing = dict(layer.get("drawing") or {})
         drawing.pop("href", None)
-        return {"key": key, "name": name, "state": state, "time": time, "usable": verdict, "figure": figure,
+        return {"key": key, "name": name, "colour": layer.get("colour"), "state": state, "time": time, "usable": verdict, "figure": figure,
                 "line": line, "reason": reason, "could": idea, "drawing": drawing}
 
     def around(self) -> list[dict]:

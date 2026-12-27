@@ -198,6 +198,11 @@ One report every `REPORT_EVERY` hours in the node's time zone, counted from `REP
 | `REPORT_DEPTH` | blank = `auto` | `auto`, `brief`, `standard`, `deep` | How much a report says. See [Known gaps](#known-gaps). | runtime · public |
 | `LEARN_PUSH` | blank = `all` | `all`, `week`, `off` | The morning memory on Telegram. `all`: the first report each day carries yesterday's diary entry, last week's on Mondays, last month's on the 1st, last year's on 1 January, and what the learnings changed. `week`: only week, month and year. `off`: never; `/learned` still answers. See [The report](report.md). | runtime · public |
 
+The sentences the long report puts under each layer are changed in Set up, under **Suggestions**. What you change is
+kept in `out/could.yml`, in the node's own folder, so an update of a pack leaves it alone. If the file cannot be read, the
+report uses the packs' sentences and Set up will not write over it, so fix it or move it away. See
+[the two reports](report.md#the-two-reports).
+
 ## Closing a loop
 
 | Setting | Default | Values | Meaning | Kind |

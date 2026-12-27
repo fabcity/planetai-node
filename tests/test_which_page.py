@@ -32,10 +32,10 @@ def served(path="/", **params):
     r = c.get(path, params=params)
     assert r.status_code == 200, (path, params, r.status_code)
     assert r.headers["cache-control"] == "no-cache, must-revalidate", r.headers
-    return next((f for f in ("index", "mobile", "next", "setup", "doors") if r.text == (STATIC / f"{f}.html").read_text()), r.text[:80])
+    return next((f for f in ("index", "mobile", "next", "setup", "doors", "report") if r.text == (STATIC / f"{f}.html").read_text()), r.text[:80])
 
 
-SAME = {"classic": "index", "mobile": "mobile", "walk": "mobile", "next": "next", "setup": "setup", "doors": "doors", "report": "doors"}
+SAME = {"classic": "index", "mobile": "mobile", "walk": "mobile", "next": "next", "setup": "setup", "doors": "doors", "report": "report"}
 for setting, front in (("next", "next"), ("doors", "doors"), ("", "next")):
     row(setting or None)
     for layout in ("", "doors", "next", "classic", "mobile", "walk", "setup", "report"):
@@ -99,7 +99,8 @@ assert "UI_PAGE" in setup, "Set up has no row for it"
 html = (STATIC / "next.html").read_text()
 assert 'href="?layout=doors">Leave this one' in html, "Leave this one does not lead to the earlier page"
 assert 'id="nx-back"' in html and 'id="nx-backshut"' in html, "the new page does not say where the way back is"
-# a public link opens /ui and keeps / shut, so the new page's links to the earlier page stay on the path they were read at
-for f in [STATIC / "next.html", *STATIC.glob("next*.js")]:
-    assert "/?layout=doors" not in f.read_text(), f"{f.name} sends a public link's reader to /"
+# a public link opens /ui and keeps / shut, so links from the new page and its report stay on the path they were read at
+for f in [STATIC / "next.html", *STATIC.glob("next*.js"), *STATIC.glob("report.*")]:
+    for page in ("doors", "report", "next#"):
+        assert f"/?layout={page}" not in f.read_text(), f"{f.name} sends a public link's reader to / for {page}"
 print("which page: ok")

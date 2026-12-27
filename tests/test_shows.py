@@ -48,9 +48,10 @@ import settings                                                                 
 settings._cache = {"at": time.time() + 1e9, "rows": {}}
 
 import main                                                                      # noqa: E402
-main._HOUSE["at"] = 1e12     # there is no database here to read the node's own sensors from
 import wild                                                                      # noqa: E402
 from fastapi.testclient import TestClient                                        # noqa: E402
+
+main._HOUSE["at"] = 1e12     # there is no database here to read the node's own sensors from
 
 wild.listed = lambda: []                                     # no wild list is fetched
 home = TestClient(main.app, client=("127.0.0.1", 51000))     # the household, on the machine

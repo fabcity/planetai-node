@@ -84,8 +84,7 @@ Access: token
 
 The sources every node needs, each running or not, and for each that is not, the one thing to do. `planetai doctor`, Set up and the MCP `health_check` all show it. The rows are `own-sensors`, `alerts` (Telegram), `nearby-stations`, `weather`, `satellite-air`, `backup` and `map`. `?backup_age=` passes the minutes since the newest dump where the backups really are (`-1` for none), as `planetai doctor` measures it on the host.
 
-Returns `{ok, missing, sources: [{id, name, state, ok, minutes, age, time, detail, fix, setup, command, why}], kept: {hours, readings}}`.
-`kept.readings` counts the readings timed in the last `kept.hours` (24) hours, none ahead of the clock. `time` is `{at, due}`: the newest reading, and when the last of the sensors behind the row is [due again](concepts.md#how-old-a-figure-is-and-whether-you-can-use-it). Both are null where nothing was read in two days, and for `alerts`, `backup` and `map`. `state` is judged on the row's own window, so a row can still be `ok` after its `due`. `state` is `ok`, `missing`, `quiet` (nothing inside its window), `waiting` (no poll finished yet), `na` or `elsewhere` (backups the container cannot see). A row with `ok: false` carries a `fix`, the Set up section it is in (`setup`) and the `planetai` command that does it.
+Returns `{ok, missing, sources: [{id, name, state, ok, minutes, age, time, detail, fix, setup, command, why}], kept: {hours, readings}}`. `time` is `{at, due}`: the newest reading, and when the last of the sensors behind the row is [due again](concepts.md#how-old-a-figure-is-and-whether-you-can-use-it). Both are null where nothing was read in two days, and for `alerts`, `backup` and `map`. `kept.readings` counts the readings timed in the last `kept.hours` (24) hours, none ahead of the clock. `state` is judged on the row's own window, so a row can still be `ok` after its `due`. `state` is `ok`, `missing`, `quiet` (nothing inside its window), `waiting` (no poll finished yet), `na` or `elsewhere` (backups the container cannot see). A row with `ok: false` carries a `fix`, the Set up section it is in (`setup`) and the `planetai` command that does it.
 
 ### GET /llms.txt
 Access: public
@@ -471,7 +470,7 @@ Writes a full report of the place from what the node holds now, sends it to nobo
 
 The body is `{"rooms": true, "lang": "en"}`, and both keys can be left out. `lang` is `en` or `id`. Left out it is the node's own language, and English while that is Spanish. `rooms` counts only in a house: `false` writes the report without the rooms, which can be passed on, and only `true` keeps them. A report written without the rooms, a community node's included, has no private value in it, whatever token asks for it. A report without the rooms, and a community node's, takes its distances and satellite figures the way `GET /layers` gives them to a reader without the token. A node writes one kind of report, the one `NODE_KIND` sets, and a `kind` in the body that is not the node's own answers 409 with a sentence.
 
-Returns `{schema: "report-v1", kind, lang, rooms, written_at, tz, title, where, now, last24, do, ask, layers, around, hours, ideas, missing, figures, credits, unread, unread_text, text}`. `text` is the whole report as plain text. `where` is `{cells, reached, outline, drawing, text}`, and `outline` counts metres from the middle of the node's own cell. A community's `where` also has `places` and `ground`. `places` is one entry for each ring of `outline`, in the same order: `{state: "map", roof, green, model}`, or `{state: "waiting", text}` for a cell whose map is still being fetched. `roof` and `green` are parts of a hundred of that cell's ground, and one the node has no map for is left out. `ground` is `{roof, green, model}` for all the cells with a map, total over total ground. `model` is there only when a roof figure counts roofs a model found. No sensor reading is in either. Both are empty while there is no map. `do` is one thing for today, `{text, layer}`. `ask` is a house's one question to a neighbour, null on a community node. `layers` are the ones `GET /layers` lists, each with its sentences and `could`, `{id, text, read}`, or null. `ideas` are what could be started. `figures` lists every number in the report with its unit and time. `unread` says that nobody who lives there has read the suggestions yet, and `unread_text` is the sentence saying so. A layer with no figure says it has no figure yet, and a modelled figure says it is one.
+Returns `{schema: "report-v1", kind, lang, rooms, written_at, tz, title, where, now, last24, do, ask, layers, around, hours, ideas, missing, figures, credits, unread, unread_text, text}`. `text` is the whole report as plain text. `where` is `{cells, reached, outline, drawing, text}`, and `outline` counts metres from the middle of the node's own cell. A community's `where` also has `places` and `ground`. `places` is one entry for each ring of `outline`, in the same order: `{state: "map", roof, green, model}`, or `{state: "waiting", text}` for a cell whose map is still being fetched. `roof` and `green` are parts of a hundred of that cell's ground, and one the node has no map for is left out. `ground` is `{roof, green, model}` for all the cells with a map, total over total ground. `model` is there only when a roof figure counts roofs a model found. No sensor reading is in either. Both are empty while there is no map. `do` is one thing for today, `{text, layer}`. `ask` is a house's one question to a neighbour, null on a community node. `layers` are the ones `GET /layers` lists, each with its `colour`, its sentences and `could`, `{id, text, read}`, or null. `ideas` are what could be started. `figures` lists every number in the report with its unit and time. `unread` says that nobody who lives there has read the suggestions yet, and `unread_text` is the sentence saying so. A layer with no figure says it has no figure yet, and a modelled figure says it is one.
 
 No coordinate, cell id or tile number is in the answer.
 
@@ -579,7 +578,7 @@ Access: open
 One year of real imagery, `?year=` required and `?source=` `sentinel` (default), `landsat` or `built` (Sentinel-2 with the buildings that are new since Open Buildings' first year outlined, from `planetai run earth-engine timelapse --outline`). `/earth`'s `imagery` lists the years of each. 404 names the years the node has.
 
 ### GET /place/kilometre
-Access: token
+Access: act
 
 What each small cell of the node's kilometre holds, from the map and the satellite the place pack keeps. `?cells=small` (default, about 190 m on a side) or `street` (about 70 m). It takes every cell that touches the circle of `PLACE_RADIUS_M`, numbered from the middle outwards. The number is the only name a cell has: no cell id and no coordinate is in the answer. Outlines are metres from the middle of the node's own 497 m cell, as in `/frame/`.
 
@@ -590,12 +589,12 @@ What each small cell of the node's kilometre holds, from the map and the satelli
 - `inside`: percent of the cell inside the circle. `kind`: `{key, en, id, es}`.
 - `less`: `{map, only_satellite, road_m, path_m, names, roof, green}`, how many of the other cells have less, counting the cells at least half inside. `only_satellite` is left out with no satellite count. It is null for a cell that is less than half inside, or that the node's fetch did not cover in whole.
 
-`kinds` counts the cells of each kind, `[{key, en, id, es, n}]`, leaving out the kinds with none. `sorted` holds, for each figure in `less`, the values of the ranked cells from least to most, so a cell's `less` is also its place in that line.
+`sorted` holds, for each figure in `less`, the values of the ranked cells from least to most, so a cell's `less` is also its place in that line.
 
-`kinds` lists the kinds that occur in `list`, each `{key, en, id, es, cells}`, `cells` being how many are of that kind. `names` groups the named places, each with the number of its cell. `empty` lists the groups the map has nothing of. With no satellite count the satellite figures are null, and with no map for this kilometre `map_at` is null and the lists are empty. The answer is read once and kept ten minutes, or until the map or the satellite is fetched again.
+`kinds` lists the kinds that occur in `list`, each `{key, en, id, es, n}`, `n` being how many cells are of that kind. `names` groups the named places, each with the number of its cell. `empty` lists the groups the map has nothing of. With no satellite count the satellite figures are null, and with no map for this kilometre `map_at` is null and the lists are empty. The answer is read once and kept ten minutes, or until the map or the satellite is fetched again.
 
 ### GET /place/kilometre/plan
-Access: token
+Access: act
 
 The shapes of the node's kilometre, to draw it whole. Same token and same `no-store` as `GET /place/kilometre`, and read once and kept the same way. Every point is `[x, y]` in whole metres from the middle of the node's own 497 m cell, x to the east and y to the north, and everything is cut to the circle of `PLACE_RADIUS_M`. There is no coordinate, cell id or tile number in it.
 
@@ -611,20 +610,24 @@ The shapes of the node's kilometre, to draw it whole. Same token and same `no-st
 
 Outlines are simplified to about a metre. With no map for this kilometre `map_at` is null and the lists are empty.
 
-### GET /place/kilometre/{small|street}/{n}.svg and .png
-Access: token
+### GET /place/kilometre/{size}/{n}.svg
+Access: act
 
-`GET /place/kilometre/{size}/{n}.svg` and `GET /place/kilometre/{size}/{n}.png`, `size` being `small` or `street`.
+`size` is `small` or `street`. Cell `n` of the list above, alone, as a file to save: `cell-12-188m.svg`, the number and the side in metres. It is drawn as `/frame/cell.svg` and `/frame/cell.png` are, with a scale bar under it and the credits under that. There is no figure, no name and no id in the file. A shape the node's fetch did not reach is left out and the file says so. 404 for a number with no cell, or a cell the node keeps nothing over.
 
-Cell `n` of the list above, alone, as a file to save: `cell-12-188m.svg`, the number and the side in metres. It is drawn as `/frame/cell.svg` and `/frame/cell.png` are, with a scale bar under it and the credits under that. There is no figure, no name and no id in the file. A shape the node's fetch did not reach is left out and the file says so. 404 for a number with no cell, or a cell the node keeps nothing over.
+### GET /place/kilometre/{size}/{n}.png
+Access: act
 
-### GET /place/kilometre/{small|street}/{n}/request
-Access: token
+The same drawing as a PNG.
+
+### GET /place/kilometre/{size}/{n}/request
+Access: act
 
 `GET /place/kilometre/{size}/{n}/request?layer=streams&pack=hydro` answers `{"text"}`: the `curl` call a program would send for that layer in cell `n`, with the cell's id already in it. `layer` and `pack` are keys; leave `pack` out for a layer of the node's own. The text names the cell, so the node never keeps it or logs it. 404 for a number with no cell.
 
 
 ### GET /place/gaps
+Access: token
 
 The place pack's counts of what the map lacks within `PLACE_RADIUS_M` of the node. It is on no sharing list, so at every `SHARE_LEVEL` it answers only this machine or a request carrying a token. The figures are the ones `planetai run place gaps` writes to its file. It names no place and gives no coordinate.
 
@@ -802,6 +805,8 @@ Access: act
 
 `?actor=<who>`. A tie to an issue stays in the ledger.
 
+`&seen=<updated_at>` may be added, the `updated_at` the caller had. If the drawing was changed since, it is kept and the answer is the same 409 as for a change. Without `seen` it is deleted as before.
+
 ### POST /place/marks/{mark_id}/ask
 Access: act
 
@@ -867,7 +872,7 @@ Access: token
 - `at`: when the run started while it runs, and when it ended after. Null while idle.
 - `took_s`: seconds the last run took, or null.
 - `changed`: how many buildings, roads and names were added, taken away or changed. 0 when nothing did, null before a run ends.
-- `why`: `{en, es, id}`, one sentence, when `failed`. What the node held is still there, whole.
+- `why`: `{en, es, id}`, one sentence, when `failed`. The parts that finished stay, and the part that failed leaves what the node had.
 - `again_at`: when a new run may start, or null when it may now.
 - `editor`: OpenStreetMap's editor, framed on the middle of the node's cell and never on the house. Null without `NODE_LAT` and `NODE_LON`. Edits there are public and are made in the person's own name.
 
