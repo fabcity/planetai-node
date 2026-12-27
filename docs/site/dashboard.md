@@ -460,8 +460,10 @@ bar and north. The legend under it lists what is drawn. Over the plan are the ce
 one by pressing it, or with the arrow keys and Enter. Esc puts it down. Beside the plan you get what the node counts in
 that cell: buildings on the map and the ones only the satellite sees, road and path, the named places, how much is roof,
 green, road, water and open ground, and how many of the other cells have less, with a line showing where it stands
-among them. The **cells** key fills each cell by what it mostly holds, and **plan** brings the plan back. Under the plan the cells are counted by kind. **Use this cell** gives you a picture, a
-drawing, the request a program would send, and a link to the cell on the Map. The files carry shapes only.
+among them. The **cells** key fills each cell by what it mostly holds, and **plan** brings the plan back. Under the plan the cells are counted by kind. **Use this cell** gives you a drawing (SVG)
+with the shapes, a scale bar and the credits, a picture (PNG) of the same drawing over the satellite when the node has
+it, the request a program would send, and a link to the Map, which for now
+opens Place on today's page without the cell. Neither file carries the cell's figures.
 
 Under the plan are the satellite years, which you can play or step through, the ground that changed each year, the map
 against the satellite as a hundred hexagons filled from the middle, and the names the map has. On a phone these three start folded, press
