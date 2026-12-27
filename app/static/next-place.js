@@ -13,7 +13,7 @@
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const st = { size: 'small', n: null, at: null, lay: 'plan', view: null, year: null, playing: 0, asked: '' };
-  const got = { plan: null, km: {}, frame: {}, paths: {}, pics: {}, earth: null, gaps: null, why: '', status: 0 };
+  const got = { plan: null, km: {}, frame: {}, paths: {}, pics: {}, earth: null, gaps: null, no: {} };   /* no: the sizes the node did not give, each with its status and why */
   let built = false, drag = null, wanted = [];
 
   /* ---- honeycombs: so many hexagons `p` apart, packed from the middle outwards ---- */
@@ -40,21 +40,25 @@
 
   /* ---- asking ---- */
   const sig = () => `${NX.state.viewOnly}|${Math.floor(Date.parse((NX.data.layers || {}).as_of || 0) / TEN_MINUTES)}`;
-  const waits = new Map();   /* the sizes asked for and not yet here, each with its request */
+  const waits = new Map();   /* the sizes asked for and not yet here, each with its request and whether it went without a key */
   function km(size) {
-    const mine = read(size).finally(() => { if (waits.get(size) === mine) waits.delete(size); });
+    const under = waits.get(size), bare = NX.state.viewOnly;
+    if (under && under.bare === bare) return under.answer;          /* one request at a time, unless the key has changed since */
+    const mine = { bare };
+    mine.answer = read(size, () => waits.get(size) === mine).finally(() => { if (waits.get(size) === mine) waits.delete(size); });
     waits.set(size, mine);
     if (!got.km[size]) fill();                                      /* the first answer is slow: say so until it lands */
-    return mine;
+    return mine.answer;
   }
-  async function read(size) {
-    try { got.km[size] = await NX.get('place/kilometre?cells=' + size); got.status = 0; return false; }
-    catch (e) {
-      const missed = !e.status || e.status >= 500;
-      if (missed && got.km[size]) { got.status = 0; return true; }   /* the one it sent before stays */
-      got.km[size] = null; got.status = e.status || 1; got.why = e.message;
-      return missed;
-    }
+  async function read(size, wanted) {
+    const path = 'place/kilometre?cells=' + size;
+    const [k, e] = await NX.get(path).then(v => [v], no => [null, no]);
+    if (!wanted()) return (waits.get(size) || {}).answer || false;   /* another key asked since: its answer is the one */
+    const missed = !!e && (!e.status || e.status >= 500);
+    if (missed && got.km[size]) return true;                        /* the one it sent before stays */
+    got.km[size] = k;
+    got.no[size] = e ? { status: e.status || 1, why: e.message } : null;
+    return missed;
   }
   let running = null;   /* the round under way, so whoever asks meanwhile waits for the same answers */
   function ask() {
@@ -406,7 +410,7 @@
   async function resize(to) {
     if (to === st.size && got.km[to] !== undefined) return;
     if (to !== st.size) { st.size = to; st.n = st.at = null; st.view = null; }
-    if (got.km[to] === undefined) await (waits.get(to) || km(to));
+    if (got.km[to] === undefined) await km(to);
     fill();
   }
   async function lay(to) {
@@ -475,6 +479,16 @@
     if (url) img.src = url; else img.removeAttribute('src');
     drawnBy('yearsaid').textContent = said;
   }
+  const developing = new Map();   /* the years asked for and not yet here, so pressing one again waits for the same picture */
+  function develop(path) {
+    if (!developing.has(path)) {
+      developing.set(path, NX.get(path, { as: 'picture' })
+        .then(p => { got.pics[path] = globalThis.URL && URL.createObjectURL ? URL.createObjectURL(p.pixels) : ''; })
+        .catch(() => { /* asked again the next time the year is wanted */ })
+        .finally(() => developing.delete(path)));
+    }
+    return developing.get(path);
+  }
   async function picture() {
     const y = st.year, path = `earth/frame.png?year=${y}&source=sentinel`;
     drawnBy('yearname').textContent = `The satellite, ${y}`;
@@ -482,8 +496,7 @@
     lit();
     if (got.pics[path] === undefined) {
       shown('', '');                                                /* the year before is not this one */
-      try { const p = await NX.get(path, { as: 'picture' }); got.pics[path] = globalThis.URL && URL.createObjectURL ? URL.createObjectURL(p.pixels) : ''; }
-      catch (e) { /* asked again the next time the year is wanted */ }
+      await develop(path);
     }
     if (st.year !== y) return;
     drawnBy('year').alt = `The ground round the node from the satellite, ${y}`;
@@ -625,9 +638,9 @@
     addEventListener('resize', () => { if (cells().length) plan(); });
   }
   function fill() {
-    const k = got.km[st.size], none = drawnBy('none');
-    const why = waits.has(st.size) && !k ? WORKING : got.status === 401 || got.status === 403 ? NO_KEY : got.status === 404 ? esc(got.why)
-      : got.status ? 'The node did not answer for the kilometre. This page asks again in a few minutes.' : k && !k.map_at ? NO_MAP : '';
+    const k = got.km[st.size], none = drawnBy('none'), no = got.no[st.size] || { status: 0 };
+    const why = waits.has(st.size) && !k ? WORKING : no.status === 401 || no.status === 403 ? NO_KEY : no.status === 404 ? esc(no.why)
+      : no.status ? 'The node did not answer for the kilometre. This page asks again in a few minutes.' : k && !k.map_at ? NO_MAP : '';
     none.innerHTML = why || (got.late ? NX.LATE : ''); none.hidden = !none.innerHTML;
     drawnBy('mods').hidden = !!why;
     drawnBy('report').hidden = !!why;

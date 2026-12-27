@@ -474,6 +474,46 @@ def the_kilometre_is_asked_for_with_the_key():
     assert got and set(got) == {"Bearer t"}, got
 
 
+def a_round_during_the_first_answer_waits_for_the_same_one():
+    got = node("""const real = ANSWERS['place/kilometre'], land = []; ANSWERS['place/kilometre'] = () => new Promise(r => { land.push(() => r(real)); });
+      await wake(); ANSWERS.layers = {...ANSWERS.layers, as_of: new Date(Date.parse(ANSWERS.layers.as_of) + 36e5).toISOString()};
+      await NX.load(); await settle(); const times = land.length; land.forEach(f => f()); await settle();
+      const there = !el('nx-place-mods').hidden;
+      ANSWERS.layers = {...ANSWERS.layers, as_of: new Date(Date.parse(ANSWERS.layers.as_of) + 36e5).toISOString()};
+      await NX.load(); await settle(); out([times, there, land.length]);""")
+    assert got == [1, True, 2], got
+
+
+def a_key_given_during_the_first_answer_asks_again_and_the_refusal_is_dropped():
+    got = node("""const real = ANSWERS['place/kilometre'], land = []; ANSWERS['place/kilometre'] = () => new Promise((r, no) => { land.push([r, no]); });
+      await wake(); STORE.planetai_act = 't'; await NX.load(); await settle(); const times = land.length;
+      if (land[1]) land[1][0](real); await settle(); const there = !el('nx-place-mods').hidden;
+      land[0][1](Object.assign(new Error('no'), {status: 401})); await settle(); out([times, there, !el('nx-place-mods').hidden, land.length]);""", token=False)
+    assert got == [2, True, True, 2], got
+
+
+def a_size_that_fails_says_nothing_of_the_other_one():
+    got = node("""const real = ANSWERS['place/kilometre']; await wake('#place/cell/1'); let land;
+      ANSWERS['place/kilometre'] = () => new Promise((_, no) => { land = no; });
+      location.hash = '#place/street/12'; await settle(); location.hash = '#place/cell/1'; await settle();
+      land(Object.assign(new Error('no'), {status: 503})); await settle(); const block = [el('nx-place-mods').hidden, el('nx-place-none').hidden];
+      await press(pick('size')('street')); const street = [el('nx-place-mods').hidden, html('none')];
+      await press(pick('size')('small')); out([block, street, el('nx-place-mods').hidden]);""")
+    block, street, back = got
+    assert block == [False, True], block
+    assert street[0] and "did not answer for the kilometre" in street[1], street
+    assert back is False, back
+
+
+def a_year_pressed_twice_is_asked_for_once():
+    got = node("""let made = 0; globalThis.URL.createObjectURL = () => 'blob:' + ++made; globalThis.URL.revokeObjectURL = () => {};
+      ANSWERS['earth/frame.png'] = {}; await wake(); const n = asked('earth/frame.png'), was = made, land = [];
+      ANSWERS['earth/frame.png'] = () => new Promise(r => { land.push(r); });
+      await press(pick('year')('2024')); await press(pick('year')('2024')); const times = asked('earth/frame.png') - n;
+      land.forEach(f => f({})); await settle(); out([times, made - was, el('nx-place-year').hidden]);""")
+    assert got == [1, 1, False], got
+
+
 if __name__ == "__main__":
     for name, test in list(globals().items()):
         if callable(test) and not name.startswith("_") and name not in ("square", "cell", "node", "plain_", "named", "legend_"):
