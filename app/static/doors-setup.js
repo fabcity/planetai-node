@@ -74,8 +74,10 @@ const sCats = () => {
   return cats.filter(([, secs]) => secs.length);
 };
 /* what a section holds, for its explainer: its settings' names, or its packs' */
+/* the section a setting is drawn in: its group's, but for the two that have a row of their own elsewhere */
+const sOwn = r => ({ UI_PAGE: 'screen', AUTO_UPDATE: 'updates' })[r.key] || r.group;
 const sHolds = g => {
-  const d = SETUP.desc || {}, rows = (d.runtime || []).filter(r => r.group === g && !r.pack);
+  const d = SETUP.desc || {}, rows = (d.runtime || []).filter(r => sOwn(r) === g && !r.pack);
   const names = g === 'packs' ? (SETUP.packs || []).map(p => p.name || p.id) : rows.map(r => r.label);
   if (!names.length) return '';
   return names.length > 6 ? `${names.slice(0, 6).join(', ')} and ${names.length - 6} more` : names.join(', ');
@@ -131,7 +133,7 @@ function setupDraw() {
     const lock = sq('#slock'); if (lock) lock.onclick = sLock;
     return;
   }
-  const setHere = k => rows.filter(r => r.group === k && r.source === 'gui' && r.key !== 'AUTO_UPDATE').length;   /* the Updates switch is not a Sharing row */
+  const setHere = k => rows.filter(r => sOwn(r) === k && r.source === 'gui').length;
   el.innerHTML = head
     + `<p class="lede">Everything here is live within about twenty seconds; nothing needs a restart. Leave a field blank to use the value the node was installed with; a value set here takes its place.</p></header>`
     + `<div class="sgrid" data-learn="setup-sections" data-reads="/settings /health/sources"><nav class="snav" aria-label="Set up sections">${sCats().map(([cat, secs]) => `<div class="scat" aria-hidden="true">${esc(cat)}</div>`
@@ -314,7 +316,7 @@ function sRow(r, unlocked) {
 }
 
 function sGroup(g, unlocked) {
-  const d = SETUP.desc, rows = (d.runtime || []).filter(r => r.group === g), mine = rows.filter(r => !r.pack && r.key !== 'AUTO_UPDATE' && r.key !== 'UI_PAGE');   /* AUTO_UPDATE is drawn as a switch in Set up › Updates, which knows when it cannot work; UI_PAGE is under This screen */
+  const d = SETUP.desc, rows = (d.runtime || []).filter(r => r.group === g), mine = rows.filter(r => !r.pack && sOwn(r) === g);   /* AUTO_UPDATE is drawn as a switch in Set up › Updates, which knows when it cannot work; UI_PAGE is under This screen */
   const gate = unlocked ? '' : `<p class="gate">This screen reads the settings the node makes public and cannot change any of them. <a href="#screen" data-go="screen">Unlock it with the admin token</a> to change them.</p>`;
   let body = mine.map(r => sRow(r, unlocked)).join('');
   if (g === 'sharing') body = sIdentity() + body;

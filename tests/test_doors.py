@@ -1372,18 +1372,18 @@ assert _p["proxy"]["steps"][:3] == ["restarting, this takes a few minutes"] * 3 
 assert _p["reloadOn"]["log"]["reloads"] == 1, "done on the Updates pane reloads it"
 assert _p["reloadGone"]["log"]["reloads"] == 0 and _p["reloadDirty"]["log"]["reloads"] == 0, "no reload once the person has left, or has an unsaved edit"
 _sg = _setup[_setup.index("function sGroup"):_setup.index("function sGrafana")]
-assert "r.key !== 'AUTO_UPDATE'" in _sg and "if (g !== 'updates') sUpdStop();" in _setup, "Sharing does not draw AUTO_UPDATE; leaving Updates stops the poll"
+assert "sOwn(r) === g" in _sg and "AUTO_UPDATE: 'updates'" in _setup and "if (g !== 'updates') sUpdStop();" in _setup, "Sharing does not draw AUTO_UPDATE; leaving Updates stops the poll"
 _sh = subprocess.run(["node", "-e", r"""
 const fs = require('fs'), vm = require('vm');
 const src = fs.readFileSync('./app/static/doors-setup.js', 'utf8');
-const body = src.slice(src.indexOf('function sGroup'), src.indexOf('function sGrafana'));
+const body = src.split('\n').find(l => l.startsWith('const sOwn = ')) + src.slice(src.indexOf('function sGroup'), src.indexOf('function sGrafana'));
 const rows = [{ key: 'AUTO_UPDATE', group: 'sharing', label: 'Install new releases by myself', value: 'off', help: 'h', choices: ['off', 'on'] },
               { key: 'UPDATE_CHECK', group: 'sharing', label: 'Tell me', value: 'on', help: 'h', choices: ['off', 'on'] }];
 const ctx = { out: null, SETUP: { desc: { runtime: rows }, packs: [], listed: [], wild: null }, esc: s => String(s), sIdentity: () => '', sTitle: g => g, SECTIONS: () => [], SETUP_GROUPS: {}, SETUP_TIPS: {}, sName: g => g, sHolds: () => '', wdhm: x => x, D: { health: {}, node: {} }, sRow: r => '<row ' + r.key + '>', sOpenAll: () => false };
 vm.createContext(ctx); vm.runInContext(body + ';out = sGroup("sharing", true)', ctx); console.log(JSON.stringify(ctx.out));
 """], capture_output=True, text=True, check=True).stdout
 assert "UPDATE_CHECK" in _sh and "AUTO_UPDATE" not in _sh, "Set up › Sharing draws no second control for AUTO_UPDATE"
-assert "r.source === 'gui' && r.key !== 'AUTO_UPDATE'" in _setup[_setup.index("const setHere"):_setup.index("const setHere") + 160], "the Sharing tab does not count AUTO_UPDATE as one of its settings"
+assert "sOwn(r) === k && r.source === 'gui'" in _setup[_setup.index("const setHere"):_setup.index("const setHere") + 160], "the Sharing tab does not count AUTO_UPDATE as one of its settings"
 assert 'data-key="AUTO_UPDATE" data-onoff="1"' in _upd and "el.dataset.onoff) out[k] = el.classList.contains('on') ? 'on' : 'off'" in _setup, "the Updates switch is read by the save bar as on/off"
 print("doors: Update now's poll ends on done, failed, 401, stuck and 15 minutes, says restarting only when the node does not answer, and stops when the pane is left")
 

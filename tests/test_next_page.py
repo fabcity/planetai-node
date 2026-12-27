@@ -731,4 +731,13 @@ for unlocked in ("true", "false"):
         assert (want in r.stdout) == (unlocked == "true"), ("Set up's row for the first page", unlocked, want)
 print("  · Set up, This screen, says which page opens first and links both")
 
+# a setting drawn in a section of its own is named there, and not in the section its group would put it in
+names = setup[setup.index("const sHolds = "):setup.index("/* the section the address asks for")]
+owner = next((line for line in setup.splitlines() if line.startswith("const sOwn = ")), "")
+prog = ("const SETUP = {desc: {runtime: [{key: 'A', group: 'basics', label: 'A name'}, {key: 'UI_PAGE', group: 'basics', label: 'The first page'}, "
+        "{key: 'AUTO_UPDATE', group: 'sharing', label: 'Update by itself'}]}};\n" + owner + "\n" + names
+        + "console.log(JSON.stringify(['basics', 'screen', 'sharing', 'updates'].map(sHolds)));")
+r = subprocess.run(["node", "-"], input=prog, capture_output=True, text=True, check=False)
+assert r.returncode == 0 and json.loads(r.stdout) == ["A name", "The first page", "", "Update by itself"], (r.stdout, r.stderr[-400:])
+
 print("next page: PASS")
