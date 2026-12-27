@@ -42,6 +42,7 @@ args.add_argument("--packs", choices=("own", "all", "none"), default="own")
 args.add_argument("--port", type=int, default=8092, help="0 takes a free one")
 args.add_argument("--capture", default="node1-2026-10-06-events", help="a name in app/issues/fixtures")
 args.add_argument("--cells", type=int, choices=(1, 7, 19), default=1, help="7 adds the ring round the home cell, 19 the ring round that")
+args.add_argument("--rooms", action="store_true", help="give each indoor sensor a made-up room name, for tools/report_check.mjs")
 args = args.parse_args()
 os.environ["NODE_KIND"] = args.kind               # before preview too: the node's code asks here what it is for
 
@@ -106,7 +107,10 @@ def day_of(snap: dict, sensor: str, metric: str, value: float) -> None:
 
 def captured() -> dict:
     """The capture as this node would hold it: its kind, its packs' readings, and its issues worked out again."""
-    snap = json.loads((preview.FIXTURES / f"{args.capture}.json").read_text())
+    text = (preview.FIXTURES / f"{args.capture}.json").read_text()
+    if args.rooms:                                   # the capture calls its rooms "Sensor 1" and on
+        text = re.sub(r'"Sensor ([1-9])"', r'"Attic room \1"', text)
+    snap = json.loads(text)
     now = datetime.fromisoformat(snap["as_of"])
     snap["health"]["kind"] = args.kind
     if args.kind == "community":

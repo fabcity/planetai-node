@@ -28,8 +28,12 @@ the report says nobody there has read them, and a sentence whose words change go
 Its page is `/?layout=report`, and **write a report** at the top of `/?layout=next` takes you there. With no token on
 the screen it asks for one. The keys write it again, download the text, print or save it as a PDF, and in a house
 leave the rooms out. It prints on A4 or Letter in four pages, five or six when the node has many layers, and each
-page says which report it is, when it was written and its number. Somebody who knows your streets can still
-recognise the place from the drawings, so think about who you give it to.
+page says which report it is, when it was written and its number. A node with no packs has much less to say and
+prints on two pages. Writing it sends nothing to anybody, so if somebody should read it you have to pass it on
+yourself. Somebody who knows your streets can still recognise the place from the drawings, so think about who you
+give it to.
+
+`node tools/report_check.mjs` prints the report from a made-up place and reads the paper for what should not be on it.
 
 A community's report also has figures for every cell, in `where.places`: the share of that cell's ground under roofs
 and the share the public map shows as green. `where.ground` has the same two for all the cells whose map the node has,
