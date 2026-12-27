@@ -588,10 +588,6 @@ A box from one of those pages shows as its layer's sheet. When the node has no s
 page lists it by name and says it has no sheet, and it stays on your page. The line, bars, dial and value drawings of a
 box, and its width, are set at `/`.
 
-The other five doors (place, map, node, data and wall) open today's page at the matching place.
-On a phone the node door opens the phone page at its Node section, or the full dashboard at its
-Node view when this browser remembers **Full dashboard**. The days ahead are not here yet.
-
 ## Times, languages and fixtures
 
 Every time on the doors and the phone page is the node's own local time (`/health` `tz`), whatever zone the route wrote
