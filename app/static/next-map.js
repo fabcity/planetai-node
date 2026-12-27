@@ -59,13 +59,21 @@
     for (const m of maps) all.push(...(await NX.get(`place/maps/${encodeURIComponent(m.id)}/marks`)).marks);
     got.marks = all;
   }
+  /* The node works the cells out from its whole map the first time, so nothing else waits for them. */
+  const waits = new Set();
+  function readCells() {
+    for (const s of SIZES.filter(s => !waits.has(s))) {
+      waits.add(s);
+      fetched('the cells', `place/kilometre?cells=${s}`, v => { got.km[s] = v; }).then(() => { waits.delete(s); render(); redraw(); });
+    }
+  }
   function read() {
     if (loading) return loading;
     state.failed = [];
+    readCells();
     loading = Promise.all([
       fetched("the list of what it holds of the map", 'ground/meta', v => { got.meta = v; }),
       fetched('the plan', `place/geojson?kinds=${KINDS}`, v => { got.plan = v; }),
-      ...SIZES.map(s => fetched('the cells', `place/kilometre?cells=${s}`, v => { got.km[s] = v; })),
       fetched("its own cell", 'geo/grid?bbox=0,0,0.001,0.001&res=8', v => { got.node = v.node.slice(1); got.edge = v.edge_m; }),
       fetched('the rings', 'geo/rings?km=1,10', v => { for (const r of v.rings) got.rings[r.km] = r.ring; }),
       fetched('the questions', 'questions', v => { got.questions = v.questions; }),
@@ -194,7 +202,7 @@
   }
   function redraw() {
     if (!ready) return;
-    const put = (name, data) => { const s = map.getSource(name); if (s) s.setData(data); };
+    const put = (name, data) => { for (const m of [map, over]) { const s = m && m.getSource(name); if (s) s.setData(data); } };
     put('cells', cells()); put('chosen', chosenDrawn()); put('node', nodeCell()); put('ring', ringLine(got.rings[1]));
     put('marks', marksDrawn()); put('measure', measureDrawn()); if (got.plan) put('plan', got.plan);
     show();
@@ -224,7 +232,7 @@
     try { map = new maplibregl.Map(options('gl', sources())); }
     catch (e) { console.error(e); state.shut = 'This browser cannot draw the map.'; return; }
     map.touchZoomRotate.disableRotation();
-    map.on('load', () => { ready = true; show(); fitRing(got.rings[1]); scale(); });
+    map.on('load', () => { ready = true; redraw(); fitRing(got.rings[1]); scale(); });
     map.on('click', press);
     map.on('moveend', () => { clearTimeout(scaleWait); scaleWait = setTimeout(scale, 400); });
     map.on('move', () => { if (over) over.jumpTo({ center: map.getCenter(), zoom: map.getZoom() }); });
@@ -337,7 +345,7 @@
   const figure = (label, value, unit = '') => `<div><dt>${label}</dt><dd><b>${esc(value)}</b>${unit ? ` <small>${unit}</small>` : ''}</dd></div>`;
   function card() {
     const km = got.km[state.size], list = cellList(), c = chosen();
-    if (!km) return '';
+    if (!km) return waits.has(state.size) ? '<p class="nx-small" role="status">The node is working out the cells from its map. The first time takes longer than the rest of the page.</p>' : '';
     if (km.map_at === null) return '<p class="nx-small">This node has no map of the place yet. Whoever runs it fetches one with: <code>planetai run place refresh</code></p>';
     if (!list.length) return '';
     const steps = `<div class="nx-map-steps">${key('step', '-1', 'the cell before', null)}${key('step', '1', 'the next cell', null)}</div>`;
