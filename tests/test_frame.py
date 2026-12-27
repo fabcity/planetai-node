@@ -103,6 +103,10 @@ assert frame._drawn(one, "contours") is None, "a drawing from another run"
 put()
 assert frame._drawn(frame.frame((LAT, LON), sorted(h3.grid_disk(HOME, 1))), "contours") is None, \
     "a cell it was not drawn for"
+small = h3.cell_to_children(HOME, 9)
+assert frame._drawn(frame.frame((LAT, LON), [small[0]]), "contours"), "a small cell inside one it was drawn for"
+beside = next(c for c in h3.grid_disk(HOME, 1) if c != HOME)
+assert frame._drawn(frame.frame((LAT, LON), [h3.cell_to_children(beside, 9)[0]]), "contours") is None, "and not one beside it"
 (TERRAIN / "drawing.json").write_text("{")
 assert frame._drawn(one, "contours") is None
 for said, body in (("a list", [DRAWN]), ("a shape short", {k: v for k, v in DRAWN.items() if k != "contours"}),

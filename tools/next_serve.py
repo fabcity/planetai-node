@@ -234,9 +234,9 @@ def answered(body: dict) -> tuple[int, dict]:
     return 200, {"ok": True}
 
 
-HELD = answers.tabs()                             # each tab's own answers, from tools/answers/
-TABS = answers.routes(held=HELD)                  # what each tab of the page asks
-WRITES = answers.writes(HELD)                     # and what it sends there, held until the server stops
+TABS = answers.routes()                           # what each tab of the page asks, from tools/answers/
+TAKES = answers.sends()                           # and the changes a tab sends
+WRITES = answers.writes()                        # and the ones it sends to one address, held until the server stops
 
 class H(preview.H):
     half = None
@@ -254,7 +254,7 @@ class H(preview.H):
             return self.send(200, preview.MAIN.ui((q.get("layout") or [""])[0]).body, "text/html")
         if u.path == "/layers":
             return self.send(200, held())
-        if u.path.startswith("/frame/") and u.path not in TABS:
+        if u.path.startswith("/frame/") and "." not in u.path and not (SHEET.half and q.get("sheet") == ["1"] and u.path in TABS):
             shape = u.path.removeprefix("/frame/")
             if shape not in frame.SHAPES:
                 return self.send(404, {"detail": "There is no such shape."})
@@ -292,6 +292,9 @@ class H(preview.H):
             return self.send(400, {"detail": "not JSON"})
         if method == "POST" and u.path == "/actions":
             return self.send(*answered(body))
+        for under, take in TAKES.items():
+            if u.path == under or u.path.startswith(under + "/"):
+                return self.send(*take(method, u.path, body))
         for verb, address, answer in WRITES:
             found = verb == method and re.fullmatch(address, u.path)
             if found:

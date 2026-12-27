@@ -2976,6 +2976,17 @@ cmd_role() {
     if [[ $yes -eq 1 ]] || confirm "Apply them?"; then apply_role_defaults "$want"; else say "Not applied."; fi
   fi
   say "This node is $want."
+  [[ "$want" != community ]] || say_cells
+}
+
+# What a community node covers now, asked of the node once it answers again, and the page that adds more.
+say_cells() {
+  local got="" i
+  for i in $(seq 1 30); do got="$(api /place/cells)" && break; sleep 1; done
+  printf '%s' "$got" | json 'c=[x for x in d["cells"] if x["state"]!="open"]
+late=sum(x.get("map") in ("coming","failed") for x in c)
+print("  It covers %d cells%s." % (len(c), ", %d still being fetched" % late if late else ""))' 2>/dev/null || true
+  echo "  Add more at http://localhost:$(port)/?layout=next#node"
 }
 
 cmd_config() {

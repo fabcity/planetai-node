@@ -52,7 +52,13 @@ def test_tab_answers():
             assert "/roof" in str(e) and "roof" in str(e) and "tree" in str(e), e
         else:
             raise AssertionError("two tabs answered the same address and nobody said so")
-    assert "answers.routes(held=HELD)" in (ROOT / "tools/next_serve.py").read_text(), "next_serve.py never reads them"
+    assert "answers.routes()" in (ROOT / "tools/next_serve.py").read_text(), "next_serve.py never reads them"
+    table = {"/tree/{key}/hours": lambda q: {"asked": q["key"][0]} if q["key"] != ["gone"] else None,
+             "/tree/oak/hours": lambda q: {"asked": "by its own address"}}
+    assert answers.ask(table, "/tree/fig/hours", {"d": ["1"]}) == (200, {"asked": "fig"}), "a name in an address is not read"
+    assert answers.ask(table, "/tree/oak/hours", {}) == (200, {"asked": "by its own address"}), "the exact address goes first"
+    assert answers.ask(table, "/tree/gone/hours", {})[0] == 404, "a tab with nothing to say answers 404, as the node does"
+    assert answers.ask(table, "/tree/a/b/hours", {}) is None and answers.ask(table, "/tree", {}) is None, "nobody's address"
 
 
 def served(kind, packs, look, role="", *also):
@@ -98,6 +104,8 @@ def every(kind, packs):
             assert set(cut) == {"schema", "shape", "unit", "cells", "outline", "polygons", "lines", "note", "credit"}, sorted(cut)
             assert (cut["schema"], cut["cells"]) == ("frame-v0", 1) and cut["polygons"] + cut["lines"], (href, "nothing drawn")
         assert ask(base, "/frame/moon")[0] == 404, "no such shape, as the node says it"
+        for file in ("/frame/cell.svg", "/frame/cell.png"):
+            assert ask(base, file)[0] == 200, (kind, packs, file)
         assert ask(base, "/ask/status")[0] == 404, "no model on this one, and the page says so"
         hits = ask(base, "/docs/search?q=backup")[1]
         assert hits, "the documentation answers without a model"

@@ -367,7 +367,7 @@ then Set up lists **The map of this place** under what is left to finish.
 
 When the public map has changed, the node can fetch it again: the buildings and roads around you, and the street tiles
 if a newer build is out. It takes a few minutes, one run at a time and at most every ten minutes, and it says how many
-buildings, roads and names changed. If it stops half way, you keep the map you had. The page has no button for it yet,
+buildings, roads and names changed. If a part fails, the node keeps what it had of that part. The page has no button for it yet,
 so you ask by the address, with the act token or the admin token:
 
 ```bash
@@ -422,13 +422,18 @@ strangers at every sharing level.
 
 The node can also say what each small part of its kilometre holds: how many buildings, how much roof, green, road and
 water, the named places, and how many of the other cells have less. Cells are about 190 m on a side, or 70 m, numbered
-from the middle outwards. It takes the admin or act token, and no screen draws it yet:
+from the middle outwards. It takes the admin or act token. The new page draws it at `/?layout=next#place`, see
+[Place, on the new page](dashboard.md#place-on-the-new-page). To ask for it yourself:
 
 ```
 curl -H "Authorization: Bearer $ADMIN_TOKEN" "localhost:8080/place/kilometre?cells=small"
 ```
 
 See [GET /place/kilometre](api.md#get-placekilometre).
+
+The whole kilometre comes as shapes too, to draw the plan: buildings, the ones only the satellite sees, roads and
+paths, green, water and the named places, in metres from the middle of the node's cell with no coordinate. See
+[GET /place/kilometre/plan](api.md#get-placekilometreplan).
 
 Any one cell can be saved as a drawing, `.svg` or `.png`, with a scale bar and the credits:
 

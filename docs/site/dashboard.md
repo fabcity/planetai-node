@@ -13,7 +13,7 @@ The address `/` opens one of four pages:
 | `/` | the five doors, Now, Place, Node, Data and Wall, with Set up behind the gear. The default |
 | `/?layout=mobile` | the phone page, one column. A phone opening `/` is moved here on its own, see [The phone page](#the-phone-page) |
 | `/?layout=classic` | the classic dashboard, with its ladder, its three modes and its six views, see [The classic dashboard](#the-classic-dashboard) |
-| `/?layout=next` | the new page, to try. Its Now and its Map work so far, see [The new page, to try](#the-new-page-to-try) |
+| `/?layout=next` | the new page, to try. Now, Place, Node and Map work so far, see [The new page, to try](#the-new-page-to-try) |
 
 All four read the same routes with the same token, kept in the browser as `planetai_admin` (the admin token) or
 `planetai_act` (the reply token, for closing a loop, which can answer the node and change nothing). Every file the pages load,
@@ -397,7 +397,7 @@ is more than five minutes old.
 
 ## The new page, to try
 
-There is a new page at `/?layout=next`, and so far its Now and its Map work. The page at `/` is the same as before. To open the
+There is a new page at `/?layout=next`, and so far Now, Place, Node and Map work. The page at `/` is the same as before. To open the
 new one, add `/?layout=next` to your node's address, or press **Try the new page** in Set up › This screen. **Leave this
 one**, at the foot, takes you back to `/`, and your browser does not remember the visit.
 
@@ -431,6 +431,55 @@ not arrived keeps its place, dashed, and one that is late says when it was last 
 Every figure comes from the node, from [`/layers`](api.md#get-layers) and `/issues`, and the page only draws it. It
 works on a network with no internet, on paper and dark, on a phone and on a wall screen. If the node stops answering, the
 page keeps its last figures and says which day and hour they are from.
+
+### Its Node
+
+Node says whether the node is working and when it last heard its sensors, then goes part by part:
+
+- **What comes in, what goes out, what stays.** Press a source or a way out to read what it brings. A way out that the
+  node can switch at run time has **Pause**, when this screen is allowed to change settings, and it shows what the node
+  answered. With the share level unknown every way out is drawn shut.
+- **Its sensors, and every feed**, each sensor with the share of the last 168 hours it sent something.
+- **The packs it holds**, a hexagon each. Press one to read what it brings and follow it to its door.
+- **The Fab City Index** of the node's place, when one is chosen, with the day it was read.
+- **How far back it reaches**, and **the nodes around it**.
+- **Its cells**, see below.
+- **Kept here**: things, and the nodes linked below, and in a home who is in the house. These need a key.
+- **What you can take**, as a file to save or a request to copy.
+- **Running**, and **what this node will not do**.
+
+On a phone each part starts closed with one line about it.
+
+**Its cells** shows the area as a drawing, with the count and the square kilometres. A community node can draw a limit, by
+hand, corner by corner or with the arrows and Enter, or add cells one at a time from the ones that touch it. Both end in a
+list where you untick what you don't want, and nothing changes until you press the last key. A cell whose map is still
+being fetched is drawn as the node's own from the first moment, marked, with a line saying how many are left. **Take one
+away** says why when a cell has to stay. **Undo** stays until your next change or until you leave the page. **Redraw the
+node** asks for the sheets, the figures and the map again. A private node shows its own cell with the six around it, and a
+key to add or give back each one. A screen with no token shows the drawing and no keys.
+
+Before you add a cell the page says who outside the node is told. With the place pack on, the OpenStreetMap server the
+node asks gets the outline of each new cell, and Google Earth Engine gets it too where that is set up. The node asks for
+one cell at a time, every five minutes unless you changed how often it polls, and again every 30 days. Taking a cell back
+stops that, and what was already sent can't be called back. With the place pack off, nothing is sent.
+
+### Place, on the new page
+
+Open `/?layout=next#place`. It draws the whole kilometre around the node as a plan: buildings, the ones only the
+satellite sees in their own colour, green, water, roads and paths, the places with a name, the node's own cell, a scale
+bar and north. The legend under it lists what is drawn. Over the plan are the cells, about 188 m or 71 m across, and you take
+one by pressing it, or with the arrow keys and Enter. Esc puts it down. Beside the plan you get what the node counts in
+that cell: buildings on the map and the ones only the satellite sees, road and path, the named places, how much is roof,
+green, road, water and open ground, and how many of the other cells have less, with a line showing where it stands
+among them. The **cells** key fills each cell by what it mostly holds, and **plan** brings the plan back. Under the plan the cells are counted by kind. **Use this cell** gives you a picture, a
+drawing, the request a program would send, and a link to the cell on the Map. The files carry shapes only.
+
+Under the plan are the satellite years, which you can play or step through, the ground that changed each year, the map
+against the satellite as a hundred hexagons filled from the middle, and the names the map has. On a phone these three start folded, press
+**Open** to see one. You can keep a link to a cell, as in `/?layout=next#place/cell/12`.
+
+It needs the household's key. Without the map on the node it says which command fetches it, `planetai run place
+refresh`, and without a satellite count it says so and draws no comparison.
 
 ### Map
 
@@ -479,9 +528,7 @@ and Enter again finishes, `.` picks the next corner, the arrow keys move it, `+`
 it away and Escape steps back. `v` returns to looking and `m` measures. Reading the cells and the notes needs one of your
 node's tokens, and so does writing one.
 
-The other four doors (place, node, data and wall) open today's page at the matching place. On a phone the node door opens
-the phone page at its Node section, or the full dashboard at its Node view when this browser remembers **Full dashboard**.
-The days ahead are not here yet.
+The other two doors (data and wall) open today's page at the matching place. The days ahead are not here yet.
 
 ## Times, languages and fixtures
 
