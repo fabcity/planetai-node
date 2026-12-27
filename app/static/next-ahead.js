@@ -32,6 +32,9 @@
   }
   const after = date => iso(Date.parse(date + 'T12:00:00Z') + 24 * HOUR).slice(0, 10);
   const named = date => (date === dated(now()) ? 'today' : date === after(dated(now())) ? 'tomorrow' : NX.day(iso(midnight(date) + 12 * HOUR)));
+  /* a warning's day can begin at 06:00, so before that hour the one still running carries yesterday's date */
+  const coming = w => w.crosses.filter(d => d >= dated(now()));
+  const until = w => (w.crosses.some(d => after(d) === dated(now())) && now() < midnight(dated(now())) + (w.day_starts || 0) * HOUR ? `the day that ends at ${String(w.day_starts).padStart(2, '0')}:00` : '');
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
   /* ---- the hours of the days the node named, measured where it was measured ---- */
@@ -232,15 +235,16 @@
     f.days.forEach(d => facts(d).forEach(x => { if (x.over && x.hours) { const p = past.find(q => q.label === x.label); if (p) p.when.push([x.hours, d.date]); else past.push({ ...x, when: [[x.hours, d.date]] }); } }));
     const on = date => (['today', 'tomorrow'].includes(named(date)) ? named(date) : `on ${named(date)}`);
     if (past.length) { const p = past[0]; return `${p.label} should pass ${num(p.line, 0)} ${p.unit} for ${list(p.when.map(([h, d], i) => `${h}${i ? '' : h === 1 ? ' hour' : ' hours'} ${on(d)}`))}.`; }
-    const w = f.watches.find(x => x.crosses.length);
-    if (w) return `${say(w.label)} should pass ${num(w.line, w.line % 1 ? 1 : 0)} ${w.unit} ${list(w.crosses.map(on))}.`;
+    const w = f.watches.find(x => coming(x).length), still = f.watches.find(until), line = x => `${num(x.line, x.line % 1 ? 1 : 0)} ${x.unit}`;
+    if (w) return `${say(w.label)} should pass ${line(w)} ${list(coming(w).map(on))}.`;
+    if (still) return `${say(still.label)} passes ${line(still)} in ${until(still)}.`;
     return f.watches.length ? `Nothing it watches for is expected in these ${COUNT[f.days.length] || ''} days.`.replace('  ', ' ') : 'The next days, hour by hour.';
   }
   function watching(f) {
     if (!f.watches.length) return '';
     return `<h3 class="nx-ah-h">What the node watches for</h3><div class="nx-ah-watches">${f.watches.map(w => {
-      const hit = w.crosses.length > 0, inner = `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="${hit ? 'nx-ah-full' : 'nx-ah-rest'}" d="${hexa(12, 12, 10)}"/></svg><span><b>${esc(say(w.label))}</b> past ${num(w.line, w.line % 1 ? 1 : 0)} ${esc(w.unit)}</span><span class="nx-ah-state">${hit ? esc(list(w.crosses.map(named))) : 'not expected'}</span>`;
-      return hit ? `<button type="button" class="nx-ah-watch on" data-cross="${esc(w.key)}" data-colour="${esc(w.key)}">${inner}</button>` : `<div class="nx-ah-watch" data-colour="${esc(w.key)}">${inner}</div>`;
+      const ahead = coming(w), when = [until(w), ...ahead.map(named)].filter(Boolean), hit = when.length > 0, inner = `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="${hit ? 'nx-ah-full' : 'nx-ah-rest'}" d="${hexa(12, 12, 10)}"/></svg><span><b>${esc(say(w.label))}</b> past ${num(w.line, w.line % 1 ? 1 : 0)} ${esc(w.unit)}</span><span class="nx-ah-state">${hit ? esc(list(when)) : 'not expected'}</span>`;
+      return ahead.length ? `<button type="button" class="nx-ah-watch on" data-cross="${esc(w.key)}" data-colour="${esc(w.key)}">${inner}</button>` : `<div class="nx-ah-watch${hit ? ' on' : ''}" data-colour="${esc(w.key)}">${inner}</div>`;
     }).join('')}</div>`;
   }
   const sources = f => `<details class="nx-how"><summary>Where this comes from</summary>${f.sources.map(s => s.absent ? `<p><b>${esc(s['name'] || s.sensor_id)}</b>: nothing has arrived from it yet.</p>` : `<p><b>${esc(s['name'])}</b> ${[s.issued && `issued ${NX.when(s.issued)}`, s.fetched && `read ${NX.when(s.fetched)}`, real(s.km_from_node) && s.km_from_node >= .1 && `for a point ${num(s.km_from_node, 1)} km from here`].filter(Boolean).map(esc).join(', ')}</p>`).join('')}${f.far_from_node ? '<p>The nearest point it is made for is far from here, so read it as the region.</p>' : ''}${f.attribution.map(a => `<p>${esc(a)}</p>`).join('')}</details>`;

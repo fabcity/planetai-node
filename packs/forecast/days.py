@@ -85,16 +85,29 @@ def _wettest(rain: list, end: datetime) -> str | None:
     return f"{at:%H:00}–{min(at + timedelta(hours=3), end):%H:00}"
 
 
+def _next_hour(now: datetime, tz: str) -> datetime:
+    """The first whole local hour from `now` on: where today's row starts, and what a figure's source must reach. The
+    step is taken in UTC, so the hour that comes twice when the clocks go back is not passed over."""
+    local = now.astimezone(ZoneInfo(tz))
+    start = local.replace(minute=0, second=0, microsecond=0)
+    return start if start >= local else (start.astimezone(timezone.utc) + timedelta(hours=1)).astimezone(start.tzinfo)
+
+
+def switched_off(openmeteo: bool, coast: bool) -> set[str]:
+    """The sources a switch turns off. Open-Meteo's and the gap against BMKG (derived from it) go with
+    FORECAST_OPENMETEO; the sea also needs the coast pack."""
+    if not openmeteo:
+        return {OM, CAMS, MARINE, GFSWAVE, GAP}
+    return set() if coast else {MARINE, GFSWAVE}
+
+
 def build(hours: list[dict], lines: dict, tz: str, now: datetime, grid: dict) -> list[dict]:
     """The `days` array. `hours` are steps {"ts", "source", <metric>: value} of every forecast sensor, neighbouring
     cells included; `lines` is {"air": {value, unit, dp}, "heat": {…}} for the issues this node has on;
     `grid` is {sensor_id: the model grid point it answered from} (`answered_at`), which is what counts a territory's cells."""
     zone = ZoneInfo(tz)
-    local = now.astimezone(zone)
-    first = local.date()
-    start = local.replace(minute=0, second=0, microsecond=0)
-    if start < local:
-        start += timedelta(hours=1)
+    first = now.astimezone(zone).date()
+    start = _next_hour(now, tz)
     days, step = [], _cadence(hours)
     for k in range(3):
         d = first + timedelta(days=k)
@@ -182,9 +195,10 @@ def _name(key: str, line: dict) -> dict:
     return line.get("name") or {"en": key.capitalize()}
 
 
-def figures(hours: list[dict], lines: dict) -> list[dict]:
-    """The same forecast as hours to draw, one entry a figure and one source a figure: the first that has it, in the
-    order `_rows` takes them, so the drawing and the day's own row come from the same place. A figure whose issue has a
+def figures(hours: list[dict], lines: dict, start: datetime) -> list[dict]:
+    """The same forecast as hours to draw, one entry a figure and one source a figure: the first that has it at `start`
+    or later, in the order `_rows` takes them, so the drawing and the day's own row come from the same place. The hours
+    just gone are drawn with it, and a source that has only those is passed over. A figure whose issue has a
     line carries it, and each of its hours says whether it is over, by the comparison `hours_over` counts with."""
     step = _cadence(hours)
 
@@ -194,7 +208,7 @@ def figures(hours: list[dict], lines: dict) -> list[dict]:
     def one(key, sources, read, draw, *, line=None, unit=None, dp=0, more=None):
         for src in sources:
             got = [(h, v) for h in hours if h["source"] == src and (v := read(h)) is not None]
-            if got:
+            if any(_dt(h["ts"]) >= start for h, _ in got):
                 dp = line.get("dp", 0) if line else dp
                 return [{"key": key, "label": _name(key, line) if line else NAMES[key], "draw": draw, "source": src,
                          "unit": line.get("unit") if line else unit, "dp": dp, "line": line["value"] if line else None,
@@ -215,13 +229,14 @@ def figures(hours: list[dict], lines: dict) -> list[dict]:
 def watches(days: list[dict], lines: dict, rules: list[dict]) -> list[dict]:
     """What the node watches for in these days, and the days that cross it. An issue's line crosses on the days its own
     row says "over"; a pack's warning rule (`rules`, worked out by warn_pg.watching) takes the place of the line of the
-    same name. A line with no forecast behind it is not here."""
+    same name. `day_starts` is the local hour the dates in `crosses` begin: 0 for an issue's line, 6 for a rule, whose day
+    is a warning day. A line with no forecast behind it is not here."""
     out = []
     for key in ("heat", "air"):
         rows = [(d["date"], d["rows"][key]) for d in days if d["rows"].get(key)]
         if key in lines and rows:
             out.append({"key": key, "label": _name(key, lines[key]), "line": lines[key]["value"], "unit": lines[key].get("unit"),
-                        "sources": list(dict.fromkeys(r["source"] for _, r in rows)),
+                        "sources": list(dict.fromkeys(r["source"] for _, r in rows)), "day_starts": 0,
                         "crosses": [date for date, r in rows if r["state"] == "over"]})
     named = {r["key"]: r for r in rules}
     return [named.pop(x["key"], x) for x in out] + list(named.values())
@@ -257,10 +272,8 @@ def answer(*, who: list[dict], rows: list[dict], issue_lines: dict, ahead: list[
     """The whole GET /forecast body (schema forecast-v0) from the sensors, the readings (sensor_id, ts, metric, value;
     ts as ISO text or datetimes), the issues' lines and the packs' `ahead` lines. The dict is written out as a literal
     so tools/check_wire.py can read its keys."""
-    # a source that is switched off draws nothing: its last fetch sits up to 72 h in the future and would keep showing.
-    # Open-Meteo's three sources and the gap against BMKG (derived from it) go with FORECAST_OPENMETEO; the sea also
-    # needs the coast pack.
-    off = {OM, CAMS, MARINE, GAP} if not openmeteo else ({MARINE} if not coast else set())
+    # a source that is switched off draws nothing: its last fetch sits up to 72 h in the future and would keep showing
+    off = switched_off(openmeteo, coast)
     who = [w for w in who if base(w["sensor_id"]) not in off and w["sensor_id"] != GFSWAVE]
     rows = [r for r in rows if base(r["sensor_id"]) not in off and r["sensor_id"] != GFSWAVE]
     steps: dict = {}
@@ -287,7 +300,7 @@ def answer(*, who: list[dict], rows: list[dict], issue_lines: dict, ahead: list[
             "attribution": ATTRIBUTION,
             "far_from_node": far or None,
             "days": ahead_days,
-            "figures": figures(own, issue_lines),
+            "figures": figures(own, issue_lines, _next_hour(now, tz)),
             "watches": watches(ahead_days, issue_lines, rules or []),
             "lines": ahead,
             "openmeteo": openmeteo,
