@@ -35,6 +35,26 @@ def ask(base, path, body=None):
         return code, raw.decode(errors="replace")
 
 
+def test_tab_answers():
+    """A tab leaves what its own drawing asks for in tools/answers/<tab>.py, and the server reads all of them."""
+    import tempfile
+    sys.path.insert(0, str(ROOT / "tools"))
+    import answers
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / "roof.py").write_text('ROUTES = {"/roof": lambda q: {"asked": q}}\n')
+        (Path(d) / "tree.py").write_text('ROUTES = {"/tree": lambda q: {}}\n')
+        got = answers.routes(Path(d))
+        assert sorted(got) == ["/roof", "/tree"] and got["/roof"]({"a": ["1"]}) == {"asked": {"a": ["1"]}}, got
+        (Path(d) / "tree.py").write_text('ROUTES = {"/roof": lambda q: {}}\n')
+        try:
+            answers.routes(Path(d))
+        except ValueError as e:
+            assert "/roof" in str(e) and "roof" in str(e) and "tree" in str(e), e
+        else:
+            raise AssertionError("two tabs answered the same address and nobody said so")
+    assert "answers.routes()" in (ROOT / "tools/next_serve.py").read_text(), "next_serve.py never reads them"
+
+
 def served(kind, packs, look, role="", *also):
     """Start one, wait for the line with its address, look at it, stop it. `role` is a NODE_KIND this shell already had."""
     run = subprocess.Popen([sys.executable, str(ROOT / "tools/next_serve.py"), "--kind", kind, "--packs", packs,
@@ -191,6 +211,7 @@ def stops_halfway(when):
             run.kill()
 
 
+test_tab_answers()
 with ThreadPoolExecutor(8) as pool:
     sets = {(k, p): pool.submit(every, k, p) for k in ("home", "community") for p in ("own", "all", "none")}
     more = [pool.submit(served, "home", "own", several, "", "--cells", "7"),

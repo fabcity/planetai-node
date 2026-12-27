@@ -20,9 +20,11 @@ STATIC = pathlib.Path("app/static")
 # The pages this reads. Every rule below runs on each of them, apart from the few that are about one: those say so.
 # The first is the page the rules were written for; the messages about it have no file in front of them. A page
 # after it is several files, so each message about it starts with the file's name.
+NEXT_TABS = ("ahead", "place", "map", "notes", "node", "cells", "data", "wall")
 PAGES = [
     {"html": "index.html", "js": ["dashboard.js"], "css": ["dashboard.css"]},
-    {"html": "next.html", "js": ["next-core.js", "next-stack.js", "next-now.js"], "css": ["next.css"]},
+    {"html": "next.html", "js": ["next-core.js", "next-stack.js", "next-now.js", *(f"next-{t}.js" for t in NEXT_TABS)],
+     "css": ["next.css", *(f"next-{t}.css" for t in NEXT_TABS)]},
 ]
 OLDER = "index.html"
 errs = []
