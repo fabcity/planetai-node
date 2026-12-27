@@ -623,7 +623,7 @@ class _Writer:
         name = _loc(layer.get("name"), self.lang) or key
         time = dict(layer.get("time") or {})
         time["word"] = _loc(time.get("word"), self.lang) or None
-        for when in ("at", "from", "to"):
+        for when in ("at", "from", "to", "due"):
             if isinstance(time.get(when), str):
                 time[when] = _seconds(time[when])
         at = time.get("at") or ""

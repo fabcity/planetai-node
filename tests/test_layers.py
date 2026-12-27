@@ -227,7 +227,7 @@ ANSWER_KEYS = {"schema", "as_of", "tz", "kind", "layers"}
 LAYER_KEYS = {"key", "pack", "issue", "name", "group", "colour", "more", "state", "reason", "figure", "lines",
               "time", "usable", "licence", "drawing", "could"}
 INNER = {"figure": {"value", "unit", "dp", "model", "label"},
-         "time": {"at", "from", "to", "grain", "beat", "status", "this_hour", "word"},
+         "time": {"at", "from", "to", "grain", "beat", "status", "due", "this_hour", "word"},
          "usable": {"word", "dated", "on_time", "free", "whole", "agrees"},
          "licence": {"name", "credit"}, "drawing": {"kind", "shape", "href", "values"}}
 

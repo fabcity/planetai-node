@@ -1604,11 +1604,11 @@ def health_sources(backup_age: float | None = None):
     rows timestamped in the future, and one of those would make any source look as if it had just spoken."""
     ring = packs.stations()
     seen = q("""SELECT s.source, (s.custody AND s.kind IN ('sensor', 'child')) AS own, s.indoor,
-                       extract(epoch FROM now() - max(r.ts)) / 60 AS minutes
+                       extract(epoch FROM now() - max(r.ts)) / 60 AS minutes, max(r.ts) AS at, s.cadence AS beat
                 FROM readings r JOIN sensors s USING (sensor_id)
                 WHERE r.ts > now() - interval '2 days' AND r.ts <= now()
                   AND ((s.custody AND s.kind IN ('sensor', 'child')) OR s.source = ANY(%s))
-                GROUP BY 1, 2, 3""", ["open-meteo", "open-meteo-cams"] + [x["source"] for x in ring])
+                GROUP BY 1, 2, 3, s.cadence""", ["open-meteo", "open-meteo-cams"] + [x["source"] for x in ring])
     own_known = bool(q("SELECT 1 FROM sensors WHERE custody AND kind IN ('sensor', 'child') LIMIT 1"))
     cfg = {k: settings.get(k, "") for f in fundamentals.FUNDAMENTALS for k in f["settings"]}
     cfg.update(OPENMETEO_ENABLED=settings.get("OPENMETEO_ENABLED", "1"), NODE_LAT=os.getenv("NODE_LAT", ""),
@@ -1616,7 +1616,8 @@ def health_sources(backup_age: float | None = None):
     # `backup_age`: minutes since the newest dump, measured by `planetai doctor` where BACKUP_DIR really is (-1: none)
     here = backup_age is not None or fundamentals.backup_is_here()
     age = fundamentals.backup_age() if backup_age is None else (None if backup_age < 0 else backup_age)
-    rows = fundamentals.assess(cfg, [{**r, "minutes": float(r["minutes"])} for r in seen], state["polls"] > 0,
+    seen = [{**r, "minutes": float(r["minutes"]), "at": datetime.fromisoformat(r["at"])} for r in seen]     # q: ISO
+    rows = fundamentals.assess(cfg, seen, state["polls"] > 0,
                                state.get("last_error"), tg_state["ok"], age, here, own_known, stations=ring,
                                map_at=fundamentals.map_fetched(str(basemap.ground_dir())))
     return {"ok": not any(r["ok"] is False for r in rows), "missing": sum(r["ok"] is False for r in rows), "sources": rows}

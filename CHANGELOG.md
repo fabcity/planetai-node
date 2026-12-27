@@ -7,6 +7,10 @@ A pack can add its own. There is nothing to set in Set up. The page looks as bef
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
 one more feed for the board. There is also a new page you can try at its own address, with only its Now working so far.
 
+- **27 Dec: the node says when each figure falls due.** `/layers`, `/issues` and `/health/sources` now carry the moment
+  a reading stops being on time, three beats after its date. You can also ask `/layers?quiet=PT5H` how it would answer
+  if every sensor and source had gone silent five hours ago. It takes 90 minutes, five hours, a day, 30 days or a year,
+  and it writes nothing.
 - **27 Dec: a community's report now has figures for each cell.** For every cell the node holds, the report's map gets
   the share of the ground under roofs and the share mapped as green, read off the map of that cell alone, and the same
   two for all the cells together. A cell whose map is still being fetched says so and has no figure. What the sensors
