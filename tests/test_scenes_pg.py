@@ -52,7 +52,7 @@ def by_k(out):
 
 def shaped(out):
     for s in out:
-        assert set(s) == {"k", "hue", "title", "figure", "word", "says", "src", "at", "layers"}, (s["k"], sorted(s))
+        assert set(s) == {"k", "hue", "title", "figure", "word", "says", "src", "at", "layers", "data"}, (s["k"], sorted(s))
         assert s["hue"].startswith("--d-"), s["hue"]
         assert s["word"] in ("live", "partial", "model", "cached", "example"), (s["k"], s["word"])
         assert set(s["figure"]) == {"value", "unit"} and s["figure"]["value"] is not None, s
@@ -60,6 +60,35 @@ def shaped(out):
             assert set(s[field]) == {"en", "id", "es"} and all(s[field].values()), (s["k"], field, s[field])
         for x in s["layers"]:
             assert set(x) == {"key", "figure", "state", "at"}, x
+        drawn(s)
+
+
+SHAPES = {"hours": {"hours", "places", "line", "unit"}, "rings": {"places", "line", "unit", "date"},
+          "week": {"places", "line", "unit"}, "fill": {"places", "line", "unit"}, "parts": {"parts"},
+          "rose": {"sector", "parts"}, "dots": {"dots", "line"}}
+
+
+def words(label):
+    assert set(label) == {"en", "id", "es"} and all(label.values()), label
+
+
+def drawn(s):
+    """What the page draws a scene from: one of the shapes, or nothing."""
+    d = s["data"]
+    if d is None:
+        return
+    assert set(d) == {"shape"} | SHAPES[d["shape"]], (s["k"], sorted(d))
+    for p in d.get("places") or []:
+        words(p["label"])
+    for p in d.get("parts") or []:
+        assert set(p) == {"figure", "label"} and p["figure"]["value"] is not None, (s["k"], p)
+        words(p["label"])
+    for dot in d.get("dots") or []:
+        assert set(dot) == {"value", "over", "ringed"} and dot["value"] is not None, (s["k"], dot)
+
+
+def figures(s):
+    return [(p["figure"]["value"], p["figure"]["unit"]) for p in s["data"]["parts"]]
 
 
 # ---------------------------------------------------------------- today's story, the same figures
@@ -91,6 +120,23 @@ assert [s["k"] for s in out][:2] == ["sheets", "feels"], [s["k"] for s in out]
 assert got["feels"]["figure"]["value"] == round(D["issues"]["heat"]["stack"]["room"]["value"], 1)
 print("  - today's chapters are all scenes, with the same figures")
 
+for k in ("ground", "rain", "lab", "rivers", "basin", "grid"):
+    assert got[k]["data"]["shape"] == "parts", (k, got[k]["data"])
+assert figures(got["ground"]) == [(34.2, "°C"), (4.2, "°C"), (27.1, "°C")], got["ground"]["data"]
+assert figures(got["rain"])[:3] == [(3.4, "mm"), (1.8, "ha"), (W["river"]["nearest_km"], "km")], got["rain"]["data"]
+assert figures(got["lab"]) == [(W["lab"]["km"], "km")] and got["lab"]["data"]["parts"][0]["label"]["en"] == W["lab"]["name"]
+assert figures(got["rivers"]) == [(W["river"]["nearest_km"], "km"), (W["river"]["nearest_m3s"], "m³/s"),
+                                  (W["river"]["largest_km"], "km"), (W["river"]["largest_m3s"], "m³/s")]
+assert (W["basin"]["properties"]["sub_area"], "km²") in figures(got["basin"]), got["basin"]["data"]
+assert got["grid"]["data"]["parts"][0]["figure"] == {"value": W["grid"]["fossil_low_pct"], "unit": "%"}
+assert got["around"]["data"]["shape"] == "dots" and len(got["around"]["data"]["dots"]) == len(W["stations"])
+assert got["island"]["data"]["shape"] == "dots" and sum(d["ringed"] for d in got["island"]["data"]["dots"]) == 1
+smoky = by_k(scenes.scenes({**W, "smoke": {"sector": 1, "from": 3, "to": 6}}, [], ISSUES, NOW, "home"))["smoke"]
+assert smoky["data"]["shape"] == "rose" and smoky["data"]["sector"] == 1, smoky["data"]
+text = json.dumps([s["data"] for s in out])
+assert not re.search(r'"(lat|lon|sensors|sensor_id)"', text), "a scene's drawing names a sensor or a point"
+print("  - each scene with figures carries what its drawing needs, and no sensor or point")
+
 # ---------------------------------------------------------------- a pack added is one more scene and one more sheet
 LONG = "An invented measure with a name of sixty letters, or so, yes"
 assert len(LONG) == 60, len(LONG)
@@ -113,12 +159,14 @@ assert len(after) == len(before) + 1, ([s["k"] for s in before], [s["k"] for s i
 assert len(after[0]["layers"]) == len(before[0]["layers"]) + 1 == after[0]["figure"]["value"]
 new = by_k(after)["issue-zz"]
 assert new["figure"] == {"value": 7, "unit": "things"} and LONG in new["says"]["en"] and new["title"]["en"] == LONG, new
+assert figures(new) == [(7, "things")] and new["data"]["parts"][0]["label"]["en"] == "the street", new["data"]
 assert [x["key"] for x in new["layers"]] == ["zz"], new["layers"]
 section = {"section": True, "id": "zz-counts", "pack": "zz-new", "wall": True, "title": NEW["name"], "readouts": [
     {"metric": "zz_count", "value": 12, "unit": "things", "dp": 0, "status": "on_time", "at": NOW.isoformat(),
      "label": {"en": "things counted", "id": "benda dihitung", "es": "cosas contadas"}}]}
 with_section = scenes.scenes(W, [], ISSUES + [section], NOW, "home")
 assert by_k(with_section)["section-zz-counts"]["figure"] == {"value": 12, "unit": "things"}
+assert figures(by_k(with_section)["section-zz-counts"]) == [(12, "things")]
 assert "section-zz-counts" not in by_k(scenes.scenes(W, [], ISSUES + [{**section, "wall": False}], NOW, "home"))
 print("  - a new pack is one more scene and one more sheet, long name and no line included")
 
@@ -128,8 +176,9 @@ com = scenes.scenes({**W, "house": False}, sheets_of(ISSUES), ISSUES, NOW, "comm
 os.environ.pop("NODE_KIND")
 assert len(com) == len(before), [s["k"] for s in com]
 for s in com:
-    for field in ("title", "says", "src"):
-        for loc, text in s[field].items():
+    labels = [p["label"] for key in ("places", "parts") for p in (s["data"] or {}).get(key) or []]
+    for field in [s["title"], s["says"], s["src"], *labels]:
+        for loc, text in field.items():
             assert not HOUSE.search(text), (s["k"], loc, text)
 assert any(HOUSE.search(s["says"]["en"]) for s in before), "a house node does say house"
 print("  - on a community node no sentence says house, in three languages")
@@ -206,6 +255,29 @@ assert mine["kilometre"]["figure"]["value"] == 1, mine["kilometre"]
 assert "1 of" in mine["kilometre"]["says"]["en"] and "in 1." in mine["kilometre"]["says"]["en"], mine["kilometre"]
 print("  - the route: the first seven scenes in order, from the node's own readings")
 
+
+def places(s):
+    return {p["key"]: p for p in s["data"]["places"]}
+
+
+day, week, ahead, dust = (mine[k]["data"] for k in ("day", "line", "tomorrow", "dust"))
+assert (day["shape"], week["shape"], ahead["shape"], dust["shape"]) == ("hours", "week", "rings", "fill")
+assert list(places(mine["day"])) == ["room", "yard"] and len(day["hours"]) == 24 and day["line"] == 35
+assert all(0 <= h <= 23 for h in day["hours"])
+for p in places(mine["day"]).values():
+    assert len(p["values"]) == 24 and any(v is not None for v in p["values"]), p["values"]
+assert {round(v, 1) for v in places(mine["day"])["room"]["values"] if v is not None} == {float(IN_FELT)}
+for p in places(mine["line"]).values():
+    assert len(p["over"]) == 168 and set(p["over"]) <= {True, False, None}
+    assert p["n"] == sum(v is True for v in p["over"]) and p["of"] == sum(v is not None for v in p["over"])
+assert mine["line"]["figure"]["value"] == places(mine["line"])["room"]["n"] >= 160, mine["line"]["figure"]
+for p in places(mine["tomorrow"]).values():
+    assert len(p["values"]) == 24 and all(v is None or v > 35 for v in p["values"])
+assert ahead["date"] == (datetime.now(timezone.utc) + timedelta(days=1)).date().isoformat()
+assert {k: p["value"] for k, p in places(mine["dust"]).items()} == {"room": 77.7, "yard": 11.1}, dust
+assert dust["line"] == 15, dust
+print("  - the day, the week, tomorrow and the dust come with the hours and places the page draws")
+
 for kind in ("", "community"):
     os.environ["NODE_KIND"] = kind
     theirs = answer(False)
@@ -216,6 +288,7 @@ for kind in ("", "community"):
     assert by_k(theirs)["feels"]["figure"]["value"] == float(OUT_FELT), by_k(theirs)["feels"]
     for k in ("day", "tomorrow", "line"):               # worked out with no indoor series at all
         assert not re.search(r"\bhouse\b", by_k(theirs)[k]["says"]["en"]), (kind, k, by_k(theirs)[k]["says"]["en"])
+        assert [p["key"] for p in by_k(theirs)[k]["data"]["places"]] == ["yard"], (kind, k)
 os.environ.pop("NODE_KIND")
 print("  - a stranger's scenes hold no indoor figure, name or cell, on a house and on a community node")
 

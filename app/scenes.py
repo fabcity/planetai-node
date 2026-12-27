@@ -1,5 +1,6 @@
 """The scenes of the Wall, in the order the page shows them: each a title, one figure, the word for how it was got,
-a sentence, its source and the layers it belongs to, in English, Indonesian and Spanish. `scenes(...)` is handed
+a sentence, its source, the layers it belongs to and, where the node has them, the further figures the page draws it from,
+in English, Indonesian and Spanish. `scenes(...)` is handed
 everything, so it reads no database, file or setting; app/wall.py gathers it.
 
 The sheets of the place come first, then how it feels, the day, the kilometre, tomorrow, the line and the dust, then
@@ -12,7 +13,7 @@ from __future__ import annotations
 
 import math
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from statistics import median
 from zoneinfo import ZoneInfo
 
@@ -28,6 +29,9 @@ DISTANCES = ("room", "yard", "ring", "region")
 PLACES = ("room", "yard")
 WHO = {"room": {"en": "the house", "id": "rumah", "es": "la casa"},
        "yard": {"en": "the street", "id": "jalan", "es": "la calle"}}
+AT = {**WHO, "ring": {"en": "around", "id": "sekitar", "es": "alrededor"},
+      "region": {"en": "the region", "id": "wilayah", "es": "la región"}}
+MOST = 4                                  # the most further figures one scene shows
 COMPASS = {"en": ("north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"),
            "id": ("utara", "timur laut", "timur", "tenggara", "selatan", "barat daya", "barat", "barat laut"),
            "es": ("norte", "noreste", "este", "sureste", "sur", "suroeste", "oeste", "noroeste")}
@@ -62,6 +66,27 @@ def _n(v, dp: int = 0) -> str:
     return f"{v:.{dp}f}"
 
 
+def _part(value, unit: str, label: dict) -> dict | None:
+    """One further figure of a scene, or nothing when the node has no such figure."""
+    return None if value is None or value == "" else {"figure": {"value": value, "unit": unit}, "label": label}
+
+
+def _parts(*parts) -> dict | None:
+    got = [p for p in parts if p]
+    return {"shape": "parts", "parts": got} if got else None
+
+
+def _last(values) -> float | None:
+    return next((v for v in reversed(values or []) if _num(v)), None)
+
+
+def _zone(name) -> ZoneInfo:
+    try:
+        return ZoneInfo(name or "UTC")
+    except (KeyError, ValueError):
+        return ZoneInfo("UTC")
+
+
 def _word(provenance) -> str:
     return provenance if provenance in PROVS else "model"
 
@@ -94,13 +119,13 @@ class _Wall:
         self.out: list[dict] = []
         self.used: set[str] = set()      # the issues a scene above has drawn
 
-    def add(self, k, hue, title, value, unit, word, says, src, issue=None, at=None):
+    def add(self, k, hue, title, value, unit, word, says, src, issue=None, at=None, data=None):
         mine = [_sheet(x) for x in self.layers if issue and x.get("issue") == issue]
         it = self.issues.get(issue) or {}
         self.used.update([issue] if issue else [])
         self.out.append({"k": k, "hue": f"--d-{hue}", "title": title, "figure": {"value": value, "unit": unit},
                          "word": word, "says": says, "src": src,
-                         "at": at or (it.get("time") or {}).get("at"), "layers": mine})
+                         "at": at or (it.get("time") or {}).get("at"), "layers": mine, "data": data})
 
     def readout(self, key, metric):
         rows = (self.issues.get(key) or {}).get("readouts") or []
@@ -131,7 +156,7 @@ class _Wall:
                        "Este es el kilómetro alrededor de la casa."),
             "src": _t("each sheet keeps its own source", "tiap lembaran punya sumbernya sendiri",
                       "cada lámina tiene su propia fuente"),
-            "at": max(dated, default=None), "layers": [_sheet(x) for x in self.layers]})
+            "at": max(dated, default=None), "layers": [_sheet(x) for x in self.layers], "data": None})
 
     def feels(self):
         place = next((p for p in DISTANCES if self.cell(HEAT, p)), None)
@@ -178,17 +203,28 @@ class _Wall:
                       "{w_es} se mantuvo bajo {l}° en {u} de las últimas {n} horas.",
                       w_en=_cap(WHO[first]["en"]), w_id=_cap(WHO[first]["id"]), w_es=_cap(WHO[first]["es"]), **kw)
         self.add("day", "heat", _t("The day", "Seharian", "El día"), under[first], "h", self._word_of(first), says,
-                 self.node_src(), HEAT)
+                 self.node_src(), HEAT, data=self._hours(line, got))
+
+    def _hours(self, line, got) -> dict | None:
+        """The last day hour by hour, each hour by the node's clock."""
+        it = self.issues[HEAT]
+        buckets, series = it.get("buckets") or [], it.get("series") or {}
+        if not buckets or any(len(series[p]) != len(buckets) for p in got):
+            return None
+        times = [datetime.fromisoformat(str(b)) for b in buckets]
+        tz = (it.get("week") or {}).get("tz")
+        return {"shape": "hours", "line": line, "unit": it.get("unit") or "",
+                "hours": [(t.astimezone(_zone(tz)) if tz else t).hour for t in times],
+                "places": [{"key": p, "label": AT[p], "values": [_round(v, 1) if _num(v) else None for v in series[p]]}
+                           for p in got]}
 
     def tomorrow(self):
         it, line = self.issues.get(HEAT) or {}, self.line(HEAT)
         week = it.get("week") or {}
         if line is None or not week:
             return
-        try:
-            tz = ZoneInfo(week.get("tz") or "UTC")
-        except (KeyError, ValueError):
-            tz = ZoneInfo("UTC")
+        tz = _zone(week.get("tz"))
+        usually = {}                     # place -> the usual figure of each hour of the day
         hours = {}                       # place -> the hours of tomorrow the usual hour is over the line
         for p in PLACES:
             by_hour: dict[int, list] = {}
@@ -198,6 +234,7 @@ class _Wall:
             usual = {h: median(vs) for h, vs in by_hour.items() if len(vs) >= 3}       # a usual hour needs three days
             if len(usual) >= 20:
                 hours[p] = sorted(h for h, v in usual.items() if v > line)
+                usually[p] = [_round(usual[h], 1) if h in usual else None for h in range(24)]
         if not hours:
             return
         room, yard = hours.get("room"), hours.get("yard")
@@ -229,26 +266,36 @@ class _Wall:
         self.add("tomorrow", "heat", _t("Tomorrow", "Besok", "Mañana"), len(hours[lead]) if lead else 0, "h", "model",
                  says, _t("the usual hour of the last seven days, laid over tomorrow",
                           "jam yang biasa dalam tujuh hari terakhir, diterapkan ke besok",
-                          "la hora habitual de los últimos siete días, puesta sobre mañana"), HEAT)
+                          "la hora habitual de los últimos siete días, puesta sobre mañana"), HEAT,
+                 data={"shape": "rings", "line": line, "unit": it.get("unit") or "",
+                       "date": (self.now.astimezone(tz) + timedelta(days=1)).date().isoformat(),
+                       "places": [{"key": p, "label": AT[p], "values": v} for p, v in usually.items()]})
 
     def over_line(self):
-        line, got = self._day_series()
-        if line is None or not got:
+        """The hours past the line in the last seven days, and in the last day on a node with no week kept."""
+        it, line = self.issues.get(HEAT) or {}, self.line(HEAT)
+        week = ((it.get("week") or {}).get("series")) or {}
+        series = week if any(_num(v) for p in PLACES for v in week.get(p) or []) else it.get("series") or {}
+        flags = {p: [v > line if _num(v) else None for v in series.get(p) or []] for p in PLACES} if line is not None else {}
+        places = [{"key": p, "label": AT[p], "over": f, "n": sum(v is True for v in f),
+                   "of": sum(v is not None for v in f)} for p, f in flags.items() if any(v is not None for v in f)]
+        if not places:
             return
-        over = {p: sum(v > line for v in vs) for p, vs in got.items()}
-        first = next(iter(got))
+        first = places[0]
+        who = WHO[first["key"]]
         says = _t("{w_en} felt hotter than {l}° for {x} of the last {h} hours.",
                   "{w_id} terasa lebih panas dari {l}° selama {x} dari {h} jam terakhir.",
                   "{w_es} se sintió a más de {l}° en {x} de las últimas {h} horas.",
-                  w_en=_cap(WHO[first]["en"]), w_id=_cap(WHO[first]["id"]), w_es=_cap(WHO[first]["es"]),
-                  l=_n(line), x=over[first], h=len(got[first]))
-        if len(got) == 2:
+                  w_en=_cap(who["en"]), w_id=_cap(who["id"]), w_es=_cap(who["es"]),
+                  l=_n(line), x=first["n"], h=first["of"])
+        if len(places) == 2:
             says = _join(says, _t("The street did for {y}.", "Jalan selama {y} jam.", "La calle, durante {y}.",
-                                  y=over["yard"]))
-        self.add("line", "heat", _t("Past the line", "Melewati batas", "Por encima de la línea"), over[first], "h",
-                 self._word_of(first),
+                                  y=places[1]["n"]))
+        self.add("line", "heat", _t("Past the line", "Melewati batas", "Por encima de la línea"), first["n"], "h",
+                 self._word_of(first["key"]),
                  _join(says, _t("{l}° is the line set here.", "{l}° adalah batas yang dipakai di sini.",
-                                "{l}° es la línea fijada aquí.", l=_n(line))), self.node_src(), HEAT)
+                                "{l}° es la línea fijada aquí.", l=_n(line))), self.node_src(), HEAT,
+                 data={"shape": "week", "places": places, "line": line, "unit": it.get("unit") or ""})
 
     def dust(self):
         s = self.cell(AIR, "room")
@@ -270,8 +317,11 @@ class _Wall:
         src = _t("{n} sensors in the house", "{n} sensor di dalam rumah", "{n} sensores en casa", n=n)
         if yard:
             src = {loc: src[loc] + " · " + _t("{y} outside", "{y} di luar", "{y} fuera", y=yard)[loc] for loc in LOCS}
+        places = [{"key": p, "label": AT[p], "value": _round(self.cell(AIR, p)["value"], 1)}
+                  for p in ("room", "yard", "ring") if self.cell(AIR, p)]
         self.add("dust", "air", _t("Fine dust", "Debu halus", "Polvo fino"), _round(s["value"], 1), unit,
-                 _word(s.get("provenance")), says, src, AIR)
+                 _word(s.get("provenance")), says, src, AIR,
+                 data={"shape": "fill", "places": places, "line": line, "unit": unit})
 
     # ------------------------------------------------------------ the Wall's other scenes
 
@@ -303,8 +353,16 @@ class _Wall:
                                   "Panel {k} kW di salah satu atap ini akan menghasilkan sekitar {r} kWh.",
                                   "Un panel de {k} kW en uno de estos tejados daría unos {r} kWh.",
                                   k=_n(s["panel_kw"], 1), r=_n(s["roof_kwh"], 1)))
+        panel = _n(s["panel_kw"], 1) if _num(s.get("panel_kw")) else None
         self.add("sun", "energy", _t("Sun today", "Matahari hari ini", "El sol de hoy"), _round(s["kwh_m2"], 1),
-                 "kWh/m²", "model", says, _same("Open-Meteo"), ENERGY)
+                 "kWh/m²", "model", says, _same("Open-Meteo"), ENERGY, data=_parts(
+                     _part(_round(s["kwh_m2"], 1), "kWh", _t("on each square metre today", "di tiap meter persegi hari ini",
+                                                             "en cada metro cuadrado hoy")),
+                     _part(_round(s["roof_kwh"], 1) if panel and _num(s.get("roof_kwh")) else None, "kWh",
+                           _t("from a {k} kW panel on a roof", "dari panel {k} kW di atap",
+                              "de un panel de {k} kW en un tejado", k=panel)),
+                     _part(self.w["roofs"].get("osm_in_cells"), "", _t("roofs mapped around", "atap terpetakan di sekitar",
+                                                                       "tejados en el mapa alrededor"))))
 
     def ground(self):
         lst = self.readout(HEAT, "lst")
@@ -325,8 +383,15 @@ class _Wall:
                       "Seberapa panas tanah di sel ini, saat terakhir Landsat melihatnya dengan jelas.",
                       "Lo caliente que estaba el suelo de esta celda, la última vez que Landsat lo vio con claridad.")
         src = "Landsat" + (f" · MODIS {_n(ln['value'], 1)} °C" if ln else "")
+        warmer = _t("hotter than the land around", "lebih panas dari lahan sekitar", "más caliente que alrededor") \
+            if dl and dl["value"] >= 0 else _t("cooler than the land around", "lebih sejuk dari lahan sekitar",
+                                               "más fresco que alrededor")
         self.add("ground", "heat", _t("Ground heat", "Panas tanah", "Calor del suelo"), _round(lst["value"], 1), "°C",
-                 _word(lst.get("provenance")), says, _same(src), HEAT)
+                 _word(lst.get("provenance")), says, _same(src), HEAT, data=_parts(
+                     _part(_round(lst["value"], 1), "°C", _t("the ground in this cell", "tanah di sel ini",
+                                                             "el suelo de esta celda")),
+                     _part(_round(abs(dl["value"]), 1) if dl else None, "°C", warmer),
+                     _part(_round(ln["value"], 1) if ln else None, "°C", _t("at night", "pada malam hari", "de noche"))))
 
     def rain(self):
         rain = self.readout(WATER, "rain_24h_mm")
@@ -345,7 +410,13 @@ class _Wall:
                                   "El río más cercano está a {k} km.", k=river["nearest_km"]))
         self.add("rain", "water", _t("Rain", "Hujan", "Lluvia"), _round(rain["value"], 1), "mm",
                  _word(rain.get("provenance")), says, _t("Copernicus DEM 30 m · forecast", "Copernicus DEM 30 m · prakiraan",
-                    "Copernicus DEM 30 m · pronóstico"), WATER)
+                    "Copernicus DEM 30 m · pronóstico"), WATER, data=_parts(
+                     _part(_round(rain["value"], 1), "mm", _t("forecast, next 24 hours", "prakiraan 24 jam ke depan",
+                                                              "previsto en 24 horas")),
+                     _part(_round(up["value"], 1) if up else None, "ha", _t("drains through here", "mengalir lewat sini",
+                                                                            "desagua por aquí")),
+                     _part(river["nearest_km"] if river else None, "km", _t("to the nearest river",
+                                                                            "ke sungai terdekat", "al río más cercano"))))
 
     def around(self):
         ring, stations = self.cell(AIR, "ring"), self.w.get("stations") or []
@@ -361,7 +432,15 @@ class _Wall:
                     "Tiap titik adalah satu dari {n} stasiun di sekitar rumah, merah pada jam ketika bacaannya "
                     "melewati batas.",
                     "Cada punto es una de las {n} estaciones alrededor de la casa, roja en la hora en que marca por "
-                    "encima de la línea.", n=len(stations)), src, AIR)
+                    "encima de la línea.", n=len(stations)), src, AIR,
+                 data=self._dots([(_last(x.get("pm25")), False) for x in stations]))
+
+    def _dots(self, got) -> dict | None:
+        """One dot a station, red where its last figure is over the line. No name and no point goes with it."""
+        line = self.line(AIR)
+        dots = [{"value": _round(v, 1), "over": line is not None and v > line, "ringed": ringed}
+                for v, ringed in got if _num(v)]
+        return {"shape": "dots", "dots": dots, "line": line} if dots else None
 
     def smoke(self):
         sm = self.w.get("smoke")
@@ -373,7 +452,10 @@ class _Wall:
                     "Asap di arah {id}, {a} sampai {b} km. Angin membawanya ke sini.",
                     "Humo hacia el {es}, de {a} a {b} km. El viento lo trae hacia aquí.",
                     **{loc: COMPASS[loc][sm["sector"]] for loc in LOCS}, **kw),
-                 _t("public stations around", "stasiun publik di sekitar", "estaciones públicas de alrededor"))
+                 _t("public stations around", "stasiun publik di sekitar", "estaciones públicas de alrededor"),
+                 data={"shape": "rose", "sector": sm["sector"], "parts": [_part(
+                     f"{sm['from']}–{sm['to']}", "km", _t("smoke to the {en}", "asap di arah {id}", "humo hacia el {es}",
+                                                         **{loc: COMPASS[loc][sm["sector"]] for loc in LOCS}))]})
 
     def change(self):
         c = self.w.get("change")
@@ -386,7 +468,9 @@ class _Wall:
                     "Tanah yang tampak berbeda pada {b} dibanding {a}. Satelit melihat bahwa ia berubah. Orang yang "
                     "berjalan ke sana bisa menceritakan apa yang terjadi.",
                     "Suelo que en {b} se veía distinto que en {a}. El satélite ve que cambió. Quien camine hasta "
-                    "allí puede contar qué pasó.", a=c["a"], b=c["b"]), _same("AlphaEarth"), LAND)
+                    "allí puede contar qué pasó.", a=c["a"], b=c["b"]), _same("AlphaEarth"), LAND, data=_parts(
+                     _part(_round(c["ha"]), "ha", _t("changed from {a} to {b}", "berubah dari {a} ke {b}",
+                                                     "cambió de {a} a {b}", a=c["a"], b=c["b"]))))
 
     def lab(self):
         lab = self.w.get("lab")
@@ -400,7 +484,8 @@ class _Wall:
                     "{n} es el fab lab más cercano, a {k} km de la casa. Un laboratorio así podría llevar aquí un "
                     "nodo comunitario.", n=lab["name"], k=lab["km"]),
                  _t("the node's record of the lab", "catatan node tentang lab itu",
-                    "la ficha del laboratorio en el nodo"))
+                    "la ficha del laboratorio en el nodo"),
+                 data=_parts(_part(lab["km"], "km", _same(lab["name"]))))
 
     def rivers(self):
         r = self.w.get("river")
@@ -410,7 +495,13 @@ class _Wall:
                  _t("The nearest river is {k} km from the house and carries {q} m³/s on average.",
                     "Sungai terdekat berjarak {k} km dari rumah dan rata-rata mengalirkan {q} m³/s.",
                     "El río más cercano está a {k} km de la casa y lleva {q} m³/s de media.",
-                    k=r["nearest_km"], q=_n(r["nearest_m3s"], 2)), _same("HydroATLAS, CC BY 4.0"))
+                    k=r["nearest_km"], q=_n(r["nearest_m3s"], 2)), _same("HydroATLAS, CC BY 4.0"), data=_parts(
+                     _part(r["nearest_km"], "km", _t("to the nearest river", "ke sungai terdekat", "al río más cercano")),
+                     _part(r["nearest_m3s"], "m³/s", _t("it carries on average", "alirannya rata-rata", "lleva de media")),
+                     _part(r.get("largest_km"), "km", _t("to the largest nearby", "ke sungai terbesar di dekat sini",
+                                                         "al mayor de la zona")),
+                     _part(r.get("largest_m3s"), "m³/s", _t("the largest carries", "sungai terbesar mengalirkan",
+                                                            "el mayor lleva"))))
 
     def grid(self):
         g = self.w.get("grid") or {}
@@ -424,9 +515,15 @@ class _Wall:
             says = _join(says, _t("The nearest large plant is {n}, {k} km away, running on {f}.",
                                   "Pembangkit besar terdekat adalah {n}, {k} km dari sini, berbahan bakar {f}.",
                                   "La gran central más cercana es {n}, a {k} km, y funciona con {f}.",
-                                  n=re.sub(r"^PLT\w+ ", "", str(plant["name"])), k=plant["km"], f=plant["fuel"]))
+                                  n=_plant(plant), k=plant["km"], f=plant["fuel"]))
+        near = [p for p in g.get("plants") or [] if p.get("large")][:2]
         self.add("grid", "energy", _t("Fossil power", "Listrik fosil", "Electricidad fósil"), g["fossil_low_pct"],
-                 "%", "model", says, _same("PLN Bali system · OpenStreetMap"), ENERGY)
+                 "%", "model", says, _same("PLN Bali system · OpenStreetMap"), ENERGY, data=_parts(
+                     _part(g["fossil_low_pct"], "%", _t("at least, from burning fuel", "setidaknya, dari bahan bakar",
+                                                        "como mínimo, de combustible")),
+                     _part(g.get("substation_km"), "km", _t("to the nearest substation", "ke gardu induk terdekat",
+                                                            "a la subestación más cercana")),
+                     *[_part(p["km"], "km", _same(f"{_plant(p)}, {p['fuel']}")) for p in near]))
 
     def basin(self):
         b = self.w.get("basin")
@@ -446,7 +543,13 @@ class _Wall:
                                   "El río más grande de la zona lleva {q} m³/s, a {k} km de la casa.",
                                   q=_n(r["largest_m3s"], 1), k=r["largest_km"]))
         self.add("basin", "water", _t("The basin", "Daerah aliran", "La cuenca"), area, "km²", "model", says,
-                 _same("HydroBASINS level 12"))
+                 _same("HydroBASINS level 12"), data=_parts(
+                     _part(p.get("sub_area"), "km²", _t("this basin", "daerah aliran ini", "esta cuenca")),
+                     _part(p.get("up_area"), "km²", _t("with all the ground upstream", "beserta semua lahan di hulu",
+                                                       "con todo el terreno aguas arriba")),
+                     _part(r["largest_m3s"] if r else None, "m³/s", _t("the largest river carries",
+                                                                       "sungai terbesar mengalirkan",
+                                                                       "el río más grande lleva"))))
 
     def sea(self):
         swell = self.readout(COAST, "swell_height_m")
@@ -474,8 +577,15 @@ class _Wall:
         if sst:
             says = _join(says, _t("The sea is at {t} °C.", "Suhu laut {t} °C.", "El mar está a {t} °C.",
                                   t=_n(sst["value"], 1)))
+        parts = [_part(_round(swell["value"], 1), "m", _t("swell", "alun", "oleaje")),
+                 _part(_round(period["value"]) if period else None, "s", _t("between crests", "antar puncak",
+                                                                            "entre crestas")),
+                 _part(_round(sst["value"], 1) if sst else None, "°C", _t("the sea", "suhu laut", "el mar"))]
+        data = _parts(*parts)
+        if frm is not None:             # with a direction, the figures stand round the side the waves come from
+            data = {"shape": "rose", "sector": _round(frm / 45) % 8, "parts": data["parts"]}
         self.add("sea", "sea", _t("Swell", "Alun", "Oleaje"), _round(swell["value"], 1), "m",
-                 _word(swell.get("provenance")), says, _same("Open-Meteo Marine"), COAST)
+                 _word(swell.get("provenance")), says, _same("Open-Meteo Marine"), COAST, data=data)
 
     def island(self):
         items = (self.w.get("island") or {}).get("items") or []
@@ -491,7 +601,8 @@ class _Wall:
                     "dari indeks udaranya. Sisanya milik warga dan usaha.",
                     "{n} estaciones por toda la isla. La marcada en {p} es del gobierno, y su cifra se calcula hacia "
                     "atrás desde su índice de aire. Las demás son de vecinos y negocios.", n=len(items), p=place),
-                 _same("Bali Air Dispatch"), at=off.get("at"))
+                 _same("Bali Air Dispatch"), at=off.get("at"),
+                 data=self._dots([(i.get("pm25"), bool(i.get("official"))) for i in items]))
 
     def kilometre(self):
         k = self.w.get("kilometre")
@@ -529,17 +640,29 @@ class _Wall:
             says = {loc: (title[loc] if len(title[loc]) <= 90 else name[loc]).rstrip(".") + "." for loc in LOCS}
             layer = next((x for x in self.layers if x.get("issue") == key), {})
             hue = layer.get("colour") if layer.get("colour") in HUES else "ground"
+            at_each = [_part(_round(c["value"], it.get("dp", 0)), it.get("unit") or "", AT[d])
+                       for d in DISTANCES if (c := self.cell(key, d))]
+            others = [_part(_round(x["value"], x.get("dp", 0)), x.get("unit") or "", _same(x.get("label") or name))
+                      for x in it.get("readouts") or [] if _num(x.get("value"))]
             self.add(f"issue-{key}", hue, name, _round(value, dp), unit or "",
-                     "example" if it.get("example") else prov if prov in PROVS else "partial", says, name, key)
+                     "example" if it.get("example") else prov if prov in PROVS else "partial", says, name, key,
+                     data=_parts(*(at_each or others)[:MOST]))
 
     def section_scenes(self):
         for sec in self.sections:
-            r = next((r for r in sec.get("readouts") or [] if _num(r.get("value")) and not _stale(r)), None)
+            rows = [r for r in sec.get("readouts") or [] if _num(r.get("value")) and not _stale(r)]
+            r = next(iter(rows), None)
             if not r:
                 continue
             title, label = _same(sec.get("title") or sec.get("id")), _same(r.get("label") or r.get("metric"))
             self.add(f"section-{sec['id']}", "ground", title, _round(r["value"], r.get("dp", 0)), r.get("unit") or "",
-                     "partial", {loc: _cap(label[loc]).rstrip(".") + "." for loc in LOCS}, title, at=r.get("at"))
+                     "partial", {loc: _cap(label[loc]).rstrip(".") + "." for loc in LOCS}, title, at=r.get("at"),
+                     data=_parts(*[_part(_round(x["value"], x.get("dp", 0)), x.get("unit") or "",
+                                         _same(x.get("label") or title)) for x in rows[:MOST]]))
+
+
+def _plant(p: dict) -> str:
+    return re.sub(r"^PLT\w+ ", "", str(p["name"]))
 
 
 def _cap(s: str) -> str:
@@ -563,4 +686,6 @@ def scenes(wall: dict, layers: list, issues: list, now: datetime, kind: str) -> 
         for scene in s.out:
             for field in ("title", "says", "src"):
                 scene[field] = {loc: placewords.swap(text, loc, labels=True) for loc, text in scene[field].items()}
+            for row in [r for key in ("places", "parts") for r in (scene["data"] or {}).get(key) or []]:
+                row["label"] = {loc: placewords.swap(text, loc, labels=True) for loc, text in row["label"].items()}
     return s.out
