@@ -75,6 +75,11 @@ assert wet["rows"]["wind_rain"]["rain_hours"] == "01:00–03:00", f"01:00, 01:00
 zoned = back(datetime(2026, 11, 1, 4, tzinfo=UTC), (1, 2, 4), ZoneInfo("America/New_York"), fc_rain=lambda k: 1.0)
 assert zoned["rows"]["wind_rain"]["n"] == 3, f"the two 01:00s are an hour apart, whatever zone the store hands back: {zoned}"
 
+# the night Lord Howe goes back by half an hour, asked at 15:15 UTC: the 15:00 reading is over, the 15:30 one is to come
+howe = D.build([{"ts": datetime(2026, 4, 4, 15, m, tzinfo=UTC), "source": OM, "fc_rain": mm} for m, mm in ((0, 99.0), (30, 7.0))],
+               LINES, "Australia/Lord_Howe", datetime(2026, 4, 4, 15, 15, tzinfo=UTC), {})[0]["rows"]["wind_rain"]
+assert howe["rain_mm"] == 7, f"an hour that is over is left out of today: {howe}"
+
 # ---- the cuts: local days in Asia/Makassar, "rest" from the next whole hour to midnight
 steps = [step(3, 13, CAMS, fc_pm25=10), step(3, 14, CAMS, fc_pm25=20), step(3, 15, CAMS, fc_pm25=30),
          step(3, 23, CAMS, fc_pm25=40), step(4, 0, CAMS, fc_pm25=50), step(4, 23, CAMS, fc_pm25=60),
