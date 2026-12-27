@@ -34,7 +34,7 @@ ran = {}                      # {page: [rules]}, printed at the end: a rule that
 main = open("app/main.py").read()
 routes = set(re.findall(r'@app\.(?:get|post|put)\("(/[a-z_./{}-]*)"', main))   # paths may nest: /place/geojson
 # a pack's own routes (packs/<id>/routes.py, mounted by packs.routers() with no prefix): /forecast, /nearby
-for _f in glob.glob("packs/*/routes.py") + [f for f in glob.glob("app/*.py") if re.search(r"APIRouter\((?!prefix)", open(f).read())]:   # and every core router with no prefix
+for _f in glob.glob("packs/*/routes.py") + [f for f in glob.glob("app/*.py") if "APIRouter(" in open(f).read()]:   # and every core router with no prefix
     routes |= set(re.findall(r'@router\.(?:get|post|put)\("(/[a-z_./{}-]*)"', open(_f).read()))
 # app/issues/api.py is an APIRouter mounted with include_router, and this FastAPI version defers
 # that — app.routes holds an _IncludedRouter with no .path, so nothing here can see /issues by
@@ -42,6 +42,9 @@ for _f in glob.glob("packs/*/routes.py") + [f for f in glob.glob("app/*.py") if 
 _api = open("app/issues/api.py").read()
 _prefix = (re.search(r'APIRouter\(prefix="([^"]+)"', _api) or [None, ""])[1]
 routes |= {(_prefix + p) or "/" for p in re.findall(r'@router\.(?:get|post|put)\("([^"]*)"', _api)}
+# app/kilometre.py and app/frame.py are routers with no prefix whose APIRouter takes arguments.
+for _f in ("app/kilometre.py", "app/frame.py"):
+    routes |= set(re.findall(r'@router\.(?:get|post|put)\("(/[a-z_./{}-]*)"', open(_f).read()))
 # app/ask.py is a router with no prefix: GET /ask/status, POST /ask, GET /docs/search.
 routes |= set(re.findall(r'@router\.(?:get|post|put)\("(/[^"]*)"', open("app/ask.py").read()))
 served = set(re.findall(r'"([a-zA-Z0-9._-]+)":\s*\(', main[main.find("COMPANIONS = {"):] if "COMPANIONS = {" in main else ""))
@@ -58,6 +61,9 @@ DOORS = {"place", "index"}
 _packs = [yaml.safe_load(open(f)) or {} for f in sorted(glob.glob("packs/*/pack.yaml"))]
 PACK_NAMES = {str(p.get("id")) for p in _packs if p.get("id")} - DOORS
 METRIC_NAMES = {str(m) for p in _packs for m in (p.get("metrics") or [])}
+# Words that are addresses here, a route, a drawing of the frame or a layer of the base map, and happen to be a pack's or a
+# metric's too.
+ADDRESSES = {"next-place.js": {"earth", "buildings"}, "next-map.js": {"earth", "buildings"}}
 
 
 def strip_comments(text):
@@ -304,8 +310,10 @@ def check(page):
     for p in sorted(x for x in _bare if x.startswith("static/") and x[len("static/"):] not in served):
         fault(f"page asks for {p}, which app/main.py's COMPANIONS allowlist does not serve")
     _called |= set(re.findall(r"[\"'`](/(?:earth|layers|issues|actions|settings|packs|health|alerts|rho|report|ask|docs)[a-z_/.-]*)", js))
-    for p in sorted({x.rstrip("/") or "/" for x in _called}):
-        if p not in routes:
+    for x in sorted(_called):
+        p = x.rstrip("/") or "/"
+        # `get('frame/' + name)`: a call that ends in a slash names a route that takes the rest
+        if p not in routes and not (x.endswith("/") and any(r.startswith(x + "{") for r in routes)):
             fault(f"page calls {p}, which app/main.py does not define")
 
     if older:
@@ -660,6 +668,8 @@ def check(page):
     for f, src in JS_SRC:
         for what, names in (("pack", PACK_NAMES), ("metric", METRIC_NAMES)):
             for n in sorted(names):
+                if n in ADDRESSES.get(f, ()):
+                    continue
                 if re.search(rf"(['\"`]){re.escape(n)}\1", src) or (what == "metric" and re.search(rf"\.{re.escape(n)}\b(?!\()", src)):
                     fault(f"names the {what} {n}. The page draws what the node lists and knows none of it by name.", f)
 

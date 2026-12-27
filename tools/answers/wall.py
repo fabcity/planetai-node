@@ -109,24 +109,4 @@ def _scenes() -> list[dict]:
     return scenes
 
 
-KINDS = ("outside", "houses", "mixed", "water", "green", "built", "open")
-
-
-def _kilometre() -> dict:
-    """A made-up kilometre: hexagons of 188 m in rings round the middle, each given a kind by where it falls."""
-    side, rows = 100, []
-    spots = [(q, r) for q in range(-5, 6) for r in range(-5, 6)]
-    spots = [(side * math.sqrt(3) * (q + r / 2), side * 1.5 * r, q, r) for q, r in spots]
-    for x, y, q, r in sorted((s for s in spots if math.hypot(s[0], s[1]) <= 1000), key=lambda s: math.hypot(s[0], s[1])):
-        kind = KINDS[1 + (q * 7 + r * 13) % (len(KINDS) - 1)] if math.hypot(x, y) < 850 else "outside"
-        ring = [[round(x + side * math.sin(i * math.pi / 3)), round(y + side * math.cos(i * math.pi / 3))] for i in range(7)]
-        rows.append({"n": len(rows) + 1, "outline": ring, "kind": {"key": kind, **_t(WORDS[kind])}})
-    of = [row["kind"]["key"] for row in rows]
-    return {"list": rows, "kinds": [{"key": k, **_t(WORDS[k]), "cells": of.count(k)} for k in KINDS if k in of]}
-
-
-WORDS = {"outside": "Mostly outside the circle", "houses": "Houses", "mixed": "Houses and shops", "water": "Water",
-         "green": "Fields and trees", "built": "Mostly built", "open": "Little on the map"}
-
-
-ROUTES = {"/wall": lambda q: {"scenes": _scenes()}, "/place/kilometre": lambda q: _kilometre()}
+ROUTES = {"/wall": lambda q: {"scenes": _scenes()}}

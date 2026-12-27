@@ -243,7 +243,7 @@ def test_a_scene_says_its_day_and_how_it_was_got():
 
 
 KM = {"list": [{"n": 1, "kind": {"key": "green", "en": "Fields"}, "outline": [[0, 90], [80, -40], [-80, -40], [0, 90]]}],
-      "kinds": [{"key": "green", "en": "Fields and <trees>", "cells": 1}]}
+      "kinds": [{"key": "green", "en": "Fields and <trees>", "n": 1}]}
 KMS = f"""let asked = 0; all['place/kilometre'] = () => {{ asked++; return {json.dumps(KM)}; }}; SCENES = [scene('kilometre')];"""
 
 
@@ -252,6 +252,7 @@ def test_the_kilometre_is_cell_by_cell_in_the_nodes_words_asked_once_an_answer()
       await advance(5 * 60000); out([a, asked, h]);""")
     first, later, h = got
     assert (first, later) == (1, 2), got[:2]
+    assert '<b>1</b> Fields and' in h, h           # the count is the node's own `n`
     assert 'data-kind="green"' in h and "Fields and &lt;trees&gt;" in h and "M0 -90L80 40" in h, h
 
 

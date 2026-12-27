@@ -6,7 +6,7 @@ main. The two middlewares that apply SHARE_LEVEL and guard /mcp stay in main, be
 import os
 import secrets
 
-from fastapi import HTTPException, Request
+from fastapi import Header, HTTPException, Request
 
 import settings
 
@@ -147,6 +147,15 @@ def _bearer_ok(authorization: str, *tokens: str) -> bool:
         if t and secrets.compare_digest(given, t.encode()):
             ok = True          # no early return: the time taken must not say which token matched
     return ok
+
+
+def household(refusal: str):
+    """The check of a route that is the household's alone: this machine, ADMIN_TOKEN or ACT_TOKEN, and nothing else.
+    BACKUP_TOKEN passes the SHARE_LEVEL middleware and stops here."""
+    def check(request: Request, authorization: str = Header("")) -> None:
+        if not (_is_local(request) or _bearer_ok(authorization, os.getenv("ADMIN_TOKEN", "").strip(), ACT_TOKEN())):
+            raise HTTPException(401, refusal)
+    return check
 
 
 def _pull_ok(authorization: str) -> None:

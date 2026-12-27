@@ -19,6 +19,7 @@ import argparse
 import atexit
 import copy
 import json
+import re
 import math
 import os
 import shutil
@@ -67,6 +68,7 @@ import frame  # noqa: E402
 import h3  # noqa: E402
 import layers  # noqa: E402
 import packs  # noqa: E402
+import usable  # noqa: E402
 from PIL import Image  # noqa: E402
 
 TZ = "Asia/Makassar"
@@ -110,6 +112,7 @@ def captured() -> dict:
             if isinstance(rows, list):
                 snap[name] = [r for r in rows if not (isinstance(r, dict) and r.get("sensor_id") in indoor)]
         snap["alerts"], snap["actions"] = [], []
+        snap["effect"] = {**(snap.get("effect") or {}), "rules": []}      # nothing was asked here, so nothing worked
         (snap["issues"].get("events") or {}).update(open=[], recent=[])
     if args.packs == "all":
         rows = [(*t, "sensor", 9, DAYS.get(t[1], 0)) for t in TRIED] + list(SECTIONS_TRIED)
@@ -140,15 +143,16 @@ STORED = preview.snapshot
 preview.snapshot = lambda name: SNAP if name == args.capture else STORED(name)
 
 
-def held() -> dict:
-    """GET /layers, over the readings of the capture in place of a database."""
+def held(quiet: str = "") -> dict:
+    """GET /layers, over the readings of the capture in place of a database. `quiet` as the node reads it."""
     rows = [{"sensor_id": o["sensor_id"], "metric": o["metric"], "value": o["value"], "kind": o.get("kind") or "sensor",
              "ts": datetime.fromisoformat(o["ts"]), "cadence": o.get("cadence"),
              "nc": (o.get("meta") or {}).get("licence") == "non-commercial"}
             for o in SNAP["observations"] if o.get("value") is not None and o.get("ts")]
     told = packs.manifests()
     return json.loads(json.dumps(layers.build(layers.load(told), SNAP["issues"], rows, datetime.fromisoformat(SNAP["as_of"]),
-                                              args.kind, tz=TZ, manifests=told), default=str))
+                                              args.kind, tz=TZ, manifests=told,
+                                              quiet=timedelta(seconds=usable.beat_seconds(quiet) or 0)), default=str))
 
 
 SEA = (-21.5, 80.3)                               # the ground drawn here is made up, and lies in the open ocean
@@ -234,6 +238,8 @@ def answered(body: dict) -> tuple[int, dict]:
 
 
 TABS = answers.routes()                           # what each tab of the page asks, from tools/answers/
+TAKES = answers.sends()                           # and the changes a tab sends
+WRITES = answers.writes()                        # and the ones it sends to one address, held until the server stops
 
 class H(preview.H):
     half = None
@@ -250,8 +256,11 @@ class H(preview.H):
         if u.path == "/" and "fixture" not in q:  # the page asks this node, never a capture by its name
             return self.send(200, preview.MAIN.ui((q.get("layout") or [""])[0]).body, "text/html")
         if u.path == "/layers":
-            return self.send(200, held())
-        if u.path.startswith("/frame/"):
+            quiet = (q.get("quiet") or [""])[0]
+            if quiet and quiet not in layers.QUIET:
+                return self.send(422, {"detail": f"quiet must be one of {', '.join(layers.QUIET)}"})
+            return self.send(200, held(quiet))
+        if u.path.startswith("/frame/") and "." not in u.path and not (SHEET.half and q.get("sheet") == ["1"] and u.path in TABS):
             shape = u.path.removeprefix("/frame/")
             if shape not in frame.SHAPES:
                 return self.send(404, {"detail": "There is no such shape."})
@@ -269,18 +278,43 @@ class H(preview.H):
             return self.send(200, ask.docs_search((q.get("q") or [""])[0]))
         if u.path == "/ask/status":
             return self.send(404, {"detail": "no model is set up"})
+        if u.path.startswith("/ground/") and u.path != "/ground/meta":     # a tile the node holds, or nothing
+            if u.path.startswith("/ground/imagery/") and "/ground/imagery/tile" in TABS:
+                return self.send(200, *TABS["/ground/imagery/tile"](q))
+            return self.send(204, b"", "application/octet-stream")
         if u.path in TABS:
-            return self.send(200, TABS[u.path](q))
+            out = TABS[u.path](q)                  # a file comes with its type
+            return self.send(200, *out) if isinstance(out, tuple) else self.send(200, out)
         return super().do_GET()
 
-    def do_POST(self):                            # noqa: N802
+    def written(self, method):
+        """Hand what was sent to the tab that takes it."""
+        u = urlparse(self.path)
+        raw = self.rfile.read(int(self.headers.get("content-length") or 0))
+        form = (self.headers.get("content-type") or "").startswith("multipart/")     # a photo: only its arrival counts
         try:
-            body = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}")
+            body = {} if form else json.loads(raw or b"{}")
         except ValueError:
             return self.send(400, {"detail": "not JSON"})
-        if urlparse(self.path).path != "/actions":
-            return self.send(404, {"detail": f"this node takes no {self.path}"})
-        return self.send(*answered(body))
+        if method == "POST" and u.path == "/actions":
+            return self.send(*answered(body))
+        for under, take in TAKES.items():
+            if u.path == under or u.path.startswith(under + "/"):
+                return self.send(*take(method, u.path, body))
+        for verb, address, answer in WRITES:
+            found = verb == method and re.fullmatch(address, u.path)
+            if found:
+                return self.send(*answer(found, parse_qs(u.query), body))
+        return self.send(404, {"detail": f"this node takes no {u.path}"})
+
+    def do_POST(self):                            # noqa: N802
+        return self.written("POST")
+
+    def do_PATCH(self):                           # noqa: N802
+        return self.written("PATCH")
+
+    def do_DELETE(self):                          # noqa: N802
+        return self.written("DELETE")
 
 
 if __name__ == "__main__":

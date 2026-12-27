@@ -119,6 +119,20 @@ def alert_name(key: str) -> str:
     return _rule_names().get(key) or GROUP_WORDS.get(key) or alert or key
 
 
+def rule_word(key: str) -> str | None:
+    """A rule's own words, for a list that names rules one by one. None where its pack declares none: the issue's one
+    word for an alert would give every rule of a pack the same name."""
+    pack, _, rule = (key or "").partition("/")
+    if rule == "events":
+        return (_owned().get(pack) or {}).get("alert")
+    return _rule_names().get(key) or GROUP_WORDS.get(key)
+
+
+def named(rows: list[dict]) -> list[dict]:
+    """Rows with a `rule_id`, each with the rule's `name` where the node holds one."""
+    return [{**r, "name": w} if (w := rule_word(r.get("rule_id"))) else r for r in rows]
+
+
 def verdict(metric: str, status: str, a: dict, u: dict) -> str:
     """helps · no_clear_difference · worse · too_early · gone, from the row's status and the two groups' medians
     (summarise's `a` and `u`). `helps` also needs the house's own net change to be a fall, as the pages expect."""

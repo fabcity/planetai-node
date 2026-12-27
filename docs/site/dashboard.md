@@ -13,7 +13,7 @@ The address `/` opens one of four pages:
 | `/` | the five doors, Now, Place, Node, Data and Wall, with Set up behind the gear. The default |
 | `/?layout=mobile` | the phone page, one column. A phone opening `/` is moved here on its own, see [The phone page](#the-phone-page) |
 | `/?layout=classic` | the classic dashboard, with its ladder, its three modes and its six views, see [The classic dashboard](#the-classic-dashboard) |
-| `/?layout=next` | the new page, to try. Its Now and its Wall work so far, see [The new page, to try](#the-new-page-to-try) |
+| `/?layout=next` | the new page, to try. Now, Place, Node, Data, Map and Wall work so far, see [The new page, to try](#the-new-page-to-try) |
 
 All four read the same routes with the same token, kept in the browser as `planetai_admin` (the admin token) or
 `planetai_act` (the reply token, for closing a loop, which can answer the node and change nothing). Every file the pages load,
@@ -397,13 +397,12 @@ is more than five minutes old.
 
 ## The new page, to try
 
-There is a new page at `/?layout=next`, and so far its Now and its Wall work. The page at `/` is the same as before. To open the
+There is a new page at `/?layout=next`, and so far Now, Place, Node, Data, Map and Wall work. The page at `/` is the same as before. To open the
 new one, add `/?layout=next` to your node's address, or press **Try the new page** in Set up › This screen. **Leave this
 one**, at the foot, takes you back to `/`, and your browser does not remember the visit.
 
-The bar has all six doors: Now, Place, Map, Node, Data and Wall. A door that works here opens inside the page, and its
-name goes in the address, as in `/?layout=next#now`, so you can keep the link and the back key works. One that is not
-here yet opens the page at `/`, Map at its Place. The line at the foot says which ones those are.
+The bar has all six doors: Now, Place, Map, Node, Data and Wall. Each opens inside the page and its name goes in the
+address, as in `/?layout=next#now`, so you can keep the link and the back key works.
 
 Now begins with one sentence about how the place is at this moment. Under it every layer your node can hold is a sheet
 in a stack, and beside the stack each layer has a key with its name, its figure, when that figure is from and how it
@@ -432,6 +431,127 @@ Every figure comes from the node, from [`/layers`](api.md#get-layers) and `/issu
 works on a network with no internet, on paper and dark, on a phone and on a wall screen. If the node stops answering, the
 page keeps its last figures and says which day and hour they are from.
 
+### Its Node
+
+Node says whether the node is working and when it last heard its sensors, then goes part by part:
+
+- **What comes in, what goes out, what stays.** Press a source or a way out to read what it brings. A way out that the
+  node can switch at run time has **Pause**, when this screen is allowed to change settings, and it shows what the node
+  answered. With the share level unknown every way out is drawn shut.
+- **Its sensors, and every feed**, each sensor with the share of the last 168 hours it sent something.
+- **The packs it holds**, a hexagon each. Press one to read what it brings and follow it to its door.
+- **The Fab City Index** of the node's place, when one is chosen, with the day it was read.
+- **How far back it reaches**, and **the nodes around it**.
+- **Its cells**, see below.
+- **Kept here**: things, and the nodes linked below, and in a home who is in the house. These need a key.
+- **What you can take**, as a file to save or a request to copy.
+- **Running**, and **what this node will not do**.
+
+On a phone each part starts closed with one line about it.
+
+**Its cells** shows the area as a drawing, with the count and the square kilometres. A community node can draw a limit, by
+hand, corner by corner or with the arrows and Enter, or add cells one at a time from the ones that touch it. Both end in a
+list where you untick what you don't want, and nothing changes until you press the last key. A cell whose map is still
+being fetched is drawn as the node's own from the first moment, marked, with a line saying how many are left. **Take one
+away** says why when a cell has to stay. **Undo** stays until your next change or until you leave the page. **Redraw the
+node** asks for the sheets, the figures and the map again. A private node shows its own cell with the six around it, and a
+key to add or give back each one. A screen with no token shows the drawing and no keys.
+
+Before you add a cell the page says who outside the node is told. With the place pack on, the OpenStreetMap server the
+node asks gets the outline of each new cell, and Google Earth Engine gets it too where that is set up. The node asks for
+one cell at a time, every five minutes unless you changed how often it polls, and again every 30 days. Taking a cell back
+stops that, and what was already sent can't be called back. With the place pack off, nothing is sent.
+
+### Place, on the new page
+
+Open `/?layout=next#place`. It draws the whole kilometre around the node as a plan: buildings, the ones only the
+satellite sees in their own colour, green, water, roads and paths, the places with a name, the node's own cell, a scale
+bar and north. The legend under it lists what is drawn. Over the plan are the cells, about 188 m or 71 m across, and you take
+one by pressing it, or with the arrow keys and Enter. Esc puts it down. Beside the plan you get what the node counts in
+that cell: buildings on the map and the ones only the satellite sees, road and path, the named places, how much is roof,
+green, road, water and open ground, and how many of the other cells have less, with a line showing where it stands
+among them. The **cells** key fills each cell by what it mostly holds, and **plan** brings the plan back. Under the plan the cells are counted by kind. **Use this cell** gives you a picture, a
+drawing, the request a program would send, and a link to the cell on the Map. The files carry shapes only.
+
+Under the plan are the satellite years, which you can play or step through, the ground that changed each year, the map
+against the satellite as a hundred hexagons filled from the middle, and the names the map has. On a phone these three start folded, press
+**Open** to see one. You can keep a link to a cell, as in `/?layout=next#place/cell/12`.
+
+It needs the household's key. Without the map on the node it says which command fetches it, `planetai run place
+refresh`, and without a satellite count it says so and draws no comparison.
+
+### Data
+
+`/?layout=next#data` draws what the node has read, in seven parts, with a row of links to them at the top. On a phone the
+parts from the third one on open when you press **Open** in their header. **how to read this**, at the foot of the week,
+what can be used and what counts as now, opens a few lines that explain the drawing.
+
+- **What this node reads.** Every kind of reading with its latest figure, how many sources send it and from where, and
+  when it is from.
+- **Its week.** Seven days, hour by hour, for each issue and distance, with its usual line, the hours past it and the
+  highest hour. Press, drag or use the arrow keys to read an hour. An hour with no reading is left empty and says so.
+- **Who reads what.** The stations by distance. Press a kind of reading to see who sends it.
+- **Models and pictures.** What a model, a map or a satellite says about your place, newest first.
+- **The ledger.** The last 30 days as a calendar, the last 200 alerts by rule, and what was done and whether it worked.
+  A screen with no token sees only what the node would tell a stranger.
+- **What can be used.** A flower for each layer with five petals: it has a date, it is on time, it has no gaps, a second
+  source agrees, you are free to use it.
+- **What counts as now.** How long each layer stays on time. A dial has now in the middle and older readings further
+  out. Each layer is a petal that runs to the moment its next reading is due, with a hexagon at its last reading. Under **If they all went quiet for** the node answers what
+  it would say if every sensor and source had been silent that long, and it writes nothing. On Now, fresh still means
+  the last hour.
+
+The last lines lead to the weekly report and, on a community node, to the Workbench, both on today's page.
+
+### Map
+
+Your ground on one screen, at `/?layout=next#map`. Drag it with a finger or the mouse, pinch or use `+` and `-` to zoom,
+and with the keyboard the arrow keys move it. **Back to the node**, **1 km** and **10 km** bring it back, and so does a
+wider view if you set one up. The corner key fills the screen, `#map/full`, and Escape leaves it.
+
+Under the drawing you can have the plan, the streets, the satellite or a drone picture, each with its date and its credit
+underneath. A base your node has not fetched has no key, and one line above the map gives the command that fetches it.
+**Split view** puts the plan on one side of a line and the satellite on the other. Move the line by hand or with the arrow
+keys. The row of years changes the satellite picture, which covers your kilometre only, so nothing is drawn over it.
+
+Press a cell to read what it holds, or step through the cells with the two keys in the panel. There are two sizes of cell,
+and each cell has its own address, such as `/?layout=next#map/cell/small/12`. **Measure** takes the points you press and
+the node tells you how long the line is.
+
+The panel also has [the questions](api.md#get-questions) the node can answer about your ground, as tiles. The small pile
+on each tile has a sheet for every layer the question reads: filled where your node holds the layer, outlined where it
+holds part of it, dashed where it does not. Press a tile to read the answer, with the layers it read and their dates. The
+questions still waiting for data are folded behind one key, with their number.
+
+**Layers**, at the top of the panel, lists the layers your node names, each with its date and credit. The ones the map
+draws can be switched off and on, and switching the satellite on puts its picture underneath. The others are listed as
+having no drawing on this map.
+
+**Notes** are yours to write on the map. Under the drawing, press **point**, **line** or **area**, then press the map:
+once for a point, once for each corner of a line or an area. Write what is there and who you are, add a photo if you
+have one, and keep it. Nothing is sent to your node before you press **keep the note**. **Change** gives you the corners
+again, to move, add or take away. **Remove** waits eight seconds with **Undo** beside it. If somebody else changed the
+same note while you had it, you are shown both and asked which to keep. Drawings by an agent or by another node can be
+read and not changed.
+
+**Redraw**, beside the heading, asks your node to bring the public map in again. It says what changed, and if it fails it
+says why and the old map stays. It can run once every ten minutes. **Add what the map is missing** is for OpenStreetMap,
+which anyone can edit: a change there is public and is made by you in your own name. Once you have read that line you can
+open its editor, which starts at the middle of your node's cell. What you add can take a while to reach your node.
+
+**Files**, in the panel, saves your node's cells as a drawing (SVG) or a picture (PNG) and each map's notes as a
+spreadsheet (CSV). The drawing and the picture stop at the edge of your cells. The spreadsheet gives each note in metres
+from the middle of your cell, with no coordinates. A note that touches the cell your house stands in keeps its words, and
+its place and size are left blank. GeoJSON, KML and GPX are off on this page because they would carry where the house is.
+All of these need the household's token.
+
+It all works from the keyboard too: `p`, `l` and `a` start a point, a line or an area, Enter adds the middle of the map
+and Enter again finishes, `.` picks the next corner, the arrow keys move it, `+` adds a corner after it, Backspace takes
+it away and Escape steps back. `v` returns to looking and `m` measures. Reading the cells and the notes needs one of your
+node's tokens, and so does writing one.
+
+### Its Wall
+
 The Wall, at `/?layout=next#wall`, is made for a screen that stays on. It takes the whole screen, without the bar.
 The layers of your place land one at a time, each with its figure, how it stands and its name, and then the scenes the
 node puts together follow, one at a time, each with one figure, one sentence and where it comes from. If a pack is asking
@@ -448,9 +568,7 @@ The screen asks the node again every five minutes. If the node stops answering, 
 their day, and after an hour it says so. A screen with no token shows plain hexagons in place of the sheets' shapes. A
 screen that asks for less motion, or one too old to move well, shows one still picture that you change by key.
 
-The other four doors (place, map, node and data) open today's page at the matching place.
-On a phone the node door opens the phone page at its Node section, or the full dashboard at its
-Node view when this browser remembers **Full dashboard**. The days ahead are not here yet.
+The days ahead are not here yet.
 
 ## Times, languages and fixtures
 

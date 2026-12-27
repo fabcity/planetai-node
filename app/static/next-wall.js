@@ -268,7 +268,7 @@ const NXWall = (() => {
   function keys(scene) {
     const d = scene.data || {}, row = (cls, text, extra = '') => `<li><svg class="nx-wswatch" viewBox="-10 -11 20 22" aria-hidden="true">${hex(0, 0, 9, cls, extra)}</svg>${text}</li>`;
     if (scene.k === 'kilometre' && cellsOf().length) {
-      return (plan.kinds || []).map(k => row('nx-wcell', `<b>${esc(num(k.cells))}</b> ${esc(say(k))}`, ` data-kind="${esc(k.key)}"`)).join('');
+      return (plan.kinds || []).map(k => row('nx-wcell', `<b>${esc(num(k.n))}</b> ${esc(say(k))}`, ` data-kind="${esc(k.key)}"`)).join('');
     }
     if (d.shape === 'rings') {
       const out = d.places.slice().reverse();

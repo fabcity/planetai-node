@@ -42,7 +42,8 @@ function known(answers) {
     } else if (Array.isArray(v)) v.forEach(x => walk(x, dp));
     else if (v) {
       const own = Number.isInteger(v.dp) ? v.dp : (subjects[v.issue] || {}).dp ?? dp;    // an event is printed at its subject's decimals
-      for (const [k, x] of Object.entries(v)) { if (k === 'sensors' && Array.isArray(x)) add(x.length); walk(x, own); }
+      for (const [k, x] of Object.entries(v)) { if (k === 'sensors' && Array.isArray(x)) add(x.length); if (k.startsWith('share_') && typeof x === 'number') add(print(x * 100, 1));    // a share is printed in per cent
+ walk(x, own); }
     }
   };
   Object.values(answers).forEach(x => walk(x, null));
@@ -60,6 +61,7 @@ function look() {
     const el = t.parentElement;
     if (!t.data.trim() || !el || el.closest('script, style, dialog:not([open])') || !shown(el)) continue;
     if (el.closest('.nx-ix')) continue;                                // the number of a part of the page
+    if (el.closest('.nx-pl-scale')) continue;                          // a scale bar is metres on a drawing, a round number of them
     if (el.closest('[data-mark]')) { out.marks.push([el.getAttribute('class') || (el.closest('.nx-sfoot') ? 'foot' : ''), t.data.trim()]); continue; }
     out.text.push(t.data.trim());
     for (const m of t.data.matchAll(/[\p{L}\p{N}.,]+/gu)) {        // a word is broken when it stands on two lines
@@ -147,7 +149,7 @@ async function serve(kind, packs) {
   const first = await Promise.race([once(p.stdout, 'data').then(d => String(d[0])), once(p, 'exit').then(() => { throw no('stopped'); }),
     new Promise((_, stop) => { late = setTimeout(() => stop(no(`gave no address in ${START / 1000} seconds`)), START); })]).finally(() => clearTimeout(late));
   const base = first.match(/http:\/\/[^\s/]+/)[0], answers = {};
-  await Promise.all(['health', 'layers', 'issues', 'alerts', 'actions', 'packs'].map(async k => { answers[k] = await (await fetch(`${base}/${k}`)).json(); }));
+  await Promise.all(['health', 'layers', 'issues', 'alerts', 'actions', 'packs', 'place/kilometre?cells=small', 'place/kilometre?cells=street', 'place/kilometre/plan', 'place/gaps', 'earth'].map(async k => { answers[k] = await (await fetch(`${base}/${k}`)).json(); }));
   return { kind, packs, base, answers, may: known(answers) };
 }
 let outside = 0, opened = 0;
@@ -297,7 +299,8 @@ async function doors(browser, node, size) {
   for (const name of [...built.filter(n => n !== 'now'), 'now']) {
     if (await page.evaluate(() => location.hash === '#wall')) await page.keyboard.press('Escape');     // the Wall covers the bar
     await page.click(`[data-door="${name}"]`);
-    await page.waitForFunction(n => !document.querySelector(`#nx-${n}`).hidden, name).catch(() => {});     // the address changes after the click
+    /* the address changes first and the page follows it a moment later; a door that never shows is found below */
+    await page.waitForFunction(n => location.hash === `#${n}` && document.querySelector(`#nx-${n}`).getClientRects().length, name, { timeout: 5000 }).catch(() => {});
     (await page.evaluate(atDoor, name)).forEach(x => fail(where, x));
   }
   await close();

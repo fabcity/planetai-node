@@ -1,1 +1,107 @@
-/* The cells a node covers, on Node: nothing here yet. */
+/* The Cells part of the Node tab. The drawing sits on a dark screen beside the figures and the keys. Cyan is what the
+   node covers, amber is what is chosen, and a dashed line can be pressed. Nothing floats over the drawing on a phone. */
+.nx-c-body { display: grid; grid-template-columns: 377px minmax(0, 1fr); gap: 28px; padding: 14px; align-items: start; }
+.nx-c-map { position: relative; min-width: 0; padding: 14px; background: var(--nx-ground); color: var(--nx-ink); border: 1px solid var(--nx-wire); }
+.nx-c-frame { display: block; }
+.nx-c-drawing { touch-action: none; cursor: crosshair; }
+.nx-c-svg { display: block; width: 100%; height: auto; aspect-ratio: 1000 / 780; overflow: hidden; }
+.nx-c-svg path, .nx-c-svg circle { vector-effect: non-scaling-stroke; }
+.nx-c-road, .nx-c-water { fill: none; stroke: var(--nx-wire-on); stroke-width: 1; opacity: .9; pointer-events: none; }
+.nx-c-water { stroke: var(--nx-cyan); opacity: .45; }
+.nx-c-cell { fill: none; stroke: none; }
+.nx-c-mine { fill: var(--nx-cyan); fill-opacity: .15; stroke: var(--nx-cyan); stroke-width: 1; stroke-opacity: .6; }
+.nx-c-home { fill-opacity: .1; stroke-width: 2.5; stroke-opacity: 1; }
+.nx-c-coming { fill-opacity: .08; stroke-dasharray: 2 4; stroke-opacity: 1; }
+.nx-c-open { stroke: var(--nx-wire-on); stroke-width: 1; }
+.nx-c-may { fill: transparent; stroke: var(--nx-ink); stroke-width: 1.4; stroke-dasharray: 5 4; stroke-opacity: .85; cursor: pointer; }
+.nx-c-mine.nx-c-may { fill: var(--nx-cyan); fill-opacity: .15; }
+.nx-c-may:focus-visible { outline: none; stroke-width: 3; stroke-dasharray: none; stroke: var(--nx-ink); }
+@media (hover: hover) { .nx-c-may:hover { stroke-width: 2; stroke-dasharray: none; fill: var(--nx-ink); fill-opacity: .1; } }
+.nx-c-pick { fill: var(--nx-amber); fill-opacity: .2; stroke: var(--nx-amber); stroke-width: 2.5; stroke-dasharray: none; stroke-opacity: 1; }
+.nx-c-limit { fill: var(--nx-ink); fill-opacity: .05; stroke: var(--nx-ink); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.nx-c-corner { fill: var(--nx-ink); }
+.nx-c-first { fill: var(--nx-ground); fill-opacity: .6; stroke: var(--nx-ink); stroke-width: 2.2; }
+.nx-c-cross { fill: none; stroke: var(--nx-amber); stroke-width: 2; }
+.nx-c-num { fill: var(--nx-ink); font: 700 28px/1 var(--mono); text-anchor: middle; pointer-events: none; }
+.nx-c-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; list-style: none; font: 500 12px/1.4 var(--mono); color: var(--nx-mute); }
+.nx-c-legend li::before { content: ""; display: inline-block; width: 18px; height: 0; margin-right: 7px; border-top: 2px solid var(--nx-cyan); vertical-align: middle; }
+.nx-c-legend .nx-c-k-mine::before { border-top-color: var(--nx-cyan); }
+.nx-c-legend .nx-c-k-home::before { border-top-width: 3px; }
+.nx-c-legend .nx-c-k-coming::before { border-top: 2px dotted var(--nx-cyan); }
+.nx-c-legend .nx-c-k-may::before { border-top: 2px dashed var(--nx-ink); }
+.nx-c-legend .nx-c-k-pick::before { border-top: 3px solid var(--nx-amber); }
+.nx-c-zoom { display: flex; justify-content: flex-end; margin-top: 8px; gap: 1px; }
+
+.nx-c-panel { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.nx-c-count { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.nx-c-n { font: 600 48px/1 var(--nx-display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.nx-c-unit { font: 500 20px/1.5 var(--nx-display); }
+.nx-c-km { font: 500 14px/1.4 var(--mono); color: var(--nx-mute); }
+.nx-c-late { margin-top: -8px; font: 500 14px/1.5 var(--mono); }
+.nx-c-grown { display: flex; flex-wrap: wrap; gap: 12px 28px; list-style: none; }
+.nx-c-grown li { display: grid; grid-template-columns: 76px auto; grid-template-rows: auto auto; column-gap: 14px; row-gap: 4px; align-content: center; }
+.nx-c-grown svg { grid-row: 1 / 3; width: 76px; height: 76px; }
+.nx-c-grown b { align-self: end; font: 600 20px/1.1 var(--nx-display); }
+.nx-c-grown span { align-self: start; font: 500 12px/1.4 var(--mono); color: var(--nx-mute); }
+.nx-c-old { fill: var(--nx-ink); fill-opacity: .1; stroke: var(--nx-mute); stroke-width: 1.2; }
+.nx-c-new { fill: var(--nx-ink); fill-opacity: .2; stroke: var(--nx-ink); stroke-width: 1.2; }
+.nx-c-grown path { vector-effect: non-scaling-stroke; }
+
+.nx-c-dock { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; }
+.nx-c-dock:empty { display: none; }
+.nx-c-h { font: 600 16px/1.3 var(--nx-display); }
+.nx-c-seg { display: flex; flex-wrap: wrap; gap: 1px; }
+.nx-c-b, .nx-c-tick { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 13px; border: 0; background: var(--nx-key); box-shadow: inset 0 -2px 0 0 var(--nx-key-edge);
+  font: 600 13px/1.3 var(--mono); letter-spacing: .02em; color: var(--nx-ink); cursor: pointer; }
+.nx-c-b:hover, .nx-c-tick:hover { background: var(--nx-key-on); }
+.nx-c-b:active, .nx-c-tick:active { transform: translateY(1px); }
+.nx-c-b span { font-weight: 500; color: var(--nx-mute); }
+.nx-c-b[aria-pressed="true"] { background: var(--nx-ink); color: var(--nx-ground); box-shadow: inset 0 -4px 0 0 var(--nx-amber); }
+.nx-c-b[aria-pressed="true"] span { color: inherit; }
+.nx-c-b[aria-pressed="true"]::before { content: ""; width: 6px; height: 6px; background: var(--nx-amber); }
+.nx-c-b[data-pri] { box-shadow: inset 0 0 0 1px var(--nx-amber), inset 0 -4px 0 0 var(--nx-amber); }
+.nx-c-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.nx-c-rules { flex-direction: column; align-self: stretch; gap: 8px; }
+.nx-c-rules .nx-c-b { flex-wrap: wrap; justify-content: space-between; text-align: left; }
+.nx-c-rules .nx-c-b[aria-pressed="true"] { background: var(--nx-key-on); color: var(--nx-ink); box-shadow: inset 0 0 0 1px var(--nx-amber), inset 0 -4px 0 0 var(--nx-amber); }
+.nx-c-rules .nx-c-b[aria-pressed="true"]::before { display: none; }
+.nx-c-rules .nx-c-b span { margin-left: auto; }
+.nx-c-say, .nx-c-note { font: 500 13px/1.5 var(--mono); }
+.nx-c-note { padding-left: 10px; border-left: 2px solid var(--nx-amber); }
+.nx-c-why { list-style: none; }
+.nx-c-six { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); align-self: stretch; column-gap: 20px; list-style: none; }
+.nx-c-six li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--nx-hair); }
+.nx-c-six li > span { font: 500 13px/1.3 var(--mono); }
+
+.nx-c-list { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding-top: 14px; border-top: 1px solid var(--nx-hair); }
+.nx-c-list ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); align-self: stretch; gap: 8px; list-style: none; }
+.nx-c-tick { justify-content: flex-start; width: 100%; white-space: nowrap; }
+.nx-c-tick::before { content: ""; width: 12px; height: 12px; border: 1px solid var(--nx-ink); }
+.nx-c-tick[aria-checked="true"]::before { background: var(--nx-amber); border-color: var(--nx-amber); }
+
+.nx-c-more { border-top: 1px solid var(--nx-hair); }
+.nx-c-more summary { display: flex; align-items: center; gap: 10px; min-height: 44px; font: 600 15px/1.3 var(--nx-display); cursor: pointer; list-style: none; }
+.nx-c-more summary::-webkit-details-marker { display: none; }
+.nx-c-more summary::before { content: "+"; width: 1ch; font-family: var(--mono); }
+.nx-c-more[open] summary::before { content: "−"; }
+.nx-c-more ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); column-gap: 20px; list-style: none; }
+.nx-c-more li { display: flex; align-items: flex-start; gap: 14px; padding: 8px 0; border-bottom: 1px solid var(--nx-hair); }
+.nx-c-sign { flex: none; width: 40px; height: 40px; overflow: visible; }
+.nx-c-sign path { fill: var(--nx-ink); fill-opacity: .12; stroke: var(--nx-mute); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.nx-c-cut path { fill-opacity: .22; stroke: var(--nx-ink); }
+.nx-c-fetched path { stroke-dasharray: 2 2; }
+.nx-c-sign.nx-c-one path { fill-opacity: .3; stroke: none; }
+.nx-c-waits path { fill: none; stroke-dasharray: 1 3; }
+.nx-c-more h3 { font: 600 15px/1.3 var(--nx-display); }
+.nx-c-more p { font-size: 13px; line-height: 1.45; color: var(--nx-mute); }
+
+@media (max-width: 900px) { .nx-c-body { grid-template-columns: minmax(0, 1fr); gap: 16px; } }
+@media (max-width: 520px) {
+  .nx-c-map { padding: 8px; }
+  .nx-c-svg { aspect-ratio: 1000 / 1020; }
+  .nx-c-seg, .nx-c-zoom { align-self: stretch; }
+  .nx-c-seg { flex-direction: column; }
+  .nx-c-zoom button { flex: 1; }
+  .nx-c-n { font-size: 43px; }
+  .nx-c-grown { gap: 12px 18px; }
+}

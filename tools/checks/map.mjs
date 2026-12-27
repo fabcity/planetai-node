@@ -1,0 +1,208 @@
+/* The Map against what the node answered: a key for each base it holds and none for the others, the credit of the
+   base on screen, a cell's figures, a measured length, the seam, the addresses, and a map that moves. */
+
+const SLOW = 50;            /* ms a frame, at the middle of the run of frames */
+
+/* read in the page, so what is compared is what a person would see */
+const held = async () => {
+  const get = async path => (await fetch(path, { headers: NX.auth() })).json();
+  const [ground, plan, km, notes] = await Promise.all([get('ground/meta'), get('place/geojson?kinds=building,green,road,poi,sat'),
+    get('place/kilometre?cells=small'), get('place/maps')]);
+  let marks = 0;
+  for (const m of notes.maps) marks += (await get(`place/maps/${encodeURIComponent(m.id)}/marks`)).marks.length;
+  return { disk: ground.on_disk || {}, plan: plan.features.length, buildings: plan.features.filter(f => ['building', 'sat'].includes(f.properties.kind)).length, cells: km.list, marks };
+};
+
+const frames = async (page, box) => {
+  await page.evaluate(() => {
+    window.__gaps = []; let last = 0;
+    const tick = t => { if (last) window.__gaps.push(t - last); last = t; if (window.__gaps.length < 600) window.__frame = requestAnimationFrame(tick); };
+    window.__frame = requestAnimationFrame(tick);
+  });
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await page.mouse.move(x, y); await page.mouse.down();
+  for (let i = 1; i <= 60; i += 1) await page.mouse.move(x + 90 * Math.sin(i / 8), y + 60 * Math.cos(i / 8), { steps: 1 });
+  await page.mouse.up();
+  return page.evaluate(() => { cancelAnimationFrame(window.__frame); const g = window.__gaps.sort((a, b) => a - b); return g.length ? g[Math.floor(g.length / 2)] : null; });
+};
+
+export async function run(page) {
+  const said = [];
+  const drawn = await page.waitForFunction(() => document.querySelector('#nx-map-gl canvas') && document.querySelector('.nx-map-tools [data-v="point"]'), null, { timeout: 30000 }).then(() => true, () => false);
+  if (!drawn) return ['the map never arrived'];
+  await page.waitForLoadState('networkidle');
+  const node = await page.evaluate(held);
+  const text = sel => page.evaluate(s => (document.querySelector(s)?.textContent || '').replace(/\s+/g, ' ').trim(), sel);
+  const press = sel => page.click(sel, { timeout: 5000 });
+
+  if (await page.$('.nx-map-tabs')) said.push('the panel is open before anybody asked for it');
+  await press('#nx-map-panel [data-do="panel"]');
+
+  const bases = await page.evaluate(() => [...document.querySelectorAll('[data-do="base"]')].map(b => b.dataset.v));
+  const want = [node.plan && 'plan', node.disk.vector && 'streets', node.disk.imagery && 'satellite', node.disk.drone && 'drone'].filter(Boolean);
+  if (String(bases) !== String(want)) said.push(`the keys underneath are ${bases} and the node holds ${want}`);
+  const missing = await text('#nx-map-missing');
+  if (!node.disk.drone && !missing.includes('--only drone')) said.push(`no drone picture, and the page says "${missing}"`);
+
+  const credits = { plan: ['OpenStreetMap', 'Copernicus'], satellite: ['Contains modified Copernicus Sentinel data', 'OpenStreetMap'] };
+  for (const [base, [has, never]] of Object.entries(credits)) {
+    if (!want.includes(base)) continue;
+    await press(`[data-do="base"][data-v="${base}"]`);
+    const credit = await text('#nx-map-credit');
+    if (!credit.includes(has) || credit.includes(never)) said.push(`over the ${base} the credit reads "${credit}"`);
+    if (!/\d{4}/.test(credit)) said.push(`over the ${base} the credit gives no date: "${credit}"`);
+  }
+
+  await press('[data-do="step"][data-v="1"]');
+  const card = await page.evaluate(() => ({ n: Number(document.querySelector('.nx-map-pane h2')?.textContent.replace(/\D/g, '')), dds: [...document.querySelectorAll('.nx-map-figures dd b')].map(b => b.textContent), hash: location.hash }));
+  const cell = node.cells.find(c => c.n === card.n);
+  if (!cell) said.push(`the panel reads cell ${card.n}, and the node sent no such cell`);
+  else {
+    const shown = t => Number(t.replace(/,/g, ''));
+    if (shown(card.dds[0]) !== cell.map) said.push(`cell ${card.n} has ${cell.map} buildings and the panel says ${card.dds[0]}`);
+    if (!card.dds.map(shown).includes(cell.road_m)) said.push(`cell ${card.n} has ${cell.road_m} m of road and the panel does not say it`);
+    if (card.hash !== `#map/cell/small/${card.n}`) said.push(`cell ${card.n} stands at ${card.hash}`);
+  }
+
+  await press('[data-do="tool"][data-v="measure"]');
+  await page.locator('#nx-map-gl').scrollIntoViewIfNeeded();
+  const box = await page.locator('#nx-map-gl').boundingBox();
+  const sent = [];
+  /* the bar at the foot is measured too, along one latitude, so only the path between the two presses is kept */
+  const keep = r => {
+    const url = new URL(r.url()), ends = (url.searchParams.get('path') || '').split(';').map(p => p.split(',')[1]);
+    if (url.pathname === '/geo/measure' && ends[0] !== ends[1]) sent.push(r.json().catch(() => null));
+  };
+  page.on('response', keep);
+  for (const at of [[.45, .4], [.55, .6]]) await page.mouse.click(box.x + box.width * at[0], box.y + box.height * at[1]);
+  const total = await page.waitForSelector('.nx-map-total', { timeout: 5000 }).then(e => e.textContent(), () => '');
+  page.off('response', keep);
+  const last = (await Promise.all(sent)).pop();
+  const metres = /km$/.test(total) ? Number(total.replace(/[^\d.]/g, '')) * 1000 : Number(total.replace(/[^\d.]/g, ''));
+  if (!total || !last || Math.abs(metres - last.total_m) > (/km$/.test(total) ? 50 : .5)) said.push(`the node measured ${last && last.total_m} m and the panel says "${total}"`);
+  await press('[data-do="tool"][data-v="read"]');
+
+  if (want.includes('satellite') && want.length > 1) {
+    await press('[data-do="seam"]');
+    const at = () => page.evaluate(() => document.querySelector('#nx-map-frame').style.getPropertyValue('--nx-seam'));
+    const before = await at();
+    await page.focus('#nx-map-seam');
+    await page.keyboard.press('ArrowRight');
+    if ((await at()) === before) said.push('the arrow keys do not move the seam');
+    await press('[data-do="seam"]');
+  }
+
+  /* zoom by key and by the drawing's own keys: the bar at the foot says a new length */
+  const bar = () => text('#nx-map-scale');
+  for (const [how, move] of [['the zoom key', () => press('[data-do="zoom"][data-v="1"]')], ['the keyboard', async () => { await page.focus('#nx-map-gl canvas'); await page.keyboard.press('Equal'); }]]) {
+    const before = await bar();
+    await move();
+    const changed = await page.waitForFunction(b => (document.querySelector('#nx-map-scale').textContent || '').replace(/\s+/g, ' ').trim() !== b, before, { timeout: 5000 }).then(() => true, () => false);
+    if (!changed) said.push(`${how} does not zoom the map`);
+  }
+  await press('[data-do="ring"][data-v="1"]');
+
+  if (page.viewportSize().width <= 900) {                        // the tools go under the map here, so the bar sits at its foot
+    const gap = await page.evaluate(() => document.querySelector('.nx-map-stage').getBoundingClientRect().bottom - document.querySelector('#nx-map-scale').getBoundingClientRect().bottom);
+    if (gap < 0 || gap > 48) said.push(`the length bar is ${Math.round(gap)} px above the foot of the map`);
+  }
+
+  if (page.viewportSize().width === 1280) {
+    if (node.buildings < 5000 || node.marks < 200) said.push(`the map is timed with ${node.buildings} buildings and ${node.marks} notes`);
+    for (const base of want.filter(b => b === 'plan' || b === 'satellite')) {
+      await press(`[data-do="base"][data-v="${base}"]`);
+      await page.locator('#nx-map-gl').scrollIntoViewIfNeeded();
+      const gap = await frames(page, await page.locator('#nx-map-gl').boundingBox());
+      if (gap === null || gap > SLOW) said.push(`moving over the ${base} takes ${gap && Math.round(gap)} ms a frame`);
+    }
+  }
+
+  /* the questions are tiles two across, one opens its answer under them, and the layers switch what is drawn */
+  const tiles = await page.evaluate(() => [...document.querySelectorAll('.nx-map-asks')].filter(u => u.children.length > 1)
+    .map(u => [...u.querySelectorAll('.nx-map-ask')].slice(0, 2).map(b => b.getBoundingClientRect()).map(r => [Math.round(r.top), r.height])));
+  if (!tiles.length) said.push('no question is drawn as a tile');
+  for (const [a, b] of tiles) if (a[0] !== b[0] || a[1] < 44) said.push(`the question tiles are not two across and 44 px high: ${JSON.stringify([a, b])}`);
+  await page.focus('.nx-map-ask');
+  await page.keyboard.press('Enter');
+  if (!(await page.$('.nx-map-ask[aria-expanded="true"]')) || !(await page.$('#nx-map-answer'))) said.push('Enter on a question does not open its answer');
+  await page.keyboard.press('Enter');
+  if (await page.$('#nx-map-answer')) said.push('the answer does not close');
+  await press('[data-do="tab"][data-v="layers"]');
+  const rows = await page.evaluate(() => [...document.querySelectorAll('button.nx-map-layer')].map(b => [b.dataset.v, b.getBoundingClientRect().height]));
+  if (!rows.length && await page.evaluate(() => NX.data.layers.layers.some(l => l.pack))) said.push('the layers part switches no layer');
+  if (rows.some(([, h]) => h < 44)) said.push('a layer switch is under 44 px high');
+  for (const [v] of rows) {
+    const at = `button.nx-map-layer[data-v="${v}"]`, was = await page.getAttribute(at, 'aria-pressed');
+    await press(at);
+    if ((await page.getAttribute(at, 'aria-pressed')) === was) said.push(`the ${v} switch does not move`);
+    else await press(at);
+  }
+  await press('[data-do="tab"][data-v="read"]');
+
+  /* a note: three corners drawn with the keyboard alone, kept, taken away and brought back */
+  await press('[data-do="tab"][data-v="notes"]');
+  const before = await page.$$eval('.nx-notes-list li', l => l.length);
+  if (before < 200) said.push(`the notes list holds ${before}`);
+  await page.focus('[data-do="tool"][data-v="area"]');
+  await page.keyboard.press('Enter');
+  await page.focus('#nx-map-gl canvas');
+  /* the map glides after an arrow key, so a corner is added once it has come to rest */
+  for (const k of [null, 'ArrowRight', 'ArrowDown', 'same']) {
+    if (k && k !== 'same') await page.keyboard.press(k);
+    await page.waitForTimeout(700);
+    await page.keyboard.press('Enter');
+  }
+  if (!(await page.$('#nx-notes-words'))) said.push('an area drawn with the keyboard asks for no words');
+  else {
+    /* the widths share one made node and run at once, so this note is found by its own words */
+    const words = `a made-up yard ${Math.random().toString(36).slice(2, 8)}`, mine = `.nx-notes-list li:has-text("${words}")`;
+    await page.fill('#nx-notes-words', words);
+    await page.fill('#nx-notes-who', 'Made');
+    await press('[data-do="keep"]');
+    const kept = await page.waitForSelector(mine, { timeout: 5000 }).then(() => true, () => false);
+    if (!kept) said.push('a note kept does not join the list');
+    else {
+      await press(`${mine} [data-do="remove"]`);
+      await press('#nx-map-dock [data-do="undoremove"]');
+      if (!(await page.$(mine))) said.push('undo does not give the note back');
+      await press(`${mine} [data-do="remove"]`);
+      await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+      await page.waitForFunction(async w => !(await (await fetch('place/maps/1/marks', { headers: NX.auth() })).json()).marks.some(m => m.note === w), words, { timeout: 5000 }).catch(() => said.push('the note taken away is still in the node'));
+    }
+  }
+  const tools = await page.evaluate(() => [...document.querySelectorAll('.nx-map-tools .nx-tool')].map(b => b.getBoundingClientRect()).filter(r => r.height < 44 || r.width < 44).length);
+  if (tools) said.push('a tool under the map is under 44 px');
+  await press('[data-do="tool"][data-v="read"]');
+  await press('#nx-map-panel [data-do="panel"]');
+
+  /* the keys beside the heading and the files; the editor's address is read and never opened */
+  await press('[data-do="missing"]');
+  const door = await page.waitForSelector('.nx-notes-missing a', { timeout: 5000 }).then(a => a.evaluate(e => [e.href, e.rel, e.target]), () => null);
+  if (!door || !door[0].startsWith('https://www.openstreetmap.org/edit') || !door[1].includes('noreferrer') || door[2] !== '_blank') said.push(`the editor's link is ${JSON.stringify(door)}`);
+  await press('[data-do="missing"]');
+  await press('[data-do="redraw"]');
+  await page.waitForFunction(() => (document.querySelector('.nx-notes-state') || {}).textContent?.startsWith('Drawn again.'), null, { timeout: 12000 }).catch(() => said.push('a redraw never says how it ended'));
+  await press('#nx-map-panel [data-do="panel"]');
+  await press('[data-do="tab"][data-v="files"]');
+  for (const [v, name] of [['frame/cell.svg', 'cell.svg'], ['frame/cell.png', 'cell.png'], ['place/maps/1/notes.csv', 'notes-1.csv']]) {
+    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }).catch(() => null), press(`[data-do="save"][data-v="${v}"]`)]);
+    if (!file || file.suggestedFilename() !== name) said.push(`${v} does not save as ${name}`);
+  }
+  if (await page.evaluate(() => [...document.querySelectorAll('#nx-map-head .nx-tool, .nx-notes-files .nx-tool')].some(b => b.getBoundingClientRect().height < 44))) said.push('a key for the files is under 44 px high');
+  await press('#nx-map-panel [data-do="panel"]');
+
+  await page.evaluate(() => { location.hash = '#map/full'; });
+  if (!(await page.waitForSelector('#nx-map-frame.nx-map-big', { timeout: 3000 }).then(() => true, () => false))) said.push('#map/full does not fill the screen');
+  await page.keyboard.press('Escape');
+  if (!(await page.waitForSelector('#nx-map-frame:not(.nx-map-big)', { timeout: 3000 }).then(() => true, () => false))) said.push('Escape does not leave the full screen');
+
+  const page_ = await page.evaluate(() => ({
+    words: document.querySelector('#nx-map-frame').closest('section').innerText,
+    wide: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    small: [...document.querySelectorAll('#nx-map-frame .nx-tool')].filter(b => b.getClientRects().length).map(b => [b.textContent.trim(), b.getBoundingClientRect()]).filter(([, r]) => r.height < 44 || r.width < 24).map(([t]) => t),
+  }));
+  if (/-?\d{1,3}\.\d{4,}|\b8[0-9a-f]{14}\b/.test(page_.words)) said.push('a coordinate or a cell id is written on the page');
+  if (page_.wide) said.push('the map runs off the side');
+  if (page_.small.length) said.push(`keys too small for a finger: ${page_.small.join(', ')}`);
+  return said;
+}

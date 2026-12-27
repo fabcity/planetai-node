@@ -254,7 +254,7 @@ sentence explaining why. Provenance words are drawn in ink, in a square box, and
 Each issue's headline figure in `/issues`, and each figure in `/layers`, carries a date and a verdict. The node counts
 its age in beats, the time between two readings from that source (a sensor's cadence, five minutes for an AirGradient,
 a month for the map). A beat is never counted as less than 20 minutes, and a sensor that says no cadence is judged on
-those 20 minutes.
+those 20 minutes. The answers also say when a figure stops being on time (`due`), three beats after its date.
 
 - **this hour** (`this_hour`): the reading is no more than an hour old.
 - **on time** (`on_time`): the figure is no older than three beats.
