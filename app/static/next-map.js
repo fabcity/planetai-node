@@ -19,7 +19,7 @@
   const feature = (geometry, properties = {}) => ({ type: 'Feature', properties, geometry });
 
   const got = { meta: null, plan: null, km: {}, node: null, edge: 0, rings: {}, questions: null, marks: [], earth: null };
-  const state = { base: '', size: 'small', cell: 0, tool: 'read', year: '', seam: 0, panel: true, pane: 'read', ask: '', waits: false, off: new Set(), full: false, failed: [] };
+  const state = { base: '', size: 'small', cell: 0, tool: 'read', year: '', seam: 0, panel: true, pane: 'read', ask: '', waits: false, off: new Set(), full: false, failed: [], shut: '' };
   const points = [];                       /* what measure was pressed at: sent to the node, printed nowhere */
   const parts = [];                        /* what other parts of the tab add */
   const written = {};                      /* what each element was last given, so a poll does not take a key from a hand */
@@ -218,9 +218,11 @@
   }
   async function start() {
     if (map || !middle() || !bases().length) return;
-    if (!await library() || map) return;
+    state.shut = '';
+    if (!await library()) { state.shut = 'The map could not be opened just now.'; return; }
+    if (map) return;
     try { map = new maplibregl.Map(options('gl', sources())); }
-    catch (e) { console.error(e); state.failed.push('a drawing this browser can show'); return; }
+    catch (e) { console.error(e); state.shut = 'This browser cannot draw the map.'; return; }
     map.touchZoomRotate.disableRotation();
     map.on('load', () => { ready = true; show(); fitRing(got.rings[1]); scale(); });
     map.on('click', press);
@@ -287,7 +289,8 @@
         if (!holds(base) && how[disk]) out.push(line(words, how[disk], 'one'));
       }
     }
-    if (state.failed.length) out.push(`<p class="nx-small" role="status">The node did not send ${esc([...new Set(state.failed)].join(', '))} just now. What is drawn is what it sent before.</p>`);
+    if (state.failed.length) out.push(`<p class="nx-small" role="status">The node did not send ${esc([...new Set(state.failed)].join(', '))} just now.${ready ? ' What is drawn is what it sent before.' : ''}</p>`);
+    if (state.shut) out.push(`<p class="nx-small" role="alert">${esc(state.shut)}</p>${key('reopen', '', 'Try again', null)}`);
     return out.join('');
   }
   function credit() {
@@ -452,6 +455,7 @@
     if (list.length) choose(state.size, list[i < 0 ? 0 : (i + by + list.length) % list.length].n);
   }
   const DOES = {
+    reopen: () => start().then(render),
     base: v => { state.base = v; state.year = ''; if (state.seam) seam(0); show(); },
     zoom: v => { if (map) (v === '1' ? map.zoomIn() : map.zoomOut()); },
     ring: v => (v === 'node' ? fitNode() : fitRing(got.rings[v])),

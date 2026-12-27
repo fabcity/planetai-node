@@ -71,6 +71,21 @@ def node(steps):
     return json.loads(r.stdout.strip().splitlines()[-1])
 
 
+def test_a_map_that_could_not_be_opened_says_so_and_can_be_tried_again():
+    shut, opened = node("""delete globalThis.maplibregl; let there = false;
+      document.createElement = () => new El();
+      document.head = { appendChild: el => setImmediate(() => { if (there) { globalThis.maplibregl = { Map: FakeMap }; el.onload(); } else el.onerror(); }) };
+      await boot(); const a = $('nx-map-missing').innerHTML; there = true; press('reopen'); await tick(); out([a, [$('nx-map-missing').innerHTML, MADE.length]]);""")
+    assert "The map could not be opened" in shut and 'data-do="reopen"' in shut and "What is drawn" not in shut, shut
+    assert "could not be opened" not in opened[0] and opened[1] == 1, opened
+
+
+def test_a_browser_that_cannot_draw_the_map_is_told_so():
+    said = node("""globalThis.maplibregl = { Map: class { constructor() { throw new Error('no webgl'); } } }; console.error = () => {};
+      await boot(); out($('nx-map-missing').innerHTML);""")
+    assert "This browser cannot draw the map" in said and "The node did not send" not in said and "What is drawn" not in said, said
+
+
 def test_a_cell_reads_the_same_here_and_on_place():
     said = node("await boot('#map/cell/small/12'); out(shown());")
     for want in ("Cell 12", "Houses among green", "buildings on the map", ">109<", "more only the satellite counts", ">57<", ">1,012<", ">512<", "places the map names",
