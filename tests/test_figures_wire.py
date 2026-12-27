@@ -246,6 +246,12 @@ for k, v in one["issues"].items():
     assert all(t and (not g or not any(c.isdigit() for c in t)) and "{" not in t + g for t, g in h), f"{k}: {h[-2]}"
     es = engine.days(Cur(SNAP, EV), Settings(), DECL, 1, now=NOW, loc="es")["issues"][k]["hours"]
     assert list(es) == ["es"] and es["es"][-2] != h[-2], f"{k}: es reads {es['es'][-2]}"
+mute = engine.days(Cur(SNAP, EV), Settings(), DECL, 1, now=NOW, words=False)
+assert (mute["tz"], mute["buckets"]) == (one["tz"], one["buckets"])
+assert any(v["hours"] for v in one["issues"].values()), "the capture has hours to leave out"
+for k, v in mute["issues"].items():
+    assert v["hours"] is None and v["series"] == one["issues"][k]["series"], (k, "the same values, no sentences")
+
 print("  /issues/days: one day is /issues' own 24 values; the node counts hours over per local day; 1 to 90 days")
 
 # Across a daylight-saving change the buckets are stepped in UTC and shown in the node's zone: Madrid's 25 October holds

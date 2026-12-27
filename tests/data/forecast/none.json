@@ -27,6 +27,8 @@
       "rows": {}
     }
   ],
+  "figures": [],
+  "watches": [],
   "lines": [],
   "openmeteo": false,
   "schema": "forecast-v0"

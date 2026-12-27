@@ -233,8 +233,10 @@ for sid, temp, rh, dust in ((INDOOR, 38.3, 71, 77.7), (YARD, 31.2, 60, 11.1)):
 IN_FELT, OUT_FELT = f"{engine.apparent(38.3, 71):.1f}", f"{engine.apparent(31.2, 60):.1f}"   # over the line, both
 
 
-def answer(trusted):
+def answer(trusted, fresh=True):
     main._INDOOR["at"] = 0.0
+    if fresh:
+        wall.forget()
     a = wall.wall(SimpleNamespace(state=SimpleNamespace(share_trusted=trusted), headers={},
                                   client=SimpleNamespace(host="203.0.113.9")))
     assert set(a) == {"home", "centre", "scales", "house", "own", "hours", "stations", "island", "roofs", "lab",
@@ -291,6 +293,13 @@ for kind in ("", "community"):
         assert [p["key"] for p in by_k(theirs)[k]["data"]["places"]] == ["yard"], (kind, k)
 os.environ.pop("NODE_KIND")
 print("  - a stranger's scenes hold no indoor figure, name or cell, on a house and on a community node")
+
+answer(True)
+after = json.dumps(answer(False, fresh=False), ensure_ascii=False)
+for secret in (IN_FELT, "77.7", INDOOR, "zzatticroom"):
+    assert secret not in after, ("the household's kept copy reaches a visitor", secret)
+assert "77.7" in json.dumps(answer(True, fresh=False)), "and the household still has its own"
+print("  - a visitor who asks right after the household gets their own copy")
 
 # a second, open station beside the gate, cool all week; then the gate's thermometer is made private
 cur.execute("INSERT INTO sensors (sensor_id, source, name, lat, lon, kind, indoor, local, cadence) "

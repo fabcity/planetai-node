@@ -76,11 +76,12 @@ def day(cur, layer: dict, now: datetime, tz: str, trusted: bool) -> dict:
     """The answer for one layer. `layer` holds its key, unit, dp, line and grain, whether a model made its figure, and
     `reads`: the metrics, with either one sensor's id or the distance whose sensors are put together."""
     out = {"key": layer["key"], "unit": layer["unit"], "dp": layer["dp"], "model": layer["model"],
-           "line": layer["line"], "hours": [], "heard": 0, "of": 0}
+           "line": layer["line"], "hours": [], "low": None, "high": None, "heard": 0, "of": 0}
     if layer["grain"] != "hour":
         return out | {"why": WHY[layer["grain"]]}
     line, heard = layer["line"], _heard(cur, layer["reads"], now, tz, trusted)
     out |= {"hours": [{"at": b.isoformat(), "value": v, "over": line is not None and v > line} for b, v in heard],
+            "low": min((v for _, v in heard), default=None), "high": max((v for _, v in heard), default=None),
             "heard": len(heard), "of": HOURS}
     return out if out["hours"] else out | {"why": WHY["quiet"]}
 

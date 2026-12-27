@@ -9,7 +9,8 @@ from __future__ import annotations
 import logging
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Query, Request
 
@@ -50,7 +51,8 @@ def _issue_lines() -> dict:
     except Exception as e:  # noqa: BLE001 — the Wall reads this too; wind, rain and the sea do not need an issue file
         _warn_once("forecast: the issues did not load (%s); Next days has no air or heat rows", e)
         return {}
-    return {k: {"value": d["line"]["value"], "unit": d["line"].get("unit", d.get("unit")), "dp": d.get("dp", 0)}
+    return {k: {"value": d["line"]["value"], "unit": d["line"].get("unit", d.get("unit")), "dp": d.get("dp", 0),
+                "name": d.get("name")}
             for k in ("air", "heat") if (d := decl.get(k)) and d.get("line")}
 
 
@@ -86,10 +88,16 @@ def forecast(hours: int = 24, trusted: bool = False) -> dict:
                 WHERE sensor_id ~ '^forecast-' AND ts > now() - interval '3 hours' AND ts < now() + interval '74 hours'
                 ORDER BY ts, sensor_id, metric""")
     lat, lon = float(os.getenv("NODE_LAT", 0) or 0), float(os.getenv("NODE_LON", 0) or 0)
+    # a community's warning rules say what the node has not sent yet, so only the keeper's screen gets them, as with the
+    # heads-ups below; everyone gets the issues' own lines
+    today = now.astimezone(ZoneInfo(NODE_TZ)).date()
+    openmeteo = settings.get("FORECAST_OPENMETEO", "0") == "1"
+    coast = "coast" in {d.name for d in packs._enabled()}
+    rules = warn_pg.watching([today + timedelta(days=k) for k in range(3)], now,
+                             off=days.switched_off(openmeteo, coast)) if trusted else []
     body = days.answer(who=who, rows=rows, issue_lines=_issue_lines(), ahead=packs.ahead_lines(now, NODE_TZ), tz=NODE_TZ,
                        now=now, point={"lat": lat, "lon": lon}, hours=hours,
-                       openmeteo=settings.get("FORECAST_OPENMETEO", "0") == "1",
-                       coast="coast" in {d.name for d in packs._enabled()})
+                       openmeteo=openmeteo, coast=coast, rules=rules)
     if not trusted:
         return _for_a_stranger(body)
     # the keeper's own screen also gets each day's open heads-ups (warnings ahead), the ones not yet sent as well
