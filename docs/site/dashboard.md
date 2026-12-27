@@ -449,7 +449,7 @@ Node says whether the node is working and when it last heard its sensors, then g
 
 On a phone each part starts closed with one line about it.
 
-The other four doors (place, map, data and wall) open today's page at the matching place. The days ahead are not here
+The other three doors (map, data and wall) open today's page at the matching place. The days ahead are not here
 yet.
 
 ### Place, on the new page
