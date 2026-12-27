@@ -156,6 +156,7 @@ def _db():
         opened.append("".join(stack[-9:-1]))
     raise RuntimeError("no database in this test")
 main.db = _db
+main._HOUSE["at"] = 1e12     # there is no database here to read the node's own sensors from
 main.q = lambda sql, *a: [{"name": s.get("name")} for s in FIX["sensors"]] if "FROM sensors" in sql else []
 ask._read_forecast = lambda hours=24: None   # the Wall reads it (ask.wall_reads); never the database in this test
 import inspect                                       # noqa: E402

@@ -5,18 +5,25 @@ const EV = {}, CALLS = [], STORE = {}, TIMERS = new Map(); let TID = 0;
 globalThis.window = globalThis;
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
   getItem: k => (k in STORE ? STORE[k] : null), setItem: (k, v) => { STORE[k] = String(v); }, removeItem: k => { delete STORE[k]; } } });
-Object.defineProperty(globalThis, 'location', { configurable: true, value: { search: '?layout=next', hash: '', pathname: '/', reload() { CALLS.push(['reload']); } } });
+/* The address: a hash set by the page or by a link is a step in the browser's history, and tells the page. `gone` is where the
+   page was sent, for an address that is not this page. */
+const HISTORY = [''], GONE = []; let STEP = 0;
+Object.defineProperty(globalThis, 'location', { configurable: true, value: { search: '?layout=next', pathname: '/', reload() { CALLS.push(['reload']); },
+  get hash() { return HISTORY[STEP]; },
+  set hash(to) { const h = to && !to.startsWith('#') ? '#' + to : to; if (h === HISTORY[STEP]) return; HISTORY.splice(++STEP, Infinity, h); for (const f of EV.hashchange || []) f({}); },
+  assign(to) { GONE.push(['assign', to]); }, replace(to) { GONE.push(['replace', to]); } } });
+const back = () => { STEP--; for (const f of EV.hashchange || []) f({}); };
 class El {
   constructor() { this.innerHTML = ''; this.textContent = ''; this.hidden = false; this.dataset = {}; this.value = ''; this.on = {}; this.attrs = {}; this.disabled = false; this.open = false;
     this.classList = { set: new Set(), toggle(c, f) { (f === undefined ? !this.set.has(c) : f) ? this.set.add(c) : this.set.delete(c); }, add(c) { this.set.add(c); }, remove(c) { this.set.delete(c); }, contains(c) { return this.set.has(c); } }; }
   addEventListener(n, f) { (this.on[n] = this.on[n] || []).push(f); }
   setAttribute(k, v) { this.attrs[k] = String(v); } getAttribute(k) { return this.attrs[k] ?? null; }
-  querySelector() { return null; } prepend() {} querySelectorAll() { return []; } contains() { return false; } focus() { this.focused = (this.focused || 0) + 1; } scrollIntoView() {} showModal() { this.open = true; } close() { this.open = false; }
+  querySelector() { return null; } prepend() {} querySelectorAll() { return []; } contains() { return false; } closest() { return null; } removeAttribute(k) { delete this.attrs[k]; } focus() { this.focused = (this.focused || 0) + 1; } scrollIntoView() {} showModal() { this.open = true; } close() { this.open = false; }
 }
-const ELS = {};
+const ELS = {}, LISTS = {};            /* LISTS: what a selector finds, for the few a test needs */
 globalThis.document = { hidden: false, title: '', activeElement: null, documentElement: Object.assign(new El(), { lang: 'en' }),
   addEventListener(n, f) { (EV[n] = EV[n] || []).push(f); }, getElementById: id => (ELS[id] = ELS[id] || new El()),
-  querySelector: s => (/^#[\w-]+$/.test(s) ? document.getElementById(s.slice(1)) : null), querySelectorAll: () => [] };
+  querySelector: s => (/^#[\w-]+$/.test(s) ? document.getElementById(s.slice(1)) : null), querySelectorAll: s => LISTS[s] || [] };
 globalThis.addEventListener = (n, f) => { (EV[n] = EV[n] || []).push(f); };
 let NARROW = false; globalThis.matchMedia = () => ({ matches: NARROW, addEventListener() {} });
 globalThis.scrollY = 0; globalThis.scrollTo = () => {};
