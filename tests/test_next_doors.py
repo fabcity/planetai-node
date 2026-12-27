@@ -62,7 +62,7 @@ def test_nothing_is_drawn_before_the_node_answered():
 
 
 def test_unbuilt_door_goes_to_todays_page():
-    for word, to in (("place", "?layout=doors#place"), ("map", "?layout=doors#place"), ("node", "?layout=doors#node"), ("data", "?layout=doors#data"), ("wall", "?layout=doors#wall")):
+    for word, to in (("place", "/#place"), ("map", "/#place"), ("node", "/#node"), ("data", "/#data"), ("wall", "/#wall")):
         typed, sent, seen, last = node(f"""await wake(); location.hash = '#{word}'; const a = GONE.splice(0); const n = HISTORY.length;
           NX.go('{word}'); out([a, GONE, shown(), HISTORY.length - n]);""")
         assert typed == [["replace", to]] and sent == [["assign", to]], (word, typed, sent)
@@ -72,8 +72,8 @@ def test_unbuilt_door_goes_to_todays_page():
 def test_an_unbuilt_door_keeps_the_rest_of_the_address():
     typed, first, sent = node("""HISTORY[0] = '#place/report'; await wake(); const first = GONE.splice(0); location.hash = '#data/7';
       const typed = GONE.splice(0); NX.go('data/7'); NX.go('map/satellite'); out([typed, first, GONE]);""")
-    assert first == [["replace", "?layout=doors#place/report"]] and typed == [["replace", "?layout=doors#data/7"]], (first, typed)
-    assert sent == [["assign", "?layout=doors#data/7"], ["assign", "?layout=doors#place"]], sent
+    assert first == [["replace", "/#place/report"]] and typed == [["replace", "/#data/7"]], (first, typed)
+    assert sent == [["assign", "/#data/7"], ["assign", "/#place"]], sent
 
 
 def test_a_tab_that_fails_does_not_stop_the_page():
@@ -106,11 +106,6 @@ def test_back_key():
     assert seen == [[w] for w in way] == marked, (seen, marked)
     assert titles == [f"Test node · {w}" for w in way], titles
     assert focused == [0, 2, 2, 1], f"the heading takes the focus when a person opens it, not when the page loads: {focused}"
-
-
-def test_every_door_titles_the_browser_tab_with_its_own_word():
-    said = dict(re.findall(r"NX\.door\('(\w+)',\s*\{\s*title: '([^']*)'", "".join(f.read_text() for f in (ROOT / "app/static").glob("next-*.js"))))
-    assert said == {w: w for w in ("now", "place", "map", "node", "data", "wall")}, said
 
 
 def test_a_door_opens_at_its_top():

@@ -143,7 +143,7 @@ async def print_once(base, out):
 
             await cdp("Page.enable")
             await cdp("Emulation.setDeviceMetricsOverride", width=1440, height=900, deviceScaleFactor=2, mobile=False)
-            await cdp("Page.navigate", url=base + "/ui?layout=doors#place/report")
+            await cdp("Page.navigate", url=base + "/ui#place/report")
             state = None
             deadline = time.monotonic() + 120
             while time.monotonic() < deadline:

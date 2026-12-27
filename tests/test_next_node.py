@@ -152,8 +152,32 @@ def a_community_node_has_no_house():
     assert not re.search(r"\b(house|household|home(?! Assistant))\b", got, re.I), re.findall(r".{40}\b(?:house|household|home(?! Assistant))\b.{20}", got, re.I)
 
 
+def a_key_that_answers_and_may_not_see_the_household():
+    """The key that answers alerts is not the holder's. The node keeps the household from it, and it goes on answering."""
+    got = node("""for (const p of ['household', 'things', 'children']) ANSWERS[p] = 401;
+      STORE.planetai_act = 't'; await wake(false); out([NX.state.viewOnly, !!NX.auth().authorization, text('nx-node-home')]);""")
+    assert got[:2] == [False, True] and "key shows these" in got[2], got
+
+
+def a_round_that_fails_keeps_what_was_drawn():
+    got = node("""await wake(); const parts = ['flow', 'sensors', 'packs', 'index', 'reach', 'around', 'home'].map(k => 'nx-node-' + k), a = parts.map(html);
+      for (const k of Object.keys(ANSWERS)) if (!['health', 'layers', 'issues', 'alerts', 'actions'].includes(k)) ANSWERS[k] = 'down';
+      await NX.load(); await settle(); out([a, parts.map(html), document.getElementById('nx-node-lead').textContent]);""")
+    assert got[0] == got[1], [b[:300] for a, b in zip(*got[:2]) if a != b]
+    assert "did not answer everything" in got[2], got[2]
+
+
+def a_first_round_that_fails_says_nothing_of_the_node():
+    got = node("""for (const k of Object.keys(ANSWERS)) if (!['health', 'layers', 'issues', 'alerts', 'actions'].includes(k)) ANSWERS[k] = 'down';
+      await wake(); out([all(), document.getElementById('nx-node-lead').textContent]);""")
+    for lie in ("No sensor of its own", "The key of this node shows", "Nothing is held yet", "does not announce itself", "key shows these", "0 packs"):
+        assert lie not in got[0], lie
+    assert "did not answer everything" in got[1], got[1]
+
+
 if __name__ == "__main__":
-    for t in (every_part_is_drawn, share_unknown_shuts_every_gate, pause_shows_what_the_node_answered, a_sensor_half_heard,
+    for t in (a_key_that_answers_and_may_not_see_the_household, a_round_that_fails_keeps_what_was_drawn, a_first_round_that_fails_says_nothing_of_the_node,
+              every_part_is_drawn, share_unknown_shuts_every_gate, pause_shows_what_the_node_answered, a_sensor_half_heard,
               the_index_in_three_states, what_can_be_taken, a_stranger, around_without_presence, a_pack_pressed, the_packs_in_words_and_round, a_community_node_has_no_house):
         t()
         print(f"  ok  {t.__name__}")

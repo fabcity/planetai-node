@@ -7,6 +7,7 @@
   const FINGER = 44, TEN_MINUTES = 6e5, FRAME_HALF = 600;
   const SHARES = { roof: 'under a roof', green: 'green cover', road: 'road', water: 'water', open: 'open ground' };
   const NO_MAP = 'This node has no map of the place yet. Whoever runs it fetches one with: <code>planetai run place refresh</code>';
+  const WORKING = 'The node is working out the kilometre from its map. The first time takes longer than the rest of the page.';
   const NO_KEY = "The household's key opens this. Press unlock in the bar and type it.";
   const NO_SAT = 'No satellite count here yet.';
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -39,17 +40,26 @@
 
   /* ---- asking ---- */
   const sig = () => `${NX.state.viewOnly}|${Math.floor(Date.parse((NX.data.layers || {}).as_of || 0) / TEN_MINUTES)}`;
-  const soft = path => NX.get(path).catch(() => null);
+  const waits = new Set();   /* the sizes asked for and not yet here */
   async function km(size) {
-    try { got.km[size] = await NX.get('place/kilometre?cells=' + size); got.status = 0; }
-    catch (e) { got.km[size] = null; got.status = e.status || 1; got.why = e.message; }
+    waits.add(size);
+    if (!got.km[size]) fill();                                      /* the first answer is slow: say so until it lands */
+    try { got.km[size] = await NX.get('place/kilometre?cells=' + size); got.status = 0; return false; }
+    catch (e) {
+      const missed = !e.status || e.status >= 500;
+      if (missed && got.km[size]) { got.status = 0; return true; }   /* the one it sent before stays */
+      got.km[size] = null; got.status = e.status || 1; got.why = e.message;
+      return missed;
+    } finally { waits.delete(size); }
   }
   async function ask() {
     if (st.asked === sig()) return;
-    st.asked = sig();
-    got.frame = {}; got.paths = {};
-    const [earth, gaps, ground] = await Promise.all([soft('earth'), soft('place/gaps'), soft('place/kilometre/plan'), km(st.size)]);
-    got.earth = earth; got.gaps = gaps; got.plan = ground;
+    const round = st.asked = sig();
+    const [earth, gaps, ground, missed] = await Promise.all([NX.kept('earth', got.earth), NX.kept('place/gaps', got.gaps), NX.kept('place/kilometre/plan', got.plan), km(st.size)]);
+    if (!ground[1]) { got.frame = {}; got.paths = {}; }
+    got.earth = earth[0]; got.gaps = gaps[0]; got.plan = ground[0];
+    got.late = missed || [earth, gaps, ground].some(([, not]) => not);
+    if (got.late && st.asked === round) st.asked = 'late';          /* so the next round asks again, whatever the hour */
     fill();
     years();
     await shape(framed());
@@ -554,7 +564,7 @@
   }
   function skeleton() {
     const root = $('nx-place-in');
-    root.innerHTML = `<div class="nx-pl-top"><div><h2 class="nx-pl-title" id="nx-place-title"></h2><p class="nx-pl-meta" id="nx-place-meta"></p></div><a class="nx-go nx-pl-report" id="nx-place-report" href="?layout=doors#place/report"><b>Write a report</b><small>the place on paper, to print or keep</small></a></div>
+    root.innerHTML = `<div class="nx-pl-top"><div><h2 class="nx-pl-title" id="nx-place-title"></h2><p class="nx-pl-meta" id="nx-place-meta"></p></div><a class="nx-go nx-pl-report" id="nx-place-report" href="/?layout=doors#place/report"><b>Write a report</b><small>the place on paper, to print or keep</small></a></div>
       <nav class="nx-pl-nav" aria-label="Parts of this page">${Object.entries(PART).map(([part, [, words]]) => `<a class="nx-tool" href="#place/${part}">${words}</a>`).join('')}</nav>
       <p class="nx-lead" id="nx-place-none" hidden></p>
       <div class="nx-pl-mods" id="nx-place-mods">
@@ -587,9 +597,9 @@
   }
   function fill() {
     const k = got.km[st.size], none = drawnBy('none');
-    const why = got.status === 401 || got.status === 403 ? NO_KEY : got.status === 404 ? esc(got.why)
+    const why = waits.has(st.size) && !k ? WORKING : got.status === 401 || got.status === 403 ? NO_KEY : got.status === 404 ? esc(got.why)
       : got.status ? 'The node did not answer for the kilometre. This page asks again in a few minutes.' : k && !k.map_at ? NO_MAP : '';
-    none.innerHTML = why; none.hidden = !why;
+    none.innerHTML = why || (got.late ? NX.LATE : ''); none.hidden = !none.innerHTML;
     drawnBy('mods').hidden = !!why;
     drawnBy('report').hidden = !!why;
     if (why || !k) return;

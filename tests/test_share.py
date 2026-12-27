@@ -793,8 +793,8 @@ for _lv in ("off", "open"):
     _wb = lan.get("/workbench")
     assert _wb.status_code == 200, f"/workbench refused a stranger at SHARE_LEVEL={_lv}"
     assert 'href="/static/planetai-theme.css"' in _wb.text and 'href="/kit/' not in _wb.text, "/workbench must point the stylesheet at /static/"
-    assert 'id="nodeback"' in _wb.text and "location.replace(" not in _wb.text.split('<nav class="top"')[0].split("window.parent === window")[-1], \
-        "/workbench opened on its own stays, with a way back to Data"
+    assert "location.replace('/#data/workbench'" in _wb.text and _wb.text.index("window.parent === window") < _wb.text.index('<nav class="top"'), \
+        "/workbench opened on its own must go to the Data door's tab"
     assert 'class="nbar"' not in _wb.text, "framed in the Data door, /workbench must not draw a second bar"
     assert "planetai_theme" in _wb.text and 'data-theme="dark">' not in _wb.text.split("<head>")[0], "/workbench must take the node's register"
     assert "new URL('/static/vendor/esp-web-tools/install-button.js'" in _wb.text, "the flasher must come from this node"

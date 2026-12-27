@@ -120,7 +120,7 @@ def every(kind, packs):
             assert set(cut) == {"schema", "shape", "unit", "cells", "outline", "polygons", "lines", "note", "credit"}, sorted(cut)
             assert (cut["schema"], cut["cells"]) == ("frame-v0", 1) and cut["polygons"] + cut["lines"], (href, "nothing drawn")
         assert ask(base, "/frame/moon")[0] == 404, "no such shape, as the node says it"
-        for file in ("/frame/cell.svg", "/frame/cell.png"):             # the two files the Map saves
+        for file in ("/frame/cell.svg", "/frame/cell.png"):
             assert ask(base, file)[0] == 200, (kind, packs, file)
         assert ask(base, "/ask/status")[0] == 404, "no model on this one, and the page says so"
         hits = ask(base, "/docs/search?q=backup")[1]

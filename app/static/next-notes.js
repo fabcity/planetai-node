@@ -10,7 +10,7 @@
   const WAIT = 8000, NEAR = 14, STEP = 2;
 
   let hand = null, past = [], ahead = [];       /* the drawing in hand, and the corners it had before */
-  let away = null, told = '', failed = '', clash = null, pictures = null;
+  let away = null, told = '', failed = '', clash = null, pictures = null, saving = false;
 
   const who = () => { try { return localStorage.getItem('planetai_actor') || ''; } catch (e) { return ''; } };
   const keepWho = v => { try { localStorage.setItem('planetai_actor', v); } catch (e) { /* a private window keeps nothing */ } };
@@ -126,36 +126,44 @@
   };
 
   /* ---- keeping ---- */
-  async function mapToDrawOn() {
+  async function mapToDrawOn(actor) {
     const own = the.got.maps.filter(m => !m.agent && !m.from_node);
     let chosen = '';
     try { chosen = localStorage.getItem('planetai_place_map') || ''; } catch (e) { /* a private window keeps nothing */ }
     const held = own.find(m => String(m.id) === chosen) || own[0];
     if (held) return { id: held.id };
-    const made = await send('POST', 'place/maps', { name: 'Notes', actor: hand.who.trim() });
+    const made = await send('POST', 'place/maps', { name: 'Notes', actor });
     return made.ok ? { id: made.body.map.id } : { no: made };
   }
   const lost = r => { failed = `${refused(r)} Your words are still here and are not saved.`; };
   async function keep(seen) {
-    if (!hand) return;
+    if (!hand || saving) return;
     failed = '';
     if (!hand.words.trim() || !hand.who.trim()) { failed = 'A note needs its words and the name of who wrote it.'; return draw(); }
     keepWho(hand.who.trim());
-    const actor = hand.who.trim();
+    saving = true; draw();
+    try { await kept(hand, seen); } finally { saving = false; }
+    draw();
+  }
+  /* The person can drop this drawing and begin another before the node answers, so the answer is only for `mine`. */
+  async function kept(mine, seen) {
+    const actor = mine.who.trim(), body = { geometry: shape(mine), actor };
     let r;
-    if (hand.id === null) {
-      const on = await mapToDrawOn();
-      if (on.no) { lost(on.no); return draw(); }
-      r = await send('POST', `place/maps/${encodeURIComponent(on.id)}/marks`, { type: 'Feature', geometry: shape(hand), actor,
-        properties: { kind: hand.kind === 'point' ? 'note' : hand.kind, note: hand.words, ...(hand.image ? { image: hand.image } : {}) } });
+    if (mine.id === null) {
+      const on = await mapToDrawOn(actor);
+      if (on.no) { if (hand === mine) lost(on.no); return; }
+      r = await send('POST', `place/maps/${encodeURIComponent(on.id)}/marks`, { type: 'Feature', ...body,
+        properties: { kind: mine.kind === 'point' ? 'note' : mine.kind, note: mine.words, ...(mine.image ? { image: mine.image } : {}) } });
     } else {
-      r = await send('PATCH', `place/marks/${encodeURIComponent(hand.id)}`, { geometry: shape(hand), note: hand.words, actor, image: hand.image, seen: seen || hand.seen });
+      r = await send('PATCH', `place/marks/${encodeURIComponent(mine.id)}`, { ...body, note: mine.words, image: mine.image, seen: seen || mine.seen });
     }
-    if (r.status === 409 && r.why && r.why.mark) { clash = { say: r.why.say, theirs: r.why.mark }; return draw(); }
-    if (!r.ok) { lost(r); return draw(); }
-    const n = r.body.mark.id;
-    drop(); the.take('read'); the.show('notes');
-    told = `Note ${n} is kept.`;
+    if (!r.ok) {
+      if (hand !== mine) return;
+      if (r.status === 409 && r.why && r.why.mark) clash = { say: r.why.say, theirs: r.why.mark }; else lost(r);
+      return;
+    }
+    if (hand === mine) { drop(); the.take('read'); the.show('notes'); }
+    told = `Note ${r.body.mark.id} is kept.`;
     await the.reload();
   }
   function change(id) {
@@ -174,20 +182,20 @@
     const m = found(id);
     if (!m) return;
     if (hand && hand.id === m.id) drop();
-    away = { id: m.id, timer: setTimeout(flush, WAIT) };
+    away = { id: m.id, seen: m.updated_at, timer: setTimeout(flush, WAIT) };
     told = '';
   }
   function flush(leaving) {
     if (!away) return;
-    const { id, timer } = away;
+    const { id, seen, timer } = away;
     away = null; clearTimeout(timer);
-    const path = `place/marks/${encodeURIComponent(id)}?actor=${encodeURIComponent(who())}`;
+    const path = `place/marks/${encodeURIComponent(id)}?actor=${encodeURIComponent(who())}&seen=${encodeURIComponent(seen)}`;
     const gone = () => { the.got.marks = the.got.marks.filter(m => m.id !== id); };
     if (leaving === true) { gone(); fetch('/' + path, { method: 'DELETE', headers: { ...NX.auth() }, keepalive: true }).catch(() => {}); return; }
     gone(); draw();
     send('DELETE', path).then(r => {
       if (r.ok || r.status === 404) return;
-      told = `Note ${id} is still here. ${refused(r)}`;
+      told = `Note ${id} is still here. ${r.status === 409 && r.why && r.why.mark ? say(r.why.say) : refused(r)}`;
       the.reload();
     });
   }
@@ -250,7 +258,7 @@
       ? `<label for="nx-notes-words">the note</label><textarea id="nx-notes-words" maxlength="500" rows="3" placeholder="what is here">${esc(hand.words)}</textarea>`
         + `<label for="nx-notes-who">who wrote it</label><input id="nx-notes-who" maxlength="80" placeholder="your name" value="${esc(hand.who)}">${photoChoice()}`
       : `<p class="nx-small">Press the map for each corner${hand.kind === 'area' ? ', or the first corner again to close it' : ''}. Enter finishes, Escape drops it.</p>`;
-    const keys = hand.done ? key('keep', '', 'keep the note', ' nx-go') : key('finish', '', 'finish', ' nx-go') + key('back', '', 'undo the last corner');
+    const keys = saving ? '<p class="nx-small" role="status">keeping the note…</p>' : hand.done ? key('keep', '', 'keep the note', ' nx-go') : key('finish', '', 'finish', ' nx-go') + key('back', '', 'undo the last corner');
     const both = clash ? `<div class="nx-notes-clash" role="alert"><p>${esc(say(clash.say))}</p>`
       + `<p class="nx-kick">kept in the node now</p><p>${esc(clash.theirs.note || 'no words')}</p>`
       + `<p class="nx-kick">yours</p><p>${esc(hand.words)}</p>`

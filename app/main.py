@@ -2499,35 +2499,34 @@ def get_export(node: str, name: str):
 
 # ---------------------------------------------------------------- the GUI and its settings
 STATIC = Path(__file__).parent / "static"
-_UNKNOWN_PAGES: set = set()     # the values of UI_PAGE nobody knows that the log has already been told about
-
-
-def _front_page() -> str:
-    """The page `/` and `/ui` open: UI_PAGE, read at each request, so a change needs no restart. `next` when it is empty."""
-    v = settings.get("UI_PAGE").strip()
-    if v not in ("", "next", "doors") and v not in _UNKNOWN_PAGES:
-        _UNKNOWN_PAGES.add(v)
-        log.warning("UI_PAGE is %r, which is neither next nor doors: the new page opens", v)
-    return "doors.html" if v == "doors" or not (STATIC / "next.html").exists() else "next.html"
 
 
 @app.get("/", include_in_schema=False)
 @app.get("/ui", include_in_schema=False)
 def ui(layout: str = ""):
-    """The dashboard: one HTML file, no build step, reads the same API everything else does. UI_PAGE says which page
-    opens here: `next`, the new page, when it is empty, or `doors`, the earlier one. `?layout=next` and `?layout=doors`
-    serve theirs whatever it says, `?layout=report` the written report, `?layout=classic` the legacy dashboard,
-    `?layout=mobile` the phone page (`?layout=walk` is the same page) and `?layout=setup` Set up. All of them share the
-    same shell route, so the same share rule, and all read the same routes with the same token.
+    """The dashboard: one HTML file, no build step, reads the same API everything else does. The five doors
+    layout is the default (doors.html, docs/decisions/2026-10-07-doors.md); `?layout=classic` serves the legacy
+    dashboard instead; `?layout=mobile` serves the phone page (one column: Now, the walk out from the house, Node; `?layout=walk` is the same page); `?layout=next` serves the page that
+    is being built beside this one, with Now working and the other doors opening this one; `?layout=setup` serves Set up; `?layout=report` the written report. All of them share
+    the same shell route, so the same share rule, and all read the same routes with the same token.
 
     Sent with `cache-control: no-cache`. Without any cache header a browser is free to reuse this document for as
     long as it likes, and an ordinary reload does not always ask: after `planetai update` a screen kept running the
     previous dashboard, with the previous bugs, until someone thought to hard-reload. The node's whole update story
     depends on the page following the version."""
     from fastapi.responses import HTMLResponse
-    named = {"classic": "index.html", "mobile": "mobile.html", "walk": "mobile.html", "next": "next.html",
-             "setup": "setup.html", "doors": "doors.html", "report": "report.html"}
-    f = STATIC / (named.get(layout) or _front_page())
+    if layout == "classic":
+        f = STATIC / "index.html"
+    elif layout in ("mobile", "walk"):     # the walk was its own page for a day; it is the phone page's middle now
+        f = STATIC / "mobile.html"
+    elif layout == "next":                 # nothing remembers it: `/` stays the page everybody uses
+        f = STATIC / "next.html"
+    elif layout == "report":               # the written report, a page of its own
+        f = STATIC / "report.html"
+    elif layout == "setup":                # Set up, a page of its own: both bars link to it
+        f = STATIC / "setup.html"
+    else:
+        f = STATIC / "doors.html"
     body = f.read_text() if f.exists() else "<h1>planetai-node</h1><p>GUI not shipped in this build.</p>"
     return HTMLResponse(body, headers={"cache-control": "no-cache, must-revalidate"})
 
@@ -2553,8 +2552,7 @@ def workbench():
 
     Here it is the Data door's Workbench tab (Tomas, 27 Oct 2026: "embeds in the same data menu", reduced, offline):
     doors-data.js draws it in a frame, and workbench-node.html hides the site's nav and what a node does not need,
-    takes the doors' register, and gives a page opened on its own (the site's Connect, the node's page) one link
-    back to Data. The
+    takes the doors' register, and sends a page opened on its own (the site's Connect) to /#data/workbench. The
     flasher is vendored under /static/vendor/, and the firmware comes from this node's own copy (app/firmware.py)
     once it has one; before that, from where the site reads it."""
     from fastapi.responses import HTMLResponse, RedirectResponse

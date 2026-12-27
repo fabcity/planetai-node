@@ -165,6 +165,13 @@ def the_node_tab_draws_it_and_its_files_are_named():
     assert '"next-cells.js"' in main and '"next-cells.css"' in main
 
 
+def a_change_made_is_said_when_the_cells_do_not_come_again():
+    said, sends = node(CHOSEN + """const sending = ANSWERS['place/cells']; ANSWERS['place/cells'] = o => (o.method === 'POST' ? sending(o) : 500);
+      await press('add'); const a = text(); await press('undo'); out([a, posted('place/cells').length]);""")
+    assert "The change is made" in said and "Undo" in said, said
+    assert sends == 2, sends
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if callable(fn) and fn.__module__ == "__main__" and name != "node":

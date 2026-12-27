@@ -293,14 +293,7 @@ included, owned by the node's ID), trust on first use, `/children`. Schema `0.63
 
 Place on the new page (`/?layout=next#place`) now draws it: the plan of the whole kilometre from `GET /place/kilometre/plan`, buildings only the satellite sees in their own colour, with the cells over it. Still not on it: a note on what the map and the satellite can each be used for, keys for the satellite years on the plan, and putting a year on the map. The Map door it links to is not built.
 
-
-## 8. The new page at `/` (27 December 2026)
-
-`/` and `/ui` open the new page. Still owed: a public link set up for the earlier page does not open `/layers` and
-other routes the new page asks for, so the Wall and the reports are shared as `/ui?layout=doors#…`, and an address
-without it moves to the earlier page by itself. Those paths have to be decided before the earlier page goes. The pictures in the README show the earlier page. The earlier page goes after one more release.
-
-## 9. The report's page (27 December 2026)
+## 8. The report's page (27 December 2026)
 
 `/?layout=report` draws the long report and prints it. Still to do before a release: print on real paper in both sizes and print from Safari, where the line at the foot of each page may not show. Its headings and keys are English even when the report is written in Indonesian.
 

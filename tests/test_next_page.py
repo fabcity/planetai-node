@@ -40,10 +40,10 @@ from issues.schema import DISTANCES                                             
 
 c = TestClient(main.app)
 assert c.get("/", params={"layout": "next"}).text == HTML, "/?layout=next does not answer the new page"
-for q, f in (({}, "next.html"), ({"layout": "doors"}, "doors.html"), ({"layout": "classic"}, "index.html"),
-             ({"layout": "mobile"}, "mobile.html"), ({"layout": "nxt"}, "next.html")):
-    assert c.get("/", params=q).text == (STATIC / f).read_text(), f"{q or '/'} does not answer {f}"
-print("  · the plain address and /?layout=next answer the new page, and each named layout its own")
+for q, f in (({}, "doors.html"), ({"layout": "doors"}, "doors.html"), ({"layout": "classic"}, "index.html"),
+             ({"layout": "mobile"}, "mobile.html"), ({"layout": "nxt"}, "doors.html")):
+    assert c.get("/", params=q).text == (STATIC / f).read_text(), f"{q or '/'} does not answer {f} as it did"
+print("  · /?layout=next answers the new page, and every other address the page it had")
 
 refs = sorted(set(re.findall(r'(?:src|href)="static/([^"#?]+)', HTML)))
 assert {"tokens.css", "planetai-theme.css", "next.css", "next-core.js"} <= set(refs), refs
@@ -274,7 +274,7 @@ assert 'href="/?layout=setup"' in r and all(w in r for w in ("A_KEY", "off", "on
 assert "Now: off. Proposed: on." in r, ("a card does not say what the setting is and what it would be", r)
 r = streamed(*WORDS, ("proposal", {**SET, "current": None, "proposed": None}), ("done", WHO))
 assert "Now: blank. It can be on, off." in r and "Proposed" not in r, ("a value the node would refuse is shown as one to set", r)
-for tool, args, href in (("act", {"alert_id": 12}, "?layout=doors"), ("place_report", {"register": "paper"}, "?layout=doors#place/report"), ("run_<b>", {}, "/?layout=setup")):
+for tool, args, href in (("act", {"alert_id": 12}, "/"), ("place_report", {"register": "paper"}, "/?layout=doors#place/report"), ("run_<b>", {}, "/?layout=setup")):
     r = streamed(*WORDS, ("proposal", {"tool": tool, "args": args, "setting": None}), ("done", WHO))
     assert f'href="{href}"' in r and "<b>" not in r.replace("<b>quiet", ""), ("a proposal has nothing to press", tool, r)
 r = streamed(("proposal", SET), ("done", WHO))
@@ -719,26 +719,15 @@ r = now(asked(actor=None) + "press({answer: 'done', event: '7'}); E('nx-open').o
 assert r is True, "a new answer from the node took the words somebody was typing"
 print("  · a new answer keeps the opened layer and the words somebody is typing")
 
-# the way in: Set up, This screen, says which page opens first and links both; a locked screen shows neither
+# the way in: Set up has one link to this address, on an unlocked screen; a locked one asks for the key and shows nothing else
 setup = (STATIC / "doors-setup.js").read_text()
 screen = setup[setup.index("function sScreen("):setup.index("/* the phone's unlock")]
 for unlocked in ("true", "false"):
-    prog = ("const DOORS_TOKEN = () => '', esc = String, D = {}, sRow = r => `<p data-key=\"${r.key}\">`;\n"
-            "const SETUP = {desc: {runtime: [{key: 'UI_PAGE', value: ''}]}};\n" + screen + f"process.stdout.write(sScreen({unlocked}));")
+    prog = "const DOORS_TOKEN = () => '', esc = String, D = {};\n" + screen + f"process.stdout.write(sScreen({unlocked}));"
     r = subprocess.run(["node", "-"], input=prog, capture_output=True, text=True, check=False)
     assert r.returncode == 0, r.stderr[-800:]
-    for want in ('data-key="UI_PAGE"', '<a href="?layout=next">Open the new page</a>', '<a href="?layout=doors">Open the earlier page</a>'):
-        assert (want in r.stdout) == (unlocked == "true"), ("Set up's row for the first page", unlocked, want)
-print("  · Set up, This screen, says which page opens first and links both")
-
-# a setting drawn in a section of its own is named there, and not in the section its group would put it in
-names = setup[setup.index("const sHolds = "):setup.index("/* the section the address asks for")]
-owner = next((line for line in setup.splitlines() if line.startswith("const sOwn = ")), "")
-prog = ("const SETUP = {desc: {runtime: [{key: 'A', group: 'basics', label: 'A name'}, {key: 'UI_PAGE', group: 'basics', label: 'The first page'}, "
-        "{key: 'AUTO_UPDATE', group: 'sharing', label: 'Update by itself'}]}};\n" + owner + "\n" + names
-        + "console.log(JSON.stringify(['basics', 'screen', 'sharing', 'updates'].map(sHolds)));")
-r = subprocess.run(["node", "-"], input=prog, capture_output=True, text=True, check=False)
-assert r.returncode == 0 and json.loads(r.stdout) == ["A name", "The first page", "", "Update by itself"], (r.stdout, r.stderr[-400:])
+    assert r.stdout.count('<a href="/?layout=next">Try the new page</a>') == (unlocked == "true"), ("Set up's way to the new page", unlocked)
+print("  · Set up, This screen, links to the new page")
 
 # --- the report's own page ---------------------------------------------------------------------------------------
 web = TestClient(main.app)
