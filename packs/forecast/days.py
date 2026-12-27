@@ -16,6 +16,8 @@ from zoneinfo import ZoneInfo
 from issues.engine import _line_key, apparent
 
 OM, CAMS, MARINE, BMKG, GAP = "forecast-om", "forecast-cams", "forecast-marine", "forecast-bmkg", "forecast-gap"
+# what the adapters call them, for the answer that has to name one before it has written a row
+CALLED = {OM: "Open-Meteo forecast", CAMS: "Open-Meteo CAMS air forecast", MARINE: "Open-Meteo Marine forecast"}
 BASES = (BMKG, OM, CAMS, MARINE, GAP)
 GFSWAVE = "forecast-gfswave"    # the sea's second wave model: read by the coast pack's swell warning, never drawn here
 ATTRIBUTION = ["BMKG (Badan Meteorologi, Klimatologi, dan Geofisika), api.bmkg.go.id",
@@ -171,6 +173,60 @@ def _rows(steps, lines, end, grid, step) -> dict:
     return rows
 
 
+# what the page draws under the issues' own lines; the issues bring their own names
+NAMES = {"rain": {"en": "Rain", "id": "Hujan", "es": "Lluvia"}, "wind": {"en": "Wind", "id": "Angin", "es": "Viento"},
+         "sea": {"en": "Waves", "id": "Ombak", "es": "Olas"}}
+
+
+def _name(key: str, line: dict) -> dict:
+    return line.get("name") or {"en": key.capitalize()}
+
+
+def figures(hours: list[dict], lines: dict) -> list[dict]:
+    """The same forecast as hours to draw, one entry a figure and one source a figure: the first that has it, in the
+    order `_rows` takes them, so the drawing and the day's own row come from the same place. A figure whose issue has a
+    line carries it, and each of its hours says whether it is over, by the comparison `hours_over` counts with."""
+    step = _cadence(hours)
+
+    def felt(h):
+        return apparent(h["fc_temp"], h["fc_humidity"]) if None not in (h.get("fc_temp"), h.get("fc_humidity")) else None
+
+    def one(key, sources, read, draw, *, line=None, unit=None, dp=0, more=None):
+        for src in sources:
+            got = [(h, v) for h in hours if h["source"] == src and (v := read(h)) is not None]
+            if got:
+                dp = line.get("dp", 0) if line else dp
+                return [{"key": key, "label": _name(key, line) if line else NAMES[key], "draw": draw, "source": src,
+                         "unit": line.get("unit") if line else unit, "dp": dp, "line": line["value"] if line else None,
+                         "step": _hrs(step[src]),
+                         "hours": [{"at": h["ts"], "value": _r(v, dp), **({"over": v > line["value"]} if line else {}),
+                                    **(more(h) if more else {})} for h, v in got]}]
+        return []
+
+    heat, air = lines.get("heat"), lines.get("air")
+    return [*(one("heat", (OM, BMKG), felt, "line", line=heat) if heat else []),
+            *(one("air", (CAMS,), lambda h: h.get("fc_pm25"), "line", line=air) if air else []),
+            *one("rain", (OM, BMKG), lambda h: h.get("fc_rain"), "drops", unit="mm", dp=1),
+            *one("wind", (OM, BMKG), lambda h: h.get("fc_wind_speed"), "arrows", unit="km/h",
+                 more=lambda h: {"from": h.get("fc_wind_direction")}),
+            *one("sea", (MARINE,), lambda h: h.get("fc_wave_m"), "line", unit="m", dp=1)]
+
+
+def watches(days: list[dict], lines: dict, rules: list[dict]) -> list[dict]:
+    """What the node watches for in these days, and the days that cross it. An issue's line crosses on the days its own
+    row says "over"; a pack's warning rule (`rules`, worked out by warn_pg.watching) takes the place of the line of the
+    same name. A line with no forecast behind it is not here."""
+    out = []
+    for key in ("heat", "air"):
+        rows = [(d["date"], d["rows"][key]) for d in days if d["rows"].get(key)]
+        if key in lines and rows:
+            out.append({"key": key, "label": _name(key, lines[key]), "line": lines[key]["value"], "unit": lines[key].get("unit"),
+                        "sources": list(dict.fromkeys(r["source"] for _, r in rows)),
+                        "crosses": [date for date, r in rows if r["state"] == "over"]})
+    named = {r["key"]: r for r in rules}
+    return [named.pop(x["key"], x) for x in out] + list(named.values())
+
+
 def _sources(who: list[dict], rows: list[dict], openmeteo: bool, coast: bool) -> list[dict]:
     """One entry a source: the node's own sensor's, with `cells` for the ones that cover a territory. A source whose
     switch is on and that has no rows is named as absent; one that is off is not mentioned."""
@@ -180,7 +236,7 @@ def _sources(who: list[dict], rows: list[dict], openmeteo: bool, coast: bool) ->
         own = next((w for w in mine if w["sensor_id"] == b), mine[0] if mine else None)
         if own is None or not any(base(r["sensor_id"]) == b for r in rows):
             if (b in (OM, CAMS) and openmeteo) or (b == MARINE and openmeteo and coast):
-                out.append({"sensor_id": b, "absent": True})
+                out.append({"sensor_id": b, "name": CALLED[b], "absent": True})
             elif own is not None:
                 out.append(_source(own))
             continue
@@ -197,7 +253,7 @@ def _source(w: dict) -> dict:
 
 
 def answer(*, who: list[dict], rows: list[dict], issue_lines: dict, ahead: list[dict], tz: str, now: datetime,
-           point: dict, hours: int, openmeteo: bool, coast: bool) -> dict:
+           point: dict, hours: int, openmeteo: bool, coast: bool, rules: list[dict] | None = None) -> dict:
     """The whole GET /forecast body (schema forecast-v0) from the sensors, the readings (sensor_id, ts, metric, value;
     ts as ISO text or datetimes), the issues' lines and the packs' `ahead` lines. The dict is written out as a literal
     so tools/check_wire.py can read its keys."""
@@ -224,12 +280,15 @@ def answer(*, who: list[dict], rows: list[dict], issue_lines: dict, ahead: list[
     far = [{"sensor_id": s["sensor_id"], "km": s["km_from_node"]} for s in srcs
            if (s.get("km_from_node") or 0) > 10 and s["sensor_id"] != MARINE]
     grid = {w["sensor_id"]: answered_at(w) for w in who}
+    ahead_days = build(every, issue_lines, tz, now, grid)
     return {"point": point,
             "sources": srcs,
             "hours": own,
             "attribution": ATTRIBUTION,
             "far_from_node": far or None,
-            "days": build(every, issue_lines, tz, now, grid),
+            "days": ahead_days,
+            "figures": figures(own, issue_lines),
+            "watches": watches(ahead_days, issue_lines, rules or []),
             "lines": ahead,
             "openmeteo": openmeteo,
             "schema": "forecast-v0"}
