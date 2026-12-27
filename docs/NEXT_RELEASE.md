@@ -297,5 +297,5 @@ Place on the new page (`/?layout=next#place`) now draws it: the plan of the whol
 ## 8. The new page at `/` (27 December 2026)
 
 `/` and `/ui` open the new page. Still owed: a public link set up for the earlier page does not open `/layers` and
-other routes the new page asks for, so the Wall and the reports are shared as `/ui?layout=doors#…` until those paths
-are decided. The pictures in the README show the earlier page. The earlier page goes after one more release.
+other routes the new page asks for, so the Wall and the reports are shared as `/ui?layout=doors#…`, and an address
+without it moves to the earlier page by itself. Those paths have to be decided before the earlier page goes. The pictures in the README show the earlier page. The earlier page goes after one more release.

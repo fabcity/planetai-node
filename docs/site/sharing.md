@@ -284,7 +284,7 @@ notes above](#share-level)), and a public link hands it to anyone.
    the picture of the place, its reading, the forecast and a button to save it as a PDF. The weekly report ends in
    `/ui?layout=doors#data/report` and the Wall in `/ui?layout=doors#wall`. Put the address up to the port in `PUBLIC_URL` and the community
    bot's weekly message ends with the Place report. `/ui` is the page `/` serves. These
-   addresses open the earlier page, because the new one asks for routes that the list above does not open. `/` stays shut, because opening it would
+   addresses open the earlier page, because the new one asks for routes that the list above does not open. An address without `?layout=doors`, such as `/ui#wall`, finds those routes shut and opens the earlier page too. `/` stays shut, because opening it would
    open everything under it, which is the whole node.
 
    `/tg` is the community bot's page inside Telegram. Mount `/tg` only, once: Funnel passes everything under it, the

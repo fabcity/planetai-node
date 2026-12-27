@@ -123,6 +123,9 @@ const NX = (() => {
       await (name ? recorded(name) : live());
       Object.assign(state, { why: '' }); fault = false;
     } catch (e) {
+      /* A public link passes on only the paths it names. One made for the earlier page has none for the layers, so its
+         addresses open that page. Asked for by name, this one stays and says what is wrong. */
+      if (e.status === 404 && !name && !data.layers && !new URLSearchParams(location.search).has('layout')) { location.replace(today(here.name, here.rest || [])); return; }
       starting = e.status === 503; fault = !!e.status && !starting && !shut(e);
       Object.assign(state, { phase: shut(e) ? 'refused' : 'silent', why: e.status ? e.message : '' });
       if (shut(e)) Object.assign(data, { layers: null, issues: null, alerts: null, actions: null });   /* what it took back is not kept on a screen */

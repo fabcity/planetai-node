@@ -105,6 +105,17 @@ def test_a_door_that_did_not_load_opens_todays_page_and_never_this_one():
     assert gone == [["replace", "?layout=doors#place"], ["assign", "?layout=doors#place/years"]], gone
 
 
+def test_a_public_link_that_shuts_the_new_pages_routes_opens_the_earlier_page():
+    """A public link passes on only the paths it names. One set up for the earlier page answers 404 for /layers, and
+    the page behind an address somebody already has must still draw."""
+    shut = "location.search = '%s'; ANSWERS = {health: {node: 'Test node'}, layers: %s, issues: {issues: {}}}; HISTORY[0] = '%s'; await fire('DOMContentLoaded'); out(GONE); process.exit(0);"
+    assert node(DOORS_BUILT + shut % ("", 404, "#wall")) == [["replace", "?layout=doors#wall"]]
+    assert node(DOORS_BUILT + shut % ("", 404, "")) == [["replace", "?layout=doors#now"]]
+    assert node(DOORS_BUILT + shut % ("", 404, "#map")) == [["replace", "?layout=doors#place"]]
+    for search, answer in (("?layout=next", 404), ("", 500), ("", 503), ("", 401), ("", "'down'"), ("", "{layers: []}")):
+        assert node(DOORS_BUILT + shut % (search, answer, "#wall")) == [], (search, answer)
+
+
 def test_the_workbench_opened_on_its_own_stays():
     text = (STATIC / "workbench-node.html").read_text()
     assert "location.replace" not in text and "location.assign" not in text, "it would send a person round in a circle"
