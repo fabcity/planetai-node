@@ -90,10 +90,15 @@ def _wettest(rain: list, end: datetime, zone: ZoneInfo) -> str | None:
 
 def _next_hour(now: datetime, tz: str) -> datetime:
     """The first whole local hour from `now` on: where today's row starts, and what a figure's source must reach. The
-    step is taken in UTC, so the hour that comes twice when the clocks go back is not passed over."""
-    local = now.astimezone(ZoneInfo(tz))
-    start = local.replace(minute=0, second=0, microsecond=0)
-    return start if start >= local else (start.astimezone(timezone.utc) + timedelta(hours=1)).astimezone(start.tzinfo)
+    steps are taken in UTC, so the hour that comes twice when the clocks go back is not passed over, and of 15 minutes,
+    so a clock that changes by half an hour still gives a whole hour that is to come."""
+    zone, step = ZoneInfo(tz), timedelta(minutes=15)
+    start = now.astimezone(timezone.utc)
+    past = timedelta(minutes=start.minute % 15, seconds=start.second, microseconds=start.microsecond)
+    start += step - past if past else past
+    while start.astimezone(zone).minute:
+        start += step
+    return start.astimezone(zone)
 
 
 def switched_off(openmeteo: bool, coast: bool) -> set[str]:
