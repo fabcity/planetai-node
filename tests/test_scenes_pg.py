@@ -264,10 +264,13 @@ def places(s):
 
 day, week, ahead, dust = (mine[k]["data"] for k in ("day", "line", "tomorrow", "dust"))
 assert (day["shape"], week["shape"], ahead["shape"], dust["shape"]) == ("hours", "week", "rings", "fill")
-assert list(places(mine["day"])) == ["room", "yard"] and len(day["hours"]) == 24 and day["line"] == 35
+assert list(places(mine["day"])) == ["room", "yard"] and day["line"] == 35
+# the newest reading is a minute old, so in the first minute of an hour the running hour has none and 23 are left
+n = len(day["hours"])
+assert n in (23, 24) and f"of the last {n} hours" in mine["day"]["says"]["en"], (day["hours"], mine["day"]["says"]["en"])
 assert all(0 <= h <= 23 for h in day["hours"])
 for p in places(mine["day"]).values():
-    assert len(p["values"]) == 24 and any(v is not None for v in p["values"]), p["values"]
+    assert len(p["values"]) == n and any(v is not None for v in p["values"]), p["values"]
 assert {round(v, 1) for v in places(mine["day"])["room"]["values"] if v is not None} == {float(IN_FELT)}
 for p in places(mine["line"]).values():
     assert len(p["over"]) == 168 and set(p["over"]) <= {True, False, None}
@@ -314,7 +317,7 @@ cur.execute("UPDATE readings SET value = 55 WHERE sensor_id = %s AND metric = 't
 theirs = by_k(answer(False))
 open_felt = f"{engine.apparent(21.0, 60):.1f}"
 assert theirs["feels"]["figure"]["value"] == float(open_felt), ("a private channel reaches a stranger", theirs["feels"])
-assert theirs["day"]["figure"]["value"] >= 24 and theirs["line"]["figure"]["value"] == 0, (theirs["day"], theirs["line"])
+assert theirs["day"]["figure"]["value"] in (23, 24, 25) and theirs["line"]["figure"]["value"] == 0, (theirs["day"], theirs["line"])
 assert "should stay under" in theirs["tomorrow"]["says"]["en"], ("a private week reaches a stranger", theirs["tomorrow"])
 text = json.dumps(list(theirs.values()), ensure_ascii=False)
 assert OUT_FELT not in text and "zzwell" not in text and "zz-open" not in text, "a private figure or a station's name"
