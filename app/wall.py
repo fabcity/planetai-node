@@ -16,16 +16,21 @@ from __future__ import annotations
 import json
 import logging
 import os
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import h3
 
 import placewords
-from fastapi import APIRouter, HTTPException
+import scenes
+from fastapi import APIRouter, HTTPException, Request
 
 import packs
 import settings
+from auth import SHARE_LEVEL
 from db import db
 from issues.engine import day_buckets
 
@@ -342,6 +347,154 @@ _ROOFS = ("SELECT count(*) AS n FROM place_features WHERE kind = 'building' AND 
           "ST_DWithin(ST_Centroid(geom)::geography, ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography, %s)")
 
 
+# The ground of each res-9 patch under roofs and under green, in square metres: the shapes cut to the patch.
+_COVER = ("SELECT p.i, f.kind, sum(ST_Area(ST_Intersection(ST_MakeValid(f.geom), p.g)::geography)) AS m2 "
+          "FROM (SELECT i, ST_SetSRID(ST_GeomFromText(w), 4326) AS g FROM unnest(%s::text[]) WITH ORDINALITY AS t(w, i)) p "
+          "JOIN place_features f ON f.kind IN ('building', 'green') AND ST_Intersects(f.geom, p.g) GROUP BY p.i, f.kind")
+
+
+def _kilometre(cur, home: str, radius_m: int) -> dict | None:
+    """In how many of the patches within `radius_m` of the cell's middle roofs cover more ground than green, and in
+    how many green covers more: counted round the cell, so nothing of the house's own point enters it."""
+    centre = h3.cell_to_latlng(home)
+    near = sorted(c for c in h3.grid_disk(h3.cell_to_center_child(home, 9), 6)
+                  if h3.great_circle_distance(centre, h3.cell_to_latlng(c), unit="m") <= radius_m)
+    if not near:
+        return None
+    rings = [[*h3.cell_to_boundary(c)] for c in near]
+    cur.execute(_COVER, (["POLYGON((%s))" % ", ".join(f"{lo} {la}" for la, lo in [*r, r[0]]) for r in rings],))
+    area: dict = {}
+    for r in cur.fetchall():
+        area.setdefault(r["i"], {})[r["kind"]] = float(r["m2"] or 0)
+    roofs = sum(a.get("building", 0) > a.get("green", 0) for a in area.values())
+    green = sum(a.get("green", 0) > a.get("building", 0) for a in area.values())
+    cur.execute("SELECT max(run_at) AS at FROM place_runs")
+    at = next(iter(cur.fetchall()), {}).get("at")
+    return {"radius_m": radius_m, "patches": len(near), "roofs": roofs, "green": green,
+            "at": at.isoformat() if at else None}
+
+
+def _work(trusted: bool, private: bool, body: dict, now: datetime) -> tuple[list[dict], bool]:
+    """app/scenes.py handed what this reader may see: without a token, issues worked out with no indoor sensor and no
+    private channel. A part that cannot be read is logged and left out; the second value is False when that part was
+    the figures themselves."""
+    import layers                   # noqa: PLC0415
+    import main                     # noqa: PLC0415 — main imports this module
+    from issues import api, engine, load      # noqa: PLC0415
+    # what the readers below ask of a request: whether it is trusted, and whether it is this household's own machine
+    reader = SimpleNamespace(state=SimpleNamespace(share_trusted=trusted), headers={} if private else {"x-agent": "1"},
+                             client=SimpleNamespace(host="127.0.0.1" if private else ""))
+    issues, sheets, ok, kilometre = [], [], True, None
+    try:
+        got = api.now_in(reader, indoor=trusted, outward=not trusted)
+        manifests = packs.manifests()
+        sheets = layers.answer(got, trusted, layers.load(manifests), manifests)[0]["layers"]
+        with main.db() as con, con.cursor() as cur:
+            if not trusted:
+                cur = api._NoIndoor(cur, main._indoor_ids(), main._INDOOR["names"])
+            week = engine.days(cur, main.settings, load(), 7, now, shows_private=private, words=False)
+        for key, it in (got.get("issues") or {}).items():
+            series = (week["issues"].get(key) or {}).get("series")
+            issues.append({**it, "key": key,
+                           "week": {"tz": week["tz"], "buckets": week["buckets"], "series": series} if series else None})
+        issues += [{**s, "section": True} for s in got.get("sections") or []]
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        log.warning("wall: the scenes are short of their figures (%s: %s)", type(e).__name__, str(e)[:160])
+    if body.get("roofs"):
+        try:
+            with db() as con, con.cursor() as cur:
+                kilometre = _kilometre(cur, body["home"], min(body["roofs"]["mapped_radius_m"], 1000))
+        except Exception as e:  # noqa: BLE001
+            log.warning("wall: the kilometre's ground did not read (%s)", type(e).__name__)
+    return scenes.scenes({**body, "kilometre": kilometre}, sheets, issues, now, placewords.kind()), ok
+
+
+# Working the scenes out takes seconds on a small machine, so each reader's are kept. A copy is answered as it is for
+# FRESH_S, and at once for KEEP_S while a new one is worked out behind it; past that it is never answered.
+FRESH_S, KEEP_S = 60, 600
+_KEPT: dict = {}                    # what may be told, and to whom (_key) -> (when, on the monotonic clock; the scenes)
+_LOCKS: dict = {}                   # the same key -> the lock its one computation holds
+_GUARD = threading.Lock()
+
+
+def forget() -> None:
+    """Drop every kept copy."""
+    with _GUARD:
+        _KEPT.clear()
+
+
+def _key(trusted: bool, private: bool, home: str) -> tuple:
+    """Everything that decides what a reader may be told, so no change of it is answered from an older copy and no two
+    readers share one."""
+    import main                     # noqa: PLC0415
+    with db() as con, con.cursor() as cur:
+        cur.execute("SELECT source, metric FROM channel_roles WHERE role = 'private'")
+        shut = frozenset((r["source"], r["metric"]) for r in cur.fetchall())
+    # What the lists of sensors say, and not how often a sensor was written: a node writes one about every minute.
+    miss = main._MISS["last"]
+    lists = (frozenset(main._indoor_ids()), frozenset(main._INDOOR["names"]), tuple(main._house_labels()),
+             frozenset(main._own_ids().items()))
+    if main._MISS["last"] is not miss:
+        raise LookupError("the lists of sensors could not be read")
+    return (trusted, private, home, placewords.kind(), SHARE_LEVEL(), lists, shut,
+            *(settings.get(k, "") for k in ("NODE_ISSUES", "ALERT_LOCALE", "PACKS_ENABLED")))
+
+
+def _copy(key: tuple) -> tuple[float, list | None]:
+    """How old the copy under `key` is, in seconds, and the copy: None when there is none young enough to answer."""
+    with _GUARD:
+        at, got = _KEPT.get(key, (0.0, None))
+    age = time.monotonic() - at
+    return (age, got) if got is not None and age < KEEP_S else (age, None)
+
+
+def _keep(key: tuple, trusted: bool, private: bool, body: dict, now: datetime) -> list[dict]:
+    """The scenes worked out now, kept only if they are whole and what may be told did not change meanwhile."""
+    got, ok = _work(trusted, private, body, now)
+    if ok and _key(trusted, private, body["home"]) == key:
+        with _GUARD:
+            t = time.monotonic()
+            _KEPT[key] = (t, got)
+            for k in [k for k, (at, _) in _KEPT.items() if t - at > KEEP_S]:
+                del _KEPT[k]
+            for k in [k for k, lock in _LOCKS.items() if k not in _KEPT and not lock.locked()]:
+                del _LOCKS[k]
+    return got
+
+
+def _scenes(request: Request | None, body: dict, now: datetime) -> list[dict]:
+    """The Wall's scenes for this caller, from their own kept copy when there is one."""
+    import main                     # noqa: PLC0415
+    trusted = bool(request is not None and getattr(request.state, "share_trusted", False))
+    private = trusted and main._shows_private(request, request.headers.get("authorization", ""), raw=False)
+    try:
+        key = _key(trusted, private, body["home"])
+    except Exception as e:  # noqa: BLE001 — not knowing what may be told, nothing kept is answered and nothing is kept
+        log.warning("wall: the scenes are not kept (%s)", type(e).__name__)
+        return _work(trusted, private, body, now)[0]
+    with _GUARD:
+        lock = _LOCKS.setdefault(key, threading.Lock())
+    age, got = _copy(key)
+    if got is None:
+        with lock:                  # callers who arrive together wait for the first one's answer
+            age, got = _copy(key)
+            return got if got is not None else _keep(key, trusted, private, body, now)
+    if age > FRESH_S and lock.acquire(blocking=False):
+        def again():
+            try:
+                _keep(key, trusted, private, body, datetime.now(timezone.utc))
+            except Exception as e:  # noqa: BLE001
+                log.warning("wall: the scenes were not worked out again (%s: %s)", type(e).__name__, str(e)[:160])
+            finally:
+                lock.release()
+        try:
+            threading.Thread(target=again, name="wall-scenes", daemon=True).start()
+        except RuntimeError:        # no thread to be had: the next reader asks for it
+            lock.release()
+    return got
+
+
 # The newest look for smoke arriving (packs/fire), when it is under two hours old: every row of that one instant.
 _SMOKE = ("SELECT r.metric, r.value FROM readings r WHERE r.sensor_id = 'smoke-local' AND r.ts = "
           "(SELECT max(ts) FROM readings WHERE sensor_id = 'smoke-local' AND metric = 'smoke_local' "
@@ -359,9 +512,10 @@ def smoke(rows: list[dict]) -> dict | None:
 
 
 @router.get("/wall")
-def wall():
+def wall(request: Request = None):
     """What the Wall's map draws (docs/site/wall.md): the three sizes, the 24 hours /issues draws, the air stations
-    around and across the island, the roofs, the lab, the water, the grid, the land that changed and the side smoke is arriving from."""
+    around and across the island, the roofs, the lab, the water, the grid, the land that changed and the side smoke is arriving from; and the
+    scenes the Wall tells them in (app/scenes.py)."""
     lat, lon = float(os.getenv("NODE_LAT", 0) or 0), float(os.getenv("NODE_LON", 0) or 0)
     if not (lat or lon):
         raise HTTPException(409, "this node has no NODE_LAT and NODE_LON yet, so there is no place to draw")
@@ -427,7 +581,7 @@ def wall():
     hydro, energy, earth = packs.module("hydro"), packs.module("energy"), packs.module("earth")
     rivers, basin, river = (_safe(lambda: water(hydro.result(near=False), frame, centre, hydro.inside, hydro.square),
                                   empty=(None, None, None)) if hydro else (None, None, None))
-    return {
+    out = {
         "home": home, "centre": [round(clon, 5), round(clat, 5)], "scales": sc,
         # what the node is for (NODE_KIND): a community node opens at its own size and does not call itself a house
         "house": placewords.is_house(), "own": placewords.own_scale(),
@@ -442,3 +596,5 @@ def wall():
         "change": _safe(change, earth, (clat, clon)),
         "smoke": arriving,
     }
+    out["scenes"] = _scenes(request, out, now)
+    return out
