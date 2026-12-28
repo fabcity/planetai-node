@@ -1,5 +1,6 @@
 /* Place, in a browser: the plan draws, a cell is taken by hand and by key and put down again, the dialog holds what it
    says it holds, nothing runs off the side, and dragging the plan stays quick. */
+export const alone = true;   /* it times a drag, so nothing else is drawn beside it */
 export async function run(page, kind) {
   const said = [], want = (ok, what) => { if (!ok) said.push(what); };
   const cells = () => page.locator('#nx-place-over polygon[data-n]');
