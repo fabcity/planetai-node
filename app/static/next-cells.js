@@ -10,7 +10,7 @@
 
   let body = null, turn = 0, mode = null, zoom = 1, view = null, base = null, asked = false;
   let chosen = new Set(), pts = [], closed = false, rule = 'middle', cross = null, looked = {}, review = null;
-  let taking = null, seen = '', undo = null, note = '', changed = false, busy = false, rows = [];
+  let taking = null, seen = '', undo = null, visit = 0, note = '', changed = false, busy = false, rows = [];
 
   /* ---- what the node sent ---- */
   const covered = () => body.cells.filter(c => c.state !== 'open');
@@ -41,13 +41,14 @@
   async function ground() {
     if (asked) return;
     asked = true;
+    const held = covered().flatMap(c => corners(c.ring));     /* the frame is cut for the cells of now, so it keeps their place */
     const got = await Promise.all(['roads', 'water'].map(n => NX.get('frame/' + n).then(v => v, () => null)));
-    base = got.map((f, i) => ({ f, cls: i ? 'nx-c-water' : 'nx-c-road' })).filter(b => b.f && b.f.outline && b.f.lines);
+    base = got.map((f, i) => ({ f, held, cls: i ? 'nx-c-water' : 'nx-c-road' })).filter(b => b.f && b.f.outline && b.f.lines);
     draw();
   }
   function under() {
     if (!base || !base.length) return '';
-    const held = covered().flatMap(c => corners(c.ring)), out = base[0].f.outline.flat();
+    const held = base[0].held, out = base[0].f.outline.flat();
     if (!held.length || !out.length) return '';
     const span = a => [Math.min(...a), Math.max(...a)];
     const [la0, la1] = span(held.map(p => p[0])), [ln0, ln1] = span(held.map(p => p[1]));
@@ -137,7 +138,7 @@
   function addsSix() {
     const o = body.outside;
     if (!o) return '';
-    return `<p>${o.map ? `Adding a cell sends its outline to ${WHO({...o, to: 'to '})}, then again every ${num(o.days, 0)} days. Give it back stops that. What was sent cannot be called back.`
+    return `<p>${o.map ? `Adding a cell sends its outline to ${WHO({...o, to: 'to '})}, then again every ${num(o.days, 0)} days. Give it back stops that. What was sent cannot be called back, and a cell being fetched at that moment may still be sent.`
       : 'Adding a cell sends nothing outside while the place pack is off on this node.'}</p>`;
   }
   function addsMany() {
@@ -146,7 +147,7 @@
     const who = WHO(o), undone = 'Undo puts this back until your next change or until you leave this tab. Take one away works after that.';
     if (!o.map) return `<p>Nothing is fetched for new cells, because the place pack is off on this node. If it is turned on later, their outlines are sent then.</p><p>${undone}</p>`;
     return `<p>${who[0].toUpperCase() + who.slice(1)} ${o.satellite ? 'get' : 'gets'} the outline of each new cell, one cell every ${num(Math.max(1, Math.round(o.seconds / 60)), 0)} minutes, and again every ${num(o.days, 0)} days.${
-      mode === 'draw' ? ' The line you drew stays on the node.' : ''} Adding cells changes nothing about what the forecast asks.</p><p>${undone} Neither can call back what has already been sent.</p>`;
+      mode === 'draw' ? ' The line you drew stays on the node.' : ''} Adding cells changes nothing about what the forecast asks.</p><p>${undone} Neither can call back what has already been sent, and a cell being fetched at that moment may still be sent.</p>`;
   }
   function dock() {
     if (!token()) return '';
@@ -260,17 +261,31 @@
     } else note = e.message;
     draw();
   }
+  /* What the page says about who is told has to be true at the press. When it changed since, the new sentence is drawn
+     and nothing is sent until the person presses again. */
+  async function told() {
+    const now = await NX.get('place/cells').then(v => v, () => null), was = JSON.stringify(body.outside);
+    if (!now || !now.cells) throw new Error('The node did not answer, so nothing was sent.');
+    turn++; body = now;
+    if (JSON.stringify(now.outside) !== was) throw new Error('Who is told about a new cell has changed since you read it. Read it again, then press once more.');
+  }
+  /* Undo belongs to the visit it was made in: a person who has left the tab meanwhile gets none. */
+  const keep = (u, on) => { undo = on === visit ? u : null; };
   async function change(sent, reverse) {
+    const on = visit;
+    if (sent.add.length) await told();
     const got = await send('/place/cells', 'POST', sent);     /* what moved and the new `seen`; the cells are asked again */
-    changed = true; note = '';
-    undo = reverse(got);
+    turn++; changed = true; note = '';
+    keep(reverse(got), on);
     clear(); mode = null;
     try { body = await NX.get('place/cells'); }
     catch (e) { note = 'The change is made. The node did not send the cells again, so this drawing is the one from before.'; }
   }
   async function claim(id, give) {
+    const on = visit;
+    if (!give) await told();
     body = await send(`/place/cells/${encodeURIComponent(id)}/claim`, give ? 'DELETE' : 'POST');
-    changed = true; note = ''; undo = { claim: id, give: !give };
+    turn++; changed = true; note = ''; keep({ claim: id, give: !give }, on);
   }
   const limit = () => ({ type: 'Polygon', coordinates: [[...pts, pts[0]].map(([la, ln]) => [ln, la])] });
   async function look(r) {
@@ -314,12 +329,16 @@
     },
     tick: id => { if (!review.ticked.delete(id)) review.ticked.add(id); },
     cancel: () => { review = null; },
-    add: () => change({ add: review.add.filter(c => review.ticked.has(c)), remove: [], seen: review.seen }, got => ({ add: [], remove: got.added, seen: got.seen })),
-    remove: () => change({ add: [], remove: [taking], seen }, got => ({ add: got.removed, remove: [], seen: got.seen })),
+    /* An unticked cell may be one the node held before, which would come back beside its new neighbour: it goes by name. */
+    add: () => change({ add: review.add.filter(c => review.ticked.has(c)), remove: review.add.filter(c => !review.ticked.has(c)), seen: review.seen }, got => {
+      const before = got.rejoined || [];
+      return { add: [], remove: got.added.filter(c => !before.includes(c)), aside: before, seen: got.seen };
+    }),
+    remove: () => change({ add: [], remove: [taking], seen }, got => ({ add: got.removed, remove: [], aside: [], seen: got.seen })),
     claim: id => claim(id, false), release: id => claim(id, true),
     undo: async () => {
       const u = undo;
-      if (u.claim) await claim(u.claim, u.give); else await change({ add: u.add, remove: u.remove, seen: u.seen }, () => null);
+      if (u.claim) await claim(u.claim, u.give); else await change({ add: u.add, remove: u.remove, aside: u.aside, seen: u.seen }, () => null);
       undo = null;
     },
     closer: () => { zoom = Math.min(zoom * 1.4, 4); }, further: () => { zoom = Math.max(zoom / 1.4, 0.5); },
@@ -379,8 +398,7 @@
     return undefined;
   });
 
-  addEventListener('hashchange', () => { if (location.hash !== '#node' && undo) { undo = null; draw(); } });
   setInterval(() => { if (body && !busy && !document.hidden && !$('nx-node').hidden && coming()) load(); }, 30000);
 
-  window.NXCells = { draw: load };
+  window.NXCells = { draw: load, leave: () => { visit++; if (undo) { undo = null; draw(); } } };
 })();
