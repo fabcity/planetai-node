@@ -272,6 +272,37 @@ def test_a_refusal_takes_off_the_ground_it_is_about():
     assert back == before, back
 
 
+def test_a_token_refused_on_another_tab_empties_the_map_before_it_is_seen_again():
+    """What a token gave goes at once, and what the node still sends without one comes back."""
+    before, seen, after, open_ = node(LATER + """STORE.planetai_admin = 'a word'; await boot(); const m = MADE[0], src = n => m.src[n].data.features.length;
+      const now = () => [src('plan'), src('node'), src('ring'), src('cells'), src('marks'), $('nx-map-frame').hidden];
+      const a = now(), all = ['place/geojson', 'geo/rings', 'geo/grid', 'place/kilometre', 'place/maps', 'questions'], had = all.map(p => ANSWERS[p]), [q, ask] = held();
+      NX.go('now'); await tick(); ANSWERS['only/holders'] = 403; await NX.get('only/holders').catch(() => 0);
+      for (const p of all) ANSWERS[p] = ask;
+      NX.go('map'); const b = [...now(), shown()]; await tick();
+      for (const one of q) { const i = all.findIndex(p => one.url.includes(p)); one.yes(i < 3 ? had[i] : 403); }
+      await tick(); const c = [NX.state.viewOnly, q.length > 5]; out([a, b, c, now()]);""")
+    assert before == [1, 1, 1, 2, 1, False], before
+    assert seen[:6] == [0, 0, 0, 0, 0, True] and "Press unlock" in seen[6], seen
+    assert after == [True, True] and open_ == [1, 1, 1, 0, 0, False], (after, open_)
+
+
+def test_a_read_that_fails_after_the_unlock_is_said():
+    shut, said, back = node(LATER + """await boot(); const had = ANSWERS['geo/grid']; ANSWERS['geo/grid'] = 403; await again(); const a = shown();
+      ANSWERS['geo/grid'] = 'down'; $('nx-admin').value = 'another word'; for (const f of $('nx-unlock').on.submit) f({preventDefault() {}}); await tick(); const b = [NX.state.viewOnly, shown(), $('nx-map-empty').innerHTML];
+      ANSWERS['geo/grid'] = had; await again(); out([a, b, $('nx-map-frame').hidden]);""")
+    assert "Press unlock" in shut, shut
+    assert said[0] is False and "did not send its own cell" in said[1] and said[2] == "", said
+    assert back is False
+
+
+def test_a_map_deleted_while_its_notes_are_asked_for_leaves_the_page():
+    got = node(LATER + """ANSWERS['place/maps'] = {maps: [{id: 1, name: 'ours'}, {id: 2, name: 'more'}]}; ANSWERS['place/maps/2/marks'] = ANSWERS['place/maps/1/marks'];
+      await boot(); const n = () => MADE[0].src.marks.data.features.length, a = n(); ANSWERS['place/maps/1/marks'] = 404; await again(); const b = n();
+      ANSWERS['place/maps/2/marks'] = 'down'; await again(); out([a, b, n(), shown().includes('did not send the notes')]);""")
+    assert got == [2, 1, 1, True], got
+
+
 def test_a_refusal_takes_the_notes_off_the_map_while_another_answer_is_still_on_its_way():
     before, held, page = node(LATER + """await boot(); const m = MADE[0], [q, ask] = held(), notes = () => m.src.marks.data.features.length, a = notes();
       const asks = () => $('nx-map-panel').innerHTML.includes('What can we walk to?');

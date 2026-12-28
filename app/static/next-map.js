@@ -55,22 +55,30 @@
     'the plan': () => { got.plan = null; }, 'its own cell': () => { got.node = null; }, 'the rings': () => { got.rings = {}; }, 'the wide ring': () => { delete got.rings.wide; } };
   const GROUND = ['the plan', 'its own cell', 'the rings', 'the wide ring'];
   const refused = {};
+  let lentNow = false;                     /* a token was sent for something held here */
   async function fetched(word, ask, keep) {
     const lent = LENT[word], before = refused[word], had = !NX.state.viewOnly;
     /* The ground can still be open to a screen without a token, so it goes only when its own read is refused. */
     const old = () => lent && (refused[word] !== before || (had && NX.state.viewOnly && !GROUND.includes(word)));
     try {
       const v = await (typeof ask === 'string' ? NX.get(ask) : ask());
-      if (!old()) keep(v);
+      if (!old()) { keep(v); if (lent && had) lentNow = true; }
     } catch (e) {
       if (![401, 403, 404].includes(e.status)) state.failed.push(word);
       else if (lent && e.status !== 404 && refused[word] === before) { refused[word] = (before || 0) + 1; lent(); render(); redraw(); }
     }
   }
+  /* The key can be refused while another tab is open. What it gave is put away before this one is seen, and asked for again. */
+  function putAway() {
+    if (!lentNow || !NX.state.viewOnly) return;
+    lentNow = false;
+    for (const lent of Object.values(LENT)) lent();
+  }
   async function marks() {
     const all = [];
     const { maps } = await NX.get('place/maps');
-    for (const m of maps) all.push(...(await NX.get(`place/maps/${encodeURIComponent(m.id)}/marks`)).marks);
+    const gone = e => { if (e.status === 404) return { marks: [] }; throw e; };     /* a map deleted since the list was sent has no notes */
+    for (const m of maps) all.push(...(await NX.get(`place/maps/${encodeURIComponent(m.id)}/marks`).catch(gone)).marks);
     return all;
   }
   /* The node works the cells out from its whole map the first time, so nothing else waits for them. */
@@ -478,7 +486,7 @@
     if (!state.base || !holds(state.base)) state.base = (bases()[0] || [''])[0];
     if (state.base !== 'satellite' && state.year) noYear();
     if (state.seam && !(under() && holds('satellite'))) return seam(0);     /* a side is gone: the seam closes and draws the page again */
-    const locked = !got.node && (NX.state.viewOnly || !!refused['its own cell']), frame = drawnBy('frame');
+    const locked = !got.node && NX.state.viewOnly && !state.failed.includes('its own cell'), frame = drawnBy('frame');
     const none = !locked && got.meta && got.plan && !bases().length;
     const empty = locked ? `<p>${esc(NX.need(['token']))}</p>` : none ? '<p>This node holds nothing to draw the map with yet.</p>' : '';
     drawnBy('meta').textContent = note();
@@ -578,7 +586,7 @@
     state.full = what === 'full';
     if (what === 'cell' && SIZES.includes(size) && Number(n) > 0) { state.size = size; state.cell = Number(n); state.panel = true; }
     else if (!what) state.cell = 0;
-    render(); redraw();
+    putAway(); render(); redraw();
     if (map) map.resize();
   }
   async function draw() {

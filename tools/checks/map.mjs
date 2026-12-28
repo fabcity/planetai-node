@@ -3,6 +3,7 @@
 
 export const alone = true;   /* it times the map, so nothing else is drawn beside it */
 const SLOW = 50;            /* ms: half the time the map moves goes to frames shorter than this */
+const TRIES = 5;
 
 /* read in the page, so what is compared is what a person would see */
 const held = async () => {
@@ -25,7 +26,21 @@ const frames = async (page, box) => {
   await page.mouse.move(x, y); await page.mouse.down();
   for (let i = 1; i <= 60; i += 1) await page.mouse.move(x + 90 * Math.sin(i / 8), y + 60 * Math.cos(i / 8), { steps: 1 });
   await page.mouse.up();
-  return page.evaluate(() => { cancelAnimationFrame(window.__frame); const g = window.__gaps.sort((a, b) => a - b); let left = g.reduce((a, b) => a + b, 0) / 2; return g.find(ms => (left -= ms) <= 0) ?? null; });
+  return middle(await page.evaluate(() => { cancelAnimationFrame(window.__frame); return window.__gaps; }));
+};
+const middle = gaps => { const g = gaps.sort((a, b) => a - b); let left = g.reduce((a, b) => a + b, 0) / 2; return g.find(ms => (left -= ms) <= 0) ?? null; };
+
+/* The same machine at the same moment, drawing one plain colour on a canvas of the map's size: it says whose the slowness is. */
+const bare = async (page, { width, height }) => {
+  const plain = await page.context().newPage();
+  const gaps = await plain.evaluate(([w, h]) => new Promise(done => {
+    const canvas = document.body.appendChild(Object.assign(document.createElement('canvas'), { width: w, height: h })), gl = canvas.getContext('webgl2');
+    const all = []; let last = 0;
+    const tick = t => { if (last) all.push(t - last); last = t; if (gl) { gl.clearColor(all.length % 2, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); } if (all.length < 30) requestAnimationFrame(tick); else done(all); };
+    requestAnimationFrame(tick);
+  }), [Math.round(width), Math.round(height)]);
+  await plain.close(); await page.bringToFront();
+  return Math.round(middle(gaps));
 };
 
 export async function run(page) {
@@ -114,12 +129,15 @@ export async function run(page) {
     for (const base of want.filter(b => b === 'plan' || b === 'satellite')) {
       await press(`[data-do="base"][data-v="${base}"]`);
       await page.locator('#nx-map-gl').scrollIntoViewIfNeeded();
-      /* a busy moment on this machine passes, a slow map is slow all three times */
-      const gaps = [];
-      do gaps.push(await frames(page, await page.locator('#nx-map-gl').boundingBox()) ?? Infinity); while (gaps.at(-1) > SLOW && gaps.length < 3);
-      const ms = gaps.map(Math.round).join(', then ');
-      console.log(`  the map over the ${base}: ${ms} ms a frame, drawn by ${drawer}`);
-      if (gaps.at(-1) > SLOW) said.push(`moving over the ${base} takes ${ms} ms a frame`);
+      /* a busy moment on this machine passes, a slow map is slow every time */
+      const box = await page.locator('#nx-map-gl').boundingBox(), gaps = [];
+      do {
+        if (gaps.length) await page.waitForTimeout(4000);
+        gaps.push(await frames(page, box) ?? Infinity);
+      } while (gaps.at(-1) > SLOW && gaps.length < TRIES);
+      const ms = gaps.map(Math.round).join(', then '), plain = await bare(page, box);
+      console.log(`  the map over the ${base}: ${ms} ms a frame, a plain colour ${plain} ms, drawn by ${drawer}`);
+      if (gaps.at(-1) > SLOW) said.push(`moving over the ${base} takes ${ms} ms a frame, and a plain colour ${plain} ms on this machine`);
     }
   }
 

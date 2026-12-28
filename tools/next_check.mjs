@@ -378,10 +378,9 @@ try {
   const count = jobs.length + alone.length;
   const work = async list => { for (let job = list.shift(); job; job = list.shift()) await job().catch(e => fail('the check', e.message.split('\n')[0])); };
   await Promise.all(Array.from({ length: AT_ONCE }, () => work(jobs)));
-  /* one at a time, with every other page shut, one a job left open when it failed too */
-  await Promise.all(browser.contexts().map(c => c.close()));
-  timing = await chromium.launch(CARD);
-  while (alone.length) { await work([alone.shift()]); await Promise.all(timing.contexts().map(c => c.close())); }
+  /* one at a time, each in a browser of its own, with the other one shut */
+  await browser.close();
+  while (alone.length) { timing = await chromium.launch(CARD); await work([alone.shift()]); await timing.close(); }
   if (outside) fail('outside the node', `${outside} requests`);
   const lines = [...new Set(failed)];
   lines.slice(0, 40).forEach(l => console.log('  ' + l));
