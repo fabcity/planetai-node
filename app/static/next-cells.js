@@ -138,7 +138,7 @@
   function addsSix() {
     const o = body.outside;
     if (!o) return '';
-    return `<p>${o.map ? `Adding a cell sends its outline to ${WHO({...o, to: 'to '})}, then again every ${num(o.days, 0)} days. Give it back stops that. What was sent cannot be called back, and a request already on its way may still finish.`
+    return `<p>${o.map ? `Adding a cell sends its outline to ${WHO({...o, to: 'to '})}, then again every ${num(o.days, 0)} days. Give it back stops that. What was sent cannot be called back, and a cell being fetched at that moment may still be sent.`
       : 'Adding a cell sends nothing outside while the place pack is off on this node.'}</p>`;
   }
   function addsMany() {
@@ -147,7 +147,7 @@
     const who = WHO(o), undone = 'Undo puts this back until your next change or until you leave this tab. Take one away works after that.';
     if (!o.map) return `<p>Nothing is fetched for new cells, because the place pack is off on this node. If it is turned on later, their outlines are sent then.</p><p>${undone}</p>`;
     return `<p>${who[0].toUpperCase() + who.slice(1)} ${o.satellite ? 'get' : 'gets'} the outline of each new cell, one cell every ${num(Math.max(1, Math.round(o.seconds / 60)), 0)} minutes, and again every ${num(o.days, 0)} days.${
-      mode === 'draw' ? ' The line you drew stays on the node.' : ''} Adding cells changes nothing about what the forecast asks.</p><p>${undone} Neither can call back what has already been sent, and a request already on its way may still finish.</p>`;
+      mode === 'draw' ? ' The line you drew stays on the node.' : ''} Adding cells changes nothing about what the forecast asks.</p><p>${undone} Neither can call back what has already been sent, and a cell being fetched at that moment may still be sent.</p>`;
   }
   function dock() {
     if (!token()) return '';

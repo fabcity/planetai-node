@@ -89,7 +89,7 @@ def the_review_says_who_is_told_how_often_and_how_to_undo():
     for said in ("The OpenStreetMap server this node asks and Google Earth Engine get the outline of each new cell",
                  "one cell every 5 minutes", "again every 30 days", "changes nothing about what the forecast asks",
                  "Undo puts this back until your next change or until you leave this tab",
-                 "Neither can call back what has already been sent"):
+                 "Neither can call back what has already been sent, and a cell being fetched at that moment may still be sent."):
         assert said in got, (said, got)
     no_sat = node("BODY.outside.satellite = false; " + CHOSEN + "out(text());")
     assert "Earth Engine" not in no_sat and "The OpenStreetMap server this node asks gets the outline of each new cell" in no_sat, no_sat
@@ -100,7 +100,7 @@ def the_review_says_who_is_told_how_often_and_how_to_undo():
 def a_private_node_says_what_adding_one_of_its_six_sends():
     got = node("BODY = home(); await wake(); out(text());")
     assert ("Adding a cell sends its outline to the OpenStreetMap server this node asks and to Google Earth Engine, "
-            "then again every 30 days.") in got and "cannot be called back" in got, got
+            "then again every 30 days.") in got and "cannot be called back, and a cell being fetched at that moment may still be sent." in got, got
     one = node("BODY = home(); BODY.outside.satellite = false; await wake(); out(text());")
     assert "Earth Engine" not in one and "then again every 30 days" in one, one
     off = node("BODY = home(); BODY.outside.map = false; await wake(); out(text());")
