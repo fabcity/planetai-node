@@ -65,8 +65,8 @@ export async function run(page) {
   await page.waitForTimeout(400);
   if (await seenAs() !== '0') said.add('the keys are still seen at rest');
   await page.keyboard.press('Tab');
-  await page.waitForTimeout(400);
-  if (await page.evaluate(() => !!document.activeElement.closest('.nx-wbar')) && await seenAs() !== '1') said.add('a key with the focus is not seen');
+  const shown = () => page.waitForFunction(() => getComputedStyle(document.querySelector('.nx-wbar')).opacity === '1', null, { timeout: 3000 }).then(() => true, () => false);
+  if (await page.evaluate(() => !!document.activeElement.closest('.nx-wbar')) && !await shown()) said.add('a key with the focus is not seen');
 
   /* a change of scene, timed where the screen is a wall's: how long the page takes to put the next one together */
   if (page.viewportSize().width === 1920) {
