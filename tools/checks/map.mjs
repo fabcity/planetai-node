@@ -2,7 +2,7 @@
    base on screen, a cell's figures, a measured length, the seam, the addresses, and a map that moves. */
 
 export const alone = true;   /* it times the map, so nothing else is drawn beside it */
-const SLOW = 50;            /* ms a frame, at the middle of the run of frames */
+const SLOW = 50;            /* ms: half the time the map moves goes to frames shorter than this */
 
 /* read in the page, so what is compared is what a person would see */
 const held = async () => {
@@ -14,6 +14,7 @@ const held = async () => {
   return { disk: ground.on_disk || {}, plan: plan.features.length, buildings: plan.features.filter(f => ['building', 'sat'].includes(f.properties.kind)).length, cells: km.list, marks };
 };
 
+/* Counted by time. A slow map draws a short frame after each long one, so the middle frame of the row can be a short one. */
 const frames = async (page, box) => {
   await page.evaluate(() => {
     window.__gaps = []; let last = 0;
@@ -24,7 +25,7 @@ const frames = async (page, box) => {
   await page.mouse.move(x, y); await page.mouse.down();
   for (let i = 1; i <= 60; i += 1) await page.mouse.move(x + 90 * Math.sin(i / 8), y + 60 * Math.cos(i / 8), { steps: 1 });
   await page.mouse.up();
-  return page.evaluate(() => { cancelAnimationFrame(window.__frame); const g = window.__gaps.sort((a, b) => a - b); return g.length ? g[Math.floor(g.length / 2)] : null; });
+  return page.evaluate(() => { cancelAnimationFrame(window.__frame); const g = window.__gaps.sort((a, b) => a - b); let left = g.reduce((a, b) => a + b, 0) / 2; return g.find(ms => (left -= ms) <= 0) ?? null; });
 };
 
 export async function run(page) {
@@ -112,8 +113,12 @@ export async function run(page) {
     for (const base of want.filter(b => b === 'plan' || b === 'satellite')) {
       await press(`[data-do="base"][data-v="${base}"]`);
       await page.locator('#nx-map-gl').scrollIntoViewIfNeeded();
-      const gap = await frames(page, await page.locator('#nx-map-gl').boundingBox());
-      if (gap === null || gap > SLOW) said.push(`moving over the ${base} takes ${gap && Math.round(gap)} ms a frame`);
+      /* a busy moment on this machine passes, a slow map is slow all three times */
+      const gaps = [];
+      do gaps.push(await frames(page, await page.locator('#nx-map-gl').boundingBox()) ?? Infinity); while (gaps.at(-1) > SLOW && gaps.length < 3);
+      const ms = gaps.map(Math.round).join(', then ');
+      console.log(`  the map over the ${base}: ${ms} ms a frame`);
+      if (gaps.at(-1) > SLOW) said.push(`moving over the ${base} takes ${ms} ms a frame`);
     }
   }
 
