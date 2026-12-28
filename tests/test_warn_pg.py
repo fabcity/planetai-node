@@ -498,8 +498,12 @@ seen = P.watching([d1, d2], now4, c4)
 assert [(x["key"], x["line"], x["unit"], x["crosses"]) for x in seen] == \
     [("rain", 50, "mm", ["2026-12-10"]), ("heat", 39, "°C", [])], seen
 assert seen[0]["sources"] == ["forecast-bmkg", "forecast-om"] and seen[1]["sources"] == ["forecast-om"]
+assert [x["day_starts"] for x in seen] == [6, 6], "a rule says its days run from 06:00"
 labels = {f["name"]: f["label"] for f in feeds.catalogue("en")}
 assert seen[0]["label"]["en"] == labels["rain"] and set(seen[0]["label"]) == {"en", "id"}, seen[0]["label"]
+# a source that was switched off left its last runs behind: they neither count nor are named, and a rule with nothing else goes
+without = P.watching([d1, d2], now4, c4, off={"forecast-om"})
+assert [(x["key"], x["sources"], x["crosses"]) for x in without] == [("rain", ["forecast-bmkg"], [])], without
 is_house, P.placewords.is_house = P.placewords.is_house, lambda: True
 assert P.watching([d1, d2], now4, c4) == [], "a home runs no warning rules"
 P.placewords.is_house = is_house

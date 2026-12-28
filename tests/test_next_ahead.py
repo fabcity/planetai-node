@@ -205,6 +205,25 @@ def a_warning_for_a_day_ahead():
     assert "Heavy rain tomorrow. sent" in got[0] and "Drink water" not in got[0]
 
 
+def a_warning_day_still_running():
+    # before 06:00 a rule can list yesterday's date: that day is still running, and the page says until when
+    quiet = """const f = JSON.parse(JSON.stringify(FULL));
+      f.days.forEach(d => Object.values(d.rows).forEach(r => { if (r.state) { r.state = 'under'; r.hours_over = 0; } }));
+      f.watches = [{key:'swell', label:{en:'Big swell'}, line:2.5, unit:'m', sources:['x'], day_starts:6, crosses:%s}];
+      ANSWERS.layers.as_of = '%s'; ANSWERS.forecast = f; await wake(); out([plain(next()), next()]);"""
+    early, late = "2026-11-02T19:00:00Z", "2026-11-03T06:10:00Z"     # 03:00 and 14:10 there
+    text, html = node(quiet % ("['2026-11-02']", early))
+    assert "Big swell passes 2.5 m in the day that ends at 06:00." in text, text[:300]
+    assert "2 Nov" not in text and "Nothing it watches for" not in text
+    assert 'data-cross="swell"' not in html, "a key to an hour the chart does not have"
+    text, html = node(quiet % ("['2026-11-02', '2026-11-04']", early))
+    assert "Big swell should pass 2.5 m tomorrow." in text, text[:300]
+    assert "the day that ends at 06:00 and tomorrow" in text and 'data-cross="swell"' in html
+    # an answer kept from before 06:00 says nothing of that day once it has ended
+    text, html = node(quiet % ("['2026-11-02']", late))
+    assert "Nothing it watches for is expected" in text and "ends at" not in text, text[:300]
+
+
 def a_source_with_nothing_yet():
     got = node("""const f = JSON.parse(JSON.stringify(FULL)); f.sources.push({sensor_id:'x', name:'Open-Meteo Marine forecast', absent:true});
       ANSWERS.forecast = f; await wake(); out(plain(next()));""")
@@ -213,7 +232,7 @@ def a_source_with_nothing_yet():
 
 def main():
     for check in (the_clock_moves_and_a_chosen_hour_stays, a_forecast_every_three_hours, a_route_that_fails_keeps_what_was_read,
-                  a_warning_for_a_day_ahead, a_source_with_nothing_yet, the_tabs_leave_out_a_hidden_part, no_forecast, dotted_after_the_last_measured, one_hour_one_reading, warnings_and_days, insights,
+                  a_warning_for_a_day_ahead, a_warning_day_still_running, a_source_with_nothing_yet, the_tabs_leave_out_a_hidden_part, no_forecast, dotted_after_the_last_measured, one_hour_one_reading, warnings_and_days, insights,
                   model_only_when_ready, recording_and_reload):
         check()
         print(f"  {check.__name__.replace('_', ' '):50s} ok")

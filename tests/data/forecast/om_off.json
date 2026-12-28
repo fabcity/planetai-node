@@ -550,6 +550,7 @@
       "sources": [
         "forecast-bmkg"
       ],
+      "day_starts": 0,
       "crosses": [
         "2026-11-04",
         "2026-11-05"

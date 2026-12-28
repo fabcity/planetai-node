@@ -323,17 +323,18 @@ def keeper_view(cur, now: datetime | None = None) -> dict:
     return {"hazards": out}
 
 
-def watching(days: list, now: datetime, cur=None) -> list[dict]:
+def watching(days: list, now: datetime, cur=None, off=frozenset()) -> list[dict]:
     """Each warning rule with a forecast behind it, for a page: `{key, label, line, unit, sources, crosses}`, where
     `crosses` are the days on which the rule's own agreement holds on the latest runs. It reads what `after_poll` kept
-    and decides nothing of its own. A home runs no rules and gets none; a fault gives none and never raises."""
+    and decides nothing of its own; a run of a source in `off` (its switch was turned off since) is left out.
+    A home runs no rules and gets none; a fault gives none and never raises."""
     if placewords.is_house() or not days:
         return []
     if cur is None:
         try:
             from db import db
             with db() as con, con.cursor() as own:
-                return watching(days, now, own)
+                return watching(days, now, own, off)
         except Exception as e:  # noqa: BLE001
             log.warning("warnings ahead: what the node watches for could not be read (%s)", type(e).__name__)
             return []
@@ -344,11 +345,11 @@ def watching(days: list, now: datetime, cur=None) -> list[dict]:
             cur.execute("SELECT DISTINCT ON (source, day) source, day, value, peak_hour, at FROM warn_runs "
                         "WHERE hazard = %s AND day = ANY(%s) AND at >= %s ORDER BY source, day, at DESC",
                         (h.id, list(days), now - _fresh()))
-            runs = {(r["source"], r["day"]): r["value"] for r in cur.fetchall()}
+            runs = {(r["source"], r["day"]): r["value"] for r in cur.fetchall() if r["source"] not in off}
             heard = [s for s in h.sources if any(src == s for src, _ in runs)]
             if heard:
                 out.append({"key": h.id, "label": {lang: at.get(h.feed, h.id) for lang, at in labels.items()},
-                            "line": h.line, "unit": h.unit, "sources": heard,
+                            "line": h.line, "unit": h.unit, "sources": heard, "day_starts": warn.DAY_STARTS,
                             "crosses": [d.isoformat() for d in days if warn.agrees(h, {s: runs.get((s, d)) for s in h.sources})]})
         return out
     except Exception as e:  # noqa: BLE001 — Next days draws without them

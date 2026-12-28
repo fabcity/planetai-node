@@ -82,7 +82,7 @@ const out = v => console.log(JSON.stringify(v));
 
 def node(steps, km=KM, narrow=False, token=True, plan=PLAN, layers=None):
     prog = (STUB + "\n(async () => {" + SETUP % (json.dumps(layers or LAYERS), json.dumps(EARTH), json.dumps(km), json.dumps(plan))
-            + ("NARROW = true;" if narrow else "") + ("STORE.planetai_token = 't';" if token else "")
+            + ("NARROW = true;" if narrow else "") + ("STORE.planetai_act = 't';" if token else "")
             + "use('next-core.js', 'next-place.js');" + steps + "})().catch(e => { console.error(e); process.exit(1); });")
     ran = subprocess.run(["node", "-"], input=prog, capture_output=True, text=True, check=False, timeout=60)
     assert ran.returncode == 0, ran.stderr[-1500:]
@@ -99,6 +99,23 @@ def the_cell_in_hand_is_drawn_whole():
         assert x < px < x + w and y < -py < y + h, (px, py, x, y, w, h)
     assert "<img" not in hand and "xMidYMid meet" in hand, hand
     assert 'class="nx-pl-c-cell"' in hand and 'data-mark="veg"' in hand, hand
+
+
+def the_satellite_cut_to_the_cells_is_drawn_inside_them_and_nowhere_else():
+    """Without X-Half the picture has the box round the cells for edges, and paper round the cells inside that box."""
+    outline = [square(0, 0, 200), square(400, 100, 200)]
+    got = node("""const said = []; let path = 0;
+      globalThis.Path2D = class { constructor() { this.at = []; } moveTo(x, y) { this.at.push([x, y]); } lineTo(x, y) { this.at.push([x, y]); } closePath() {} };
+      globalThis.getComputedStyle = () => ({getPropertyValue: () => '#000'});
+      globalThis.createImageBitmap = async () => 'sat';
+      const pen = new Proxy({}, {get: (_, k) => (...a) => { if (['clip', 'drawImage', 'save', 'restore'].includes(k)) said.push([k, k === 'clip' ? a[0].at : a]); }, set: () => true});
+      el('nx-place-cv').getContext = () => pen;
+      ANSWERS['frame/picture'] = {}; ANSWERS['frame/buildings'] = {shape: 'buildings', half: 600, outline: %s, polygons: [], lines: []};
+      await wake(); said.length = 0; await press(pick('lay')('heat')); out(said);""" % json.dumps(outline))
+    last = got[-4:]
+    assert [k for k, _ in last] == ["save", "clip", "drawImage", "restore"], got
+    assert last[1][1] == [[x, -y] for ring in outline for x, y in ring], last[1]
+    assert last[2][1] == ["sat", -200, -300, 800, 500], last[2]
 
 
 def the_nodes_own_label_keeps_off_the_cell_in_hand():
@@ -214,11 +231,16 @@ def legend_(page):
 
 
 def the_legend_names_what_is_drawn_each_with_its_own_mark():
-    got = legend_(node("await wake(); out(html('legend'));"))
+    page = node("await wake(); out(html('legend'));")
+    got = legend_(page)
     for words in ("building on the map", "building only the satellite sees", "green ground", "water", "road", "path",
                   "place with a name on the map", "the node's cell, 497 m a side", "1,000 m around the node"):
         assert words in got, (words, got)
-    assert len(set(got.values())) == len(got) and "the cell in hand" not in got and "stream" not in got, got
+    assert "the cell in hand" not in got and "stream" not in got, got
+    css = open(os.path.join(ROOT, "app", "static", "next-place.css")).read()
+    shapes = dict(re.findall(r'<li><svg class="nx-pl-sign (nx-pl-m-[\w-]+)[^>]*>(.*?)</svg>', page))
+    looks = {words: (shapes[mark], *re.findall(rf"\.{mark}(?![\w-])[^{{]*{{([^}}]*)}}", css)) for words, mark in got.items()}
+    assert len(set(looks.values())) == len(got), looks          # the shape and its rule, whatever the class is called
     hand = legend_(node("await wake(); await press(pick('n')(1)); out(html('legend'));"))
     assert "the cell in hand" in hand, hand
 
@@ -304,7 +326,7 @@ def use_this_cell():
       globalThis.navigator.clipboard = { writeText: async t => { copied = t; } }; await press(pick('do')('copy'));
       await key('Escape', null, true); out([box, text, copied, open, el('nx-place-use').open, el('nx-place-cell-1').focused]);""")
     box, text, copied, was, now, focus = got
-    assert "Shapes only. No figure leaves with it." in box and 'href="#map/cell/small/1"' in box
+    assert "Neither carries the cell's figures." in box and "scale bar" in box and "satellite" in box and 'href="#map/cell/small/1"' in box
     for kind in ("png", "svg"):
         assert f'data-save="{kind}"' in box
     assert text == copied == 'curl "$NODE_URL/area" -d CELL-AS-SENT'
@@ -361,6 +383,319 @@ def the_first_answer_is_waited_for_and_the_page_says_so():
     for there in (got[1], got[3]):
         assert there[0] and not there[2], there
     assert min(got[4]) >= 60_000 and got[5] == [20_000], got[4:]
+
+
+STREAMS = {"key": "drainage", "pack": "terrain", "group": "water", "name": {"en": "Where rain runs"}, "state": "live",
+           "time": {"word": {"en": "once"}}, "licence": {"credit": "ground model made up"}, "usable": {"word": "usable"},
+           "drawing": {"shape": "streams", "href": "/frame/streams"}}
+RIVERS = {**PLAN, "streams": [[[-300, 0], [300, 40]]]}
+
+
+def the_drainage_layer_is_its_own_drawing_and_never_the_rivers_of_the_plan():
+    got = node("""ANSWERS['frame/streams'] = { polygons: [], lines: [[[0, 0], [90, 60]]], credit: 'ground model made up' };
+      await wake(); const whole = html('legend'); await press(pick('lay')('drainage'));
+      out([whole, html('legend'), CALLS.map(c => c[2]).filter(u => u.includes('frame/streams?sheet=1')).length]);""",
+               plan=RIVERS, layers=[*LAYERS, STREAMS])
+    whole, own, asked = got
+    assert "stream" in legend_(whole) and "ground model" not in whole, "the rivers on the plan are not the drainage"
+    assert asked == 1 and "Where rain runs" in own and "nx-pl-hue-streams" in own and "ground model" in own, got
+    assert "stream" not in legend_(own), legend_(own)
+
+
+def a_year_the_node_did_not_send_is_said_and_asked_for_again():
+    got = node("""globalThis.URL.createObjectURL = () => 'blob:year'; globalThis.URL.revokeObjectURL = () => {};
+      ANSWERS['earth/frame.png'] = 'down'; await wake();
+      const was = [el('nx-place-year').hidden, el('nx-place-yearsaid').textContent];
+      ANSWERS['earth/frame.png'] = {}; await press(pick('year')('2025'));
+      out([was, [el('nx-place-year').hidden, el('nx-place-yearsaid').textContent], asked('earth/frame.png')]);""")
+    was, now, times = got
+    assert was == [True, "The node did not send this year's picture. Press the year to ask again."], was
+    assert now == [False, ""] and times == 2, got
+
+
+def a_drawing_the_node_could_not_send_is_asked_for_again_and_one_it_refused_is_not():
+    for first, want in (("'down'", [2, True]), (503, [2, True]), (404, [1, False])):
+        got = node(f"""await wake(); ANSWERS['frame/streams'] = {first}; const n = asked('frame/streams');
+          await press(pick('lay')('drainage')); await press(pick('lay')('plan'));
+          ANSWERS['frame/streams'] = {{ polygons: [], lines: [[[0, 0], [90, 60]]], credit: 'lines made up' }};
+          await press(pick('lay')('drainage')); out([asked('frame/streams') - n, html('legend').includes('lines made up')]);""",
+                   plan=RIVERS, layers=[*LAYERS, STREAMS])
+        assert got == want, (first, got)
+
+
+def a_picture_that_cannot_be_read_is_said_and_asked_for_again():
+    got = node("""const gone = []; globalThis.URL.createObjectURL = () => 'blob:year'; globalThis.URL.revokeObjectURL = u => gone.push(u);
+      ANSWERS['earth/frame.png'] = {}; await wake(); const img = el('nx-place-year');
+      await press(pick('do')('play')); const playing = el('nx-place-play').textContent;
+      img.onerror(); const was = [img.hidden, el('nx-place-yearsaid').textContent, el('nx-place-play').textContent, gone];
+      await press(pick('year')('2025')); out([playing, was, [img.hidden, el('nx-place-yearsaid').textContent], asked('earth/frame.png')]);""")
+    playing, was, now, times = got
+    assert playing == "Stop", got
+    assert was == [True, "The node did not send this year's picture. Press the year to ask again.", "Play", ["blob:year"]], was
+    assert now == [False, ""] and times == 2, got
+
+
+def the_year_before_is_put_away_while_another_is_on_its_way():
+    got = node("""globalThis.URL.createObjectURL = () => 'blob:year'; ANSWERS['earth/frame.png'] = {}; await wake();
+      const img = el('nx-place-year'), shown = img.hidden; let land; ANSWERS['earth/frame.png'] = () => new Promise(r => { land = r; });
+      await press(pick('year')('2024')); const waiting = [img.hidden, el('nx-place-yearname').textContent];
+      land({}); await settle(); const there = img.hidden; await press(pick('year')('2025'));
+      out([shown, waiting, there, img.hidden]);""")
+    assert got == [False, [True, "The satellite, 2024"], False, False], got
+
+
+def a_newer_address_during_the_first_answer_is_the_one_that_opens():
+    got = node("""const real = ANSWERS['place/kilometre'], land = []; ANSWERS['place/kilometre'] = () => new Promise(r => { land.push(() => r(real)); });
+      await wake('#place/cell/1'); location.hash = '#place/cell/12'; await settle();
+      const times = land.length; land.forEach(f => f()); await settle();
+      out([times, el('nx-place-cell-1').focused || 0, el('nx-place-cell-12').focused || 0]);""")
+    assert got[0] == 1 and not got[1] and got[2], got
+
+
+def a_section_asked_for_during_the_first_answer_is_not_taken_back_to_the_cell():
+    got = node("""const real = ANSWERS['place/kilometre'], land = []; ANSWERS['place/kilometre'] = () => new Promise(r => { land.push(() => r(real)); });
+      await wake('#place/cell/12'); location.hash = '#place/years'; await settle(); land.forEach(f => f()); await settle();
+      out([location.hash, el('nx-place-cell-12').focused || 0]);""")
+    assert got == ["#place/years", 0], got
+
+
+def a_newer_address_during_another_size_is_the_one_that_opens():
+    got = node("""await wake(); const real = ANSWERS['place/kilometre'], land = []; ANSWERS['place/kilometre'] = () => new Promise(r => { land.push(() => r(real)); });
+      location.hash = '#place/street/1'; await settle(); location.hash = '#place/street/12'; await settle();
+      const times = land.length; land.forEach(f => f()); await settle();
+      out([times, el('nx-place-cell-1').focused || 0, el('nx-place-cell-12').focused || 0]);""")
+    assert got[0] == 1 and not got[1] and got[2], got
+
+
+def the_ground_that_changed_is_told_without_yearly_rows_and_without_pictures():
+    far = {"year_a": 2018, "year_b": 2025, "hectares_over_threshold": 91, "share_over_threshold": .29, "radius_m": 1000}
+    page = node("ANSWERS.earth = %s; await wake(); out(html('years-in'));"
+                % json.dumps({"imagery": {"sentinel": []}, "attribution": "made up", "changes": [far]}))
+    told = plain_(page)
+    assert "91 ha" in told and "between 2018 and 2025" in told and "made up" in told, told
+    assert "No satellite pictures of the years are kept here yet." in told and "nx-pl-ybars" not in page, told
+    assert "No satellite years are kept here yet." not in told and "since the year before" not in told, told
+
+
+def a_link_that_answers_after_the_tab_was_left_changes_nothing():
+    got = node("""await wake(); const real = ANSWERS['place/kilometre']; let send;
+      ANSWERS['place/kilometre'] = () => new Promise(r => { send = () => r(real); });
+      location.hash = '#place/street/1'; await settle(); const waiting = !!send;
+      location.hash = '#now'; await settle(); send(); await settle();
+      out([waiting, location.hash, el('nx-place-cell-1').focused || 0]);""")
+    assert got[0] and got[1] == "#now" and not got[2], got
+
+
+def the_kilometre_is_asked_for_with_the_key():
+    got = node("await wake(); out(CALLS.filter(c => c[0].startsWith('place/kilometre')).map(c => ((c[1] || {}).headers || {}).authorization));")
+    assert got and set(got) == {"Bearer t"}, got
+
+
+def a_round_during_the_first_answer_waits_for_the_same_one():
+    got = node("""const real = ANSWERS['place/kilometre'], land = []; ANSWERS['place/kilometre'] = () => new Promise(r => { land.push(() => r(real)); });
+      await wake(); ANSWERS.layers = {...ANSWERS.layers, as_of: new Date(Date.parse(ANSWERS.layers.as_of) + 36e5).toISOString()};
+      await NX.load(); await settle(); const times = land.length; land.forEach(f => f()); await settle();
+      const there = !el('nx-place-mods').hidden;
+      ANSWERS.layers = {...ANSWERS.layers, as_of: new Date(Date.parse(ANSWERS.layers.as_of) + 36e5).toISOString()};
+      await NX.load(); await settle(); out([times, there, land.length]);""")
+    assert got == [1, True, 2], got
+
+
+def a_key_given_during_the_first_answer_asks_again_and_the_refusal_is_dropped():
+    got = node("""const real = ANSWERS['place/kilometre'], land = []; ANSWERS['place/kilometre'] = () => new Promise((r, no) => { land.push([r, no]); });
+      await wake(); STORE.planetai_act = 't'; await NX.load(); await settle(); const times = land.length;
+      if (land[1]) land[1][0](real); await settle(); const there = !el('nx-place-mods').hidden;
+      land[0][1](Object.assign(new Error('no'), {status: 401})); await settle(); out([times, there, !el('nx-place-mods').hidden, land.length]);""", token=False)
+    assert got == [2, True, True, 2], got
+
+
+def a_size_that_fails_says_nothing_of_the_other_one():
+    got = node("""const real = ANSWERS['place/kilometre']; await wake('#place/cell/1'); let land;
+      ANSWERS['place/kilometre'] = () => new Promise((_, no) => { land = no; });
+      location.hash = '#place/street/12'; await settle(); location.hash = '#place/cell/1'; await settle();
+      land(Object.assign(new Error('no'), {status: 503})); await settle(); const block = [el('nx-place-mods').hidden, el('nx-place-none').hidden];
+      await press(pick('size')('street')); land(Object.assign(new Error('no'), {status: 503})); await settle();
+      const street = [el('nx-place-mods').hidden, html('none')]; await press(pick('size')('small')); out([block, street, el('nx-place-mods').hidden]);""")
+    block, street, back = got
+    assert block == [False, True], block
+    assert street[0] and "did not answer for the kilometre" in street[1], street
+    assert back is False, back
+
+
+def a_size_that_fails_leaves_the_way_back_to_the_one_that_is_held():
+    got = node("""await wake(); ANSWERS['place/kilometre'] = 'down'; await press(pick('size')('street')); out(html('none'));""")
+    assert 'data-size="small"' in got and 'data-size="street"' not in got, got
+
+
+def a_size_refused_before_the_key_is_asked_again_when_it_is_pressed():
+    got = node("""const real = ANSWERS['place/kilometre']; await wake(); ANSWERS['place/kilometre'] = 403; await press(pick('size')('street'));
+      await press(pick('size')('small')); ANSWERS['place/kilometre'] = real; STORE.planetai_act = 't'; await NX.load(); await settle();
+      await press(pick('size')('street')); out([el('nx-place-mods').hidden, el('nx-place-none').hidden]);""", token=False)
+    assert got == [False, True], got
+
+
+def an_older_round_that_lands_last_writes_nothing_over_the_newer_one():
+    got = node("""const real = ANSWERS['place/kilometre/plan']; let land; ANSWERS['place/kilometre/plan'] = () => new Promise((_, no) => { land = no; });
+      await wake(); ANSWERS['place/kilometre/plan'] = real; STORE.planetai_act = 't'; await NX.load(); await settle();
+      const before = el('nx-place-meta').textContent; land(Object.assign(new Error('no'), {status: 401})); await settle();
+      await press(pick('size')('small')); out([before, el('nx-place-meta').textContent]);""", token=False)
+    assert "own cell" in got[0] and got[1] == got[0], got
+
+
+def a_refused_size_that_is_still_selected_is_asked_again_when_its_address_opens():
+    """Its key is hidden with the drawing, so the address is what asks for it."""
+    got = node("""const real = ANSWERS['place/kilometre']; await wake(); ANSWERS['place/kilometre'] = 403; location.hash = '#place/street'; await settle();
+      const shut = el('nx-place-mods').hidden; ANSWERS['place/kilometre'] = real; const n = asked('place/kilometre');
+      location.hash = '#place'; await settle(); location.hash = '#place/street'; await settle(); out([shut, asked('place/kilometre') - n, el('nx-place-mods').hidden]);""", token=False)
+    assert got == [True, 1, False], got
+
+
+UNLOCK = "el('nx-act').value = 'good'; el('nx-unlock').on.submit[0]({preventDefault() {}}); await settle();"
+LANDS = "const real = ANSWERS['place/kilometre'], land = []; ANSWERS['place/kilometre'] = () => new Promise((yes, no) => { land.push({yes: () => yes(real), no: status => no(Object.assign(new Error('no'), {status}))}); });"
+
+
+def typing_the_key_brings_a_refused_size_back_with_one_request():
+    got = node("""const real = ANSWERS['place/kilometre']; ANSWERS['place/kilometre'] = o => (o.headers.authorization === 'Bearer good' ? real : 403);
+      await wake('#place/street'); const shut = [el('nx-place-mods').hidden, html('none')], n = asked('place/kilometre');
+      """ + UNLOCK + """ out([shut, asked('place/kilometre') - n, el('nx-place-mods').hidden, el('nx-place-none').hidden]);""", token=False)
+    assert got[0][0] and "unlock" in got[0][1] and got[1:] == [1, False, True], got
+
+
+def a_refusal_from_before_the_key_takes_nothing_the_key_brought():
+    got = node(LANDS + """await wake(); await press(pick('size')('street')); """ + UNLOCK + """
+      const times = land.length; land[2].yes(); await settle(); const there = !el('nx-place-mods').hidden;
+      land[0].no(401); land[1].no(401); await settle(); await press(pick('n')(1)); await press(pick('n')(1), 0);
+      const still = [!el('nx-place-mods').hidden, plain(html('hand')).includes('Cell 1')], more = land.length;
+      await press(pick('size')('small')); land[3].yes(); await settle(); out([times, there, still, more, land.length, el('nx-place-mods').hidden]);""", token=False)
+    assert got == [3, True, [True, True], 3, 4, False], got
+
+
+def a_refusal_of_one_size_takes_the_drawing_of_the_other_down():
+    got = node(LANDS + """await wake(); await press(pick('size')('street')); land[1].yes(); await settle(); const there = !el('nx-place-mods').hidden;
+      land[0].no(403); await settle(); out([there, el('nx-place-mods').hidden, html('none')]);""")
+    assert got[0] and got[1] and "unlock" in got[2] and "data-size" not in got[2], got
+
+
+def the_box_of_a_cell_shuts_empty_when_the_key_is_refused():
+    got = node("""await wake(); await press(pick('n')(1), 0); let land;
+      ANSWERS['place/kilometre/small/1/request'] = () => new Promise(r => { land = r; }); await press(pick('do')('use'));
+      const open = el('nx-place-use').open; ANSWERS['place/kilometre'] = 403;
+      ANSWERS.layers = {...ANSWERS.layers, as_of: new Date(Date.parse(ANSWERS.layers.as_of) + 36e5).toISOString()};
+      await NX.load(); await settle(); const shut = [el('nx-place-use').open, html('use')];
+      el('nx-place-request').value = ''; land({text: 'curl CELL-AS-SENT'}); await settle(); out([open, shut, el('nx-place-request').value]);""")
+    assert got == [True, [False, ""], ""], got
+
+
+def an_answer_for_the_cell_before_does_not_land_in_the_box_of_the_next():
+    got = node("""await wake(); await press(pick('n')(1), 0); let land;
+      ANSWERS['place/kilometre/small/1/request'] = () => new Promise(r => { land = r; }); ANSWERS['place/kilometre/small/12/request'] = {text: 'twelve'};
+      await press(pick('do')('use')); await key('Escape', null, true); await press(pick('n')(12), 0); await press(pick('do')('use'));
+      land({text: 'one'}); await settle(); out(el('nx-place-request').value);""")
+    assert got == "twelve", got
+
+
+def a_cell_is_asked_for_with_the_radius_its_number_was_given_under():
+    got = node("""await wake(); await press(pick('n')(1), 0); await press(pick('do')('use')); await press(pick('save')('svg')); await press(pick('save')('png'));
+      out(CALLS.map(c => c[2]).filter(u => u.includes('kilometre/small/1')));""")
+    assert len(got) == 3 and all("radius=1000" in u for u in got), got
+
+
+def a_changed_radius_is_said_and_the_cells_are_asked_for_again():
+    for asks in ("ANSWERS[one + '/request'] = 409; await press(pick('do')('use'));",
+                 "await press(pick('do')('use')); ANSWERS[one + '.png'] = 409; await press(pick('save')('png'));"):
+        got = node("""await wake(); await press(pick('n')(1), 0); const one = 'place/kilometre/small/1', n = asked('place/kilometre'), p = asked('place/kilometre/plan');
+          ANSWERS['place/kilometre'] = {...ANSWERS['place/kilometre'], radius_m: 1500};
+          """ + asks + """ const said = [el('nx-place-use').open, html('none'), el('nx-place-none').hidden, el('nx-place-mods').hidden, plain(html('hand')), location.hash];
+          const times = [asked('place/kilometre') - n, asked('place/kilometre/plan') - p]; await press(pick('size')('street')); out([said, times, html('none')]);""")
+        (open_, none, hidden, mods, hand, _), times, after = got
+        assert not open_ and "radius" in none and not hidden and not mods and hand.startswith("Press any cell"), got
+        assert times == [1, 1] and "radius" not in after, got
+
+
+def cells_that_come_back_numbered_under_another_radius_take_the_one_in_hand_with_them():
+    got = node("""await wake('#place/cell/12'); const held = [location.hash, plain(html('hand')).includes('Cell 12')];
+      ANSWERS['place/kilometre'] = {...ANSWERS['place/kilometre'], radius_m: 1500};
+      ANSWERS.layers = {...ANSWERS.layers, as_of: new Date(Date.parse(ANSWERS.layers.as_of) + 36e5).toISOString()};
+      await NX.load(); await settle(); out([held, plain(html('hand')).slice(0, 14), html('none').includes('radius')]);""")
+    assert got == [["#place/cell/12", True], "Press any cell", True], got
+
+
+def a_household_refusal_takes_the_other_size_off_the_page_too():
+    got = node("""await wake(); await press(pick('size')('street')); ANSWERS['place/kilometre'] = 403;
+      ANSWERS.layers = {...ANSWERS.layers, as_of: new Date(Date.parse(ANSWERS.layers.as_of) + 36e5).toISOString()};
+      await NX.load(); await settle(); const first = [el('nx-place-mods').hidden, html('none')];
+      await press(pick('size')('small')); out([first, el('nx-place-mods').hidden]);""")
+    (hidden, none), after = got
+    assert hidden and "data-size" not in none and after, got
+
+
+def going_back_to_the_held_size_calls_off_the_cell_still_waited_for():
+    got = node("""const real = ANSWERS['place/kilometre']; await wake(); let land;
+      ANSWERS['place/kilometre'] = () => new Promise(r => { land = r; });
+      location.hash = '#place/street/12'; await settle(); await press(pick('size')('small'));
+      land(real); await settle(); out([plain(html('hand')), location.hash]);""")
+    assert got[0].startswith("Press any cell") and "/12" not in got[1].replace("street/12", ""), got
+
+
+def a_first_round_landing_last_under_the_same_key_state_writes_nothing():
+    got = node("""const real = ANSWERS['place/kilometre/plan']; let land; ANSWERS['place/kilometre/plan'] = () => new Promise((_, no) => { land = no; });
+      await wake(); ANSWERS['place/kilometre/plan'] = real; STORE.planetai_act = 't'; await NX.load(); await settle();
+      delete STORE.planetai_act; await NX.load(); await settle(); const before = el('nx-place-meta').textContent;
+      land(Object.assign(new Error('no'), {status: 503})); await settle(); await press(pick('size')('small'));
+      out([before, el('nx-place-meta').textContent]);""", token=False)
+    assert "own cell" in got[0] and got[1] == got[0], got
+
+
+def a_year_pressed_twice_is_asked_for_once():
+    got = node("""let made = 0; globalThis.URL.createObjectURL = () => 'blob:' + ++made; globalThis.URL.revokeObjectURL = () => {};
+      ANSWERS['earth/frame.png'] = {}; await wake(); const n = asked('earth/frame.png'), was = made, land = [];
+      ANSWERS['earth/frame.png'] = () => new Promise(r => { land.push(r); });
+      await press(pick('year')('2024')); await press(pick('year')('2024')); const times = asked('earth/frame.png') - n;
+      land.forEach(f => f({})); await settle(); out([times, made - was, el('nx-place-year').hidden]);""")
+    assert got == [1, 1, False], got
+
+
+def an_answer_under_the_old_radius_does_not_come_back_over_the_new_one():
+    """Both sizes are on their way when the radius changes, and the one numbered under the old radius lands last."""
+    got = node("""const real = ANSWERS['place/kilometre']; await wake(); let land;
+      ANSWERS['place/kilometre'] = () => new Promise(r => { land = land || r; });
+      ANSWERS.layers = {...ANSWERS.layers, as_of: new Date(Date.parse(ANSWERS.layers.as_of) + 36e5).toISOString()}; NX.load(); await settle();
+      ANSWERS['place/kilometre'] = {...real, radius_m: 1500}; await press(pick('size')('street')); await press(pick('n')(1), 0);
+      const n = CALLS.length; land(real); await settle(); const hand = plain(html('hand')).slice(0, 14);
+      await press(pick('do')('use')); out([hand, CALLS.slice(n).map(c => c[2]).filter(u => u.includes('/request'))]);""")
+    assert got[0] != "Press any cell" and len(got[1]) == 1 and "radius=1500" in got[1][0], got
+
+
+def cells_the_node_calls_old_do_not_stay_when_the_new_ones_do_not_come():
+    got = node("""await wake(); await press(pick('size')('street')); await press(pick('size')('small')); await press(pick('n')(1), 0);
+      ANSWERS['place/kilometre/small/1/request'] = 409; ANSWERS['place/kilometre'] = 503;
+      await press(pick('do')('use')); const n = asked('place/kilometre'), hidden = el('nx-place-mods').hidden;
+      await press(pick('size')('street')); out([hidden, el('nx-place-mods').hidden, asked('place/kilometre') - n]);""")
+    assert got == [True, True, 1], got
+
+
+def a_picture_whose_edge_did_not_come_is_asked_for_again():
+    """The picture runs over every cell the node holds. With no drawing to say where they run, it is not put in the node's own cell."""
+    other = "for (const l of ANSWERS.layers.layers) if (l.drawing.shape !== 'picture') ANSWERS['frame/' + l.drawing.shape] = %s;"
+    for answer, want in (("503", 1), ("404", 0)):
+        got = node("globalThis.createImageBitmap = async () => 'sat'; ANSWERS['frame/picture'] = {}; " + other % answer + """
+          await wake(); await press(pick('lay')('heat')); const n = asked('frame/picture');
+          await press(pick('lay')('plan')); await press(pick('lay')('heat')); out(asked('frame/picture') - n);""")
+        assert got == want, (answer, got)
+
+
+def a_picture_waits_for_a_drawing_already_on_its_way():
+    outline = [square(0, 0, 200), square(400, 100, 200)]
+    got = node("""const said = []; let land;
+      globalThis.Path2D = class { constructor() { this.at = []; } moveTo(x, y) { this.at.push([x, y]); } lineTo(x, y) { this.at.push([x, y]); } closePath() {} };
+      globalThis.getComputedStyle = () => ({getPropertyValue: () => '#000'}); globalThis.createImageBitmap = async () => 'sat';
+      const pen = new Proxy({}, {get: (_, k) => (...a) => { if (k === 'drawImage') said.push(a); }, set: () => true});
+      el('nx-place-cv').getContext = () => pen;
+      ANSWERS['frame/picture'] = {}; ANSWERS['frame/streams'] = () => new Promise(r => { land = r; });
+      await wake(); await press(pick('lay')('drainage')); await press(pick('lay')('heat')); const early = said.length;
+      land({shape: 'streams', half: 600, outline: %s, polygons: [], lines: []}); await settle(); out([early, said.pop()]);""" % json.dumps(outline),
+               plan=RIVERS, layers=[*LAYERS, STREAMS])
+    assert got == [0, ["sat", -200, -300, 800, 500]], got
 
 
 if __name__ == "__main__":
