@@ -32,6 +32,7 @@ export async function run(page) {
   const said = [];
   const drawn = await page.waitForFunction(() => document.querySelector('#nx-map-gl canvas') && document.querySelector('.nx-map-figures, .nx-map-steps'), null, { timeout: 30000 }).then(() => true, () => false);
   if (!drawn) return ['the map never arrived'];
+  const drawer = await page.evaluate(() => { const g = document.createElement('canvas').getContext('webgl'), e = g?.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'not named'; });
   await page.waitForLoadState('networkidle');
   const node = await page.evaluate(held);
   const text = sel => page.evaluate(s => (document.querySelector(s)?.textContent || '').replace(/\s+/g, ' ').trim(), sel);
@@ -117,7 +118,7 @@ export async function run(page) {
       const gaps = [];
       do gaps.push(await frames(page, await page.locator('#nx-map-gl').boundingBox()) ?? Infinity); while (gaps.at(-1) > SLOW && gaps.length < 3);
       const ms = gaps.map(Math.round).join(', then ');
-      console.log(`  the map over the ${base}: ${ms} ms a frame`);
+      console.log(`  the map over the ${base}: ${ms} ms a frame, drawn by ${drawer}`);
       if (gaps.at(-1) > SLOW) said.push(`moving over the ${base} takes ${ms} ms a frame`);
     }
   }

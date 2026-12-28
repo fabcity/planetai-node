@@ -239,6 +239,14 @@ def test_the_split_view_starts_from_the_plan_and_falls_back_to_the_streets():
     assert "fetched 1 Sept 2026 | " in streets[0] and streets[1].startswith("Streets to the left"), streets
 
 
+def test_the_split_view_closes_when_nothing_is_left_on_its_left():
+    credit, hidden, failed = node(LATER + """META.on_disk = {...META.on_disk, vector: false}; await boot(); press('seam');
+      ANSWERS['place/geojson'] = {type: 'FeatureCollection', features: []};
+      let failed = ''; try { await again(); } catch (e) { failed = String(e); }
+      out([$('nx-map-credit').textContent, $('nx-map-seam').hidden, failed]);""")
+    assert not failed and hidden and " | " not in credit and "undefined" not in credit, (credit, hidden, failed)
+
+
 def test_a_refusal_takes_off_the_page_what_the_token_gave():
     """The plan and the node's own cell stay, and what the node simply failed to send stays too."""
     before, down, shut = node(LATER + """await boot('#map/cell/small/12'); const m = MADE[0], src = n => m.src[n].data.features.length;

@@ -13,7 +13,7 @@ A file for one part of a door, like the foot of Now, has the part's name and say
 export const door = 'now';
 ```
 
-A file that times what it draws asks to run by itself, after the others:
+A file that times what it draws asks to run by itself, after the others, in a browser that draws with the Mac's graphics card:
 
 ```js
 export const alone = true;
