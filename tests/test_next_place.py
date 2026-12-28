@@ -1,0 +1,574 @@
+"""The Place door (app/static/next-place.js): the kilometre cell by cell, the years, the map against the satellite and
+the names. Run with node against a stand-in for the page. The answers are made up.
+"""
+import json
+import os
+import pathlib
+import re
+import subprocess
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+os.chdir(ROOT)
+STUB = (ROOT / "tests" / "nx_stub.js").read_text()
+
+
+def square(x, y, r=100):
+    return [[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r], [x - r, y - r]]
+
+
+def cell(n, x, y, **more):
+    return {"n": n, "kind": {"key": "houses", "en": "Houses among green"}, "inside": 100, "outline": square(x, y),
+            "map": 41, "satellite": 58, "only_satellite": 17, "road_m": 312, "path_m": 44,
+            "names": [{"name": "<b>Warung</b>", "group": "eating"}],
+            "share": {"roof": 23, "green": 44, "road": 9, "water": 3, "open": 21},
+            "less": {"map": 31, "road_m": 29, "roof": 27, "green": 14}} | more
+
+
+KM = {"as_of": "2026-11-03T06:00:00+00:00", "cells": "small", "edge_m": 188, "radius_m": 1000, "map_at": "2026-09-06",
+      "satellite_at": "2026-09-07",
+      "whole": {"map": 812, "satellite": 990, "only_satellite": 203, "road_m": 9100, "path_m": 800, "mapped_of_hundred": 79},
+      "list": [cell(1, 0, 0), cell(12, 200, 0, inside=30, less=None,
+                                   kind={"key": "outside", "en": "Mostly outside the circle"})],
+      "names": [{"group": "eating", "word": {"en": "Eating"}, "n": 1, "places": [{"name": "<b>Warung</b>", "cell": 1}]}],
+      "empty": [{"group": "health", "word": {"en": "clinic"}}, {"group": "school", "word": {"en": "school"}}]}
+KM["sides"] = {"small": 188, "street": 71}
+KM["kinds"] = [{"key": "houses", "en": "Houses among green", "n": 33}, {"key": "outside", "en": "Mostly outside the circle", "n": 4}]
+KM["sorted"] = {"map": list(range(0, 80, 2)), "only_satellite": list(range(40)), "road_m": list(range(0, 400, 10)),
+                "path_m": list(range(40)), "names": [0] * 39 + [1], "roof": list(range(40)), "green": list(range(40))}
+KM["list"][0]["less"] = {"map": 31, "only_satellite": 17, "road_m": 29, "path_m": 36, "names": 39, "roof": 27, "green": 14}
+NO_SAT = json.loads(json.dumps(KM))
+NO_SAT.update(satellite_at=None)
+NO_SAT["whole"].update(satellite=None, only_satellite=None, mapped_of_hundred=None)
+EARTH = {"imagery": {"sentinel": [2023, 2024, 2025]}, "attribution": "made up",
+         "changes": [{"year_a": 2023, "year_b": 2024, "hectares_over_threshold": 30.5, "share_over_threshold": .097, "radius_m": 1000},
+                     {"year_a": 2024, "year_b": 2025, "hectares_over_threshold": 40, "share_over_threshold": .127, "radius_m": 1000}]}
+LAYERS = [{"key": "buildings", "pack": "place", "group": "ground", "name": {"en": "Buildings <b>"}, "state": "live",
+           "time": {"word": {"en": "cached"}}, "licence": {"credit": "made up"},
+           "usable": {"word": "usable"}, "drawing": {"shape": "buildings", "href": "/frame/buildings"}},
+          {"key": "green", "pack": "place", "group": "ground", "name": {"en": "Plants"}, "state": "absent", "time": None,
+           "licence": {}, "usable": {"word": "not_yet"}, "drawing": {"shape": "green", "href": "/frame/green"}},
+          {"key": "heat", "pack": "place", "group": "sky", "name": {"en": "Heat"}, "state": "live",
+           "figure": {"model": True}, "time": {"word": {"en": "today"}}, "licence": {},
+           "usable": {"word": "with_care"}, "drawing": {"shape": "picture", "href": "/frame/picture"}}]
+
+def named(x, y, name="<b>Warung</b>"):
+    return {"name": name, "group": "eating", "at": [x, y]}
+
+
+PLAN = {"as_of": "2026-11-03T06:00:00+00:00", "radius_m": 1000, "map_at": "2026-09-06", "satellite_at": "2026-09-07",
+        "cell": {"edge_m": 497, "outline": square(0, 0, 450)}, "buildings": [[square(0, 0, 8)]], "only_satellite": [[square(40, 0, 8)]],
+        "roads": [[[-900, 0], [900, 0]]], "paths": [[[0, 0], [0, 200]]], "green": [[square(300, 300, 60)]], "water": [[square(-300, 0, 40)]],
+        "streams": [], "places": [named(20, 20)], "left_out": {}}
+BARE = PLAN | {"satellite_at": None, "only_satellite": None, "green": [], "water": [], "left_out": {"buildings": 1200}}
+
+SETUP = """
+const plain = s => s.replace(/<[^>]*>/g, '').replace(/\\s+/g, ' ').trim();
+Object.assign(ANSWERS, {health: {node:'Test node', locale:'en', tz:'Asia/Makassar'},
+  layers: {layers: %s, as_of:'2026-11-03T06:10:00Z'}, issues: {issues: []}, earth: %s,
+  'place/gaps': {untyped: 66}, 'place/kilometre': %s, 'place/kilometre/plan': %s});
+ANSWERS['place/kilometre/small/1/request'] = {text: 'curl "$NODE_URL/area" -d CELL-AS-SENT'};
+const el = id => document.getElementById(id), html = id => el('nx-place-' + id).innerHTML;
+const all = () => ['in', 'none', 'hand', 'over', 'lays', 'legend', 'years-in', 'compare-in', 'names-in', 'use', 'how']
+  .map(i => i === 'in' ? el('nx-place-in').innerHTML : html(i)).join('\\n');
+const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r => setTimeout(r, 0)); };
+const wake = async (hash = '#place') => { location.hash = hash; fire('DOMContentLoaded'); await settle(); };
+const pick = attr => value => s => (s.includes('data-' + attr) ? {dataset: {[attr === 'do' ? 'do' : attr]: String(value)}, classList: {contains: () => false}} : null);
+const press = async (match, detail = 1) => { el('nx-place-in').on.click.forEach(f => f({detail, target: {closest: match}, preventDefault() {}})); await settle(); };
+const key = async (name, n, inDialog) => { el('nx-place-in').on.keydown.forEach(f => f({key: name, preventDefault() {}, target: {closest:
+  s => (s.includes('data-n') && n != null ? {dataset: {n: String(n)}} : s === 'dialog' && inDialog ? {} : null)}})); await settle(); };
+const out = v => console.log(JSON.stringify(v));
+"""
+
+
+def node(steps, km=KM, narrow=False, token=True, plan=PLAN, layers=None):
+    prog = (STUB + "\n(async () => {" + SETUP % (json.dumps(layers or LAYERS), json.dumps(EARTH), json.dumps(km), json.dumps(plan))
+            + ("NARROW = true;" if narrow else "") + ("STORE.planetai_act = 't';" if token else "")
+            + "use('next-core.js', 'next-place.js');" + steps + "})().catch(e => { console.error(e); process.exit(1); });")
+    ran = subprocess.run(["node", "-"], input=prog, capture_output=True, text=True, check=False, timeout=60)
+    assert ran.returncode == 0, ran.stderr[-1500:]
+    return json.loads(ran.stdout.strip().splitlines()[-1])
+
+
+def the_cell_in_hand_is_drawn_whole():
+    km = json.loads(json.dumps(KM))
+    cell1 = km["list"][0]
+    cell1["outline"] = square(300, 300, 120)
+    hand = node("await wake(); await press(pick('n')(1)); out(html('hand'));", km=km)
+    x, y, w, h = [float(v) for v in re.search(r'id="nx-place-cellpic"[^>]*viewBox="([^"]+)"', hand).group(1).split()]
+    for px, py in cell1["outline"]:
+        assert x < px < x + w and y < -py < y + h, (px, py, x, y, w, h)
+    assert "<img" not in hand and "xMidYMid meet" in hand, hand
+    assert 'class="nx-pl-c-cell"' in hand and 'data-mark="veg"' in hand, hand
+
+
+def the_nodes_own_label_keeps_off_the_cell_in_hand():
+    km = json.loads(json.dumps(KM))
+    km["list"][0]["outline"] = square(0, 560, 100)
+    got = node("""await wake(); const m = el('nx-place-mine'), at = () => m.classList.contains('nx-pl-under-cell');
+      const a = at(); await press(pick('n')(1)); out([a, at()]);""", km=km)
+    assert got == [False, True], got
+
+
+def a_cell_in_hand_shows_what_was_sent():
+    hand, over = node("await wake(); await press(pick('n')(1)); out([plain(html('hand')), html('over')]);")
+    for want in ("Cell 1", "Houses among green", "buildings on the map41", "more only the satellite counts17", "road312 m",
+                 "path44 m", "31 of the other cells have less", "29 of the other cells have less", "Warung",
+                 "under a roof23 %", "green cover44 %", "road9 %", "water3 %", "open ground21 %"):
+        assert want in hand, (want, hand)
+    assert 'aria-pressed="true"' in over
+
+
+def a_finger_and_the_keys_reach_the_same_cell():
+    finger = node("await wake(); await press(pick('n')(12)); out(html('hand'));")
+    keys = node("await wake(); await key('ArrowRight', 1); await key('Enter', 12); out(html('hand'));")
+    assert finger == keys and "Cell 12" in finger
+    down = node("await wake(); await key('Enter', 12); await key('Escape', 12); out([plain(html('hand')), el('nx-place-cell-12').focused]);")
+    assert down[0].startswith("Press any cell") and down[1]
+
+
+def mostly_outside_says_so_and_has_no_rank():
+    hand = node("await wake(); await press(pick('n')(12)); out(plain(html('hand')));")
+    assert "Mostly outside the kilometre" in hand and "of the other cells have less" not in hand, hand
+
+
+def a_street_cell_is_one_key_that_comes_closer():
+    small = [[c[0] / 4, c[1] / 4] for c in square(0, 0)]
+    km = json.loads(json.dumps(KM))
+    km["list"] = [cell(1, 0, 0, outline=small), cell(12, 900, 900, outline=[[x + 900, y + 900] for x, y in small])]
+    how, hand, box = node("await wake(); await press(pick('n')(1)); out([html('how') || el('nx-place-how').textContent, plain(html('hand')), el('nx-place-over').attrs.viewBox]);", km=km)
+    assert hand.startswith("Press any cell") and float(box.split()[2]) < 1000, (how, hand, box)
+
+
+def no_satellite_count_draws_no_hexagon():
+    got, gaps = node("await wake(); out([html('compare-in'), html('hand')]);", km=NO_SAT)
+    assert "No satellite count here yet." in got and "<polygon" not in got and "hundred" not in got
+
+
+def the_hundred_is_the_nodes():
+    got = node("await wake(); out(html('compare-in'));")
+    assert got.count('class="nx-pl-on"') == 79 and got.count('class="nx-pl-sat"') == 21
+    assert "812" in got and "203" in got and "79" in got and 'href="#map"' in got
+
+
+def the_hundred_is_filled_from_the_middle():
+    got = node("await wake(); out(html('compare-in'));")
+    hexes = re.findall(r'class="nx-pl-(on|sat)" points="([^"]*)"', got)
+    def far(pts):
+        xy = [tuple(map(float, p.split(","))) for p in pts.split()]
+        return sum(x for x, _ in xy) / 6, sum(y for _, y in xy) / 6
+    mids = [(kind, far(p)) for kind, p in hexes]
+    cx, cy = (sum(m[i] for _, m in mids) / len(mids) for i in (0, 1))
+    mean = lambda kind: sum(((x - cx) ** 2 + (y - cy) ** 2) ** .5 for k, (x, y) in mids if k == kind) / sum(k == kind for k, _ in mids)
+    assert mean("on") < mean("sat"), "what the map has sits in the middle"
+
+
+def the_years_are_ten_hectares_a_hexagon_on_the_dark_screen():
+    got = node("""await wake(); out([html('years-in'), el('nx-place-yb-2025').classList.contains('nx-pl-inhand'),
+      el('nx-place-yb-2024').classList.contains('nx-pl-inhand')]);""")
+    page, now, before = got
+    cols = re.findall(r'<li id="nx-place-yb-(\d+)".*?<b>([^<]*)</b>.*?<path d="([^"]*)"', page, re.S)
+    assert [(y, ha, d.count("M")) for y, ha, d in cols] == [("2024", "30.5", 4), ("2025", "40", 4)], cols
+    assert "nx-screen" in page and "One cell, ten hectares" in page and "within 1,000 m" in page
+    assert "12.7 % of the ground" in plain_(page) and now and not before
+
+
+def what_the_map_names_has_one_bead_a_place():
+    got = node("await wake(); out(html('names-in'));")
+    assert got.count('class="nx-pl-bead"') == 1 and "one bead each" in got
+
+
+def a_cell_in_hand_is_marked_on_the_line_the_node_sorted():
+    hand = node("await wake(); await press(pick('n')(1)); out(html('hand'));")
+    dots = re.findall(r'class="nx-pl-at" cx="([\d.]+)"', hand)
+    assert len(dots) == 5, dots                                    # one under each figure
+    assert abs(float(dots[0]) - 31 / 39 * 270 - 3) < .2, dots
+    assert "17 of the other cells have less" in plain_(hand)
+
+
+def the_kinds_are_counted_under_the_plan():
+    got = node("await wake(); out(html('tally'));")
+    combs = [d.count("M") for d in re.findall(r'<path d="([^"]*)"', got)]
+    assert combs == [33, 4], combs
+    assert "Houses among green" in got and "Mostly outside the circle" in got
+
+
+def a_layer_card_says_how_old_how_it_is_known_and_what_it_is_good_for():
+    got = node("await wake(); out(html('lays'));")
+    words = plain_(got)
+    for want in ("ground 1 of 2 held", "sky 1 of 1 held", "cached", "live", "model", "not held", "usable", "with care", "not yet"):
+        assert want in words, (want, words)
+
+
+def the_size_keys_carry_the_metres():
+    got = node("await wake(); out([el('nx-place-small').textContent, el('nx-place-street').textContent]);")
+    assert got == ["188 m block", "71 m street"], got
+
+
+def the_plan_is_asked_of_the_node_whole():
+    got = node("await wake(); out(CALLS.map(c => String(c[0])));")
+    assert "place/kilometre/plan" in got and not any("frame/" in p for p in got), got
+
+
+def legend_(page):
+    return dict((words, mark) for mark, words in re.findall(r'<li><svg class="nx-pl-sign (nx-pl-m-[\w-]+)[^>]*>.*?<span>([^<]*)</span>', page))
+
+
+def the_legend_names_what_is_drawn_each_with_its_own_mark():
+    page = node("await wake(); out(html('legend'));")
+    got = legend_(page)
+    for words in ("building on the map", "building only the satellite sees", "green ground", "water", "road", "path",
+                  "place with a name on the map", "the node's cell, 497 m a side", "1,000 m around the node"):
+        assert words in got, (words, got)
+    assert "the cell in hand" not in got and "stream" not in got, got
+    css = open(os.path.join(ROOT, "app", "static", "next-place.css")).read()
+    shapes = dict(re.findall(r'<li><svg class="nx-pl-sign (nx-pl-m-[\w-]+)[^>]*>(.*?)</svg>', page))
+    looks = {words: (shapes[mark], *re.findall(rf"\.{mark}(?![\w-])[^{{]*{{([^}}]*)}}", css)) for words, mark in got.items()}
+    assert len(set(looks.values())) == len(got), looks          # the shape and its rule, whatever the class is called
+    hand = legend_(node("await wake(); await press(pick('n')(1)); out(html('legend'));"))
+    assert "the cell in hand" in hand, hand
+
+
+def what_is_not_drawn_is_not_in_the_legend_and_what_was_left_out_is_said():
+    page = node("await wake(); out(html('legend'));", km=NO_SAT, plan=BARE)
+    got = legend_(page)
+    assert not {"building only the satellite sees", "green ground", "water"} & set(got), got
+    assert "1,200 buildings" in plain_(page) and "made up" in page and "Map of" in page
+
+
+def the_plan_comes_first_and_the_cells_are_a_second_view():
+    first, second = node("""await wake();
+      const at = () => [el('nx-place-view-plan').attrs['aria-pressed'], el('nx-place-view-cells').attrs['aria-pressed'], html('legend'), html('inview')];
+      const a = at(); await press(pick('lay')('cells')); out([a, at()]);""")
+    assert first[:2] == ["true", "false"] and second[:2] == ["false", "true"]
+    assert "Houses among green" not in first[2] and "houses and built" in second[2]
+    assert plain_(first[3]) == "In view the plan 2 cells, 188 m a side", plain_(first[3])
+    assert "the cells by what each holds" in second[3]
+
+
+def the_plan_carries_its_own_name_scale_and_north():
+    got = node("await wake(); out(['mine', 'scale', 'north'].map(i => [el('nx-place-' + i).textContent, el('nx-place-' + i).hidden]));")
+    assert got[0] == ["the node's cell, 497 m a side", False] and got[1] == ["500 m", False] and got[2][1] is False, got
+
+
+def the_prompt_says_what_a_press_gives():
+    got = node("await wake(); out([el('nx-place-how').textContent, el('nx-place-how2').textContent]);")
+    assert got == ["Press any cell on the map", "to see its figures and what you can take from it."], got
+
+
+def a_house_is_named_only_on_a_private_node():
+    words = "await wake(); out([el('nx-place-title').textContent, el('nx-place-meta').textContent, el('nx-place-in').innerHTML]);"
+    title, meta, page = node(words)
+    assert title == "The ground around the house" and "the node's own cell, 497 m a side" in meta, (title, meta)
+    assert "the place on paper, to print or keep" in page
+    ANSWERS_ = "Object.assign(ANSWERS, {layers: {...ANSWERS.layers, kind: 'community'}}); "
+    title, meta, page = node(ANSWERS_ + words)
+    assert title == "The ground around the node" and "house" not in (title + meta).lower(), (title, meta)
+
+
+def the_groups_come_biggest_first():
+    km = json.loads(json.dumps(KM))
+    km["names"] = [{"group": "worship", "word": {"en": "Worship"}, "n": 1, "places": [{"name": "a", "cell": 1}]},
+                   {"group": "shops", "word": {"en": "Shops"}, "n": 3, "places": [{"name": "b", "cell": 1}] * 3}]
+    got = node("await wake(); out(html('names-in'));", km=km)
+    assert got.index("Shops") < got.index("Worship"), got
+
+
+def the_names_and_what_the_map_lacks():
+    got = node("await wake(); out(html('names-in'));")
+    assert "The map names no clinic and no school here yet." in plain_(got), got
+    assert "<b>Warung" not in got and "&lt;b&gt;Warung" in got
+
+
+def plain_(s):
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]*>", "", s)).strip()
+
+
+def no_map_says_how_to_bring_one():
+    km = json.loads(json.dumps(KM))
+    km.update(map_at=None, list=[], names=[], empty=[])
+    got, hidden = node("await wake(); out([html('none'), el('nx-place-mods').hidden]);", km=km)
+    assert "planetai run place refresh" in got and hidden is True
+
+
+def no_token_says_the_households_key_opens_it():
+    got = node("ANSWERS['place/kilometre'] = 403; ANSWERS['place/gaps'] = 403; await wake(); out([html('none'), el('nx-place-mods').hidden]);", token=False)
+    assert "household's key opens this" in got[0].lower() and got[1] is True
+
+
+def reduced_motion_stands_on_the_last_year_and_steps():
+    got = node("""await wake(); const name = () => el('nx-place-yearname').textContent, seen = [name()];
+      await press(pick('do')('play')); seen.push(name(), TIMERS.size); await press(pick('do')('back')); seen.push(name()); out(seen);""", narrow=True)
+    assert got[0].endswith("2025"), got
+    assert got[1].endswith("2023") and got[3].endswith("2025"), got
+    assert got[2] <= 1, "nothing plays by itself"
+
+
+def use_this_cell():
+    got = node("""await wake(); await press(pick('n')(1)); await press(pick('do')('use')); const box = html('use'), text = el('nx-place-request').value;
+      const open = el('nx-place-use').open; let copied = '';
+      globalThis.navigator.clipboard = { writeText: async t => { copied = t; } }; await press(pick('do')('copy'));
+      await key('Escape', null, true); out([box, text, copied, open, el('nx-place-use').open, el('nx-place-cell-1').focused]);""")
+    box, text, copied, was, now, focus = got
+    assert "Neither carries the cell's figures." in box and "scale bar" in box and "satellite" in box and 'href="#map/cell/small/1"' in box
+    for kind in ("png", "svg"):
+        assert f'data-save="{kind}"' in box
+    assert text == copied == 'curl "$NODE_URL/area" -d CELL-AS-SENT'
+    assert was and not now and focus >= 2, got[3:]
+
+
+def no_key_says_figures():
+    got = node("await wake(); await press(pick('n')(1)); await press(pick('do')('use')); out(all());")
+    for label in re.findall(r"<(?:button|a)\b[^>]*>(.*?)</(?:button|a)>", got, re.S):
+        assert "figure" not in label.lower(), label
+    assert "<b>Warung" not in got and "Buildings <b>" not in got, "the node's words are escaped"
+    assert 'href="/?layout=doors#place/report"' in got
+
+
+def an_address_opens_the_same_thing():
+    assert "Cell 12" in node("await wake('#place/cell/12'); out(html('hand'));")
+    got = node("await wake('#place/street/1'); out([html('hand'), CALLS.map(c => c[2]).filter(u => u.includes('cells=street')).length]);")
+    assert "Cell 1<" in got[0] and got[1] == 1
+
+
+def on_a_phone_the_lower_parts_are_folded_under_the_nodes_own_line():
+    got = node("""await wake(); const s = id => el('nx-place-' + id).classList.contains('nx-pl-shut');
+      const a = [s('years'), s('satellite'), s('names'), el('nx-place-satellite-sum').textContent];
+      await press(pick('fold')('satellite')); out([...a, s('satellite'), el('nx-place-satellite-fold').textContent]);""")
+    assert got[:3] == [True, True, True], got
+    assert "79 are on the map too" in got[3]
+    assert got[4:] == [False, "Shut"], got
+    assert node("await wake('#place/years'); out(el('nx-place-years').classList.contains('nx-pl-shut'));") is False
+
+
+def a_round_that_fails_keeps_the_kilometre():
+    got = node("""await wake(); const parts = ['tally', 'lays', 'compare-in', 'years-in'], a = parts.map(html);
+      for (const k of Object.keys(ANSWERS)) if (k.startsWith('place/') || k === 'earth' || k.startsWith('frame')) ANSWERS[k] = 'down';
+      const later = new Date(Date.parse(ANSWERS.layers.as_of) + 36e5).toISOString(); ANSWERS.layers = {...ANSWERS.layers, as_of: later};
+      await NX.load(); await settle();
+      const n = CALLS.length; await NX.load(); await settle();
+      out([a, parts.map(html), el('nx-place-mods').hidden, html('none') || el('nx-place-none').textContent, CALLS.slice(n).some(c => String(c[0]).startsWith('place/kilometre'))]);""")
+    assert got[0] == got[1], [b[:300] for a, b in zip(*got[:2]) if a != b]
+    assert not got[2] and "did not answer everything" in got[3], got[2:4]
+    assert got[4], "a round that failed is asked again with the next one, not in ten minutes"
+
+
+def the_first_answer_is_waited_for_and_the_page_says_so():
+    """The node works the kilometre out from the whole map the first time, which takes longer than any other answer."""
+    got = node("""const said = () => [el('nx-place-none').hidden, el('nx-place-none').textContent || html('none'), el('nx-place-mods').hidden];
+      const kept = ANSWERS['place/kilometre']; let land; AbortSignal.timeout = ms => ({ ms });
+      ANSWERS['place/kilometre'] = () => new Promise(r => { land = r; });
+      await wake(); const a = said(); land(typeof kept === 'function' ? kept({}) : kept); await settle(); const b = said();
+      await press(pick('size')('street')); const c = said(); land(typeof kept === 'function' ? kept({}) : kept); await settle();
+      const ms = p => CALLS.filter(x => x[0] === p).map(x => x[1].signal.ms);
+      out([a, b, c, said(), ms('place/kilometre'), ms('earth')]);""")
+    for waiting in (got[0], got[2]):
+        assert not waiting[0] and "working out" in waiting[1] and waiting[2], waiting
+    for there in (got[1], got[3]):
+        assert there[0] and not there[2], there
+    assert min(got[4]) >= 60_000 and got[5] == [20_000], got[4:]
+
+
+STREAMS = {"key": "drainage", "pack": "terrain", "group": "water", "name": {"en": "Where rain runs"}, "state": "live",
+           "time": {"word": {"en": "once"}}, "licence": {"credit": "ground model made up"}, "usable": {"word": "usable"},
+           "drawing": {"shape": "streams", "href": "/frame/streams"}}
+RIVERS = {**PLAN, "streams": [[[-300, 0], [300, 40]]]}
+
+
+def the_drainage_layer_is_its_own_drawing_and_never_the_rivers_of_the_plan():
+    got = node("""ANSWERS['frame/streams'] = { polygons: [], lines: [[[0, 0], [90, 60]]], credit: 'ground model made up' };
+      await wake(); const whole = html('legend'); await press(pick('lay')('drainage'));
+      out([whole, html('legend'), CALLS.map(c => c[2]).filter(u => u.includes('frame/streams?sheet=1')).length]);""",
+               plan=RIVERS, layers=[*LAYERS, STREAMS])
+    whole, own, asked = got
+    assert "stream" in legend_(whole) and "ground model" not in whole, "the rivers on the plan are not the drainage"
+    assert asked == 1 and "Where rain runs" in own and "nx-pl-hue-streams" in own and "ground model" in own, got
+    assert "stream" not in legend_(own), legend_(own)
+
+
+def a_year_the_node_did_not_send_is_said_and_asked_for_again():
+    got = node("""globalThis.URL.createObjectURL = () => 'blob:year'; globalThis.URL.revokeObjectURL = () => {};
+      ANSWERS['earth/frame.png'] = 'down'; await wake();
+      const was = [el('nx-place-year').hidden, el('nx-place-yearsaid').textContent];
+      ANSWERS['earth/frame.png'] = {}; await press(pick('year')('2025'));
+      out([was, [el('nx-place-year').hidden, el('nx-place-yearsaid').textContent], asked('earth/frame.png')]);""")
+    was, now, times = got
+    assert was == [True, "The node did not send this year's picture. Press the year to ask again."], was
+    assert now == [False, ""] and times == 2, got
+
+
+def a_drawing_the_node_could_not_send_is_asked_for_again_and_one_it_refused_is_not():
+    for first, want in (("'down'", [2, True]), (503, [2, True]), (404, [1, False])):
+        got = node(f"""await wake(); ANSWERS['frame/streams'] = {first}; const n = asked('frame/streams');
+          await press(pick('lay')('drainage')); await press(pick('lay')('plan'));
+          ANSWERS['frame/streams'] = {{ polygons: [], lines: [[[0, 0], [90, 60]]], credit: 'lines made up' }};
+          await press(pick('lay')('drainage')); out([asked('frame/streams') - n, html('legend').includes('lines made up')]);""",
+                   plan=RIVERS, layers=[*LAYERS, STREAMS])
+        assert got == want, (first, got)
+
+
+def a_picture_that_cannot_be_read_is_said_and_asked_for_again():
+    got = node("""const gone = []; globalThis.URL.createObjectURL = () => 'blob:year'; globalThis.URL.revokeObjectURL = u => gone.push(u);
+      ANSWERS['earth/frame.png'] = {}; await wake(); const img = el('nx-place-year');
+      await press(pick('do')('play')); const playing = el('nx-place-play').textContent;
+      img.onerror(); const was = [img.hidden, el('nx-place-yearsaid').textContent, el('nx-place-play').textContent, gone];
+      await press(pick('year')('2025')); out([playing, was, [img.hidden, el('nx-place-yearsaid').textContent], asked('earth/frame.png')]);""")
+    playing, was, now, times = got
+    assert playing == "Stop", got
+    assert was == [True, "The node did not send this year's picture. Press the year to ask again.", "Play", ["blob:year"]], was
+    assert now == [False, ""] and times == 2, got
+
+
+def the_year_before_is_put_away_while_another_is_on_its_way():
+    got = node("""globalThis.URL.createObjectURL = () => 'blob:year'; ANSWERS['earth/frame.png'] = {}; await wake();
+      const img = el('nx-place-year'), shown = img.hidden; let land; ANSWERS['earth/frame.png'] = () => new Promise(r => { land = r; });
+      await press(pick('year')('2024')); const waiting = [img.hidden, el('nx-place-yearname').textContent];
+      land({}); await settle(); const there = img.hidden; await press(pick('year')('2025'));
+      out([shown, waiting, there, img.hidden]);""")
+    assert got == [False, [True, "The satellite, 2024"], False, False], got
+
+
+def a_newer_address_during_the_first_answer_is_the_one_that_opens():
+    got = node("""const real = ANSWERS['place/kilometre'], land = []; ANSWERS['place/kilometre'] = () => new Promise(r => { land.push(() => r(real)); });
+      await wake('#place/cell/1'); location.hash = '#place/cell/12'; await settle();
+      const times = land.length; land.forEach(f => f()); await settle();
+      out([times, el('nx-place-cell-1').focused || 0, el('nx-place-cell-12').focused || 0]);""")
+    assert got[0] == 1 and not got[1] and got[2], got
+
+
+def a_section_asked_for_during_the_first_answer_is_not_taken_back_to_the_cell():
+    got = node("""const real = ANSWERS['place/kilometre'], land = []; ANSWERS['place/kilometre'] = () => new Promise(r => { land.push(() => r(real)); });
+      await wake('#place/cell/12'); location.hash = '#place/years'; await settle(); land.forEach(f => f()); await settle();
+      out([location.hash, el('nx-place-cell-12').focused || 0]);""")
+    assert got == ["#place/years", 0], got
+
+
+def a_newer_address_during_another_size_is_the_one_that_opens():
+    got = node("""await wake(); const real = ANSWERS['place/kilometre'], land = []; ANSWERS['place/kilometre'] = () => new Promise(r => { land.push(() => r(real)); });
+      location.hash = '#place/street/1'; await settle(); location.hash = '#place/street/12'; await settle();
+      const times = land.length; land.forEach(f => f()); await settle();
+      out([times, el('nx-place-cell-1').focused || 0, el('nx-place-cell-12').focused || 0]);""")
+    assert got[0] == 1 and not got[1] and got[2], got
+
+
+def the_ground_that_changed_is_told_without_yearly_rows_and_without_pictures():
+    far = {"year_a": 2018, "year_b": 2025, "hectares_over_threshold": 91, "share_over_threshold": .29, "radius_m": 1000}
+    page = node("ANSWERS.earth = %s; await wake(); out(html('years-in'));"
+                % json.dumps({"imagery": {"sentinel": []}, "attribution": "made up", "changes": [far]}))
+    told = plain_(page)
+    assert "91 ha" in told and "between 2018 and 2025" in told and "made up" in told, told
+    assert "No satellite pictures of the years are kept here yet." in told and "nx-pl-ybars" not in page, told
+    assert "No satellite years are kept here yet." not in told and "since the year before" not in told, told
+
+
+def a_link_that_answers_after_the_tab_was_left_changes_nothing():
+    got = node("""await wake(); const real = ANSWERS['place/kilometre']; let send;
+      ANSWERS['place/kilometre'] = () => new Promise(r => { send = () => r(real); });
+      location.hash = '#place/street/1'; await settle(); const waiting = !!send;
+      location.hash = '#now'; await settle(); send(); await settle();
+      out([waiting, location.hash, el('nx-place-cell-1').focused || 0]);""")
+    assert got[0] and got[1] == "#now" and not got[2], got
+
+
+def the_kilometre_is_asked_for_with_the_key():
+    got = node("await wake(); out(CALLS.filter(c => c[0].startsWith('place/kilometre')).map(c => ((c[1] || {}).headers || {}).authorization));")
+    assert got and set(got) == {"Bearer t"}, got
+
+
+def a_round_during_the_first_answer_waits_for_the_same_one():
+    got = node("""const real = ANSWERS['place/kilometre'], land = []; ANSWERS['place/kilometre'] = () => new Promise(r => { land.push(() => r(real)); });
+      await wake(); ANSWERS.layers = {...ANSWERS.layers, as_of: new Date(Date.parse(ANSWERS.layers.as_of) + 36e5).toISOString()};
+      await NX.load(); await settle(); const times = land.length; land.forEach(f => f()); await settle();
+      const there = !el('nx-place-mods').hidden;
+      ANSWERS.layers = {...ANSWERS.layers, as_of: new Date(Date.parse(ANSWERS.layers.as_of) + 36e5).toISOString()};
+      await NX.load(); await settle(); out([times, there, land.length]);""")
+    assert got == [1, True, 2], got
+
+
+def a_key_given_during_the_first_answer_asks_again_and_the_refusal_is_dropped():
+    got = node("""const real = ANSWERS['place/kilometre'], land = []; ANSWERS['place/kilometre'] = () => new Promise((r, no) => { land.push([r, no]); });
+      await wake(); STORE.planetai_act = 't'; await NX.load(); await settle(); const times = land.length;
+      if (land[1]) land[1][0](real); await settle(); const there = !el('nx-place-mods').hidden;
+      land[0][1](Object.assign(new Error('no'), {status: 401})); await settle(); out([times, there, !el('nx-place-mods').hidden, land.length]);""", token=False)
+    assert got == [2, True, True, 2], got
+
+
+def a_size_that_fails_says_nothing_of_the_other_one():
+    got = node("""const real = ANSWERS['place/kilometre']; await wake('#place/cell/1'); let land;
+      ANSWERS['place/kilometre'] = () => new Promise((_, no) => { land = no; });
+      location.hash = '#place/street/12'; await settle(); location.hash = '#place/cell/1'; await settle();
+      land(Object.assign(new Error('no'), {status: 503})); await settle(); const block = [el('nx-place-mods').hidden, el('nx-place-none').hidden];
+      await press(pick('size')('street')); land(Object.assign(new Error('no'), {status: 503})); await settle();
+      const street = [el('nx-place-mods').hidden, html('none')]; await press(pick('size')('small')); out([block, street, el('nx-place-mods').hidden]);""")
+    block, street, back = got
+    assert block == [False, True], block
+    assert street[0] and "did not answer for the kilometre" in street[1], street
+    assert back is False, back
+
+
+def a_size_that_fails_leaves_the_way_back_to_the_one_that_is_held():
+    got = node("""await wake(); ANSWERS['place/kilometre'] = 'down'; await press(pick('size')('street')); out(html('none'));""")
+    assert 'data-size="small"' in got and 'data-size="street"' not in got, got
+
+
+def a_size_refused_before_the_key_is_asked_again_when_it_is_pressed():
+    got = node("""const real = ANSWERS['place/kilometre']; await wake(); ANSWERS['place/kilometre'] = 403; await press(pick('size')('street'));
+      await press(pick('size')('small')); ANSWERS['place/kilometre'] = real; STORE.planetai_act = 't'; await NX.load(); await settle();
+      await press(pick('size')('street')); out([el('nx-place-mods').hidden, el('nx-place-none').hidden]);""", token=False)
+    assert got == [False, True], got
+
+
+def an_older_round_that_lands_last_writes_nothing_over_the_newer_one():
+    got = node("""const real = ANSWERS['place/kilometre/plan']; let land; ANSWERS['place/kilometre/plan'] = () => new Promise((_, no) => { land = no; });
+      await wake(); ANSWERS['place/kilometre/plan'] = real; STORE.planetai_act = 't'; await NX.load(); await settle();
+      const before = el('nx-place-meta').textContent; land(Object.assign(new Error('no'), {status: 401})); await settle();
+      await press(pick('size')('small')); out([before, el('nx-place-meta').textContent]);""", token=False)
+    assert "own cell" in got[0] and got[1] == got[0], got
+
+
+def a_refused_size_that_is_still_selected_is_asked_again_when_pressed():
+    got = node("""const real = ANSWERS['place/kilometre']; await wake(); ANSWERS['place/kilometre'] = 403; await press(pick('size')('street'));
+      ANSWERS['place/kilometre'] = real; STORE.planetai_act = 't'; const n = asked('place/kilometre');
+      await press(pick('size')('street')); out([asked('place/kilometre') - n, el('nx-place-mods').hidden]);""", token=False)
+    assert got == [1, False], got
+
+
+def a_household_refusal_takes_the_other_size_off_the_page_too():
+    got = node("""await wake(); await press(pick('size')('street')); ANSWERS['place/kilometre'] = 403;
+      ANSWERS.layers = {...ANSWERS.layers, as_of: new Date(Date.parse(ANSWERS.layers.as_of) + 36e5).toISOString()};
+      await NX.load(); await settle(); const first = [el('nx-place-mods').hidden, html('none')];
+      await press(pick('size')('small')); out([first, el('nx-place-mods').hidden]);""")
+    (hidden, none), after = got
+    assert hidden and "data-size" not in none and after, got
+
+
+def going_back_to_the_held_size_calls_off_the_cell_still_waited_for():
+    got = node("""const real = ANSWERS['place/kilometre']; await wake(); let land;
+      ANSWERS['place/kilometre'] = () => new Promise(r => { land = r; });
+      location.hash = '#place/street/12'; await settle(); await press(pick('size')('small'));
+      land(real); await settle(); out([plain(html('hand')), location.hash]);""")
+    assert got[0].startswith("Press any cell") and "/12" not in got[1].replace("street/12", ""), got
+
+
+def a_first_round_landing_last_under_the_same_key_state_writes_nothing():
+    got = node("""const real = ANSWERS['place/kilometre/plan']; let land; ANSWERS['place/kilometre/plan'] = () => new Promise((_, no) => { land = no; });
+      await wake(); ANSWERS['place/kilometre/plan'] = real; STORE.planetai_act = 't'; await NX.load(); await settle();
+      delete STORE.planetai_act; await NX.load(); await settle(); const before = el('nx-place-meta').textContent;
+      land(Object.assign(new Error('no'), {status: 503})); await settle(); await press(pick('size')('small'));
+      out([before, el('nx-place-meta').textContent]);""", token=False)
+    assert "own cell" in got[0] and got[1] == got[0], got
+
+
+def a_year_pressed_twice_is_asked_for_once():
+    got = node("""let made = 0; globalThis.URL.createObjectURL = () => 'blob:' + ++made; globalThis.URL.revokeObjectURL = () => {};
+      ANSWERS['earth/frame.png'] = {}; await wake(); const n = asked('earth/frame.png'), was = made, land = [];
+      ANSWERS['earth/frame.png'] = () => new Promise(r => { land.push(r); });
+      await press(pick('year')('2024')); await press(pick('year')('2024')); const times = asked('earth/frame.png') - n;
+      land.forEach(f => f({})); await settle(); out([times, made - was, el('nx-place-year').hidden]);""")
+    assert got == [1, 1, False], got
+
+
+if __name__ == "__main__":
+    for name, test in list(globals().items()):
+        if callable(test) and not name.startswith("_") and name not in ("square", "cell", "node", "plain_", "named", "legend_"):
+            test()
+            print("ok", name)

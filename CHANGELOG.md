@@ -5,7 +5,12 @@
 I have put the node's layers in one place, and for each one the node now says how old it is and whether you can use it.
 A pack can add its own. There is nothing to set in Set up. The page looks as before, only that the workbench and the
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
-one more feed for the board. There is also a new page you can try at its own address, with only its Now working so far.
+one more feed for the board. There is also a new page you can try at its own address, with its Now and its Place working so far.
+
+- **26 Dec: the new page draws your kilometre cell by cell.** The whole plan is there, with the buildings only the
+  satellite sees in their own colour, green, water, roads and the places with a name. Take a cell to see what stands in it, save it as a picture
+  or a drawing, and see the satellite years, the ground that changed and what the map still lacks. On a phone the lower
+  parts start folded. See [Place, on the new page](docs/site/dashboard.md#place-on-the-new-page).
 
 - **27 Dec: the node now puts the Wall's scenes together.** `GET /wall` carries a `scenes` list, each scene with a
   title, one figure, a sentence, its source and its layers, in English, Spanish and Indonesian. A pack you add gets a
@@ -45,8 +50,8 @@ one more feed for the board. There is also a new page you can try at its own add
   read stays with the area as a whole, because a sensor in one cell can be one household's. A house's report is as it
   was. See [the report](docs/site/report.md#the-two-reports).
 - **26 Dec: the node says what each small part of your kilometre holds.** Buildings, roof, green, road, water and the
-  named places, cell by cell, with the admin or act token, and any one cell as an SVG or PNG to save. No screen draws it
-  yet. It also counts what the map still lacks, at `GET /place/gaps` and with `planetai run place gaps`. See
+  named places, cell by cell, with the admin or act token, and any one cell as an SVG or PNG to save. It also counts
+  what the map still lacks, at `GET /place/gaps` and with `planetai run place gaps`. See
   [the kilometre, cell by cell](docs/site/place.md#the-kilometre-cell-by-cell).
 - **26 Dec: the ids of a node's own sensors now follow the kind of node.** A private node doesn't share them, a reader
   without a token gets a stand-in for each one, the same on every route that gives an id, with no link to the sensor's

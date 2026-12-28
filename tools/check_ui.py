@@ -42,6 +42,9 @@ for _f in glob.glob("packs/*/routes.py") + [f for f in glob.glob("app/*.py") if 
 _api = open("app/issues/api.py").read()
 _prefix = (re.search(r'APIRouter\(prefix="([^"]+)"', _api) or [None, ""])[1]
 routes |= {(_prefix + p) or "/" for p in re.findall(r'@router\.(?:get|post|put)\("([^"]*)"', _api)}
+# app/kilometre.py and app/frame.py are routers with no prefix whose APIRouter takes arguments.
+for _f in ("app/kilometre.py", "app/frame.py"):
+    routes |= set(re.findall(r'@router\.(?:get|post|put)\("(/[a-z_./{}-]*)"', open(_f).read()))
 # app/ask.py is a router with no prefix: GET /ask/status, POST /ask, GET /docs/search.
 routes |= set(re.findall(r'@router\.(?:get|post|put)\("(/[^"]*)"', open("app/ask.py").read()))
 served = set(re.findall(r'"([a-zA-Z0-9._-]+)":\s*\(', main[main.find("COMPANIONS = {"):] if "COMPANIONS = {" in main else ""))
@@ -58,6 +61,8 @@ DOORS = {"place", "index"}
 _packs = [yaml.safe_load(open(f)) or {} for f in sorted(glob.glob("packs/*/pack.yaml"))]
 PACK_NAMES = {str(p.get("id")) for p in _packs if p.get("id")} - DOORS
 METRIC_NAMES = {str(m) for p in _packs for m in (p.get("metrics") or [])}
+# Words that are addresses here, a route or a drawing of the frame, and happen to be a pack's or a metric's too.
+ADDRESSES = {"next-place.js": {"earth", "buildings"}}
 
 
 def strip_comments(text):
@@ -660,6 +665,8 @@ def check(page):
     for f, src in JS_SRC:
         for what, names in (("pack", PACK_NAMES), ("metric", METRIC_NAMES)):
             for n in sorted(names):
+                if n in ADDRESSES.get(f, ()):
+                    continue
                 if re.search(rf"(['\"`]){re.escape(n)}\1", src) or (what == "metric" and re.search(rf"\.{re.escape(n)}\b(?!\()", src)):
                     fault(f"names the {what} {n}. The page draws what the node lists and knows none of it by name.", f)
 

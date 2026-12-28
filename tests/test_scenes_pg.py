@@ -245,6 +245,16 @@ def answer(trusted, fresh=True):
     return a["scenes"]
 
 
+def hours_with(sensor):
+    """How many of the last 24 hours, the running one with them, hold a reading of this sensor: they come hourly, so
+    only the running hour can lack one. Counted from the readings and this
+    transaction's own clock, the one the rows were written by, not from what the node says."""
+    cur.execute("SELECT date_trunc('hour', max(ts)) = date_trunc('hour', now()) FROM readings WHERE sensor_id = %s",
+                (sensor,))
+    row = cur.fetchone()
+    return 24 if (row[0] if isinstance(row, tuple) else next(iter(row.values()))) else 23
+
+
 mine = by_k(answer(True))
 for k in ("sheets", "feels", "day", "kilometre", "tomorrow", "line", "dust"):
     assert k in mine, (k, list(mine))
@@ -264,10 +274,13 @@ def places(s):
 
 day, week, ahead, dust = (mine[k]["data"] for k in ("day", "line", "tomorrow", "dust"))
 assert (day["shape"], week["shape"], ahead["shape"], dust["shape"]) == ("hours", "week", "rings", "fill")
-assert list(places(mine["day"])) == ["room", "yard"] and len(day["hours"]) == 24 and day["line"] == 35
+assert list(places(mine["day"])) == ["room", "yard"] and day["line"] == 35
+# the newest reading is a minute old, so in the first minute of an hour the running hour has none and 23 are left
+n = len(day["hours"])
+assert n == hours_with(YARD) and f"of the last {n} hours" in mine["day"]["says"]["en"], (day["hours"], mine["day"]["says"]["en"])
 assert all(0 <= h <= 23 for h in day["hours"])
 for p in places(mine["day"]).values():
-    assert len(p["values"]) == 24 and any(v is not None for v in p["values"]), p["values"]
+    assert len(p["values"]) == n and any(v is not None for v in p["values"]), p["values"]
 assert {round(v, 1) for v in places(mine["day"])["room"]["values"] if v is not None} == {float(IN_FELT)}
 for p in places(mine["line"]).values():
     assert len(p["over"]) == 168 and set(p["over"]) <= {True, False, None}
@@ -312,9 +325,10 @@ cur.execute("INSERT INTO channel_roles (source, metric, role, declared_by) VALUE
 # hot enough that the middle of the two thermometers is over the line wherever the private one is counted
 cur.execute("UPDATE readings SET value = 55 WHERE sensor_id = %s AND metric = 'temp'", (YARD,))
 theirs = by_k(answer(False))
+open_hours = hours_with("zz-open-probe")
 open_felt = f"{engine.apparent(21.0, 60):.1f}"
 assert theirs["feels"]["figure"]["value"] == float(open_felt), ("a private channel reaches a stranger", theirs["feels"])
-assert theirs["day"]["figure"]["value"] >= 24 and theirs["line"]["figure"]["value"] == 0, (theirs["day"], theirs["line"])
+assert theirs["day"]["figure"]["value"] == open_hours and theirs["line"]["figure"]["value"] == 0, (open_hours, theirs["day"], theirs["line"])
 assert "should stay under" in theirs["tomorrow"]["says"]["en"], ("a private week reaches a stranger", theirs["tomorrow"])
 text = json.dumps(list(theirs.values()), ensure_ascii=False)
 assert OUT_FELT not in text and "zzwell" not in text and "zz-open" not in text, "a private figure or a station's name"
