@@ -441,5 +441,5 @@
     if (!r !== !round) packs(); else if (r) { round = r; settle(at, r); }
   });
   NX.on('data', () => { if (!$('nx-node').hidden) load(); });
-  NX.door('node', { title: 'node', open: () => { load(); }, draw: () => {} });
+  NX.door('node', { title: 'node', open: () => { load(); }, close: () => { if (window.NXCells) NXCells.leave(); }, draw: () => {} });
 })();
