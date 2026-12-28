@@ -498,7 +498,8 @@ wider view if you set one up. The corner key fills the screen, `#map/full`, and 
 Under the drawing you can have the plan, the streets, the satellite or a drone picture, each with its date and its credit
 underneath. A base your node has not fetched has no key, and one line above the map gives the command that fetches it.
 **Split view** puts the plan on one side of a line and the satellite on the other. Move the line by hand or with the arrow
-keys. The row of years changes the satellite picture, which covers your kilometre only, so nothing is drawn over it.
+keys. The row of years changes the satellite picture, which covers the ground around the node only, so nothing is drawn
+over it.
 
 Press a cell to read what it holds, or step through the cells with the two keys in the panel. There are two sizes of cell,
 and each cell has its own address, such as `/?layout=next#map/cell/small/12`. **Measure** takes the points you press and

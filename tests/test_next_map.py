@@ -19,12 +19,12 @@ SETUP = r"""
 const out = v => console.log(JSON.stringify(v));
 const MADE = [];
 class FakeMap {
-  constructor(o) { this.o = o; this.did = []; this.src = {}; this.layers = {}; this.on_ = {}; for (const l of ((o.style || {}).layers || [])) this.layers[l.id] = {...l}; this.zoom = 14; MADE.push(this);
+  constructor(o) { this.o = o; this.did = []; this.src = {...(o.style || {}).sources}; this.layers = {}; this.on_ = {}; for (const l of ((o.style || {}).layers || [])) this.layers[l.id] = {...l}; this.zoom = 14; MADE.push(this);
     this.touchZoomRotate = {disableRotation: () => this.did.push('norotate')}; Promise.resolve().then(() => this.emit('load')); }
   on(n, a, b) { (this.on_[n] = this.on_[n] || []).push(b || a); } once(n, f) { this.on(n, f); }
   emit(n, e) { for (const f of this.on_[n] || []) f(e || {}); }
   addSource(id, s) { this.src[id] = s; } getSource(id) { return this.src[id] && {setData: d => { this.src[id].data = d; }}; }
-  addLayer(l) { this.layers[l.id] = l; } getLayer(id) { return this.layers[id]; }
+  addLayer(l, before) { const all = Object.entries(this.layers), at = before ? all.findIndex(([id]) => id === before) : all.length; all.splice(at, 0, [l.id, l]); this.layers = Object.fromEntries(all); } getLayer(id) { return this.layers[id]; }
   setLayoutProperty(id, k, v) { this.layers[id].layout = {...this.layers[id].layout, [k]: v}; }
   setPaintProperty(id, k, v) { this.layers[id].paint = {...this.layers[id].paint, [k]: v}; }
   zoomIn() { this.did.push('in'); } zoomOut() { this.did.push('out'); } fitBounds(b) { this.did.push(['fit', b]); }
@@ -224,6 +224,101 @@ def test_the_satellite_layer_is_the_satellite_underneath():
       const a = c(); press('layer', 'b'); out([a, c()]);""")
     assert 'data-v="b" aria-pressed="false"' in before[1] and 'data-v="b" aria-pressed="true"' in after[1], after
     assert "Copernicus" not in before[0] and "Copernicus" in after[0], (before[0], after[0])
+
+
+LATER = """const held = () => { const q = []; const ask = o => new Promise((yes, no) => q.push({url: o.url, yes, no: () => no(new TypeError('down'))})); return [q, ask]; };
+  const again = async () => { for (const t of [...TIMERS.values()]) await t.f(); await tick(); };
+"""
+
+
+def test_the_split_view_starts_from_the_plan_and_falls_back_to_the_streets():
+    plan, streets = node(LATER + """await boot(); press('seam'); const a = [$('nx-map-credit').textContent, $('nx-map-seam').attrs['aria-valuetext']];
+      press('seam'); ANSWERS['place/geojson'] = {type: 'FeatureCollection', features: []}; await again(); press('seam');
+      out([a, [$('nx-map-credit').textContent, $('nx-map-seam').attrs['aria-valuetext']]]);""")
+    assert plan[0].startswith("© OpenStreetMap contributors, plan of 6 Sept 2026 | ") and plan[1].startswith("Plan to the left"), plan
+    assert "fetched 1 Sept 2026 | " in streets[0] and streets[1].startswith("Streets to the left"), streets
+
+
+def test_a_refusal_takes_off_the_page_what_the_token_gave():
+    """The plan and the node's own cell stay, and what the node simply failed to send stays too."""
+    before, down, shut = node(LATER + """await boot('#map/cell/small/12'); const m = MADE[0], src = n => m.src[n].data.features.length;
+      const now = () => [src('cells'), src('marks'), src('node'), src('plan'), src('chosen'), $('nx-map-panel').innerHTML.includes('What can we walk to?'), HISTORY[HISTORY.length - 1]];
+      const a = now(); for (const p of ['place/kilometre', 'place/maps', 'questions']) ANSWERS[p] = 'down'; await again(); const b = now();
+      for (const p of ['place/kilometre', 'place/maps', 'questions']) ANSWERS[p] = 403; await again(); out([a, b, now()]);""")
+    assert before[:6] == [2, 1, 1, 1, 1, True] and down == before, (before, down)
+    assert shut[:6] == [0, 0, 1, 1, 0, False], shut
+
+
+def test_an_answer_asked_for_before_a_refusal_does_not_put_the_cells_back():
+    got = node(LATER + """await boot(); const m = MADE[0], [q, ask] = held(); ANSWERS['place/kilometre'] = o => (o.url.includes('small') ? 403 : ask(o));
+      await again(); const a = m.src.cells.data.features.length; q[0].yes(KM('street')); await tick(); press('size', 'street'); out([a, m.src.cells.data.features.length]);""")
+    assert got == [0, 0], got
+
+
+def test_a_new_radius_puts_the_cell_down_and_asks_for_the_other_size_again():
+    same, small, street, asked = node(LATER + """await boot('#map/cell/small/12'); const m = MADE[0], chosen = () => m.src.chosen.data.features.length;
+      await again(); const a = chosen(); let n = 0; ANSWERS['place/kilometre'] = o => { n++; return {...KM(o.url), radius_m: n > 1 || o.url.includes('small') ? 2000 : 1000}; };
+      await again(); const b = chosen(); press('size', 'street'); out([a, b, m.src.cells.data.features.length, n]);""")
+    assert (same, small, street) == (1, 0, 2) and 2 <= asked <= 4, (same, small, street, asked)
+
+
+def test_a_base_that_arrives_later_is_drawn_on_the_map_that_is_open():
+    before, after, seen = node(LATER + """META.on_disk = {vector: false, imagery: false, drone: false, glyphs: false}; await boot(); const m = MADE[0], ids = () => Object.keys(m.layers);
+      const a = ids(); META.on_disk = {vector: true, imagery: true, drone: false, glyphs: false}; await again(); const b = ids(); press('base', 'satellite');
+      out([a, b, [!!m.src.v, !!m.src.imagery, m.layers.imagery.layout.visibility, MADE.length]]);""")
+    assert "imagery" not in before and after[:3] == ["under", "v-earth", "v-green"], (before, after)
+    assert after.index("v-bldg") < after.index("imagery") < after.index("plan-green"), after
+    assert seen == [True, True, "visible", 1], seen
+
+
+def test_a_measure_or_a_scale_that_answers_late_says_nothing():
+    late, cleared, bar = node(LATER + """await boot(); const m = MADE[0], [q, ask] = held(), at = (lng, lat) => m.emit('click', {lngLat: {lng, lat}, point: [1, 1]});
+      ANSWERS['geo/measure'] = ask; press('tool', 'measure'); at(80.3, -21.5); at(80.31, -21.5); at(80.32, -21.5); await tick();
+      q[1].yes({total_m: 700}); await tick(); q[0].no(); await tick(); const a = $('nx-map-panel').innerHTML;
+      at(80.33, -21.5); await tick(); press('clear'); q[2].yes({total_m: 900}); await tick(); at(80.3, -21.5); at(80.31, -21.5); await tick(); const b = $('nx-map-panel').innerHTML;
+      q.length = 0; const wait = globalThis.setTimeout; globalThis.setTimeout = f => { f(); return 0; }; m.emit('moveend'); m.emit('moveend'); globalThis.setTimeout = wait; await tick();
+      q[1].yes({total_m: 200}); await tick(); q[0].yes({total_m: 900}); await tick(); out([a, b, $('nx-map-scale').innerHTML]);""")
+    assert "700 m" in late and "did not measure" not in late, late
+    assert "900 m" not in cleared and "Asking the node" in cleared, cleared
+    assert "200 m" in bar, bar
+
+
+def test_a_path_stops_at_the_200_points_the_node_takes():
+    asked, panel = node("""await boot(); const m = MADE[0]; press('tool', 'measure');
+      for (let i = 0; i < 203; i++) m.emit('click', {lngLat: {lng: 80 + i / 1000, lat: -21.5}, point: [1, 1]}); await tick();
+      const last = CALLS.filter(c => c[0] === 'geo/measure').pop()[2]; out([last.split(';').length, $('nx-map-panel').innerHTML]);""")
+    assert asked == 200 and "200 points" in panel and "231 m" in panel, (asked, panel)
+
+
+def test_a_press_past_the_date_line_is_sent_as_the_node_takes_it():
+    sent = node("""await boot(); const m = MADE[0], on = lng => ({lng, lat: 0, wrap: () => ({lng: ((lng + 180) % 360 + 360) % 360 - 180, lat: 0})}); press('tool', 'measure');
+      m.emit('click', {lngLat: on(190), point: [1, 1]}); m.emit('click', {lngLat: on(-190), point: [1, 1]}); await tick(); out(CALLS.filter(c => c[0] === 'geo/measure').pop()[2]);""")
+    assert sent.endswith("path=-170.000000,0.000000;170.000000,0.000000"), sent
+
+
+YEARS = LATER + """ANSWERS.earth = {imagery: {sentinel: [2024, 2025], credit: ['Credit of the years']}}; let made = 0; const DATA = URL; globalThis.URL = class extends DATA { static createObjectURL() { return 'blob:' + ++made; } static revokeObjectURL() {} };
+  await boot(); press('base', 'satellite'); const [q, ask] = held(), img = $('nx-map-year'); ANSWERS['earth/frame.png'] = ask; const see = () => [img.attrs.src || '', !!img.hidden, img.attrs.alt || ''];
+"""
+
+
+def test_a_year_shows_its_own_picture_and_never_the_one_before():
+    waits, first, second, late = node(YEARS + """press('year', '2024'); const a = see(); await tick(); q[0].yes('one'); await tick(); const b = see();
+      press('year', '2025'); const c = see(); await tick(); press('year', '2024'); await tick(); q[2].yes('two'); await tick(); q[1].no(); await tick(); out([a, b, c, [...see(), $('nx-map-missing').innerHTML]]);""")
+    assert waits == ["", True, ""] and second == ["", True, ""], (waits, second)
+    assert first == ["blob:1", False, "The satellite's picture of 2024, the ground around the node"], first
+    assert late[:2] == ["blob:2", False] and "2025" not in late[3], late
+
+
+def test_a_year_picture_that_does_not_open_is_said_and_put_away():
+    before, after = node(YEARS + """press('year', '2024'); for (const f of img.on.error || []) f({}); const a = $('nx-map-missing').innerHTML; await tick(); q[0].yes('one'); await tick();
+      for (const f of img.on.error || []) f({}); out([a, [...see(), $('nx-map-missing').innerHTML, $('nx-map-credit').textContent]]);""")
+    assert "2024" not in before, before
+    assert after[:2] == ["", True] and "the picture of 2024" in after[3] and "Copernicus" in after[4], after
+
+
+def test_another_base_drops_the_year_that_is_still_on_its_way():
+    got = node(YEARS + """press('year', '2024'); await tick(); press('base', 'plan'); press('base', 'satellite'); q[0].yes('one'); await tick(); out(see());""")
+    assert got == ["", True, ""], got
 
 
 for name, fn in list(globals().items()):
