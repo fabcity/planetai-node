@@ -375,7 +375,8 @@ try {
   const count = jobs.length + alone.length;
   const work = async list => { for (let job = list.shift(); job; job = list.shift()) await job().catch(e => fail('the check', e.message.split('\n')[0])); };
   await Promise.all(Array.from({ length: AT_ONCE }, () => work(jobs)));
-  await work(alone);                    /* one at a time, when the machine has nothing else to draw */
+  /* one at a time, with every other page shut, one a job left open when it failed too */
+  while (alone.length) { await Promise.all(browser.contexts().map(c => c.close())); await work([alone.shift()]); }
   if (outside) fail('outside the node', `${outside} requests`);
   const lines = [...new Set(failed)];
   lines.slice(0, 40).forEach(l => console.log('  ' + l));
