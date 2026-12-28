@@ -40,6 +40,7 @@ LOOK_FIRST = "Look again before you change the cells."
 MOVED = "The cells have changed since you looked. Look again."
 CUT = "That would cut the node's area in two."
 BOTH = "A cell cannot be added and taken away at once."
+OLDER = "That would bring back cells the node held before. Look again, then add or take away each of them by name."
 HOME_STAYS = "The cell the node stands in cannot be released."
 FLOOR = "A community node covers nineteen cells at least."
 BY_A_PERSON = "On a community node a person chooses the cells. An agent can ask for the look."
@@ -465,36 +466,47 @@ def _would_hold(cur, home_cell: str, add: set[str], remove: set[str] = frozenset
     return own(home_cell, ({r["cell"] for r in cur.fetchall()} | add) - remove)
 
 
-def _change(cur, request: Request, actor: str, home_cell: str, mine: set[str], add: set[str], remove: set[str]):
-    """Add and take away together, or nothing. Answers what was added, what was taken away and what the node holds."""
+def _change(cur, request: Request, actor: str, home_cell: str, mine: set[str], add: set[str], remove: set[str],
+            aside: set[str] = frozenset(), by_name: bool = False):
+    """Add and take away together, or nothing. Answers what was added, what was taken away, what the node holds and
+    which of the added were stored before. `aside` names cells that stop counting and stay stored, as they were before
+    an earlier change joined them. `by_name` refuses to bring back a stored cell the caller did not name."""
     from area import AREA_CAP  # noqa: PLC0415
     community = role() == "community"
     if not community and add - set(ring(home_cell)):
         raise HTTPException(403, PRIVATE_FAR)
     if home_cell in remove:
         raise HTTPException(400, HOME_STAYS)
-    want = (mine | add) - remove
-    if add and len(_would_hold(cur, home_cell, add, remove)) > AREA_CAP:
+    want = (mine | add) - remove - aside
+    then = _would_hold(cur, home_cell, add, remove)
+    if add and len(then) > AREA_CAP:
         raise HTTPException(400, OVER)
+    if community and by_name and add and then - mine - add:
+        raise HTTPException(400, OLDER)
     if community and add - own(home_cell, mine | add):
         raise HTTPException(400, NOT_JOINED)
     if own(home_cell, want) != want:
         raise HTTPException(400, CUT)
-    if community and remove & mine and len(want) < START:
+    if community and (remove | aside) & mine and len(want) < START:
         raise HTTPException(400, FLOOR)
     agent = (request.headers.get("x-agent") or "")[:80]
+    stored = set()
     for c in _outward(home_cell, add - mine):
         cur.execute("INSERT INTO node_cells (cell, claimed_by) VALUES (%s, %s) ON CONFLICT (cell) DO NOTHING",
                     (c, f"agent:{agent}" if agent else "keeper"))
+        if not cur.rowcount:
+            stored.add(c)
     for c in _outward(home_cell, remove):   # an older row the node does not count goes too, so it cannot come back
         cur.execute("DELETE FROM node_cells WHERE cell = %s", (c,))
     now = load(cur, home_cell)
+    if aside and now != want:                       # one of them still touches the node's cells, so it would count
+        raise HTTPException(400, CUT)
     added, removed = _outward(home_cell, now - mine), _outward(home_cell, mine - now)
     if added or removed:
         cur.execute("INSERT INTO actions (stage, actor, note, choice) VALUES ('place', %s, %s, %s)",
                     (agent or actor[:80] or "keeper", f"added: {' '.join(added)}. removed: {' '.join(removed)}",
                      "cells:changed"))
-    return added, removed, now
+    return added, removed, now, [c for c in added if c in stored]
 
 
 @router.post("/place/cells/look")
@@ -534,13 +546,15 @@ def look(body: dict = Body(...)):
 
 @router.post("/place/cells")
 def choose(request: Request, body: dict = Body(...), actor: str = Query("")):
-    """{"add": [id], "remove": [id], "seen": from the look} → {"added", "removed", "seen"}. ?actor=<who>. Sending the
-    two lists the other way round undoes it."""
+    """{"add": [id], "remove": [id], "seen": from the look} → {"added", "removed", "rejoined", "seen"}. ?actor=<who>.
+    `rejoined` are the added cells that were stored before. To undo, send the two lists the other way round, with the
+    rejoined ones in "aside" instead of "remove": they stop counting and stay stored."""
     home_cell = _home()
     add, remove = _ids(body.get("add") or []), _ids(body.get("remove") or [])
-    if add or remove:
+    aside = _ids(body.get("aside") or [])
+    if add or remove or aside:
         _a_person(request)
-    if add & remove:
+    if add & (remove | aside) or remove & aside:
         raise HTTPException(400, BOTH)
     with _db() as con, con.transaction(), con.cursor() as cur:
         _lock(cur)
@@ -551,8 +565,8 @@ def choose(request: Request, body: dict = Body(...), actor: str = Query("")):
         if seen != mine:
             return JSONResponse({"detail": MOVED, "added": _outward(home_cell, mine - seen),
                                  "removed": _outward(home_cell, seen - mine), "seen": _token(mine)}, 409)
-        added, removed, now = _change(cur, request, actor, home_cell, mine, add, remove)
-    return {"added": added, "removed": removed, "seen": _token(now)}
+        added, removed, now, rejoined = _change(cur, request, actor, home_cell, mine, add, remove, aside, by_name=True)
+    return {"added": added, "removed": removed, "rejoined": rejoined, "seen": _token(now)}
 
 
 @router.post("/place/cells/{cell}/claim")

@@ -13,11 +13,12 @@ const look = async () => {
   const list = ((packs || {}).packs || []).filter(p => p.installed !== false), cells = all('.nx-nd-pack', door);
   if (cells.length !== list.length) said.push(`${cells.length} hexagons for ${list.length} packs`);
   for (const i of [0, list.length - 1]) {
-    const b = document.querySelector(`[data-node-pack="${i}"]`); if (!b) continue;
+    const p = list[i], at = p && `[data-node-pack="${CSS.escape(p.id)}"]`, b = p && document.querySelector(at);
+    if (!b) { if (p) said.push(`pack ${i} has no hexagon to press`); continue; }
     b.click();
-    const p = list[i], told = text(document.querySelector('#nx-node-pack')), want = [(p.says || {}).en || p.says].filter(Boolean);
+    const told = text(document.querySelector('#nx-node-pack')), want = [(p.says || {}).en || p.says].filter(Boolean);
     if (want.length && !want.some(w => told.includes(String(w).replace(/\s+/g, ' ').trim()))) said.push(`pressing pack ${i} does not say its sentence: "${told.slice(0, 80)}"`);
-    document.querySelector(`[data-node-pack="${i}"]`).click();
+    document.querySelector(at).click();
   }
   const shares = (trust || []).filter(t => typeof t.coverage_7d === 'number').map(t => `${Math.round(t.coverage_7d)} %`);
   for (const b of all('.nx-nd-sensor', door)) {

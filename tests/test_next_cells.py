@@ -89,7 +89,7 @@ def the_review_says_who_is_told_how_often_and_how_to_undo():
     for said in ("The OpenStreetMap server this node asks and Google Earth Engine get the outline of each new cell",
                  "one cell every 5 minutes", "again every 30 days", "changes nothing about what the forecast asks",
                  "Undo puts this back until your next change or until you leave this tab",
-                 "Neither can call back what has already been sent"):
+                 "Neither can call back what has already been sent, and a cell being fetched at that moment may still be sent."):
         assert said in got, (said, got)
     no_sat = node("BODY.outside.satellite = false; " + CHOSEN + "out(text());")
     assert "Earth Engine" not in no_sat and "The OpenStreetMap server this node asks gets the outline of each new cell" in no_sat, no_sat
@@ -100,7 +100,7 @@ def the_review_says_who_is_told_how_often_and_how_to_undo():
 def a_private_node_says_what_adding_one_of_its_six_sends():
     got = node("BODY = home(); await wake(); out(text());")
     assert ("Adding a cell sends its outline to the OpenStreetMap server this node asks and to Google Earth Engine, "
-            "then again every 30 days.") in got and "cannot be called back" in got, got
+            "then again every 30 days.") in got and "cannot be called back, and a cell being fetched at that moment may still be sent." in got, got
     one = node("BODY = home(); BODY.outside.satellite = false; await wake(); out(text());")
     assert "Earth Engine" not in one and "then again every 30 days" in one, one
     off = node("BODY = home(); BODY.outside.map = false; await wake(); out(text());")
@@ -118,12 +118,60 @@ def the_list_is_the_one_the_nodes_look_answered():
 def an_unticked_cell_is_not_posted():
     got = node(CHOSEN + "await press('tick', 'c20'); const before = posted('place/cells').length; const said = text(); await press('add'); out([before, said, posted('place/cells')]);")
     assert got[0] == 0 and "Add these 2 cells" in got[1], got[:2]
-    assert got[2] == [{"add": ["c19", "c30"], "remove": [], "seen": "seen-look"}], got[2]
+    assert got[2] == [{"add": ["c19", "c30"], "remove": ["c20"], "seen": "seen-look"}], got[2]
 
 
 def undo_sends_the_reverse():
     got = node(CHOSEN + "await press('add'); const said = text(); await press('undo'); out([said, posted('place/cells')[1]]);")
-    assert "Undo" in got[0] and got[1] == {"add": [], "remove": ["c19", "c20", "c30"], "seen": "seen-1"}, got
+    assert "Undo" in got[0] and got[1] == {"add": [], "remove": ["c19", "c20", "c30"], "aside": [], "seen": "seen-1"}, got
+
+
+def undo_leaves_a_claim_from_before_stored():
+    got = node("""const sending = ANSWERS['place/cells'];
+      ANSWERS['place/cells'] = o => { const a = sending(o); return o.method === 'POST' ? {...a, rejoined: ['c30']} : a; };"""
+               + CHOSEN + "await press('add'); await press('undo'); out(posted('place/cells')[1]);")
+    assert got == {"add": [], "remove": ["c19", "c20"], "aside": ["c30"], "seen": "seen-1"}, got
+
+
+def undo_goes_with_the_tab_and_never_comes_after_it():
+    left = node(CHOSEN + "await press('add'); NXCells.leave(); out(html().includes('data-cells-do=\"undo\"'));")
+    assert left is False, "leaving the Node tab ends Undo"
+    late = node(CHOSEN + """const sending = ANSWERS['place/cells'], door = document.getElementById('nx-node');
+      ANSWERS['place/cells'] = o => { if (o.method === 'POST') { door.hidden = true; NXCells.leave(); } return sending(o); };
+      await press('add'); door.hidden = false; out(html().includes('data-cells-do="undo"'));""")
+    assert late is False, "a change that ends after the person left offers no Undo"
+    part = node(CHOSEN + """await press('add'); location.hash = '#nx-node-cells'; for (const f of EV.hashchange || []) await f({});
+      await settle(); out(html().includes('data-cells-do="undo"'));""")
+    assert part is True, "a part of the same tab keeps it"
+    assert "NXCells.leave()" in (ROOT / "app" / "static" / "next-node.js").read_text()
+
+
+def a_change_in_who_is_told_asks_for_the_press_again():
+    said, first, second = node("BODY.outside.map = false; " + CHOSEN + """BODY = {...BODY, outside: outside()};
+      await press('add'); const a = text(), n = posted('place/cells').length; await press('add'); out([a, n, posted('place/cells').length]);""")
+    assert first == 0 and "changed" in said and "get the outline of each new cell" in said, said
+    assert second == 1, "the second press adds"
+    one = node("""BODY = home(); BODY.outside.map = false; ANSWERS['place/cells/c3/claim'] = BODY; await wake(); BODY = {...BODY, outside: outside()};
+      await press('claim', 'c3'); const n = asked('place/cells/c3/claim'); await press('claim', 'c3'); out([n, asked('place/cells/c3/claim')]);""")
+    assert one == [0, 1], one
+
+
+def an_older_read_does_not_undo_a_change_on_screen():
+    got = node("""let free; await wake(); await press('mode-one'); await press('pick', 'c19'); await press('review');
+      const get = NX.get, old = JSON.parse(JSON.stringify(BODY)); let held = false;
+      NX.get = p => (p === 'place/cells' && !held ? (held = true, new Promise(r => { free = () => r(old); })) : get(p));
+      NXCells.draw();
+      BODY = {...BODY, cells: [...BODY.cells, cell(19)]};
+      await press('add'); const a = count('nx-c-mine'); free(); await settle(); out([a, count('nx-c-mine')]);""")
+    assert got == [20, 20], got
+
+
+def the_roads_stay_where_they_are_when_a_cell_is_added():
+    got = node("""const f = {outline: [[[0, 0], [100, 0], [100, 100], [0, 100]]], lines: [[[10, 10], [90, 90]]]};
+      ANSWERS['frame/roads'] = f; ANSWERS['frame/water'] = f; await wake();
+      const road = () => (html().match(/<path class="nx-c-road"[^>]*>/) || [''])[0];
+      const a = road(); BODY = {...BODY, cells: [...BODY.cells, cell(19)]}; NXCells.draw(); await settle(); out([a, road()]);""")
+    assert got[0] and got[0] == got[1], got
 
 
 def a_refusal_shows_what_changed_and_keeps_the_drawing():
@@ -166,7 +214,7 @@ def the_node_tab_draws_it_and_its_files_are_named():
 
 
 def a_change_made_is_said_when_the_cells_do_not_come_again():
-    said, sends = node(CHOSEN + """const sending = ANSWERS['place/cells']; ANSWERS['place/cells'] = o => (o.method === 'POST' ? sending(o) : 500);
+    said, sends = node(CHOSEN + """const sending = ANSWERS['place/cells']; let gone = false; ANSWERS['place/cells'] = o => { if (o.method === 'POST') gone = true; else if (gone) return 500; return sending(o); };
       await press('add'); const a = text(); await press('undo'); out([a, posted('place/cells').length]);""")
     assert "The change is made" in said and "Undo" in said, said
     assert sends == 2, sends

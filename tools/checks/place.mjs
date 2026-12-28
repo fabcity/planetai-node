@@ -19,7 +19,10 @@ export async function run(page, kind) {
   want(await page.locator('#nx-place-view-plan[aria-pressed="true"]').count() === 1, 'the plan is not the view that opens');
   want(/the node's cell, \d+ m a side/.test(await page.locator('#nx-place-mine').innerText().catch(() => '')), "the node's cell is not named on the plan");
   want(await page.locator('#nx-place-scale').isVisible() && await page.locator('#nx-place-north').isVisible(), 'no scale or north mark');
-  const marks = () => page.locator('#nx-place-legend .nx-pl-sign').evaluateAll(all => all.map(e => e.getAttribute('class') + e.innerHTML + getComputedStyle(e).fill + getComputedStyle(e).stroke));
+  const marks = () => page.locator('#nx-place-legend .nx-pl-sign').evaluateAll(all => all.map(e => {
+    const s = getComputedStyle(e);
+    return [e.innerHTML, s.fill, s.fillOpacity, s.stroke, s.strokeWidth, s.strokeDasharray, s.opacity].join('|');
+  }));
   const all = await marks();
   want(all.length > 5 && new Set(all).size === all.length, 'two entries of the legend share a mark');
   const picture = () => page.evaluate(() => document.querySelector('#nx-place-cv').toDataURL());
@@ -63,7 +66,11 @@ export async function run(page, kind) {
   await page.waitForFunction(w => { const t = document.querySelector('#nx-place-request'); return t && t.value.includes(w); }, answer, { timeout: 5000 })
     .catch(() => said.push('the request never came'));
   const box = await page.locator('#nx-place-use').innerText();
-  for (const w of ['Shapes only. No figure leaves with it.', 'On the Map']) want(box.includes(w), `the dialog lacks "${w}"`);
+  for (const w of ["Neither carries the cell's figures.", 'On the Map']) want(box.includes(w), `the dialog lacks "${w}"`);
+  for (const kind of ['svg', 'png']) {
+    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }).catch(() => null), page.click(`#nx-place-use [data-save="${kind}"]`)]);
+    want(file && file.suggestedFilename().endsWith('.' + kind) && !await file.failure(), `the ${kind} key saves no file`);
+  }
   await page.keyboard.press('Escape');
   want(!await page.locator('#nx-place-use[open]').count(), 'Escape left the dialog open');
   want(await page.evaluate(() => document.activeElement.id) === at, 'focus did not return to the cell from the dialog');
@@ -92,6 +99,16 @@ export async function run(page, kind) {
   }
   want(await page.locator('#nx-place-years-in [data-year]').count() > 1, 'no year to press');
   await page.locator('#nx-place-year').waitFor({ state: 'visible', timeout: 5000 }).catch(() => said.push('no satellite picture'));
+  /* a year whose picture comes and is no picture: the page says so, and asks again when the year is pressed */
+  const other = page.locator('#nx-place-years-in [data-year][aria-pressed="false"]').first(), frames = '**/earth/frame.png*', junk = route => route.fulfill({ contentType: 'image/png', body: 'no picture' });
+  const year = await other.getAttribute('data-year'), key = page.locator(`#nx-place-years-in [data-year="${year}"]`);
+  await page.route(frames, junk);
+  await key.click();
+  await page.getByText("The node did not send this year's picture.").waitFor({ timeout: 5000 }).catch(() => said.push('a picture that cannot be read is not said'));
+  want(await page.locator('#nx-place-year').isHidden(), 'a picture that cannot be read stays on the page');
+  await page.unroute(frames, junk);
+  await key.click();
+  await page.locator('#nx-place-year').waitFor({ state: 'visible', timeout: 5000 }).catch(() => said.push('the year is not asked for again'));
   want(await page.locator('#nx-place-compare-in polygon').count() === 100, 'the comparison is not a hundred hexagons');
   want(await page.locator('#nx-place-names-in .nx-pl-go').count() > 0, 'no named place to press');
   const wide = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);

@@ -176,7 +176,7 @@ mesh_packets() {
 # The CLI runs on the node's own machine, but the container sees the Docker bridge gateway, not loopback, so
 # SHARE_LEVEL judges it like any LAN client and at the default (`off`) refuses everything but /health. The
 # node's own command line carries the node's own token; that is what it is for.
-api() { local t; t="$(envget ADMIN_TOKEN)"; curl -sf ${t:+-H "Authorization: Bearer $t"} "localhost:$(port)$1" 2>/dev/null; }
+api() { local t; t="$(envget ADMIN_TOKEN)"; curl -sf ${t:+-H "Authorization: Bearer $t"} "${@:2}" "localhost:$(port)$1" 2>/dev/null; }
 # `d` is the parsed stdin. The snippet goes on its own line, so loops and ifs work, not only expressions
 # (a `for` after a semicolon is a SyntaxError, and it shipped once).
 json() { python3 -c "import sys,json
@@ -2981,11 +2981,12 @@ cmd_role() {
 
 # What a community node covers now, asked of the node once it answers again, and the page that adds more.
 say_cells() {
-  local got="" i
-  for i in $(seq 1 30); do got="$(api /place/cells)" && break; sleep 1; done
+  local got="" until=$((SECONDS + ${CELLS_WAIT:-30}))
+  while ! got="$(api /place/cells --max-time 5)" && [ "$SECONDS" -lt "$until" ]; do sleep 1; done
   printf '%s' "$got" | json 'c=[x for x in d["cells"] if x["state"]!="open"]
-late=sum(x.get("map") in ("coming","failed") for x in c)
-print("  It covers %d cells%s." % (len(c), ", %d still being fetched" % late if late else ""))' 2>/dev/null || true
+n=lambda w: sum(x.get("map")==w for x in c)
+said=["%d cells" % len(c)]+["%d %s" % (n(w), t) for w,t in (("coming","still being fetched"),("failed","not fetched at the last try")) if n(w)]
+print("  It covers %s." % ", ".join(said))' 2>/dev/null || true
   echo "  Add more at http://localhost:$(port)/?layout=next#node"
 }
 
