@@ -607,6 +607,8 @@ Access: act
 
 `size` is `small` or `street`. Cell `n` of the list above, alone, as a file to save: `cell-12-188m.svg`, the number and the side in metres. It is drawn as `/frame/cell.svg` and `/frame/cell.png` are, with a scale bar under it and the credits under that. There is no figure, no name and no id in the file. A shape the node's fetch did not reach is left out and the file says so. 404 for a number with no cell, or a cell the node keeps nothing over.
 
+The numbers depend on the node's radius. Send the `radius_m` the list came with as `?radius=1000` and the node answers 409 if its radius has changed since, so you never save another cell by mistake. Leave it out and the number is read with today's radius. The two calls below take it too.
+
 ### GET /place/kilometre/{size}/{n}.png
 Access: act
 
