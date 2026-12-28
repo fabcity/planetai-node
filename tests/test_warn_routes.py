@@ -217,6 +217,8 @@ RT = packs.ROUTES["forecast"]
 RT.q = lambda *a, **k: []
 RT._issue_lines = lambda: {}
 RT.warn_pg.open_heads = lambda days: P.heads_by_day(cur, days)
+RULE = {"key": "rain", "label": {"en": "Rain"}, "line": 50, "unit": "mm", "sources": ["forecast-om"], "day_starts": 6, "crosses": []}
+RT.warn_pg.watching = lambda days, now, cur=None, off=frozenset(): [RULE]
 today = datetime.now(TZ).date()
 cur.heads[:] = [head("rain", today + timedelta(days=1), "possible", "2026-12-09T09:00")]
 mine = RT.forecast(72, trusted=True)
@@ -225,6 +227,7 @@ tomorrow = mine["days"][1]["warnings"]
 assert [(w["hazard"], w["state"], w["sent"], w["live"]) for w in tomorrow] == [("rain", "possible", False, False)], tomorrow
 assert mine["days"][0]["warnings"] == [] and mine["days"][2]["warnings"] == []
 assert all("warnings" not in d for d in RT.forecast(72, trusted=False)["days"]), "a stranger reads no heads-up"
+assert mine["watches"] == [RULE] and RT.forecast(72, trusted=False)["watches"] == [], "a rule says what is not sent yet: the keeper's only"
 print("  the forecast route adds each day's open heads-ups for the keeper's screen, and none for a stranger")
 
 # the script, started as `planetai run forecast warn` starts it: its own folder first on sys.path. It must find the app's

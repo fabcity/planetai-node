@@ -16,6 +16,8 @@ from zoneinfo import ZoneInfo
 from issues.engine import _line_key, apparent
 
 OM, CAMS, MARINE, BMKG, GAP = "forecast-om", "forecast-cams", "forecast-marine", "forecast-bmkg", "forecast-gap"
+# what the adapters call them, for the answer that has to name one before it has written a row
+CALLED = {OM: "Open-Meteo forecast", CAMS: "Open-Meteo CAMS air forecast", MARINE: "Open-Meteo Marine forecast"}
 BASES = (BMKG, OM, CAMS, MARINE, GAP)
 GFSWAVE = "forecast-gfswave"    # the sea's second wave model: read by the coast pack's swell warning, never drawn here
 ATTRIBUTION = ["BMKG (Badan Meteorologi, Klimatologi, dan Geofisika), api.bmkg.go.id",
@@ -28,11 +30,13 @@ def base(sid: str) -> str:
 
 
 def _dt(ts) -> datetime:
-    return ts if isinstance(ts, datetime) else datetime.fromisoformat(ts)
+    """A moment, in UTC. Hours are compared, counted and stepped in UTC and turned local only to be printed: Python takes
+    the two 01:00s of the night the clocks go back for one, when both are written in the same zone."""
+    return (ts if isinstance(ts, datetime) else datetime.fromisoformat(ts)).astimezone(timezone.utc)
 
 
 def _utc(ts) -> str:
-    return _dt(ts).astimezone(timezone.utc).isoformat()
+    return _dt(ts).isoformat()
 
 
 def _hrs(x: float):
@@ -71,7 +75,7 @@ def _judge(x: float, line: dict) -> tuple:
     return _r(x, line.get("dp", 0)), _line_key({"kind": "sensed"}, x, line)
 
 
-def _wettest(rain: list, end: datetime) -> str | None:
+def _wettest(rain: list, end: datetime, zone: ZoneInfo) -> str | None:
     """The 3 hours with the most rain, "HH:00–HH:00" local; a block stops at the day's end. None with no rain."""
     best, at = 0.0, None
     for t0, _ in rain:
@@ -80,7 +84,29 @@ def _wettest(rain: list, end: datetime) -> str | None:
             best, at = s, t0
     if at is None:
         return None
-    return f"{at:%H:00}–{min(at + timedelta(hours=3), end):%H:00}"
+    till = min(at + timedelta(hours=3), end)
+    return f"{at.astimezone(zone):%H:00}–{till.astimezone(zone):%H:00}"
+
+
+def _next_hour(now: datetime, tz: str) -> datetime:
+    """The first whole local hour from `now` on: where today's row starts, and what a figure's source must reach. The
+    steps are taken in UTC, so the hour that comes twice when the clocks go back is not passed over, and of 15 minutes,
+    so a clock that changes by half an hour still gives a whole hour that is to come."""
+    zone, step = ZoneInfo(tz), timedelta(minutes=15)
+    start = now.astimezone(timezone.utc)
+    past = timedelta(minutes=start.minute % 15, seconds=start.second, microseconds=start.microsecond)
+    start += step - past if past else past
+    while start.astimezone(zone).minute:
+        start += step
+    return start.astimezone(zone)
+
+
+def switched_off(openmeteo: bool, coast: bool) -> set[str]:
+    """The sources a switch turns off. Open-Meteo's and the gap against BMKG (derived from it) go with
+    FORECAST_OPENMETEO; the sea also needs the coast pack."""
+    if not openmeteo:
+        return {OM, CAMS, MARINE, GFSWAVE, GAP}
+    return set() if coast else {MARINE, GFSWAVE}
 
 
 def build(hours: list[dict], lines: dict, tz: str, now: datetime, grid: dict) -> list[dict]:
@@ -88,24 +114,20 @@ def build(hours: list[dict], lines: dict, tz: str, now: datetime, grid: dict) ->
     cells included; `lines` is {"air": {value, unit, dp}, "heat": {…}} for the issues this node has on;
     `grid` is {sensor_id: the model grid point it answered from} (`answered_at`), which is what counts a territory's cells."""
     zone = ZoneInfo(tz)
-    local = now.astimezone(zone)
-    first = local.date()
-    start = local.replace(minute=0, second=0, microsecond=0)
-    if start < local:
-        start += timedelta(hours=1)
+    first = now.astimezone(zone).date()
+    timed = [(_dt(h["ts"]), h) for h in hours]
     days, step = [], _cadence(hours)
     for k in range(3):
         d = first + timedelta(days=k)
-        end = datetime.combine(d + timedelta(days=1), time(0), tzinfo=zone)
-        lo = start if k == 0 else datetime.combine(d, time(0), tzinfo=zone)
-        mine = [(_dt(h["ts"]).astimezone(zone), h) for h in hours]
-        mine = [(t, h) for t, h in mine if lo <= t < end]
+        end = _dt(datetime.combine(d + timedelta(days=1), time(0), tzinfo=zone))
+        lo = _dt(_next_hour(now, tz) if k == 0 else datetime.combine(d, time(0), tzinfo=zone))
+        mine = [(t, h) for t, h in timed if lo <= t < end]
         days.append({"date": d.isoformat(), "part": "rest" if k == 0 else "day",
-                     "rows": _rows(mine, lines, end, grid, step)})
+                     "rows": _rows(mine, lines, end, grid, step, zone)})
     return days
 
 
-def _rows(steps, lines, end, grid, step) -> dict:
+def _rows(steps, lines, end, grid, step, zone) -> dict:
     def series(source, metric):
         return [(t, h[metric]) for t, h in steps if h["source"] == source and h.get(metric) is not None]
 
@@ -130,7 +152,7 @@ def _rows(steps, lines, end, grid, step) -> dict:
         value, state = _judge(mean, line)
         per = {s: (lambda x: sum(v for _, v in x) / len(x))(series(s, "fc_pm25")) for s in sids(CAMS, "fc_pm25")}
         rows["air"] = {"value": value, "unit": line.get("unit"), "metric": "fc_pm25", "of": "mean",
-                       "peak": _r(peak, line.get("dp", 0)), "peak_at": f"{peak_t:%H:%M}", "source": CAMS,
+                       "peak": _r(peak, line.get("dp", 0)), "peak_at": f"{peak_t.astimezone(zone):%H:%M}", "source": CAMS,
                        "line": line["value"], "state": state,
                        "hours_over": _hrs(sum(v > line["value"] for _, v in vals) * step[CAMS]),
                        "n": _hrs(len(vals) * step[CAMS]), **over(per, line)}
@@ -161,7 +183,7 @@ def _rows(steps, lines, end, grid, step) -> dict:
         other = [s for s in (OM, BMKG) if s != src and any(wr(s))]
         rows["wind_rain"] = {"gust": _r(max(v for _, v in gust), 0) if gust else None,
                              "rain_mm": round(total, 1) if rain else None,
-                             "rain_hours": _wettest(rain, end), "source": src,
+                             "rain_hours": _wettest(rain, end, zone), "source": src,
                              "n": _hrs(len({t for t, _ in gust + rain}) * step[src]), **({"also": other} if other else {})}
 
     wave = series(MARINE, "fc_wave_m")
@@ -169,6 +191,62 @@ def _rows(steps, lines, end, grid, step) -> dict:
         rows["sea"] = {"value": round(max(v for _, v in wave), 1), "unit": "m", "metric": "fc_wave_m", "of": "max",
                        "source": MARINE, "n": _hrs(len(wave) * step[MARINE])}
     return rows
+
+
+# what the page draws under the issues' own lines; the issues bring their own names
+NAMES = {"rain": {"en": "Rain", "id": "Hujan", "es": "Lluvia"}, "wind": {"en": "Wind", "id": "Angin", "es": "Viento"},
+         "sea": {"en": "Waves", "id": "Ombak", "es": "Olas"}}
+
+
+def _name(key: str, line: dict) -> dict:
+    return line.get("name") or {"en": key.capitalize()}
+
+
+def figures(hours: list[dict], lines: dict, start: datetime) -> list[dict]:
+    """The same forecast as hours to draw, one entry a figure and one source a figure: the first that has it at `start`
+    or later, in the order `_rows` takes them, so the drawing and the day's own row come from the same place. The hours
+    just gone are drawn with it, and a source that has only those is passed over. A figure whose issue has a
+    line carries it, and each of its hours says whether it is over, by the comparison `hours_over` counts with."""
+    step = _cadence(hours)
+
+    def felt(h):
+        return apparent(h["fc_temp"], h["fc_humidity"]) if None not in (h.get("fc_temp"), h.get("fc_humidity")) else None
+
+    def one(key, sources, read, draw, *, line=None, unit=None, dp=0, more=None):
+        for src in sources:
+            got = [(h, v) for h in hours if h["source"] == src and (v := read(h)) is not None]
+            if any(_dt(h["ts"]) >= start for h, _ in got):
+                dp = line.get("dp", 0) if line else dp
+                return [{"key": key, "label": _name(key, line) if line else NAMES[key], "draw": draw, "source": src,
+                         "unit": line.get("unit") if line else unit, "dp": dp, "line": line["value"] if line else None,
+                         "step": _hrs(step[src]),
+                         "hours": [{"at": h["ts"], "value": _r(v, dp), **({"over": v > line["value"]} if line else {}),
+                                    **(more(h) if more else {})} for h, v in got]}]
+        return []
+
+    heat, air = lines.get("heat"), lines.get("air")
+    return [*(one("heat", (OM, BMKG), felt, "line", line=heat) if heat else []),
+            *(one("air", (CAMS,), lambda h: h.get("fc_pm25"), "line", line=air) if air else []),
+            *one("rain", (OM, BMKG), lambda h: h.get("fc_rain"), "drops", unit="mm", dp=1),
+            *one("wind", (OM, BMKG), lambda h: h.get("fc_wind_speed"), "arrows", unit="km/h",
+                 more=lambda h: {"from": h.get("fc_wind_direction")}),
+            *one("sea", (MARINE,), lambda h: h.get("fc_wave_m"), "line", unit="m", dp=1)]
+
+
+def watches(days: list[dict], lines: dict, rules: list[dict]) -> list[dict]:
+    """What the node watches for in these days, and the days that cross it. An issue's line crosses on the days its own
+    row says "over"; a pack's warning rule (`rules`, worked out by warn_pg.watching) takes the place of the line of the
+    same name. `day_starts` is the local hour the dates in `crosses` begin: 0 for an issue's line, 6 for a rule, whose day
+    is a warning day. A line with no forecast behind it is not here."""
+    out = []
+    for key in ("heat", "air"):
+        rows = [(d["date"], d["rows"][key]) for d in days if d["rows"].get(key)]
+        if key in lines and rows:
+            out.append({"key": key, "label": _name(key, lines[key]), "line": lines[key]["value"], "unit": lines[key].get("unit"),
+                        "sources": list(dict.fromkeys(r["source"] for _, r in rows)), "day_starts": 0,
+                        "crosses": [date for date, r in rows if r["state"] == "over"]})
+    named = {r["key"]: r for r in rules}
+    return [named.pop(x["key"], x) for x in out] + list(named.values())
 
 
 def _sources(who: list[dict], rows: list[dict], openmeteo: bool, coast: bool) -> list[dict]:
@@ -180,7 +258,7 @@ def _sources(who: list[dict], rows: list[dict], openmeteo: bool, coast: bool) ->
         own = next((w for w in mine if w["sensor_id"] == b), mine[0] if mine else None)
         if own is None or not any(base(r["sensor_id"]) == b for r in rows):
             if (b in (OM, CAMS) and openmeteo) or (b == MARINE and openmeteo and coast):
-                out.append({"sensor_id": b, "absent": True})
+                out.append({"sensor_id": b, "name": CALLED[b], "absent": True})
             elif own is not None:
                 out.append(_source(own))
             continue
@@ -197,14 +275,12 @@ def _source(w: dict) -> dict:
 
 
 def answer(*, who: list[dict], rows: list[dict], issue_lines: dict, ahead: list[dict], tz: str, now: datetime,
-           point: dict, hours: int, openmeteo: bool, coast: bool) -> dict:
+           point: dict, hours: int, openmeteo: bool, coast: bool, rules: list[dict] | None = None) -> dict:
     """The whole GET /forecast body (schema forecast-v0) from the sensors, the readings (sensor_id, ts, metric, value;
     ts as ISO text or datetimes), the issues' lines and the packs' `ahead` lines. The dict is written out as a literal
     so tools/check_wire.py can read its keys."""
-    # a source that is switched off draws nothing: its last fetch sits up to 72 h in the future and would keep showing.
-    # Open-Meteo's three sources and the gap against BMKG (derived from it) go with FORECAST_OPENMETEO; the sea also
-    # needs the coast pack.
-    off = {OM, CAMS, MARINE, GAP} if not openmeteo else ({MARINE} if not coast else set())
+    # a source that is switched off draws nothing: its last fetch sits up to 72 h in the future and would keep showing
+    off = switched_off(openmeteo, coast)
     who = [w for w in who if base(w["sensor_id"]) not in off and w["sensor_id"] != GFSWAVE]
     rows = [r for r in rows if base(r["sensor_id"]) not in off and r["sensor_id"] != GFSWAVE]
     steps: dict = {}
@@ -224,12 +300,15 @@ def answer(*, who: list[dict], rows: list[dict], issue_lines: dict, ahead: list[
     far = [{"sensor_id": s["sensor_id"], "km": s["km_from_node"]} for s in srcs
            if (s.get("km_from_node") or 0) > 10 and s["sensor_id"] != MARINE]
     grid = {w["sensor_id"]: answered_at(w) for w in who}
+    ahead_days = build(every, issue_lines, tz, now, grid)
     return {"point": point,
             "sources": srcs,
             "hours": own,
             "attribution": ATTRIBUTION,
             "far_from_node": far or None,
-            "days": build(every, issue_lines, tz, now, grid),
+            "days": ahead_days,
+            "figures": figures(own, issue_lines, _next_hour(now, tz)),
+            "watches": watches(ahead_days, issue_lines, rules or []),
             "lines": ahead,
             "openmeteo": openmeteo,
             "schema": "forecast-v0"}

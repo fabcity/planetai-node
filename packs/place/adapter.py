@@ -319,6 +319,10 @@ def fetch_cell(con, hc, cell: str) -> None:
     footprints stay, node_cells says what did not come, and the monthly refresh asks again."""
     try:
         rows = [row for el in _ask(hc, cell_query(cell)) if (row := _row(el))]
+        with con.transaction(), con.cursor() as cur:       # closed again before the next request
+            cur.execute("SELECT 1 FROM node_cells WHERE cell = %s", (cell,))
+            if cur.fetchone() is None:
+                return                  # taken away while the map was fetched, so the satellite is not asked
         seen, missed = None, None
         try:
             seen = _satellite_of(cell)
