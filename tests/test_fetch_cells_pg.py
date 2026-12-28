@@ -406,6 +406,28 @@ def satellite_footprints_only_where_earth_engine_is_set():
 
 
 @check
+def a_cell_taken_away_while_its_map_is_fetched_is_not_sent_to_the_satellite():
+    class Leaving(Server):
+        def post(self, address, **more):
+            got = super().post(address, **more)
+            if self.asked[-1:] == [TOUCH]:
+                with psycopg.connect(DSN, autocommit=True) as other:
+                    other.execute("DELETE FROM node_cells WHERE cell = %s", (TOUCH,))
+            return got
+
+    fresh("private", [TOUCH])
+    asked, was = [], A._satellite_of
+    A._satellite_of = lambda cell: asked.append(cell)
+    try:
+        for _ in range(3):
+            poll(Leaving())
+    finally:
+        A._satellite_of = was
+    assert run("SELECT count(*) FROM node_cells WHERE cell = %s", (TOUCH,), one=True) == 0, "it was taken away"
+    assert TOUCH not in asked, asked
+
+
+@check
 def a_cell_gets_its_map_when_the_satellite_is_out():
     fresh("private", [TOUCH])
     broken = earth_engine(broken=True)

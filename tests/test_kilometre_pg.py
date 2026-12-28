@@ -400,6 +400,20 @@ assert not any(re.fullmatch(r"\d+ m", w.text or "") for w in
 for n in (0, len(SMALL) + 1, -1):
     for kind in ("svg", "png"):
         assert get(f"/place/kilometre/small/{n}.{kind}").status_code == 404, f"there is no cell {n}"
+# a number means a cell only under the radius it was given under
+CELL = f"/place/kilometre/small/{A + 1}"
+FILES = (f"{CELL}.svg", f"{CELL}.png", f"{CELL}/request")
+for path in FILES:
+    r = get(path, layer="streams", radius=1000)
+    assert r.status_code == 200, (path, r.status_code)
+    r = get(path, layer="streams", radius=1500)
+    assert r.status_code == 409 and "radius" in r.json()["detail"], (path, r.status_code)
+    assert r.headers.get("content-type", "").startswith("application/json")
+os.environ["PLACE_RADIUS_M"] = "600"
+for path in FILES:
+    assert get(path, layer="streams", radius=1000).status_code == 409, path
+    assert get(path, layer="streams", radius="far").status_code == 422, path
+del os.environ["PLACE_RADIUS_M"]
 assert get("/place/kilometre/large/1.svg").status_code == 422
 for kind in ("svg", "png"):
     assert client.get(f"/place/kilometre/small/1.{kind}").status_code == 403
