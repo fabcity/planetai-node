@@ -247,6 +247,15 @@ def test_the_split_view_closes_when_nothing_is_left_on_its_left():
     assert not failed and hidden and " | " not in credit and "undefined" not in credit, (credit, hidden, failed)
 
 
+def test_the_split_view_closes_on_the_page_while_another_read_is_still_on_its_way():
+    was, now = node(LATER + """META.on_disk = {...META.on_disk, vector: false}; await boot(); press('seam');
+      const read = () => [$('nx-map-credit').textContent.includes(' | '), $('nx-map-seam').hidden, $('nx-map-over').hidden], a = read();
+      const km = ANSWERS['place/kilometre'], late = []; ANSWERS['place/kilometre'] = () => new Promise(yes => late.push(yes));
+      ANSWERS['place/geojson'] = {type: 'FeatureCollection', features: []}; ANSWERS['geo/rings'] = () => new Promise(() => {});
+      again(); await tick(); late[0](km); await tick(); out([a, read()]);""")
+    assert was == [True, False, False] and now == [False, True, True], (was, now)
+
+
 def test_a_refusal_takes_off_the_page_what_the_token_gave():
     """What the node did not refuse stays, and what it simply failed to send stays too."""
     before, down, shut = node(LATER + """await boot('#map/cell/small/12'); const m = MADE[0], src = n => m.src[n].data.features.length;
@@ -278,10 +287,10 @@ def test_a_token_refused_on_another_tab_empties_the_map_before_it_is_seen_again(
       const now = () => [src('plan'), src('node'), src('ring'), src('cells'), src('marks'), $('nx-map-frame').hidden];
       const a = now(), all = ['place/geojson', 'geo/rings', 'geo/grid', 'place/kilometre', 'place/maps', 'questions'], had = all.map(p => ANSWERS[p]), [q, ask] = held();
       NX.go('now'); await tick(); ANSWERS['only/holders'] = 403; await NX.get('only/holders').catch(() => 0);
-      for (const p of all) ANSWERS[p] = ask;
+      all.forEach((p, i) => { ANSWERS[p] = i < 3 ? ask : 403; });
       NX.go('map'); const b = [...now(), shown()]; await tick();
-      for (const one of q) { const i = all.findIndex(p => one.url.includes(p)); one.yes(i < 3 ? had[i] : 403); }
-      await tick(); const c = [NX.state.viewOnly, q.length > 5]; out([a, b, c, now()]);""")
+      for (const one of q) { const i = all.findIndex(p => one.url.includes(p)); one.yes(had[i]); }
+      await tick(); const c = [NX.state.viewOnly, q.length > 2]; out([a, b, c, now()]);""")
     assert before == [1, 1, 1, 2, 1, False], before
     assert seen[:6] == [0, 0, 0, 0, 0, True] and "Press unlock" in seen[6], seen
     assert after == [True, True] and open_ == [1, 1, 1, 0, 0, False], (after, open_)
