@@ -177,6 +177,15 @@ def an_undo_that_adds_shows_the_new_sentence_too():
     assert second == 1, "the second press adds"
 
 
+def an_undo_that_adds_says_who_is_told_before_the_press():
+    took, new, added = node("""await wake(); await press('mode-take'); await press('take', 'c18'); await press('remove'); const a = text();
+      BODY = {...BODY, outside: {...outside(), satellite: false}}; NXCells.draw(); await settle(); const b = text();
+      """ + CHOSEN.replace("await wake();", "") + """await press('add'); out([a, b, text()]);""")
+    assert "get the outline of each new cell" in took and "until your next change" not in took, took
+    assert "gets the outline of each new cell" in new, "a reading that finds a change draws it beside Undo"
+    assert "Undo" in added and "the outline of each new cell" not in added, "an Undo that only takes away sends nothing"
+
+
 def a_reading_that_lands_meanwhile_still_asks_again():
     said, sent = node("""BODY.outside.map = false; """ + CHOSEN + """const late = {...BODY, outside: outside()}, get = NX.get;
       let free, held = false;

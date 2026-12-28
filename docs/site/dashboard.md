@@ -462,7 +462,7 @@ tab. **Redraw the node** asks for the sheets, the figures and the map again. A p
 six around it, and a key to add or give back each one. A screen with no token shows neither the drawing nor the keys,
 because the node gives its cells only to a screen that is unlocked.
 
-Before you add a cell the page says who outside the node is told. With the place pack on, the OpenStreetMap server the
+Before you add a cell, or bring one back with Undo, the page says who outside the node is told. With the place pack on, the OpenStreetMap server the
 node asks gets the outline of each new cell, and Google Earth Engine gets it too where that is set up. The node asks for
 one cell at a time, every five minutes unless you changed how often it polls, and again every 30 days unless you changed
 `PLACE_REFRESH_DAYS`. Taking a cell back stops that. What was already sent can't be called back, and a cell being
