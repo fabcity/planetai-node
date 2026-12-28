@@ -67,7 +67,7 @@
       if (!old()) keep(v);
     } catch (e) {
       if (![401, 403, 404].includes(e.status)) state.failed.push(word);
-      else if (lent && e.status !== 404 && refused[word] === before) { refused[word] = (before || 0) + 1; lent(); }
+      else if (lent && e.status !== 404 && refused[word] === before) { refused[word] = (before || 0) + 1; lent(); render(); redraw(); }
     }
   }
   async function marks() {
