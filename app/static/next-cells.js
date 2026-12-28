@@ -10,7 +10,7 @@
 
   let body = null, turn = 0, mode = null, zoom = 1, view = null, base = null, asked = false;
   let chosen = new Set(), pts = [], closed = false, rule = 'middle', cross = null, looked = {}, review = null;
-  let taking = null, seen = '', undo = null, retold = false, visit = 0, note = '', changed = false, busy = false, rows = [];
+  let taking = null, seen = '', undo = null, visit = 0, note = '', changed = false, busy = false, rows = [];
 
   /* ---- what the node sent ---- */
   const covered = () => body.cells.filter(c => c.state !== 'open');
@@ -187,7 +187,7 @@
       if (taking) out.push('<p class="nx-c-say" aria-live="polite">One cell chosen.</p>' + key('remove', 'Take this cell away', PRIMARY));
     }
     if (note) out.push(`<p class="nx-c-note" role="status">${esc(note)}</p>`);
-    if (undo && retold && community()) out.push(addsMany(true));
+    if (undo && community() && undo.add.length) out.push(addsMany(true));   /* this Undo adds cells: who is told stands beside it */
     if (undo) out.push(key('undo', 'Undo'));
     if (changed && !coming()) out.push(key('redraw', 'Redraw the node'));
     return out.join('');
@@ -270,8 +270,7 @@
     const was = JSON.stringify(body.outside), now = await NX.get('place/cells').then(v => v, () => null);     /* a reading that lands meanwhile changes `body` */
     if (!now || !now.cells) throw new Error('The node did not answer, so nothing was sent.');
     turn++; body = now;
-    retold = JSON.stringify(now.outside) !== was;
-    if (retold) throw new Error('Who is told about a new cell has changed since you read it. Read it again, then press once more.');
+    if (JSON.stringify(now.outside) !== was) throw new Error('Who is told about a new cell has changed since you read it. Read it again, then press once more.');
   }
   /* Undo belongs to the visit it was made in: a person who has left the tab meanwhile gets none. */
   const keep = (u, on) => { undo = on === visit ? u : null; };
