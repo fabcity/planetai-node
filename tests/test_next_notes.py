@@ -270,6 +270,18 @@ def test_a_file_the_node_cannot_make_says_why():
     assert "No satellite picture covers these cells yet." in said[0] and said[1] == [], said
 
 
+def test_enter_past_the_date_line_measures_from_where_the_node_counts():
+    sent = node("""await boot(); MADE[0].getCenter = () => ({lng: 190, lat: 0, wrap: () => ({lng: -170, lat: 0})}); await hit('m'); await hit('Enter'); await hit('Enter');
+      out(CALLS.filter(c => c[0] === 'geo/measure').pop()[2]);""")
+    assert sent.endswith("path=-170.000000,0.000000;-170.000000,0.000000"), sent
+
+
+def test_a_refusal_takes_the_maps_with_their_notes():
+    got = node("""await boot(); const n = () => [NX.map.got.maps.length, NX.map.got.marks.length]; const a = n(); ANSWERS['place/maps'] = 403;
+      for (const t of [...TIMERS.values()]) await t.f(); await tick(); out([a, n()]);""")
+    assert got[0][0] and got[0][1] and got[1] == [0, 0], got
+
+
 for name, fn in list(globals().items()):
     if name.startswith("test_"):
         fn()
