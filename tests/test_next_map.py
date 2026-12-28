@@ -249,14 +249,77 @@ def test_the_split_view_starts_from_the_plan_and_falls_back_to_the_streets():
     assert "fetched 1 Sept 2026 | " in streets[0] and streets[1].startswith("Streets to the left"), streets
 
 
+def test_the_split_view_closes_when_nothing_is_left_on_its_left():
+    credit, hidden, failed = node(LATER + """META.on_disk = {...META.on_disk, vector: false}; await boot(); press('seam');
+      ANSWERS['place/geojson'] = {type: 'FeatureCollection', features: []};
+      let failed = ''; try { await again(); } catch (e) { failed = String(e); }
+      out([$('nx-map-credit').textContent, $('nx-map-seam').hidden, failed]);""")
+    assert not failed and hidden and " | " not in credit and "undefined" not in credit, (credit, hidden, failed)
+
+
+def test_the_split_view_closes_on_the_page_while_another_read_is_still_on_its_way():
+    was, now = node(LATER + """META.on_disk = {...META.on_disk, vector: false}; await boot(); press('seam');
+      const read = () => [$('nx-map-credit').textContent.includes(' | '), $('nx-map-seam').hidden, $('nx-map-over').hidden], a = read();
+      const km = ANSWERS['place/kilometre'], late = []; ANSWERS['place/kilometre'] = () => new Promise(yes => late.push(yes));
+      ANSWERS['place/geojson'] = {type: 'FeatureCollection', features: []}; ANSWERS['geo/rings'] = () => new Promise(() => {});
+      again(); await tick(); late[0](km); await tick(); out([a, read()]);""")
+    assert was == [True, False, False] and now == [False, True, True], (was, now)
+
+
 def test_a_refusal_takes_off_the_page_what_the_token_gave():
-    """The plan and the node's own cell stay, and what the node simply failed to send stays too."""
+    """What the node did not refuse stays, and what it simply failed to send stays too."""
     before, down, shut = node(LATER + """await boot('#map/cell/small/12'); const m = MADE[0], src = n => m.src[n].data.features.length;
       const now = () => [src('cells'), src('marks'), src('node'), src('plan'), src('chosen'), $('nx-map-panel').innerHTML.includes('What can we walk to?'), HISTORY[HISTORY.length - 1]];
       const a = now(); for (const p of ['place/kilometre', 'place/maps', 'questions']) ANSWERS[p] = 'down'; await again(); const b = now();
       for (const p of ['place/kilometre', 'place/maps', 'questions']) ANSWERS[p] = 403; await again(); out([a, b, now()]);""")
     assert before[:6] == [2, 1, 1, 1, 1, True] and down == before, (before, down)
     assert shut[:6] == [0, 0, 1, 1, 0, False], shut
+
+
+def test_a_refusal_takes_off_the_ground_it_is_about():
+    """The plan, the node's own cell and the rings each go when the node refuses that read, and stay when it only fails."""
+    before, down, bare, shut, back = node(LATER + """await boot(); const m = MADE[0], src = n => m.src[n].data.features.length;
+      const now = () => [src('plan'), src('node'), src('ring'), src('cells'), $('nx-map-frame').hidden];
+      const all = ['place/geojson', 'geo/rings', 'geo/grid'], had = all.map(p => ANSWERS[p]), a = now();
+      for (const p of all) ANSWERS[p] = 'down'; await again(); const b = now();
+      ANSWERS['place/geojson'] = ANSWERS['geo/rings'] = 403; ANSWERS['geo/grid'] = had[2]; await again(); const c = now();
+      ANSWERS['geo/grid'] = 403; await again(); const d = [...now(), shown()];
+      all.forEach((p, i) => { ANSWERS[p] = had[i]; }); await again(); out([a, b, c, d, now()]);""")
+    assert before == [1, 1, 1, 2, False] and down == before, (before, down)
+    assert bare[:4] == [0, 1, 0, 2], bare
+    assert shut[:5] == [0, 0, 0, 0, True] and "Press unlock" in shut[5], shut
+    assert back == before, back
+
+
+def test_a_token_refused_on_another_tab_empties_the_map_before_it_is_seen_again():
+    """What a token gave goes at once, and what the node still sends without one comes back."""
+    before, seen, after, open_ = node(LATER + """STORE.planetai_admin = 'a word'; await boot(); const m = MADE[0], src = n => m.src[n].data.features.length;
+      const now = () => [src('plan'), src('node'), src('ring'), src('cells'), src('marks'), $('nx-map-frame').hidden];
+      const a = now(), all = ['place/geojson', 'geo/rings', 'geo/grid', 'place/kilometre', 'place/maps', 'questions'], had = all.map(p => ANSWERS[p]), [q, ask] = held();
+      NX.go('now'); await tick(); ANSWERS['only/holders'] = 403; await NX.get('only/holders').catch(() => 0);
+      all.forEach((p, i) => { ANSWERS[p] = i < 3 ? ask : 403; });
+      NX.go('map'); const b = [...now(), shown()]; await tick();
+      for (const one of q) { const i = all.findIndex(p => one.url.includes(p)); one.yes(had[i]); }
+      await tick(); const c = [NX.state.viewOnly, q.length > 2]; out([a, b, c, now()]);""")
+    assert before == [1, 1, 1, 2, 1, False], before
+    assert seen[:6] == [0, 0, 0, 0, 0, True] and "Press unlock" in seen[6], seen
+    assert after == [True, True] and open_ == [1, 1, 1, 0, 0, False], (after, open_)
+
+
+def test_a_read_that_fails_after_the_unlock_is_said():
+    shut, said, back = node(LATER + """await boot(); const had = ANSWERS['geo/grid']; ANSWERS['geo/grid'] = 403; await again(); const a = shown();
+      ANSWERS['geo/grid'] = 'down'; $('nx-admin').value = 'another word'; for (const f of $('nx-unlock').on.submit) f({preventDefault() {}}); await tick(); const b = [NX.state.viewOnly, shown(), $('nx-map-empty').innerHTML];
+      ANSWERS['geo/grid'] = had; await again(); out([a, b, $('nx-map-frame').hidden]);""")
+    assert "Press unlock" in shut, shut
+    assert said[0] is False and "did not send its own cell" in said[1] and said[2] == "", said
+    assert back is False
+
+
+def test_a_map_deleted_while_its_notes_are_asked_for_leaves_the_page():
+    got = node(LATER + """ANSWERS['place/maps'] = {maps: [{id: 1, name: 'ours'}, {id: 2, name: 'more'}]}; ANSWERS['place/maps/2/marks'] = ANSWERS['place/maps/1/marks'];
+      await boot(); const n = () => MADE[0].src.marks.data.features.length, a = n(); ANSWERS['place/maps/1/marks'] = 404; await again(); const b = n();
+      ANSWERS['place/maps/2/marks'] = 'down'; await again(); out([a, b, n(), shown().includes('did not send the notes')]);""")
+    assert got == [2, 1, 1, True], got
 
 
 def test_a_refusal_takes_the_notes_off_the_map_while_another_answer_is_still_on_its_way():
