@@ -5,7 +5,7 @@
 I have put the node's layers in one place, and for each one the node now says how old it is and whether you can use it.
 A pack can add its own. There is nothing to set in Set up. The page looks as before, only that the workbench and the
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
-one more feed for the board. There is also a new page you can try at its own address, with its Now and its Place working so far.
+one more feed for the board. There is also a new page you can try at its own address, with its Now, its Place and its Node working so far.
 
 - **26 Dec: the new page draws your kilometre cell by cell.** The whole plan is there, with the buildings only the
   satellite sees in their own colour, green, water, roads and the places with a name. Take a cell to see what stands in it, save it as a picture
@@ -34,6 +34,9 @@ one more feed for the board. There is also a new page you can try at its own add
   part or waits for data, and which layers it reads. Three of them already come with a sentence, such as how far the
   nearest school is. A pack can add its own. They are for your household's tokens only. The page for them comes later,
   for now it is [`GET /questions`](docs/site/api.md#get-questions).
+- **26 Dec: the new page has its Node.** It shows whether the node is working, what comes in and what goes out, its
+  sensors, its packs, how far back it reaches and what you can take from it. See
+  [Its Node](docs/site/dashboard.md#its-node).
 - **26 Dec: the node now says how much it kept in the last day, and how wide its announced cell is.**
   `/health/sources` counts the readings of the last 24 hours. `/presence` gives the side and area of the cell it
   announces, and nothing while presence is off.

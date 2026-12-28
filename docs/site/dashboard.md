@@ -13,7 +13,7 @@ The address `/` opens one of four pages:
 | `/` | the five doors, Now, Place, Node, Data and Wall, with Set up behind the gear. The default |
 | `/?layout=mobile` | the phone page, one column. A phone opening `/` is moved here on its own, see [The phone page](#the-phone-page) |
 | `/?layout=classic` | the classic dashboard, with its ladder, its three modes and its six views, see [The classic dashboard](#the-classic-dashboard) |
-| `/?layout=next` | the new page, to try. Now and Place work so far, see [The new page, to try](#the-new-page-to-try) |
+| `/?layout=next` | the new page, to try. Now, Place and Node work so far, see [The new page, to try](#the-new-page-to-try) |
 
 All four read the same routes with the same token, kept in the browser as `planetai_admin` (the admin token) or
 `planetai_act` (the reply token, for closing a loop, which can answer the node and change nothing). Every file the pages load,
@@ -397,7 +397,7 @@ is more than five minutes old.
 
 ## The new page, to try
 
-There is a new page at `/?layout=next`, and so far Now and Place work. The page at `/` is the same as before. To open the
+There is a new page at `/?layout=next`, and so far Now, Place and Node work. The page at `/` is the same as before. To open the
 new one, add `/?layout=next` to your node's address, or press **Try the new page** in Set up › This screen. **Leave this
 one**, at the foot, takes you back to `/`, and your browser does not remember the visit.
 
@@ -432,9 +432,26 @@ Every figure comes from the node, from [`/layers`](api.md#get-layers) and `/issu
 works on a network with no internet, on paper and dark, on a phone and on a wall screen. If the node stops answering, the
 page keeps its last figures and says which day and hour they are from.
 
-The other four doors (map, node, data and wall) open today's page at the matching place.
-On a phone the node door opens the phone page at its Node section, or the full dashboard at its
-Node view when this browser remembers **Full dashboard**. The days ahead are not here yet.
+### Its Node
+
+Node says whether the node is working and when it last heard its sensors, then goes part by part:
+
+- **What comes in, what goes out, what stays.** Press a source or a way out to read what it brings. A way out that the
+  node can switch at run time has **Pause**, when this screen is allowed to change settings, and it shows what the node
+  answered. With the share level unknown every way out is drawn shut. If Home Assistant is connected, the page says that
+  raw readings go out to it.
+- **Its sensors, and every feed**, each sensor with the share of the last 168 hours it sent something.
+- **The packs it holds**, a hexagon each. Press one to read what it brings and follow it to its door.
+- **The Fab City Index** of the node's place, when one is chosen, with the day it was read.
+- **How far back it reaches**, and **the nodes around it**.
+- **Kept here**: things, and the nodes linked below, and in a home who is in the house. These need a key.
+- **What you can take**, as a file to save or a request to copy.
+- **Running**, and **what this node will not do**.
+
+On a phone the first part and the packs start open, and the others start closed with one line about them.
+
+The other three doors (map, data and wall) open today's page at the matching place. The days ahead are not here
+yet.
 
 ### Place, on the new page
 

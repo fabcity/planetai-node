@@ -104,7 +104,68 @@
     <h1 id="nx-map-h" tabindex="-1">Map</h1>
   </section>
   <section class="nx-door" id="nx-node" aria-labelledby="nx-node-h" hidden>
-    <h1 id="nx-node-h" tabindex="-1">Node</h1>
+    <header class="nx-nd-head">
+      <p class="nx-nd-kick" id="nx-node-kick"></p>
+      <h1 id="nx-node-h" tabindex="-1">Node</h1>
+      <p class="nx-nd-lead" id="nx-node-lead"></p>
+      <p class="nx-nd-meta" id="nx-node-meta"></p>
+    </header>
+    <nav class="nx-nd-nav" aria-label="Parts of this page"><a href="#nx-node-flow-card" data-node-to="flow">In and out</a><a href="#nx-node-sensors-card" data-node-to="sensors">Sensors</a><a href="#nx-node-packs-card" data-node-to="packs">Packs</a><a href="#nx-node-index-card" data-node-to="index">Index</a><a href="#nx-node-reach-card" data-node-to="reach">History</a><a href="#nx-node-around-card" data-node-to="around">Around</a><a href="#nx-node-home-card" data-node-to="home">Kept here</a><a href="#nx-node-take-card" data-node-to="take">Take</a><a href="#nx-node-run-card" data-node-to="run">Running</a><a href="#nx-node-limits-card" data-node-to="limits">Limits</a></nav>
+    <section class="nx-nd-card" id="nx-node-flow-card" aria-labelledby="nx-node-flow-h">
+      <h2 id="nx-node-flow-h"><span>WHAT COMES IN, WHAT GOES OUT</span><button type="button" class="nx-nd-fold" data-node-fold="flow" aria-expanded="true">Close</button></h2>
+      <div class="nx-nd-body">
+        <div id="nx-node-flow"></div>
+        <p class="nx-nd-read" id="nx-node-read" aria-live="polite"></p>
+      </div>
+    </section>
+    <section class="nx-nd-card nx-nd-shut" id="nx-node-sensors-card" aria-labelledby="nx-node-sensors-h">
+      <h2 id="nx-node-sensors-h"><span>ITS SENSORS, AND EVERY FEED</span><button type="button" class="nx-nd-fold" data-node-fold="sensors" aria-expanded="false">Open</button></h2>
+      <p class="nx-nd-sum">Its own sensors, and every other feed it reads.</p>
+      <div class="nx-nd-body"><div id="nx-node-sensors"></div></div>
+    </section>
+    <section class="nx-nd-card" id="nx-node-packs-card" aria-labelledby="nx-node-packs-h">
+      <h2 id="nx-node-packs-h"><span>THE PACKS IT HOLDS</span><button type="button" class="nx-nd-fold" data-node-fold="packs" aria-expanded="true">Close</button></h2>
+      <div class="nx-nd-body">
+        <div id="nx-node-packs"></div>
+        <div id="nx-node-pack" aria-live="polite"></div>
+      </div>
+    </section>
+    <section class="nx-nd-card nx-nd-shut" id="nx-node-index-card" aria-labelledby="nx-node-index-h">
+      <h2 id="nx-node-index-h"><span>FAB CITY INDEX</span><button type="button" class="nx-nd-fold" data-node-fold="index" aria-expanded="false">Open</button></h2>
+      <p class="nx-nd-sum">Figures the Index holds for the place this node names.</p>
+      <div class="nx-nd-body"><div id="nx-node-index"></div></div>
+    </section>
+    <div id="nx-node-cells"></div>
+    <section class="nx-nd-card nx-nd-shut" id="nx-node-reach-card" aria-labelledby="nx-node-reach-h">
+      <h2 id="nx-node-reach-h"><span>HOW FAR BACK IT REACHES</span><button type="button" class="nx-nd-fold" data-node-fold="reach" aria-expanded="false">Open</button></h2>
+      <p class="nx-nd-sum">The first and the last reading of every source.</p>
+      <div class="nx-nd-body"><div id="nx-node-reach"></div></div>
+    </section>
+    <section class="nx-nd-card nx-nd-shut" id="nx-node-around-card" aria-labelledby="nx-node-around-h">
+      <h2 id="nx-node-around-h"><span>THE NODES AROUND IT</span><button type="button" class="nx-nd-fold" data-node-fold="around" aria-expanded="false">Open</button></h2>
+      <p class="nx-nd-sum">Its radio cell, and the other nodes it knows of.</p>
+      <div class="nx-nd-body"><div id="nx-node-around"></div></div>
+    </section>
+    <section class="nx-nd-card nx-nd-shut" id="nx-node-home-card" aria-labelledby="nx-node-home-h">
+      <h2 id="nx-node-home-h"><span>KEPT HERE</span><button type="button" class="nx-nd-fold" data-node-fold="home" aria-expanded="false">Open</button></h2>
+      <p class="nx-nd-sum" id="nx-node-home-sum">Things and the nodes linked below.</p>
+      <div class="nx-nd-body"><div id="nx-node-home"></div></div>
+    </section>
+    <section class="nx-nd-card nx-nd-shut" id="nx-node-take-card" aria-labelledby="nx-node-take-h">
+      <h2 id="nx-node-take-h"><span>WHAT YOU CAN TAKE FROM THIS NODE</span><button type="button" class="nx-nd-fold" data-node-fold="take" aria-expanded="false">Open</button></h2>
+      <p class="nx-nd-sum" id="nx-node-take-sum">Files and requests, and which of them need a key.</p>
+      <div class="nx-nd-body"><div id="nx-node-take"></div></div>
+    </section>
+    <section class="nx-nd-card nx-nd-shut" id="nx-node-run-card" aria-labelledby="nx-node-run-h">
+      <h2 id="nx-node-run-h"><span>RUNNING</span><button type="button" class="nx-nd-fold" data-node-fold="run" aria-expanded="false">Open</button></h2>
+      <p class="nx-nd-sum">How long it has been up, and what it has done since.</p>
+      <div class="nx-nd-body"><div id="nx-node-run"></div></div>
+    </section>
+    <section class="nx-nd-card nx-nd-shut" id="nx-node-limits-card" aria-labelledby="nx-node-limits-h">
+      <h2 id="nx-node-limits-h"><span>WHAT THIS NODE WILL NOT DO</span><button type="button" class="nx-nd-fold" data-node-fold="limits" aria-expanded="false">Open</button></h2>
+      <p class="nx-nd-sum">Five things it refuses, with the reason.</p>
+      <div class="nx-nd-body"><div id="nx-node-limits"></div></div>
+    </section>
   </section>
   <section class="nx-door" id="nx-data" aria-labelledby="nx-data-h" hidden>
     <h1 id="nx-data-h" tabindex="-1">Data</h1>
