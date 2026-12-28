@@ -337,5 +337,16 @@ print("  a quiet day is an empty list with a reason")
 quarter = datetime(2026, 7, 1, 10, 10, tzinfo=timezone.utc)
 steps = hours.last_day(quarter, "Asia/Kolkata")
 assert len(steps) == 24 and steps[-1].isoformat() == "2026-07-01T15:00:00+05:30", steps[-1]
+
+# the hour that comes twice when the clocks go back is two hours, each with its own readings
+cur.execute("SET LOCAL TIME ZONE 'America/New_York'")  # as the node's own connection does with its zone
+cur.execute("DELETE FROM readings WHERE sensor_id = 'zz-tide-cast'")   # whatever day it is today, only this night's two readings
+for hour, value in ((5, 10.0), (6, 20.0)):             # 01:00 before the change, and 01:00 after it
+    cur.execute("INSERT INTO readings (ts, sensor_id, metric, value) VALUES (%s, %s, 'fc_try_tide_m', %s)",
+                (datetime(2026, 11, 1, hour, 10, tzinfo=timezone.utc), "zz-tide-cast", value))
+got = hours._heard(cur, {"metrics": ["fc_try_tide_m"], "sensor_id": "zz-tide-cast"},
+                   datetime(2026, 11, 1, 9, 30, tzinfo=timezone.utc), "America/New_York", False)
+assert [(b.isoformat(), v) for b, v in got] == [("2026-11-01T01:00:00-04:00", 10.0), ("2026-11-01T01:00:00-05:00", 20.0)], got
+print("  the night the clocks go back: two hours called 01:00, each with its own value")
 con.rollback()
 print("ok")

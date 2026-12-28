@@ -16,6 +16,7 @@
   const monthly = iso => new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric', timeZone: ((NX.data || {}).health || {}).tz || 'UTC' }).format(new Date(iso));
 
   let got = {}, drawing = 0, picked = null, everyPack = false, chosen = null, moving = true, copied = null, told = '';
+  let asks = 0;                                          /* times a press here has read the switches back */
   const paused = new Set();                              /* switches turned off from this screen, so it can turn them back */
 
   const health = () => (NX.data || {}).health || got.health || {};
@@ -30,11 +31,14 @@
   async function load() {
     const open = ['/health/sources', '/settings', '/sensors', '/trust', '/stats', '/packs/all', '/index/place', '/presence', '/nodes', '/reach', '/earth', '/exports'];
     const shut = mine() ? ['/household', '/things', '/children'] : [];
-    const turn = ++drawing;
+    const turn = ++drawing, before = asks;
     const paths = open.concat(shut), names = paths.map(path => path.slice(1));
     const answers = await Promise.all(names.map((n, i) => NX.kept(n, got[n], shut.includes(paths[i]) ? { mayRefuse: true } : undefined)));
     if (turn !== drawing) return;
+    const now = got.settings;
     got = Object.fromEntries(names.map((n, i) => [n, answers[i][0]]));
+    if (asks !== before) got.settings = now;             /* a press read them after this round asked */
+    for (const g of gates()) if (g.open) paused.delete(g.key);
     late = answers.some(([, missed]) => missed);
     draw();
     arrive();
@@ -70,24 +74,30 @@
   const shareKnown = () => ['off', 'open'].includes(share());
   const on = r => !!r && !['', '0', 'off'].includes(String(r.value).trim().toLowerCase());
 
+  /* The node sends on "1" alone. A value it hides from this screen ("•••• set") says nothing about the switch. */
+  const sends = r => (!r || String(r.value).startsWith('••••') ? null : String(r.value) === '1');
+
   function gates() {
     const known = shareKnown(), h = health(), all = [];
     const gate = (id, name, key, open, shutWord, says, pausable) => all.push({ id, name, key, open, says, pausable,
-      state: !known ? 'unknown' : open ? 'open' : shutWord });
+      state: !known || open === null ? 'unknown' : open ? 'open' : shutWord });
     const radio = setting('RETICULUM_PRESENCE'), ha = setting('HA_DISCOVERY'), mesh = setting('MESH_ALERTS'),
       chat = setting('TELEGRAM_CHAT_IDS'), daily = setting('EXPORT_ENABLED');
     gate('page', 'This page on your network', 'SHARE_LEVEL', share() === 'open', 'shut',
       'Open: anyone on the same network reads this page without a key. Shut: only this machine and a holder of the key.', true);
-    if (radio) gate('radio', 'Its cell, by radio', 'RETICULUM_PRESENCE', on(radio), 'shut',
+    if (radio) gate('radio', 'Its cell, by radio', 'RETICULUM_PRESENCE', sends(radio), 'shut',
       'Open: the node says by radio which cell it speaks for, never where it stands.', true);
-    if (ha) gate('ha', 'Home Assistant', 'HA_DISCOVERY', on(ha), 'unset', 'Open: the figures appear in Home Assistant on this network.', true);
-    if (mesh) gate('mesh', 'Alerts over the mesh', 'MESH_ALERTS', on(mesh), 'unset', 'Open: alerts are sent to the radios of the mesh.', true);
+    if (ha) gate('ha', 'Home Assistant', 'HA_DISCOVERY', sends(ha), 'unset',
+      'Open: the latest value of each of its own sensors and the latest alert go to Home Assistant, through your MQTT broker. Pause stops new ones, and the broker keeps the last it was given.', true);
+    if (mesh) gate('mesh', 'Alerts over the mesh', 'MESH_ALERTS', sends(mesh), 'unset', 'Open: alerts are sent to the radios of the mesh.', true);
     if (chat) gate('phone', 'Alerts to a phone', null, !!chat.set, 'unset', 'Open: alerts are sent to the chats this node was given.', false);
     if (daily && daily.value !== '') gate('file', 'The open daily file', null, on(daily), 'shut',
       'Each day the node writes hourly averages, the alerts and its Index figures to a file, under CC BY 4.0.', false);
     gate('parent', 'Hourly means to a community node', null, !!h.parent, 'unset', 'Open: hourly averages are sent to the community node this one belongs to.', false);
     return all;
   }
+  /* What Home Assistant gets is a reading as it was measured, so while it is on, or not known, the page says so. */
+  const toHome = () => ['open', 'unknown'].includes((gates().find(g => g.id === 'ha') || {}).state);
   const WORD = { open: 'Open', shut: 'Shut', unset: 'Not set up', unknown: 'Not known' };
 
   function wires(n, side) {
@@ -104,7 +114,7 @@
     const inRows = list.map((s, i) => {
       const [how, word] = SOURCE[s.state] || ['held', s.state];
       return `<button type="button" class="nx-nd-in" data-node-source="${i}" data-state="${esc(s.state)}" aria-pressed="${picked === `source${i}`}">`
-        + `<span class="nx-nd-line"><b>${esc(s.name)}</b>${stamp(how, word)}</span><span class="nx-nd-sub">${esc(s.state === 'ok' && s.age ? `Heard ${s.age} ago` : s.detail || '')}</span></button>`;
+        + `<span class="nx-nd-line"><b>${esc(s.name)}</b>${stamp(how, word)}</span><span class="nx-nd-sub">${esc(s.state === 'ok' && s.age ? `Heard ${s.age}` : s.detail || '')}</span></button>`;
     }).join('') || (src === undefined ? LATER : '<p class="nx-nd-quiet">The key of this node shows what comes in.</p>');
     const out = gates().map(g => {
       const can = g.pausable && unlocked() && g.state !== 'unknown' && (g.open || paused.has(g.key));
@@ -117,14 +127,14 @@
     const name = `<p class="nx-nd-name">${esc(h.node || 'This node')}</p>`;
     const figure = kept ? `<p class="nx-nd-kept"><b>${num(kept.readings, 0)}</b><span>readings in ${num(kept.hours, 0)} h, kept here</span></p>` : '';
     box.innerHTML = `<div class="nx-screen nx-nd-screen${moving ? '' : ' nx-nd-still'}">`
-      + `<div class="nx-nd-top"><p>What the node takes in, what it sends on, and what never leaves it.</p>`
+      + `<div class="nx-nd-top"><p>What the node takes in, what it sends on, and what it keeps.</p>`
       + `<button type="button" class="nx-nd-key" data-node-motion="1" aria-pressed="${!moving}">${moving ? 'Moving · Stop' : 'Still · Move'}</button></div>`
       + `<div class="nx-nd-flow"><div class="nx-nd-col"><h3>COMES IN</h3><div class="nx-nd-stack">${inRows}</div></div>`
       + wires(list.length, 'in')
       + `<div class="nx-nd-middle">${name}<svg class="nx-nd-hex" viewBox="0 0 280 300" aria-hidden="true" focusable="false"><path class="nx-nd-big" d="${hex(140, 150, 132)}"/><path class="nx-nd-cell" d="${hex(140, 130, 46)}"/><path class="nx-nd-dot" d="${hex(140, 130, 7)}"/></svg>${figure}</div>`
       + wires(gates().length, 'out')
       + `<div class="nx-nd-col"><h3>GOES OUT</h3><div class="nx-nd-stack">${out}</div>`
-      + `<button type="button" class="nx-nd-stays" data-node-stays="1" aria-pressed="${picked === 'stays'}"><b>Raw readings</b><span class="nx-nd-sub">never leave</span></button></div></div></div>`;
+      + `<button type="button" class="nx-nd-stays" data-node-stays="1" aria-pressed="${picked === 'stays'}"><b>Raw readings</b><span class="nx-nd-sub">${toHome() ? 'leave only for Home Assistant, when it is on' : 'never leave'}</span></button></div></div></div>`;
   }
 
   function reading() {
@@ -133,27 +143,30 @@
     const gate = gates().find(g => g.id === picked);
     if (src) words = [`${src.name}.`, src.why, src.detail].filter(Boolean).join(' ');
     else if (gate) words = `${gate.name}: ${WORD[gate.state].toLowerCase()}. ${gate.says}`;
-    else if (picked === 'stays') words = 'Raw readings stay on this machine. What leaves is what the gates above say.';
+    else if (picked === 'stays') words = toHome() ? 'With Home Assistant on, the latest value of each of its own sensors goes to your MQTT broker. The rest stay on this machine.'
+      : 'Raw readings stay on this machine. What leaves is what the gates above say.';
     else words = 'Press a source, or a way out, to read here what it brings.';
     $('nx-node-read').innerHTML = `${told ? `<strong>${esc(told)}</strong> ` : ''}${esc(words)}`;
   }
 
   /* What is shown after a press is what the node answers when it is asked again. */
   async function pause(key) {
-    const stop = !paused.has(key) || on(setting(key)), name = (gates().find(g => g.key === key) || {}).name || key;
+    const stop = !paused.has(key) || !!(gates().find(g => g.key === key) || {}).open, name = (gates().find(g => g.key === key) || {}).name || key;
     const off = key === 'SHARE_LEVEL' ? 'off' : '0', back = key === 'SHARE_LEVEL' ? 'open' : '1';
-    let no = '';
+    let no = '';                                         /* what a refusal says. An answer lost on the way is none: the switch is read back. */
     try {
       await NX.get('settings', { method: 'PUT', headers: { 'content-type': 'application/json', 'X-Agent': 'doors' }, body: JSON.stringify({ [key]: stop ? off : back }) });
-    } catch (e) { no = e.message || 'The node did not take it.'; }
-    got.settings = await soft('settings');
+    } catch (e) { if (e.status && e.status < 500) no = e.message || 'The node did not take it.'; }
+    asks++;
+    const read = await soft('settings');
+    asks++; got.settings = read;
     const now = gates().find(g => g.key === key);
-    if (now && !now.open && stop && !no) paused.add(key);
+    if (stop && !no) paused.add(key);
     if (now && now.open) paused.delete(key);
     told = no ? `The node refused: ${no}.` : !now || now.state === 'unknown' ? 'The node did not say how it stands.'
       : `${name} is ${now.open ? 'still open' : WORD[now.state].toLowerCase()}, as the node answers.`;
     if (!stop && now && now.open) told = `${name} is open again, as the node answers.`;
-    picked = null; flow(); reading();
+    picked = null; flow(); reading(); limits();
   }
 
   /* ---- the sensors ---- */
@@ -225,8 +238,9 @@
   let round = 0;
   function packs() {
     const list = packRows(), box = $('nx-node-packs');
+    if (!list.some(p => p.id === chosen)) chosen = null;            /* a pack that left the list is put down */
     if (!list.length) { box.innerHTML = '<p class="nx-nd-quiet">The node did not list its packs.</p>'; $('nx-node-pack').innerHTML = ''; return; }
-    const cell = (p, i, c) => `<button type="button" class="nx-nd-pack" data-node-pack="${i}" data-state="${stateOf(p)}" data-c="${esc(colour(p.id))}"${c ? ` data-x="${c[0].toFixed(3)}" data-y="${c[1].toFixed(3)}"` : ''} aria-pressed="${chosen === i}">`
+    const cell = (p, i, c) => `<button type="button" class="nx-nd-pack" data-node-pack="${esc(p.id)}" data-state="${stateOf(p)}" data-c="${esc(colour(p.id))}"${c ? ` data-x="${c[0].toFixed(3)}" data-y="${c[1].toFixed(3)}"` : ''} aria-pressed="${chosen === p.id}">`
       + `<svg viewBox="0 0 100 115.47" aria-hidden="true" focusable="false"><path d="${HEXAGON}"/></svg><span>${esc(say(p.name))}</span></button>`;
     const order = Object.keys(SAID), sorted = list.map((p, i) => [p, i]).sort((a, b) => order.indexOf(stateOf(a[0])) - order.indexOf(stateOf(b[0])));
     const at = places(sorted.length), used = sorted.filter(([p]) => stateOf(p) === 'on'), rest = sorted.length - used.length;
@@ -248,7 +262,7 @@
     pack();
   }
   function pack() {
-    const p = packRows()[chosen], box = $('nx-node-pack');
+    const p = packRows().find(x => x.id === chosen), box = $('nx-node-pack');
     if (!p) { box.innerHTML = ''; return; }
     const links = (p.shows || []).map(s => `<a class="nx-nd-key" href="${esc(s.at)}">${esc(NX.caps(s.door))}</a>`).join('');
     box.innerHTML = `<div class="nx-nd-said" data-state="${stateOf(p)}"><h3>${esc(say(p.name))}</h3><p>${esc(say(p.says))}</p>`
@@ -280,15 +294,17 @@
   }
 
   /* ---- how far back ---- */
-  const KIND = { sensor: 'Sensors', model: 'Models', map: 'The map' };
+  /* the node's kinds (docs/site/concepts.md): what a reader calls each, how it is drawn, and how its values came to be */
+  const KIND = { sensor: ['Sensors', 'live', 'Measured'], child: ['Nodes that report here', 'live', 'Measured'], model: ['Models', 'model', 'Modelled'],
+    map: ['The map', 'partial', 'Mapped'], portal: ['Public data', 'partial', 'Published'], peer: ['Other nodes', 'partial', 'Shared'],
+    survey: ['What people told it', 'partial', 'Told'], facility: ['Places', 'partial', 'Listed'] }, OTHER = ['Other sources', 'partial', 'Kept'];
   function reach() {
     const box = $('nx-node-reach'), list = (got.reach || []).filter(r => r.oldest), e = got.earth || {};
     const years = (e.years || []).slice().sort();
     const at = Date.parse(((NX.data || {}).layers || {}).as_of) || Date.now();
-    const roots = list.map(r => ({ name: KIND[r.kind] || r.kind, from: Date.parse(r.oldest), since: monthly(r.oldest),
-      sub: [r.sources != null ? plural(r.sources, 'source', 'sources') : '', r.days != null ? plural(r.days, 'day', 'days') : ''].filter(Boolean).join(', '),
-      how: r.kind === 'model' ? 'model' : 'live' }));
-    if (years.length) roots.push({ name: 'The satellite', from: Date.UTC(years[0], 0, 1), since: String(years[0]), sub: plural(years.length, 'year', 'years'), how: 'model', years });
+    const roots = list.map(r => [r, ...(KIND[r.kind] || OTHER)]).map(([r, name, how, word]) => ({ name, how, word, from: Date.parse(r.oldest), since: monthly(r.oldest),
+      sub: [r.sources != null ? plural(r.sources, 'source', 'sources') : '', r.days != null ? plural(r.days, 'day', 'days') : ''].filter(Boolean).join(', ') }));
+    if (years.length) roots.push({ name: 'The satellite', from: Date.UTC(years[0], 0, 1), since: String(years[0]), sub: plural(years.length, 'year', 'years'), how: 'model', word: 'Modelled', years });
     if (!roots.length && (got.reach === undefined || got.earth === undefined)) { box.innerHTML = LATER; return; }
     if (!roots.length) { box.innerHTML = '<p class="nx-nd-quiet">Nothing is held yet.</p>'; return; }
     const W = narrow() ? 320 : 640, G = 66, D = 210, age = t => Math.max(0, at - t) / (365.25 * 24 * 36e5);
@@ -304,7 +320,7 @@
     const credit = ((e.imagery || {}).credit || []).join(' ');
     box.innerHTML = `<div class="nx-screen nx-nd-screen"><svg class="nx-nd-roots" viewBox="0 0 ${W} ${G + D}" role="img" aria-label="How far back each source goes, drawn as roots under the node">`
       + `<path class="nx-nd-house-hex" d="${hex(from, 26, 22)}"/><path class="nx-nd-ground" d="M0 ${G}H${W}"/>${lines}${drawn}</svg>`
-      + `<ul class="nx-nd-under">${roots.map(r => `<li><b>${esc(r.name)}</b><span>since ${esc(r.since)}</span><span>${esc(r.sub)}</span>${stamp(r.how, r.how === 'model' ? 'Modelled' : 'Measured')}</li>`).join('')}</ul></div>`
+      + `<ul class="nx-nd-under">${roots.map(r => `<li><b>${esc(r.name)}</b><span>since ${esc(r.since)}</span><span>${esc(r.sub)}</span>${stamp(r.how, r.word)}</li>`).join('')}</ul></div>`
       + `<p class="nx-nd-note">The deeper a root goes, the older its first value.${credit ? ` ${esc(credit)}` : ''}</p>`;
   }
 
@@ -330,14 +346,16 @@
   function kept() {
     const box = $('nx-node-home');
     $('nx-node-home-sum').textContent = home() ? 'Things, the people of the house and the nodes linked below.' : 'Things and the nodes linked below.';
-    if (mine() && 'things household children'.split(' ').every(k => got[k] === undefined)) { box.innerHTML = LATER; return; }
-    if (!mine() || (!got.things && !got.household && !got.children)) { box.innerHTML = `<p class="nx-nd-quiet">The ${holder()}'s key shows these.</p>`; return; }
+    const KEY = `<p class="nx-nd-quiet">The ${holder()}'s key shows these.</p>`;
+    const all = [got.things, got.household, got.children];
+    if (mine() && all.every(a => a === undefined)) { box.innerHTML = LATER; return; }
+    if (!mine() || all.every(a => a === null)) { box.innerHTML = KEY; return; }
     const things = (got.things || {}).things || [], people = got.household || {}, kids = got.children || [];
-    const list = (word, lines, empty) => `<div class="nx-nd-list"><h3>${word}</h3>${lines.length ? `<ul>${lines.join('')}</ul>` : `<p class="nx-nd-quiet">${empty}</p>`}</div>`;
+    const list = (answer, word, lines, empty) => `<div class="nx-nd-list"><h3>${word}</h3>${answer === undefined ? LATER : answer === null ? KEY : lines.length ? `<ul>${lines.join('')}</ul>` : `<p class="nx-nd-quiet">${empty}</p>`}</div>`;
     const row = (a, b) => `<li class="nx-nd-row"><b>${esc(a)}</b><span>${esc(b)}</span></li>`;
-    box.innerHTML = list('THINGS', things.map(t => row(t.name, [t.count > 1 ? `${num(t.count, 0)} of them` : '', t.condition && t.condition !== 'works' ? t.condition : '', t.used ? `used ${t.used}` : ''].filter(Boolean).join(', '))), 'Nothing is listed yet.')
-      + (home() ? list('WHO IS IN THE HOUSE', Object.entries(people.people || {}).filter(([, v]) => v).map(([k]) => row((people.choices || {})[k] || k, '')), 'Nobody has said yet.') : '')
-      + list('NODES LINKED BELOW', kids.map(c => row(c.name, c.last_seen ? `heard ${when(c.last_seen)}` : '')), 'No node is linked below this one.');
+    box.innerHTML = list(got.things, 'THINGS', things.map(t => row(t.name, [t.count > 1 ? `${num(t.count, 0)} of them` : '', t.condition && t.condition !== 'works' ? t.condition : '', t.used ? `used ${t.used}` : ''].filter(Boolean).join(', '))), 'Nothing is listed yet.')
+      + (home() ? list(got.household, 'WHO IS IN THE HOUSE', Object.entries(people.people || {}).filter(([, v]) => v).map(([k]) => row((people.choices || {})[k] || k, '')), 'Nobody has said yet.') : '')
+      + list(got.children, 'NODES LINKED BELOW', kids.map(c => row(c.name, c.last_seen ? `heard ${when(c.last_seen)}` : '')), 'No node is linked below this one.');
   }
 
   /* ---- what can be taken ---- */
@@ -380,7 +398,7 @@
   /* ---- what it will not do ---- */
   function limits() {
     const place = home() ? 'the house' : 'the area', who = home() ? 'this house' : 'this node';
-    const items = [['Raw readings stay on this machine.', `Only hourly averages, the area the node is in, its Index figures and the open daily file leave ${place}.`, 'flow'],
+    const items = [[toHome() ? 'Raw readings go to Home Assistant only, when it is on.' : 'Raw readings stay on this machine.', `${toHome() ? 'Beyond that, only' : 'Only'} hourly averages, the area the node is in, its Index figures and the open daily file leave ${place}.`, 'flow'],
       ['Live means measured here.', 'A cell is never called live because the ones around it are.', 'sensors'],
       ['No agent acts without a yes here.', `Nothing is done for ${who} unless a person here said so.`, '#data'],
       ['It runs without a cloud company.', 'The readings, the rules and the alerts run on this machine.', 'run'],
@@ -412,7 +430,7 @@
     if ((el = hit('node-stays'))) { picked = 'stays'; told = ''; flow(); reading(); return; }
     if ((el = hit('node-sensor'))) { picked = picked === 'sensor' + el.dataset.nodeSensor ? null : 'sensor' + el.dataset.nodeSensor; sensors(); return; }
     if ((el = hit('node-rest'))) { everyPack = !everyPack; packs(); return; }
-    if ((el = hit('node-pack'))) { chosen = chosen === +el.dataset.nodePack ? null : +el.dataset.nodePack; packs(); return; }
+    if ((el = hit('node-pack'))) { chosen = chosen === el.dataset.nodePack ? null : el.dataset.nodePack; packs(); return; }
     if ((el = hit('node-copy'))) {
       copied = el.dataset.nodeCopy;
       take();
@@ -432,5 +450,5 @@
     if (!r !== !round) packs(); else if (r) { round = r; settle(at, r); }
   });
   NX.on('data', () => { if (!$('nx-node').hidden) load(); });
-  NX.door('node', { title: 'node', open: (section, rest) => { want = (rest || [])[0] || null; load(); }, draw: () => {} });
+  NX.door('node', { title: 'node', open: (section, rest) => { want = (rest || [])[0] || null; load(); }, close: () => { if (window.NXCells) NXCells.leave(); }, draw: () => {} });
 })();

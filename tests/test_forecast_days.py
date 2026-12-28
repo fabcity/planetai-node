@@ -42,6 +42,44 @@ def build(steps, lines=LINES, own=None, now=NOW):
     return D.build(steps, lines, TZ, now, own or {})
 
 
+# ---- the next whole hour is an hour of the clock that passes, also on the night the clocks change
+def next_utc(h, m, tz="America/New_York", month=11, day=1):
+    return D._next_hour(datetime(2026, month, day, h, m, tzinfo=UTC), tz).astimezone(UTC).strftime("%H:%M")
+
+
+assert next_utc(5, 30) == "06:00", "01:30 before the clocks go back: the next hour is the second 01:00, not 02:00"
+assert next_utc(6, 30) == "07:00" and next_utc(6, 0) == "06:00" and next_utc(5, 0) == "05:00"
+assert next_utc(6, 30, month=3, day=8) == "07:00", "01:30 before the clocks go forward: 03:00 is the next hour"
+assert D._next_hour(datetime(2026, 11, 3, 6, 40, tzinfo=UTC), "Asia/Kolkata").strftime("%H:%M") == "13:00", "a half-hour zone keeps its own whole hours"
+# Lord Howe goes back by half an hour: at 15:15 UTC it is 01:45 for the second time, and the next whole hour is 02:00, 15:30 UTC
+assert next_utc(15, 15, "Australia/Lord_Howe", 4, 4) == "15:30", "a step of one hour lands on 01:30, which is over"
+assert next_utc(14, 45, "Australia/Lord_Howe", 4, 4) == "15:30", "01:45 the first time: 02:00 comes 45 minutes later"
+assert next_utc(15, 15, "Australia/Lord_Howe", 10, 3) == "16:00", "forward by half an hour: 01:45 is followed by 02:30, and 03:00 is the next whole hour"
+
+# the clocks go back in New York at 06:00 UTC on 1 November 2026: 05:00 UTC and 06:00 UTC are both 01:00, and that day has 25 hours
+def back(now, hours, zone=UTC, **m):
+    """That day's answer, with hour 0 at 04:00 UTC (midnight there); `m` gives a metric's value for each hour."""
+    midnight = datetime(2026, 11, 1, 4, tzinfo=UTC)
+    return D.build([{"ts": (midnight + timedelta(hours=k)).astimezone(zone), "source": OM, **{n: f(k) for n, f in m.items()}}
+                    for k in hours], LINES, "America/New_York", now, {})[0]
+
+
+NIGHT = datetime(2026, 11, 1, 5, 30, tzinfo=UTC)       # half past the first 01:00
+first, second = ({"fc_rain": lambda k, at=at: 9.0 if k == at else 0.0} for at in (1, 2))
+assert back(NIGHT, range(1, 4), **first)["rows"]["wind_rain"]["rain_mm"] == 0, "the first 01:00 is behind us"
+assert back(NIGHT, range(1, 4), **second)["rows"]["wind_rain"]["rain_mm"] == 9, "the second 01:00 is still to come"
+whole = back(datetime(2026, 11, 1, 4, tzinfo=UTC), range(-2, 27), fc_rain=lambda k: 1.0)["rows"]["wind_rain"]
+assert (whole["rain_mm"], whole["n"]) == (25, 25), f"the day has 25 hours: {whole}"
+wet = back(datetime(2026, 11, 1, 4, tzinfo=UTC), range(25), fc_rain=lambda k: {0: 1.0, 1: 5.0, 2: 5.0, 3: 5.0}.get(k, 0.0))
+assert wet["rows"]["wind_rain"]["rain_hours"] == "01:00–03:00", f"01:00, 01:00 and 02:00 are three hours: {wet}"
+zoned = back(datetime(2026, 11, 1, 4, tzinfo=UTC), (1, 2, 4), ZoneInfo("America/New_York"), fc_rain=lambda k: 1.0)
+assert zoned["rows"]["wind_rain"]["n"] == 3, f"the two 01:00s are an hour apart, whatever zone the store hands back: {zoned}"
+
+# the night Lord Howe goes back by half an hour, asked at 15:15 UTC: the 15:00 reading is over, the 15:30 one is to come
+howe = D.build([{"ts": datetime(2026, 4, 4, 15, m, tzinfo=UTC), "source": OM, "fc_rain": mm} for m, mm in ((0, 99.0), (30, 7.0))],
+               LINES, "Australia/Lord_Howe", datetime(2026, 4, 4, 15, 15, tzinfo=UTC), {})[0]["rows"]["wind_rain"]
+assert howe["rain_mm"] == 7, f"an hour that is over is left out of today: {howe}"
+
 # ---- the cuts: local days in Asia/Makassar, "rest" from the next whole hour to midnight
 steps = [step(3, 13, CAMS, fc_pm25=10), step(3, 14, CAMS, fc_pm25=20), step(3, 15, CAMS, fc_pm25=30),
          step(3, 23, CAMS, fc_pm25=40), step(4, 0, CAMS, fc_pm25=50), step(4, 23, CAMS, fc_pm25=60),
@@ -347,6 +385,17 @@ assert max(h["at"] for f in short["figures"] for h in f["hours"]) <= (NOW + time
 village = {f["key"]: f for f in FIXTURES["om_off"]["figures"]}
 assert village["heat"]["source"] == BMKG and village["heat"]["step"] == 3 and "air" not in village and "sea" not in village
 assert FIXTURES["none"]["figures"] == [] and FIXTURES["none"]["watches"] == []
+# a source whose last run ended in the hours just gone has nothing left to say: the one that does is drawn, as in the row
+ended = [r for r in FULL_ROWS if r["sensor_id"] != OM] + synth(OM, -2, 0, **om_fns())
+late = answer([W_OM, W_CAMS, W_MAR, W_BMKG], ended, hours=72)
+assert any(r["sensor_id"] == OM for r in ended), "the ended run still has its last hours"
+assert {f["key"]: f["source"] for f in late["figures"]} == {"heat": BMKG, "air": CAMS, "rain": BMKG, "sea": MAR}, \
+    {f["key"]: f["source"] for f in late["figures"]}
+assert late["days"][0]["rows"]["heat"]["source"] == BMKG
+assert answer([W_OM], [r for r in ended if r["sensor_id"] == OM], hours=72)["figures"] == [], "only hours gone: no figure"
+# the switches that say which sources are off, one answer for the page and for the warning rules
+assert D.switched_off(True, True) == set() and D.switched_off(True, False) == {MAR, "forecast-gfswave"}
+assert D.switched_off(False, True) == {OM, CAMS, MAR, "forecast-gap", "forecast-gfswave"} == D.switched_off(False, False)
 assert "heat" not in {f["key"] for f in answer([W_OM], FULL_ROWS, lines={})["figures"]}, "an issue that is off has no figure"
 
 # what the node watches for: the issues' own lines, and a community's rules in place of the line of the same name
@@ -355,10 +404,12 @@ assert list(seen) == ["heat", "air"] and seen["heat"]["line"] == 35 and seen["he
 for key, x in seen.items():
     assert x["crosses"] == [d["date"] for d in long["days"] if d["rows"].get(key, {}).get("state") == "over"], key
     assert x["sources"] == [fig[key]["source"]] and x["label"] == LINES[key]["name"]
+    assert x["day_starts"] == 0, "an issue's line is read against calendar dates"
 assert seen["heat"]["crosses"], "the fixture has a hot day, or this test proves nothing"
-RULE = {"key": "heat", "label": {"en": "Heat", "id": "Panas", "es": "Heat"}, "line": 39, "unit": "°C", "sources": [BMKG, OM], "crosses": []}
+RULE = {"key": "heat", "label": {"en": "Heat", "id": "Panas", "es": "Heat"}, "line": 39, "unit": "°C", "sources": [BMKG, OM], "day_starts": 6,
+        "crosses": []}
 SWELL = {"key": "swell", "label": {"en": "Big swell", "id": "Ombak", "es": "Big swell"}, "line": 2.5, "unit": "m",
-         "sources": [MAR, "forecast-gfswave"], "crosses": [long["days"][1]["date"]]}
+         "sources": [MAR, "forecast-gfswave"], "day_starts": 6, "crosses": [long["days"][1]["date"]]}
 ruled = answer([W_OM, W_CAMS, W_MAR, W_BMKG], FULL_ROWS, hours=72, rules=[RULE, SWELL])["watches"]
 assert ruled == [RULE, seen["air"], SWELL], ruled
 
@@ -457,6 +508,39 @@ else:
     finally:
         issues.load = real
     assert set(routes._issue_lines()) == {"air", "heat"}
+
+    # a source switched off is left out of what the node watches for as well as of the drawing
+    asked, kept = [], {n: getattr(routes, n) for n in ("q", "settings", "warn_pg", "packs")}
+    from types import SimpleNamespace as NS  # noqa: E402
+    routes.q = lambda *a, **k: []
+    routes.packs = NS(ahead_lines=lambda *a, **k: [], _enabled=lambda: [NS(name="coast")])
+    routes.warn_pg = NS(warn=kept["warn_pg"].warn, watching=lambda days, now, off=frozenset(): asked.append(set(off)) or [], open_heads=lambda days: {})
+    try:
+        for on in ("1", "0"):
+            routes.settings = NS(get=lambda key, default=None, on=on: on if key == "FORECAST_OPENMETEO" else default)
+            routes.forecast(24, trusted=True)
+    finally:
+        for n, was in kept.items():
+            setattr(routes, n, was)
+    assert asked == [set(), {OM, CAMS, MAR, "forecast-gap", "forecast-gfswave"}], asked
+
+    # a warning day runs 06:00 to 06:00, so before 06:00 the one still running carries yesterday's date
+    days_asked = []
+    routes.q = lambda *a, **k: []
+    routes.packs = NS(ahead_lines=lambda *a, **k: [], _enabled=lambda: [])
+    routes.warn_pg = NS(warn=kept["warn_pg"].warn, watching=lambda days, now, off=frozenset(): days_asked.append([x.isoformat() for x in days]) or [], open_heads=lambda days: {})
+    zone, clock = ZoneInfo(routes.NODE_TZ), routes.datetime
+    try:
+        for hour in (2, 5, 6, 14):
+            at = datetime(2026, 11, 3, hour, 30, tzinfo=zone)
+            routes.datetime = type("Clock", (datetime,), {"now": classmethod(lambda cls, tz=None, at=at: at.astimezone(tz))})
+            routes.forecast(24, trusted=True)
+    finally:
+        routes.datetime = clock
+        for n, was in kept.items():
+            setattr(routes, n, was)
+    night, day = ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05"], ["2026-11-03", "2026-11-04", "2026-11-05"]
+    assert days_asked == [night, night, day, day], days_asked
 
     # R25: /forecast is open, and the house's point beside BMKG's and the sea's km from it crossed at the house
     import copy  # noqa: E402
