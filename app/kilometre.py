@@ -606,6 +606,7 @@ def read_plan():
 
 # ---------------------------------------------------------------- one cell to take
 NO_CELL = "There is no such cell. GET /place/kilometre lists the cells and their numbers."
+OTHER_RADIUS = "The map's radius has changed since that cell was numbered. GET /place/kilometre lists the cells again."
 NOTHING = "Nothing the node keeps covers this cell. Run `planetai place fetch`, then try again."
 _KEY = re.compile(r"[a-z0-9_-]+")
 _ASK = """# {name}
@@ -623,16 +624,25 @@ def request(pack: str, layer: str) -> str:
     return _ASK.format(name=f"{pack}/{layer}" if pack else layer)
 
 
-def _taken(size: str, n: int, shapes: tuple) -> tuple:
-    """(cuts, frame, side in metres) for cell `n` alone, numbered as GET /place/kilometre numbers them."""
+def _numbered(mid: tuple, size: str, n: int, radius: int | None) -> str:
+    """The id of cell `n`, numbered as GET /place/kilometre numbers them. A number means the same ground only under the
+    radius it was given with, so whoever sends that radius is told when it is no longer the node's."""
+    now = _radius()
+    if radius is not None and radius != now:
+        raise HTTPException(409, OTHER_RADIUS)
+    ids = touching(mid, now, SIZES[size])
+    if not 1 <= n <= len(ids):
+        raise HTTPException(404, NO_CELL)
+    return ids[n - 1]
+
+
+def _taken(size: str, n: int, shapes: tuple, radius: int | None) -> tuple:
+    """(cuts, frame, side in metres) for cell `n` alone."""
     def work(cur):
         import h3
         home = _home()
         mid = ground.middle(*home)
-        ids = touching(mid, _radius(), SIZES[size])
-        if not 1 <= n <= len(ids):
-            raise HTTPException(404, NO_CELL)
-        fr = frame.frame(home, [ids[n - 1]])
+        fr = frame.frame(home, [_numbered(mid, size, n, radius)])
         # a shape the fetch did not reach is left out, and the file says it is not in the drawing
         cuts = [c for c in (frame.cut(cur, fr, shape) for shape in shapes) if c is not None and c.reached != 0]
         if not cuts:
@@ -641,33 +651,28 @@ def _taken(size: str, n: int, shapes: tuple) -> tuple:
     return _asked(work)
 
 
-def _cell_id(size: str, n: int) -> str:
-    def work(cur):
-        ids = touching(ground.middle(*_home()), _radius(), SIZES[size])
-        if not 1 <= n <= len(ids):
-            raise HTTPException(404, NO_CELL)
-        return ids[n - 1]
-    return _asked(work)
+def _cell_id(size: str, n: int, radius: int | None) -> str:
+    return _asked(lambda cur: _numbered(ground.middle(*_home()), size, n, radius))
 
 
 @router.get("/place/kilometre/{size}/{n}/request")
 def cell_request(size: Literal["small", "street"], n: int, layer: str = Query(pattern=f"^{_KEY.pattern}$"),
-                 pack: str = Query("", pattern=f"^({_KEY.pattern})?$")):
+                 pack: str = Query("", pattern=f"^({_KEY.pattern})?$"), radius: int | None = None):
     """`request()` for one cell, the id filled in. The text names the cell, so it is never kept or logged."""
-    text = request(pack, layer).replace("{cell}", _cell_id(size, n))
+    text = request(pack, layer).replace("{cell}", _cell_id(size, n, radius))
     return JSONResponse({"text": text}, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/place/kilometre/{size}/{n}.svg")
-def cell_svg(size: Literal["small", "street"], n: int):
+def cell_svg(size: Literal["small", "street"], n: int, radius: int | None = None):
     """One small cell as a drawing to save, with a scale bar and the credits."""
-    cuts, fr, side = _taken(size, n, frame.SHAPES[:-1])
+    cuts, fr, side = _taken(size, n, frame.SHAPES[:-1], radius)
     return frame._file(f"cell-{n}-{side}m.svg", "image/svg+xml", frame.svg(cuts, fr, bar=True))
 
 
 @router.get("/place/kilometre/{size}/{n}.png")
-def cell_png(size: Literal["small", "street"], n: int):
+def cell_png(size: Literal["small", "street"], n: int, radius: int | None = None):
     """The same drawing as a picture, over the satellite when the node has one."""
-    cuts, fr, side = _taken(size, n, frame.SHAPES)
+    cuts, fr, side = _taken(size, n, frame.SHAPES, radius)
     with frame._ONE:
         return frame._file(f"cell-{n}-{side}m.png", "image/png", frame.png(cuts, fr, bar=True))
