@@ -525,6 +525,39 @@ def an_older_round_that_lands_last_writes_nothing_over_the_newer_one():
     assert "own cell" in got[0] and got[1] == got[0], got
 
 
+def a_refused_size_that_is_still_selected_is_asked_again_when_pressed():
+    got = node("""const real = ANSWERS['place/kilometre']; await wake(); ANSWERS['place/kilometre'] = 403; await press(pick('size')('street'));
+      ANSWERS['place/kilometre'] = real; STORE.planetai_act = 't'; const n = asked('place/kilometre');
+      await press(pick('size')('street')); out([asked('place/kilometre') - n, el('nx-place-mods').hidden]);""", token=False)
+    assert got == [1, False], got
+
+
+def a_household_refusal_takes_the_other_size_off_the_page_too():
+    got = node("""await wake(); await press(pick('size')('street')); ANSWERS['place/kilometre'] = 403;
+      ANSWERS.layers = {...ANSWERS.layers, as_of: new Date(Date.parse(ANSWERS.layers.as_of) + 36e5).toISOString()};
+      await NX.load(); await settle(); const first = [el('nx-place-mods').hidden, html('none')];
+      await press(pick('size')('small')); out([first, el('nx-place-mods').hidden]);""")
+    (hidden, none), after = got
+    assert hidden and "data-size" not in none and after, got
+
+
+def going_back_to_the_held_size_calls_off_the_cell_still_waited_for():
+    got = node("""const real = ANSWERS['place/kilometre']; await wake(); let land;
+      ANSWERS['place/kilometre'] = () => new Promise(r => { land = r; });
+      location.hash = '#place/street/12'; await settle(); await press(pick('size')('small'));
+      land(real); await settle(); out([plain(html('hand')), location.hash]);""")
+    assert got[0].startswith("Press any cell") and "/12" not in got[1].replace("street/12", ""), got
+
+
+def a_first_round_landing_last_under_the_same_key_state_writes_nothing():
+    got = node("""const real = ANSWERS['place/kilometre/plan']; let land; ANSWERS['place/kilometre/plan'] = () => new Promise((_, no) => { land = no; });
+      await wake(); ANSWERS['place/kilometre/plan'] = real; STORE.planetai_act = 't'; await NX.load(); await settle();
+      delete STORE.planetai_act; await NX.load(); await settle(); const before = el('nx-place-meta').textContent;
+      land(Object.assign(new Error('no'), {status: 503})); await settle(); await press(pick('size')('small'));
+      out([before, el('nx-place-meta').textContent]);""", token=False)
+    assert "own cell" in got[0] and got[1] == got[0], got
+
+
 def a_year_pressed_twice_is_asked_for_once():
     got = node("""let made = 0; globalThis.URL.createObjectURL = () => 'blob:' + ++made; globalThis.URL.revokeObjectURL = () => {};
       ANSWERS['earth/frame.png'] = {}; await wake(); const n = asked('earth/frame.png'), was = made, land = [];

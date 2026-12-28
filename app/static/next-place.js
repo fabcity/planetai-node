@@ -56,22 +56,24 @@
     if (!wanted()) return (waits.get(size) || {}).answer || false;   /* another key asked since: its answer is the one */
     const missed = !!e && (!e.status || e.status >= 500);
     if (missed && got.km[size]) return true;                        /* the one it sent before stays */
+    if (e && (e.status === 401 || e.status === 403)) got.km = {};   /* the household's figures, of either size, leave the page with the key */
     got.km[size] = k;
     got.no[size] = e ? { status: e.status || 1, why: e.message } : null;
     return missed;
   }
   let running = null;   /* the round under way, so whoever asks meanwhile waits for the same answers */
+  let rounds = 0;       /* each round's own number: the same key state can come round again */
   function ask() {
-    if (st.asked !== sig()) running = asking(st.asked = sig());
+    if (st.asked !== sig()) { st.asked = sig(); running = asking(++rounds); }
     return running;
   }
-  async function asking(round) {
+  async function asking(mine) {
     const [earth, gaps, ground, missed] = await Promise.all([NX.kept('earth', got.earth), NX.kept('place/gaps', got.gaps), NX.kept('place/kilometre/plan', got.plan), km(st.size)]);
-    if (st.asked !== round) return running;   /* a newer round went out meanwhile: what this one holds is older */
+    if (mine !== rounds) return running;   /* a newer round went out meanwhile: what this one holds is older */
     if (!ground[1]) { got.frame = {}; got.paths = {}; }
     got.earth = earth[0]; got.gaps = gaps[0]; got.plan = ground[0];
     got.late = missed || [earth, gaps, ground].some(([, not]) => not);
-    if (got.late && st.asked === round) st.asked = 'late';          /* so the next round asks again, whatever the hour */
+    if (got.late && mine === rounds) st.asked = 'late';          /* so the next round asks again, whatever the hour */
     fill();
     years();
     await shape(framed());
@@ -409,7 +411,7 @@
     plan();
   }
   async function resize(to) {
-    if (to === st.size && got.km[to] !== undefined) return;
+    if (to === st.size && got.km[to]) return;
     if (to !== st.size) { st.size = to; st.n = st.at = null; st.view = null; }
     if (!got.km[to]) await km(to);   /* nothing held, a refusal included: asked again when pressed */
     fill();
@@ -668,7 +670,7 @@
     else if (sv) save(sv.dataset.save);
     else if (d) does[d.dataset.do]();
     else if (l) lay(l.dataset.lay);
-    else if (s) resize(s.dataset.size);
+    else if (s) { turn++; resize(s.dataset.size); }   /* the reader's own press: a cell still waited for is dropped */
     else if (y) { stop(); showYear(Number(y.dataset.year)); }
     else if (n) {
       const which = Number(n.dataset.n), link = n.classList.contains('nx-pl-go');
