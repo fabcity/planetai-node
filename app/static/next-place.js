@@ -64,8 +64,10 @@
       return missed;
     }
     const was = got.km[size] || got.km.small || got.km.street;
-    if (k && was && was.radius_m !== k.radius_m) { got.km = {}; renumbered(); }
+    const moved = k && was && was.radius_m !== k.radius_m;
+    if (moved) { got.km = {}; renumbered(); }
     got.km[size] = k; got.no[size] = no;
+    if (moved) for (const other of [...waits.keys()]) if (other !== size) { waits.delete(other); km(other); }   /* asked for under the old radius: ask again */
     return missed;
   }
   let running = null;   /* the round under way, so whoever asks meanwhile waits for the same answers */
@@ -98,17 +100,25 @@
   /* A picture with no square is cut to the cells the node holds, with paper round them. It does not say where they run:
      any other drawing does, and the plan knows the node's own cell. */
   async function edges(held) {
+    let missed = false;
     for (const name of new Set(layers().map(l => l.drawing.shape))) {
       if (name === 'picture') continue;
       if (held === got.frame) await shape(name);
       const { outline } = held[name] || {};
       if (outline && outline.length) return outline;
+      if (held[name] === undefined) missed = true;
     }
+    if (missed) throw new Error('no drawing came to say where the cells run');   /* the picture is asked for again with it */
     return got.plan ? [got.plan.cell.outline] : null;
   }
-  async function shape(name) {
-    if (!name || got.frame[name] !== undefined) return;
-    const held = got.frame;                                         /* a newer round starts a new one */
+  const coming = new WeakMap();                                     /* each round's drawings on their way, so two that need one wait for the same */
+  function shape(name) {
+    const held = got.frame, on = coming.get(held) || {};            /* a newer round starts a new one */
+    coming.set(held, on);
+    if (!name || held[name] !== undefined) return on[name];
+    return (on[name] = fetchShape(name, held));
+  }
+  async function fetchShape(name, held) {
     held[name] = null;
     try {
       if (name !== 'picture') held[name] = await NX.get(`frame/${name}?sheet=1`);
@@ -474,8 +484,8 @@
     got.moved = true;
   }
   function askAnew() {
-    renumbered(); fill();
-    waits.clear(); st.asked = '';
+    renumbered(); got.km = {};                                      /* the node says they are old, so neither size stays */
+    waits.clear(); st.asked = ''; fill();
     ask();
   }
   const under = () => `radius=${got.km[st.size].radius_m}`;
