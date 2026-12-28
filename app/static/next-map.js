@@ -51,11 +51,14 @@
 
   /* ---- asking. What was held stays when a read fails, and the page says which one failed. ---- */
   /* What a token gave goes when the node refuses it, and an answer asked for before the refusal is not kept. */
-  const LENT = { 'the cells': () => { got.km = {}; putDown(); }, 'the questions': () => { got.questions = null; }, 'the notes': () => { got.marks = []; } };
+  const LENT = { 'the cells': () => { got.km = {}; putDown(); }, 'the questions': () => { got.questions = null; }, 'the notes': () => { got.marks = []; },
+    'the plan': () => { got.plan = null; }, 'its own cell': () => { got.node = null; }, 'the rings': () => { got.rings = {}; }, 'the wide ring': () => { delete got.rings.wide; } };
+  const GROUND = ['the plan', 'its own cell', 'the rings', 'the wide ring'];
   const refused = {};
   async function fetched(word, ask, keep) {
     const lent = LENT[word], before = refused[word], had = !NX.state.viewOnly;
-    const old = () => lent && (refused[word] !== before || (had && NX.state.viewOnly));
+    /* The ground can still be open to a screen without a token, so it goes only when its own read is refused. */
+    const old = () => lent && (refused[word] !== before || (had && NX.state.viewOnly && !GROUND.includes(word)));
     try {
       const v = await (typeof ask === 'string' ? NX.get(ask) : ask());
       if (!old()) keep(v);
@@ -97,7 +100,7 @@
     loading = Promise.all([
       fetched("the list of what it holds of the map", 'ground/meta', v => { got.meta = v; }),
       fetched('the plan', `place/geojson?kinds=${KINDS}`, v => { got.plan = v; }),
-      fetched("its own cell", 'geo/grid?bbox=0,0,0.001,0.001&res=8', v => { got.node = v.node.slice(1); got.edge = v.edge_m; }),
+      fetched('its own cell', 'geo/grid?bbox=0,0,0.001,0.001&res=8', v => { got.node = v.node.slice(1); got.edge = v.edge_m; }),
       fetched('the rings', 'geo/rings?km=1,10', v => { for (const r of v.rings) got.rings[r.km] = r.ring; }),
       fetched('the questions', 'questions', v => { got.questions = v.questions; }),
       fetched('the yearly pictures', 'earth', v => { got.earth = v; }),
@@ -242,7 +245,7 @@
     arrived();
     const put = (name, data) => { for (const m of [map, over]) { const s = m && m.getSource(name); if (s) s.setData(data); } };
     put('cells', cells()); put('chosen', chosenDrawn()); put('node', nodeCell()); put('ring', ringLine(got.rings[1]));
-    put('marks', marksDrawn()); put('measure', measureDrawn()); if (got.plan) put('plan', got.plan);
+    put('marks', marksDrawn()); put('measure', measureDrawn()); put('plan', got.plan || NOTHING);
     show();
   }
 
@@ -475,7 +478,7 @@
     if (!state.base || !holds(state.base)) state.base = (bases()[0] || [''])[0];
     if (state.base !== 'satellite' && state.year) noYear();
     if (state.seam && !(under() && holds('satellite'))) return seam(0);     /* a side is gone: the seam closes and draws the page again */
-    const locked = NX.state.viewOnly && !got.node, frame = drawnBy('frame');
+    const locked = !got.node && (NX.state.viewOnly || !!refused['its own cell']), frame = drawnBy('frame');
     const none = !locked && got.meta && got.plan && !bases().length;
     const empty = locked ? `<p>${esc(NX.need(['token']))}</p>` : none ? '<p>This node holds nothing to draw the map with yet.</p>' : '';
     drawnBy('meta').textContent = note();

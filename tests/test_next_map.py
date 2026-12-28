@@ -248,13 +248,28 @@ def test_the_split_view_closes_when_nothing_is_left_on_its_left():
 
 
 def test_a_refusal_takes_off_the_page_what_the_token_gave():
-    """The plan and the node's own cell stay, and what the node simply failed to send stays too."""
+    """What the node did not refuse stays, and what it simply failed to send stays too."""
     before, down, shut = node(LATER + """await boot('#map/cell/small/12'); const m = MADE[0], src = n => m.src[n].data.features.length;
       const now = () => [src('cells'), src('marks'), src('node'), src('plan'), src('chosen'), $('nx-map-panel').innerHTML.includes('What can we walk to?'), HISTORY[HISTORY.length - 1]];
       const a = now(); for (const p of ['place/kilometre', 'place/maps', 'questions']) ANSWERS[p] = 'down'; await again(); const b = now();
       for (const p of ['place/kilometre', 'place/maps', 'questions']) ANSWERS[p] = 403; await again(); out([a, b, now()]);""")
     assert before[:6] == [2, 1, 1, 1, 1, True] and down == before, (before, down)
     assert shut[:6] == [0, 0, 1, 1, 0, False], shut
+
+
+def test_a_refusal_takes_off_the_ground_it_is_about():
+    """The plan, the node's own cell and the rings each go when the node refuses that read, and stay when it only fails."""
+    before, down, bare, shut, back = node(LATER + """await boot(); const m = MADE[0], src = n => m.src[n].data.features.length;
+      const now = () => [src('plan'), src('node'), src('ring'), src('cells'), $('nx-map-frame').hidden];
+      const all = ['place/geojson', 'geo/rings', 'geo/grid'], had = all.map(p => ANSWERS[p]), a = now();
+      for (const p of all) ANSWERS[p] = 'down'; await again(); const b = now();
+      ANSWERS['place/geojson'] = ANSWERS['geo/rings'] = 403; ANSWERS['geo/grid'] = had[2]; await again(); const c = now();
+      ANSWERS['geo/grid'] = 403; await again(); const d = [...now(), shown()];
+      all.forEach((p, i) => { ANSWERS[p] = had[i]; }); await again(); out([a, b, c, d, now()]);""")
+    assert before == [1, 1, 1, 2, False] and down == before, (before, down)
+    assert bare[:4] == [0, 1, 0, 2], bare
+    assert shut[:5] == [0, 0, 0, 0, True] and "Press unlock" in shut[5], shut
+    assert back == before, back
 
 
 def test_a_refusal_takes_the_notes_off_the_map_while_another_answer_is_still_on_its_way():
