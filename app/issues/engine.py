@@ -2062,14 +2062,15 @@ def _window(cur, n: int, now: datetime | None) -> tuple[list, dict, ZoneInfo, st
 
 
 def days(cur, settings, decl: dict, n: int, now: datetime | None = None, loc: str = "en",
-         shows_private: bool = False) -> dict:
+         shows_private: bool = False, words: bool = True) -> dict:
     """GET /issues/days: each declared issue's hourly series over n local days, computed by the same `_series` that
     gives /issues its 24 hours, so a cell of the page's strip is what the lead's numeral said at that hour
     (docs/SPEC_dashboard_figures.md §3.4). The node counts the hours over the line, so the page prints a count it did
     not make. Buckets are generated, not observed: an hour with no row at all is a null, never a skipped column.
     Node #1 reads 90 days of readings_1h in 164 ms (6 October 2026), so there is no cache.
 
-    `shows_private` as in compute(): no unless the route says this caller may read a private channel."""
+    `shows_private` as in compute(): no unless the route says this caller may read a private channel. `words=False`
+    leaves out the sentence of every hour, for a caller that only draws the series: most of the time goes there."""
     now = now or datetime.now(timezone.utc)
     n = max(1, min(int(n), DAYS_MAX))
     buckets, hourly, tz, tzname = _window(cur, n, now)
@@ -2097,7 +2098,7 @@ def days(cur, settings, decl: dict, n: int, now: datetime | None = None, loc: st
                        # seven days in all three would be a thousand strings nobody reads.
                        "hours": ({loc: [_hour_parts(d, series, buckets, i, dist, loc, compare, line, tz)
                                         for i in range(len(buckets))]}
-                                 if d["kind"] == "sensed" and dist else None)}
+                                 if words and d["kind"] == "sensed" and dist else None)}
     # rooms and places are read so a stranger's cursor (issues.api._NoIndoor) can leave out an indoor event; not sent
     events = _may(_rows(cur, "SELECT id, issue, kind, level, opened_at, cleared_at, rooms, places, "
                              f"NOT {packs.private_room_sql(packs.IN_ROOMS)} AS may_leave FROM alert_events "

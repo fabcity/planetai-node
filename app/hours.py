@@ -62,12 +62,14 @@ def _heard(cur, reads: dict, now: datetime, tz: str, trusted: bool) -> list[tupl
         "WHERE h.bucket >= %s AND h.bucket <= %s AND h.metric = ANY(%s) " + one + indoor +
         f"AND COALESCE(s.kind, 'sensor') NOT IN ('peer', 'facility') AND {packs.public_sql('h')}",
         (buckets[0], buckets[-1], list(reads["metrics"]), *([reads["sensor_id"]] if one else [])))
-    by: dict = {b: [] for b in buckets}
+    keys = [b.astimezone(timezone.utc) for b in buckets]    # in one local zone the two 01:00s would be the same key
+    by: dict = {k: [] for k in keys}
     for r in cur.fetchall():
-        if r["bucket"] in by:
-            by[r["bucket"]].append(dict(r))
+        k = r["bucket"].astimezone(timezone.utc)
+        if k in by:
+            by[k].append(dict(r))
     place = reads.get("place")
-    values = engine._values({"aggregate": "mean", **reads}, by, buckets,
+    values = engine._values({"aggregate": "mean", **reads}, by, keys,
                             lambda r: place is None or engine._ambient(r, place))
     return [(b, v) for b, v in zip(buckets, values) if v is not None]
 
@@ -76,11 +78,12 @@ def day(cur, layer: dict, now: datetime, tz: str, trusted: bool) -> dict:
     """The answer for one layer. `layer` holds its key, unit, dp, line and grain, whether a model made its figure, and
     `reads`: the metrics, with either one sensor's id or the distance whose sensors are put together."""
     out = {"key": layer["key"], "unit": layer["unit"], "dp": layer["dp"], "model": layer["model"],
-           "line": layer["line"], "hours": [], "heard": 0, "of": 0}
+           "line": layer["line"], "hours": [], "low": None, "high": None, "heard": 0, "of": 0}
     if layer["grain"] != "hour":
         return out | {"why": WHY[layer["grain"]]}
     line, heard = layer["line"], _heard(cur, layer["reads"], now, tz, trusted)
     out |= {"hours": [{"at": b.isoformat(), "value": v, "over": line is not None and v > line} for b, v in heard],
+            "low": min((v for _, v in heard), default=None), "high": max((v for _, v in heard), default=None),
             "heard": len(heard), "of": HOURS}
     return out if out["hours"] else out | {"why": WHY["quiet"]}
 

@@ -40,7 +40,8 @@ globalThis.fetch = async (url, opt = {}) => {
   if (typeof a === 'number') return { ok: false, status: a, json: async () => ANSWERS.body || { detail: ANSWERS.detail || 'no' }, text: async () => '' };
   const pieces = a && a.stream ? [...a.stream] : null;                 /* an answer that arrives in pieces */
   const body = pieces && { getReader: () => ({ read: async () => (pieces.length ? { done: false, value: new TextEncoder().encode(pieces.shift()) } : { done: true }) }) };
-  return { ok: a !== undefined, status: a === undefined ? 404 : 200, body, json: async () => a, text: async () => JSON.stringify(a) };
+  return { ok: a !== undefined, status: a === undefined ? 404 : 200, body, json: async () => a, text: async () => JSON.stringify(a),
+    blob: async () => a, headers: { get: () => null } };
 };
 const asked = p => CALLS.filter(c => c[0] === p).length;
 const use = (...names) => { for (const n of names) vm.runInThisContext(fs.readFileSync('app/static/' + n, 'utf8'), { filename: n }); };
