@@ -141,13 +141,14 @@
     return `<p>${o.map ? `Adding a cell sends its outline to ${WHO({...o, to: 'to '})}, then again every ${num(o.days, 0)} days. Give it back stops that. What was sent cannot be called back, and a cell being fetched at that moment may still be sent.`
       : 'Adding a cell sends nothing outside while the place pack is off on this node.'}</p>`;
   }
-  function addsMany() {
+  /* `alone` is the first sentence without what Undo does: an Undo has none of its own. */
+  function addsMany(alone) {
     const o = body.outside;
     if (!o) return '';
     const who = WHO(o), undone = 'Undo puts this back until your next change or until you leave this tab. Take one away works after that.';
-    if (!o.map) return `<p>Nothing is fetched for new cells, because the place pack is off on this node. If it is turned on later, their outlines are sent then.</p><p>${undone}</p>`;
+    if (!o.map) return `<p>Nothing is fetched for new cells, because the place pack is off on this node. If it is turned on later, their outlines are sent then.</p>${alone ? '' : `<p>${undone}</p>`}`;
     return `<p>${who[0].toUpperCase() + who.slice(1)} ${o.satellite ? 'get' : 'gets'} the outline of each new cell, one cell every ${num(Math.max(1, Math.round(o.seconds / 60)), 0)} minutes, and again every ${num(o.days, 0)} days.${
-      mode === 'draw' ? ' The line you drew stays on the node.' : ''} Adding cells changes nothing about what the forecast asks.</p><p>${undone} Neither can call back what has already been sent, and a cell being fetched at that moment may still be sent.</p>`;
+      mode === 'draw' ? ' The line you drew stays on the node.' : ''} Adding cells changes nothing about what the forecast asks.</p>${alone ? '' : `<p>${undone} Neither can call back what has already been sent, and a cell being fetched at that moment may still be sent.</p>`}`;
   }
   function dock() {
     if (!token()) return '';
@@ -186,6 +187,7 @@
       if (taking) out.push('<p class="nx-c-say" aria-live="polite">One cell chosen.</p>' + key('remove', 'Take this cell away', PRIMARY));
     }
     if (note) out.push(`<p class="nx-c-note" role="status">${esc(note)}</p>`);
+    if (undo && community() && undo.add.length) out.push(addsMany(true));   /* this Undo adds cells: who is told stands beside it */
     if (undo) out.push(key('undo', 'Undo'));
     if (changed && !coming()) out.push(key('redraw', 'Redraw the node'));
     return out.join('');
@@ -195,12 +197,13 @@
     const left = new Map();
     for (const r of review.refused) left.set(r.why, (left.get(r.why) || 0) + 1);
     const n = review.ticked.size;
+    const lost = review.add.flatMap((id, i) => (review.before.includes(id) && !review.ticked.has(id) ? [i + 1] : []));
     return `<div class="nx-c-list"><h3 class="nx-c-h">Before you add ${review.add.length === 1 ? 'this cell' : 'these'}</h3>${
       review.add.length ? `<ul>${review.add.map((id, i) => `<li><button type="button" class="nx-c-tick" role="checkbox" aria-checked="${review.ticked.has(id)}" data-cells-do="tick" data-cell="${esc(id)}">Cell ${i + 1}</button></li>`).join('')}</ul>`
         : '<p>No new cells are inside.</p>'}${
       review.already ? `<p>${plural(review.already, 'cell is', 'cells are')} already the node's.</p>` : ''}${
       [...left].map(([why, count]) => `<p>${plural(count, 'cell was', 'cells were')} left out. ${esc(why)}</p>`).join('')}
-      ${n ? addsMany() : ''}
+      ${n ? lost.map(i => `<p>Cell ${i} was the node's before. Left out, the node forgets it, and Undo does not bring it back.</p>`).join('') + addsMany() : ''}
       <div class="nx-c-row">${n ? key('add', `Add ${n === 1 ? 'this cell' : 'these ' + num(n, 0) + ' cells'}`, PRIMARY) : ''}${key('cancel', 'Not now')}</div></div>`;
   }
 
@@ -264,7 +267,7 @@
   /* What the page says about who is told has to be true at the press. When it changed since, the new sentence is drawn
      and nothing is sent until the person presses again. */
   async function told() {
-    const now = await NX.get('place/cells').then(v => v, () => null), was = JSON.stringify(body.outside);
+    const was = JSON.stringify(body.outside), now = await NX.get('place/cells').then(v => v, () => null);     /* a reading that lands meanwhile changes `body` */
     if (!now || !now.cells) throw new Error('The node did not answer, so nothing was sent.');
     turn++; body = now;
     if (JSON.stringify(now.outside) !== was) throw new Error('Who is told about a new cell has changed since you read it. Read it again, then press once more.');
@@ -325,7 +328,7 @@
       const got = mode === 'draw' ? await look(rule) : await send('/place/cells/look', 'POST', { cells: [...chosen] });
       rows = got.rows || [];
       note = '';
-      review = { add: got.add, ticked: new Set(got.add), refused: got.refused || [], already: got.already, seen: got.seen };
+      review = { add: got.add, ticked: new Set(got.add), refused: got.refused || [], already: got.already, before: got.before || [], seen: got.seen };
     },
     tick: id => { if (!review.ticked.delete(id)) review.ticked.add(id); },
     cancel: () => { review = null; },
