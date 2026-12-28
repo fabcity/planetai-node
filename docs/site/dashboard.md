@@ -453,8 +453,10 @@ On a phone the first part and the packs start open, and the others start closed 
 
 **Its cells** shows the area as a drawing, with the count and the square kilometres. A community node can draw a limit,
 by hand, corner by corner or with the arrows and Enter, or add cells one at a time from the ones that touch it. Both end
-in a list where you untick what you don't want, and nothing changes until you press the last key. A cell whose map is
-still being fetched is drawn as the node's own from the first moment, marked, with a line saying how many are left.
+in a list where you untick what you don't want, and nothing changes until you press the last key. If you untick a cell
+the node had before, the node forgets it and Undo can't bring it back, and the list says so when you do it. A cell
+whose map is still being fetched is drawn as the node's own from the first moment, marked, with a line saying how many
+are left.
 **Take one away** says why when a cell has to stay. **Undo** stays until your next change or until you leave the Node
 tab. **Redraw the node** asks for the sheets, the figures and the map again. A private node shows its own cell with the
 six around it, and a key to add or give back each one. A screen with no token shows neither the drawing nor the keys,
