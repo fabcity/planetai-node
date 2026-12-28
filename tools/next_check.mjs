@@ -311,12 +311,12 @@ async function doors(browser, node, size) {
 }
 /* What one tab checks of itself: tools/checks/<tab>.mjs exports run(page, kind), given the page open at that door, and
    answers with what it found wrong, a line for each. The file has the door's name; one for a part of a door says which
-   with `export const door = '<its door>'`. */
+   with `export const door = '<its door>'`, and one that times what it draws says `export const alone = true`. */
 const TABS = readdirSync(new URL('checks/', import.meta.url)).filter(f => f.endsWith('.mjs')).map(f => f.slice(0, -4));
 async function tab(browser, node, size, name, theme = 'dark') {
   const { run, door = name } = await import(new URL(`checks/${name}.mjs`, import.meta.url)), { page, where, close } = await open(browser, node, size, theme);
   await page.click(`[data-door="${door}"]`);
-  (await run(page, node.kind)).forEach(x => fail(`${where}, ${name}`, x));
+  (await run(page, node.kind).catch(e => [e.message.split('\n')[0]])).forEach(x => fail(`${where}, ${name}`, x));
   await close();
 }
 /* The faults a tab's own check says it finds, `export const spoils`, each made on a page just opened. */
@@ -378,14 +378,24 @@ try {
   const home = nodes[0], answering = await serve('home', 'own');
   const jobs = nodes.flatMap(n => Object.keys(SIZES).flatMap(s => ['dark', 'paper'].map(t => () => read(n, browser, s, t))));
   jobs.push(...nodes.map(n => () => finger(browser, n)));
-  jobs.push(() => keyboard(browser, answering), () => motion(browser, home), () => trouble(browser, home), () => zone(browser, home), () => spoil(browser, home), ...TABS.map(t => () => spoilTab(browser, home, t)));
-  for (const n of nodes.filter(n => n.packs === 'own')) for (const w of Object.keys(WIDTHS)) jobs.push(() => doors(browser, n, w), ...TABS.map(t => () => tab(browser, n, w, t)));
-  for (const n of nodes.filter(n => n.packs !== 'own')) jobs.push(...['phone', 'laptop'].flatMap(w => ['dark', 'paper'].flatMap(theme => TABS.map(t => () => tab(browser, n, w, t, theme)))));
+  jobs.push(() => keyboard(browser, answering), () => motion(browser, home), () => trouble(browser, home), () => zone(browser, home), () => spoil(browser, home));
+  const alone = [], apart = {};
+  for (const t of TABS) apart[t] = (await import(new URL(`checks/${t}.mjs`, import.meta.url))).alone;
+  const add = (t, job) => (apart[t] ? alone : jobs).push(job);
+  for (const t of TABS) add(t, () => spoilTab(browser, home, t));
+  for (const n of nodes.filter(n => n.packs === 'own')) for (const w of Object.keys(WIDTHS)) {
+    jobs.push(() => doors(browser, n, w));
+    for (const t of TABS) add(t, () => tab(browser, n, w, t));
+  }
+  for (const n of nodes.filter(n => n.packs !== 'own')) for (const w of ['phone', 'laptop']) for (const theme of ['dark', 'paper']) for (const t of TABS) add(t, () => tab(browser, n, w, t, theme));
   /* No pack here fills the list, so nothing waits behind "more" on these nodes. This one is the first with its last two layers folded away. */
   const all = home.answers.layers.layers, folded = { ...home, packs: 'folded', folded: true, answers: { ...home.answers, layers: { ...home.answers.layers, layers: all.map((l, i) => ({ ...l, more: i >= all.length - 2 })) } } };
   jobs.push(() => read(folded, browser, 'phone', 'dark'), () => read(folded, browser, 'laptop', 'paper'));
-  const count = jobs.length;
-  await Promise.all(Array.from({ length: AT_ONCE }, async () => { for (let job = jobs.shift(); job; job = jobs.shift()) await job().catch(e => fail('the check', e.message.split('\n')[0])); }));
+  const count = jobs.length + alone.length;
+  const work = async list => { for (let job = list.shift(); job; job = list.shift()) await job().catch(e => fail('the check', e.message.split('\n')[0])); };
+  await Promise.all(Array.from({ length: AT_ONCE }, () => work(jobs)));
+  /* one at a time, with every other page shut, one a job left open when it failed too */
+  while (alone.length) { await Promise.all(browser.contexts().map(c => c.close())); await work([alone.shift()]); }
   if (outside) fail('outside the node', `${outside} requests`);
   const lines = [...new Set(failed)];
   lines.slice(0, 40).forEach(l => console.log('  ' + l));
