@@ -24,6 +24,7 @@
   const parts = [];                        /* what other parts of the tab add */
   const written = {};                      /* what each element was last given, so a poll does not take a key from a hand */
   let section = null, built = false, map = null, over = null, ready = false, loading = null, measured = null, scaleWait = 0, picture = '';
+  const asks = { scale: 0, path: 0, year: 0 };   /* one more with each, so only the last one asked is drawn */
 
   const css = name => (globalThis.getComputedStyle ? getComputedStyle(drawnBy('frame')).getPropertyValue(name).trim() : '');
   const date = iso => (iso && !Number.isNaN(Date.parse(iso)) ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso)) : '');
@@ -34,7 +35,7 @@
   const planHas = kind => planHeld() && got.plan.features.some(f => f.properties.kind === kind);
   const holds = base => ({ plan: planHeld(), streets: onDisk('vector'), satellite: onDisk('imagery'), drone: onDisk('drone') })[base];
   const bases = () => BASES.filter(([b]) => holds(b));
-  const under = () => (holds('streets') ? 'streets' : holds('plan') ? 'plan' : '');       /* what the seam has on its left */
+  const under = () => (holds('plan') ? 'plan' : holds('streets') ? 'streets' : '');       /* what the seam has on its left */
   const cellList = () => (got.km[state.size] || {}).list || [];
   const chosen = () => cellList().find(c => c.n === state.cell) || null;
 
@@ -55,22 +56,44 @@
   const key = (act, v, words, pressed, more = '') => `<button type="button" class="nx-tool${more}" data-do="${act}"${v === '' ? '' : ` data-v="${esc(v)}"`}${pressed === null ? '' : ` aria-pressed="${!!pressed}"`}>${words}</button>`;
 
   /* ---- asking. What was held stays when a read fails, and the page says which one failed. ---- */
-  async function fetched(word, path, keep) {
-    try { keep(await NX.get(path)); }
-    catch (e) { if (![401, 403, 404].includes(e.status)) state.failed.push(word); }
+  /* What a token gave goes when the node refuses it, and an answer asked for before the refusal is not kept. */
+  const LENT = { 'the cells': () => { got.km = {}; putDown(); }, 'the questions': () => { got.questions = null; }, 'the notes': () => { got.marks = []; got.maps = []; } };
+  const refused = {};
+  async function fetched(word, ask, keep) {
+    const lent = LENT[word], before = refused[word], had = !NX.state.viewOnly;
+    const old = () => lent && (refused[word] !== before || (had && NX.state.viewOnly));
+    try {
+      const v = await (typeof ask === 'string' ? NX.get(ask) : ask());
+      if (!old()) keep(v);
+    } catch (e) {
+      if (![401, 403, 404].includes(e.status)) state.failed.push(word);
+      else if (lent && e.status !== 404 && refused[word] === before) { refused[word] = (before || 0) + 1; lent(); }
+    }
   }
   async function marks() {
     const all = [];
     const { maps, palette } = await NX.get('place/maps');
     for (const m of maps) all.push(...(await NX.get(`place/maps/${encodeURIComponent(m.id)}/marks`)).marks);
-    Object.assign(got, { marks: all, maps, palette: palette || {} });
+    return { marks: all, maps, palette: palette || {} };
   }
   /* The node works the cells out from its whole map the first time, so nothing else waits for them. */
   const waits = new Set();
-  function readCells() {
-    for (const s of SIZES.filter(s => !waits.has(s))) {
+  /* A cell's number belongs to one radius. When the radius is another, the cell in hand is put down and the other size read again. */
+  function keepCells(size, v) {
+    const old = SIZES.filter(s => got.km[s] && got.km[s].radius_m !== v.radius_m);
+    for (const s of old) delete got.km[s];
+    got.km[size] = v;
+    if (old.length) { putDown(); readCells(old.filter(s => s !== size)); }
+  }
+  function putDown() {
+    if (!state.cell) return;
+    state.cell = 0;
+    if (!section.hidden && !state.full) NX.go('map');
+  }
+  function readCells(sizes = SIZES) {
+    for (const s of sizes.filter(s => !waits.has(s))) {
       waits.add(s);
-      fetched('the cells', `place/kilometre?cells=${s}`, v => { got.km[s] = v; }).then(() => { waits.delete(s); render(); redraw(); });
+      fetched('the cells', `place/kilometre?cells=${s}`, v => keepCells(s, v)).then(() => { waits.delete(s); render(); redraw(); });
     }
   }
   function read() {
@@ -84,7 +107,7 @@
       fetched('the rings', 'geo/rings?km=1,10', v => { for (const r of v.rings) got.rings[r.km] = r.ring; }),
       fetched('the questions', 'questions', v => { got.questions = v.questions; }),
       fetched('the yearly pictures', 'earth', v => { got.earth = v; }),
-      marks().catch(e => { if (![401, 403, 404].includes(e.status)) state.failed.push('the notes'); }),
+      fetched('the notes', marks, v => { Object.assign(got, v); }),
     ]).then(async () => {
       const wide = (meta().wide || {}).reach_km;
       if (wide && onDisk('wide')) await fetched('the wide ring', `geo/rings?km=${encodeURIComponent(wide)}`, v => { got.rings.wide = v.rings[0].ring; });
@@ -213,8 +236,23 @@
       for (const id of ids) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', base === on && !off.has(id) ? 'visible' : 'none');
     }
   }
+  /* What the node fetched after the map was opened is put on it, each layer under the one it belongs under. */
+  const words = () => location.origin + '/ground/glyphs/{fontstack}/{range}.pbf';
+  function arrived() {
+    const named = onDisk('vector') && onDisk('glyphs') && !map.getLayer('v-place-label');
+    if (!named && ![['vector', 'v'], ['imagery', 'imagery'], ['drone', 'drone']].some(([disk, name]) => onDisk(disk) && !map.getSource(name))) return;
+    const all = sources(), list = layers();
+    if (named && map.setGlyphs) map.setGlyphs(words());
+    for (const name of Object.keys(all)) if (!map.getSource(name)) map.addSource(name, all[name]);
+    list.forEach((l, i) => {
+      if (map.getLayer(l.id)) return;
+      const over = list.slice(i + 1).find(o => map.getLayer(o.id));
+      map.addLayer(l, over && over.id);
+    });
+  }
   function redraw() {
     if (!ready) return;
+    arrived();
     const put = (name, data) => { for (const m of [map, over]) { const s = m && m.getSource(name); if (s) s.setData(data); } };
     put('cells', cells()); put('chosen', chosenDrawn()); put('node', nodeCell()); put('ring', ringLine(got.rings[1]));
     put('marks', marksDrawn()); put('measure', measureDrawn()); put('hand', handDrawn()); if (got.plan) put('plan', got.plan);
@@ -229,7 +267,7 @@
     return Promise.all([add('link', { rel: 'stylesheet', ...sheet }), add('script', script)]).then(() => true, () => false);
   }
   function options(into, held) {
-    const at = middle(), glyphs = onDisk('glyphs') ? { glyphs: location.origin + '/ground/glyphs/{fontstack}/{range}.pbf' } : {};
+    const at = middle(), glyphs = onDisk('glyphs') ? { glyphs: words() } : {};
     return {
       container: drawnBy(into), style: { version: 8, ...glyphs, sources: held, layers: layers().filter(l => !l.source || held[l.source]) },
       center: [at.lon, at.lat], zoom: 14, minZoom: 5, maxZoom: 18.5, dragRotate: false, pitchWithRotate: false, touchPitch: false, maxPitch: 0,
@@ -263,32 +301,38 @@
     show();
   }
   /* The bar at the foot says what its own length is on the ground, as the node measures it. */
+  const within = at => (at.wrap ? at.wrap() : at);     /* the node takes a longitude between -180 and 180 */
   async function scale() {
     if (!ready) return;
-    const h = drawnBy('gl').clientHeight || 400;
-    const a = map.unproject([16, h - 24]), b = map.unproject([112, h - 24]);
+    const mine = ++asks.scale, h = drawnBy('gl').clientHeight || 400;
+    const a = within(map.unproject([16, h - 24])), b = within(map.unproject([112, h - 24]));
     try {
       const said = await NX.get(`geo/measure?path=${a.lng.toFixed(6)},${a.lat.toFixed(6)};${b.lng.toFixed(6)},${b.lat.toFixed(6)}`);
-      set('scale', `<span></span>${esc(long(said.total_m))}`);
-    } catch (e) { set('scale', ''); }
+      if (mine === asks.scale) set('scale', `<span></span>${esc(long(said.total_m))}`);
+    } catch (e) { if (mine === asks.scale) set('scale', ''); }
   }
+  const MOST = 200;                         /* points the node takes in one path */
   async function measure() {
+    const mine = ++asks.path;
+    let said;
     measured = null;
     redraw(); render();
     if (points.length < 2) return;
-    try { measured = await NX.get(`geo/measure?path=${points.map(p => `${p[0].toFixed(6)},${p[1].toFixed(6)}`).join(';')}`); }
-    catch (e) { measured = { failed: true }; }
-    render();
+    try { said = await NX.get(`geo/measure?path=${points.map(p => `${p[0].toFixed(6)},${p[1].toFixed(6)}`).join(';')}`); }
+    catch (e) { said = { failed: true }; }
+    if (mine === asks.path) { measured = said; render(); }
   }
+  const lay = at => { if (points.length < MOST) { points.push(at); measure(); } };
+  const lift = () => { asks.path++; points.length = 0; measured = null; redraw(); };
   const address = () => (state.cell ? `map/cell/${state.size}/${state.cell}` : 'map');
   function choose(size, n) {
     state.size = size; state.cell = n; state.panel = true; state.pane = 'read';
     NX.go(address());
   }
   function press(e) {
-    const at = [e.lngLat.lng, e.lngLat.lat];
+    const here = within(e.lngLat), at = [here.lng, here.lat];
     if (parts.some(p => p.press && p.press(at, e))) { redraw(); render(); return; }
-    if (state.tool === 'measure') { points.push(at); measure(); return; }
+    if (state.tool === 'measure') { lay(at); return; }
     const hit = map.queryRenderedFeatures(e.point, { layers: ['cells-fill'] })[0];
     if (hit) choose(state.size, hit.properties.n);
   }
@@ -316,7 +360,7 @@
   }
   function credit() {
     const m = meta();
-    if (state.year) return (((got.earth || {}).imagery || {}).credit || [''])[0];
+    if (state.year && picture) return (((got.earth || {}).imagery || {}).credit || [''])[0];
     const by = {
       plan: () => `© OpenStreetMap contributors, plan of ${date((got.km[state.size] || {}).map_at)}${planHas(SEEN) ? ' · Google Open Buildings V3 (CC BY 4.0)' : ''}`,
       streets: () => { const s = m.vector || {}; return `${s.attribution || ''}${s.fetched ? `, fetched ${date(s.fetched)}` : ''}`; },
@@ -376,6 +420,7 @@
     const said = !points.length ? 'Press the map where you start.' : points.length < 2 ? 'Press where you want to measure to.'
       : !measured ? 'Asking the node.' : measured.failed ? 'The node did not measure it. Press once more.' : '';
     return `<div class="nx-map-measure"><p class="nx-kick">Measure</p>${said ? `<p class="nx-small">${said}</p>` : `<p class="nx-map-total">${esc(long(measured.total_m))}</p>`}`
+      + (points.length >= MOST ? `<p class="nx-small">That is the ${num(MOST)} points one path can have. Start again for another.</p>` : '')
       + (points.length ? key('clear', '', 'start again', null) : '') + '</div>';
   }
   /* ---- the questions, and the layers. Which layers a question reads, and how far each is held, is what the node sent. ---- */
@@ -447,7 +492,7 @@
   function render() {
     if (!built) return;
     if (!state.base || !holds(state.base)) state.base = (bases()[0] || [''])[0];
-    if (state.base !== 'satellite') state.year = '';
+    if (state.base !== 'satellite' && state.year) noYear();
     const locked = NX.state.viewOnly && !got.node, frame = drawnBy('frame');
     const none = !locked && got.meta && got.plan && !bases().length;
     const empty = locked ? `<p>${esc(NX.need(['token']))}</p>` : none ? '<p>This node holds nothing to draw the map with yet.</p>' : '';
@@ -462,21 +507,32 @@
     drawnBy('credit').textContent = credit();
     drawnBy('over').hidden = drawnBy('seam').hidden = !state.seam;
     drawnBy('seam').setAttribute('aria-valuetext', `${under() === 'plan' ? 'Plan' : 'Streets'} to the left, satellite to the right, line at ${num(state.seam)} %`);
-    drawnBy('year').hidden = !state.year;
+    drawnBy('year').hidden = !state.year || !picture;
     drawnBy('fullkey').setAttribute('aria-pressed', state.full);
   }
-  async function year(to) {
-    state.year = to;
+  /* The picture before is put away first, so a year is never shown with another year's ground. */
+  function noYear() {
+    asks.year++;
+    state.year = '';
     if (picture) { URL.revokeObjectURL(picture); picture = ''; }
+    drawnBy('year').removeAttribute('src');
+    drawnBy('year').setAttribute('alt', '');
+  }
+  function noPicture(to) { noYear(); state.failed.push(`the picture of ${to}`); render(); }
+  async function year(to) {
+    noYear();
+    state.year = to;
     render();
     if (!to) return;
+    const mine = asks.year;
     try {
       const sent = await NX.get(`earth/frame.png?year=${encodeURIComponent(to)}&source=sentinel`, { as: 'picture' });
-      if (state.year !== to) return;
+      if (mine !== asks.year) return;
       picture = URL.createObjectURL(sent.pixels);
       drawnBy('year').setAttribute('src', picture);
-      drawnBy('year').setAttribute('alt', `The satellite's picture of ${to}, the kilometre around the node`);
-    } catch (e) { state.year = ''; state.failed.push(`the picture of ${to}`); render(); }
+      drawnBy('year').setAttribute('alt', `The satellite's picture of ${to}, the ground around the node`);
+      render();
+    } catch (e) { if (mine === asks.year) noPicture(to); }
   }
   function step(by) {
     const list = cellList(), i = list.findIndex(c => c.n === state.cell);
@@ -484,19 +540,18 @@
   }
   const DOES = {
     reopen: () => start().then(render),
-    base: v => { state.base = v; state.year = ''; if (state.seam) seam(0); show(); },
+    base: v => { state.base = v; noYear(); if (state.seam) seam(0); show(); },
     zoom: v => { if (map) (v === '1' ? map.zoomIn() : map.zoomOut()); },
     ring: v => (v === 'node' ? fitNode() : fitRing(got.rings[v])),
     tool: v => {
       state.tool = v;
       for (const p of parts) if (p.tool) p.tool(v);
-      if (v === 'measure') { state.panel = true; state.pane = 'read'; } else { points.length = 0; measured = null; }
-      redraw();
+      if (v === 'measure') { state.panel = true; state.pane = 'read'; redraw(); } else lift();
     },
-    clear: () => { points.length = 0; measured = null; redraw(); },
+    clear: lift,
     size: v => { state.size = v; if (state.cell) { state.cell = 0; NX.go('map'); } redraw(); },
     step: v => step(Number(v)),
-    seam: () => { if (state.seam) seam(0); else { state.base = under(); state.year = ''; seam(50); drawnBy('seam').value = '50'; } },
+    seam: () => { if (state.seam) seam(0); else { state.base = under(); noYear(); seam(50); drawnBy('seam').value = '50'; } },
     year: v => year(v || ''),
     panel: () => { state.panel = !state.panel; },
     tab: v => { state.pane = v; },
@@ -520,7 +575,7 @@
     render();
     if (map) map.resize();
   }
-  const centre = () => { const c = map.getCenter(); return [c.lng, c.lat]; };
+  const centre = () => { const c = within(map.getCenter()); return [c.lng, c.lat]; };
   /* Escape goes back one step: the drawing, the tool, the panel, the full screen. Enter puts a point in the middle of the map. */
   function typed(ev) {
     if (!section || section.hidden) return;
@@ -540,7 +595,7 @@
     if (to) { DOES.tool(to); return took(); }
     if (ev.key === 'Enter' && !press_ && map && state.tool !== 'read') {
       const at = centre();
-      if (!parts.some(p => p.press && p.press(at, null)) && state.tool === 'measure') { points.push(at); measure(); }
+      if (!parts.some(p => p.press && p.press(at, null)) && state.tool === 'measure') lay(at);
       took();
     }
   }
@@ -564,6 +619,7 @@
       for (const p of parts) if (p.input) p.input(ev.target);
     });
     el.addEventListener('change', ev => { for (const p of parts) if (p.changed) p.changed(ev.target); });
+    drawnBy('year').addEventListener('error', () => { if (picture) noPicture(state.year); });
     document.addEventListener('keydown', typed, true);   /* before the map's own arrow keys */
     built = true;
   }
@@ -592,7 +648,7 @@
     show: name => { state.panel = true; state.pane = name; },
     ready: () => ready,
     centre: () => (map ? centre() : null),
-    pixel: at => map.project(at), lonlat: p => { const l = map.unproject(p); return [l.lng, l.lat]; },
+    pixel: at => map.project(at), lonlat: p => { const l = within(map.unproject(p)); return [l.lng, l.lat]; },
     under: (point, layers) => (map.queryRenderedFeatures(point, { layers })[0] || {}).properties || null,
   };
   NX.door('map', { title: 'map', open, draw });

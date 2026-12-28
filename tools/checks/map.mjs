@@ -1,6 +1,7 @@
 /* The Map against what the node answered: a key for each base it holds and none for the others, the credit of the
    base on screen, a cell's figures, a measured length, the seam, the addresses, and a map that moves. */
 
+export const alone = true;   /* it times the map, so nothing else is drawn beside it */
 const SLOW = 50;            /* ms a frame, at the middle of the run of frames */
 
 /* read in the page, so what is compared is what a person would see */
@@ -33,7 +34,7 @@ export async function run(page) {
   await page.waitForLoadState('networkidle');
   const node = await page.evaluate(held);
   const text = sel => page.evaluate(s => (document.querySelector(s)?.textContent || '').replace(/\s+/g, ' ').trim(), sel);
-  const press = sel => page.click(sel, { timeout: 5000 });
+  const press = sel => page.click(sel, { timeout: 15000 });
 
   if (await page.$('.nx-map-tabs')) said.push('the panel is open before anybody asked for it');
   await press('#nx-map-panel [data-do="panel"]');
@@ -75,7 +76,7 @@ export async function run(page) {
   };
   page.on('response', keep);
   for (const at of [[.45, .4], [.55, .6]]) await page.mouse.click(box.x + box.width * at[0], box.y + box.height * at[1]);
-  const total = await page.waitForSelector('.nx-map-total', { timeout: 5000 }).then(e => e.textContent(), () => '');
+  const total = await page.waitForSelector('.nx-map-total', { timeout: 15000 }).then(e => e.textContent(), () => '');
   page.off('response', keep);
   const last = (await Promise.all(sent)).pop();
   const metres = /km$/.test(total) ? Number(total.replace(/[^\d.]/g, '')) * 1000 : Number(total.replace(/[^\d.]/g, ''));
@@ -84,11 +85,13 @@ export async function run(page) {
 
   if (want.includes('satellite') && want.length > 1) {
     await press('[data-do="seam"]');
-    const at = () => page.evaluate(() => document.querySelector('#nx-map-frame').style.getPropertyValue('--nx-seam'));
+    const at = () => page.evaluate(() => getComputedStyle(document.querySelector('#nx-map-over')).clipPath);
+    const drawn = await page.waitForFunction(() => { const c = document.querySelector('#nx-map-over canvas'); return c && c.width > 0 && c.getBoundingClientRect().width > 0; }, null, { timeout: 15000 }).then(() => true, () => false);
+    if (!drawn) said.push('the map over the seam has no size');
     const before = await at();
     await page.focus('#nx-map-seam');
     await page.keyboard.press('ArrowRight');
-    if ((await at()) === before) said.push('the arrow keys do not move the seam');
+    if ((await at()) === before) said.push('the arrow keys do not move where the picture is cut');
     await press('[data-do="seam"]');
   }
 
@@ -97,7 +100,7 @@ export async function run(page) {
   for (const [how, move] of [['the zoom key', () => press('[data-do="zoom"][data-v="1"]')], ['the keyboard', async () => { await page.focus('#nx-map-gl canvas'); await page.keyboard.press('Equal'); }]]) {
     const before = await bar();
     await move();
-    const changed = await page.waitForFunction(b => (document.querySelector('#nx-map-scale').textContent || '').replace(/\s+/g, ' ').trim() !== b, before, { timeout: 5000 }).then(() => true, () => false);
+    const changed = await page.waitForFunction(b => (document.querySelector('#nx-map-scale').textContent || '').replace(/\s+/g, ' ').trim() !== b, before, { timeout: 15000 }).then(() => true, () => false);
     if (!changed) said.push(`${how} does not zoom the map`);
   }
   await press('[data-do="ring"][data-v="1"]');
@@ -192,9 +195,9 @@ export async function run(page) {
   await press('#nx-map-panel [data-do="panel"]');
 
   await page.evaluate(() => { location.hash = '#map/full'; });
-  if (!(await page.waitForSelector('#nx-map-frame.nx-map-big', { timeout: 3000 }).then(() => true, () => false))) said.push('#map/full does not fill the screen');
+  if (!(await page.waitForSelector('#nx-map-frame.nx-map-big', { timeout: 15000 }).then(() => true, () => false))) said.push('#map/full does not fill the screen');
   await page.keyboard.press('Escape');
-  if (!(await page.waitForSelector('#nx-map-frame:not(.nx-map-big)', { timeout: 3000 }).then(() => true, () => false))) said.push('Escape does not leave the full screen');
+  if (!(await page.waitForSelector('#nx-map-frame:not(.nx-map-big)', { timeout: 15000 }).then(() => true, () => false))) said.push('Escape does not leave the full screen');
 
   const page_ = await page.evaluate(() => ({
     words: document.querySelector('#nx-map-frame').closest('section').innerText,

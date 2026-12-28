@@ -13,4 +13,10 @@ A file for one part of a door, like the foot of Now, has the part's name and say
 export const door = 'now';
 ```
 
+A file that times what it draws asks to run by itself, after the others:
+
+```js
+export const alone = true;
+```
+
 What the tab asks the node for is answered in `tools/answers/<tab>.py`.
