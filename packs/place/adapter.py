@@ -317,11 +317,12 @@ def fetch_cell(con, hc, cell: str) -> None:
     transaction. When the map's fetch fails the cell keeps what it held, node_cells says what failed, and it is tried
     again an hour later. The satellite only adds to the map: when it does not answer, the map is still written, the old
     footprints stay, node_cells says what did not come, and the monthly refresh asks again."""
+    import cells
+    from psycopg.rows import dict_row
     try:
         rows = [row for el in _ask(hc, cell_query(cell)) if (row := _row(el))]
-        with con.transaction(), con.cursor() as cur:       # closed again before the next request
-            cur.execute("SELECT 1 FROM node_cells WHERE cell = %s", (cell,))
-            if cur.fetchone() is None:
+        with con.transaction(), con.cursor(row_factory=dict_row) as cur:       # closed again before the next request
+            if not cells.still_covered(cur, cell):
                 return                  # taken away while the map was fetched, so the satellite is not asked
         seen, missed = None, None
         try:
@@ -329,9 +330,8 @@ def fetch_cell(con, hc, cell: str) -> None:
         except Exception as e:  # noqa: BLE001
             missed = _why(e)
             log.warning("place: the cell has the map only (%s)", missed)
-        with con.transaction(), con.cursor() as cur:
-            cur.execute("SELECT 1 FROM node_cells WHERE cell = %s FOR UPDATE", (cell,))
-            if cur.fetchone() is None:
+        with con.transaction(), con.cursor(row_factory=dict_row) as cur:
+            if not cells.still_covered(cur, cell):
                 return                  # taken away while it was being fetched
             cur.execute("DELETE FROM place_cell_features WHERE cell = %s", (cell,))
             cur.executemany("""INSERT INTO place_cell_features (cell, osm_id, osm_type, kind, category, name, tags, geom)
