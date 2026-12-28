@@ -655,6 +655,49 @@ def a_year_pressed_twice_is_asked_for_once():
     assert got == [1, 1, False], got
 
 
+def an_answer_under_the_old_radius_does_not_come_back_over_the_new_one():
+    """Both sizes are on their way when the radius changes, and the one numbered under the old radius lands last."""
+    got = node("""const real = ANSWERS['place/kilometre']; await wake(); let land;
+      ANSWERS['place/kilometre'] = () => new Promise(r => { land = land || r; });
+      ANSWERS.layers = {...ANSWERS.layers, as_of: new Date(Date.parse(ANSWERS.layers.as_of) + 36e5).toISOString()}; NX.load(); await settle();
+      ANSWERS['place/kilometre'] = {...real, radius_m: 1500}; await press(pick('size')('street')); await press(pick('n')(1), 0);
+      const n = CALLS.length; land(real); await settle(); const hand = plain(html('hand')).slice(0, 14);
+      await press(pick('do')('use')); out([hand, CALLS.slice(n).map(c => c[2]).filter(u => u.includes('/request'))]);""")
+    assert got[0] != "Press any cell" and len(got[1]) == 1 and "radius=1500" in got[1][0], got
+
+
+def cells_the_node_calls_old_do_not_stay_when_the_new_ones_do_not_come():
+    got = node("""await wake(); await press(pick('size')('street')); await press(pick('size')('small')); await press(pick('n')(1), 0);
+      ANSWERS['place/kilometre/small/1/request'] = 409; ANSWERS['place/kilometre'] = 503;
+      await press(pick('do')('use')); const n = asked('place/kilometre'), hidden = el('nx-place-mods').hidden;
+      await press(pick('size')('street')); out([hidden, el('nx-place-mods').hidden, asked('place/kilometre') - n]);""")
+    assert got == [True, True, 1], got
+
+
+def a_picture_whose_edge_did_not_come_is_asked_for_again():
+    """The picture runs over every cell the node holds. With no drawing to say where they run, it is not put in the node's own cell."""
+    other = "for (const l of ANSWERS.layers.layers) if (l.drawing.shape !== 'picture') ANSWERS['frame/' + l.drawing.shape] = %s;"
+    for answer, want in (("503", 1), ("404", 0)):
+        got = node("globalThis.createImageBitmap = async () => 'sat'; ANSWERS['frame/picture'] = {}; " + other % answer + """
+          await wake(); await press(pick('lay')('heat')); const n = asked('frame/picture');
+          await press(pick('lay')('plan')); await press(pick('lay')('heat')); out(asked('frame/picture') - n);""")
+        assert got == want, (answer, got)
+
+
+def a_picture_waits_for_a_drawing_already_on_its_way():
+    outline = [square(0, 0, 200), square(400, 100, 200)]
+    got = node("""const said = []; let land;
+      globalThis.Path2D = class { constructor() { this.at = []; } moveTo(x, y) { this.at.push([x, y]); } lineTo(x, y) { this.at.push([x, y]); } closePath() {} };
+      globalThis.getComputedStyle = () => ({getPropertyValue: () => '#000'}); globalThis.createImageBitmap = async () => 'sat';
+      const pen = new Proxy({}, {get: (_, k) => (...a) => { if (k === 'drawImage') said.push(a); }, set: () => true});
+      el('nx-place-cv').getContext = () => pen;
+      ANSWERS['frame/picture'] = {}; ANSWERS['frame/streams'] = () => new Promise(r => { land = r; });
+      await wake(); await press(pick('lay')('drainage')); await press(pick('lay')('heat')); const early = said.length;
+      land({shape: 'streams', half: 600, outline: %s, polygons: [], lines: []}); await settle(); out([early, said.pop()]);""" % json.dumps(outline),
+               plan=RIVERS, layers=[*LAYERS, STREAMS])
+    assert got == [0, ["sat", -200, -300, 800, 500]], got
+
+
 if __name__ == "__main__":
     for name, test in list(globals().items()):
         if callable(test) and not name.startswith("_") and name not in ("square", "cell", "node", "plain_", "named", "legend_"):

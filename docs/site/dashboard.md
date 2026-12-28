@@ -438,7 +438,8 @@ Node says whether the node is working and when it last heard its sensors, then g
 
 - **What comes in, what goes out, what stays.** Press a source or a way out to read what it brings. A way out that the
   node can switch at run time has **Pause**, when this screen is allowed to change settings, and it shows what the node
-  answered. With the share level unknown every way out is drawn shut.
+  answered. With the share level unknown every way out is drawn shut. If Home Assistant is connected, the page says that
+  raw readings go out to it.
 - **Its sensors, and every feed**, each sensor with the share of the last 168 hours it sent something.
 - **The packs it holds**, a hexagon each. Press one to read what it brings and follow it to its door.
 - **The Fab City Index** of the node's place, when one is chosen, with the day it was read.
@@ -447,7 +448,7 @@ Node says whether the node is working and when it last heard its sensors, then g
 - **What you can take**, as a file to save or a request to copy.
 - **Running**, and **what this node will not do**.
 
-On a phone each part starts closed with one line about it.
+On a phone the first part and the packs start open, and the others start closed with one line about them.
 
 The other three doors (map, data and wall) open today's page at the matching place. The days ahead are not here
 yet.
