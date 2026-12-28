@@ -193,6 +193,13 @@ def fill(cur, home_cell: str, kind: str | None = None) -> list[str]:
     return gained
 
 
+def still_covered(cur, cell: str) -> bool:
+    """Whether the node covers this cell now. A stored cell that nothing joins to the node is not covered. The cells
+    stay as they are until this transaction ends."""
+    _lock(cur)
+    return cell in load(cur, home(float(os.environ["NODE_LAT"]), float(os.environ["NODE_LON"])))
+
+
 def next_to_fetch(cur) -> str | None:
     """The cell whose map is asked for next, or None. A cell never fetched comes first, nearest the node's own; then the
     one fetched longest ago, once it is PLACE_REFRESH_DAYS old. A cell whose last try failed waits an hour. A node that
@@ -512,7 +519,7 @@ def _change(cur, request: Request, actor: str, home_cell: str, mine: set[str], a
 @router.post("/place/cells/look")
 def look(body: dict = Body(...)):
     """{"polygon": GeoJSON, "rule": "middle"|"touch"} or {"cells": [id]}: what a change would add. Changes nothing.
-    `seen` goes back with the change."""
+    `before` are the ones in `add` that were stored already. `seen` goes back with the change."""
     from area import AREA_CAP  # noqa: PLC0415
     home_cell = _home()
     community = role() == "community"
@@ -537,9 +544,11 @@ def look(body: dict = Body(...)):
         add = then - mine                                # older rows the new cells join are named too
         if add and len(then) > AREA_CAP:
             raise HTTPException(400, OVER)
+        cur.execute("SELECT cell FROM node_cells WHERE cell = ANY(%s)", (list(add),))
+        before = {r["cell"] for r in cur.fetchall()}
     why = NOT_JOINED if community else PRIVATE_FAR
     add = _outward(home_cell, add)
-    return {"add": add, "rows": _rows(add), "already": len(wanted & mine),
+    return {"add": add, "rows": _rows(add), "before": [c for c in add if c in before], "already": len(wanted & mine),
             "refused": [{"cell": c, "why": why} for c in _outward(home_cell, wanted - joined - then)],
             "seen": _token(mine)}
 
@@ -547,8 +556,9 @@ def look(body: dict = Body(...)):
 @router.post("/place/cells")
 def choose(request: Request, body: dict = Body(...), actor: str = Query("")):
     """{"add": [id], "remove": [id], "seen": from the look} → {"added", "removed", "rejoined", "seen"}. ?actor=<who>.
-    `rejoined` are the added cells that were stored before. To undo, send the two lists the other way round, with the
-    rejoined ones in "aside" instead of "remove": they stop counting and stay stored."""
+    `rejoined` are the added cells that were stored before. To undo, send what was removed
+    in "add", and what was added in "remove", except the rejoined ones, which go in "aside": they stop counting and
+    stay stored. A stored cell named in "remove" is dropped for good."""
     home_cell = _home()
     add, remove = _ids(body.get("add") or []), _ids(body.get("remove") or [])
     aside = _ids(body.get("aside") or [])

@@ -121,6 +121,17 @@ def an_unticked_cell_is_not_posted():
     assert got[2] == [{"add": ["c19", "c30"], "remove": ["c20"], "seen": "seen-look"}], got[2]
 
 
+def leaving_out_a_cell_from_before_says_it_is_forgotten():
+    held = CHOSEN.replace("await wake();", """const looking = ANSWERS['place/cells/look'];
+      ANSWERS['place/cells/look'] = o => ({...looking(o), before: ['c30']}); await wake();""", 1)
+    assert held != CHOSEN
+    kept, new, old = node(held + """const a = text(); await press('tick', 'c20'); const b = text(); await press('tick', 'c30');
+      out([a, b, text()]);""")
+    said = "Cell 3 was the node's before. Left out, the node forgets it, and Undo does not bring it back."
+    assert said not in kept and said not in new, "only when that cell is left out"
+    assert said in old, old
+
+
 def undo_sends_the_reverse():
     got = node(CHOSEN + "await press('add'); const said = text(); await press('undo'); out([said, posted('place/cells')[1]]);")
     assert "Undo" in got[0] and got[1] == {"add": [], "remove": ["c19", "c20", "c30"], "aside": [], "seen": "seen-1"}, got
@@ -154,6 +165,34 @@ def a_change_in_who_is_told_asks_for_the_press_again():
     one = node("""BODY = home(); BODY.outside.map = false; ANSWERS['place/cells/c3/claim'] = BODY; await wake(); BODY = {...BODY, outside: outside()};
       await press('claim', 'c3'); const n = asked('place/cells/c3/claim'); await press('claim', 'c3'); out([n, asked('place/cells/c3/claim')]);""")
     assert one == [0, 1], one
+
+
+def an_undo_that_adds_shows_the_new_sentence_too():
+    said, first, second = node("""await wake(); await press('mode-take'); await press('take', 'c18'); await press('remove');
+      const n = posted('place/cells').length; BODY = {...BODY, outside: {...outside(), satellite: false}};
+      await press('undo'); const a = text(), b = posted('place/cells').length - n; await press('undo');
+      out([a, b, posted('place/cells').length - n]);""")
+    assert first == 0 and "has changed" in said and "gets the outline of each new cell" in said, said
+    assert "until your next change" not in said, "an Undo has no Undo of its own"
+    assert second == 1, "the second press adds"
+
+
+def an_undo_that_adds_says_who_is_told_before_the_press():
+    took, new, added = node("""await wake(); await press('mode-take'); await press('take', 'c18'); await press('remove'); const a = text();
+      BODY = {...BODY, outside: {...outside(), satellite: false}}; NXCells.draw(); await settle(); const b = text();
+      """ + CHOSEN.replace("await wake();", "") + """await press('add'); out([a, b, text()]);""")
+    assert "get the outline of each new cell" in took and "until your next change" not in took, took
+    assert "gets the outline of each new cell" in new, "a reading that finds a change draws it beside Undo"
+    assert "Undo" in added and "the outline of each new cell" not in added, "an Undo that only takes away sends nothing"
+
+
+def a_reading_that_lands_meanwhile_still_asks_again():
+    said, sent = node("""BODY.outside.map = false; """ + CHOSEN + """const late = {...BODY, outside: outside()}, get = NX.get;
+      let free, held = false;
+      NX.get = p => (p === 'place/cells' && !held ? (held = true, new Promise(r => { free = () => r(late); })) : get(p));
+      const pressed = press('add'); await settle(); BODY = late; NXCells.draw(); await settle(); free(); await pressed;
+      out([text(), posted('place/cells').length]);""")
+    assert sent == 0 and "has changed" in said, said
 
 
 def an_older_read_does_not_undo_a_change_on_screen():
