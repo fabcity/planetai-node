@@ -259,6 +259,13 @@ def test_a_refusal_takes_off_the_page_what_the_token_gave():
     assert shut[:6] == [0, 0, 1, 1, 0, False], shut
 
 
+def test_a_refusal_takes_the_notes_off_the_map_while_another_answer_is_still_on_its_way():
+    before, held, page = node(LATER + """await boot(); const m = MADE[0], [q, ask] = held(), notes = () => m.src.marks.data.features.length, a = notes();
+      const asks = () => $('nx-map-panel').innerHTML.includes('What can we walk to?');
+      ANSWERS['earth'] = ask; ANSWERS['place/maps'] = 403; ANSWERS['questions'] = 403; await again(); out([[a, true], [notes(), q.length], asks()]);""")
+    assert before[0] == 1 and held == [0, 1] and page is False, (before, held, page)
+
+
 def test_an_answer_asked_for_before_a_refusal_does_not_put_the_cells_back():
     got = node(LATER + """await boot(); const m = MADE[0], [q, ask] = held(); ANSWERS['place/kilometre'] = o => (o.url.includes('small') ? 403 : ask(o));
       await again(); const a = m.src.cells.data.features.length; q[0].yes(KM('street')); await tick(); press('size', 'street'); out([a, m.src.cells.data.features.length]);""")
