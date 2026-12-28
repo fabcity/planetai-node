@@ -196,11 +196,11 @@ a.nx-nd-key { border-bottom-color: var(--nx-cyan); color: var(--nx-cyan); }
 .nx-nd-ground { stroke: var(--nx-ink); stroke-width: 1.25; fill: none; }
 .nx-nd-grid { stroke: var(--nx-hair); stroke-width: 1; fill: none; }
 .nx-nd-root { fill: none; stroke: var(--nx-amber); stroke-width: 2; }
-.nx-nd-root[data-p="model"] { stroke: var(--nx-cyan); stroke-width: 1.5; }
+.nx-nd-root[data-p="model"], .nx-nd-root[data-p="partial"] { stroke: var(--nx-cyan); stroke-width: 1.5; }
 .nx-nd-tip { fill: var(--nx-amber); stroke: var(--nx-amber); }
-.nx-nd-tip[data-p="model"] { fill: var(--nx-ground); stroke: var(--nx-cyan); }
+.nx-nd-tip[data-p="model"], .nx-nd-tip[data-p="partial"] { fill: var(--nx-ground); stroke: var(--nx-cyan); }
 .nx-nd-bead { fill: var(--nx-ground); stroke: var(--nx-cyan); stroke-width: 1.25; }
-.nx-nd-under { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; text-align: center; }
+.nx-nd-under { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 10px; text-align: center; }
 .nx-nd-under li { display: flex; flex-direction: column; align-items: center; gap: 2px; font: 500 11px/1.4 var(--mono); color: var(--nx-mute); }
 .nx-nd-under b { font: 700 12px/1.3 var(--mono); color: var(--nx-ink); }
 

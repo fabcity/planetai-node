@@ -451,18 +451,21 @@ Node says whether the node is working and when it last heard its sensors, then g
 
 On a phone the first part and the packs start open, and the others start closed with one line about them.
 
-**Its cells** shows the area as a drawing, with the count and the square kilometres. A community node can draw a limit, by
-hand, corner by corner or with the arrows and Enter, or add cells one at a time from the ones that touch it. Both end in a
-list where you untick what you don't want, and nothing changes until you press the last key. A cell whose map is still
-being fetched is drawn as the node's own from the first moment, marked, with a line saying how many are left. **Take one
-away** says why when a cell has to stay. **Undo** stays until your next change or until you leave the page. **Redraw the
-node** asks for the sheets, the figures and the map again. A private node shows its own cell with the six around it, and a
-key to add or give back each one. A screen with no token shows the drawing and no keys.
+**Its cells** shows the area as a drawing, with the count and the square kilometres. A community node can draw a limit,
+by hand, corner by corner or with the arrows and Enter, or add cells one at a time from the ones that touch it. Both end
+in a list where you untick what you don't want, and nothing changes until you press the last key. A cell whose map is
+still being fetched is drawn as the node's own from the first moment, marked, with a line saying how many are left.
+**Take one away** says why when a cell has to stay. **Undo** stays until your next change or until you leave the Node
+tab. **Redraw the node** asks for the sheets, the figures and the map again. A private node shows its own cell with the
+six around it, and a key to add or give back each one. A screen with no token shows neither the drawing nor the keys,
+because the node gives its cells only to a screen that is unlocked.
 
 Before you add a cell the page says who outside the node is told. With the place pack on, the OpenStreetMap server the
 node asks gets the outline of each new cell, and Google Earth Engine gets it too where that is set up. The node asks for
-one cell at a time, every five minutes unless you changed how often it polls, and again every 30 days. Taking a cell back
-stops that, and what was already sent can't be called back. With the place pack off, nothing is sent.
+one cell at a time, every five minutes unless you changed how often it polls, and again every 30 days unless you changed
+`PLACE_REFRESH_DAYS`. Taking a cell back stops that. What was already sent can't be called back, and a request already on
+its way may still finish. If any of this changes on the node while the page is open, the page shows you the new sentence
+and waits for a second press. With the place pack off, nothing is sent.
 
 ### Place, on the new page
 

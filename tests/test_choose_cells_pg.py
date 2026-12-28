@@ -115,8 +115,9 @@ def seen():
     return look({"cells": [HOME]}).json()["seen"]
 
 
-def change(add=(), remove=(), at=None, **kw):
-    return keeper.post("/place/cells", json={"add": list(add), "remove": list(remove), "seen": at or seen()}, **kw)
+def change(add=(), remove=(), at=None, aside=(), **kw):
+    return keeper.post("/place/cells", json={"add": list(add), "remove": list(remove), "aside": list(aside),
+                                               "seen": at or seen()}, **kw)
 
 
 def refused(r, status, sentence, what):
@@ -293,6 +294,17 @@ r = look({"cells": [T3]}).json()
 check(set(r["add"]) == {T3, T4, T5} and r["refused"] == [], f"the look names the old rows that come back: {r}")
 done = change(r["add"], at=r["seen"]).json()
 check(done.get("added") == r["add"], f"and the change adds what the look said: {done}")
+check(done.get("rejoined") == [c for c in r["add"] if c != T3], f"and says which of them were stored before: {done}")
+back = change(remove=[T3], aside=done["rejoined"], at=done["seen"])
+check(back.status_code == 200 and set(back.json()["removed"]) == {T3, T4, T5} and back.json()["seen"] == r["seen"],
+      f"undone, the node covers what it covered before: {back.status_code} {back.text}")
+check(T3 not in table() and table().get(T4) == "keeper" and T5 in table(), f"and the old rows are still stored: {table()}")
+refused(change([T3]), 400, cells.OLDER, "a cell that brings back old rows nobody named")
+check(T3 not in table(), "nothing is written for it")
+r = change([T3, T4], remove=[T5])
+check(r.status_code == 200 and set(r.json()["added"]) == {T3, T4} and T5 not in table(), f"an old row left out by name goes: {r.text}")
+refused(change(aside=[T4]), 400, cells.CUT, "a cell set aside that still touches the node's")
+refused(change([T4], aside=[T4]), 400, cells.BOTH, "one cell added and set aside at once")
 fresh()
 cells.at_start()
 r = keeper.post(f"/place/cells/{R3[0].upper()}/claim")
