@@ -18,7 +18,7 @@ const HEALTH = {node:'Test node', ok:true, stale:false, locale:'en', tz:'Asia/Ma
   last_poll:'2026-11-03T06:00:00Z', uptime_s:7200, polls:12, ingested:340, errors:0, release:{newer:false}, parent:null,
   reticulum:{peers:[{}, {}], address:'aaaabbbbccccdddd', announcing:true}, mesh:{gateway:'!abcd1234'}};
 const SOURCES = {ok:true, missing:[], kept:{hours:24, readings:18658}, sources:[
-  {id:'a', name:'Sensors in <b>here</b>', state:'ok', age:'2 min', detail:'3 sensors heard', why:'What is around you.'}]};
+  {id:'a', name:'Sensors in <b>here</b>', state:'ok', age:'2 min ago', detail:'3 sensors heard', why:'What is around you.'}]};
 const row = (key, value, set = true) => ({key, value, set, choices:null});
 let SHARE = 'open', UNLOCKED = true;
 const settings = () => ({unlocked:UNLOCKED, runtime:[row('SHARE_LEVEL', SHARE), row('RETICULUM_PRESENCE', '1'), row('HA_DISCOVERY', '0'),
@@ -71,6 +71,7 @@ def a_way_out_is_open_only_when_the_node_would_send():
       ANSWERS.settings = () => all_;"""
     assert node(set_ + "put_('RETICULUM_PRESENCE', 'false'); put_('HA_DISCOVERY', 'yes'); put_('MESH_ALERTS', '1'); await wake();"
                 + "out(['radio', 'ha', 'mesh'].map(gate));") == ["shut", "unset", "open"]
+    assert node(set_ + "put_('RETICULUM_PRESENCE', ' 1 '); await wake(); out(gate('radio'));") == "shut"
     hidden = node(set_ + "SHARE = 'off'; put_('SHARE_LEVEL', 'off'); for (const k of ['RETICULUM_PRESENCE', 'HA_DISCOVERY', 'MESH_ALERTS'])"
                   + " put_(k, '•••• set'); all_.unlocked = false; await wake(false); out(['radio', 'ha', 'mesh'].map(gate));")
     assert hidden == ["unknown"] * 3, hidden
@@ -242,6 +243,34 @@ def a_pack_stays_in_hand_when_the_list_moves():
     assert got[0].startswith("Two") and got[1] == got[0] and got[2] == "", got
 
 
+def a_source_is_heard_in_the_words_the_node_answers():
+    """The ages come from the node's own function, so this fails if either side changes its words."""
+    import sys
+    sys.path.insert(0, str(ROOT / "app"))
+    import fundamentals
+    for minutes, said in ((0, "Heard just now"), (8, "Heard 8 min ago"), (180, "Heard 3 h ago")):
+        flow = node("ANSWERS['health/sources'].sources[0].age = %s; await wake(); out(text('nx-node-flow'));"
+                    % json.dumps(fundamentals._age(minutes)))
+        assert said in flow and "ago ago" not in flow and "now ago" not in flow, (minutes, flow)
+
+
+def every_kind_of_source_has_a_name():
+    kinds = ["child", "facility", "map", "model", "peer", "portal", "sensor", "survey"]
+    rows = [{"kind": k, "oldest": "2026-01-01T00:00:00Z", "sources": 1, "days": 9} for k in kinds]
+    names, said = node("ANSWERS.reach = %s; await wake(); const h = html('nx-node-reach');"
+                       "out([[...h.matchAll(/<li><b>([^<]*)/g)].map(m => m[1]), text('nx-node-reach')]);" % json.dumps(rows))
+    assert len(set(names)) == len(kinds) and not set(names) & set(kinds), names
+    assert said.upper().count("MEASURED") == 2, said    # sensors, here and on the nodes that report here
+
+
+def a_pack_that_left_the_list_is_not_in_hand_when_it_comes_back():
+    for gone in ("PACKS.packs.filter(p => p.id !== 'two')", "[]"):
+        got = node("""await wake(); await press('nodePack', 'two'); const was = text('nx-node-pack');
+          ANSWERS['packs/all'] = {packs: %s}; await NX.load(); await settle(); const without = text('nx-node-pack');
+          ANSWERS['packs/all'] = {packs: PACKS.packs}; await NX.load(); await settle(); out([was, without, text('nx-node-pack')]);""" % gone)
+        assert got[0].startswith("Two") and got[1:] == ["", ""], (gone, got)
+
+
 def what_did_not_arrive_from_the_house_is_never_said_to_be_empty():
     for part, empty in (("things", "Nothing is listed yet"), ("household", "Nobody has said yet"), ("children", "No node is linked below")):
         for answer, want in (("'down'", "did not send this just now"), ("403", "key shows")):
@@ -256,7 +285,9 @@ if __name__ == "__main__":
               the_index_in_three_states, what_can_be_taken, a_stranger, around_without_presence, a_pack_pressed, the_packs_in_words_and_round, a_community_node_has_no_house,
               what_a_pause_read_back_is_not_undone_by_an_older_round, a_pause_that_went_through_can_be_taken_back_whatever_came_after,
               a_switch_someone_else_shut_is_not_this_screens_to_open, a_pause_changes_what_the_limits_say_too,
-              a_pack_stays_in_hand_when_the_list_moves, what_did_not_arrive_from_the_house_is_never_said_to_be_empty):
+              a_source_is_heard_in_the_words_the_node_answers, every_kind_of_source_has_a_name,
+              a_pack_stays_in_hand_when_the_list_moves, a_pack_that_left_the_list_is_not_in_hand_when_it_comes_back,
+              what_did_not_arrive_from_the_house_is_never_said_to_be_empty):
         t()
         print(f"  ok  {t.__name__}")
     print("test_next_node: ok")

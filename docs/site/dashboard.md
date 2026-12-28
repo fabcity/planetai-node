@@ -444,11 +444,30 @@ Node says whether the node is working and when it last heard its sensors, then g
 - **The packs it holds**, a hexagon each. Press one to read what it brings and follow it to its door.
 - **The Fab City Index** of the node's place, when one is chosen, with the day it was read.
 - **How far back it reaches**, and **the nodes around it**.
+- **Its cells**, see below.
 - **Kept here**: things, and the nodes linked below, and in a home who is in the house. These need a key.
 - **What you can take**, as a file to save or a request to copy.
 - **Running**, and **what this node will not do**.
 
 On a phone the first part and the packs start open, and the others start closed with one line about them.
+
+**Its cells** shows the area as a drawing, with the count and the square kilometres. A community node can draw a limit,
+by hand, corner by corner or with the arrows and Enter, or add cells one at a time from the ones that touch it. Both end
+in a list where you untick what you don't want, and nothing changes until you press the last key. If you untick a cell
+the node had before, the node forgets it and Undo can't bring it back, and the list says so when you do it. A cell
+whose map is still being fetched is drawn as the node's own from the first moment, marked, with a line saying how many
+are left.
+**Take one away** says why when a cell has to stay. **Undo** stays until your next change or until you leave the Node
+tab. **Redraw the node** asks for the sheets, the figures and the map again. A private node shows its own cell with the
+six around it, and a key to add or give back each one. A screen with no token shows neither the drawing nor the keys,
+because the node gives its cells only to a screen that is unlocked.
+
+Before you add a cell, or bring one back with Undo, the page says who outside the node is told. With the place pack on, the OpenStreetMap server the
+node asks gets the outline of each new cell, and Google Earth Engine gets it too where that is set up. The node asks for
+one cell at a time, every five minutes unless you changed how often it polls, and again every 30 days unless you changed
+`PLACE_REFRESH_DAYS`. Taking a cell back stops that. What was already sent can't be called back, and a cell being
+fetched at that moment may still be sent. If any of this changes on the node while the page is open, the page shows you the new sentence
+and waits for a second press. With the place pack off, nothing is sent.
 
 The other three doors (map, data and wall) open today's page at the matching place. The days ahead are not here
 yet.

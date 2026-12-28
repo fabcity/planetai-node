@@ -406,6 +406,62 @@ def satellite_footprints_only_where_earth_engine_is_set():
 
 
 @check
+def a_cell_taken_away_while_its_map_is_fetched_is_not_sent_to_the_satellite():
+    class Leaving(Server):
+        def post(self, address, **more):
+            got = super().post(address, **more)
+            if self.asked[-1:] == [TOUCH]:
+                with psycopg.connect(DSN, autocommit=True) as other:
+                    other.execute("DELETE FROM node_cells WHERE cell = %s", (TOUCH,))
+            return got
+
+    fresh("private", [TOUCH])
+    asked, was = [], A._satellite_of
+    A._satellite_of = lambda cell: asked.append(cell)
+    try:
+        for _ in range(3):
+            poll(Leaving())
+    finally:
+        A._satellite_of = was
+    assert run("SELECT count(*) FROM node_cells WHERE cell = %s", (TOUCH,), one=True) == 0, "it was taken away"
+    assert TOUCH not in asked, asked
+
+
+@check
+def a_cell_that_stops_counting_while_it_is_fetched_is_left_alone():
+    """Undo leaves a cell from before stored. It is not the node's any more, so it is neither sent on nor written."""
+    near = next(c for c in sorted(h3.grid_ring(HOME, 3)) if any(o in NINETEEN for o in h3.grid_ring(c, 1)))
+    far = next(c for c in sorted(h3.grid_ring(near, 1)) if h3.grid_distance(HOME, c) == 4)
+
+    def part():
+        with psycopg.connect(DSN, autocommit=True) as other:
+            other.execute("DELETE FROM node_cells WHERE cell = %s", (near,))
+
+    class Parting(Server):
+        def post(self, address, **more):
+            got = super().post(address, **more)
+            if self.asked[-1:] == [far]:
+                part()
+            return got
+
+    was = A._satellite_of
+    try:
+        for when in ("map", "satellite"):
+            fresh("community", [near, far])
+            poll()
+            run("UPDATE node_cells SET fetched_at = now(), error = NULL WHERE cell <> %s", (far,))
+            run("UPDATE node_cells SET fetched_at = NULL, error = NULL WHERE cell = %s", (far,))
+            asked = []
+            A._satellite_of = lambda cell: (asked.append(cell), part() if when == "satellite" else None)[1]
+            assert poll(Parting() if when == "map" else Server()) == [far], when
+            assert asked == ([] if when == "map" else [far]), (when, asked)
+            assert run("SELECT count(*) FROM node_cells WHERE cell = %s", (far,), one=True) == 1, "it stays stored"
+            assert state(far)[0] is None and not rows(far), (when, state(far))
+    finally:
+        A._satellite_of = was
+
+
+@check
 def a_cell_gets_its_map_when_the_satellite_is_out():
     fresh("private", [TOUCH])
     broken = earth_engine(broken=True)

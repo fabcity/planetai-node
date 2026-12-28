@@ -66,7 +66,7 @@
   const on = r => !!r && !['', '0', 'off'].includes(String(r.value).trim().toLowerCase());
 
   /* The node sends on "1" alone. A value it hides from this screen ("•••• set") says nothing about the switch. */
-  const sends = r => (!r || String(r.value).startsWith('••••') ? null : String(r.value).trim() === '1');
+  const sends = r => (!r || String(r.value).startsWith('••••') ? null : String(r.value) === '1');
 
   function gates() {
     const known = shareKnown(), h = health(), all = [];
@@ -105,7 +105,7 @@
     const inRows = list.map((s, i) => {
       const [how, word] = SOURCE[s.state] || ['held', s.state];
       return `<button type="button" class="nx-nd-in" data-node-source="${i}" data-state="${esc(s.state)}" aria-pressed="${picked === `source${i}`}">`
-        + `<span class="nx-nd-line"><b>${esc(s.name)}</b>${stamp(how, word)}</span><span class="nx-nd-sub">${esc(s.state === 'ok' && s.age ? `Heard ${s.age} ago` : s.detail || '')}</span></button>`;
+        + `<span class="nx-nd-line"><b>${esc(s.name)}</b>${stamp(how, word)}</span><span class="nx-nd-sub">${esc(s.state === 'ok' && s.age ? `Heard ${s.age}` : s.detail || '')}</span></button>`;
     }).join('') || (src === undefined ? LATER : '<p class="nx-nd-quiet">The key of this node shows what comes in.</p>');
     const out = gates().map(g => {
       const can = g.pausable && unlocked() && g.state !== 'unknown' && (g.open || paused.has(g.key));
@@ -229,6 +229,7 @@
   let round = 0;
   function packs() {
     const list = packRows(), box = $('nx-node-packs');
+    if (!list.some(p => p.id === chosen)) chosen = null;            /* a pack that left the list is put down */
     if (!list.length) { box.innerHTML = '<p class="nx-nd-quiet">The node did not list its packs.</p>'; $('nx-node-pack').innerHTML = ''; return; }
     const cell = (p, i, c) => `<button type="button" class="nx-nd-pack" data-node-pack="${esc(p.id)}" data-state="${stateOf(p)}" data-c="${esc(colour(p.id))}"${c ? ` data-x="${c[0].toFixed(3)}" data-y="${c[1].toFixed(3)}"` : ''} aria-pressed="${chosen === p.id}">`
       + `<svg viewBox="0 0 100 115.47" aria-hidden="true" focusable="false"><path d="${HEXAGON}"/></svg><span>${esc(say(p.name))}</span></button>`;
@@ -284,15 +285,17 @@
   }
 
   /* ---- how far back ---- */
-  const KIND = { sensor: 'Sensors', model: 'Models', map: 'The map' };
+  /* the node's kinds (docs/site/concepts.md): what a reader calls each, how it is drawn, and how its values came to be */
+  const KIND = { sensor: ['Sensors', 'live', 'Measured'], child: ['Nodes that report here', 'live', 'Measured'], model: ['Models', 'model', 'Modelled'],
+    map: ['The map', 'partial', 'Mapped'], portal: ['Public data', 'partial', 'Published'], peer: ['Other nodes', 'partial', 'Shared'],
+    survey: ['What people told it', 'partial', 'Told'], facility: ['Places', 'partial', 'Listed'] }, OTHER = ['Other sources', 'partial', 'Kept'];
   function reach() {
     const box = $('nx-node-reach'), list = (got.reach || []).filter(r => r.oldest), e = got.earth || {};
     const years = (e.years || []).slice().sort();
     const at = Date.parse(((NX.data || {}).layers || {}).as_of) || Date.now();
-    const roots = list.map(r => ({ name: KIND[r.kind] || r.kind, from: Date.parse(r.oldest), since: monthly(r.oldest),
-      sub: [r.sources != null ? plural(r.sources, 'source', 'sources') : '', r.days != null ? plural(r.days, 'day', 'days') : ''].filter(Boolean).join(', '),
-      how: r.kind === 'model' ? 'model' : 'live' }));
-    if (years.length) roots.push({ name: 'The satellite', from: Date.UTC(years[0], 0, 1), since: String(years[0]), sub: plural(years.length, 'year', 'years'), how: 'model', years });
+    const roots = list.map(r => [r, ...(KIND[r.kind] || OTHER)]).map(([r, name, how, word]) => ({ name, how, word, from: Date.parse(r.oldest), since: monthly(r.oldest),
+      sub: [r.sources != null ? plural(r.sources, 'source', 'sources') : '', r.days != null ? plural(r.days, 'day', 'days') : ''].filter(Boolean).join(', ') }));
+    if (years.length) roots.push({ name: 'The satellite', from: Date.UTC(years[0], 0, 1), since: String(years[0]), sub: plural(years.length, 'year', 'years'), how: 'model', word: 'Modelled', years });
     if (!roots.length && (got.reach === undefined || got.earth === undefined)) { box.innerHTML = LATER; return; }
     if (!roots.length) { box.innerHTML = '<p class="nx-nd-quiet">Nothing is held yet.</p>'; return; }
     const W = narrow() ? 320 : 640, G = 66, D = 210, age = t => Math.max(0, at - t) / (365.25 * 24 * 36e5);
@@ -308,7 +311,7 @@
     const credit = ((e.imagery || {}).credit || []).join(' ');
     box.innerHTML = `<div class="nx-screen nx-nd-screen"><svg class="nx-nd-roots" viewBox="0 0 ${W} ${G + D}" role="img" aria-label="How far back each source goes, drawn as roots under the node">`
       + `<path class="nx-nd-house-hex" d="${hex(from, 26, 22)}"/><path class="nx-nd-ground" d="M0 ${G}H${W}"/>${lines}${drawn}</svg>`
-      + `<ul class="nx-nd-under">${roots.map(r => `<li><b>${esc(r.name)}</b><span>since ${esc(r.since)}</span><span>${esc(r.sub)}</span>${stamp(r.how, r.how === 'model' ? 'Modelled' : 'Measured')}</li>`).join('')}</ul></div>`
+      + `<ul class="nx-nd-under">${roots.map(r => `<li><b>${esc(r.name)}</b><span>since ${esc(r.since)}</span><span>${esc(r.sub)}</span>${stamp(r.how, r.word)}</li>`).join('')}</ul></div>`
       + `<p class="nx-nd-note">The deeper a root goes, the older its first value.${credit ? ` ${esc(credit)}` : ''}</p>`;
   }
 
@@ -398,6 +401,7 @@
   function draw() {
     if ($('nx-node').hidden) return;
     head(); flow(); reading(); sensors(); packs(); index(); reach(); around(); kept(); take(); running(); limits();
+    if (window.NXCells) NXCells.draw();
   }
 
   /* ---- what is pressed ---- */
@@ -437,5 +441,5 @@
     if (!r !== !round) packs(); else if (r) { round = r; settle(at, r); }
   });
   NX.on('data', () => { if (!$('nx-node').hidden) load(); });
-  NX.door('node', { title: 'node', open: () => { load(); }, draw: () => {} });
+  NX.door('node', { title: 'node', open: () => { load(); }, close: () => { if (window.NXCells) NXCells.leave(); }, draw: () => {} });
 })();

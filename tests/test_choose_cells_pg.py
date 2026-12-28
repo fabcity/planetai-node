@@ -29,6 +29,7 @@ from psycopg.rows import dict_row  # noqa: E402
 
 import area  # noqa: E402
 import cells  # noqa: E402
+from issues import geometry as geo  # noqa: E402
 import main  # noqa: E402
 import settings  # noqa: E402
 
@@ -114,8 +115,9 @@ def seen():
     return look({"cells": [HOME]}).json()["seen"]
 
 
-def change(add=(), remove=(), at=None, **kw):
-    return keeper.post("/place/cells", json={"add": list(add), "remove": list(remove), "seen": at or seen()}, **kw)
+def change(add=(), remove=(), at=None, aside=(), **kw):
+    return keeper.post("/place/cells", json={"add": list(add), "remove": list(remove), "aside": list(aside),
+                                               "seen": at or seen()}, **kw)
 
 
 def refused(r, status, sentence, what):
@@ -128,7 +130,10 @@ fresh()
 cells.at_start()
 before, said = table(), lines()
 a = look({"polygon": SQUARE, "rule": "middle"}).json()
-check(set(a) == {"add", "already", "refused", "seen"}, f"the look answers add, already, refused and seen: {sorted(a)}")
+check(set(a) == {"add", "already", "before", "refused", "seen", "rows"}, f"the look answers add, already, before, refused, seen and rows: {sorted(a)}")
+check([r["cell"] for r in a["rows"]] == a["add"] and all(r["ring"] == geo._row(r["cell"]) for r in a["rows"]),
+      "the look draws what it would add")
+check(a["before"] == [], f"none of them was stored: {a['before']}")
 check(a["add"] and not set(a["add"]) & TWO_RINGS and a["already"] > 0 and a["refused"] == [],
       f"a limit around the node adds what is new and counts what it has: {len(a['add'])}, {a['already']}")
 check(look({"polygon": SQUARE, "rule": "middle"}).json() == a, "the same limit gives the same list, in the same order")
@@ -248,6 +253,29 @@ check(len(grown[1]["added"]) == 12 and len(grown[2]["added"]) == 3 and grown[3][
       and grown[3]["added"] == [], f"each step carries its cells: {grown}")
 check(grown[-1]["count"] == body["of"], "the last count is today's")
 
+# ---------------------------------------------------------------- what the page draws from, so that it works out none of it
+fresh()
+cells.at_start()
+with db() as con:
+    con.execute("UPDATE node_cells SET fetched_at = now() WHERE cell = ANY(%s)", ([HOME, *R1],))
+    con.execute("UPDATE node_cells SET tried_at = now(), error = 'no answer' WHERE cell = %s", (R2[0],))
+body = keeper.get("/place/cells").json()
+rows = {r["cell"]: r for r in body["cells"]}
+check([rows[c]["map"] for c in (HOME, R1[0], R2[1], R2[0])] == ["here", "here", "coming", "failed"],
+      f"each cell says whether its map is here: {[rows[c]['map'] for c in (HOME, R1[0], R2[1], R2[0])]}")
+check(rows[HOME]["stays"] == cells.HOME_STAYS, "the node's own cell says why it stays")
+check(all(rows[c]["stays"] == cells.FLOOR for c in TWO_RINGS - {HOME}), "at nineteen nothing else may go, and says why")
+check({r["cell"] for r in body["beside"]} == set(R3) and all(r["ring"] == geo._row(r["cell"]) for r in body["beside"]),
+      "the cells touching the area, with their outlines")
+check(body["km2"] == round(sum(h3.cell_area(c, unit="km^2") for c in TWO_RINGS), 1), f"the ground it covers: {body['km2']}")
+change([T3, T4])
+rows = {r["cell"]: r for r in keeper.get("/place/cells").json()["cells"]}
+check(rows[T3]["stays"] == cells.CUT and rows[T4]["stays"] is None and rows[R2[1]]["stays"] is None,
+      f"only what may go may: {rows[T3]['stays']}, {rows[T4]['stays']}")
+change(remove=[T4])
+grown = keeper.get("/place/cells").json()["grown"]
+check(grown[-1]["removed_rows"] == [{"cell": T4, "ring": geo._row(T4)}], f"a cell taken away is still drawn: {grown[-1]}")
+
 # ---------------------------------------------------------------- the cap, and an id in capitals
 fresh({T4: "keeper", T5: "keeper"})                  # rows left from before, touching none of the nineteen
 cells.at_start()
@@ -265,8 +293,20 @@ fresh({T4: "keeper", T5: "keeper"})
 cells.at_start()
 r = look({"cells": [T3]}).json()
 check(set(r["add"]) == {T3, T4, T5} and r["refused"] == [], f"the look names the old rows that come back: {r}")
+check(r["before"] == [c for c in r["add"] if c != T3], f"and says which of them were stored before: {r}")
 done = change(r["add"], at=r["seen"]).json()
 check(done.get("added") == r["add"], f"and the change adds what the look said: {done}")
+check(done.get("rejoined") == [c for c in r["add"] if c != T3], f"and says which of them were stored before: {done}")
+back = change(remove=[T3], aside=done["rejoined"], at=done["seen"])
+check(back.status_code == 200 and set(back.json()["removed"]) == {T3, T4, T5} and back.json()["seen"] == r["seen"],
+      f"undone, the node covers what it covered before: {back.status_code} {back.text}")
+check(T3 not in table() and table().get(T4) == "keeper" and T5 in table(), f"and the old rows are still stored: {table()}")
+refused(change([T3]), 400, cells.OLDER, "a cell that brings back old rows nobody named")
+check(T3 not in table(), "nothing is written for it")
+r = change([T3, T4], remove=[T5])
+check(r.status_code == 200 and set(r.json()["added"]) == {T3, T4} and T5 not in table(), f"an old row left out by name goes: {r.text}")
+refused(change(aside=[T4]), 400, cells.CUT, "a cell set aside that still touches the node's")
+refused(change([T4], aside=[T4]), 400, cells.BOTH, "one cell added and set aside at once")
 fresh()
 cells.at_start()
 r = keeper.post(f"/place/cells/{R3[0].upper()}/claim")

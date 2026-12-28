@@ -11,6 +11,7 @@ is derived on every read, never stored, so it cannot disagree with the readings.
 from __future__ import annotations
 
 import base64
+import importlib.util
 import os
 import re
 import zlib
@@ -39,6 +40,7 @@ LOOK_FIRST = "Look again before you change the cells."
 MOVED = "The cells have changed since you looked. Look again."
 CUT = "That would cut the node's area in two."
 BOTH = "A cell cannot be added and taken away at once."
+OLDER = "That would bring back cells the node held before. Look again, then add or take away each of them by name."
 HOME_STAYS = "The cell the node stands in cannot be released."
 FLOOR = "A community node covers nineteen cells at least."
 BY_A_PERSON = "On a community node a person chooses the cells. An agent can ask for the look."
@@ -191,6 +193,13 @@ def fill(cur, home_cell: str, kind: str | None = None) -> list[str]:
     return gained
 
 
+def still_covered(cur, cell: str) -> bool:
+    """Whether the node covers this cell now. A stored cell that nothing joins to the node is not covered. The cells
+    stay as they are until this transaction ends."""
+    _lock(cur)
+    return cell in load(cur, home(float(os.environ["NODE_LAT"]), float(os.environ["NODE_LON"])))
+
+
 def next_to_fetch(cur) -> str | None:
     """The cell whose map is asked for next, or None. A cell never fetched comes first, nearest the node's own; then the
     one fetched longest ago, once it is PLACE_REFRESH_DAYS old. A cell whose last try failed waits an hour. A node that
@@ -308,13 +317,66 @@ def _grown(cur, home_cell: str, mine: set[str]) -> list[dict]:
     return steps[::-1]
 
 
+def _rows(cells: list[str]) -> list[dict]:
+    """Cells with their outlines, for a page that draws them and works out none."""
+    return [{"cell": c, "ring": geo._row(c)} for c in cells]
+
+
+def _marks(cur, home_cell: str, rows: list[dict], mine: set[str], community: bool) -> None:
+    """On each covered cell: whether its map is here, still coming or failed at the last try, and why it cannot be
+    taken away, where it cannot. A node that covers only its own cell has nothing to fetch."""
+    cur.execute("SELECT cell, fetched_at, error FROM node_cells")
+    kept = {r["cell"]: r for r in cur.fetchall()}
+    near = {c: set(h3.grid_disk(c, 1)) & mine - {c} for c in mine}
+
+    def holds_together(without: str) -> bool:     # ponytail: a walk per cell, fine at the cap of 500
+        seen, edge = {home_cell}, [home_cell]
+        while edge:
+            for n in near[edge.pop()] - seen - {without}:
+                seen.add(n)
+                edge.append(n)
+        return len(seen) == len(mine) - 1
+
+    for r in rows:
+        c = r["cell"]
+        if c not in mine:
+            continue
+        k = kept.get(c) or {}
+        r["map"] = "here" if len(mine) < 2 or k.get("fetched_at") else "failed" if k.get("error") else "coming"
+        if c == home_cell:
+            r["stays"] = HOME_STAYS
+        elif community and len(mine) <= START:
+            r["stays"] = FLOOR
+        else:
+            r["stays"] = None if not community or holds_together(c) else CUT
+
+
+def _outside() -> dict:
+    """What a new cell is sent to from this node, and how often. packs/place asks for one cell a poll: its outline goes
+    to the map server, and to Earth Engine where that is set up. With the pack off, neither is asked."""
+    import packs  # noqa: PLC0415
+    place = next((d for d in packs._enabled() if d.name == "place"), None)
+    on = place is not None and (packs._allow_code() or packs._official_on(place))
+    key = os.getenv("EE_KEY_FILE")
+    return {"map": on, "satellite": bool(on and key and os.path.exists(key) and importlib.util.find_spec("ee")),
+            "days": int(os.getenv("PLACE_REFRESH_DAYS", "30")), "seconds": int(os.getenv("POLL_SECONDS", "300"))}
+
+
 def _body(cur, home_cell: str, kind: str | None = None) -> dict:
     mine = load(cur, home_cell, kind)
     rows = states(home_cell, mine, _seen(cur), kind)
     n = held_count(rows)
-    body = {"home": home_cell, "res": RES, "cells": rows, "held": n, "of": len(rows), "community_ready": n >= START}
-    if role(kind) == "community":
+    community = role(kind) == "community"
+    covered = own(home_cell, mine, kind)
+    _marks(cur, home_cell, rows, covered, community)
+    body = {"home": home_cell, "res": RES, "cells": rows, "held": n, "of": len(rows), "community_ready": n >= START,
+            "km2": round(sum(h3.cell_area(c, unit="km^2") for c in covered), 1), "outside": _outside()}
+    if community:
+        beside = {n for c in covered for n in h3.grid_disk(c, 1)} - covered
+        body["beside"] = _rows(_outward(home_cell, beside))
         body["grown"] = _grown(cur, home_cell, mine)
+        for step in body["grown"]:
+            step["removed_rows"] = _rows(step["removed"])
     return body
 
 
@@ -411,42 +473,53 @@ def _would_hold(cur, home_cell: str, add: set[str], remove: set[str] = frozenset
     return own(home_cell, ({r["cell"] for r in cur.fetchall()} | add) - remove)
 
 
-def _change(cur, request: Request, actor: str, home_cell: str, mine: set[str], add: set[str], remove: set[str]):
-    """Add and take away together, or nothing. Answers what was added, what was taken away and what the node holds."""
+def _change(cur, request: Request, actor: str, home_cell: str, mine: set[str], add: set[str], remove: set[str],
+            aside: set[str] = frozenset(), by_name: bool = False):
+    """Add and take away together, or nothing. Answers what was added, what was taken away, what the node holds and
+    which of the added were stored before. `aside` names cells that stop counting and stay stored, as they were before
+    an earlier change joined them. `by_name` refuses to bring back a stored cell the caller did not name."""
     from area import AREA_CAP  # noqa: PLC0415
     community = role() == "community"
     if not community and add - set(ring(home_cell)):
         raise HTTPException(403, PRIVATE_FAR)
     if home_cell in remove:
         raise HTTPException(400, HOME_STAYS)
-    want = (mine | add) - remove
-    if add and len(_would_hold(cur, home_cell, add, remove)) > AREA_CAP:
+    want = (mine | add) - remove - aside
+    then = _would_hold(cur, home_cell, add, remove)
+    if add and len(then) > AREA_CAP:
         raise HTTPException(400, OVER)
+    if community and by_name and add and then - mine - add:
+        raise HTTPException(400, OLDER)
     if community and add - own(home_cell, mine | add):
         raise HTTPException(400, NOT_JOINED)
     if own(home_cell, want) != want:
         raise HTTPException(400, CUT)
-    if community and remove & mine and len(want) < START:
+    if community and (remove | aside) & mine and len(want) < START:
         raise HTTPException(400, FLOOR)
     agent = (request.headers.get("x-agent") or "")[:80]
+    stored = set()
     for c in _outward(home_cell, add - mine):
         cur.execute("INSERT INTO node_cells (cell, claimed_by) VALUES (%s, %s) ON CONFLICT (cell) DO NOTHING",
                     (c, f"agent:{agent}" if agent else "keeper"))
+        if not cur.rowcount:
+            stored.add(c)
     for c in _outward(home_cell, remove):   # an older row the node does not count goes too, so it cannot come back
         cur.execute("DELETE FROM node_cells WHERE cell = %s", (c,))
     now = load(cur, home_cell)
+    if aside and now != want:                       # one of them still touches the node's cells, so it would count
+        raise HTTPException(400, CUT)
     added, removed = _outward(home_cell, now - mine), _outward(home_cell, mine - now)
     if added or removed:
         cur.execute("INSERT INTO actions (stage, actor, note, choice) VALUES ('place', %s, %s, %s)",
                     (agent or actor[:80] or "keeper", f"added: {' '.join(added)}. removed: {' '.join(removed)}",
                      "cells:changed"))
-    return added, removed, now
+    return added, removed, now, [c for c in added if c in stored]
 
 
 @router.post("/place/cells/look")
 def look(body: dict = Body(...)):
     """{"polygon": GeoJSON, "rule": "middle"|"touch"} or {"cells": [id]}: what a change would add. Changes nothing.
-    `seen` goes back with the change."""
+    `before` are the ones in `add` that were stored already. `seen` goes back with the change."""
     from area import AREA_CAP  # noqa: PLC0415
     home_cell = _home()
     community = role() == "community"
@@ -471,21 +544,27 @@ def look(body: dict = Body(...)):
         add = then - mine                                # older rows the new cells join are named too
         if add and len(then) > AREA_CAP:
             raise HTTPException(400, OVER)
+        cur.execute("SELECT cell FROM node_cells WHERE cell = ANY(%s)", (list(add),))
+        before = {r["cell"] for r in cur.fetchall()}
     why = NOT_JOINED if community else PRIVATE_FAR
-    return {"add": _outward(home_cell, add), "already": len(wanted & mine),
+    add = _outward(home_cell, add)
+    return {"add": add, "rows": _rows(add), "before": [c for c in add if c in before], "already": len(wanted & mine),
             "refused": [{"cell": c, "why": why} for c in _outward(home_cell, wanted - joined - then)],
             "seen": _token(mine)}
 
 
 @router.post("/place/cells")
 def choose(request: Request, body: dict = Body(...), actor: str = Query("")):
-    """{"add": [id], "remove": [id], "seen": from the look} → {"added", "removed", "seen"}. ?actor=<who>. Sending the
-    two lists the other way round undoes it."""
+    """{"add": [id], "remove": [id], "seen": from the look} → {"added", "removed", "rejoined", "seen"}. ?actor=<who>.
+    `rejoined` are the added cells that were stored before. To undo, send what was removed
+    in "add", and what was added in "remove", except the rejoined ones, which go in "aside": they stop counting and
+    stay stored. A stored cell named in "remove" is dropped for good."""
     home_cell = _home()
     add, remove = _ids(body.get("add") or []), _ids(body.get("remove") or [])
-    if add or remove:
+    aside = _ids(body.get("aside") or [])
+    if add or remove or aside:
         _a_person(request)
-    if add & remove:
+    if add & (remove | aside) or remove & aside:
         raise HTTPException(400, BOTH)
     with _db() as con, con.transaction(), con.cursor() as cur:
         _lock(cur)
@@ -496,8 +575,8 @@ def choose(request: Request, body: dict = Body(...), actor: str = Query("")):
         if seen != mine:
             return JSONResponse({"detail": MOVED, "added": _outward(home_cell, mine - seen),
                                  "removed": _outward(home_cell, seen - mine), "seen": _token(mine)}, 409)
-        added, removed, now = _change(cur, request, actor, home_cell, mine, add, remove)
-    return {"added": added, "removed": removed, "seen": _token(now)}
+        added, removed, now, rejoined = _change(cur, request, actor, home_cell, mine, add, remove, aside, by_name=True)
+    return {"added": added, "removed": removed, "rejoined": rejoined, "seen": _token(now)}
 
 
 @router.post("/place/cells/{cell}/claim")

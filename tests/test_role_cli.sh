@@ -24,6 +24,8 @@ esac
 exit 0
 STUB
 chmod +x "$t/stub/docker"
+# curl: the node answers, with nothing to say until a test gives it something
+printf '#!/bin/sh\necho "{}"\n' > "$t/stub/curl"; chmod +x "$t/stub/curl"
 run() { PATH="$t/stub:/usr/bin:/bin:/usr/local/bin" PLANETAI_HOME="$D" CALLS="$t/calls" bash "$D/bin/planetai" role "$@" </dev/null 2>&1; }
 
 printf 'NODE_NAME=t\nNODE_KIND=home\n' > "$D/.env"
@@ -64,6 +66,7 @@ grep -qF 'This node may hold indoor sensors (the count could not be read).' <<<"
 cat > "$t/stub/curl" <<'STUB'
 #!/bin/sh
 case "$*" in
+  *place/cells*) echo "$*" >> "$CALLS"; [ -z "${CELLS_FAIL:-}" ] || exit 28; echo '{"cells":[{"state":"home","map":"here"},{"state":"held","map":"here"},{"state":"held","map":"coming"},{"state":"held","map":"failed"},{"state":"held","map":"failed"},{"state":"open","map":null}]}'; exit 0;;
   *"-X PUT"*) while [ $# -gt 0 ]; do [ "$1" = -d ] && echo "$2" >> "$PUTS"; shift; done; printf '\n200'; exit 0;;
 esac
 cat "$SETTINGS"
@@ -87,6 +90,12 @@ out="$(runp --yes community)"
 grep -qF '"SHARE_LEVEL":"open"' "$t/puts" && grep -qF '"ALERT_LEVEL":"act"' "$t/puts" && ok "community.env sets its runtime keys through the settings" || bad "puts: $(cat "$t/puts" 2>/dev/null) out=$out"
 grep -qF '"PACKS_ENABLED":"smartcitizen,air-quality,nearby,forecast,coast,fire,hydro,place,index"' "$t/puts" \
   && ok "its packs are added after the ones already on" || bad "packs: $(cat "$t/puts" 2>/dev/null)"
+grep -qF 'It covers 5 cells, 1 still being fetched, 2 not fetched at the last try.' <<<"$out" && ok "it ends saying how many cells are covered, still being fetched, and not fetched" || bad "cells: $out"
+grep -qE -- '--max-time [0-9]+ .*place/cells' "$t/calls" && ok "each ask for the cells has a time limit" || bad "no time limit: $(grep place/cells "$t/calls")"
+printf 'NODE_NAME=t\nNODE_KIND=home\nADMIN_TOKEN=x\n' > "$D/.env"; settings "smartcitizen"
+late="$(CELLS_FAIL=1 CELLS_WAIT=2 runp --yes community)" && grep -q 'Add more at http://localhost:' <<<"$late" && ! grep -q 'It covers' <<<"$late" \
+  && ok "a node that does not answer in time still gets the address, and the command succeeds" || bad "late: $late"
+grep -qE 'Add more at http://localhost:[0-9]+/\?layout=next#node' <<<"$out" && ok "and where to add more" || bad "where: $out"
 printf 'NODE_NAME=t\nNODE_KIND=community\nADMIN_TOKEN=x\n' > "$D/.env"; settings ""; rm -f "$t/puts"
 runp --yes private >/dev/null
 grep -q PACKS_ENABLED "$t/puts" && bad "an empty PACKS_ENABLED was narrowed" || ok "an empty PACKS_ENABLED is left alone"
