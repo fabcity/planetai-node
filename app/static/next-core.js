@@ -15,7 +15,7 @@ const NX = (() => {
   const auth = () => (token() ? { authorization: 'Bearer ' + token() } : {});
 
   const data = { health: null, layers: null, issues: null, alerts: null, actions: null };
-  const state = { phase: 'loading', viewOnly: true, why: '', has: {} };   /* has: what a tab asked the node for and did not get, `map: false` */
+  const state = { phase: 'loading', viewOnly: true, why: '', missed: {}, has: {} };   /* has: what a tab asked the node for and did not get, `map: false` */
   let starting = false, soon = 0;                          /* a 503: just after a restart, for a moment */
   let fault = false;                                       /* silent, but it did answer: with an error of its own */
 
@@ -103,15 +103,17 @@ const NX = (() => {
 
   const shut = e => e.status === 401 || e.status === 403;
   async function live() {
-    const may = !!token(), soft = path => get(path).catch(() => null);
+    const may = !!token(), own = (path, was) => (may ? kept(path, was) : [null, false]);   /* missed: which of the two did not arrive this time */
     const [health, layers, issues, alerts, actions] = await Promise.allSettled([get('health'), get('layers'), get('issues'),
-      may ? soft('alerts?limit=500') : null, may ? soft('actions?limit=2000') : null]);
+      own('alerts?limit=500', data.alerts), own('actions?limit=2000', data.actions)]);
     if (health.status === 'fulfilled') data.health = health.value;
     state.viewOnly = !token();
     if (state.viewOnly) data.alerts = data.actions = null;
     const no = [layers, issues].filter(a => a.status === 'rejected').map(a => a.reason);
     if (no.length) throw no.find(shut) || no[0];
-    Object.assign(data, { layers: layers.value, issues: issues.value, alerts: alerts.value, actions: actions.value });
+    Object.assign(data, { layers: layers.value, issues: issues.value });
+    if (!state.viewOnly) [data.alerts, data.actions] = [alerts.value[0], actions.value[0]];
+    state.missed = state.viewOnly ? {} : { alerts: alerts.value[1], actions: actions.value[1] };
     state.phase = 'ready';
   }
   async function recorded(name) {

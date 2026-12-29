@@ -55,7 +55,8 @@ def days(q: dict) -> dict:
 def series(q: dict) -> dict:
     metric, n = (q.get("metric") or ["pm25"])[0], int((q.get("hours") or ["24"])[0])
     said = [r for r in rows() if r["metric"] == metric and r["mean"] is not None]
-    buckets = sorted({r["bucket"] for r in rows()})[-n:]
+    last = max((r["bucket"] for r in rows()), default=None)
+    buckets = [last - timedelta(hours=k) for k in reversed(range(n))] if last else []      # an hour nobody read is an empty hour
 
     def mean(bucket, want):
         got = [r["mean"] for r in said if r["bucket"] == bucket and want(r)]

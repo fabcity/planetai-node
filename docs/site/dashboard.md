@@ -499,8 +499,8 @@ what can be used and what counts as now, opens a few lines that explain the draw
   when it is from.
 - **Its week.** Seven days, hour by hour, for each issue and distance, with its usual line, the hours past it and the
   highest hour. Press, drag or use the arrow keys to read an hour. An hour with no reading is left empty and says so.
-- **Who reads what.** The stations by distance. Press a kind of reading to see who sends it.
-- **Models and pictures.** What a model, a map or a satellite says about your place, newest first.
+- **Who reads what.** The stations by distance, and apart from them any whose distance the node does not know. Press a kind of reading to see who sends it.
+- **Models and pictures.** What a model, a map or a satellite says about your place, newest first. If the node forecasts its own readings, each forecast says how far off it has been on average.
 - **The ledger.** The last 30 days as a calendar, the last 200 alerts by rule, and what was done and whether it worked.
   A screen with no token sees only what the node would tell a stranger.
 - **What can be used.** A flower for each layer with five petals: it has a date, it is on time, it has no gaps, a second
