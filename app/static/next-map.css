@@ -12,17 +12,17 @@
 .nx-map-over { clip-path: inset(0 0 0 calc(22px + (100% - 44px) * var(--nx-seam, .5))); pointer-events: none; }
 .nx-map-year { object-fit: contain; background: var(--nx-ground); }
 .nx-map-split .nx-map-stage::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(21px + (100% - 44px) * var(--nx-seam, .5)); width: 2px; background: var(--nx-ink); box-shadow: 0 0 0 1px var(--nx-ground); pointer-events: none; }
-.nx-map-seam { position: absolute; z-index: 2; left: 0; bottom: 150px; width: 100%; height: 44px; min-height: 0; margin: 0; padding: 0; border: 0; appearance: none; background: none; pointer-events: none; }
+.nx-map-seam { position: absolute; z-index: 2; left: 0; top: 30%; width: 100%; height: 44px; min-height: 0; margin: 0; padding: 0; border: 0; appearance: none; background: none; pointer-events: none; }
 .nx-map-seam::-webkit-slider-thumb { appearance: none; width: 44px; height: 44px; border: 2px solid var(--nx-ink); border-radius: 0; background: var(--nx-ground); pointer-events: auto; cursor: ew-resize; }
-.nx-map-split .nx-map-stage::before { content: "◂ ▸"; position: absolute; z-index: 3; bottom: 150px; left: calc((100% - 44px) * var(--nx-seam, .5)); width: 44px; height: 44px; display: grid; place-items: center; font: 700 14px/1 var(--mono); color: var(--nx-ink); pointer-events: none; }
+.nx-map-split .nx-map-stage::before { content: "◂ ▸"; position: absolute; z-index: 3; top: 30%; left: calc((100% - 44px) * var(--nx-seam, .5)); width: 44px; height: 44px; display: grid; place-items: center; font: 700 14px/1 var(--mono); color: var(--nx-ink); pointer-events: none; }
 .nx-map-seam::-moz-range-thumb { width: 40px; height: 40px; border: 2px solid var(--nx-ink); border-radius: 0; background: var(--nx-key); pointer-events: auto; cursor: ew-resize; }
 .nx-map-scale, .nx-map-credit { position: absolute; z-index: 1; bottom: 8px; font: 500 12px/1.4 var(--mono); pointer-events: none; }
 .nx-map-scale { left: 208px; display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: var(--nx-ground); }
 .nx-map-scale:empty { display: none; }
 .nx-map-scale span { width: 96px; height: 7px; border: 2px solid var(--nx-ink); border-top: 0; }
-.nx-map-credit { right: calc(min(340px, 30%) + 24px); max-width: calc(100% - 380px - min(340px, 30%)); margin: 0; text-align: right; color: var(--nx-mute); background: var(--nx-ground); padding: 4px 8px; }
+.nx-map-credit { right: calc(min(340px, 30%) + 24px); max-width: calc(100% - 424px - min(340px, 30%)); margin: 0; text-align: right; color: var(--nx-mute); background: var(--nx-ground); padding: 4px 8px; }
 .nx-map-credit:empty { display: none; }
-.nx-map-shut .nx-map-credit { right: 12px; max-width: calc(100% - 380px); }
+.nx-map-shut .nx-map-credit { right: 12px; max-width: calc(100% - 412px); }
 .nx-map-fullkey { position: absolute; z-index: 2; top: 12px; right: calc(min(340px, 30%) + 24px); width: 48px; min-height: 48px; padding: 0; border: 1px solid var(--nx-ink); font-size: 19px; }
 .nx-map-shut .nx-map-fullkey { right: 96px; }
 
@@ -35,8 +35,8 @@
 .nx-map-group .nx-tool[aria-pressed="true"]::before { content: ""; flex: none; width: 7px; height: 7px; background: var(--nx-lamp); }
 .nx-map-hid { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.nx-map-legend { position: absolute; z-index: 1; bottom: 64px; left: 208px; display: flex; flex-wrap: wrap; gap: 4px 16px; max-width: calc(100% - 232px - min(340px, 30%)); margin: 0; padding: 8px 12px; list-style: none; background: var(--nx-ground); border: 1px solid var(--nx-wire); font: 500 12px/1.5 var(--mono); }
-.nx-map-shut .nx-map-legend { max-width: calc(100% - 220px); }
+.nx-map-legend { position: absolute; z-index: 1; top: 12px; left: 208px; display: flex; flex-wrap: wrap; gap: 4px 16px; max-width: calc(100% - 300px - min(340px, 30%)); margin: 0; padding: 8px 12px; list-style: none; background: var(--nx-ground); border: 1px solid var(--nx-wire); font: 500 12px/1.5 var(--mono); }
+.nx-map-shut .nx-map-legend { max-width: calc(100% - 370px); }
 .nx-map-legend:empty { display: none; }
 .nx-map-legend li { display: flex; align-items: center; gap: 7px; }
 .nx-map-legend i { flex: none; width: 11px; height: 11px; }
@@ -113,7 +113,6 @@ button.nx-map-layer:hover { background: var(--nx-key-on); }
   .nx-map-top { flex-direction: column; align-items: stretch; }
   .nx-map-said { flex: none; }
   .nx-map-credit, .nx-map-shut .nx-map-credit { position: static; max-width: none; margin: 0; padding: 6px 10px; text-align: left; }
-  .nx-map-seam, .nx-map-split .nx-map-stage::before { bottom: 12px; }
   .nx-map-fullkey, .nx-map-shut .nx-map-fullkey { top: 8px; right: 8px; }
   .nx-map-keys, .nx-map-legend, .nx-map-shut .nx-map-legend, .nx-map-panel, .nx-map-shut .nx-map-panel { position: static; width: auto; max-width: none; max-height: none; overflow: visible; margin: 10px 0 0; }
   .nx-map-keys { display: flex; flex-direction: column; }

@@ -56,10 +56,11 @@
   const GROUND = ['the plan', 'its own cell', 'the rings', 'the wide ring'];
   const refused = {};
   let lentNow = false;                     /* a token was sent for something held here */
+  let emptied = 0;                         /* how many times all of it was put away */
   async function fetched(word, ask, keep) {
-    const lent = LENT[word], before = refused[word], had = !NX.state.viewOnly;
+    const lent = LENT[word], before = refused[word], had = !NX.state.viewOnly, when = emptied;
     /* The ground can still be open to a screen without a token, so it goes only when its own read is refused. */
-    const old = () => lent && (refused[word] !== before || (had && NX.state.viewOnly && !GROUND.includes(word)));
+    const old = () => lent && (refused[word] !== before || emptied !== when || (had && NX.state.viewOnly && !GROUND.includes(word)));
     try {
       const v = await (typeof ask === 'string' ? NX.get(ask) : ask());
       if (!old()) { keep(v); if (lent && had) lentNow = true; }
@@ -72,7 +73,9 @@
   function putAway() {
     if (!lentNow || !NX.state.viewOnly) return;
     lentNow = false;
+    emptied += 1;
     for (const lent of Object.values(LENT)) lent();
+    if (loading) loading = loading.then(read);       /* what is on its way was asked for with that key, so it is asked for again */
   }
   async function marks() {
     const all = [];
@@ -146,7 +149,7 @@
   };
   const fitRing = ring => { if (map && ring) map.fitBounds(boundsOf(ring.map(([lat, lon]) => [lon, lat])), { padding: 24, animate: false }); };
   const fitNode = () => { const at = middle(); if (map && at) map.fitBounds(boundsOf(at.ring), { padding: 60, animate: false }); };
-  const marksDrawn = () => collection(got.marks.map(m => feature(m.geometry, { colour: got.palette[m.colour] || css('--nx-ink'), kind: m.kind })));
+  const marksDrawn = () => collection(got.marks.map(m => feature(m.geometry, { colour: got.palette[m.colour] || css('--nx-ink'), kind: m.kind, id: m.id })));
   const measureDrawn = () => collection(points.map(p => feature({ type: 'Point', coordinates: p }))
     .concat(points.length > 1 ? [feature({ type: 'LineString', coordinates: points })] : []));
   const chosenDrawn = () => collection(cells().features.filter(f => f.properties.n === state.cell));
@@ -358,10 +361,10 @@
     return out.join('');
   }
   function credit() {
-    const m = meta();
+    const m = meta(), at = () => (got.km[state.size] || {}).map_at;
     if (state.year && picture) return (((got.earth || {}).imagery || {}).credit || [''])[0];
     const by = {
-      plan: () => `© OpenStreetMap contributors, plan of ${date((got.km[state.size] || {}).map_at)}${planHas(SEEN) ? ' · Google Open Buildings V3 (CC BY 4.0)' : ''}`,
+      plan: () => `© OpenStreetMap contributors${at() ? `, plan of ${date(at())}` : ''}${planHas(SEEN) ? ' · Google Open Buildings V3 (CC BY 4.0)' : ''}`,
       streets: () => { const s = m.vector || {}; return `${s.attribution || ''}${s.fetched ? `, fetched ${date(s.fetched)}` : ''}`; },
       satellite: () => { const s = m.imagery || {}; return `${s.attribution || ''}${s.from ? `, ${date(s.from)} to ${date(s.to)}` : ''}${s.metres_per_pixel ? ` · ${num(s.metres_per_pixel)} m a pixel` : ''}`; },
       drone: () => ((m.drone || {}).mosaics || []).map(d => `${d.provider}, ${d.title}, ${date(d.date)}`).join(' · '),
@@ -599,6 +602,10 @@
     render();
   }
 
-  NX.map = { add: part => { parts.push(part); render(); }, draw: render, address };
+  NX.map = {
+    add: part => { parts.push(part); render(); }, draw: render, address,
+    pixel: at => map.project(at),
+    under: (point, layers) => (map.queryRenderedFeatures(point, { layers })[0] || {}).properties || null,
+  };
   NX.door('map', { title: 'map', open, draw });
 })();
