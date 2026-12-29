@@ -8,7 +8,7 @@
 #   bash tests/visual/gate.sh doors      one part: page, overflow-1, overflow-2, doors or place
 #
 # Not in tests/all: Playwright lives in planetai-design's node_modules, not this repo's, so `make
-# test` must not depend on it. CI runs it as its own job, `visual` in .github/workflows/lint.yml,
+# test` must not depend on it. CI runs it as its own job, `visual` in .github/workflows/visual.yml,
 # against planetai-design at data/frozen_layer.txt's pin. Until 28 Sep 2026 nothing did, and it
 # was red from v0.73 to v0.75.6 under a green release. Run it before shipping as well.
 set -euo pipefail
@@ -26,7 +26,7 @@ OUT="${PAI_OUT:-/tmp/pai-gate}"; mkdir -p "$OUT"
 export PAI_STATIC="$PWD/app/static" PAI_OUT="$OUT" PAI_DESIGN_REPO="$DESIGN" PAI_Q="?fixture=node1-2026-10-06-figures"
 
 # The parts. One after another the gate took 20 minutes on CI's Mac, and every pull request waited on it, so CI runs
-# the five parts side by side (the `visual` matrix in lint.yml), each a few minutes. No argument runs them all, here and
+# the five parts side by side (the `visual` matrix in visual.yml), each a few minutes. No argument runs them all, here and
 # before shipping. A part name nobody knows is an error, never an empty green run. Every check below is in exactly one
 # part; a new check goes in one of them too, or it runs only on a laptop.
 PART="${1:-all}"
