@@ -503,22 +503,30 @@ def test_another_base_drops_the_year_that_is_still_on_its_way():
 
 def test_the_speed_check_tells_a_slow_machine_from_a_slow_map():
     """A slow reading counts against the map only when a plain colour is quick beside it, and a slow map never passes."""
-    prog = """import { timed } from './tools/frames.mjs';
-    const run = async (map, plain, slow) => { let i = 0, j = 0, clock = 0;
+    prog = """let fresh = 0;
+    const copy = () => import(`./tools/frames.mjs?${fresh += 1}`);
+    const run = async (map, plain, slow, own = copy()) => { const { timed } = await own; let i = 0, j = 0, clock = 0;
       return timed({ frame: async () => { clock += 5000; return map[Math.min(i++, map.length - 1)]; }, plain: async () => plain[Math.min(j++, plain.length - 1)],
         wait: async ms => { clock += ms; }, now: () => clock, slow }); };
     const all = [await run([30], [90]), await run([70], [17]), await run([70, 70, 70, 80, 70, 40], [83]), await run([70], [83]), await run([70], [83, 17]),
-      await run([83, 67, 67, 67, 67, 50], [50]), await run([70], [33]), await run([0.9], [90], 1), await run([1.2], [17], 1)];
+      await run([83, 67, 67, 67, 67, 50], [50]), await run([70], [33]), await run([0.9], [90], 1), await run([1.2], [17], 1),
+      await run([83], [100, 17, 100])];
+    const one = copy(); for (const [map, plain] of [[[83], [100]], [[83], [100]], [[83, 40], [100]], [[30], [100]], [[83], [17]]]) all.push(await run(map, plain, undefined, one));
     console.log(JSON.stringify(all.map(r => [r.verdict, r.gaps.length])));"""
     r = subprocess.run(["node", "--input-type=module", "-"], input=prog, capture_output=True, text=True, check=False, timeout=60)
     assert r.returncode == 0, r.stderr[-1500:]
-    quick, slow_map, slow_then_quick, slow_machine, slow_once, no_room, never_room, own_quick, own_slow = json.loads(r.stdout)
+    quick, slow_map, slow_then_quick, slow_machine, slow_once, no_room, never_room, own_quick, own_slow, stray, *after = json.loads(r.stdout)
     assert quick == ["quick", 1] and slow_map == ["slow", 5], (quick, slow_map)
     assert slow_then_quick == ["quick", 6], slow_then_quick
     assert slow_machine[0] == "slow machine" and slow_machine[1] > 5, slow_machine
     assert slow_once[0] == "slow", slow_once
     assert no_room == ["quick", 6], f"a plain colour that takes the map's whole allowance is no quick machine: {no_room}"
     assert never_room[0] == "slow machine", never_room
+    assert stray[0] == "slow machine", f"one quick plain colour among slow ones does not blame the map: {stray}"
+    first, second, soon, at_once, still_slow = after
+    assert first[0] == second[0] == "slow machine" and 1 < second[1] < first[1] / 3, f"the run has failed by then, the next ones wait less: {after}"
+    assert soon == ["quick", 2] and at_once == ["quick", 1], after
+    assert still_slow == ["slow", 5], f"a slow map keeps its name after a slow machine: {after}"
     assert own_quick == ["quick", 1] and own_slow == ["slow", 5], f"a check with a limit of its own: {own_quick}, {own_slow}"
 
 
