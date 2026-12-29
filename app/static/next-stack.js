@@ -73,15 +73,15 @@ const NXStack = (() => {
   /* The satellite comes as pixels, and with them the reach of the square. The square's fill the sheet, with the cells'
      outline over them once another shape has brought it. The cells' own pixels have the box round that outline for edges,
      so they wait for it and are cut to it. */
-  const pictured = ({ src, half }) => {
+  const pictured = ({ src, half }, own = '') => {     /* `own` sets one stack's cut apart from another's */
     const found = [...frames.values()].find(f => f && reach(f.outline));
     const image = (box, cut = '') => `<image href="${esc(src)}" ${box} preserveAspectRatio="none"${cut}/>`;
     if (half > 0) return lay(trimmed(image(BOX) + (found ? paths('nx-cells', found.outline, 'Z', HALF / half) : '')));
     if (!found) return '';
     const { outline } = found, scale = HALF / reach(outline), at = outline.flatMap(south).map(p => p.map(v => v * scale));
     const [x, y] = [0, 1].map(i => at.reduce(([a, b], p) => [Math.min(a, p[i]), Math.max(b, p[i])], [Infinity, -Infinity]));
-    return lay(`<clipPath id="nx-own">${paths('', outline, 'Z', scale)}</clipPath>`
-      + image(`x="${x[0].toFixed(0)}" y="${y[0].toFixed(0)}" width="${(x[1] - x[0]).toFixed(0)}" height="${(y[1] - y[0]).toFixed(0)}"`, ' clip-path="url(#nx-own)"')
+    return lay(`<clipPath id="nx-own${own}">${paths('', outline, 'Z', scale)}</clipPath>`
+      + image(`x="${x[0].toFixed(0)}" y="${y[0].toFixed(0)}" width="${(x[1] - x[0]).toFixed(0)}" height="${(y[1] - y[0]).toFixed(0)}"`, ` clip-path="url(#nx-own${own})"`)
       + paths('nx-cells', outline, 'Z', scale));
   };
   /* Asked once, from the node only: the square of ground the sheet covers. The node answers with the cells alone, and no
@@ -97,6 +97,7 @@ const NXStack = (() => {
           if (kept !== frames) return;                     /* the screen was locked while this was on its way */
           kept.set(href, pixels ? { src: URL.createObjectURL(got.pixels), half: got.half } : got);
           if (drawn) draw(drawn.el, drawn.layers, drawn.chosen, drawn.lit);
+          NX.emit('sheets');     /* for a stack that is not Now's */
           NX.emit('frame');                                /* the Wall draws the same sheets */
         })
         .catch(e => { if (e.status !== 404) kept.delete(href); });
@@ -105,9 +106,9 @@ const NXStack = (() => {
   }
 
   const kind = l => { const k = (l.drawing || {}).kind; return KINDS.includes(k) ? k : 'hexagons'; };
-  const onSheet = (l, lit) => {
+  const onSheet = (l, lit, at) => {
     const href = l.figure && (l.drawing || {}).href, k = kind(l), frame = href && framed(href, k === 'picture');
-    return (frame && (k === 'picture' ? pictured(frame) : shapes(frame, k))) || plain(l, lit);
+    return (frame && (k === 'picture' ? pictured(frame, at) : shapes(frame, k))) || plain(l, lit);
   };
   const sheet = (attr, inside, k = '') => `<svg class="nx-sheet" viewBox="${-A} ${-B} ${2 * A} ${2 * B}" aria-hidden="true" focusable="false"${k ? ` data-kind="${k}"` : ''}>`
     + `<path class="nx-plate" ${attr} d="${SHEET}"/>${inside}<path class="nx-edge" d="${SHEET}"/></svg>`;
@@ -151,9 +152,9 @@ const NXStack = (() => {
         : `<span class="nx-kl"><span class="nx-long">${esc(say(l.reason))}</span><span class="nx-short">no figures yet</span></span> `)
       + asking(l) + ARROW + '</button>';
   }
-  const layer = (l, lit, chosen) => ({
+  const layer = (l, lit, chosen, at) => ({
     colour: l.colour, on: l.key === chosen, gone: !l.figure,
-    inside: sheet(`data-layer="${esc(l.key)}"`, onSheet(l, l.key === chosen && lit) + (l.figure ? `<path class="nx-mid" d="${mark(3)}"/>` : ''), kind(l)) + key(l, l.key === chosen),
+    inside: sheet(`data-layer="${esc(l.key)}"`, onSheet(l, l.key === chosen && lit, at) + (l.figure ? `<path class="nx-mid" d="${mark(3)}"/>` : ''), kind(l)) + key(l, l.key === chosen),
   });
   const rest = hidden => ({
     colour: '', on: false, gone: true,
@@ -161,6 +162,11 @@ const NXStack = (() => {
       + `<span class="nx-kl">${hidden.map(l => esc(say(l.name))).join(', ')}</span>${ARROW}</button>`,
   });
 
+  /* Each lies over the ones below it, and the one above the open sheet leaves it room to lie whole. */
+  const stacked = all => `<ol class="nx-lays">${all.map((r, i) => `<li class="nx-lay${r.on ? ' on' : ''}${r.gone ? ' gone' : ''}${(all[i + 1] || {}).on ? ' before' : ''}" `
+    + `data-colour="${esc(r.colour)}" style="z-index:${all.length - i}">${r.inside}${i < all.length - 1 ? RISE : ''}</li>`).join('')}</ol>`;
+  /* The same sheets for another page: the layers it names, none of them open. */
+  const sheets = (layers, at) => stacked(layers.map(l => layer(l, null, null, at)));
   function draw(el, layers, chosen, lit) {
     const hidden = layers.filter(l => l.more), first = layers.filter(l => !l.more);
     if (chosen !== last && hidden.some(l => l.key === chosen)) open = true;
@@ -168,11 +174,8 @@ const NXStack = (() => {
     const all = first.map(l => layer(l, lit, chosen));
     if (hidden.length) all.push(rest(hidden));
     if (open) all.push(...hidden.map(l => layer(l, lit, chosen)));
-    /* Each lies over the ones below it, and the one above the open sheet leaves it room to lie whole. */
-    const rows = all.map((r, i) => `<li class="nx-lay${r.on ? ' on' : ''}${r.gone ? ' gone' : ''}${(all[i + 1] || {}).on ? ' before' : ''}" `
-      + `data-colour="${esc(r.colour)}" style="z-index:${all.length - i}">${r.inside}${i < all.length - 1 ? RISE : ''}</li>`);
     const held = el.contains(document.activeElement) ? document.activeElement.dataset : null;
-    el.innerHTML = `<ol class="nx-lays">${rows.join('')}</ol><p class="nx-foot"><span>ONE GROUND, A SHEET FOR EACH READING</span> <span>PRESS A SHEET, OR ITS KEY, TO OPEN IT</span></p>`;
+    el.innerHTML = `${stacked(all)}<p class="nx-foot"><span>ONE GROUND, A SHEET FOR EACH READING</span> <span>PRESS A SHEET, OR ITS KEY, TO OPEN IT</span></p>`;
     if (held) {
       const again = [...el.querySelectorAll('button')].find(b => b.dataset.layer === held.layer && b.dataset.more === held.more);
       if (again) again.focus({ preventScroll: true });
@@ -191,6 +194,6 @@ const NXStack = (() => {
     may = now;
   });
 
-  /* one sheet's drawing alone, for a screen that lays the sheets out its own way */
-  return { draw, badge: w => badge(badged(w)), face: l => onSheet(l, '') };
+  /* `face` is one sheet's drawing alone, for a screen that lays the sheets out its own way */
+  return { draw, sheets, badge: w => badge(badged(w)), face: l => onSheet(l, '') };
 })();

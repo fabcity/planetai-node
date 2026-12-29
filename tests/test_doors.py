@@ -28,9 +28,10 @@ import main  # noqa: E402
 html = (STATIC / "doors.html").read_text()
 named = re.findall(r'(?:src|href)="/static/([^"]+)"', html)
 assert named and all(n in main.COMPANIONS for n in named), [n for n in named if n not in main.COMPANIONS]
+setup_names = re.findall(r'<script src="static/([^"]+)"', (STATIC / "setup.html").read_text())   # Set up is its own document
 for f in STATIC.glob("doors-*.js"):
     assert f.name in main.COMPANIONS, f"{f.name} is shipped but the node does not serve it"
-    assert f.name in named, f"{f.name} is served but doors.html never loads it"
+    assert f.name in named or f.name in setup_names, f"{f.name} is served but no page loads it"
 js = "".join(f.read_text() for f in STATIC.glob("doors-*.js"))
 for asset in re.findall(r"'/static/([\w.-]+)'", js):
     assert asset in main.COMPANIONS, f"a door asks for /static/{asset}, which the node does not serve"
@@ -824,7 +825,7 @@ assert on["dlg"] and on["dlg"][0][0] == "Sunday 5 October 2026" and "What was do
 assert '<table class="tbl worked">' in on["worked"] and "every ask about the air" in on["worked"] and "6 · -4.1" in on["worked"] and ">helps<" in on["worked"]
 assert "Acted on 6 times" not in on["worked"] and "data-w=" in on["worked"], "the statement and its cases open in a dialog, not in the table"
 assert 'data-f="who"' in on["who"] and "a child under five" in on["who"], "the household form lives on Node now"
-assert "admin token" in off["node"] and "#setup/screen" in off["node"] and "<table" not in off["node"] and "Sunday" not in off["node"]
+assert "admin token" in off["node"] and "?layout=setup#screen" in off["node"] and "<table" not in off["node"] and "Sunday" not in off["node"]
 com, comOff = rm["com"], rm["comOff"]
 assert "<h3>Diary</h3>" in com["node"] and "<h3>What is usual</h3>" in com["node"] and "What worked" not in com["node"] and "Who lives here" not in com["node"] \
     and not com["worked"] and not com["who"], "a community node keeps the diary and what is usual, nothing that worked and nobody who lives in it"
@@ -973,7 +974,7 @@ out.on = eval(pm.match(/const LAYERS = \[[\s\S]*?\n\];/)[0] + '; LAYERS').filter
 out.house = !/id: '(house|species)-l'/.test(pm) && /name: 'This house', ll: D\.point/.test(pm);
 out.tools = /\['From the house', 'geo\.measure', null, 'from'\]/.test(place) && !/\['inspect'/.test(pm);
 const mk = () => { const els = {}; return q => (els[q] ||= { innerHTML: '', textContent: '', clientWidth: 600, clientHeight: 600, style: {}, appendChild() {}, setAttribute() {}, onclick: null }); };
-const page = tok => ({ D, d3, $: mk(), console, Response, DOORS_TOKEN: () => (tok ? 't' : ''), sign: id => `<svg data-s="${id}"></svg>`, UNLOCK_AT: '<a href="#setup/screen">Set up › This screen</a>',
+const page = tok => ({ D, d3, $: mk(), console, Response, DOORS_TOKEN: () => (tok ? 't' : ''), sign: id => `<svg data-s="${id}"></svg>`, UNLOCK_AT: '<a href="?layout=setup#screen">Set up › This screen</a>',
   doorsFetch: p => Promise.resolve(!tok ? new Response('{}', { status: 403 }) : new Response(JSON.stringify(
     p.startsWith('/species') ? { species: [{ key: 3152559, name: 'Hibiscus rosa-sinensis L.', rank: 'SPECIES', count: 2, images: 1, others: 14 }] }
     : p.startsWith('/captures') ? [{ id: 2, outside: false, analysis: { confirmed_by: 'T', findings: [{ taxon: { key: 3152559 } }] } }] : {}), { status: 200 })) });
@@ -1014,7 +1015,7 @@ print("doors: Place opens with five layers on: the street, the node's cell, its 
 assert pp["house"] and pp["tools"], "the house is named on the map; From the house is a tool in the right column, Inspect is gone"
 assert '<table class="tbl species">' in pp["sp"] and "gbif.org/species/3152559" in pp["sp"] and "in the seven cells" in pp["sp"] \
     and "14 in the seven cells" in pp["sp"], pp["sp"]
-assert "<table" not in pp["spLocked"] and "#setup/screen" in pp["spLocked"], pp["spLocked"]
+assert "<table" not in pp["spLocked"] and "?layout=setup#screen" in pp["spLocked"], pp["spLocked"]
 print("doors: the species confirmed here are a table below the map; without the token one line says where to unlock")
 _f = pp["flat"]
 assert "<svg" in _f["map"] and 'class="house"' in _f["map"] and "This house" not in _f["map"] and "no WebGL" in _f["map"], _f["map"][:300]
@@ -1393,7 +1394,7 @@ for _sel in (".snav a{display:flex;justify-content:space-between;align-items:cen
              ".sbtn{background:none;border:1px solid var(--ink);color:var(--ink);padding:0 20px;min-width:44px;height:44px", ".lfilt button{min-height:44px",
              ".dgrid .snav{position:sticky;top:0;z-index:5;background:var(--ground);flex-wrap:wrap", ".iconbtn[aria-current=\"page\"]{"):
     assert _sel in html, f"lost: {_sel}"
-assert "gear.setAttribute('aria-current', 'page')" in (STATIC / "doors-core.js").read_text()
+assert re.search(r'id="gear"[^>]*aria-current="page"', (STATIC / "setup.html").read_text()), "Set up's own document says it is open"
 print("doors: every tab, switch and button in Data and Set up is a 44 px target; the gear shows Set up is open")
 # the Wall shows no alert answers (Tomas, 16 Oct): no row of answered alerts, no rings around the house
 _w = (STATIC / "doors-wall.js").read_text()
@@ -1402,7 +1403,7 @@ assert ".wrho" not in html
 print("doors: the Wall counts no answers to alerts, in words or rings")
 
 # a newer release is one small line in the bar, hidden until /health says so, and it opens Set up › Updates
-assert re.search(r'<header class="bar"[^>]*>.*id="relnote" href="#setup/updates"[^>]*hidden.*</header>', html, re.S)
+assert re.search(r'<header class="bar"[^>]*>.*id="relnote" href="\?layout=setup#updates"[^>]*hidden.*</header>', html, re.S)
 assert "$('#relnote').hidden = !rel.newer" in js
 print("doors: a newer release shows in the bar, and only then")
 # the Place cake (SPEC_place_microgis §5): the layers in the cake's order turned over, sky first, and no indoor sensor outside
@@ -1615,7 +1616,7 @@ async function boot(tok, o = {}) {
     return Promise.resolve(new Response(JSON.stringify(b), { status: 200 })); };
   const layer = function (props) { return { id: props && props.id, props }; };
   const c = { D: o.D || D, d3, console, Response, URL, doorsLocal: L.doorsLocal, setTimeout, clearTimeout, $: q => (els[q] ||= el()), DOORS_TOKEN: () => (tok ? 't' : ''), DOORS_AUTH: () => ({}), doorsFetch: ask,
-    UNLOCK_AT: '<a href="#setup/screen">Set up › This screen</a>', sign: id => `<svg data-s="${id}"></svg>`, prov: w => w, lastRaw: () => null, plain: s => s,
+    UNLOCK_AT: '<a href="?layout=setup#screen">Set up › This screen</a>', sign: id => `<svg data-s="${id}"></svg>`, prov: w => w, lastRaw: () => null, plain: s => s,
     hhmm: s => s, when: s => s, dLabel: s => s, dayOf: s => s, CLOCK: { reduced: () => true, on: noop, off: noop }, view: () => 'place', location: { origin: 'http://node' },
     devicePixelRatio: 1, localStorage: { getItem: () => null, setItem: noop }, requestAnimationFrame: f => setTimeout(f, 0),
     document: { documentElement: { dataset: {} }, querySelector: () => null, querySelectorAll: () => [], createElement: () => el(), getElementById: () => null, activeElement: null,

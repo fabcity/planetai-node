@@ -31,7 +31,7 @@ VIEWS.node = function () {
   const R = D.registry, h = D.health;
   const say = src => { const v = verdict(D, src);
     return `<h1 class="verdict ${v.ok ? '' : 'bad'}">${v.head}.</h1><p class="vline said" data-role="sentence">${esc(v.text)}`
-      + `${src && src.missing ? ` <a href="#setup">To finish setting up →</a>` : ''}</p>`; };
+      + `${src && src.missing ? ` <a href="?layout=setup">To finish setting up →</a>` : ''}</p>`; };
   $('#nodehead').innerHTML = `<div class="k">Node · ${esc(R.name)}, in ${esc(R.place)}</div><div id="verdict">${say(null)}</div>
     <p class="lede mono">planetai-node ${esc(h.version)} · up ${fmt(h.uptime_s / 3600, 1)} h · ${h.ingested.toLocaleString('en')} readings since the restart · cell ${esc(h.cell.id)} · ${esc(h.tz)}</p>`;
   /* asked once a draw, read by the flow and by Running: how many readings the node keeps (GET /storage, token-only)
@@ -498,7 +498,7 @@ async function running(kept) {
     ['Memory', `${gb(used)} of ${gb(mem.total_bytes)}${meter(used || 0, mem.total_bytes)}`, `${gb(mem.available_bytes)} free`],
     ...(M.temperatures || []).slice(0, 1).map(t => ['Temperature', t.zone, `${t.celsius} °C`]),
     ...(k ? [['Disk', `${gb(S.database_bytes + S.out_bytes + S.backups.bytes + S.exports_bytes)} this node · ${gb(k.free_bytes)} free of ${gb(k.total_bytes)}${meter(k.used_bytes, k.total_bytes)}`, `${years(S.days_left)} left`]] : []),
-  ] : [['The machine', 'its processor, memory and disk are the keeper’s: unlock this screen in Set up', '<a href="#setup/screen">unlock →</a>']];
+  ] : [['The machine', 'its processor, memory and disk are the keeper’s: unlock this screen in Set up', '<a href="?layout=setup#screen">unlock →</a>']];
   $('#running').innerHTML = [['Version', `planetai-node ${h.version} · schema ${h.schema}`, ''], ['Running for', 'since the last restart', `${fmt(h.uptime_s / 3600, 1)} h`],
     ['Readings taken in', h.last_poll ? `${h.polls} polls since the restart, the last at ${hhmm(h.last_poll)}` : 'no poll yet since the restart', h.ingested.toLocaleString('en')],
     ...hw,
@@ -507,7 +507,7 @@ async function running(kept) {
     ['This screen', DOORS_TOKEN() ? 'holds a token: it draws the map, the cells and the counts' : `${D.share === 'open' ? 'shared openly on this network' : 'not shared with this network'}, without a key: the map, the cells and the counts stay on the node`,
       DOORS_TOKEN() ? 'unlocked' : 'view only']]
     .map(([t, s2, c]) => `<div class="lrow"><span class="t">${t}</span><span class="s">${t === 'The machine' || /class="nm"/.test(s2) ? s2.replace(/^([^<]*)/, m => esc(m)) : esc(s2)}</span><span class="c">${/^<a /.test(c) ? c : esc(c)}</span></div>`).join('')
-    + `<p class="fine">${M ? 'The machine as the node’s containers see it. ' : ''}<a href="#setup/machine">Set up → Machine</a> has all of it, and how long the disk lasts.</p>`;
+    + `<p class="fine">${M ? 'The machine as the node’s containers see it. ' : ''}<a href="?layout=setup#machine">Set up → Machine</a> has all of it, and how long the disk lasts.</p>`;
 }
 
 

@@ -401,6 +401,20 @@ def test_a_late_answer_to_the_same_token_leaves_the_newer_one():
     assert "Newer source" in got[2] and "Older source" not in got[2], got[2][:600]
 
 
+def test_a_late_answer_thrown_away_does_not_take_the_reading_held():
+    """One token's reading is held, another token's comes late and is thrown away. The next failed read keeps the first."""
+    held, late, after = node("""const src = n => [{sensor_id: 'a', name: n, kind: 'model', metric: 'pm25', value: 1, ts: AS_OF}]; const real = globalThis.fetch, waits = []; let hold = false;
+      globalThis.fetch = (u, o) => (hold && String(u).startsWith('/observations') ? new Promise(yes => waits.push(n => { ANSWERS.observations = n; yes(real(u, o)); })) : real(u, o));
+      const as = async t => { STORE.planetai_admin = t; NXData.draw(); await settle(); };
+      STORE.planetai_admin = 'a'; await wake(); hold = true; await as('b'); await as('c');
+      waits[1](src('Held source')); await settle(); await settle(); const held = html('age');
+      STORE.planetai_admin = 'b'; waits[0](src('Other source')); await settle(); await settle(); STORE.planetai_admin = 'c'; const late = html('age');
+      ANSWERS.layers = {...ANSWERS.layers, as_of: '2026-10-06T12:00:00Z'}; await NX.load(); await settle(); waits[2]('down'); await settle(); await settle();
+      out([held, late, html('age')]);""")
+    assert "Held source" in held and "Held source" in late and "Other source" not in late, late[:600]
+    assert "Held source" in after and "Other source" not in after, after[:600]
+
+
 def test_an_early_answer_to_went_quiet_never_lands_on_a_later_press():
     got = node("""await wake(); const real = NX.get, waits = []; NX.get = p => (p.startsWith('layers?quiet') ? new Promise((yes, no) => waits.push([yes, no])) : real(p));
       press('quiet', 'P1D'); press('quiet', ''); press('quiet', 'P1D'); await settle();

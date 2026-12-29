@@ -178,6 +178,17 @@ def test_a_scene_that_stays_keeps_the_figures_it_came_with():
     assert "street 40°C" in new, new[:900]
 
 
+def test_a_drawing_never_says_another_figure_than_its_sentence():
+    """The scenes are kept from before, and the first reading to stand beside them is newer: only a drawing holding the scene's own figure is drawn."""
+    late, same = node("""const street = v => ({ issues: { heat: { unit: '°C', dp: 0, stack: { yard: { value: v } } } } });
+      all.layers = () => ({ layers: [{ ...layer('heat'), issue: 'heat' }], as_of: new Real(NOW).toISOString(), kind: 'home' });
+      all.issues = { issues: {} }; SCENES = [scene('feels', { figure: { value: 34, unit: '°C' } })]; await start();
+      all.wall = 'down'; all.issues = street(40); await advance(6 * 60000); const late = stage();
+      all.wall = () => ({ scenes: [scene('feels', { figure: { value: 40, unit: '°C' } })] }); all.issues = street(40.4); await advance(6 * 60000); out([late, stage()]);""")
+    assert 'data-k="feels"' in late and "street 40°C" not in late, late[-900:]
+    assert "street 40°C" in same, same[:900]
+
+
 KEYED = """localStorage.setItem('planetai_act', 'x'); const mine = opt => !!(opt.headers || {}).authorization;
   all.wall = opt => ({ scenes: [scene(mine(opt) ? 'own' : 'open')] });"""
 
@@ -190,7 +201,7 @@ def test_scenes_a_token_read_go_when_the_node_refuses_the_token():
 
 OPENED = """const own = opt => !!(opt.headers || {}).authorization;
       all.layers = () => ({ layers: [{ ...layer('heat'), issue: 'heat' }], as_of: new Real(NOW).toISOString(), kind: 'home' });
-      all.issues = opt => ({ issues: own(opt) ? { heat: { unit: '°C', dp: 0, stack: { room: { value: 40 } } } } : {} });
+      all.issues = opt => ({ issues: own(opt) ? { heat: { unit: '°C', dp: 0, stack: { room: { value: 40 }, yard: { value: 34 } } } } : {} });
       SCENES = [scene('feels', { figure: { value: 34, unit: '°C' } })]; await start(); const before = stage();
       all.wall = 'down'; localStorage.setItem('planetai_act', 'x'); await advance(6 * 60000); const mine = stage();"""
 

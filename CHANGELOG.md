@@ -7,6 +7,12 @@ A pack can add its own. There is nothing to set in Set up. The page looks as bef
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
 one more feed for the board. There is also a new page you can try at its own address, with its Now, its Place, its Node, its Data, its Map and its Wall working so far.
 
+- **27 Dec: your own pages work on the new page too.** Press **+** after the doors at `/?layout=next`. A page there is a
+  list of layers, each with its sheet, and it is the same page you have at `/`. See
+  [A page of your own](docs/site/dashboard.md#a-page-of-your-own).
+- **27 Dec: Set up has its own address, `/?layout=setup`.** It looks and works as it did, and your old links still get
+  you there. One change: on a screen without a token it now shows only the two token fields, and the sections appear
+  once you unlock it. See [Set up](docs/site/dashboard.md#set-up).
 - **27 Dec: the new page has its Wall.** I made it for a screen that stays on. At `/?layout=next#wall` the layers of your
   place land one at a time and then the scenes follow. It keeps the last ones up if the node goes quiet. See
   [The new page, to try](docs/site/dashboard.md#the-new-page-to-try).

@@ -6,15 +6,16 @@ export const alone = true;   /* it times the page, so nothing else is drawn besi
 
 const MOST = 16, LONGEST = 20;   /* ms: nine changes in ten, and all of them but one */
 
-/* sixty changes, and how long the page takes to put each one together */
+/* sixty presses, and how long the page takes to put each new scene together: a press that leaves the same scene is no reading */
 const changes = page => page.evaluate(async () => {
-  const ms = [];
+  const ms = [], k = () => document.querySelector('.nx-wscene').dataset.k;
   for (let i = 0; i < 60; i++) {
     await new Promise(r => requestAnimationFrame(r));
-    const t = performance.now();
+    const was = k(), t = performance.now();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     document.querySelector('#nx-wstage').getBoundingClientRect();
-    ms.push(performance.now() - t);
+    const took = performance.now() - t;
+    if (k() !== was) ms.push(took);
   }
   return ms.sort((a, b) => a - b);
 });
@@ -25,9 +26,15 @@ export async function run(page) {
   await page.waitForSelector('#nx-wstage .nx-wsheet');
   await page.waitForLoadState('networkidle');
   await page.keyboard.press('Space');                                    // held, so only a key changes the scene
+  const scenes = await page.evaluate(() => fetch('/wall').then(r => r.json()).then(j => j.scenes.length));
+  if (!(await changes(page)).length) {
+    if (scenes > 1) return ['the key does not change the scene'];
+    console.log('  wall: one scene, so no change to time');
+    return [];
+  }
   const read = [];
   const frame = async () => {
-    const ms = await changes(page), nine = ms[Math.floor(ms.length * 0.9)], last = ms[ms.length - 2];
+    const ms = await changes(page), nine = ms[Math.floor(ms.length * 0.9)], last = ms[Math.max(0, ms.length - 2)];
     read.push(`${nine.toFixed(1)} and ${last.toFixed(1)}`);
     return Math.max(nine / MOST, last / LONGEST);
   };

@@ -1398,7 +1398,7 @@ function yourMaps() {
   const M = PM.maps, d = PM.draw, tok = !!DOORS_TOKEN();
   const maps = typeof notHouse === 'function' && notHouse((D.health || {}).kind) ? 'maps of this place' : 'your maps';   /* a community node's maps are the place's, drawn by its keeper */
   const head = `<h2><span>${maps}</span>${tok && M ? `<b>${M.length || 'none yet'}</b>` : ''}</h2>`, wrap = h => `<section id="ymaps" aria-label="${maps[0].toUpperCase() + maps.slice(1)}">${head}${h}</section>`;
-  if (!tok) return wrap(`<p class="fine">${maps[0].toUpperCase() + maps.slice(1)} are kept on this node. Unlock this screen in <a href="#setup/screen">Set up</a> to draw.</p>`);
+  if (!tok) return wrap(`<p class="fine">${maps[0].toUpperCase() + maps.slice(1)} are kept on this node. Unlock this screen in <a href="?layout=setup#screen">Set up</a> to draw.</p>`);
   if (!M) return wrap(PM.mapsErr ? '<p class="fine">The node did not give this screen its maps just now. Try again in a minute.</p>' : '');
   const row = m => { const on = !PM.mapOff.has(m.id);
     return `<div class="ly map${on ? '' : ' off'}${m.id === d.map ? ' open' : ''}" data-m="${m.id}">`

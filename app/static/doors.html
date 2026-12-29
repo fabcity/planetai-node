@@ -10,6 +10,12 @@
 (function () {
   var q = new URLSearchParams(location.search), layout = q.get('layout'), hash = location.hash || '';
   var PHONE = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
+  if (/^#setup(\/|$)/.test(hash)) {                           /* Set up is its own document: ?layout=setup, the section after the # */
+    var part = hash.slice(7);
+    q.set('layout', 'setup');
+    location.replace(location.pathname + '?' + q.toString() + (part ? '#' + part : ''));
+    return;
+  }
   if (PHONE) document.documentElement.dataset.phone = '1';   /* reveals the "Phone view" link */
   var mem = null;
   try { mem = localStorage.getItem('planetai_layout'); } catch (e) { /* a private window remembers nothing; the rule decides every time */ }
@@ -1354,13 +1360,13 @@ body:not(.classic) .hero .ladder.folded{display:none}
   <span class="who" id="who"></span>
   <nav class="doors" aria-label="Doors"><a href="#now" data-v="now">Now</a><a href="#place" data-v="place">Place</a><a href="#node" data-v="node">Node</a><a href="#data" data-v="data">Data</a><a href="#wall" data-v="wall">Wall</a></nav>
   <span class="sp"></span>
-  <a class="proto relnote" id="relnote" href="#setup/updates" title="What changed, and how to update" hidden></a>
+  <a class="proto relnote" id="relnote" href="?layout=setup#updates" title="What changed, and how to update" hidden></a>
   <a id="layout-switch" href="?layout=mobile" title="Open the phone page">Phone view</a>
   <span class="proto" id="asof"></span>
   <div class="reg" role="group" aria-label="Register"><button data-r="light" class="on">PAPER</button><button data-r="dark">DARK</button></div>
   <a class="iconbtn" href="https://planetai.fab.city/docs/" target="_blank" rel="noopener" aria-label="Documentation (opens planetai.fab.city)" title="Documentation"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2.5h7l3.5 3.5v11.5h-10.5zM12 2.5v3.5h3.5M7.5 10h5M7.5 12.5h5M7.5 15h3"/></svg></a>
   <button class="iconbtn" id="askbtn" aria-expanded="false" aria-controls="askpane" aria-label="Ask the node" title="Ask the node"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 3.5h15v10h-8.5l-4.5 3.5v-3.5h-2z"/><path d="M8.3 7a1.8 1.8 0 1 1 2.5 1.7c-.5.3-.8.7-.8 1.3v.4"/><path class="dot" d="M10 11.6v.1"/></svg></button>
-  <a class="iconbtn" href="#setup" id="gear" aria-label="Set up" title="Set up"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.6 2h2.8l.4 2.2 1.5.7 1.9-1.3 2 2-1.3 1.9.7 1.5 2.2.4v2.8l-2.2.4-.7 1.5 1.3 1.9-2 2-1.9-1.3-1.5.7-.4 2.2H8.6l-.4-2.2-1.5-.7-1.9 1.3-2-2 1.3-1.9-.7-1.5L1.2 11.4V8.6l2.2-.4.7-1.5-1.3-1.9 2-2 1.9 1.3 1.5-.7z"/><circle cx="10" cy="10" r="2.6"/></svg></a>
+  <a class="iconbtn" href="?layout=setup" id="gear" aria-label="Set up" title="Set up"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.6 2h2.8l.4 2.2 1.5.7 1.9-1.3 2 2-1.3 1.9.7 1.5 2.2.4v2.8l-2.2.4-.7 1.5 1.3 1.9-2 2-1.9-1.3-1.5.7-.4 2.2H8.6l-.4-2.2-1.5-.7-1.9 1.3-2-2 1.3-1.9-.7-1.5L1.2 11.4V8.6l2.2-.4.7-1.5-1.3-1.9 2-2 1.9 1.3 1.5-.7z"/><circle cx="10" cy="10" r="2.6"/></svg></a>
 </header>
 
 <!-- NOW — the household's first screen (Tomas, 14–15 Oct 2026: "I am not happy with what is showing"). Ten blocks of equal
@@ -1514,7 +1520,7 @@ body:not(.classic) .hero .ladder.folded{display:none}
 <!-- WALL -->
 <section class="view" data-view="wall" hidden><div id="wallv" data-learn="wall-never" data-reads="/health /issues /wall" data-stage="observe" data-pack="core"></div></section>
 
-<!-- SET UP: a page of its own, opened by the gear (doors-setup.js) -->
+<!-- where a screen the node will not answer asks to be unlocked (doors-core.js refused). Set up itself is setup.html -->
 <section class="page view" data-view="setup" hidden><div id="setupv2"></div></section>
 
 <!-- NODE -->
@@ -1533,7 +1539,7 @@ body:not(.classic) .hero .ladder.folded{display:none}
   <section id="reticulum" data-learn="node-reticulum" data-reads="/health" data-pack="core" aria-label="Reticulum"></section>
   <div class="runwrap">
     <section data-learn="node-running" data-reads="/health /machine /storage" data-pack="core"><h2>Running</h2><div id="running"></div>
-      <p class="fine"><a href="#setup">Set up</a> holds this node’s settings, its packs, who may read it and this screen’s token.</p></section>
+      <p class="fine"><a href="?layout=setup">Set up</a> holds this node’s settings, its packs, who may read it and this screen’s token.</p></section>
 
   </div>
   <!-- the five refusals in plain words, each pointing at where it can be checked (Tomas, 15 Oct) -->
@@ -1541,7 +1547,7 @@ body:not(.classic) .hero .ladder.folded{display:none}
     <div class="lrow"><span class="t">Raw readings stay on this machine. Only hourly averages, the area the node is in, its Index scores and the open daily file leave it.</span><a class="c" href="#node/flow">What comes in, what goes out →</a></div>
     <div class="lrow"><span class="t">A cell is never called live because the ones around it are. Live means measured here.</span><a class="c" href="#node/cells">Each cell’s state, under the flow →</a></div>
     <div class="lrow"><span class="t">No agent acts for this house unless a person here said so, in the ledger.</span><a class="c" href="#data/ledger">The ledger, in Data →</a></div>
-    <div class="lrow"><span class="t">Nothing here stops working without a cloud company: the readings, the rules and the alerts run on this machine.</span><a class="c" href="#setup/machine">This machine, in Set up →</a></div>
+    <div class="lrow"><span class="t">Nothing here stops working without a cloud company: the readings, the rules and the alerts run on this machine.</span><a class="c" href="?layout=setup#machine">This machine, in Set up →</a></div>
     <div class="lrow"><span class="t">No step is skipped: a city is built from nodes like this one, never declared from above.</span><a class="c" href="#node/nodes">The nodes around it →</a></div>
   </section>
 </section>
@@ -1584,6 +1590,5 @@ body:not(.classic) .hero .ladder.folded{display:none}
 <script src="/static/doors-wallmap.js"></script>
 <script src="/static/doors-wall.js"></script>
 <script src="/static/doors-node.js"></script>
-<script src="/static/doors-setup.js"></script>
 </body>
 </html>
