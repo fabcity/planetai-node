@@ -1,9 +1,11 @@
 """What the Map door asks, answered with no database: made-up ground over the open ocean, measured and ranked by the
 node's own code. Five thousand buildings and two hundred notes, so the browser check moves a full map."""
 import io
+import itertools
 import math
 import random
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import h3
@@ -174,21 +176,27 @@ def _new_mark(found, q: dict, body: dict) -> tuple:
     return 200, {"mark": mark}
 
 
+CHANGED = itertools.count(1)
+SAY = {"en": "Somebody changed this drawing while you had it.", "es": "Alguien cambió este dibujo mientras lo tenías.",
+       "id": "Seseorang mengubah gambar ini saat Anda membukanya."}
+
+
 def _change(found, q: dict, body: dict) -> tuple:
     mark = next((m for m in MARKS if m["id"] == int(found[1])), None)
     if mark is None:
         return 404, {"detail": "no such drawing"}
     if body.get("seen") != mark["updated_at"]:
-        say = {"en": "Somebody changed this drawing while you had it.", "es": "Alguien cambió este dibujo mientras lo tenías.",
-               "id": "Seseorang mengubah gambar ini saat Anda membukanya."}
-        return 409, {"detail": {"say": say, "mark": mark}}
+        return 409, {"detail": {"say": SAY, "mark": mark}}
     mark.update(geometry=body.get("geometry") or mark["geometry"], note=body.get("note", mark["note"]),
-                capture_id=body.get("image"), updated_at=f"{WHEN[:11]}04:{len(MARKS) % 60:02d}:00+00:00")
+                capture_id=body.get("image"), updated_at=(datetime.fromisoformat(WHEN) + timedelta(seconds=next(CHANGED))).isoformat())
     return 200, {"mark": mark}
 
 
 def _take_away(found, q: dict, body: dict) -> tuple:
-    MARKS[:] = [m for m in MARKS if m["id"] != int(found[1])]
+    mark, seen = next((m for m in MARKS if m["id"] == int(found[1])), None), (q.get("seen") or [None])[0]
+    if mark and seen and seen != mark["updated_at"]:
+        return 409, {"detail": {"say": SAY, "mark": mark}}
+    MARKS[:] = [m for m in MARKS if m is not mark]
     return 200, {"ok": True}
 
 

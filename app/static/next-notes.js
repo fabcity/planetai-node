@@ -10,7 +10,8 @@
   const WAIT = 8000, NEAR = 14, STEP = 2;
 
   let hand = null, past = [], ahead = [];       /* the drawing in hand, and the corners it had before */
-  let away = null, told = '', failed = '', clash = null, pictures = null, saving = false;
+  const away = new Map();                       /* the notes taken away and not yet sent: id -> its `seen` and its own timer */
+  let told = '', failed = '', clash = null, pictures = null, saving = false;
 
   const who = () => { try { return localStorage.getItem('planetai_actor') || ''; } catch (e) { return ''; } };
   const keepWho = v => { try { localStorage.setItem('planetai_actor', v); } catch (e) { /* a private window keeps nothing */ } };
@@ -26,6 +27,7 @@
     let r;
     try { r = await fetch('/' + path, opt); } catch (e) { return { lost: true }; }
     const said = await r.json().catch(() => null);
+    if (r.ok ? said === null : r.status === 502 || r.status === 504) return { lost: true };   /* cut short, or a door in front of the node gave up */
     return { ok: r.ok, status: r.status, body: said, why: said && (said.detail || said.error) };
   }
   const refused = r => (r.lost ? 'The node did not answer.'
@@ -41,12 +43,12 @@
   const shape = h => (h.kind === 'point' ? { type: 'Point', coordinates: h.pts[0] }
     : h.kind === 'line' ? { type: 'LineString', coordinates: h.pts } : { type: 'Polygon', coordinates: [[...h.pts, h.pts[0]]] });
   function drop() { hand = null; past = []; ahead = []; failed = ''; clash = null; }
-  function begin(kind) { drop(); told = ''; hand = { kind, pts: [], done: false, held: null, words: '', who: who(), image: null, id: null, seen: '' }; }
+  function begin(kind) { drop(); told = ''; hand = { kind, pts: [], done: false, held: null, words: '', who: who(), image: null, file: null, id: null, seen: '', unsure: null }; }
   function moved(pts) { past.push(copy(hand.pts)); ahead = []; hand.pts = pts; }
   function step(from, to) {
     if (!hand || !from.length) return;
     to.push(copy(hand.pts)); hand.pts = from.pop(); hand.held = null;
-    if (hand.pts.length < LEAST[hand.kind]) hand.done = false;
+    if (hand.done && hand.pts.length < LEAST[hand.kind]) { hand.done = false; the.take(hand.kind); }
   }
   function finish() {
     if (!hand || hand.pts.length < LEAST[hand.kind]) return;
@@ -56,7 +58,8 @@
   const cornerAt = at => { const i = hand.pts.findIndex(p => apart(p, at) <= NEAR); return i < 0 ? null : i; };
   function press(at) {
     const kind = the.tool();
-    if (hand && hand.done) {                               /* a press picks a corner, and the next one moves it */
+    if (hand && (hand.done || hand.held !== null)) {       /* a press picks a corner, and the next one moves it */
+      if (kind !== hand.kind) return !!LEAST[kind];        /* the other tools work, and a second drawing waits for this one */
       const near = cornerAt(at);
       if (near !== null) hand.held = near === hand.held ? null : near;
       else if (hand.held !== null) { moved(hand.pts.map((p, i) => (i === hand.held ? at : p))); hand.held = null; }
@@ -70,7 +73,14 @@
     else { moved([...hand.pts, at]); if (kind === 'point') finish(); }
     return true;
   }
+  function pick() {
+    if (!hand.pts.length) return;
+    const next = hand.held === null ? 0 : (hand.held + 1) % hand.pts.length;
+    if (the.tool() !== hand.kind) the.take(hand.kind);
+    hand.held = next;
+  }
   function between() {
+    if (hand.pts.length < 2) return;
     const i = hand.held, end = i === hand.pts.length - 1 && hand.kind === 'line';
     const other = hand.pts[end ? i - 1 : (i + 1) % hand.pts.length], at = end ? i : i + 1;
     const mid = [(hand.pts[i][0] + other[0]) / 2, (hand.pts[i][1] + other[1]) / 2];
@@ -95,7 +105,7 @@
     }
     if (chord && String(k).toLowerCase() === 'z') { if (ev.shiftKey) step(ahead, past); else step(past, ahead); return true; }
     if (chord || ev.altKey) return false;
-    if (k === '.' && hand.pts.length) { hand.held = hand.held === null ? 0 : (hand.held + 1) % hand.pts.length; return true; }
+    if (k === '.' && hand.pts.length) { pick(); return true; }
     if (k === '+' && hand.held !== null && hand.kind !== 'point') { between(); return true; }
     const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
     if (move && hand.held !== null) { const by = ev.shiftKey ? STEP * 5 : STEP; nudge(move[0] * by, move[1] * by); return true; }
@@ -112,9 +122,10 @@
     }
     return false;
   }
-  function escape() {
+  function escape(writing) {
     if (clash) { clash = null; return true; }
-    if (!hand) return false;
+    if (writing) return false;                             /* words being written are not dropped */
+    if (!hand || (hand.done && ![hand.kind, 'read'].includes(the.tool()))) return false;     /* the other tool is put down first */
     if (hand.held !== null) hand.held = null; else drop();
     return true;
   }
@@ -136,6 +147,31 @@
     return made.ok ? { id: made.body.map.id } : { no: made };
   }
   const lost = r => { failed = `${refused(r)} Your words are still here and are not saved.`; };
+  const unknown = r => { failed = `${refused(r)} The note may or may not be kept, and your words are still here. Press keep again: the page looks for the note in the node before it sends it.`; };
+
+  /* what one try sends, and whether two of them say the same */
+  const asOf = h => ({ pts: copy(h.pts), words: h.words.trim(), who: h.who.trim(), image: h.image, file: h.file });
+  const alike = (a, b) => a.words === b.words && a.who === b.who && a.image === b.image && a.file === b.file && JSON.stringify(a.pts) === JSON.stringify(b.pts);
+  const once = pts => pts.filter((p, i) => !i || p[0] !== pts[i - 1][0] || p[1] !== pts[i - 1][1]);   /* the node drops a corner said twice */
+  const onGround = (a, b) => { const p = once(a), q = once(b); return p.length === q.length && p.every((c, i) => Math.abs(c[0] - q[i][0]) < 1e-6 && Math.abs(c[1] - q[i][1]) < 1e-6); };
+  const holds = (m, t) => (m.note || '').trim() === t.words.slice(0, 500).trim() && (m.capture_id || null) === t.image && onGround(corners(m), t.pts);
+
+  /* The last try had no answer. Read what the node holds now, and if it took that try, go on from its note. */
+  async function settle(mine) {
+    const old = the.since('the notes');
+    const maps = await send('GET', 'place/maps');
+    if (!maps.ok) return maps;
+    const each = await Promise.all(maps.body.maps.map(m => send('GET', `place/maps/${encodeURIComponent(m.id)}/marks`)));
+    const bad = each.find(r => !r.ok);
+    if (bad) return bad;
+    if (old()) return { ok: false, status: 401 };          /* the key was refused meanwhile, and what it gave stays away */
+    Object.assign(the.got, { maps: maps.body.maps, marks: each.flatMap(r => r.body.marks) });
+    const t = mine.unsure;
+    const took = the.got.marks.find(m => (t.id === null ? !t.known.has(m.id) && TOOL[m.kind] === mine.kind && (m.drawn_by || '') === t.as.who : m.id === t.id && m.updated_at !== t.seen) && holds(m, t.as));
+    mine.unsure = null;
+    if (took) { mine.id = took.id; mine.seen = took.updated_at; }
+    return { ok: true, took, all: !!took && alike(t.as, asOf(mine)) };
+  }
   async function keep(seen) {
     if (!hand || saving) return;
     failed = '';
@@ -145,26 +181,51 @@
     try { await kept(hand, seen); } finally { saving = false; }
     draw();
   }
-  /* The person can drop this drawing and begin another before the node answers, so the answer is only for `mine`. */
+  /* The person can drop this drawing and begin another before the node answers, so the answer is only for `mine`:
+     dropped before it is sent, it is not sent. */
   async function kept(mine, seen) {
-    const actor = mine.who.trim(), body = { geometry: shape(mine), actor };
+    if (mine.unsure) {
+      const r = await settle(mine);
+      if (hand !== mine) return;
+      if (!r.ok) return unknown(r);
+      if (r.all) return keptAs(mine, mine.id);
+      if (r.took) seen = '';
+    }
+    while (mine.file) {                                    /* another photo can be chosen while one is on its way */
+      const no = await uploaded(mine);
+      if (hand !== mine) return;
+      if (no) { failed = no.lost ? 'The node did not answer. The photo may already be in the node, and the note was not sent. Press keep again to send both.' : `The photo is not saved, and the note was not sent. ${refused(no)}`; return; }
+    }
+    const as = asOf(mine), body = { geometry: shape(mine), actor: as.who };
+    const sent = { as, id: mine.id, seen: seen || mine.seen, known: new Set(the.got.marks.map(m => m.id)) };   /* what the page knew before it sent this */
+    const doubt = r => { mine.unsure = sent; unknown(r); };
     let r;
     if (mine.id === null) {
-      const on = await mapToDrawOn(actor);
-      if (on.no) { if (hand === mine) lost(on.no); return; }
+      const on = await mapToDrawOn(as.who);
+      if (hand !== mine) return;
+      if (on.no) return on.no.lost ? doubt(on.no) : lost(on.no);
       r = await send('POST', `place/maps/${encodeURIComponent(on.id)}/marks`, { type: 'Feature', ...body,
-        properties: { kind: mine.kind === 'point' ? 'note' : mine.kind, note: mine.words, ...(mine.image ? { image: mine.image } : {}) } });
+        properties: { kind: mine.kind === 'point' ? 'note' : mine.kind, note: as.words, ...(as.image ? { image: as.image } : {}) } });
     } else {
-      r = await send('PATCH', `place/marks/${encodeURIComponent(mine.id)}`, { ...body, note: mine.words, image: mine.image, seen: seen || mine.seen });
+      r = await send('PATCH', `place/marks/${encodeURIComponent(mine.id)}`, { ...body, note: as.words, image: as.image, seen: sent.seen });
     }
     if (!r.ok) {
       if (hand !== mine) return;
-      if (r.status === 409 && r.why && r.why.mark) clash = { say: r.why.say, theirs: r.why.mark }; else lost(r);
+      if (r.lost) doubt(r); else if (r.status === 409 && r.why && r.why.mark) clash = { say: r.why.say, theirs: r.why.mark }; else lost(r);
       return;
     }
+    const m = r.body.mark;
+    if (hand === mine && !alike(as, asOf(mine))) {         /* written on while the node was answering: the rest is a change to that note */
+      Object.assign(mine, { id: m.id, seen: m.updated_at });
+      told = `Note ${m.id} is kept. What you changed since is still in hand.`;
+      return the.reload();
+    }
+    return keptAs(mine, m.id);
+  }
+  function keptAs(mine, id) {
     if (hand === mine) { drop(); the.take('read'); the.show('notes'); }
-    told = `Note ${r.body.mark.id} is kept.`;
-    await the.reload();
+    told = `Note ${id} is kept.`;
+    return the.reload();
   }
   function change(id) {
     const m = found(id);
@@ -172,38 +233,39 @@
     drop(); told = '';
     const kind = TOOL[m.kind];
     the.take(kind);
-    hand = { kind, pts: copy(corners(m)), done: true, held: null, words: m.note || '', who: who() || m.drawn_by || '', image: m.capture_id || null, id: m.id, seen: m.updated_at };
+    hand = { kind, pts: copy(corners(m)), done: true, held: null, words: m.note || '', who: who() || m.drawn_by || '', image: m.capture_id || null, file: null, id: m.id, seen: m.updated_at, unsure: null };
     the.show('notes'); picturesAsked();
   }
 
-  /* ---- taking one away: hidden at once, and the node hears of it when "Undo" has gone ---- */
+  /* ---- taking one away: hidden at once, and the node hears of each one when its own "Undo" has gone ---- */
   function remove(id) {
-    flush();
     const m = found(id);
-    if (!m) return;
+    if (!m || away.has(m.id)) return;
     if (hand && hand.id === m.id) drop();
-    away = { id: m.id, seen: m.updated_at, timer: setTimeout(flush, WAIT) };
+    away.set(m.id, { seen: m.updated_at, timer: setTimeout(() => sendAway(m.id), WAIT) });
     told = '';
   }
-  function flush(leaving) {
-    if (!away) return;
-    const { id, seen, timer } = away;
-    away = null; clearTimeout(timer);
+  function sendAway(id, leaving) {
+    const { seen, timer } = away.get(id);
+    away.delete(id); clearTimeout(timer);
     const path = `place/marks/${encodeURIComponent(id)}?actor=${encodeURIComponent(who())}&seen=${encodeURIComponent(seen)}`;
-    const gone = () => { the.got.marks = the.got.marks.filter(m => m.id !== id); };
-    if (leaving === true) { gone(); fetch('/' + path, { method: 'DELETE', headers: { ...NX.auth() }, keepalive: true }).catch(() => {}); return; }
-    gone(); draw();
+    the.got.marks = the.got.marks.filter(m => m.id !== id);
+    if (leaving) { fetch('/' + path, { method: 'DELETE', headers: { ...NX.auth() }, keepalive: true }).catch(() => {}); return; }
+    draw();
     send('DELETE', path).then(r => {
       if (r.ok || r.status === 404) return;
-      told = `Note ${id} is still here. ${r.status === 409 && r.why && r.why.mark ? say(r.why.say) : refused(r)}`;
+      told = r.lost ? `The node did not answer, so note ${id} may or may not be there. The list is read again.`
+        : `Note ${id} is still here. ${r.status === 409 && r.why && r.why.mark ? say(r.why.say) : refused(r)}`;
       the.reload();
     });
   }
-  function undoRemove() {
-    if (!away) return;
-    clearTimeout(away.timer);
-    told = `Note ${away.id} is back.`;
-    away = null;
+  const leave = () => { for (const id of [...away.keys()]) sendAway(id, true); };
+  function undoRemove(v) {
+    const id = [...away.keys()].reverse().find(k => v === undefined || String(k) === String(v));
+    if (id === undefined) return;
+    clearTimeout(away.get(id).timer);
+    away.delete(id);
+    told = `Note ${id} is back.`;
   }
 
   /* ---- pictures ---- */
@@ -213,17 +275,16 @@
     try { pictures = await NX.get('captures?limit=200'); } catch (e) { pictures = false; }   /* a node with no pictures has no choice to give */
     draw();
   }
-  async function added(file) {
-    if (!hand || !file) return;
-    const sent = new FormData();
-    sent.append('photo', file); sent.append('kind', 'phone'); sent.append('actor', hand.who.trim());
-    failed = '';
+  /* A photo from this device goes to the node just before its note does, and once. What went wrong, or nothing. */
+  async function uploaded(mine) {
+    const file = mine.file, sent = new FormData();
+    sent.append('photo', file); sent.append('kind', 'phone'); sent.append('actor', mine.who.trim());
     const r = await send('POST', 'captures', sent, true);
-    if (!r.ok) { failed = `The photo is not saved. ${refused(r)}`; return draw(); }
-    if (!hand) return;
-    hand.image = r.body.capture.id;
-    pictures = [{ id: hand.image }, ...(pictures || []).filter(p => p.id !== hand.image)];
-    draw();
+    if (!r.ok) return r;
+    const { id } = r.body.capture;
+    if (mine.file === file) Object.assign(mine, { image: id, file: null });
+    pictures = [{ id }, ...(pictures || []).filter(p => p.id !== id)];
+    return null;
   }
 
   /* ---- what is printed ---- */
@@ -240,8 +301,9 @@
   }
   function photoChoice() {
     if (pictures === false) return '';
-    const list = (pictures || []).map(p => `<option value="${esc(String(p.id))}"${hand.image === p.id ? ' selected' : ''}>photo ${esc(String(p.id))}${p.note ? ` · ${esc(p.note.slice(0, 40))}` : ''}</option>`);
-    return `<label for="nx-notes-photo">a photo, if there is one</label><select id="nx-notes-photo"><option value="">no photo</option>${list.join('')}</select>`
+    const now = hand.image !== null && !(pictures || []).some(p => p.id === hand.image) ? [{ id: hand.image }] : [];   /* older than the list */
+    const list = [...now, ...(pictures || [])].map(p => `<option value="${esc(String(p.id))}"${!hand.file && hand.image === p.id ? ' selected' : ''}>photo ${esc(String(p.id))}${p.note ? ` · ${esc(p.note.slice(0, 40))}` : ''}</option>`);
+    return `<label for="nx-notes-photo">a photo, if there is one</label><select id="nx-notes-photo"><option value="">no photo</option>${hand.file ? `<option value="file" selected>${esc(hand.file.name)}, from this device</option>` : ''}${list.join('')}</select>`
       + '<label for="nx-notes-file">or one from this device</label><input type="file" id="nx-notes-file" accept="image/*">';
   }
   function form() {
@@ -250,9 +312,9 @@
     let picked = '';
     if (hand.held !== null) {
       picked = `<p class="nx-small">Corner ${num(hand.held + 1)} is picked. Press the map where it goes, or move it with the arrow keys.</p>`
-        + `<div class="nx-notes-keys">${hand.kind === 'point' ? '' : key('between', '', 'add a corner after it') + key('without', '', 'take the corner away')}${key('corner', '', 'next corner')}${key('letgo', '', 'done with this corner')}</div>`;
+        + `<div class="nx-notes-keys">${hand.pts.length < 2 ? '' : key('between', '', 'add a corner after it') + key('without', '', 'take the corner away')}${key('corner', '', 'next corner')}${key('letgo', '', 'done with this corner')}</div>`;
     } else if (hand.done) {
-      picked = `<p class="nx-small">Press a corner on the map to move it.</p><div class="nx-notes-keys">${key('corner', '', 'pick a corner')}</div>`;
+      picked = `${the.tool() === hand.kind ? '<p class="nx-small">Press a corner on the map to move it.</p>' : ''}<div class="nx-notes-keys">${key('corner', '', 'pick a corner')}</div>`;
     }
     const body = hand.done
       ? `<label for="nx-notes-words">the note</label><textarea id="nx-notes-words" maxlength="500" rows="3" placeholder="what is here">${esc(hand.words)}</textarea>`
@@ -269,20 +331,21 @@
       + (clash ? '' : `<div class="nx-notes-keys">${keys}${key('drop', '', 'drop it')}</div>`) + '</section>';
   }
   const EMPTY = 'No note yet. Under the map, press point, line or area, then press the map: once for a point, once for each corner of a line or an area. Write what is there and who you are, and keep it.';
-  const undoing = () => `Note ${esc(String(away.id))} is away. ${key('undoremove', '', 'Undo')}`;
+  const undoing = id => `Note ${esc(String(id))} is away. ${key('undoremove', String(id), `Undo<span class="nx-map-hid"> note ${esc(String(id))}</span>`)}`;
   function notes() {
-    const list = the.got.marks.filter(m => !away || m.id !== away.id);
-    return (hand ? form() : '') + (told ? `<p class="nx-small" role="status">${esc(told)}</p>` : '') + (away ? `<p class="nx-small">${undoing()}</p>` : '')
+    const list = the.got.marks.filter(m => !away.has(m.id));
+    return (hand ? form() : '') + (told ? `<p class="nx-small" role="status">${esc(told)}</p>` : '') + [...away.keys()].map(id => `<p class="nx-small">${undoing(id)}</p>`).join('')
       + (list.length ? `<ol class="nx-notes-list">${list.map(row).join('')}</ol>` : `<p class="nx-small">${EMPTY}</p>`);
   }
   function said() {
-    if (away) return undoing();
+    if (away.size) return undoing([...away.keys()].pop());     /* the last one here, and every one in the list */
     const t = the.tool();
     if (!hand) {
       return t === 'point' ? 'Press the map once, where the note goes. Enter puts it in the middle.'
         : t === 'line' || t === 'area' ? `Press the map for each corner of the ${t}. Enter adds the middle of the map.` : '';
     }
     if (hand.held !== null) return `Corner ${num(hand.held + 1)} is picked. Press where it goes.`;
+    if (hand.done && LEAST[t] && t !== hand.kind) return 'Keep the drawing in hand or drop it, then draw the next one.';
     if (hand.done) return 'Write the note and keep it. Nothing is saved yet.';
     return `Corners so far: ${num(hand.pts.length)}. Press the next one, or finish.`;
   }
@@ -353,15 +416,17 @@
   async function save(path) {
     const csv = /maps\/(\d+)\/notes\.csv$/.exec(path), name = csv ? `notes-${csv[1]}.csv` : path.split('/').pop();
     filed = '';
-    let r;
-    try { r = await fetch('/' + path + (csv && who() ? `?actor=${encodeURIComponent(who())}` : ''), { headers: { ...NX.auth() }, cache: 'no-store' }); }
-    catch (e) { filed = refused({ lost: true }); return the.draw(); }
+    let r, held;
+    try {
+      r = await fetch('/' + path + (csv && who() ? `?actor=${encodeURIComponent(who())}` : ''), { headers: { ...NX.auth() }, cache: 'no-store' });
+      if (r.ok) held = await r.blob();
+    } catch (e) { filed = refused({ lost: true }); return the.draw(); }
     if (!r.ok) {
       const said = await r.json().catch(() => null), why = said && said.detail;
       filed = r.status === 401 || r.status === 403 ? refused(r) : typeof why === 'string' ? why : 'The node did not make this file.';
       return the.draw();
     }
-    const url = URL.createObjectURL(await r.blob());
+    const url = URL.createObjectURL(held);
     Object.assign(document.createElement('a'), { href: url, download: name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
     filed = `${name} is saved on this device.`;
@@ -384,8 +449,8 @@
   the.add({
     panes: { notes, files }, head,
     tools, said, press, escape, typed, hand: handDrawn,
-    hidden: () => (away ? [away.id] : hand && hand.id !== null ? [hand.id] : []),
-    tool: v => { if (hand && !hand.done && v !== hand.kind) drop(); },
+    hidden: () => [...away.keys(), ...(hand && hand.id !== null ? [hand.id] : [])],
+    tool: v => { if (!hand || v === hand.kind) return; if (hand.done) hand.held = null; else drop(); },
     input: el => {
       if (!hand) return;
       if (el.id === 'nx-notes-words') hand.words = el.value;
@@ -393,12 +458,14 @@
     },
     changed: el => {
       if (!hand) return;
-      if (el.id === 'nx-notes-photo') hand.image = el.value ? Number(el.value) : null;
-      if (el.id === 'nx-notes-file') added(el.files && el.files[0]);
+      if (el.id === 'nx-notes-photo') { if (el.value !== 'file') Object.assign(hand, { image: el.value ? Number(el.value) : null, file: null }); }
+      else if (el.id === 'nx-notes-file' && el.files && el.files[0]) hand.file = el.files[0];
+      else return;
+      draw();
     },
     does: {
       finish: later(finish), drop: later(drop), back: later(() => step(past, ahead)), again: later(() => step(ahead, past)),
-      corner: later(() => { hand.held = hand.held === null ? 0 : (hand.held + 1) % hand.pts.length; }),
+      corner: later(pick),
       between: later(between), without: later(without), letgo: later(() => { hand.held = null; }),
       keep: () => { keep(); }, mine: () => { const s = clash.theirs.updated_at; clash = null; keep(s); },
       theirs: () => { drop(); the.take('read'); told = 'Yours was dropped.'; the.reload(); },
@@ -406,6 +473,6 @@
       redraw: () => { redrawAsked(); }, missing: () => { missing(); }, save: v => { save(v); },
     },
   });
-  addEventListener('pagehide', () => flush(true));
-  addEventListener('hashchange', () => { if (!location.hash.startsWith('#map')) flush(true); });
+  addEventListener('pagehide', leave);
+  addEventListener('hashchange', () => { if (!location.hash.startsWith('#map')) leave(); });
 })();
