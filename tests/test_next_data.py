@@ -272,6 +272,57 @@ def test_a_forecast_that_did_not_arrive_is_not_a_node_without_one():
     assert "runs no forecast" in none
 
 
+def test_alerts_that_did_not_arrive_are_never_a_node_without_alerts():
+    first = node("ANSWERS.alerts = 'down'; ANSWERS.actions = 'down'; await wake(); out([html('ledger'), text('nx-data-late')]);")
+    assert "no alert" not in first[0] and "did not send its alerts" in first[0] and "nx-d-month" not in first[0], first[0][:400]
+    assert "did not answer everything" in first[1]
+    kept = node("""ANSWERS.alerts = [{id: 1, ts: AS_OF, rule_id: 'air/smoke', level: 'act', text: 'smoke'}]; await wake(); const a = html('ledger');
+      ANSWERS.alerts = 'down'; ANSWERS.actions = 'down'; await NX.load(); await settle(); const b = html('ledger'), late = text('nx-data-late');
+      ANSWERS.alerts = []; ANSWERS.actions = []; await NX.load(); await settle(); out([a, b, late, html('ledger'), text('nx-data-late')]);""")
+    assert kept[0] == kept[1] and "did not answer everything" in kept[2]
+    assert "raised no alert yet" in kept[3] and not kept[4], kept[4]
+    answers = node("ANSWERS.alerts = [{id: 1, ts: AS_OF, rule_id: 'air/smoke', level: 'act', text: 'smoke'}]; ANSWERS.actions = 'down'; await wake(); out(html('ledger'));")
+    assert "did not send what was answered" in answers and "nx-d-month" in answers
+
+
+def test_the_calendar_holds_thirty_days_and_every_alert_of_them():
+    page = node("""ANSWERS.alerts = Array.from({length: 300}, (_, i) => ({id: i, ts: new Date(Date.parse(AS_OF) - (i < 290 ? i * 6e4 : 20 * 864e5)).toISOString(), rule_id: 'air/smoke', level: 'warn', text: 'x'}));
+      ANSWERS.alerts.push({id: 999, ts: '2024-01-05T00:00:00Z', rule_id: 'air/smoke', level: 'warn', text: 'old'}); await wake(); out(html('ledger'));""")
+    days = [int(n) for n in re.findall(r'class="nx-d-cal" data-n="(\d+)"', page)]
+    assert 30 <= len(days) <= 36, len(days)
+    assert sum(days) == 300, sum(days)
+    assert "The last 200 alerts" in page and "may have had more" not in page
+    full = node("""ANSWERS.alerts = Array.from({length: 500}, (_, i) => ({id: i, ts: new Date(Date.parse(AS_OF) - i * 6e5).toISOString(), rule_id: 'air/smoke', level: 'warn', text: 'x'})); await wake(); out(html('ledger'));""")
+    assert "2 Oct 2026 and the days before it may have had more" in full, full[-900:]
+
+
+def test_a_source_with_no_distance_is_never_set_at_zero():
+    given = """ANSWERS.issues.metrics.noise = {unit: 'dB', dp: 0, issue: null, label: 'noise'};
+      ANSWERS.issues.stations = [6.6, null].map((km, i) => ({sensor_id: 'f' + i, name: 'Kit ' + i + ' (Ocean Air)', local: false, km, read: {noise: {}}}));
+      ANSWERS.issues.stations_silent = {stations: [{sensor_id: 'q', name: 'Quiet (Ocean Air)', local: false, km: null, read: {}}]};
+      await wake(); out(html('who'));"""
+    wide, phone = node(given), node("NARROW = true; " + given.replace("await wake();", "await wake(); await press('open', 'who');"))
+    assert wide.count('class="nx-d-km"') == 1 and "DISTANCE UNKNOWN" in wide and "Kit 1 (Ocean Air), distance unknown" in wide, wide[:900]
+    assert "Quiet (Ocean Air), distance unknown, sending nothing" in wide and "null" not in wide
+    assert re.findall(r'class="nx-d-km"[^>]*>([^<]+)<', phone) == ["6.6 km", "km unknown"], phone[:900]
+
+
+def test_a_forecast_says_how_far_off_it_has_been():
+    page = node("""ANSWERS.predict = {state: 'ok', model: {name: 'M1'}, rows: [{metric: 'pm25', indoor: false, unit: 'µg/m³',
+      today: {shown: true, low: 8, high: 14, model: 2.14, naive: 3.41, days: 9}, tomorrow: {shown: true, low: 9, high: 15, model: null, naive: null, days: 0}}]}; await wake(); out(html('age'));""")
+    assert "today 8 to 14, tomorrow 9 to 15 µg/m³" in page, page[-600:]
+    assert "Today: off by 2.1 µg/m³ on average, scored on 9 days. Repeating the day before: off by 3.4 µg/m³." in page
+    assert "Tomorrow: off" not in page
+
+
+def test_an_early_answer_to_went_quiet_never_lands_on_a_later_press():
+    got = node("""await wake(); const real = NX.get, waits = []; NX.get = p => (p.startsWith('layers?quiet') ? new Promise((yes, no) => waits.push([yes, no])) : real(p));
+      press('quiet', 'P1D'); press('quiet', ''); press('quiet', 'P1D'); await settle();
+      waits[0][1](new Error('late')); await settle(); const now = html('now');
+      waits[1][1](new Error('this one')); await settle(); out([waits.length, now, html('now')]);""")
+    assert got[0] == 2 and "did not answer that question" not in got[1] and "did not answer that question" in got[2], got[0]
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
