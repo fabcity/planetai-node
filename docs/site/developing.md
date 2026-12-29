@@ -103,7 +103,8 @@ says who merges what. How a merged change is tested on a node and gathered into 
 
 | workflow | when | what it runs |
 |---|---|---|
-| `lint` | every pull request, and main and release tags once they land | `make lint` and `make test` on Ubuntu with Python 3.12, and the visual gate on macOS, in five parts side by side (a pull request from a fork gets no secrets, so the visual gate does not run there) |
+| `lint` | every pull request, and main and release tags once they land | `make lint` and `make test` on Ubuntu with Python 3.12 |
+| `visual` | a pull request when somebody asks for it ([how](../../docs/WORKFLOW.md)), and main and release tags by itself | the visual gate on macOS, in five parts side by side (a pull request from a fork needs no asking, and gets no secrets, so the gate does not run there) |
 | `install smoke` | every pull request, and main and release tags once they land | the install a stranger runs, from a tarball built from this commit: no terminal, no prompt, no `sudo` and no `brew`, and `make health` answers. Then a second run, a removal and a fresh install, on Ubuntu 22.04, Linux Mint, Arch and Debian on arm64 |
 | `changelog` | every pull request | a change to what a node runs carries a line under `## Unreleased`, or the `no changelog` label |
 | `sweep` | once a day | `tools/sweep.py`, which files what it finds (a release with no CHANGELOG heading, a site behind main) into one pinned issue |

@@ -34,7 +34,7 @@ open a pull request and give it three things:
 Then `make lint && make test`.
 
 The quick Linux checks run on every push. The visual gate runs on Macs and there are only five at a time, so on a
-pull request I ask for it once the review is settled. Until then
+pull request ask for it once the review is settled. Until then
 `gh pr checks <n>` shows `mac checks requested` as failed, which means the Macs have not run on this commit. When no
 more review fixes are coming, ask for them on the newest commit:
 
