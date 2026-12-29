@@ -542,9 +542,10 @@ have one, and keep it. Nothing is sent to your node before you press **keep the 
 answer gets lost on the way, the page says so, and when you press again it looks for your note before sending a second
 one.
 
-**Change** gives you the corners again, to move, add or take away. **Remove** waits eight seconds with **Undo** beside
-it, and each note you remove has its own eight seconds. If somebody else changed the same note while you had it, you are
-shown both and asked which to keep. Drawings by an agent or by another node can be read but you cannot change them.
+**Change** gives you the corners again, to move, add or take away. If somebody else changed the note while you were
+writing, you see both and choose which one to keep. **Remove** waits eight seconds with **Undo** beside it, and each note
+you remove has its own eight seconds. If you leave the Map before that, the note is removed at once. When somebody else
+changed a note you are removing, it stays and the list is read again. Drawings by an agent or by another node can be read but you cannot change them.
 
 **Redraw**, beside the heading, asks your node to bring the public map in again. It says what changed, and if it fails it
 says why and the old map stays. It can run once every ten minutes. **Add what the map is missing** is for OpenStreetMap,

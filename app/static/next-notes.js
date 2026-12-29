@@ -122,8 +122,9 @@
     }
     return false;
   }
-  function escape() {
+  function escape(writing) {
     if (clash) { clash = null; return true; }
+    if (writing) return false;                             /* words being written are not dropped */
     if (!hand || (hand.done && ![hand.kind, 'read'].includes(the.tool()))) return false;     /* the other tool is put down first */
     if (hand.held !== null) hand.held = null; else drop();
     return true;
@@ -157,11 +158,13 @@
 
   /* The last try had no answer. Read what the node holds now, and if it took that try, go on from its note. */
   async function settle(mine) {
+    const old = the.since('the notes');
     const maps = await send('GET', 'place/maps');
     if (!maps.ok) return maps;
     const each = await Promise.all(maps.body.maps.map(m => send('GET', `place/maps/${encodeURIComponent(m.id)}/marks`)));
     const bad = each.find(r => !r.ok);
     if (bad) return bad;
+    if (old()) return { ok: false, status: 401 };          /* the key was refused meanwhile, and what it gave stays away */
     Object.assign(the.got, { maps: maps.body.maps, marks: each.flatMap(r => r.body.marks) });
     const t = mine.unsure;
     const took = the.got.marks.find(m => (t.id === null ? !t.known.has(m.id) && TOOL[m.kind] === mine.kind && (m.drawn_by || '') === t.as.who : m.id === t.id && m.updated_at !== t.seen) && holds(m, t.as));
@@ -188,10 +191,10 @@
       if (r.all) return keptAs(mine, mine.id);
       if (r.took) seen = '';
     }
-    if (mine.file) {
+    while (mine.file) {                                    /* another photo can be chosen while one is on its way */
       const no = await uploaded(mine);
       if (hand !== mine) return;
-      if (no) { failed = `The photo is not saved, and the note was not sent. ${refused(no)}`; return; }
+      if (no) { failed = no.lost ? 'The node did not answer. The photo may already be in the node, and the note was not sent. Press keep again to send both.' : `The photo is not saved, and the note was not sent. ${refused(no)}`; return; }
     }
     const as = asOf(mine), body = { geometry: shape(mine), actor: as.who };
     const sent = { as, id: mine.id, seen: seen || mine.seen, known: new Set(the.got.marks.map(m => m.id)) };   /* what the page knew before it sent this */
@@ -412,15 +415,17 @@
   async function save(path) {
     const csv = /maps\/(\d+)\/notes\.csv$/.exec(path), name = csv ? `notes-${csv[1]}.csv` : path.split('/').pop();
     filed = '';
-    let r;
-    try { r = await fetch('/' + path + (csv && who() ? `?actor=${encodeURIComponent(who())}` : ''), { headers: { ...NX.auth() }, cache: 'no-store' }); }
-    catch (e) { filed = refused({ lost: true }); return the.draw(); }
+    let r, held;
+    try {
+      r = await fetch('/' + path + (csv && who() ? `?actor=${encodeURIComponent(who())}` : ''), { headers: { ...NX.auth() }, cache: 'no-store' });
+      if (r.ok) held = await r.blob();
+    } catch (e) { filed = refused({ lost: true }); return the.draw(); }
     if (!r.ok) {
       const said = await r.json().catch(() => null), why = said && said.detail;
       filed = r.status === 401 || r.status === 403 ? refused(r) : typeof why === 'string' ? why : 'The node did not make this file.';
       return the.draw();
     }
-    const url = URL.createObjectURL(await r.blob());
+    const url = URL.createObjectURL(held);
     Object.assign(document.createElement('a'), { href: url, download: name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
     filed = `${name} is saved on this device.`;
