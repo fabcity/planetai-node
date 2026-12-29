@@ -97,7 +97,9 @@ const NX = (() => {
     return { pixels: await r.blob(), half: Number(r.headers.get('x-half')) || null };   /* metres from the middle to the square's edge, when it is the square */
   }
   /* A read that did not arrive takes nothing away: what was held stays, and undefined says nothing ever came. A no is an answer. */
-  const kept = (path, was, opt) => get(path, opt).then(v => [v, false], e => (e.status && e.status < 500 ? [null, false] : [was, true]));
+  const readBy = new Map();   /* what one token read is not kept for a screen that lost it */
+  const kept = (path, was, opt) => get(path, opt).then(v => { readBy.set(path, token()); return [v, false]; },
+    e => (e.status && e.status < 500 ? [null, false] : [readBy.get(path) === token() ? was : undefined, true]));
   const LATE = 'The node did not answer everything this page asked just now. What it sent before stays, and the page asks again in a few minutes.';
   const recording = () => new URLSearchParams(location.search).get('fixture');
 

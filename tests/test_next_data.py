@@ -102,9 +102,8 @@ def test_no_alerts_says_so_and_draws_an_empty_calendar():
 
 
 def test_a_count_of_member_alerts_never_contradicts_an_empty_ledger():
-    led = node("""ANSWERS.layers.kind = 'community';
-      ANSWERS.rho = {window_days: 30, alerts_act: 276, acted: 27, counts: ['members']}; await wake(); const a = html('ledger');
-      ANSWERS.rho = {window_days: 30, alerts_act: 276, acted: 27}; await wake(); out([a, html('ledger')]);""")
+    led = [node(f"""ANSWERS.layers.kind = 'community'; ANSWERS.rho = {{window_days: 30, alerts_act: 276, acted: 27{more}}}; await wake(); out(html('ledger'));""")
+           for more in (", counts: ['members']", "")]
     for page in led:                                   # with `counts` said, and from a node that does not say it yet
         assert "Of 276 alerts that asked for something on the member nodes in the last 30 days, 27 were acted on." in page, page
         assert "This node has no alert of its own in its ledger." in page and "nx-d-month" not in page, page
@@ -313,6 +312,40 @@ def test_a_forecast_says_how_far_off_it_has_been():
     assert "today 8 to 14, tomorrow 9 to 15 µg/m³" in page, page[-600:]
     assert "Today: off by 2.1 µg/m³ on average, scored on 9 days. Repeating the day before: off by 3.4 µg/m³." in page
     assert "Tomorrow: off" not in page
+
+
+def test_a_forecast_kept_from_another_day_says_which_day_it_means():
+    given = """const day = more => ({shown: true, low: 8, high: 14, model: 2.14, naive: null, days: 9, ...more});
+      ANSWERS.predict = {state: 'ok', origin: '%s', model: {name: 'M1'}, rows: [{metric: 'pm25', indoor: false, unit: 'µg/m³', today: day({}), tomorrow: day({low: 9, high: 15})}]};
+      await wake(); out(html('age'));"""
+    same, late, old = (node(given % d) for d in ("2026-10-06", "2026-10-05", "2026-10-03"))
+    assert "today 8 to 14, tomorrow 9 to 15 µg/m³" in same, same[-600:]
+    assert "5 Oct 8 to 14, today 9 to 15 µg/m³" in late and "5 Oct: off by 2.1" in late and "Today: off by 2.1" in late, late[-600:]
+    assert "3 Oct 8 to 14, 4 Oct 9 to 15 µg/m³" in old and "today" not in old.lower(), old[-600:]
+
+
+def test_figures_that_did_not_arrive_are_never_called_none():
+    page = node("ANSWERS.observations = 'down'; await wake(); out(html('age'));")
+    assert "holds no model" not in page and "did not send its model, map and satellite figures" in page, page
+    assert "runs no forecast" in page
+
+
+def test_today_is_the_day_on_the_clock_of_the_node():
+    page = node("""const at = (id, ts) => ({sensor_id: id, name: id, kind: 'model', metric: 'pm25', value: 1, ts});
+      ANSWERS.observations = [at('a', '2026-10-05T23:30:00Z')]; await wake(); out(html('age'));""")
+    assert "5 Oct 2026" in page and "today" not in page, page[:900]
+    page = node("""ANSWERS.observations = [{sensor_id: 'a', name: 'a', kind: 'model', metric: 'pm25', value: 1, ts: '2026-10-06T00:30:00Z'}]; await wake(); out(html('age'));""")
+    assert "today, 6 Oct" in page, page[:900]
+
+
+def test_what_a_token_read_goes_when_the_node_refuses_the_token():
+    got = node("""const obs = [{sensor_id: 'a', name: 'Private source', kind: 'model', metric: 'pm25', value: 1, ts: AS_OF}];
+      ANSWERS.observations = obs; await wake(); const a = html('age');
+      ANSWERS.observations = 'down'; ANSWERS.layers = {...ANSWERS.layers, as_of: '2026-10-06T12:00:00Z'}; await NX.load(); await settle(); const b = html('age');
+      ANSWERS.rho = opt => (opt.headers['Authorization'] || opt.headers.authorization || Object.keys(opt.headers).length ? 401 : {window_days: 30, alerts_act: 0, acted: 0});
+      ANSWERS.layers = {...ANSWERS.layers, as_of: '2026-10-06T13:00:00Z'}; await NX.load(); await settle(); await settle(); out([a, b, html('age')]);""")
+    assert "Private source" in got[0] and "Private source" in got[1]     # the same reader keeps it through a lost answer
+    assert "Private source" not in got[2] and "did not send its model" in got[2], got[2]
 
 
 def test_an_early_answer_to_went_quiet_never_lands_on_a_later_press():

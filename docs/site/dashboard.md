@@ -544,7 +544,8 @@ one.
 
 **Change** gives you the corners again, to move, add or take away. If somebody else changed the note while you were
 writing, you see both and choose which one to keep. **Remove** waits eight seconds with **Undo** beside it, and each note
-you remove has its own eight seconds. If you leave the Map before that, the note is removed at once. When somebody else
+you remove has its own eight seconds. If you leave the Map before that, the page asks the node to
+remove it straight away and does not wait for the answer, so look at the list when you come back. When somebody else
 changed a note you are removing, it stays and the list is read again. Drawings by an agent or by another node can be read but you cannot change them.
 
 **Redraw**, beside the heading, asks your node to bring the public map in again. It says what changed, and if it fails it

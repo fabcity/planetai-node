@@ -296,9 +296,12 @@ const NXData = (() => {
     if (p === undefined) return extra ? '<p class="nx-d-say">The node did not send its forecast.</p>' : '';
     if (!p) return '<p class="nx-d-say">This node runs no forecast of its own readings.</p>';
     if (p.state !== 'ok') return `<p class="nx-d-say">${esc(PREDICT[p.state] || 'The node sent no forecast.')}</p>`;
+    /* the two days count from the day it was made, which is yesterday's when the page kept it */
+    const ahead = (i, d = Date.parse(p.origin) + i * 864e5, now = Date.parse(local(NX.data.layers.as_of))) => (Number.isNaN(d) || d - now === i * 864e5 ? ['today', 'tomorrow'][i]
+      : d === now ? 'today' : new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(d));
     const rows = (p.rows || []).map(r => {
-      const said = [['today', r.today], ['tomorrow', r.tomorrow]].filter(([, d]) => d && d.shown && d.low != null).map(([w, d]) => `${w} ${num(d.low, 0)} to ${num(d.high, 0)}`);
-      const unit = r.unit ? ` ${r.unit}` : '', off = [['today', r.today], ['tomorrow', r.tomorrow]].filter(([, d]) => d && d.shown && d.low != null && d.days && d.model != null)
+      const days = [[ahead(0), r.today], [ahead(1), r.tomorrow]], said = days.filter(([, d]) => d && d.shown && d.low != null).map(([w, d]) => `${w} ${num(d.low, 0)} to ${num(d.high, 0)}`);
+      const unit = r.unit ? ` ${r.unit}` : '', off = days.filter(([, d]) => d && d.shown && d.low != null && d.days && d.model != null)
         .map(([w, d]) => `${w[0].toUpperCase() + w.slice(1)}: off by ${num(d.model, 1)}${unit} on average, scored on ${plural(d.days, 'day')}.${d.naive == null ? '' : ` Repeating the day before: off by ${num(d.naive, 1)}${unit}.`}`);
       return said.length ? `<li>${esc(kindName(r.metric))} ${esc(r.indoor ? 'in the house' : 'outside')}: ${esc(said.join(', ') + unit)}${off.map(t => `<span class="nx-d-ksub">${esc(t)}</span>`).join('')}</li>` : '';
     }).join('');
@@ -306,7 +309,8 @@ const NXData = (() => {
   }
   function drawAge() {
     if (!extra) return '<p class="nx-d-say">Asking the node for its models.</p>';
-    const list = sources(), as_of = Date.parse((NX.data.layers || {}).as_of);
+    if (!extra.obs) return '<p class="nx-d-say">The node did not send its model, map and satellite figures.</p>' + forecast();
+    const list = sources(), now = local((NX.data.layers || {}).as_of);
     if (!list.length) return `<p class="nx-d-say">${esc(NX.need(['model']) || 'This node holds no model, map or satellite figure yet.')}</p>` + forecast();
     const hue = new Map(list.map((s, i) => [s.id, SOURCE_HUES[i % SOURCE_HUES.length]]));
     const groups = [];
@@ -320,7 +324,7 @@ const NXData = (() => {
       const cx = (i % per) * cw + cw / 2, cy = Math.floor(i / per) * ch + 66;
       const dots = g.items.flatMap(s => s.rows.map(() => s));
       const at = spiral(Math.min(dots.length, 61), 6);
-      const fresh = as_of - g.t < 864e5 && as_of >= g.t - 864e5;
+      const fresh = local(new Date(g.t).toISOString()) === now;
       return (i % per ? `<line class="nx-d-base" x1="${fixed(cx - cw + 34)}" y1="${cy}" x2="${fixed(cx - 34)}" y2="${cy}"/>` : '')
         + at.map((p, j) => `<path class="nx-d-h" data-colour="${esc(hue.get(dots[j].id))}" data-k="${dots[j].kind === 'map' ? 'quiet' : 'here'}" d="${hex(cx + p[0], cy + p[1], 5.4)}"/>`).join('')
         + `<text class="nx-d-dist" x="${fixed(cx)}" y="${cy + 70}" text-anchor="middle">${esc(fresh ? 'today, ' + dated(g.t).split(' ').slice(0, 2).join(' ') : dated(g.t))}</text>`
@@ -533,12 +537,13 @@ const NXData = (() => {
     line.textContent = line.hidden ? '' : NX.LATE;
   }
   async function load() {
-    const mine = asked = NX.data.layers.as_of;
+    const mine = asked = NX.data.layers.as_of, key = NX.auth().authorization;
     const names = Object.keys(metrics());
     const was = extra || { series: {} }, reads = 'days obs rho effect predict'.split(' '), at = { days: 'issues/days?days=7', obs: 'observations' };
     const [own, series] = await Promise.all([Promise.all(reads.map(k => NX.kept(at[k] || k, was[k]))),
       Promise.all(names.map(m => NX.kept(`series?metric=${encodeURIComponent(m)}&hours=24`, was.series[m])))]);
     if (mine !== asked) return;
+    if (NX.auth().authorization !== key) { extra = null; return load(); }   /* the node refused the token on the way: ask again as who is left */
     extra = { ...Object.fromEntries(reads.map((k, i) => [k, own[i][0]])), series: Object.fromEntries(names.map((m, i) => [m, series[i][0]])) };
     missedOwn = own.concat(series).some(([, missed]) => missed);
     late();

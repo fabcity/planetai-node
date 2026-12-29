@@ -1126,6 +1126,9 @@ for _bad in ({"dp": "one"}, {"dp": -1}, {"dp": 400}, {"label": "built"}, {"label
     assert _got[0]["shown"] == "91" and _got[3] == _rows[3], (_bad, _got)
 for _sections in ("x", {"readouts": 1}, [None, "x", {"readouts": 5}, {"readouts": [_good]}]):
     I.worded(_rows, "en", {}, [{"id": "p", "sections": _sections}, {"id": "q"}], [])
+for _unit in (["m"], {"en": "m"}, 7, ""):
+    _got = I.worded(_rows, "en", _decl, [], [{"metric": "fc_try_tide_m", "unit": _unit}])
+    assert _got[0]["shown"] == "91" and _got[2] == _rows[2], (_unit, _got)
 print("  words: a malformed readout or section loses its own words and nothing else")
 
 print("kinds: a house replays as it did; a community node's replay has no house word"
