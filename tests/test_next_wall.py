@@ -202,6 +202,15 @@ def test_a_figure_a_token_read_leaves_an_open_scene_when_the_token_is_refused():
         assert who is True and "40°C" not in after and 'data-k="feels"' in after, (refusal, after[-600:])
 
 
+def test_a_token_refused_as_the_node_goes_silent_takes_its_figures_off_the_wall():
+    """The node refuses the token and then answers nothing, so nobody without a token has read these figures."""
+    mine, after, phase, who = node(OPENED + """const real_ = globalThis.fetch;
+      globalThis.fetch = (u, o) => (own(o || {}) ? real_(u, o) : Promise.reject(new TypeError('down')));
+      all.layers = 401; await advance(6 * 60000); await advance(1000); out([mine, stage(), NX.state.phase, NX.state.viewOnly]);""")
+    assert "40°C" in mine and (phase, who) == ("silent", True), (phase, who)
+    assert "40°C" not in after, after[-600:]
+
+
 def test_scenes_asked_for_with_a_refused_token_are_not_drawn_when_they_come_late():
     got = node(KEYED + """await start(); const real = globalThis.fetch; let let_go = null;
       const slow = all.wall; globalThis.fetch = (u, o) => (String(u).startsWith('/wall') && !let_go

@@ -390,6 +390,17 @@ def test_what_a_token_read_goes_at_once_when_datas_own_read_is_refused():
     assert again >= 1
 
 
+def test_a_late_answer_to_the_same_token_leaves_the_newer_one():
+    """One token, then another, then the first again inside one reading: only the last asking counts."""
+    got = node("""const src = n => [{sensor_id: 'a', name: n, kind: 'model', metric: 'pm25', value: 1, ts: AS_OF}]; const real = globalThis.fetch, waits = []; let hold = false;
+      globalThis.fetch = (u, o) => (hold && String(u).startsWith('/observations') ? new Promise(yes => waits.push(n => { ANSWERS.observations = src(n); yes(real(u, o)); })) : real(u, o));
+      STORE.planetai_admin = 'a'; await wake(); hold = true;
+      for (const t of ['b', 'c', 'b']) { STORE.planetai_admin = t; NXData.draw(); await settle(); }
+      waits[2]('Newer source'); await settle(); await settle(); const a = html('age'); waits[0]('Older source'); await settle(); await settle(); out([waits.length, a, html('age')]);""")
+    assert got[0] == 3 and "Newer source" in got[1], got[0]
+    assert "Newer source" in got[2] and "Older source" not in got[2], got[2][:600]
+
+
 def test_an_early_answer_to_went_quiet_never_lands_on_a_later_press():
     got = node("""await wake(); const real = NX.get, waits = []; NX.get = p => (p.startsWith('layers?quiet') ? new Promise((yes, no) => waits.push([yes, no])) : real(p));
       press('quiet', 'P1D'); press('quiet', ''); press('quiet', 'P1D'); await settle();
