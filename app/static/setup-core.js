@@ -129,7 +129,7 @@ function foot() {
 
 /* what the bar and the foot say, from the node: its name and kind, how fresh it is, whether a release is waiting */
 async function boot() {
-  const ask = (p, or) => doorsFetch('/' + p).then(r => (r.ok ? r.json() : or), () => or);
+  const ask = (p, or) => doorsFetch('/' + p).then(r => (r.ok ? r.json() : or)).catch(() => or);
   const [h, issues, sensors, settings] = await Promise.all([ask('health', {}), ask('issues', {}), ask('sensors', []), ask('settings', {})]);
   const share = (settings.runtime || []).find(x => x.key === 'SHARE_LEVEL') || {};
   Object.assign(D, { health: h, node: { name: h.node || 'this node', place: h.city }, tz: h.tz, as_of: issues.as_of,

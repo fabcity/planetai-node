@@ -373,7 +373,7 @@ const NXWall = (() => {
       + (sheets ? `<p class="nx-wunit">${esc(figure)}, each with its own day</p>` : '')
       + (keyed ? `<ul class="nx-wkeys">${keyed}</ul>` : '')
       + `<p class="nx-wwhen">${dated ? `<b>${esc(dated)}</b>` : ''}${word ? `<span data-word="${esc(scene.word)}">${esc(word)}</span>` : ''}</p>`
-      + `<p class="nx-wsrc">${esc(say(scene.src))}</p></div>`;
+      + (say(scene.src) ? `<p class="nx-wsrc">${esc(say(scene.src))}</p>` : '') + '</div>';
     const marks = list_.map((s, i) => `<span class="${i < at ? 'done' : i === at ? 'here' : 'next'}"><svg viewBox="-10 -11 20 22" aria-hidden="true">${hex(0, 0, 9, '')}</svg></span>`).join('');
     return `<article class="nx-wscene${sheets ? ' sheets' : ''}${told ? ' told' : ''}${at % 2 ? ' flip' : ''}" data-k="${esc(scene.k)}" data-colour="${esc(colourOf(scene.hue))}">${text}<div class="nx-wart">${drawing(scene)}</div></article>`
       + ask() + `<p class="nx-wprog"><span class="nx-wtitle">${esc(say(scene.title))}</span> ${marks}</p>`;
