@@ -734,4 +734,11 @@ for unlocked in ("true", "false"):
     assert r.stdout.count('<a href="/?layout=next">Try the new page</a>') == (unlocked == "true"), ("Set up's way to the new page", unlocked)
 print("  · Set up, This screen, links to the new page")
 
+got = node("""localStorage.setItem('planetai_admin', 'old'); localStorage.setItem('planetai_act', 'good');
+ANSWERS.mine = o => (JSON.stringify(o.headers).includes('good') ? {n: 1} : 401);
+const [held] = await NX.kept('mine'); ANSWERS.mine = 'down';
+const [still, late] = await NX.kept('mine', held); console.log(JSON.stringify({held, still, late}));""")
+assert got == {"held": {"n": 1}, "still": {"n": 1}, "late": True}, ("what the second token read goes when the node is silent", got)
+print("  · an answer is kept for the token that got it, also after the first one was refused")
+
 print("next page: PASS")

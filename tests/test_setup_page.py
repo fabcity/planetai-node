@@ -72,7 +72,7 @@ def fixture(kind, unlocked=True):
             "subscribers/counts": {"total": 0, "feeds": {}, "labels": {}}, "update/status": {"state": "idle"}}
 
 
-def node(answers, steps, token="made-up-token"):
+def node(answers, steps, token="made-up-token", before=""):
     prog = STUB + """
 const out = v => console.log(JSON.stringify(v));
 const SUB = {};
@@ -86,6 +86,7 @@ globalThis.confirm = () => true;
 location.search = '?layout=setup';
 if (""" + json.dumps(token) + """) STORE.planetai_admin = """ + json.dumps(token) + """;
 ANSWERS = """ + json.dumps(answers, default=str) + """;
+""" + before + """
 use('setup-core.js', 'doors-setup.js');
 const settle = () => new Promise(r => setTimeout(r, 30));
 const page = () => Object.values(ELS).concat(Object.values(SUB)).map(e => e.innerHTML + ' ' + e.textContent).join('\\n');
@@ -150,6 +151,12 @@ def test_a_node_that_does_not_answer_is_said():
     a["settings"] = "down"
     html = node(a, "out(ELS.setupv2.innerHTML);", token="")
     assert "belongs to whoever keeps this node" in html and 'href="?#now"' in html, html
+
+
+def test_an_answer_that_breaks_off_does_not_stop_the_page():
+    broken = "ANSWERS['health'] = () => Promise.reject(new SyntaxError('cut')); "
+    html = node(fixture("home"), "out(ELS.setupv2.innerHTML);", before=broken)
+    assert 'class="spane"' in html, html[:300]
 
 
 def test_one_setting_saved_sends_what_it_sent():

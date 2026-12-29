@@ -16,8 +16,8 @@ const NXPages = (() => {
   const find = id => all().find(p => p.id === id);
   const change = (id, fn) => {
     const pages = raw(), me = pages.find(p => sound(p) && p.id === id);
-    if (!me) return;
-    fn(me, pages); save(pages);
+    if (!me) return false;
+    fn(me, pages); return save(pages);
   };
 
   /* ---- what each box of a page is, as a layer. The node says which issue a metric is of and which pack reads it. ---- */
@@ -61,13 +61,17 @@ const NXPages = (() => {
   }
   /* What was deleted is held until the person leaves, newest last. */
   const gone = [];
-  const drop = (id, i) => change(id, me => { const [tile] = me.tiles.splice(i, 1); if (tile) gone.push({ id, i, tile }); });
+  function drop(id, i) {
+    let tile;
+    if (change(id, me => { [tile] = me.tiles.splice(i, 1); }) && tile) gone.push({ id, i, tile });
+  }
   function remove(id) {
     const pages = raw(), i = pages.findIndex(p => sound(p) && p.id === id);
     if (i < 0) return;
     const [page] = pages.splice(i, 1);
     if (save(pages)) gone.push({ id, i, page });
   }
+  const full = id => ((find(id) || {}).tiles || []).length >= PLACES;
   const last = id => gone.map(g => g.id).lastIndexOf(id ?? (gone[gone.length - 1] || {}).id);
   function restore(id) {
     const at = last(id);
@@ -78,10 +82,7 @@ const NXPages = (() => {
       if (all().length >= MOST) return false;
       pages.splice(g.i, 0, g.page);
       if (!save(pages)) return false;
-    } else {
-      if (!find(g.id)) return false;
-      change(g.id, me => { if (me.tiles.length < PLACES) me.tiles.splice(g.i, 0, g.tile); });
-    }
+    } else if (full(g.id) || !change(g.id, me => { me.tiles.splice(g.i, 0, g.tile); })) return false;
     gone.splice(at, 1);
     return true;
   }
@@ -92,6 +93,7 @@ const NXPages = (() => {
     const g = gone[last(id)];
     if (!g) return '';
     if (g.page && all().length >= MOST) return `<p class="nx-pg-back" role="status">“${esc(g.page.name)}” is deleted. ${MOST} pages is the most, so delete another one to bring it back.</p>`;
+    if (!g.page && full(g.id)) return `<p class="nx-pg-back" role="status">A place was taken off. ${PLACES} places is the most a page takes, so there is no room to bring it back.</p>`;
     return `<p class="nx-pg-back" role="status">${g.page ? `“${esc(g.page.name)}” is deleted.` : 'A place was taken off.'} ${key(g.page ? 'data-back-page' : 'data-back-place', 'bring it back')}</p>`;
   };
   const words = t => say(((issues().metrics || {})[metricOf(t)] || {}).label) || metricOf(t).replace(/_/g, ' ');
@@ -136,25 +138,31 @@ const NXPages = (() => {
       + (making ? `<form class="nx-pg-form" data-new><label for="nx-pg-new">Name the new page</label><input id="nx-pg-new" name="name" maxlength="${NAME}" autocomplete="off" required><button type="submit" class="nx-tool">make it</button>${key('data-cancel', 'cancel')}</form>`
         : pages.length < MOST ? key('data-newpage', '+', ' aria-label="Add a page of your own"') : '');
   }
-  function bar() { $('#nx-pages').innerHTML = nav(); }
+  /* A name being typed stays when the bar is drawn anew, and so does the focus in it. */
+  function bar() {
+    const el = $('#nx-pages'), was = making && el.querySelector('#nx-pg-new'), on = was && document.activeElement === was;
+    el.innerHTML = nav();
+    const field = was && el.querySelector('#nx-pg-new');
+    if (field) { field.value = was.value; if (on) field.focus({ preventScroll: true }); }
+  }
 
-  let shown = '';
+  let shown = '', shownOf = null;   /* what stands, and the page it is of */
   function draw() {
     if (here === null) return;
-    const el = $('#nx-p'), next = html(here);
-    if (next === shown) return;
+    const el = $('#nx-p'), next = html(here), same = here === shownOf;
+    if (same && next === shown) return;
     /* The same key or field again, when the page is drawn anew under a person's hands. */
     const was = el.contains(document.activeElement) ? document.activeElement : null;
     const held = was && { id: was.id, data: Object.entries(was.dataset || {})[0], words: was.id ? was.value : null };
-    /* What a person has chosen or typed and not yet sent stays too, wherever the focus is. */
-    const unsent = [...el.querySelectorAll('input[id], select[id]')].filter(f => (f.tagName === 'SELECT' ? f.selectedIndex > 0 : f.value !== f.defaultValue)).map(f => [f.id, f.value]);
-    el.innerHTML = shown = next;
+    /* What a person has chosen or typed and not yet sent stays too, wherever the focus is, on the page it was typed on. */
+    const unsent = !same ? [] : [...el.querySelectorAll('input[id], select[id]')].filter(f => (f.tagName === 'SELECT' ? f.selectedIndex > 0 : f.value !== f.defaultValue)).map(f => [f.id, f.value]);
+    el.innerHTML = shown = next; shownOf = here;
     for (const [id, value] of unsent) {
       const f = el.querySelector('#' + id);
       if (f && (!f.options || [...f.options].some(o => o.value === value))) f.value = value;
     }
     if (!held) return;
-    const again = held.id ? el.querySelector('#' + held.id) : held.data && el.querySelector(`[data-${held.data[0].replace(/[A-Z]/g, c => '-' + c.toLowerCase())}${held.data[1] ? `="${CSS.escape(held.data[1])}"` : ''}]`);
+    const again = !same ? null : held.id ? el.querySelector('#' + held.id) : held.data && el.querySelector(`[data-${held.data[0].replace(/[A-Z]/g, c => '-' + c.toLowerCase())}${held.data[1] ? `="${CSS.escape(held.data[1])}"` : ''}]`);
     if (again && !again.disabled) { if (held.words !== null) again.value = held.words; again.focus({ preventScroll: true }); }
     else { const head = el.querySelector('h1'); if (head) head.focus({ preventScroll: true }); }
   }

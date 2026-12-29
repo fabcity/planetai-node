@@ -79,6 +79,7 @@ const NX = (() => {
   };
 
   /* ---- asking ---- */
+  const readBy = new WeakMap();   /* each answer and the token that got it: what one token read is not kept for a screen that lost it */
   async function get(path, opt = {}) {
     const stream = opt.as === 'stream';   /* a model writes for longer than any other answer takes */
     const patience = !stream && globalThis.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(path.startsWith('place/kilometre') ? LONG : PATIENCE) } : {};
@@ -93,16 +94,12 @@ const NX = (() => {
       throw Object.assign(new Error(typeof why === 'string' ? why : ''), { status: r.status });
     }
     if (stream) return r;
-    if (opt.as !== 'picture') return r.json();
+    if (opt.as !== 'picture') { const v = await r.json(); if (v && typeof v === 'object') readBy.set(v, sent); return v; }
     return { pixels: await r.blob(), half: Number(r.headers.get('x-half')) || null };   /* metres from the middle to the square's edge, when it is the square */
   }
   /* A read that did not arrive takes nothing away: what was held stays, and undefined says nothing ever came. A no is an answer. */
-  const readBy = new WeakMap();   /* each answer and the token that asked for it: what one token read is not kept for a screen that lost it */
-  const kept = (path, was, opt) => {
-    const by = token();
-    return get(path, opt).then(v => { if (v && typeof v === 'object') readBy.set(v, by); return [v, false]; },
-      e => (e.status && e.status < 500 ? [null, false] : [was && readBy.get(was) === token() ? was : undefined, true]));
-  };
+  const kept = (path, was, opt) => get(path, opt).then(v => [v, false],
+    e => (e.status && e.status < 500 ? [null, false] : [was && readBy.get(was) === token() ? was : undefined, true]));
   const LATE = 'The node did not answer everything this page asked just now. What it sent before stays, and the page asks again in a few minutes.';
   const recording = () => new URLSearchParams(location.search).get('fixture');
 
