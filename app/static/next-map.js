@@ -106,8 +106,13 @@
   }
   function readCells(sizes = SIZES) {
     for (const s of sizes.filter(s => !waits.has(s))) {
+      const when = emptied;
       waits.add(s);
-      fetched('the cells', `place/kilometre?cells=${s}`, v => keepCells(s, v)).then(() => { waits.delete(s); render(); redraw(); });
+      fetched('the cells', `place/kilometre?cells=${s}`, v => keepCells(s, v)).then(() => {
+        waits.delete(s);
+        if (emptied !== when) readCells([s]);       /* put away meanwhile, so this answer was not kept */
+        render(); redraw();
+      });
     }
   }
   function read() {

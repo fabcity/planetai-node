@@ -359,6 +359,17 @@ def test_ground_asked_for_with_the_token_that_was_refused_is_not_kept_and_is_ask
     assert again_ == [3, 6] and back == [1, 1, 1], (again_, back)
 
 
+def test_cells_asked_for_with_the_token_that_was_refused_are_asked_for_again_after_the_unlock():
+    first, unlocked, late, asked, back = node(LATER + """STORE.planetai_admin = 'a word'; await boot(); const m = MADE[0], n = () => m.src.cells.data.features.length, [q, ask] = held();
+      const answer = some => { for (const one of some) one.yes(KM(one.url)); };
+      ANSWERS['place/kilometre'] = ask; again(); await tick(); const first = q.length;
+      NX.go('now'); await tick(); ANSWERS['only/holders'] = 403; await NX.get('only/holders').catch(() => 0); NX.go('map'); await tick();
+      $('nx-admin').value = 'another word'; for (const f of $('nx-unlock').on.submit) f({preventDefault() {}}); await tick(); const open = !NX.state.viewOnly;
+      answer(q.slice(0, first)); await tick(); const late = n(), asked = q.length; answer(q.slice(first)); await tick(); out([first, open, late, asked, n()]);""")
+    assert (first, unlocked, late) == (2, True, 0), (first, unlocked, late)
+    assert asked == 4 and back == 2, (asked, back)
+
+
 def test_a_read_that_fails_after_the_unlock_is_said():
     shut, said, back = node(LATER + """await boot(); const had = ANSWERS['geo/grid']; ANSWERS['geo/grid'] = 403; await again(); const a = shown();
       ANSWERS['geo/grid'] = 'down'; $('nx-admin').value = 'another word'; for (const f of $('nx-unlock').on.submit) f({preventDefault() {}}); await tick(); const b = [NX.state.viewOnly, shown(), $('nx-map-empty').innerHTML];
