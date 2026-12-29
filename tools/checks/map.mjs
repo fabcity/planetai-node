@@ -12,7 +12,9 @@ const held = async () => {
     get('place/kilometre?cells=small'), get('place/maps')]);
   const marks = [];
   for (const m of notes.maps) marks.push(...(await get(`place/maps/${encodeURIComponent(m.id)}/marks`)).marks);
-  return { disk: ground.on_disk || {}, plan: plan.features.length, buildings: plan.features.filter(f => ['building', 'sat'].includes(f.properties.kind)).length, cells: km.list, marks: marks.length, colours: [...new Set(marks.map(m => (notes.palette || {})[m.colour]))] };
+  return { disk: ground.on_disk || {}, plan: plan.features.length, buildings: plan.features.filter(f => ['building', 'sat'].includes(f.properties.kind)).length, cells: km.list, marks: marks.length,
+    notes: marks.map(m => ({ id: m.id, colour: (notes.palette || {})[m.colour], at: m.geometry.coordinates.flat(9).slice(0, 2) })),
+    colours: [...new Set(marks.map(m => (notes.palette || {})[m.colour]))] };
 };
 
 /* which of these colours no point of the map has */
@@ -21,6 +23,21 @@ const absent = colours => {
   g.drawImage(from, 0, 0);
   const px = new Uint32Array(g.getImageData(0, 0, to.width, to.height).data.buffer), seen = new Set(px);
   return colours.filter(c => !c || !seen.has((0xff000000 | parseInt(c.slice(5, 7) + c.slice(3, 5) + c.slice(1, 3), 16)) >>> 0));
+};
+
+/* the notes on screen, each at its own first point, against the colour the node gives it */
+const painted = notes => {
+  const own = new Map(notes.map(n => [n.id, n.colour])), box = document.querySelector('#nx-map-gl canvas').getBoundingClientRect(), wrong = [];
+  let seen = 0;
+  for (const n of notes) {
+    const p = NX.map.pixel(n.at);
+    if (p.x < 0 || p.y < 0 || p.x > box.width || p.y > box.height) continue;
+    const drawn = NX.map.under([p.x, p.y], ['mark-point', 'mark-line', 'mark-area']);
+    if (!drawn) continue;
+    seen += 1;
+    if (drawn.colour !== own.get(drawn.id)) wrong.push(`${drawn.id} in ${drawn.colour}`);
+  }
+  return [seen, wrong];
 };
 
 /* Counted by time. A slow map draws a short frame after each long one, so the middle frame of the row can be a short one. */
@@ -84,6 +101,9 @@ export async function run(page) {
     let lost = node.colours;
     for (let i = 0; i < 25 && lost.length; i += 1) { await page.waitForTimeout(200); lost = await page.evaluate(absent, node.colours); }
     if (lost.length) said.push(`no note on the map has the colour ${lost.join(', ')}`);
+    const [seen, wrong] = await page.evaluate(painted, node.notes);
+    if (node.notes.length && !seen) said.push('no note was found where the node says it is');
+    if (wrong.length) said.push(`notes drawn in another colour than their own: ${wrong.slice(0, 3).join(', ')}`);
   }
 
   await press('[data-do="step"][data-v="1"]');

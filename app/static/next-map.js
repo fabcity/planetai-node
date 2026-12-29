@@ -62,10 +62,11 @@
   const GROUND = ['the plan', 'its own cell', 'the rings', 'the wide ring'];
   const refused = {};
   let lentNow = false;                     /* a token was sent for something held here */
+  let emptied = 0;                         /* how many times all of it was put away */
   async function fetched(word, ask, keep) {
-    const lent = LENT[word], before = refused[word], had = !NX.state.viewOnly;
+    const lent = LENT[word], before = refused[word], had = !NX.state.viewOnly, when = emptied;
     /* The ground can still be open to a screen without a token, so it goes only when its own read is refused. */
-    const old = () => lent && (refused[word] !== before || (had && NX.state.viewOnly && !GROUND.includes(word)));
+    const old = () => lent && (refused[word] !== before || emptied !== when || (had && NX.state.viewOnly && !GROUND.includes(word)));
     try {
       const v = await (typeof ask === 'string' ? NX.get(ask) : ask());
       if (!old()) { keep(v); if (lent && had) lentNow = true; }
@@ -78,7 +79,9 @@
   function putAway() {
     if (!lentNow || !NX.state.viewOnly) return;
     lentNow = false;
+    emptied += 1;
     for (const lent of Object.values(LENT)) lent();
+    if (loading) loading = loading.then(read);       /* what is on its way was asked for with that key, so it is asked for again */
   }
   async function marks() {
     const all = [];
