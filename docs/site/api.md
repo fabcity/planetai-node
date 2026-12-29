@@ -195,7 +195,7 @@ Rolling statistics per sensor and metric over 24 hours, for sensors only: `last`
 ### GET /observations
 Access: open
 
-The latest value of each slow source and metric, up to now (a forecast hour still ahead is not one), such as a city statistic, a model point or a survey: `sensor_id`, `metric`, `value`, `ts`, `name`, `kind`, `scale`, `local`, `cadence`, `meta`. A reader without a token gets `meta` cut as `/sensors` cuts it. The distances a pack keeps here are measured from the middle of the node's res-8 cell: whole km for fires, stations, labs and the sea, the nearest 100 m for `nearest_*_m` and `river_m`.
+The latest value of each slow source and metric, up to now (a forecast hour still ahead is not one), such as a city statistic, a model point or a survey: `sensor_id`, `metric`, `value`, `ts`, `name`, `kind`, `scale`, `local`, `cadence`, `meta`. A reader without a token gets `meta` cut as `/sensors` cuts it. The distances a pack keeps here are measured from the middle of the node's res-8 cell: whole km for fires, stations, labs and the sea, the nearest 100 m for `nearest_*_m` and `river_m`. Where a pack's readout names that sensor and metric, the row also carries its `label`, `unit` and `shown`, the figure scaled and rounded as the pack declares it, so a share comes as per cent. Otherwise a channel's `unit` is added when there is one.
 
 ### GET /trust
 Access: open
@@ -257,6 +257,9 @@ Access: open
 Every issue this node declares, computed: state, values by distance, the line, attribution, a sentence in each locale, open alerts and series. Nothing in it came from a model. The order is `NODE_ISSUES`, and an issue the node does not watch appears with `watched: false`.
 
 Returns `{schema: "issues-v0", order, undeclared, dropped, headline, as_of, lead, headline_rule, distances, labels, issues, stations, stations_silent, metrics, asks, digest, mesh, geometry, sections, events}`. The full key set is in `app/issues/engine.py`.
+
+Each entry of `metrics` carries `unit`, `dp` (decimals to show), `issue`, `label`, `short` (the name beside a figure, such
+as `PM2.5` or `RH`) and `words` (the same in plain words, such as `fine dust`).
 
 - `headline` is the issue of an open alert event, or else the one with the highest state; `lead.by` says which step picked it (`event`, `state`, `moved` or `order`).
 - Each issue carries `state`, `reason`, `name`, `metric`, `unit`, `line`, `stack`, `series`, `buckets`, `readouts`, `provenance`, `trend`, `open_asks`, `sentence`, `title` and `tagline` (by locale), `asking` (what the house is asked about it now), `hero` (what the page draws when it leads), `about`, and `usual` with `usual_absent`.
@@ -372,7 +375,12 @@ Returns `{schema: "insights-v0", as_of, insights}`. One of them, with its series
 ### GET /issues/days
 Access: open
 
-Each issue hour by hour over several local days, by the same engine. `?days=` 1 to 90 (default 7) and `?locale=` `en`, `id` or `es`. For each issue: `distance`, `series` (room, yard, ring and region), `hours` (a title and tagline per hour), `provenance`, `per_day` (`date`, `over`, `read`, `of`) and `line`, plus the `events` of the window. Wire format `days-v0`.
+Each issue hour by hour over several local days, by the same engine. `?days=` 1 to 90 (default 7) and `?locale=` `en`, `id` or `es`. For each issue: `distance`, `series` (room, yard, ring and region), `hours` (a title and tagline per hour), `provenance`, `per_day` (`date`, `over`, `read`, `of`), `window` and `line`, plus the `events` of the window. Wire format `days-v0`.
+
+`window` sums up the whole span at each distance, from the same hourly values as `series`: `past`, the hours strictly over
+the line (null when the issue has no line); `high`, the highest hourly value; and `at`, the first hour it fell in. A
+distance where nothing was heard is null. It follows the same access rules as `series`, so a caller who may not read a
+private value gets figures counted without it.
 
 ### GET /issues/fixtures
 Access: open
@@ -391,7 +399,7 @@ The node asks and a person answers. Every client uses the same two routes, `GET 
 ### GET /alerts
 Access: open
 
-Alerts newest first, with the id `planetai act <id>` needs: `[{id, ts, rule_id, sensor_id, level, text, buttons, acted_at}]`. `buttons` is null, or the rows of buttons the rule asked with (`{text, value, stage, ask}` each, `text` and `ask` by locale). `?limit=` 0 to 1000 (default 50) and `?since_hours=` up to 2160 (0 is no bound). `acted_at` is the time of the first `acknowledged` or `acted` answer. A reader without a token gets every alert with `text` and `buttons` null.
+Alerts newest first, with the id `planetai act <id>` needs: `[{id, ts, rule_id, sensor_id, level, text, buttons, acted_at}]`. `buttons` is null, or the rows of buttons the rule asked with (`{text, value, stage, ask}` each, `text` and `ask` by locale). `?limit=` 0 to 1000 (default 50) and `?since_hours=` up to 2160 (0 is no bound). `acted_at` is the time of the first `acknowledged` or `acted` answer. A row has a `name` when its rule declares one. A reader without a token gets every alert with `text` and `buttons` null.
 
 ### GET /actions
 Access: token
@@ -431,12 +439,12 @@ Only the node holds both the alert and the answer, so ρ is measured here.
 ### GET /rho
 Access: open
 
-The share of act-level alerts in the last 30 days that got an `acknowledged` or `acted` answer within 24 hours, over this node's alerts and its children's. See [rho](rho.md). Returns `{window_days, days_ago, alerts_act, acted, rho, median_minutes, funnel}`. `funnel` counts this node's own alerts by stage (`asked`, `acknowledged`, `acted`, `measured`), where an `acted` alert whose rule stayed silent for the next 48 hours counts as `measured`.
+The share of act-level alerts in the last 30 days that got an `acknowledged` or `acted` answer within 24 hours, over this node's alerts and its children's. See [rho](rho.md). Returns `{window_days, days_ago, alerts_act, acted, rho, median_minutes, counts, funnel}`. `counts` says whose alerts are in the figure, `own`, `members` or both, without naming any member. A community node counts `members` only. `funnel` counts this node's own alerts by stage (`asked`, `acknowledged`, `acted`, `measured`), where an `acted` alert whose rule stayed silent for the next 48 hours counts as `measured`.
 
 ### GET /effect
 Access: open
 
-Per rule, how many acts were followed by the condition stopping, and how long recovery took. `?days=` up to 3650 (default 365). Returns `{window_hours: 48, days, rules: [{rule_id, acted, cleared, watch, hours, measured, already}]}`. `hours` is elapsed time and says nothing about cause.
+Per rule, how many acts were followed by the condition stopping, and how long recovery took. `?days=` up to 3650 (default 365). Returns `{window_hours: 48, days, rules: [{rule_id, acted, cleared, watch, hours, measured, already, name}]}`, with `name` only where the rule declares one. `hours` is elapsed time and says nothing about cause.
 
 ## Reports
 

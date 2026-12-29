@@ -70,19 +70,19 @@ ASK_LEVEL = "act"
 # The metrics a station may show on the dashboard, with the unit, the places and the issue each belongs to. A
 # 15-minute mean is the coarsest thing a snapshot carries and the finest a page may show per station.
 METRICS = {
-    "pm25": {"unit": "µg/m³", "dp": 1, "issue": "air", "label": "PM2.5"},
-    "pm10": {"unit": "µg/m³", "dp": 1, "issue": "air", "label": "PM10"},
-    "pm1": {"unit": "µg/m³", "dp": 1, "issue": "air", "label": "PM1"},
-    "aqi": {"unit": "AQI", "dp": 0, "issue": "air", "label": "AQI"},
-    "temp": {"unit": "°C", "dp": 1, "issue": "heat", "label": "temperature"},
-    "humidity": {"unit": "%", "dp": 0, "issue": "heat", "label": "humidity"},
+    "pm25": {"unit": "µg/m³", "dp": 1, "issue": "air", "label": "PM2.5", "short": "PM2.5", "words": "fine dust"},
+    "pm10": {"unit": "µg/m³", "dp": 1, "issue": "air", "label": "PM10", "short": "PM10", "words": "coarse dust"},
+    "pm1": {"unit": "µg/m³", "dp": 1, "issue": "air", "label": "PM1", "short": "PM1", "words": "the finest dust"},
+    "aqi": {"unit": "AQI", "dp": 0, "issue": "air", "label": "AQI", "short": "AQI", "words": "an air index"},
+    "temp": {"unit": "°C", "dp": 1, "issue": "heat", "label": "temperature", "short": "T", "words": "temperature"},
+    "humidity": {"unit": "%", "dp": 0, "issue": "heat", "label": "humidity", "short": "RH", "words": "humidity"},
     # kPa: every source stores pressure in kPa (app/sources.py divides hPa by ten). This said hPa, and the Data door
     # printed node #1's 99.8 as "99.8 hPa" beside the model's 996 hPa (14 Oct 2026).
-    "pressure": {"unit": "kPa", "dp": 1, "issue": None, "label": "pressure"},
-    "noise": {"unit": "dB", "dp": 0, "issue": None, "label": "noise"},
-    "light": {"unit": "lux", "dp": 0, "issue": None, "label": "light"},
-    "gas_resistance": {"unit": "kΩ", "dp": 0, "issue": None, "label": "gas resistance"},
-    "battery_v": {"unit": "V", "dp": 2, "issue": None, "label": "battery"},
+    "pressure": {"unit": "kPa", "dp": 1, "issue": None, "label": "pressure", "short": "P", "words": "pressure"},
+    "noise": {"unit": "dB", "dp": 0, "issue": None, "label": "noise", "short": "dB", "words": "noise"},
+    "light": {"unit": "lux", "dp": 0, "issue": None, "label": "light", "short": "lx", "words": "light"},
+    "gas_resistance": {"unit": "kΩ", "dp": 0, "issue": None, "label": "gas resistance", "short": "Ω", "words": "gas resistance"},
+    "battery_v": {"unit": "V", "dp": 2, "issue": None, "label": "battery", "short": "V", "words": "battery"},
 }
 
 
@@ -2061,6 +2061,16 @@ def _window(cur, n: int, now: datetime | None) -> tuple[list, dict, ZoneInfo, st
     return buckets, hourly, tz, tzname
 
 
+def _over_window(values: list | None, buckets: list, lv: float | None) -> dict | None:
+    """One distance over the whole window: the hours past the line (None with no line), the highest hourly value and
+    the first hour it fell in. None where nothing was heard."""
+    got = [(v, b) for v, b in zip(values or [], buckets) if v is not None]
+    if not got:
+        return None
+    high, at = max(got, key=lambda x: x[0])
+    return {"past": None if lv is None else sum(1 for v, _ in got if v > lv), "high": high, "at": at.isoformat()}
+
+
 def days(cur, settings, decl: dict, n: int, now: datetime | None = None, loc: str = "en",
          shows_private: bool = False, words: bool = True) -> dict:
     """GET /issues/days: each declared issue's hourly series over n local days, computed by the same `_series` that
@@ -2093,6 +2103,7 @@ def days(cur, settings, decl: dict, n: int, now: datetime | None = None, loc: st
         issues[key] = {"distance": dist, "series": series,
                        "provenance": {x: _word(x) for x in DISTANCES if series.get(x)},
                        "per_day": per_day, "line": line,
+                       "window": {x: _over_window(series.get(x), buckets, lv) for x in DISTANCES},
                        # One [title, tagline] per bucket, for the hours the page scrubs back to: the past hour
                        # speaks the engine's words too, and the page writes none. One locale, the one asked for —
                        # seven days in all three would be a thousand strings nobody reads.

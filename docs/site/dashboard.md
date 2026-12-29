@@ -13,7 +13,7 @@ The address `/` opens one of four pages:
 | `/` | the five doors, Now, Place, Node, Data and Wall, with Set up behind the gear. The default |
 | `/?layout=mobile` | the phone page, one column. A phone opening `/` is moved here on its own, see [The phone page](#the-phone-page) |
 | `/?layout=classic` | the classic dashboard, with its ladder, its three modes and its six views, see [The classic dashboard](#the-classic-dashboard) |
-| `/?layout=next` | the new page, to try. Now, Place, Node and Map work so far, see [The new page, to try](#the-new-page-to-try) |
+| `/?layout=next` | the new page, to try. Now, Place, Node, Data and Map work so far, see [The new page, to try](#the-new-page-to-try) |
 
 All four read the same routes with the same token, kept in the browser as `planetai_admin` (the admin token) or
 `planetai_act` (the reply token, for closing a loop, which can answer the node and change nothing). Every file the pages load,
@@ -397,7 +397,7 @@ is more than five minutes old.
 
 ## The new page, to try
 
-There is a new page at `/?layout=next`, and so far Now, Place, Node and Map work. The page at `/` is the same as before. To open the
+There is a new page at `/?layout=next`, and so far Now, Place, Node, Data and Map work. The page at `/` is the same as before. To open the
 new one, add `/?layout=next` to your node's address, or press **Try the new page** in Set up › This screen. **Leave this
 one**, at the foot, takes you back to `/`, and your browser does not remember the visit.
 
@@ -489,6 +489,29 @@ against the satellite as a hundred hexagons filled from the middle, and the name
 It needs the household's key. Without the map on the node it says which command fetches it, `planetai run place
 refresh`, and without a satellite count it says so and draws no comparison.
 
+### Data
+
+`/?layout=next#data` draws what the node has read, in seven parts, with a row of links to them at the top. On a phone the
+parts from the third one on open when you press **Open** in their header. **how to read this**, at the foot of the week,
+what can be used and what counts as now, opens a few lines that explain the drawing.
+
+- **What this node reads.** Every kind of reading with its latest figure, how many sources send it and from where, and
+  when it is from.
+- **Its week.** Seven days, hour by hour, for each issue and distance, with its usual line, the hours past it and the
+  highest hour. Press, drag or use the arrow keys to read an hour. An hour with no reading is left empty and says so.
+- **Who reads what.** The stations by distance, and apart from them any whose distance the node does not know. Press a kind of reading to see who sends it.
+- **Models and pictures.** What a model, a map or a satellite says about your place, newest first. If the node forecasts its own readings, each forecast says how far off it has been on average.
+- **The ledger.** The last 30 days as a calendar, the last 200 alerts by rule, and what was done and whether it worked.
+  A screen with no token sees only what the node would tell a stranger.
+- **What can be used.** A flower for each layer with five petals: it has a date, it is on time, it has no gaps, a second
+  source agrees, you are free to use it.
+- **What counts as now.** How long each layer stays on time. A dial has now in the middle and older readings further
+  out. Each layer is a petal that runs to the moment its next reading is due, with a hexagon at its last reading. Under **If they all went quiet for** the node answers what
+  it would say if every sensor and source had been silent that long, and it writes nothing. On Now, fresh still means
+  the last hour.
+
+The last lines lead to the weekly report and, on a community node, to the Workbench, both on today's page.
+
 ### Map
 
 Your ground on one screen, at `/?layout=next#map`. Drag it with a finger or the mouse, pinch or use `+` and `-` to zoom,
@@ -520,9 +543,10 @@ have one, and keep it. Nothing is sent to your node before you press **keep the 
 answer gets lost on the way, the page says so, and when you press again it looks for your note before sending a second
 one.
 
-**Change** gives you the corners again, to move, add or take away. **Remove** waits eight seconds with **Undo** beside
-it, and each note you remove has its own eight seconds. If somebody else changed the same note while you had it, you are
-shown both and asked which to keep. Drawings by an agent or by another node can be read but you cannot change them.
+**Change** gives you the corners again, to move, add or take away. If somebody else changed the note while you were
+writing, you see both and choose which one to keep. **Remove** waits eight seconds with **Undo** beside it, and each note
+you remove has its own eight seconds. If you leave the Map before that, the note is removed at once. When somebody else
+changed a note you are removing, it stays and the list is read again. Drawings by an agent or by another node can be read but you cannot change them.
 
 **Redraw**, beside the heading, asks your node to bring the public map in again. It says what changed, and if it fails it
 says why and the old map stays. It can run once every ten minutes. **Add what the map is missing** is for OpenStreetMap,
@@ -540,7 +564,7 @@ and Enter again finishes, `.` picks the next corner, the arrow keys move it, `+`
 it away and Escape steps back. `v` returns to looking and `m` measures. Reading the cells and the notes needs one of your
 node's tokens, and so does writing one.
 
-The other two doors (data and wall) open today's page at the matching place. The days ahead are not here yet.
+The Wall's door opens today's page at the matching place. The days ahead are not here yet.
 
 ## Times, languages and fixtures
 

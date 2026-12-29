@@ -68,6 +68,7 @@ import frame  # noqa: E402
 import h3  # noqa: E402
 import layers  # noqa: E402
 import packs  # noqa: E402
+import usable  # noqa: E402
 from PIL import Image  # noqa: E402
 
 TZ = "Asia/Makassar"
@@ -111,6 +112,7 @@ def captured() -> dict:
             if isinstance(rows, list):
                 snap[name] = [r for r in rows if not (isinstance(r, dict) and r.get("sensor_id") in indoor)]
         snap["alerts"], snap["actions"] = [], []
+        snap["effect"] = {**(snap.get("effect") or {}), "rules": []}      # nothing was asked here, so nothing worked
         (snap["issues"].get("events") or {}).update(open=[], recent=[])
     if args.packs == "all":
         rows = [(*t, "sensor", 9, DAYS.get(t[1], 0)) for t in TRIED] + list(SECTIONS_TRIED)
@@ -141,15 +143,16 @@ STORED = preview.snapshot
 preview.snapshot = lambda name: SNAP if name == args.capture else STORED(name)
 
 
-def held() -> dict:
-    """GET /layers, over the readings of the capture in place of a database."""
+def held(quiet: str = "") -> dict:
+    """GET /layers, over the readings of the capture in place of a database. `quiet` as the node reads it."""
     rows = [{"sensor_id": o["sensor_id"], "metric": o["metric"], "value": o["value"], "kind": o.get("kind") or "sensor",
              "ts": datetime.fromisoformat(o["ts"]), "cadence": o.get("cadence"),
              "nc": (o.get("meta") or {}).get("licence") == "non-commercial"}
             for o in SNAP["observations"] if o.get("value") is not None and o.get("ts")]
     told = packs.manifests()
     return json.loads(json.dumps(layers.build(layers.load(told), SNAP["issues"], rows, datetime.fromisoformat(SNAP["as_of"]),
-                                              args.kind, tz=TZ, manifests=told), default=str))
+                                              args.kind, tz=TZ, manifests=told,
+                                              quiet=timedelta(seconds=usable.beat_seconds(quiet) or 0)), default=str))
 
 
 SEA = (-21.5, 80.3)                               # the ground drawn here is made up, and lies in the open ocean
@@ -238,6 +241,11 @@ TABS = answers.routes()                           # what each tab of the page as
 TAKES = answers.sends()                           # and the changes a tab sends
 WRITES = answers.writes()                        # and the ones it sends to one address, held until the server stops
 
+
+class Server(ThreadingHTTPServer):
+    request_queue_size = 128                      # several pages open at once: with Python's 5 a Mac drops the rest
+
+
 class H(preview.H):
     half = None
 
@@ -253,7 +261,10 @@ class H(preview.H):
         if u.path == "/" and "fixture" not in q:  # the page asks this node, never a capture by its name
             return self.send(200, preview.MAIN.ui((q.get("layout") or [""])[0]).body, "text/html")
         if u.path == "/layers":
-            return self.send(200, held())
+            quiet = (q.get("quiet") or [""])[0]
+            if quiet and quiet not in layers.QUIET:
+                return self.send(422, {"detail": f"quiet must be one of {', '.join(layers.QUIET)}"})
+            return self.send(200, held(quiet))
         if u.path.startswith("/frame/") and "." not in u.path and not (SHEET.half and q.get("sheet") == ["1"] and u.path in TABS):
             shape = u.path.removeprefix("/frame/")
             if shape not in frame.SHAPES:
@@ -313,7 +324,7 @@ class H(preview.H):
 
 if __name__ == "__main__":
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))     # so the folder of packs goes with the server
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), H)
+    server = Server(("127.0.0.1", args.port), H)
     print(f"http://127.0.0.1:{server.server_address[1]}/", flush=True)
     # The server has its own thread and this one only looks whether it was told to stop. A signal only leaves a mark: an
     # exception raised wherever this thread is can be raised in the middle of starting another one, and a wait without an

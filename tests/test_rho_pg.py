@@ -59,4 +59,9 @@ os.environ["ALERT_ENGINE"] = "rules"
 r2 = index.rho(cur)
 assert r2["alerts_act"] == 9 and r2["acted"] == 1 + 1, f"on a rules node every act row is asked, and sent events still count: {r2}"
 print("  on a rules node every act-level row is asked, as before")
+# a member may be called what this node calls its own rows: its alert is its own, and borrows nobody's answer
+q("INSERT INTO events (child, alert_id, level, raised_at) VALUES ('self', %s, 'act', now() - interval '3 hours')", str(near1))
+r3 = index.rho(cur)
+assert r3["alerts_act"] == 10 and r3["acted"] == 2 and r3["counts"] == ["own", "members"], f"a member named self is a member: {r3}"
+
 con.rollback()

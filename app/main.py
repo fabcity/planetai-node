@@ -1941,6 +1941,7 @@ def observations(request: Request, authorization: str = Header("")):
     token gets each row's `meta` cut as /sensors cuts it."""
     rows = q("SELECT * FROM observations" + ("" if _shows_private(request, authorization) else " WHERE " + packs.public_sql("observations"))
              + " ORDER BY scale, sensor_id, metric")
+    rows = issues.worded(rows)
     if getattr(request.state, "share_trusted", False):
         return rows
     for r in rows:
@@ -1952,10 +1953,10 @@ def observations(request: Request, authorization: str = Header("")):
 def alerts(limit: int = Query(50, ge=0, le=1000), since_hours: int = Query(0, ge=0, le=2160)):
     """Alerts newest first, each with its id (what `planetai act <id>` and the GUI's Act button need) and whether
     anyone has already acted on it. `since_hours` keeps only those of the last that many hours; 0 is no bound."""
-    return q("""SELECT a.id, a.ts, a.rule_id, a.sensor_id, a.level, a.text, a.buttons,
+    return learn.named(q("""SELECT a.id, a.ts, a.rule_id, a.sensor_id, a.level, a.text, a.buttons,
                        (SELECT min(x.ts) FROM actions x WHERE x.alert_id = a.id AND x.stage IN ('acknowledged','acted')) AS acted_at
                 FROM alerts a WHERE %s = 0 OR a.ts > now() - make_interval(hours => %s)
-                ORDER BY a.ts DESC LIMIT %s""", since_hours, since_hours, limit)
+                ORDER BY a.ts DESC LIMIT %s""", since_hours, since_hours, limit))
 
 
 @app.get("/actions")
@@ -2155,7 +2156,7 @@ def effect(request: Request, days: int = Query(365, ge=1, le=3650)):
             item["already"] = int(g.get("already") or 0)
             item["hours"] = round(float(g["median_hours"]), 1) if g.get("median_hours") is not None else None
         out.append(item)
-    return {"window_hours": round(win / 60), "days": days, "rules": out}
+    return {"window_hours": round(win / 60), "days": days, "rules": learn.named(out)}
 
 
 @app.get("/shape")
