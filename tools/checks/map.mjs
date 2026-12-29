@@ -3,6 +3,7 @@
 
 export const alone = true;   /* it times the map, so nothing else is drawn beside it */
 const SLOW = 50;            /* ms: half the time the map moves goes to frames shorter than this */
+const QUICK = 25;           /* ms: a plain colour on a quick machine. At 50 it would leave the map no time of its own */
 const TRIES = 5;
 const PATIENCE = 180000;    /* ms: how long a machine that is slow at everything gets to become quick */
 
@@ -78,7 +79,7 @@ export const timed = async ({ frame, plain, wait, now }) => {
     gaps.push(await frame() ?? Infinity);
     if (gaps.at(-1) <= SLOW) return { verdict: 'quick', gaps, plains };
     plains.push(await plain());
-    if (plains.at(-1) <= SLOW) against += 1;
+    if (plains.at(-1) <= QUICK) against += 1;
     if (against >= TRIES) return { verdict: 'slow map', gaps, plains };
     if (now() > end) return { verdict: against ? 'slow map' : 'slow machine', gaps, plains };
     await wait(4000);

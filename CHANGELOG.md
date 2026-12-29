@@ -10,8 +10,8 @@ one more feed for the board. There is also a new page you can try at its own add
 - **27 Dec: the new Map can redraw itself and give you its files.** **Redraw** brings the public map in again and says
   what changed. **Add what the map is missing** takes you to OpenStreetMap's editor, after telling you the change is
   public and in your own name. Your cells save as a drawing or a picture, and your notes as a spreadsheet.
-- **27 Dec: you can write notes on the new Map.** Draw a point, a line or an area, say what is there, add a photo, and
-  take it back within eight seconds if you change your mind. It works with the keyboard alone as well.
+- **27 Dec: you can write notes on the new Map.** Draw a point, a line or an area, say what is there and add a photo.
+  If you remove a note, you have eight seconds to undo it. The keyboard alone is enough for all of it.
 - **27 Dec: the new page has its Map.** You can move around your ground on the plan, the streets, the satellite or a drone
   picture, press a cell to read it and measure a distance. A base your node has not fetched says which command brings it.
   Its questions show which layers they read and how far your node holds them, and you can switch layers on and off.
