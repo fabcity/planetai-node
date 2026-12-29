@@ -19,6 +19,7 @@ const NXData = (() => {
   let extra = null, asked = null, stampAt = null;       /* what this tab asks for itself, and the answer it was for */
   let lit = null, more = {}, openAlert = null, quiet = '', quietSeq = 0, quietBody = null, quietFail = false, hourAt = {}, geo = {};
   let drawn = {};
+  let reader = null;            /* the token this screen had when it last drew */
   let want = null;              /* a part named in the address, until it is drawn and in view */
 
   const health = () => NX.data.health || {};
@@ -532,9 +533,12 @@ const NXData = (() => {
   }
   function draw() {
     if (!NX.data.layers) return;
+    const by = NX.auth().authorization;
+    if (reader && reader !== by) { extra = asked = null; if (quiet) wait(quiet); }     /* what one token read is not kept for a screen that lost it */
+    reader = by;
     const kind = NX.data.layers.kind;
     if (stampAt !== kind) { $('nx-data').innerHTML = shell(); stampAt = kind; drawn = {}; }
-    if (asked !== NX.data.layers.as_of) load(); else late();
+    if (asked !== `${NX.data.layers.as_of} ${by}`) load(); else late();
     for (const k of Object.keys(DRAWS)) part(k);
   }
   let missedOwn = false;
@@ -544,7 +548,7 @@ const NXData = (() => {
     line.textContent = line.hidden ? '' : NX.LATE;
   }
   async function load() {
-    const mine = asked = NX.data.layers.as_of, key = NX.auth().authorization;
+    const key = NX.auth().authorization, mine = asked = `${NX.data.layers.as_of} ${key}`;
     const names = Object.keys(metrics());
     const was = extra || { series: {} }, reads = 'days obs rho effect predict'.split(' '), at = { days: 'issues/days?days=7', obs: 'observations' };
     const [own, series] = await Promise.all([Promise.all(reads.map(k => NX.kept(at[k] || k, was[k]))),

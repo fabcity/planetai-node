@@ -11,6 +11,7 @@ const NXWall = (() => {
 
   let on = false, scenes = [], at = 0, elapsed = 0, paused = false, idle = 0, beat = 0, seen = '', version = 0;
   let good = 0, failed = false, asking = null, asked = 0, faces = new Map(), covering = [], plan = null, planning = null;
+  let reader = null;            /* the token the scenes were read with */
 
   /* one still picture, changed by key: for a screen that asks for less motion, and for one too old to move well */
   const old = () => !(window.CSS && CSS.supports && CSS.supports('clip-path', 'inset(50%)') && window.Path2D);
@@ -261,7 +262,8 @@ const NXWall = (() => {
   }
   function fetchPlan() {
     if (NX.state.viewOnly || planning) return;
-    planning = NX.get('place/kilometre').then(got => { plan = got; version++; render(); }, () => { plan = null; });
+    const by = bearer();
+    planning = NX.get('place/kilometre').then(got => { if (by === bearer()) { plan = got; version++; render(); } }, () => { plan = null; });
   }
 
   /* what stands beside the sentence in place of a figure */
@@ -324,7 +326,7 @@ const NXWall = (() => {
   const made = scene => (scene.k === 'kilometre' && cellsOf().length ? around_ : SHAPES.has((scene.data || {}).shape) ? l => SHAPES.get(scene.data.shape)(scene.data, l) : null);
   function drawing(scene) {
     if (scene.k === 'sheets') return pile(scene);
-    const first = (scene.layers || []).map(s => layerOf(s.key)).find(Boolean), issue = issueOf(first), f = scene.figure || {}, label = say(scene.says);
+    const first = (scene.layers || []).map(s => layerOf(s.key)).find(Boolean), issue = scene.stood || issueOf(first), f = scene.figure || {}, label = say(scene.says);
     const count = typeof f.value === 'number' ? Math.round(f.value) : null;
     let art = made(scene) ? made(scene)(label) : '';
     if (!art && issue && scene.k === 'feels') art = nested(issue, label);
@@ -372,7 +374,17 @@ const NXWall = (() => {
       + ask() + `<p class="nx-wprog"><span class="nx-wtitle">${esc(say(scene.title))}</span> ${marks}</p>`;
   }
 
+  const bearer = () => NX.auth().authorization || null;
+  /* what one token read is not kept for a screen that lost it */
+  function putAway() {
+    if (!reader || reader === bearer()) return;
+    reader = null; scenes = []; plan = planning = null; good = 0; version++;
+    fetchWall();
+  }
+  /* a scene that stays while the node is not answering stays with the figures it came with */
+  const stand = () => { for (const s of scenes) s.stood = s.stood || issueOf((s.layers || []).map(l => layerOf(l.key)).find(Boolean)); };
   function render() {
+    putAway(); stand();
     if (on && scenes.some(s => s.k === 'kilometre')) fetchPlan();          /* once after each answer, and only with a token */
     if (!on) return;
     const all = list(), scene = now();
@@ -385,17 +397,22 @@ const NXWall = (() => {
   /* ---- the scenes ---- */
   function took(got) {
     const k = (now() || {}).k, next = got.scenes || [], same = next.findIndex(s => s.k === k);
-    scenes = next;
+    scenes = next.map(s => ({ ...s }));
     if (same >= 0) at = same; else { at = Math.min(at, Math.max(list().length - 1, 0)); elapsed = 0; }
   }
   function fetchWall() {
     if (!on || asking || NX.recording()) return asking;
     asked = Date.now();
     planning = null;
-    asking = NX.get('wall').then(got => { good = Date.now(); failed = false; took(got); }, e => {
+    const by = bearer();
+    let late = false;
+    asking = NX.get('wall').then(got => {
+      if (by !== bearer()) { late = true; return; }          /* the token went on the way: ask again as who is left */
+      good = Date.now(); failed = false; reader = by; took(got);
+    }, e => {
       failed = true;
       if (e.status === 401 || e.status === 403) { scenes = []; plan = null; }
-    }).finally(() => { asking = null; version++; render(); });
+    }).finally(() => { asking = null; version++; if (late) fetchWall(); render(); });
     return asking;
   }
 

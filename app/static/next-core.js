@@ -41,7 +41,7 @@ const NX = (() => {
   };
   const parts = iso => {
     if (!iso || Number.isNaN(Date.parse(iso))) return null;
-    const zone = (data.health || {}).tz;
+    const zone = /^\d{4}-\d\d-\d\d$/.test(iso) ? 'UTC' : (data.health || {}).tz;   /* a date with no hour is that day everywhere */
     if (zone) { try { return clock(new Date(iso), zone); } catch (e) { /* a zone this browser does not know */ } }
     return clock(new Date(String(iso).replace(/(Z|[+-]\d\d:?\d\d)$/, '') + 'Z'), 'UTC');
   };
