@@ -61,8 +61,9 @@ DOORS = {"place", "index"}
 _packs = [yaml.safe_load(open(f)) or {} for f in sorted(glob.glob("packs/*/pack.yaml"))]
 PACK_NAMES = {str(p.get("id")) for p in _packs if p.get("id")} - DOORS
 METRIC_NAMES = {str(m) for p in _packs for m in (p.get("metrics") or [])}
-# Words that are addresses here, a route or a drawing of the frame, and happen to be a pack's or a metric's too.
-ADDRESSES = {"next-place.js": {"earth", "buildings"}}
+# Words that are addresses here, a route, a drawing of the frame or a layer of the base map, and happen to be a pack's or a
+# metric's too.
+ADDRESSES = {"next-place.js": {"earth", "buildings"}, "next-map.js": {"earth", "buildings"}}
 
 
 def strip_comments(text):

@@ -13,7 +13,7 @@ The address `/` opens one of four pages:
 | `/` | the five doors, Now, Place, Node, Data and Wall, with Set up behind the gear. The default |
 | `/?layout=mobile` | the phone page, one column. A phone opening `/` is moved here on its own, see [The phone page](#the-phone-page) |
 | `/?layout=classic` | the classic dashboard, with its ladder, its three modes and its six views, see [The classic dashboard](#the-classic-dashboard) |
-| `/?layout=next` | the new page, to try. Now, Place and Node work so far, see [The new page, to try](#the-new-page-to-try) |
+| `/?layout=next` | the new page, to try. Now, Place, Node and Map work so far, see [The new page, to try](#the-new-page-to-try) |
 
 All four read the same routes with the same token, kept in the browser as `planetai_admin` (the admin token) or
 `planetai_act` (the reply token, for closing a loop, which can answer the node and change nothing). Every file the pages load,
@@ -397,13 +397,13 @@ is more than five minutes old.
 
 ## The new page, to try
 
-There is a new page at `/?layout=next`, and so far Now, Place and Node work. The page at `/` is the same as before. To open the
+There is a new page at `/?layout=next`, and so far Now, Place, Node and Map work. The page at `/` is the same as before. To open the
 new one, add `/?layout=next` to your node's address, or press **Try the new page** in Set up › This screen. **Leave this
 one**, at the foot, takes you back to `/`, and your browser does not remember the visit.
 
 The bar has all six doors: Now, Place, Map, Node, Data and Wall. A door that works here opens inside the page, and its
 name goes in the address, as in `/?layout=next#now`, so you can keep the link and the back key works. One that is not
-here yet opens the page at `/`, Map at its Place. The line at the foot says which ones those are.
+here yet opens the page at `/`. The line at the foot says which ones those are.
 
 Now begins with one sentence about how the place is at this moment. Under it every layer your node can hold is a sheet
 in a stack, and beside the stack each layer has a key with its name, its figure, when that figure is from and how it
@@ -469,9 +469,6 @@ one cell at a time, every five minutes unless you changed how often it polls, an
 fetched at that moment may still be sent. If any of this changes on the node while the page is open, the page shows you the new sentence
 and waits for a second press. With the place pack off, nothing is sent.
 
-The other three doors (map, data and wall) open today's page at the matching place. The days ahead are not here
-yet.
-
 ### Place, on the new page
 
 Open `/?layout=next#place`. It draws the whole kilometre around the node as a plan: buildings, the ones only the
@@ -482,8 +479,8 @@ that cell: buildings on the map and the ones only the satellite sees, road and p
 green, road, water and open ground, and how many of the other cells have less, with a line showing where it stands
 among them. The **cells** key fills each cell by what it mostly holds, and **plan** brings the plan back. Under the plan the cells are counted by kind. **Use this cell** gives you a drawing (SVG)
 with the shapes, a scale bar and the credits, a picture (PNG) of the same drawing over the satellite when the node has
-it, the request a program would send, and a link to the Map, which for now
-opens Place on today's page without the cell. Neither file carries the cell's figures.
+it, the request a program would send, and a link that
+opens the Map on that cell. Neither file carries the cell's figures.
 
 Under the plan are the satellite years, which you can play or step through, the ground that changed each year, the map
 against the satellite as a hundred hexagons filled from the middle, and the names the map has. On a phone these three start folded, press
@@ -491,6 +488,35 @@ against the satellite as a hundred hexagons filled from the middle, and the name
 
 It needs the household's key. Without the map on the node it says which command fetches it, `planetai run place
 refresh`, and without a satellite count it says so and draws no comparison.
+
+### Map
+
+Your ground on one screen, at `/?layout=next#map`. Drag it with a finger or the mouse, pinch or use `+` and `-` to zoom,
+and with the keyboard the arrow keys move it. **Back to the node**, **1 km** and **10 km** bring it back, and so does a
+wider view if you set one up. The corner key fills the screen, `#map/full`, and Escape leaves it.
+
+Under the drawing you can have the plan, the streets, the satellite or a drone picture, each with its date and its credit
+underneath. A base your node has not fetched has no key, and one line above the map gives the command that fetches it.
+**Split view** puts the plan on one side of a line and the satellite on the other. Move the line by hand or with the arrow
+keys. The row of years changes the satellite picture, which covers the ground around the node only, so nothing is drawn
+over it.
+
+Press a cell to read what it holds, or step through the cells with the two keys in the panel. There are two sizes of cell,
+and each cell has its own address, such as `/?layout=next#map/cell/small/12`. **Measure** takes the points you press and
+the node tells you how long the line is.
+
+The panel also has [the questions](api.md#get-questions) the node can answer about your ground, as tiles. The small pile
+on each tile has a sheet for every layer the question reads: filled where your node holds the layer, outlined where it
+holds part of it, dashed where it does not. Press a tile to read the answer, with the layers it read and their dates. The
+questions still waiting for data are folded behind one key, with their number.
+
+**Layers**, at the top of the panel, lists the layers your node names, each with its date and credit. The ones the map
+draws can be switched off and on, and switching the satellite on puts its picture underneath. The others are listed as
+having no drawing on this map.
+
+The notes on your maps are drawn too. Reading the cells and the notes needs one of your node's tokens.
+
+The other two doors (data and wall) open today's page at the matching place. The days ahead are not here yet.
 
 ## Times, languages and fixtures
 
