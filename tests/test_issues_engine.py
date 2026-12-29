@@ -1096,10 +1096,6 @@ if _kind0 is not None:
 assert all(m.get("short") and m.get("words") for m in engine.METRICS.values()), engine.METRICS
 print("  metrics: each has a short name and words")
 
-print("kinds: a house replays as it did; a community node's replay has no house word"
-      if not [f for f in fails if "NODE_KIND" in f] else "\n".join(f for f in fails if "NODE_KIND" in f))
-sys.exit(1 if [f for f in fails if f] else 0)
-
 # The reason line prints words, never the engine's codes: "a warning at 14:03", not "a warn at 14:03".
 from issues import REASON_WORDS as _RW                                           # noqa: E402
 for _loc in ("en", "id", "es"):
@@ -1114,10 +1110,27 @@ print("  reason: a level and a kind are said in words, in en, id and es")
 
 # a row carries the words a pack declared for it, and nothing where none did
 _decl = {"land": {"readouts": [{"metric": "built_frac", "sensor_id": "ee", "unit": "%", "scale": 100, "dp": 0,
-                                "label": {"en": "built", "es": "construido"}}]}}
+                                "label": {"en": "built", "id": "terbangun", "es": "construido"}}]}}
 _rows = [{"sensor_id": "ee", "metric": "built_frac", "value": 0.906}, {"sensor_id": "other", "metric": "built_frac", "value": 0.5},
          {"sensor_id": "t", "metric": "fc_try_tide_m", "value": 1.2}, {"sensor_id": "ee", "metric": "crop_frac", "value": 0.5}]
 _got = I.worded(_rows, "en", _decl, [], [{"metric": "fc_try_tide_m", "unit": "m"}])
 assert _got[0] == {**_rows[0], "label": "built", "unit": "%", "shown": "91"}, _got
 assert _got[1] == _rows[1] and _got[2] == {**_rows[2], "unit": "m"} and _got[3] == _rows[3], _got
 print("  words: a reading takes the label, unit and share a pack declared, and keeps its id where none did")
+
+# one bad readout costs its own words only: every other reading keeps the words it was given
+_good = _decl["land"]["readouts"][0]
+for _bad in ({"dp": "one"}, {"dp": -1}, {"dp": 400}, {"label": "built"}, {"label": None}, {"scale": "x"}, {"scale": None}, {"unit": 7}):
+    _was = {**_good, "metric": "crop_frac", **_bad}
+    _got = I.worded(_rows, "en", {"land": {"readouts": [_was, "x", None, _good]}}, [], [])
+    assert _got[0]["shown"] == "91" and _got[3] == _rows[3], (_bad, _got)
+for _sections in ("x", {"readouts": 1}, [None, "x", {"readouts": 5}, {"readouts": [_good]}]):
+    I.worded(_rows, "en", {}, [{"id": "p", "sections": _sections}, {"id": "q"}], [])
+for _unit in (["m"], {"en": "m"}, 7, ""):
+    _got = I.worded(_rows, "en", _decl, [], [{"metric": "fc_try_tide_m", "unit": _unit}])
+    assert _got[0]["shown"] == "91" and _got[2] == _rows[2], (_unit, _got)
+print("  words: a malformed readout or section loses its own words and nothing else")
+
+print("kinds: a house replays as it did; a community node's replay has no house word"
+      if not [f for f in fails if "NODE_KIND" in f] else "\n".join(f for f in fails if "NODE_KIND" in f))
+sys.exit(1 if [f for f in fails if f] else 0)

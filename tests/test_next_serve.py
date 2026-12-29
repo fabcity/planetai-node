@@ -7,6 +7,8 @@ back in the next answer.
 import http.client
 import json
 import os
+import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -240,6 +242,35 @@ def stops_halfway(when):
             run.kill()
 
 
+def test_a_burst_waits_its_turn(burst=100):
+    """Several pages open at once ask for a hundred things in the same instant. While the server is busy those wait in
+    line: with no room left in the line the Mac drops them, and the page says ERR_CONNECTION_TIMED_OUT."""
+    run = subprocess.Popen([sys.executable, str(ROOT / "tools/next_serve.py"), "--packs", "none", "--port", "0"],
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    waiting = []
+    try:
+        port = int(run.stdout.readline().strip().rstrip("/").rsplit(":", 1)[1])
+        os.kill(run.pid, signal.SIGSTOP)          # as busy as it gets: it takes nobody in
+        try:
+            for _ in range(burst):
+                waiting.append(socket.create_connection(("127.0.0.1", port), timeout=2))
+        except TimeoutError:
+            raise AssertionError(f"only {len(waiting)} of {burst} connections found room in the line") from None
+        finally:
+            os.kill(run.pid, signal.SIGCONT)
+        for c in waiting:
+            c.sendall(b"GET /health HTTP/1.0\r\n\r\n")
+        for c in waiting:
+            c.settimeout(30)
+            assert c.recv(12).startswith(b"HTTP/1."), "it waited in line and was never answered"
+    finally:
+        for c in waiting:
+            c.close()
+        run.terminate()
+        run.wait(timeout=20)
+
+
+test_a_burst_waits_its_turn()
 test_tab_answers()
 with ThreadPoolExecutor(8) as pool:
     sets = {(k, p): pool.submit(every, k, p) for k in ("home", "community") for p in ("own", "all", "none")}

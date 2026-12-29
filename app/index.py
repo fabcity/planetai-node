@@ -193,33 +193,33 @@ def rho(cur, days_ago: int = 0) -> dict:
     own = placewords.is_house()
     cur.execute("""WITH ref AS (SELECT now() - make_interval(days => %(back)s) AS t),
                         sw AS (SELECT min(ts) AS t FROM event_messages WHERE sent AND mode = 'events'),
-                        a AS (""" + ("""SELECT ('self/' || id) AS id, ts FROM alerts, ref, sw
+                        a AS (""" + ("""SELECT ('self/' || id) AS id, ts, false AS member FROM alerts, ref, sw
                               WHERE level='act' AND ts > ref.t - interval '30 days' AND ts <= ref.t
                                 AND NOT (split_part(rule_id, '/', 1) = ANY(%(rep)s::text[]) AND sw.t IS NOT NULL AND ts >= sw.t)
                               UNION ALL
-                              SELECT ('ev/' || e.id), min(m.ts) FROM alert_events e
+                              SELECT ('ev/' || e.id), min(m.ts), false FROM alert_events e
                                 JOIN event_messages m ON m.event_id = e.id AND m.sent AND m.mode = 'events'
                                                      AND m.reason IN ('open', 'escalate')
                               WHERE e.level = 'act'
                               GROUP BY e.id
                               HAVING min(m.ts) > (SELECT t FROM ref) - interval '30 days' AND min(m.ts) <= (SELECT t FROM ref)
                               UNION ALL
-                              """ if own else "") + """SELECT (e.child || '/' || e.alert_id) AS id, e.raised_at AS ts FROM events e, ref
+                              """ if own else "") + """SELECT (e.child || '/' || e.alert_id) AS id, e.raised_at AS ts, true AS member FROM events e, ref
                               WHERE e.level='act' AND e.raised_at > ref.t - interval '30 days' AND e.raised_at <= ref.t),
-                        f AS (""" + ("""SELECT ('self/' || alert_id) AS id, min(ts) AS t FROM actions
+                        f AS (""" + ("""SELECT ('self/' || alert_id) AS id, min(ts) AS t, false AS member FROM actions
                               WHERE stage IN ('acknowledged','acted') AND alert_id IS NOT NULL GROUP BY alert_id
                               UNION ALL
-                              SELECT ('ev/' || event_id), min(ts) FROM actions
+                              SELECT ('ev/' || event_id), min(ts), false FROM actions
                               WHERE stage IN ('acknowledged','acted') AND event_id IS NOT NULL GROUP BY event_id
                               UNION ALL
-                              """ if own else "") + """SELECT (child || '/' || alert_id) AS id, least(responded_at, acted_at) AS t FROM events
+                              """ if own else "") + """SELECT (child || '/' || alert_id) AS id, least(responded_at, acted_at) AS t, true AS member FROM events
                               WHERE responded_at IS NOT NULL OR acted_at IS NOT NULL)
                    SELECT count(a.id) AS alerts_act,""" + ("""
-                          count(a.id) FILTER (WHERE a.id NOT LIKE 'self/%%' AND a.id NOT LIKE 'ev/%%') AS from_members,""" if own else "") + """
+                          count(a.id) FILTER (WHERE a.member) AS from_members,""" if own else "") + """
                           count(f.id) FILTER (WHERE f.t - a.ts < interval '24 hours') AS acted,
                           percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM f.t - a.ts)/60)
                             FILTER (WHERE f.t - a.ts < interval '24 hours') AS median_minutes
-                   FROM a LEFT JOIN f ON f.id = a.id""", {"back": days_ago, "rep": rep})
+                   FROM a LEFT JOIN f ON f.id = a.id AND f.member = a.member""", {"back": days_ago, "rep": rep})
     r = cur.fetchone() or {}
     n, acted = int(r.get("alerts_act") or 0), int(r.get("acted") or 0)
     out = {"window_days": 30, "days_ago": days_ago, "alerts_act": n, "acted": acted, "rho": round(acted / n, 3) if n else None,

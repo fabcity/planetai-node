@@ -561,9 +561,13 @@ def _readout_problems(r) -> list[str]:
         p.append(f"the {r['metric']} readout's line is one number")
     if "dp" in r and (not isinstance(r["dp"], int) or isinstance(r["dp"], bool)):
         p.append(f"the {r['metric']} readout's dp must be a whole number of decimal places")
-    if not all((r.get("label") or {}).get(loc) for loc in LOCALES):
+    if not isinstance(r.get("label"), dict) or not all(r["label"].get(loc) for loc in LOCALES):
         p.append(f"the {r['metric']} readout needs a label in every locale")
     return p
+
+
+def _readouts(d: dict) -> list:
+    return d["readouts"] if isinstance(d.get("readouts"), list) else []
 
 
 def worded(rows: list[dict], locale: str = "en", decl: dict | None = None, manifests: list[dict] | None = None,
@@ -576,15 +580,21 @@ def worded(rows: list[dict], locale: str = "en", decl: dict | None = None, manif
         decl = load() if decl is None else decl
         manifests = packs.manifests() if manifests is None else manifests
         channels = packs.channels() if channels is None else channels
-    said = [r for m in manifests for s in m.get("sections") or [] if isinstance(s, dict) for r in s.get("readouts") or []]
-    said += [r for d in decl.values() for r in d.get("readouts") or []]
+    def usable(r) -> bool:
+        scale = r.get("scale", 1) if isinstance(r, dict) else None
+        return (isinstance(scale, (int, float)) and not isinstance(scale, bool) and not _readout_problems(r)
+                and 0 <= r.get("dp", 0) <= 12)
+
+    # one bad readout in one pack loses its own words, and every other reading keeps its own
+    said = [r for s in pack_sections(manifests) for r in _readouts(s)]
+    said += [r for d in decl.values() for r in _readouts(d)]
     words: dict[tuple, dict] = {}
     for r in said:
-        if isinstance(r, dict) and isinstance(r.get("label"), dict):
+        if usable(r):
             words.setdefault((r.get("sensor_id"), r.get("metric")), r)
     units: dict[str, set] = {}
     for c in channels:
-        if c.get("unit"):
+        if isinstance(c.get("unit"), str) and c["unit"]:
             units.setdefault(c["metric"], set()).add(c["unit"])
     out = []
     for row in rows:

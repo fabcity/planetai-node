@@ -15,7 +15,7 @@ const NX = (() => {
   const auth = () => (token() ? { authorization: 'Bearer ' + token() } : {});
 
   const data = { health: null, layers: null, issues: null, alerts: null, actions: null };
-  const state = { phase: 'loading', viewOnly: true, why: '', has: {} };   /* has: what a tab asked the node for and did not get, `map: false` */
+  const state = { phase: 'loading', viewOnly: true, why: '', missed: {}, has: {} };   /* has: what a tab asked the node for and did not get, `map: false` */
   let starting = false, soon = 0;                          /* a 503: just after a restart, for a moment */
   let fault = false;                                       /* silent, but it did answer: with an error of its own */
 
@@ -41,7 +41,7 @@ const NX = (() => {
   };
   const parts = iso => {
     if (!iso || Number.isNaN(Date.parse(iso))) return null;
-    const zone = (data.health || {}).tz;
+    const zone = /^\d{4}-\d\d-\d\d$/.test(iso) ? 'UTC' : (data.health || {}).tz;   /* a date with no hour is that day everywhere */
     if (zone) { try { return clock(new Date(iso), zone); } catch (e) { /* a zone this browser does not know */ } }
     return clock(new Date(String(iso).replace(/(Z|[+-]\d\d:?\d\d)$/, '') + 'Z'), 'UTC');
   };
@@ -97,21 +97,26 @@ const NX = (() => {
     return { pixels: await r.blob(), half: Number(r.headers.get('x-half')) || null };   /* metres from the middle to the square's edge, when it is the square */
   }
   /* A read that did not arrive takes nothing away: what was held stays, and undefined says nothing ever came. A no is an answer. */
-  const kept = (path, was, opt) => get(path, opt).then(v => [v, false], e => (e.status && e.status < 500 ? [null, false] : [was, true]));
+  const readBy = new Map();   /* what one token read is not kept for a screen that lost it */
+  const kept = (path, was, opt) => get(path, opt).then(v => { readBy.set(path, token()); return [v, false]; },
+    e => (e.status && e.status < 500 ? [null, false] : [readBy.get(path) === token() ? was : undefined, true]));
   const LATE = 'The node did not answer everything this page asked just now. What it sent before stays, and the page asks again in a few minutes.';
   const recording = () => new URLSearchParams(location.search).get('fixture');
 
   const shut = e => e.status === 401 || e.status === 403;
   async function live() {
-    const may = !!token(), soft = path => get(path).catch(() => null);
+    const by = token(), may = !!by, own = (path, was) => (may ? kept(path, was) : [null, false]);   /* missed: which of the two did not arrive this time */
     const [health, layers, issues, alerts, actions] = await Promise.allSettled([get('health'), get('layers'), get('issues'),
-      may ? soft('alerts?limit=500') : null, may ? soft('actions?limit=2000') : null]);
+      own('alerts?limit=500', data.alerts), own('actions?limit=2000', data.actions)]);
+    if (by !== token()) return live();   /* the token went on the way: every answer is asked for again as who is left */
     if (health.status === 'fulfilled') data.health = health.value;
     state.viewOnly = !token();
     if (state.viewOnly) data.alerts = data.actions = null;
     const no = [layers, issues].filter(a => a.status === 'rejected').map(a => a.reason);
     if (no.length) throw no.find(shut) || no[0];
-    Object.assign(data, { layers: layers.value, issues: issues.value, alerts: alerts.value, actions: actions.value });
+    Object.assign(data, { layers: layers.value, issues: issues.value });
+    if (!state.viewOnly) [data.alerts, data.actions] = [alerts.value[0], actions.value[0]];
+    state.missed = state.viewOnly ? {} : { alerts: alerts.value[1], actions: actions.value[1] };
     state.phase = 'ready';
   }
   async function recorded(name) {
