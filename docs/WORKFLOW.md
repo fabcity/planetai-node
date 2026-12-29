@@ -31,7 +31,22 @@ open a pull request and give it three things:
   household would look, and a page or section under `docs/site/` (AGENTS.md, "Anything new is visible"). Say in the
   pull request where both are. A command or a `.env` key alone is not a feature anybody can use.
 
-Then `make lint && make test`, and merge with a squash.
+Then `make lint && make test`.
+
+The quick Linux checks run on every push. The visual gate runs on Macs and there are only five at a time, so on a
+pull request I ask for it once the review is settled. Until then
+`gh pr checks <n>` shows `mac checks requested` as failed, which means the Macs have not run on this commit. When no
+more review fixes are coming, ask for them on the newest commit:
+
+```bash
+gh run rerun <run>
+```
+
+`<run>` is the number after `/runs/` in the link beside `mac checks requested`. The five `visual` jobs then start.
+Another push puts it back to not run, so ask again for the commit you mean to merge. On `main` and on a release tag
+the gate runs by itself, and a pull request from a fork needs no asking.
+
+Merge with a squash once every check is green.
 
 ## 2. Prove it on a node
 
