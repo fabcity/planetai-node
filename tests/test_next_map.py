@@ -465,6 +465,23 @@ def test_another_base_drops_the_year_that_is_still_on_its_way():
     assert got == ["", True, ""], got
 
 
+def test_the_speed_check_tells_a_slow_machine_from_a_slow_map():
+    """A slow reading counts against the map only when a plain colour is quick beside it, and a slow map never passes."""
+    prog = """import { timed } from './tools/checks/map.mjs';
+    const run = async (map, plain) => { let i = 0, j = 0, clock = 0;
+      return timed({ frame: async () => { clock += 5000; return map[Math.min(i++, map.length - 1)]; }, plain: async () => plain[Math.min(j++, plain.length - 1)],
+        wait: async ms => { clock += ms; }, now: () => clock }); };
+    const all = [await run([30], [90]), await run([70], [17]), await run([70, 70, 70, 80, 70, 40], [83]), await run([70], [83]), await run([70], [83, 17])];
+    console.log(JSON.stringify(all.map(r => [r.verdict, r.gaps.length])));"""
+    r = subprocess.run(["node", "--input-type=module", "-"], input=prog, capture_output=True, text=True, check=False, timeout=60)
+    assert r.returncode == 0, r.stderr[-1500:]
+    quick, slow_map, slow_then_quick, slow_machine, slow_once = json.loads(r.stdout)
+    assert quick == ["quick", 1] and slow_map == ["slow map", 5], (quick, slow_map)
+    assert slow_then_quick == ["quick", 6], slow_then_quick
+    assert slow_machine[0] == "slow machine" and slow_machine[1] > 5, slow_machine
+    assert slow_once[0] == "slow map", slow_once
+
+
 for name, fn in list(globals().items()):
     if name.startswith("test_"):
         fn()
