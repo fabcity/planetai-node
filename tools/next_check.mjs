@@ -358,6 +358,9 @@ async function spoil(browser, node) {
 }
 
 const from = Date.now(), browser = await chromium.launch();
+/* What is timed is drawn by the machine's graphics card, as a reader's browser does. Without this the test browser draws on the processor. */
+const CARD = process.platform === 'darwin' ? { args: ['--use-angle=metal'] } : {};
+let timing;
 try {
   const nodes = await Promise.all(['home', 'community'].flatMap(k => ['own', 'all', 'none'].map(p => serve(k, p))));
   const home = nodes[0], answering = await serve('home', 'own');
@@ -368,7 +371,7 @@ try {
   for (const t of TABS) apart[t] = (await import(new URL(`checks/${t}.mjs`, import.meta.url))).alone;
   for (const n of nodes.filter(n => n.packs === 'own')) for (const w of Object.keys(WIDTHS)) {
     jobs.push(() => doors(browser, n, w));
-    for (const t of TABS) (apart[t] ? alone : jobs).push(() => tab(browser, n, w, t));
+    for (const t of TABS) (apart[t] ? alone : jobs).push(() => tab(apart[t] ? timing : browser, n, w, t));
   }
   /* No pack here fills the list, so nothing waits behind "more" on these nodes. This one is the first with its last two layers folded away. */
   const all = home.answers.layers.layers, folded = { ...home, packs: 'folded', folded: true, answers: { ...home.answers, layers: { ...home.answers.layers, layers: all.map((l, i) => ({ ...l, more: i >= all.length - 2 })) } } };
@@ -376,13 +379,14 @@ try {
   const count = jobs.length + alone.length;
   const work = async list => { for (let job = list.shift(); job; job = list.shift()) await job().catch(e => fail('the check', e.message.split('\n')[0])); };
   await Promise.all(Array.from({ length: AT_ONCE }, () => work(jobs)));
-  /* one at a time, with every other page shut, one a job left open when it failed too */
-  while (alone.length) { await Promise.all(browser.contexts().map(c => c.close())); await work([alone.shift()]); }
+  /* one at a time, each in a browser of its own, with the other one shut */
+  await browser.close();
+  while (alone.length) { timing = await chromium.launch(CARD); await work([alone.shift()]); await timing.close(); }
   if (outside) fail('outside the node', `${outside} requests`);
   const lines = [...new Set(failed)];
   lines.slice(0, 40).forEach(l => console.log('  ' + l));
   console.log(lines.length ? `next check: FAIL, ${lines.length} faults` : `next check: PASS, ${count} jobs, ${opened} layers opened, ${dials} dials and hours compared, in ${Math.round((Date.now() - from) / 1000)} s, 0 requests outside the node`);
   process.exitCode = lines.length ? 1 : 0;
 } finally {
-  try { await browser.close(); } finally { servers.forEach(p => p.kill('SIGTERM')); }
+  try { await Promise.all([browser.close(), timing?.close()]); } finally { servers.forEach(p => p.kill('SIGTERM')); }
 }
