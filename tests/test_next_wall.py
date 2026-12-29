@@ -133,8 +133,9 @@ def test_keys_move_and_the_bar_goes_and_comes_back():
     got = node("""await start(); const seen = []; await advance(5000); seen.push(view().dataset.bar);
       await key('ArrowRight'); seen.push(view().dataset.bar, k()); await key('ArrowLeft'); seen.push(k()); await key(' ');
       seen.push(document.getElementById('nx-wpause').textContent); await advance(5000); seen.push(view().dataset.bar);
-      await fire('pointermove'); seen.push(view().dataset.bar); await key('Escape'); seen.push(location.hash); out(seen);""")
-    assert got == ["0", "1", "one", "sheets", "Play", "0", "1", "#now"], got
+      await fire('pointermove'); seen.push(view().dataset.bar); await advance(2500); seen.push(view().dataset.bar); await advance(1000); seen.push(view().dataset.bar);
+      await key('Escape'); seen.push(location.hash); out(seen);""")
+    assert got == ["0", "1", "one", "sheets", "Play", "0", "1", "1", "0", "#now"], got
 
 
 def test_reduced_motion_is_one_still_picture_changed_by_key():
