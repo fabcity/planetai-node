@@ -51,12 +51,15 @@ const NXPages = (() => {
   const swap = (a, i, j) => { if (i >= 0 && j >= 0 && i < a.length && j < a.length) [a[i], a[j]] = [a[j], a[i]]; };
   const move = (id, i, by) => change(id, me => swap(me.tiles, i, i + by));
   const shift = (id, by) => change(id, (me, pages) => { const i = pages.indexOf(me); swap(pages, i, i + by); });
-  /* Today's page draws a box from a reading's own key, so a layer added here takes the newest reading of its issue. */
+  /* Today's page draws a box from a reading's own key, so a layer added here takes the reading its sheet
+     shows: the issue's own kind, from a sensor behind that figure, and the newest when several are. */
   function add(id, key, rows) {
     const l = layers().find(x => x.key === key), metrics = issues().metrics || {};
     if (!l) return;
+    const issue = (issues().issues || {})[l.issue] || {}, behind = list(((issue.stack || {})[issue.headline] || {}).sensors);
+    const near = r => (r.metric === issue.metric ? 2 : 0) + (behind.includes(r.sensor_id) ? 1 : 0);
     const found = l.issue ? list(rows).filter(r => (metrics[r.metric] || {}).issue === l.issue)
-      .sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts))[0] : null;
+      .sort((a, b) => near(b) - near(a) || Date.parse(b.ts) - Date.parse(a.ts))[0] : null;
     change(id, me => { if (me.tiles.length < PLACES) me.tiles.push({ key: found ? `${found.sensor_id}|${found.metric}` : `layer|${l.key}`, kind: 'value', w: 1, layer: l.key }); });
   }
   /* What was deleted is held until the person leaves, newest last. */
@@ -89,14 +92,15 @@ const NXPages = (() => {
 
   /* ---- the page's own part ---- */
   const key = (attr, words, more = '') => `<button type="button" class="nx-tool" ${attr}${more}>${words}</button>`;
+  const words = t => say(((issues().metrics || {})[metricOf(t)] || {}).label) || metricOf(t).replace(/_/g, ' ');
+  const called = t => { const l = layerOf(t); return esc((l && say(l.name)) || words(t)); };
   const back = id => {
     const g = gone[last(id)];
     if (!g) return '';
     if (g.page && all().length >= MOST) return `<p class="nx-pg-back" role="status">“${esc(g.page.name)}” is deleted. ${MOST} pages is the most, so delete another one to bring it back.</p>`;
-    if (!g.page && full(g.id)) return `<p class="nx-pg-back" role="status">A place was taken off. ${PLACES} places is the most a page takes, so there is no room to bring it back.</p>`;
-    return `<p class="nx-pg-back" role="status">${g.page ? `“${esc(g.page.name)}” is deleted.` : 'A place was taken off.'} ${key(g.page ? 'data-back-page' : 'data-back-place', 'bring it back')}</p>`;
+    if (!g.page && full(g.id)) return `<p class="nx-pg-back" role="status">${called(g.tile)} was taken off. ${PLACES} places is the most a page takes, so there is no room to bring it back.</p>`;
+    return `<p class="nx-pg-back" role="status">${g.page ? `“${esc(g.page.name)}” is deleted.` : `${called(g.tile)} was taken off.`} ${key(g.page ? 'data-back-page' : 'data-back-place', 'bring it back')}</p>`;
   };
-  const words = t => say(((issues().metrics || {})[metricOf(t)] || {}).label) || metricOf(t).replace(/_/g, ' ');
   const module = (head, inside) => `<section class="nx-mod nx-later"><h2 class="nx-mh"><span>${head}</span></h2><div class="nx-in">${inside}</div></section>`;
   function html(id) {
     const p = find(id);
