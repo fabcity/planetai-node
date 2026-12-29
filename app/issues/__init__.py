@@ -594,7 +594,7 @@ def worded(rows: list[dict], locale: str = "en", decl: dict | None = None, manif
             words.setdefault((r.get("sensor_id"), r.get("metric")), r)
     units: dict[str, set] = {}
     for c in channels:
-        if c.get("unit"):
+        if isinstance(c.get("unit"), str) and c["unit"]:
             units.setdefault(c["metric"], set()).add(c["unit"])
     out = []
     for row in rows:

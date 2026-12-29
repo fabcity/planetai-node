@@ -5,8 +5,11 @@
 I have put the node's layers in one place, and for each one the node now says how old it is and whether you can use it.
 A pack can add its own. There is nothing to set in Set up. The page looks as before, only that the workbench and the
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
-one more feed for the board. There is also a new page you can try at its own address, with its Now, its Place, its Node, its Data and its Map working so far.
+one more feed for the board. There is also a new page you can try at its own address, with its Now, its Place, its Node, its Data, its Map and its Wall working so far.
 
+- **27 Dec: the new page has its Wall.** I made it for a screen that stays on. At `/?layout=next#wall` the layers of your
+  place land one at a time and then the scenes follow. It keeps the last ones up if the node goes quiet. See
+  [The new page, to try](docs/site/dashboard.md#the-new-page-to-try).
 - **27 Dec: the ledger says whose alerts it counts.** `/rho` answers `counts`, and on a community node the new page
   says the figure is the member nodes' and the list under it is the node's own. Readings and rules also show by the
   words their packs give them, a share as per cent. See [the API](docs/site/api.md#get-rho).

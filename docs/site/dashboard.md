@@ -13,7 +13,7 @@ The address `/` opens one of four pages:
 | `/` | the five doors, Now, Place, Node, Data and Wall, with Set up behind the gear. The default |
 | `/?layout=mobile` | the phone page, one column. A phone opening `/` is moved here on its own, see [The phone page](#the-phone-page) |
 | `/?layout=classic` | the classic dashboard, with its ladder, its three modes and its six views, see [The classic dashboard](#the-classic-dashboard) |
-| `/?layout=next` | the new page, to try. Now, Place, Node, Data and Map work so far, see [The new page, to try](#the-new-page-to-try) |
+| `/?layout=next` | the new page, to try. Now, Place, Node, Data, Map and Wall work so far, see [The new page, to try](#the-new-page-to-try) |
 
 All four read the same routes with the same token, kept in the browser as `planetai_admin` (the admin token) or
 `planetai_act` (the reply token, for closing a loop, which can answer the node and change nothing). Every file the pages load,
@@ -397,13 +397,12 @@ is more than five minutes old.
 
 ## The new page, to try
 
-There is a new page at `/?layout=next`, and so far Now, Place, Node, Data and Map work. The page at `/` is the same as before. To open the
+There is a new page at `/?layout=next`, and so far Now, Place, Node, Data, Map and Wall work. The page at `/` is the same as before. To open the
 new one, add `/?layout=next` to your node's address, or press **Try the new page** in Set up › This screen. **Leave this
 one**, at the foot, takes you back to `/`, and your browser does not remember the visit.
 
-The bar has all six doors: Now, Place, Map, Node, Data and Wall. A door that works here opens inside the page, and its
-name goes in the address, as in `/?layout=next#now`, so you can keep the link and the back key works. One that is not
-here yet opens the page at `/`. The line at the foot says which ones those are.
+The bar has all six doors: Now, Place, Map, Node, Data and Wall. Each opens inside the page and its name goes in the
+address, as in `/?layout=next#now`, so you can keep the link and the back key works.
 
 Now begins with one sentence about how the place is at this moment. Under it every layer your node can hold is a sheet
 in a stack, and beside the stack each layer has a key with its name, its figure, when that figure is from and how it
@@ -545,7 +544,8 @@ one.
 
 **Change** gives you the corners again, to move, add or take away. If somebody else changed the note while you were
 writing, you see both and choose which one to keep. **Remove** waits eight seconds with **Undo** beside it, and each note
-you remove has its own eight seconds. If you leave the Map before that, the note is removed at once. When somebody else
+you remove has its own eight seconds. If you leave the Map before that, the page asks the node to
+remove it straight away and does not wait for the answer, so look at the list when you come back. When somebody else
 changed a note you are removing, it stays and the list is read again. Drawings by an agent or by another node can be read but you cannot change them.
 
 **Redraw**, beside the heading, asks your node to bring the public map in again. It says what changed, and if it fails it
@@ -564,7 +564,25 @@ and Enter again finishes, `.` picks the next corner, the arrow keys move it, `+`
 it away and Escape steps back. `v` returns to looking and `m` measures. Reading the cells and the notes needs one of your
 node's tokens, and so does writing one.
 
-The Wall's door opens today's page at the matching place. The days ahead are not here yet.
+### Its Wall
+
+The Wall, at `/?layout=next#wall`, is made for a screen that stays on. It takes the whole screen, without the bar.
+The layers of your place land one at a time, each with its figure, how it stands and its name, and then the scenes the
+node puts together follow, one at a time, each with one figure, one sentence and where it comes from. If a pack is asking
+for something, the question stays at the foot. Move, touch or press a key and the keys show for three seconds: pause,
+back, next, paper or dark, and back to Now. The arrows and the space bar do the same.
+
+A scene draws what the node has for it. The last day is hills with a line for each degree and this place's own line
+across them. Tomorrow is a ring of 24 hours, the street outside and the house inside. The hours past the line are a
+hexagon for each hour of the week, and fine dust a cluster for each distance, full at the line. With a token the
+kilometre is drawn cell by cell, coloured and counted by what each cell holds. A scene with a few further figures sets
+each in its own hexagon.
+
+The screen asks the node again every five minutes. If the node stops answering, the Wall keeps the last scenes with
+their day, and after an hour it says so. A screen with no token shows plain hexagons in place of the sheets' shapes. A
+screen that asks for less motion, or one too old to move well, shows one still picture that you change by key.
+
+The days ahead are not here yet.
 
 ## Times, languages and fixtures
 

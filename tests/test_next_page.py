@@ -132,6 +132,11 @@ assert r == "refused", ("a refusal beside another failure is read as a silent no
 r = node(NODE + TOKENS + """STORE.planetai_act = 'good'; ANSWERS.alerts = ONLY([{id: 1}]); ANSWERS.actions = ONLY([{id: 2}]); await NX.load(); const a = [NX.data.alerts, NX.data.actions].map(x => (x || []).length);
 for (const k of ['alerts', 'actions']) ANSWERS[k] = 401; ANSWERS.layers = 500; await NX.load(); console.log(JSON.stringify([a, NX.state.viewOnly, NX.data.alerts, NX.data.actions]))""")
 assert r == [[1, 1], True, None, None], ("a refused token leaves the answers of the house on the screen", r)
+# what only a token could read goes with the token, even when the node stops answering before it is asked again without one
+r = node(NODE + TOKENS + """STORE.planetai_act = 'good'; await NX.load(); const a = !!NX.data.layers, go = globalThis.fetch;
+globalThis.fetch = async (url, opt = {}) => { if ((opt.headers || {}).authorization) return go(url, opt); throw new TypeError('Failed to fetch'); };
+ANSWERS.layers = 401; await NX.load(); console.log(JSON.stringify([a, NX.state.phase, NX.state.viewOnly, NX.data.layers, NX.data.issues, NX.data.alerts, NX.data.actions]))""")
+assert r == [True, "silent", True, None, None, None, None], ("a refused token leaves its readings on a screen whose node went silent", r)
 # a token typed while the node is still answering the screen without one is used as soon as that answer is in
 r = node(NODE + TOKENS + """const mine = v => o => (o.headers || {}).authorization === 'Bearer good' ? v : 403; for (const k of ['layers', 'issues']) ANSWERS[k] = mine(ANSWERS[k]);
 const go = globalThis.fetch; let answer; const slow = new Promise(yes => { answer = yes; }); globalThis.fetch = async (url, opt = {}) => { if (!(opt.headers || {}).authorization && String(url).includes('layers')) await slow; return go(url, opt); };

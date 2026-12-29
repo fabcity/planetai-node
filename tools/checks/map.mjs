@@ -1,11 +1,9 @@
 /* The Map against what the node answered: a key for each base it holds and none for the others, the credit of the
    base on screen, a cell's figures, a measured length, the seam, the addresses, and a map that moves. */
 
+import { SLOW, bare, middle, timed } from '../frames.mjs';
+
 export const alone = true;   /* it times the map, so nothing else is drawn beside it */
-const SLOW = 50;            /* ms: half the time the map moves goes to frames shorter than this */
-const QUICK = 25;           /* ms: a plain colour on a quick machine. At 50 it would leave the map no time of its own */
-const TRIES = 5;
-const PATIENCE = 180000;    /* ms: how long a machine that is slow at everything gets to become quick */
 
 /* read in the page, so what is compared is what a person would see */
 const held = async () => {
@@ -54,36 +52,6 @@ const frames = async (page, box) => {
   for (let i = 1; i <= 60; i += 1) await page.mouse.move(x + 90 * Math.sin(i / 8), y + 60 * Math.cos(i / 8), { steps: 1 });
   await page.mouse.up();
   return middle(await page.evaluate(() => { cancelAnimationFrame(window.__frame); return window.__gaps; }));
-};
-const middle = gaps => { const g = gaps.sort((a, b) => a - b); let left = g.reduce((a, b) => a + b, 0) / 2; return g.find(ms => (left -= ms) <= 0) ?? null; };
-
-/* The same machine at the same moment, drawing one plain colour on a canvas of the map's size: it says whose the slowness is. */
-const bare = async (page, { width, height }) => {
-  const plain = await page.context().newPage();
-  const gaps = await plain.evaluate(([w, h]) => new Promise(done => {
-    const canvas = document.body.appendChild(Object.assign(document.createElement('canvas'), { width: w, height: h })), gl = canvas.getContext('webgl2');
-    const all = []; let last = 0;
-    const tick = t => { if (last) all.push(t - last); last = t; if (gl) { gl.clearColor(all.length % 2, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); } if (all.length < 30) requestAnimationFrame(tick); else done(all); };
-    requestAnimationFrame(tick);
-  }), [Math.round(width), Math.round(height)]);
-  await plain.close(); await page.bringToFront();
-  return Math.round(middle(gaps));
-};
-
-/* A quick reading passes. A slow one counts against the map only when a plain colour is quick right after it, and TRIES of those
-   are a slow map. While the plain colour is slow too the map is read again, and a machine that stays slow fails under its own name. */
-export const timed = async ({ frame, plain, wait, now }) => {
-  const gaps = [], plains = [], end = now() + PATIENCE;
-  let against = 0;
-  for (;;) {
-    gaps.push(await frame() ?? Infinity);
-    if (gaps.at(-1) <= SLOW) return { verdict: 'quick', gaps, plains };
-    plains.push(await plain());
-    if (plains.at(-1) <= QUICK) against += 1;
-    if (against >= TRIES) return { verdict: 'slow map', gaps, plains };
-    if (now() > end) return { verdict: against ? 'slow map' : 'slow machine', gaps, plains };
-    await wait(4000);
-  }
 };
 
 /* which words over the map lie under something else, the handle of the split view included */
@@ -219,7 +187,7 @@ export async function run(page) {
       const { verdict, gaps, plains } = await timed({ frame: () => frames(page, box), plain: () => bare(page, box), wait: ms => page.waitForTimeout(ms), now: Date.now });
       const ms = gaps.map(Math.round).join(', then '), beside = plains.length ? `, a plain colour ${plains.join(', then ')} ms` : '';
       console.log(`  the map over the ${base}: ${ms} ms a frame${beside}, drawn by ${drawer}`);
-      if (verdict === 'slow map') said.push(`moving over the ${base} takes ${ms} ms a frame${beside} on this machine`);
+      if (verdict === 'slow') said.push(`moving over the ${base} takes ${ms} ms a frame${beside} on this machine`);
       if (verdict === 'slow machine') said.push(`this machine is too slow to time the map over the ${base}: ${ms} ms a frame${beside}. Run it again on a quieter one`);
     }
   }

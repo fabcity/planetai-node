@@ -19,6 +19,7 @@ const NXData = (() => {
   let extra = null, asked = null, stampAt = null;       /* what this tab asks for itself, and the answer it was for */
   let lit = null, more = {}, openAlert = null, quiet = '', quietSeq = 0, quietBody = null, quietFail = false, hourAt = {}, geo = {};
   let drawn = {};
+  let reader = null;            /* the token this screen had when it last drew */
   let want = null;              /* a part named in the address, until it is drawn and in view */
 
   const health = () => NX.data.health || {};
@@ -224,22 +225,26 @@ const NXData = (() => {
     if (!all.length && !gone.length) return `<p class="nx-d-say">${esc(NX.need(['sensor']) || 'No station sends this node a reading.')}</p>`;
     const wide = !matchMedia('(max-width: 720px)').matches, W = wide ? 1130 : 340;
     const home = all.filter(s => s.local && Object.keys(s.read || {}).length), far = all.filter(s => !s.local && Object.keys(s.read || {}).length).sort((a, b) => a.km - b.km);
-    const known = far.filter(s => s.km != null), lost = far.filter(s => s.km == null);   /* a source with no distance is never set at 0 km */
+    /* one far beyond the rest would press all the others into one point of the line, so from there on they stand apart */
+    const kms = [...far, ...all.filter(s => !Object.keys(s.read || {}).length), ...gone].map(s => s.km).filter(k => k != null).sort((a, b) => a - b);
+    const edge = kms.find((k, i) => i && k > 5 * Math.max(kms[i - 1], 20)) ?? Infinity;
+    const known = far.filter(s => s.km != null && s.km < edge), beyond = far.filter(s => s.km >= edge), lost = far.filter(s => s.km == null);   /* a source with no distance is never set at 0 km */
     const mute = [...all.filter(s => !Object.keys(s.read || {}).length), ...gone];
     const has = m => home.some(s => sends(s, m));
     let svg = '', height;
     if (wide) {
-      const x0 = 380, x1 = W - 10, km = s => s.km || 0, most = Math.max(5, Math.ceil(Math.max(0, ...known.map(km), ...mute.map(km)) / 5) * 5), x = k => x0 + (x1 - x0 - RR) * k / most;
+      const x0 = 380, x1 = W - 10, km = s => s.km || 0, reach = Math.max(5, ...known.map(km), ...mute.map(km).filter(k => k < edge));
+      const step = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find(k => reach / k <= 12), most = Math.ceil(reach / step) * step, x = k => x0 + (x1 - x0 - RR) * k / most;
       const { placed, n } = tiers(known, x, x0, x1, 68), tier = 2 * RR + 36, axis = Math.max(200, 56 + n * tier);
       svg += `<line class="nx-d-base" x1="${x0}" y1="${axis}" x2="${x1}" y2="${axis}"/>`
-        + Array.from({ length: most / 5 + 1 }, (_, i) => `<text x="${fixed(x(i * 5))}" y="${axis + 56}" text-anchor="middle">${i * 5}</text>`).join('') + `<text class="nx-d-dist" x="${x0 - 90}" y="${axis + 56}">KM AWAY</text>`;
+        + Array.from({ length: most / step + 1 }, (_, i) => `<text x="${fixed(x(i * step))}" y="${axis + 56}" text-anchor="middle">${i * step}</text>`).join('') + `<text class="nx-d-dist" x="${x0 - 90}" y="${axis + 56}">KM AWAY</text>`;
       svg += placed.map(({ s, at, lane }) => {
         const cy = axis - 34 - RR - lane * tier, true_ = x(km(s));
         return `<path class="nx-d-lead" d="M${fixed(at)} ${fixed(cy + RR + 8)}C${fixed(at)} ${axis - 8} ${fixed(true_)} ${axis - 24} ${fixed(true_)} ${axis}"/>`
           + `<g class="nx-d-src"><title>${esc(s.name)}, ${esc(num(s.km, 1))} km</title><text class="nx-d-km" x="${fixed(at)}" y="${fixed(cy - RR - 12)}" text-anchor="middle">${esc(num(s.km, 1))} km</text>${source(at, cy, list, m => sends(s, m), code(s))}</g>`;
       }).join('');
       let taken = -Infinity;
-      svg += mute.filter(s => s.km != null).sort((a, b) => a.km - b.km).map(s => {
+      svg += mute.filter(s => s.km != null && s.km < edge).sort((a, b) => a.km - b.km).map(s => {
         const at = taken = Math.max(x(s.km), taken + 22);
         return `<g><title>${esc(s.name)}, ${esc(num(s.km, 1))} km, sending nothing</title><path class="nx-d-mute" d="${hex(at, axis + 16, 6)}"/><text x="${fixed(at)}" y="${axis + 37}" text-anchor="middle">${esc(code(s))}</text></g>`;
       }).join('');
@@ -250,17 +255,20 @@ const NXData = (() => {
           + `<text class="nx-d-dist" x="190" y="${cy}" text-anchor="middle">HERE</text><text x="190" y="${cy + 16}" text-anchor="middle">${home.length}</text>`;
       }
       height = axis + 62;
-      const mutes = mute.filter(s => s.km == null), row = [...lost, ...mutes];
-      if (row.length) {
-        const box = 68, across = Math.floor((x1 - x0) / box), top = height + 26;
-        svg += `<text class="nx-d-dist" x="${x0}" y="${top}">DISTANCE UNKNOWN</text>` + row.map((s, i) => {
-          const cx = x0 + box / 2 + (i % across) * box, cy = top + 20 + RR + Math.floor(i / across) * (2 * RR + 16), dead = i >= lost.length;
-          return `<g class="nx-d-src"><title>${esc(s.name)}, distance unknown${dead ? ', sending nothing' : ''}</title>${dead ? `<path class="nx-d-mute" d="${hex(cx, cy, 6)}"/><text x="${cx}" y="${cy + 21}" text-anchor="middle">${esc(code(s))}</text>` : source(cx, cy, list, m => sends(s, m), code(s))}</g>`;
+      const shelf = (title, live, quiet, away) => {
+        const row = [...live, ...quiet], box = 68, across = Math.floor((x1 - x0) / box), top = height + 26, tall = 2 * RR + (away ? 32 : 16);
+        if (!row.length) return;
+        svg += `<text class="nx-d-dist" x="${x0}" y="${top}">${title}</text>` + row.map((s, i) => {
+          const cx = x0 + box / 2 + (i % across) * box, cy = top + 20 + RR + Math.floor(i / across) * tall, dead = i >= live.length, k = away && away(s);
+          return `<g class="nx-d-src"><title>${esc(s.name)}, ${esc(k || 'distance unknown')}${dead ? ', sending nothing' : ''}</title>${dead ? `<path class="nx-d-mute" d="${hex(cx, cy, 6)}"/><text x="${cx}" y="${cy + 21}" text-anchor="middle">${esc(code(s))}</text>` : source(cx, cy, list, m => sends(s, m), code(s))}`
+            + (k ? `<text class="nx-d-km" x="${cx}" y="${cy + RR + 18}" text-anchor="middle">${esc(k)}</text>` : '') + '</g>';
         }).join('');
-        height = top + 20 + Math.ceil(row.length / across) * (2 * RR + 16);
-      }
+        height = top + 20 + Math.ceil(row.length / across) * tall;
+      };
+      shelf('FARTHER AWAY', beyond, mute.filter(s => s.km >= edge), s => `${num(s.km, s.km < 100 ? 1 : 0)} km`);
+      shelf('DISTANCE UNKNOWN', lost, mute.filter(s => s.km == null));
     } else {
-      const cells = [...(home.length ? [{ has, initials: String(home.length), label: 'here' }] : []), ...[...known, ...lost].map(s => ({ has: m => sends(s, m), initials: code(s), label: s.km == null ? 'km unknown' : `${num(s.km, 1)} km` }))];
+      const cells = [...(home.length ? [{ has, initials: String(home.length), label: 'here' }] : []), ...[...known, ...beyond, ...lost].map(s => ({ has: m => sends(s, m), initials: code(s), label: s.km == null ? 'km unknown' : `${num(s.km, 1)} km` }))];
       const step = 92;
       svg += cells.map((c, i) => { const cx = 57 + (i % 3) * 113, cy = 34 + Math.floor(i / 3) * step; return `<g class="nx-d-src">${source(cx, cy, list, c.has, c.initials)}<text class="nx-d-km" x="${cx}" y="${cy + 48}" text-anchor="middle">${esc(c.label)}</text></g>`; }).join('');
       height = Math.ceil(cells.length / 3) * step;
@@ -296,9 +304,12 @@ const NXData = (() => {
     if (p === undefined) return extra ? '<p class="nx-d-say">The node did not send its forecast.</p>' : '';
     if (!p) return '<p class="nx-d-say">This node runs no forecast of its own readings.</p>';
     if (p.state !== 'ok') return `<p class="nx-d-say">${esc(PREDICT[p.state] || 'The node sent no forecast.')}</p>`;
+    /* the two days count from the day it was made, which is yesterday's when the page kept it */
+    const ahead = (i, d = Date.parse(p.origin) + i * 864e5, now = Date.parse(local(NX.data.layers.as_of))) => (Number.isNaN(d) || d - now === i * 864e5 ? ['today', 'tomorrow'][i]
+      : d === now ? 'today' : new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(d));
     const rows = (p.rows || []).map(r => {
-      const said = [['today', r.today], ['tomorrow', r.tomorrow]].filter(([, d]) => d && d.shown && d.low != null).map(([w, d]) => `${w} ${num(d.low, 0)} to ${num(d.high, 0)}`);
-      const unit = r.unit ? ` ${r.unit}` : '', off = [['today', r.today], ['tomorrow', r.tomorrow]].filter(([, d]) => d && d.shown && d.low != null && d.days && d.model != null)
+      const days = [[ahead(0), r.today], [ahead(1), r.tomorrow]], said = days.filter(([, d]) => d && d.shown && d.low != null).map(([w, d]) => `${w} ${num(d.low, 0)} to ${num(d.high, 0)}`);
+      const unit = r.unit ? ` ${r.unit}` : '', off = days.filter(([, d]) => d && d.shown && d.low != null && d.days && d.model != null)
         .map(([w, d]) => `${w[0].toUpperCase() + w.slice(1)}: off by ${num(d.model, 1)}${unit} on average, scored on ${plural(d.days, 'day')}.${d.naive == null ? '' : ` Repeating the day before: off by ${num(d.naive, 1)}${unit}.`}`);
       return said.length ? `<li>${esc(kindName(r.metric))} ${esc(r.indoor ? 'in the house' : 'outside')}: ${esc(said.join(', ') + unit)}${off.map(t => `<span class="nx-d-ksub">${esc(t)}</span>`).join('')}</li>` : '';
     }).join('');
@@ -306,7 +317,8 @@ const NXData = (() => {
   }
   function drawAge() {
     if (!extra) return '<p class="nx-d-say">Asking the node for its models.</p>';
-    const list = sources(), as_of = Date.parse((NX.data.layers || {}).as_of);
+    if (!extra.obs) return '<p class="nx-d-say">The node did not send its model, map and satellite figures.</p>' + forecast();
+    const list = sources(), now = local((NX.data.layers || {}).as_of);
     if (!list.length) return `<p class="nx-d-say">${esc(NX.need(['model']) || 'This node holds no model, map or satellite figure yet.')}</p>` + forecast();
     const hue = new Map(list.map((s, i) => [s.id, SOURCE_HUES[i % SOURCE_HUES.length]]));
     const groups = [];
@@ -320,7 +332,7 @@ const NXData = (() => {
       const cx = (i % per) * cw + cw / 2, cy = Math.floor(i / per) * ch + 66;
       const dots = g.items.flatMap(s => s.rows.map(() => s));
       const at = spiral(Math.min(dots.length, 61), 6);
-      const fresh = as_of - g.t < 864e5 && as_of >= g.t - 864e5;
+      const fresh = local(new Date(g.t).toISOString()) === now;
       return (i % per ? `<line class="nx-d-base" x1="${fixed(cx - cw + 34)}" y1="${cy}" x2="${fixed(cx - 34)}" y2="${cy}"/>` : '')
         + at.map((p, j) => `<path class="nx-d-h" data-colour="${esc(hue.get(dots[j].id))}" data-k="${dots[j].kind === 'map' ? 'quiet' : 'here'}" d="${hex(cx + p[0], cy + p[1], 5.4)}"/>`).join('')
         + `<text class="nx-d-dist" x="${fixed(cx)}" y="${cy + 70}" text-anchor="middle">${esc(fresh ? 'today, ' + dated(g.t).split(' ').slice(0, 2).join(' ') : dated(g.t))}</text>`
@@ -521,9 +533,12 @@ const NXData = (() => {
   }
   function draw() {
     if (!NX.data.layers) return;
+    const by = NX.auth().authorization;
+    if (reader && reader !== by) { extra = asked = null; if (quiet) wait(quiet); }     /* what one token read is not kept for a screen that lost it */
+    reader = by;
     const kind = NX.data.layers.kind;
     if (stampAt !== kind) { $('nx-data').innerHTML = shell(); stampAt = kind; drawn = {}; }
-    if (asked !== NX.data.layers.as_of) load(); else late();
+    if (asked !== `${NX.data.layers.as_of} ${by}`) load(); else late();
     for (const k of Object.keys(DRAWS)) part(k);
   }
   let missedOwn = false;
@@ -532,13 +547,16 @@ const NXData = (() => {
     line.hidden = !(missedOwn || alerts || actions);
     line.textContent = line.hidden ? '' : NX.LATE;
   }
+  let loads = 0;
   async function load() {
-    const mine = asked = NX.data.layers.as_of;
+    const key = NX.auth().authorization, mine = ++loads;
+    asked = `${NX.data.layers.as_of} ${key}`;
     const names = Object.keys(metrics());
     const was = extra || { series: {} }, reads = 'days obs rho effect predict'.split(' '), at = { days: 'issues/days?days=7', obs: 'observations' };
     const [own, series] = await Promise.all([Promise.all(reads.map(k => NX.kept(at[k] || k, was[k]))),
       Promise.all(names.map(m => NX.kept(`series?metric=${encodeURIComponent(m)}&hours=24`, was.series[m])))]);
-    if (mine !== asked) return;
+    if (mine !== loads) return;
+    if (NX.auth().authorization !== key) return draw();   /* the node refused the token on the way: what it read goes now, and the page asks again as who is left */
     extra = { ...Object.fromEntries(reads.map((k, i) => [k, own[i][0]])), series: Object.fromEntries(names.map((m, i) => [m, series[i][0]])) };
     missedOwn = own.concat(series).some(([, missed]) => missed);
     late();

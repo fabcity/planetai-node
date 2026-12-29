@@ -268,6 +268,11 @@ assert "1 of" in mine["kilometre"]["says"]["en"] and "in 1." in mine["kilometre"
 print("  - the route: the first seven scenes in order, from the node's own readings")
 
 
+def told(scenes):
+    """What an answer says, with its times taken out: the seconds of a time can read like a temperature."""
+    return re.sub(r"\d{4}-\d\d-\d\dT[0-9:.+-]+", "<time>", json.dumps(scenes, ensure_ascii=False))
+
+
 def places(s):
     return {p["key"]: p for p in s["data"]["places"]}
 
@@ -296,7 +301,7 @@ print("  - the day, the week, tomorrow and the dust come with the hours and plac
 for kind in ("", "community"):
     os.environ["NODE_KIND"] = kind
     theirs = answer(False)
-    text = re.sub(r"\d{4}-\d\d-\d\dT[0-9:.+-]+", "<time>", json.dumps(theirs, ensure_ascii=False))
+    text = told(theirs)
     for secret in (IN_FELT, "38.3", "77.7", INDOOR, "zzatticroom", "zzgatepost", YARD, home, "-33.0", "-140.0"):
         assert secret not in text, (kind, secret, text[max(0, text.find(secret) - 200):text.find(secret) + 80])
     assert not re.search(r"\b8[0-9a-f]{14}\b", text), "a cell id"
@@ -308,10 +313,10 @@ os.environ.pop("NODE_KIND")
 print("  - a stranger's scenes hold no indoor figure, name or cell, on a house and on a community node")
 
 answer(True)
-after = json.dumps(answer(False, fresh=False), ensure_ascii=False)
+after = told(answer(False, fresh=False))
 for secret in (IN_FELT, "77.7", INDOOR, "zzatticroom"):
     assert secret not in after, ("the household's kept copy reaches a visitor", secret)
-assert "77.7" in json.dumps(answer(True, fresh=False)), "and the household still has its own"
+assert "77.7" in told(answer(True, fresh=False)), "and the household still has its own"
 print("  - a visitor who asks right after the household gets their own copy")
 
 # a second, open station beside the gate, cool all week; then the gate's thermometer is made private
@@ -324,14 +329,17 @@ for metric, value in (("temp", 21.0), ("humidity", 60)):
 cur.execute("INSERT INTO channel_roles (source, metric, role, declared_by) VALUES ('zz-src', 'temp', 'private', 'test')")
 # hot enough that the middle of the two thermometers is over the line wherever the private one is counted
 cur.execute("UPDATE readings SET value = 55 WHERE sensor_id = %s AND metric = 'temp'", (YARD,))
+# every reading written as the clock said OUT_FELT seconds: a time is not a figure, and the look below knows it
+cur.execute("UPDATE readings SET ts = date_trunc('minute', ts) + make_interval(secs => %s)", (float(OUT_FELT),))
 theirs = by_k(answer(False))
 open_hours = hours_with("zz-open-probe")
 open_felt = f"{engine.apparent(21.0, 60):.1f}"
 assert theirs["feels"]["figure"]["value"] == float(open_felt), ("a private channel reaches a stranger", theirs["feels"])
 assert theirs["day"]["figure"]["value"] == open_hours and theirs["line"]["figure"]["value"] == 0, (open_hours, theirs["day"], theirs["line"])
 assert "should stay under" in theirs["tomorrow"]["says"]["en"], ("a private week reaches a stranger", theirs["tomorrow"])
-text = json.dumps(list(theirs.values()), ensure_ascii=False)
-assert OUT_FELT not in text and "zzwell" not in text and "zz-open" not in text, "a private figure or a station's name"
+text = told(list(theirs.values()))
+for secret in (OUT_FELT, "zzwell", "zz-open"):
+    assert secret not in text, ("a private figure or a station's name", secret, text[max(0, text.find(secret) - 200):text.find(secret) + 80])
 print("  - a private channel adds nothing to a stranger's scenes")
 
 cur.execute("DELETE FROM readings")

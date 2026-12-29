@@ -41,7 +41,7 @@ const NX = (() => {
   };
   const parts = iso => {
     if (!iso || Number.isNaN(Date.parse(iso))) return null;
-    const zone = (data.health || {}).tz;
+    const zone = /^\d{4}-\d\d-\d\d$/.test(iso) ? 'UTC' : (data.health || {}).tz;   /* a date with no hour is that day everywhere */
     if (zone) { try { return clock(new Date(iso), zone); } catch (e) { /* a zone this browser does not know */ } }
     return clock(new Date(String(iso).replace(/(Z|[+-]\d\d:?\d\d)$/, '') + 'Z'), 'UTC');
   };
@@ -97,21 +97,25 @@ const NX = (() => {
     return { pixels: await r.blob(), half: Number(r.headers.get('x-half')) || null };   /* metres from the middle to the square's edge, when it is the square */
   }
   /* A read that did not arrive takes nothing away: what was held stays, and undefined says nothing ever came. A no is an answer. */
-  const kept = (path, was, opt) => get(path, opt).then(v => [v, false], e => (e.status && e.status < 500 ? [null, false] : [was, true]));
+  const readBy = new Map();   /* what one token read is not kept for a screen that lost it */
+  const kept = (path, was, opt) => get(path, opt).then(v => { readBy.set(path, token()); return [v, false]; },
+    e => (e.status && e.status < 500 ? [null, false] : [readBy.get(path) === token() ? was : undefined, true]));
   const LATE = 'The node did not answer everything this page asked just now. What it sent before stays, and the page asks again in a few minutes.';
   const recording = () => new URLSearchParams(location.search).get('fixture');
 
   const shut = e => e.status === 401 || e.status === 403;
+  let readAs = null;   /* the token that read the layers and the issues on this page, null when they came without one */
   async function live() {
-    const may = !!token(), own = (path, was) => (may ? kept(path, was) : [null, false]);   /* missed: which of the two did not arrive this time */
+    const by = token(), may = !!by, own = (path, was) => (may ? kept(path, was) : [null, false]);   /* missed: which of the two did not arrive this time */
     const [health, layers, issues, alerts, actions] = await Promise.allSettled([get('health'), get('layers'), get('issues'),
       own('alerts?limit=500', data.alerts), own('actions?limit=2000', data.actions)]);
+    if (by !== token()) return live();   /* the token went on the way: every answer is asked for again as who is left */
     if (health.status === 'fulfilled') data.health = health.value;
     state.viewOnly = !token();
     if (state.viewOnly) data.alerts = data.actions = null;
     const no = [layers, issues].filter(a => a.status === 'rejected').map(a => a.reason);
     if (no.length) throw no.find(shut) || no[0];
-    Object.assign(data, { layers: layers.value, issues: issues.value });
+    Object.assign(data, { layers: layers.value, issues: issues.value }); readAs = by;
     if (!state.viewOnly) [data.alerts, data.actions] = [alerts.value[0], actions.value[0]];
     state.missed = state.viewOnly ? {} : { alerts: alerts.value[1], actions: actions.value[1] };
     state.phase = 'ready';
@@ -119,6 +123,7 @@ const NX = (() => {
   async function recorded(name) {
     const snap = await get('issues/fixtures/' + encodeURIComponent(name));
     for (const k of Object.keys(data)) data[k] = snap[k] ?? null;
+    readAs = null;
     if (!token()) data.alerts = data.actions = null;
     Object.assign(state, { phase: 'recording', viewOnly: true });
   }
@@ -131,7 +136,7 @@ const NX = (() => {
     } catch (e) {
       starting = e.status === 503; fault = !!e.status && !starting && !shut(e);
       Object.assign(state, { phase: shut(e) ? 'refused' : 'silent', why: e.status ? e.message : '' });
-      if (shut(e)) Object.assign(data, { layers: null, issues: null, alerts: null, actions: null });   /* what it took back is not kept on a screen */
+      if (shut(e) || (readAs && readAs !== token())) Object.assign(data, { layers: null, issues: null, alerts: null, actions: null });   /* what it took back is not kept on a screen, nor what a token read once that token is gone */
     }
     draw(); emit('data', data);
     if (starting && !document.hidden) soon = setTimeout(() => (document.hidden ? null : round()), SOON);   /* one that is hidden by then asks when it is looked at again */

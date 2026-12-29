@@ -467,22 +467,23 @@ def test_another_base_drops_the_year_that_is_still_on_its_way():
 
 def test_the_speed_check_tells_a_slow_machine_from_a_slow_map():
     """A slow reading counts against the map only when a plain colour is quick beside it, and a slow map never passes."""
-    prog = """import { timed } from './tools/checks/map.mjs';
-    const run = async (map, plain) => { let i = 0, j = 0, clock = 0;
+    prog = """import { timed } from './tools/frames.mjs';
+    const run = async (map, plain, slow) => { let i = 0, j = 0, clock = 0;
       return timed({ frame: async () => { clock += 5000; return map[Math.min(i++, map.length - 1)]; }, plain: async () => plain[Math.min(j++, plain.length - 1)],
-        wait: async ms => { clock += ms; }, now: () => clock }); };
+        wait: async ms => { clock += ms; }, now: () => clock, slow }); };
     const all = [await run([30], [90]), await run([70], [17]), await run([70, 70, 70, 80, 70, 40], [83]), await run([70], [83]), await run([70], [83, 17]),
-      await run([83, 67, 67, 67, 67, 50], [50]), await run([70], [33])];
+      await run([83, 67, 67, 67, 67, 50], [50]), await run([70], [33]), await run([0.9], [90], 1), await run([1.2], [17], 1)];
     console.log(JSON.stringify(all.map(r => [r.verdict, r.gaps.length])));"""
     r = subprocess.run(["node", "--input-type=module", "-"], input=prog, capture_output=True, text=True, check=False, timeout=60)
     assert r.returncode == 0, r.stderr[-1500:]
-    quick, slow_map, slow_then_quick, slow_machine, slow_once, no_room, never_room = json.loads(r.stdout)
-    assert quick == ["quick", 1] and slow_map == ["slow map", 5], (quick, slow_map)
+    quick, slow_map, slow_then_quick, slow_machine, slow_once, no_room, never_room, own_quick, own_slow = json.loads(r.stdout)
+    assert quick == ["quick", 1] and slow_map == ["slow", 5], (quick, slow_map)
     assert slow_then_quick == ["quick", 6], slow_then_quick
     assert slow_machine[0] == "slow machine" and slow_machine[1] > 5, slow_machine
-    assert slow_once[0] == "slow map", slow_once
+    assert slow_once[0] == "slow", slow_once
     assert no_room == ["quick", 6], f"a plain colour that takes the map's whole allowance is no quick machine: {no_room}"
     assert never_room[0] == "slow machine", never_room
+    assert own_quick == ["quick", 1] and own_slow == ["slow", 5], f"a check with a limit of its own: {own_quick}, {own_slow}"
 
 
 for name, fn in list(globals().items()):
