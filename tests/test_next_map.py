@@ -274,6 +274,13 @@ def test_nothing_is_said_about_reading_before_the_node_has_answered():
     assert "read from the plan of 6 Sept 2026" in late, late
 
 
+def test_the_credit_names_no_date_while_the_date_is_on_its_way():
+    early, late = node(LATER + """const km = ANSWERS['place/kilometre'], [q, ask] = held(); ANSWERS['place/kilometre'] = ask;
+      boot(); await tick(); await tick(); const a = $('nx-map-credit').textContent; q.forEach(r => r.yes(typeof km === 'function' ? km({ url: r.url }) : km)); await tick(); await tick(); out([a, $('nx-map-credit').textContent]);""")
+    assert early.startswith("© OpenStreetMap contributors") and "plan of" not in early, early
+    assert late.startswith("© OpenStreetMap contributors, plan of 6 Sept 2026"), late
+
+
 def test_the_split_view_starts_from_the_plan_and_falls_back_to_the_streets():
     plan, streets = node(LATER + """await boot(); press('seam'); const a = [$('nx-map-credit').textContent, $('nx-map-seam').attrs['aria-valuetext']];
       press('seam'); ANSWERS['place/geojson'] = {type: 'FeatureCollection', features: []}; await again(); press('seam');

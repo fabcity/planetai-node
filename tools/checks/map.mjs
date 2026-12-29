@@ -68,6 +68,18 @@ const bare = async (page, { width, height }) => {
   return Math.round(middle(gaps));
 };
 
+/* which words over the map lie under something else, the handle of the split view included */
+const covered = () => {
+  const box = s => { const r = document.querySelector(s)?.getBoundingClientRect(); return r && r.width && r.height ? { x: r.left, y: r.top, X: r.right, Y: r.bottom } : null; };
+  const line = document.querySelector('#nx-map-seam'), l = box('#nx-map-seam'), x = l.x + (l.X - l.x - 44) * (line.value - line.min) / (line.max - line.min);
+  const boxes = { credit: box('#nx-map-credit'), 'length bar': box('#nx-map-scale'), legend: box('#nx-map-legend'), handle: { ...l, x, X: x + 44 }, panel: box('#nx-map-panel'), 'full screen key': box('#nx-map-fullkey'), keys: box('#nx-map-keys'), 'row of tools': box('#nx-map-dock') };
+  const all = Object.entries(boxes).filter(([, b]) => b), said = [];
+  for (const [name, a] of all.slice(0, 3)) for (const [other, b] of all) {
+    if (name !== other && !said.includes(`the ${other} and the ${name} overlap`) && a.x < b.X - 1 && b.x < a.X - 1 && a.y < b.Y - 1 && b.y < a.Y - 1) said.push(`the ${name} and the ${other} overlap`);
+  }
+  return said;
+};
+
 export async function run(page) {
   const said = [];
   const drawn = await page.waitForFunction(() => document.querySelector('#nx-map-gl canvas') && document.querySelector('.nx-map-tools [data-v="point"]'), null, { timeout: 30000 }).then(() => true, () => false);
@@ -145,6 +157,16 @@ export async function run(page) {
       return [b.left, b.top, b.width, b.height, c.width, c.height].map(Math.round).join(' ');
     }));
     if (left !== right) said.push(`the two halves of the split view are not the same map: ${left} and ${right}`);
+    const size = page.viewportSize(), near = { 390: [375, 812], 1280: [1024, 768] }[size.width];
+    for (const [width, height] of [near, [size.width, size.height]].filter(Boolean)) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(600);                            // the length bar is measured again
+      for (const panel of ['open', 'shut']) {                    // whose maps they are is read whole, and so is the length bar
+        const over = await page.evaluate(covered);
+        if (over.length) said.push(`in the split view at ${width} px, with the panel ${panel}, ${over.join(', ')}`);
+        await press('[data-do="panel"]');
+      }
+    }
     const before = await at();
     await page.focus('#nx-map-seam');
     await page.keyboard.press('ArrowRight');

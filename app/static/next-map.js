@@ -374,10 +374,10 @@
     return out.join('');
   }
   function credit() {
-    const m = meta();
+    const m = meta(), at = () => (got.km[state.size] || {}).map_at;
     if (state.year && picture) return (((got.earth || {}).imagery || {}).credit || [''])[0];
     const by = {
-      plan: () => `© OpenStreetMap contributors, plan of ${date((got.km[state.size] || {}).map_at)}${planHas(SEEN) ? ' · Google Open Buildings V3 (CC BY 4.0)' : ''}`,
+      plan: () => `© OpenStreetMap contributors${at() ? `, plan of ${date(at())}` : ''}${planHas(SEEN) ? ' · Google Open Buildings V3 (CC BY 4.0)' : ''}`,
       streets: () => { const s = m.vector || {}; return `${s.attribution || ''}${s.fetched ? `, fetched ${date(s.fetched)}` : ''}`; },
       satellite: () => { const s = m.imagery || {}; return `${s.attribution || ''}${s.from ? `, ${date(s.from)} to ${date(s.to)}` : ''}${s.metres_per_pixel ? ` · ${num(s.metres_per_pixel)} m a pixel` : ''}`; },
       drone: () => ((m.drone || {}).mosaics || []).map(d => `${d.provider}, ${d.title}, ${date(d.date)}`).join(' · '),
