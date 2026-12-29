@@ -57,23 +57,41 @@
 
   /* ---- asking. What was held stays when a read fails, and the page says which one failed. ---- */
   /* What a token gave goes when the node refuses it, and an answer asked for before the refusal is not kept. */
-  const LENT = { 'the cells': () => { got.km = {}; putDown(); }, 'the questions': () => { got.questions = null; }, 'the notes': () => { got.marks = []; got.maps = []; } };
+  const LENT = { 'the cells': () => { got.km = {}; putDown(); }, 'the questions': () => { got.questions = null; }, 'the notes': () => { got.marks = []; got.maps = []; },
+    'the plan': () => { got.plan = null; }, 'its own cell': () => { got.node = null; }, 'the rings': () => { got.rings = {}; }, 'the wide ring': () => { delete got.rings.wide; } };
+  const GROUND = ['the plan', 'its own cell', 'the rings', 'the wide ring'];
   const refused = {};
+  let lentNow = false;                     /* a token was sent for something held here */
+  let emptied = 0;                         /* how many times all of it was put away */
+  /* Asked before a read, it says afterwards whether what was read has been put away meanwhile.
+     The ground can still be open to a screen without a token, so it goes only when its own read is refused. */
+  const since = word => {
+    const before = refused[word], had = !NX.state.viewOnly, when = emptied;
+    return () => !!LENT[word] && (refused[word] !== before || emptied !== when || (had && NX.state.viewOnly && !GROUND.includes(word)));
+  };
   async function fetched(word, ask, keep) {
-    const lent = LENT[word], before = refused[word], had = !NX.state.viewOnly;
-    const old = () => lent && (refused[word] !== before || (had && NX.state.viewOnly));
+    const lent = LENT[word], before = refused[word], had = !NX.state.viewOnly, old = since(word);
     try {
       const v = await (typeof ask === 'string' ? NX.get(ask) : ask());
-      if (!old()) keep(v);
+      if (!old()) { keep(v); if (lent && had) lentNow = true; }
     } catch (e) {
       if (![401, 403, 404].includes(e.status)) state.failed.push(word);
       else if (lent && e.status !== 404 && refused[word] === before) { refused[word] = (before || 0) + 1; lent(); render(); redraw(); }
     }
   }
+  /* The key can be refused while another tab is open. What it gave is put away before this one is seen, and asked for again. */
+  function putAway() {
+    if (!lentNow || !NX.state.viewOnly) return;
+    lentNow = false;
+    emptied += 1;
+    for (const lent of Object.values(LENT)) lent();
+    if (loading) loading = loading.then(read);       /* what is on its way was asked for with that key, so it is asked for again */
+  }
   async function marks() {
     const all = [];
     const { maps, palette } = await NX.get('place/maps');
-    for (const m of maps) all.push(...(await NX.get(`place/maps/${encodeURIComponent(m.id)}/marks`)).marks);
+    const gone = e => { if (e.status === 404) return { marks: [] }; throw e; };     /* a map deleted since the list was sent has no notes */
+    for (const m of maps) all.push(...(await NX.get(`place/maps/${encodeURIComponent(m.id)}/marks`).catch(gone)).marks);
     return { marks: all, maps, palette: palette || {} };
   }
   /* The node works the cells out from its whole map the first time, so nothing else waits for them. */
@@ -92,8 +110,13 @@
   }
   function readCells(sizes = SIZES) {
     for (const s of sizes.filter(s => !waits.has(s))) {
+      const when = emptied;
       waits.add(s);
-      fetched('the cells', `place/kilometre?cells=${s}`, v => keepCells(s, v)).then(() => { waits.delete(s); render(); redraw(); });
+      fetched('the cells', `place/kilometre?cells=${s}`, v => keepCells(s, v)).then(() => {
+        waits.delete(s);
+        if (emptied !== when) readCells([s]);       /* put away meanwhile, so this answer was not kept */
+        render(); redraw();
+      });
     }
   }
   function read() {
@@ -103,7 +126,7 @@
     loading = Promise.all([
       fetched("the list of what it holds of the map", 'ground/meta', v => { got.meta = v; }),
       fetched('the plan', `place/geojson?kinds=${KINDS}`, v => { got.plan = v; }),
-      fetched("its own cell", 'geo/grid?bbox=0,0,0.001,0.001&res=8', v => { got.node = v.node.slice(1); got.edge = v.edge_m; }),
+      fetched('its own cell', 'geo/grid?bbox=0,0,0.001,0.001&res=8', v => { got.node = v.node.slice(1); got.edge = v.edge_m; }),
       fetched('the rings', 'geo/rings?km=1,10', v => { for (const r of v.rings) got.rings[r.km] = r.ring; }),
       fetched('the questions', 'questions', v => { got.questions = v.questions; }),
       fetched('the yearly pictures', 'earth', v => { got.earth = v; }),
@@ -255,7 +278,7 @@
     arrived();
     const put = (name, data) => { for (const m of [map, over]) { const s = m && m.getSource(name); if (s) s.setData(data); } };
     put('cells', cells()); put('chosen', chosenDrawn()); put('node', nodeCell()); put('ring', ringLine(got.rings[1]));
-    put('marks', marksDrawn()); put('measure', measureDrawn()); put('hand', handDrawn()); if (got.plan) put('plan', got.plan);
+    put('marks', marksDrawn()); put('measure', measureDrawn()); put('hand', handDrawn()); put('plan', got.plan || NOTHING);
     show();
   }
 
@@ -294,6 +317,7 @@
     if (!at && over) { over.remove(); over = null; }
     if (at && !over && map) {
       const all = sources(), held = { imagery: all.imagery, cells: all.cells, node: all.node };
+      drawnBy('over').hidden = false;                 /* a map takes its size from its box when it is made */
       over = new maplibregl.Map({ ...options('over', held), center: map.getCenter(), zoom: map.getZoom(), interactive: false });
     }
     const frame = drawnBy('frame');
@@ -341,7 +365,7 @@
   const note = () => {
     const km = got.km[state.size], out = [];
     if (got.edge) out.push(`${num(Math.round(got.edge))} m cells`);
-    if (km && km.map_at) out.push(`plan of ${date(km.map_at)}`);
+    if (km && km.map_at) out.push(`read from the plan of ${date(km.map_at)}`);
     return out.join(' · ');
   };
   function missing() {
@@ -359,10 +383,10 @@
     return out.join('');
   }
   function credit() {
-    const m = meta();
+    const m = meta(), at = () => (got.km[state.size] || {}).map_at;
     if (state.year && picture) return (((got.earth || {}).imagery || {}).credit || [''])[0];
     const by = {
-      plan: () => `© OpenStreetMap contributors, plan of ${date((got.km[state.size] || {}).map_at)}${planHas(SEEN) ? ' · Google Open Buildings V3 (CC BY 4.0)' : ''}`,
+      plan: () => `© OpenStreetMap contributors${at() ? `, plan of ${date(at())}` : ''}${planHas(SEEN) ? ' · Google Open Buildings V3 (CC BY 4.0)' : ''}`,
       streets: () => { const s = m.vector || {}; return `${s.attribution || ''}${s.fetched ? `, fetched ${date(s.fetched)}` : ''}`; },
       satellite: () => { const s = m.imagery || {}; return `${s.attribution || ''}${s.from ? `, ${date(s.from)} to ${date(s.to)}` : ''}${s.metres_per_pixel ? ` · ${num(s.metres_per_pixel)} m a pixel` : ''}`; },
       drone: () => ((m.drone || {}).mosaics || []).map(d => `${d.provider}, ${d.title}, ${date(d.date)}`).join(' · '),
@@ -493,7 +517,8 @@
     if (!built) return;
     if (!state.base || !holds(state.base)) state.base = (bases()[0] || [''])[0];
     if (state.base !== 'satellite' && state.year) noYear();
-    const locked = NX.state.viewOnly && !got.node, frame = drawnBy('frame');
+    if (state.seam && !(under() && holds('satellite'))) seam(0);     /* a side is gone: the seam closes, and the rest of the page is written without it */
+    const locked = !got.node && NX.state.viewOnly && NX.state.phase !== 'loading' && !state.failed.includes('its own cell'), frame = drawnBy('frame');
     const none = !locked && got.meta && got.plan && !bases().length;
     const empty = locked ? `<p>${esc(NX.need(['token']))}</p>` : none ? '<p>This node holds nothing to draw the map with yet.</p>' : '';
     drawnBy('meta').textContent = note();
@@ -567,24 +592,26 @@
     full: () => NX.go(state.full ? address() : 'map/full'),
   };
   const action = name => DOES[name] || (parts.find(p => p.does && p.does[name]) || { does: {} }).does[name];
+  const resize = () => { for (const m of [map, over]) if (m) m.resize(); };
   function pressed(ev) {
     const t = ev.target.closest && ev.target.closest('[data-do]');
     const does = t && action(t.dataset.do);
     if (!does) return;
     does(t.dataset.v);
     render();
-    if (map) map.resize();
+    resize();
   }
   const centre = () => { const c = within(map.getCenter()); return [c.lng, c.lat]; };
   /* Escape goes back one step: the drawing, the tool, the panel, the full screen. Enter puts a point in the middle of the map. */
+  const windowOpen = on => !!(on.closest && on.closest('dialog')) || ['nx-words', 'nx-ask'].some(id => (document.getElementById(id) || {}).open);
   function typed(ev) {
-    if (!section || section.hidden) return;
+    if (!section || section.hidden || windowOpen(ev.target || {})) return;     /* a window over the map has the keys */
     const on = ev.target || {}, field = /^(INPUT|TEXTAREA|SELECT)$/.test(on.tagName || ''), press_ = /^(BUTTON|A)$/.test(on.tagName || '');
     const took = () => { if (ev.preventDefault) ev.preventDefault(); if (ev.stopPropagation) ev.stopPropagation(); redraw(); render(); };
     if (ev.key === 'Escape') {
-      if (parts.some(p => p.escape && p.escape())) return took();
+      if (parts.some(p => p.escape && p.escape(field))) return took();
       if (state.tool !== 'read') { DOES.tool('read'); return took(); }
-      if (state.panel) { state.panel = false; took(); if (map) map.resize(); return; }
+      if (state.panel) { state.panel = false; took(); resize(); return; }
       if (state.full) NX.go(address());
       return;
     }
@@ -629,8 +656,8 @@
     state.full = what === 'full';
     if (what === 'cell' && SIZES.includes(size) && Number(n) > 0) { state.size = size; state.cell = Number(n); state.panel = true; }
     else if (!what) state.cell = 0;
-    render(); redraw();
-    if (map) map.resize();
+    putAway(); render(); redraw();
+    resize();
   }
   async function draw() {
     drawnBy('kick').textContent = NX.caps(['Map', (NX.data.health || {}).city].filter(Boolean).join(' · '));
@@ -641,8 +668,8 @@
   }
 
   NX.map = {
-    add: part => { parts.push(part); render(); }, draw: render, redraw, address, got,
-    reload: async () => { await read(); redraw(); render(); },
+    add: part => { parts.push(part); render(); }, draw: render, redraw, address, got, since,
+    reload: async () => { if (loading) await loading; await read(); redraw(); render(); },
     tool: () => state.tool, take: v => { DOES.tool(v); },
     pane: () => (state.panel ? state.pane : ''),
     show: name => { state.panel = true; state.pane = name; },
