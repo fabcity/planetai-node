@@ -18,7 +18,7 @@
   const collection = features => ({ type: 'FeatureCollection', features });
   const feature = (geometry, properties = {}) => ({ type: 'Feature', properties, geometry });
 
-  const got = { meta: null, plan: null, km: {}, node: null, edge: 0, rings: {}, questions: null, marks: [], earth: null };
+  const got = { meta: null, plan: null, km: {}, node: null, edge: 0, rings: {}, questions: null, marks: [], palette: {}, earth: null };
   const state = { base: '', size: 'small', cell: 0, tool: 'read', year: '', seam: 0, panel: true, pane: 'read', ask: '', waits: false, off: new Set(), full: false, failed: [], shut: '' };
   const points = [];                       /* what measure was pressed at: sent to the node, printed nowhere */
   const parts = [];                        /* what other parts of the tab add */
@@ -76,10 +76,10 @@
   }
   async function marks() {
     const all = [];
-    const { maps } = await NX.get('place/maps');
+    const { maps, palette } = await NX.get('place/maps');
     const gone = e => { if (e.status === 404) return { marks: [] }; throw e; };     /* a map deleted since the list was sent has no notes */
     for (const m of maps) all.push(...(await NX.get(`place/maps/${encodeURIComponent(m.id)}/marks`).catch(gone)).marks);
-    return all;
+    return { marks: all, palette: palette || {} };
   }
   /* The node works the cells out from its whole map the first time, so nothing else waits for them. */
   const waits = new Set();
@@ -112,7 +112,7 @@
       fetched('the rings', 'geo/rings?km=1,10', v => { for (const r of v.rings) got.rings[r.km] = r.ring; }),
       fetched('the questions', 'questions', v => { got.questions = v.questions; }),
       fetched('the yearly pictures', 'earth', v => { got.earth = v; }),
-      fetched('the notes', marks, v => { got.marks = v; }),
+      fetched('the notes', marks, v => { Object.assign(got, v); }),
     ]).then(async () => {
       const wide = (meta().wide || {}).reach_km;
       if (wide && onDisk('wide')) await fetched('the wide ring', `geo/rings?km=${encodeURIComponent(wide)}`, v => { got.rings.wide = v.rings[0].ring; });
@@ -146,7 +146,7 @@
   };
   const fitRing = ring => { if (map && ring) map.fitBounds(boundsOf(ring.map(([lat, lon]) => [lon, lat])), { padding: 24, animate: false }); };
   const fitNode = () => { const at = middle(); if (map && at) map.fitBounds(boundsOf(at.ring), { padding: 60, animate: false }); };
-  const marksDrawn = () => collection(got.marks.map(m => feature(m.geometry, { colour: m.colour_hex, kind: m.kind })));
+  const marksDrawn = () => collection(got.marks.map(m => feature(m.geometry, { colour: got.palette[m.colour] || css('--nx-ink'), kind: m.kind })));
   const measureDrawn = () => collection(points.map(p => feature({ type: 'Point', coordinates: p }))
     .concat(points.length > 1 ? [feature({ type: 'LineString', coordinates: points })] : []));
   const chosenDrawn = () => collection(cells().features.filter(f => f.properties.n === state.cell));
@@ -292,6 +292,7 @@
     if (!at && over) { over.remove(); over = null; }
     if (at && !over && map) {
       const all = sources(), held = { imagery: all.imagery, cells: all.cells, node: all.node };
+      drawnBy('over').hidden = false;                 /* a map takes its size from its box when it is made */
       over = new maplibregl.Map({ ...options('over', held), center: map.getCenter(), zoom: map.getZoom(), interactive: false });
     }
     const frame = drawnBy('frame');
@@ -339,7 +340,7 @@
   const note = () => {
     const km = got.km[state.size], out = [];
     if (got.edge) out.push(`${num(Math.round(got.edge))} m cells`);
-    if (km && km.map_at) out.push(`plan of ${date(km.map_at)}`);
+    if (km && km.map_at) out.push(`read from the plan of ${date(km.map_at)}`);
     return out.join(' · ');
   };
   function missing() {
@@ -486,7 +487,7 @@
     if (!state.base || !holds(state.base)) state.base = (bases()[0] || [''])[0];
     if (state.base !== 'satellite' && state.year) noYear();
     if (state.seam && !(under() && holds('satellite'))) seam(0);     /* a side is gone: the seam closes, and the rest of the page is written without it */
-    const locked = !got.node && NX.state.viewOnly && !state.failed.includes('its own cell'), frame = drawnBy('frame');
+    const locked = !got.node && NX.state.viewOnly && NX.state.phase !== 'loading' && !state.failed.includes('its own cell'), frame = drawnBy('frame');
     const none = !locked && got.meta && got.plan && !bases().length;
     const empty = locked ? `<p>${esc(NX.need(['token']))}</p>` : none ? '<p>This node holds nothing to draw the map with yet.</p>' : '';
     drawnBy('meta').textContent = note();
@@ -554,12 +555,13 @@
     },
     full: () => NX.go(state.full ? address() : 'map/full'),
   };
+  const resize = () => { for (const m of [map, over]) if (m) m.resize(); };
   function pressed(ev) {
     const t = ev.target.closest && ev.target.closest('[data-do]');
     if (!t || !DOES[t.dataset.do]) return;
     DOES[t.dataset.do](t.dataset.v);
     render();
-    if (map) map.resize();
+    resize();
   }
 
   function build(el) {
@@ -587,7 +589,7 @@
     if (what === 'cell' && SIZES.includes(size) && Number(n) > 0) { state.size = size; state.cell = Number(n); state.panel = true; }
     else if (!what) state.cell = 0;
     putAway(); render(); redraw();
-    if (map) map.resize();
+    resize();
   }
   async function draw() {
     drawnBy('kick').textContent = NX.caps(['Map', (NX.data.health || {}).city].filter(Boolean).join(' · '));

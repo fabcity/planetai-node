@@ -10,9 +10,17 @@ const held = async () => {
   const get = async path => (await fetch(path, { headers: NX.auth() })).json();
   const [ground, plan, km, notes] = await Promise.all([get('ground/meta'), get('place/geojson?kinds=building,green,road,poi,sat'),
     get('place/kilometre?cells=small'), get('place/maps')]);
-  let marks = 0;
-  for (const m of notes.maps) marks += (await get(`place/maps/${encodeURIComponent(m.id)}/marks`)).marks.length;
-  return { disk: ground.on_disk || {}, plan: plan.features.length, buildings: plan.features.filter(f => ['building', 'sat'].includes(f.properties.kind)).length, cells: km.list, marks };
+  const marks = [];
+  for (const m of notes.maps) marks.push(...(await get(`place/maps/${encodeURIComponent(m.id)}/marks`)).marks);
+  return { disk: ground.on_disk || {}, plan: plan.features.length, buildings: plan.features.filter(f => ['building', 'sat'].includes(f.properties.kind)).length, cells: km.list, marks: marks.length, colours: [...new Set(marks.map(m => (notes.palette || {})[m.colour]))] };
+};
+
+/* which of these colours no point of the map has */
+const absent = colours => {
+  const from = document.querySelector('#nx-map-gl canvas'), to = Object.assign(document.createElement('canvas'), { width: from.width, height: from.height }), g = to.getContext('2d');
+  g.drawImage(from, 0, 0);
+  const px = new Uint32Array(g.getImageData(0, 0, to.width, to.height).data.buffer), seen = new Set(px);
+  return colours.filter(c => !c || !seen.has((0xff000000 | parseInt(c.slice(5, 7) + c.slice(3, 5) + c.slice(1, 3), 16)) >>> 0));
 };
 
 /* Counted by time. A slow map draws a short frame after each long one, so the middle frame of the row can be a short one. */
@@ -68,6 +76,13 @@ export async function run(page) {
     if (!/\d{4}/.test(credit)) said.push(`over the ${base} the credit gives no date: "${credit}"`);
   }
 
+  if (want.includes('plan')) {                                   // each note keeps the colour its map gave it
+    await press('[data-do="base"][data-v="plan"]');
+    let lost = node.colours;
+    for (let i = 0; i < 25 && lost.length; i += 1) { await page.waitForTimeout(200); lost = await page.evaluate(absent, node.colours); }
+    if (lost.length) said.push(`no note on the map has the colour ${lost.join(', ')}`);
+  }
+
   await press('[data-do="step"][data-v="1"]');
   const card = await page.evaluate(() => ({ n: Number(document.querySelector('.nx-map-pane h2')?.textContent.replace(/\D/g, '')), dds: [...document.querySelectorAll('.nx-map-figures dd b')].map(b => b.textContent), hash: location.hash }));
   const cell = node.cells.find(c => c.n === card.n);
@@ -102,6 +117,11 @@ export async function run(page) {
     const at = () => page.evaluate(() => getComputedStyle(document.querySelector('#nx-map-over')).clipPath);
     const drawn = await page.waitForFunction(() => { const c = document.querySelector('#nx-map-over canvas'); return c && c.width > 0 && c.getBoundingClientRect().width > 0; }, null, { timeout: 15000 }).then(() => true, () => false);
     if (!drawn) said.push('the map over the seam has no size');
+    const [left, right] = await page.evaluate(() => ['#nx-map-gl', '#nx-map-over'].map(s => {
+      const el = document.querySelector(s), b = el.getBoundingClientRect(), c = el.querySelector('canvas');
+      return [b.left, b.top, b.width, b.height, c.width, c.height].map(Math.round).join(' ');
+    }));
+    if (left !== right) said.push(`the two halves of the split view are not the same map: ${left} and ${right}`);
     const before = await at();
     await page.focus('#nx-map-seam');
     await page.keyboard.press('ArrowRight');
@@ -122,6 +142,9 @@ export async function run(page) {
   if (page.viewportSize().width <= 900) {                        // the tools go under the map here, so the bar sits at its foot
     const gap = await page.evaluate(() => document.querySelector('.nx-map-stage').getBoundingClientRect().bottom - document.querySelector('#nx-map-scale').getBoundingClientRect().bottom);
     if (gap < 0 || gap > 48) said.push(`the length bar is ${Math.round(gap)} px above the foot of the map`);
+  } else {                                                        // whose map it is, is read without scrolling
+    const under = await page.evaluate(() => Math.round(document.querySelector('#nx-map-credit').getBoundingClientRect().bottom + scrollY - innerHeight));
+    if (under > 0) said.push(`the credit ends ${under} px under the window`);
   }
 
   if (page.viewportSize().width === 1280) {

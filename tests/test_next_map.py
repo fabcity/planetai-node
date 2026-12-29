@@ -52,7 +52,7 @@ ANSWERS = {health: {node: 'Test node', city: 'Bali', locale: 'en'}, layers: {lay
   'geo/grid': {res: 8, edge_m: 497, node: ['SECRETCELL', ...NODE.slice(0, 6)], cells_ll: []},
   'geo/rings': {rings: [{km: 1, ring: [[-21.49, 80.29], [-21.51, 80.31]]}, {km: 10, ring: [[-21.4, 80.2], [-21.6, 80.4]]}]},
   'geo/measure': {legs_m: [231], total_m: 231.4, points: 2},
-  'place/maps': {maps: [{id: 1, name: 'ours'}]}, 'place/maps/1/marks': {marks: [{id: 3, kind: 'pin', colour_hex: '#ff0000', geometry: {type: 'Point', coordinates: [80.3, -21.5]}}]},
+  'place/maps': {maps: [{id: 1, name: 'ours'}], palette: {'2': '#ff0000'}}, 'place/maps/1/marks': {marks: [{id: 3, map_id: 1, kind: 'marker', colour: 2, geometry: {type: 'Point', coordinates: [80.3, -21.5]}}]},
   questions: {questions: [{key: 'walk-to', ask: {en: 'What can we walk to?'}, state: 'works', reads: ['green'], lacks: null, answer: {en: 'Three places <b>here</b>.'}},
     {key: 'trees', ask: {en: 'Trees near homes?'}, state: 'waits', reads: ['green'], lacks: 'green', answer: null}]}};
 const $ = id => document.getElementById(id);
@@ -229,6 +229,32 @@ def test_the_satellite_layer_is_the_satellite_underneath():
 LATER = """const held = () => { const q = []; const ask = o => new Promise((yes, no) => q.push({url: o.url, yes, no: () => no(new TypeError('down'))})); return [q, ask]; };
   const again = async () => { for (const t of [...TIMERS.values()]) await t.f(); await tick(); };
 """
+
+
+def test_a_note_is_drawn_in_the_colour_its_map_gives_that_number():
+    known, unknown = node(LATER + """await boot(); const colour = () => MADE[0].src.marks.data.features[0].properties.colour, a = colour();
+      ANSWERS['place/maps'].palette = {}; globalThis.getComputedStyle = () => ({ getPropertyValue: () => ' #eeeeee' }); await again(); out([a, colour()]);""")
+    assert known == "#ff0000" and unknown == "#eeeeee", (known, unknown)
+
+
+def test_the_second_map_is_made_in_a_box_that_is_already_on_the_page():
+    """A map made in a hidden box takes a size of its own and keeps it. Both follow when the page changes size."""
+    hidden, sized = node("""const Fake = maplibregl.Map, was = [], did = [];
+      maplibregl.Map = class extends Fake { constructor(o) { super(o); was.push(o.container.hidden); } resize() { did.push(MADE.indexOf(this)); } };
+      await boot(); press('seam'); did.length = 0; press('tab', 'layers'); out([was, did]);""")
+    assert hidden[-1] is False and len(hidden) == 2, hidden
+    assert sorted(sized) == [0, 1], sized
+
+
+def test_nothing_is_said_about_reading_before_the_node_has_answered():
+    early, late = node(LATER + """STORE.planetai_admin = 'a word'; const all = Object.keys(ANSWERS), had = all.map(p => ANSWERS[p]), [q, ask] = held();
+      for (const p of all) ANSWERS[p] = ask;
+      boot(); await tick(); const a = shown();
+      all.forEach((p, i) => { ANSWERS[p] = had[i]; });
+      for (let i = 0; i < q.length; i += 1) { const p = all.filter(k => q[i].url.includes(k)).sort((x, y) => y.length - x.length)[0], v = had[all.indexOf(p)]; q[i].yes(typeof v === 'function' ? v({ url: q[i].url }) : v); await tick(); }
+      out([a, shown()]);""")
+    assert "unlock" not in early and "only read" not in early, early
+    assert "read from the plan of 6 Sept 2026" in late, late
 
 
 def test_the_split_view_starts_from_the_plan_and_falls_back_to_the_streets():

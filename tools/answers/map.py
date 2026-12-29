@@ -119,21 +119,39 @@ def _measure(q: dict) -> dict:
     return geometry.measure([tuple(float(v) for v in p.split(",")) for p in q["path"][0].split(";")])
 
 
-def _maps(q: dict) -> dict:
-    return {"maps": [{"id": "made-up", "name": "Made-up notes"}]}
+PALETTE = {"1": "#FFFFFF", "2": "#FFE600", "3": "#9BFF2E", "4": "#00E5FF", "5": "#FF3DCB", "6": "#FF3B30"}
+WHEN = "2026-09-07T03:00:00+00:00"
+MAPS = [{"id": 1, "name": "Made-up notes", "owner": "Made-up", "agent": False, "from_node": None, "shared": False}]
 
 
-def _marks(q: dict) -> dict:
+def _made() -> list:
+    """Two hundred notes to move a full map, as the node lists them."""
     rng = random.Random(200)
-    colours = ("#FFE600", "#00E5FF", "#FF3DCB")
-    marks = []
+    out = []
     for i in range(200):
         x, y = rng.uniform(-700, 700), rng.uniform(-700, 700)
         type_, coords = (("Point", _lonlat(x, y)), ("LineString", [_lonlat(x, y), _lonlat(x + 40, y + 25)]),
                          ("Polygon", _box(x, y, 14)))[i % 3]
-        marks.append({"id": i + 1, "kind": "note", "colour_hex": colours[i % 3],
-                      "geometry": {"type": type_, "coordinates": coords}})
-    return {"marks": marks}
+        out.append(_mark(i + 1, ("note", "line", "area")[i % 3], {"type": type_, "coordinates": coords},
+                         note=f"made-up note {i + 1}", drawn_by="Made-up", colour=(2, 4, 5)[i % 3]))
+    return out
+
+
+def _mark(id_: int, kind: str, geometry_: dict, **more) -> dict:
+    return {"id": id_, "map_id": 1, "kind": kind, "colour": 2, "label": None, "note": None, "capture_id": None,
+            "length_m": 47 if kind == "line" else None, "area_m2": 784 if kind == "area" else None, "drawn_by": "",
+            "created_at": WHEN, "updated_at": WHEN, "geometry": geometry_, **more}
+
+
+MARKS = _made()
+
+
+def _maps(q: dict) -> dict:
+    return {"maps": [{**m, "marks": len(MARKS)} for m in MAPS], "palette": PALETTE}
+
+
+def _marks(q: dict) -> dict:
+    return {"marks": MARKS}
 
 
 def _questions(q: dict) -> dict:
@@ -160,7 +178,7 @@ def _year(q: dict) -> tuple:
 
 
 ROUTES = {"/ground/meta": _meta, "/place/geojson": _plan, "/geo/grid": _grid, "/geo/rings": _rings, "/geo/measure": _measure,
-          "/place/maps": _maps, "/place/maps/made-up/marks": _marks, "/questions": _questions,
+          "/place/maps": _maps, "/place/maps/1/marks": _marks, "/questions": _questions,
           "/ground/imagery/tile": lambda q: TILE}                     # tools/next_serve.py gives every tile address this one
 if not (Path(__file__).parent / "place.py").exists():                 # the Place door answers these three where it is built
     ROUTES |= {"/place/kilometre": _kilometre, "/earth": _earth, "/earth/frame.png": _year}
