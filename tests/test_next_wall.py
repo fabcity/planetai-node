@@ -160,6 +160,57 @@ def test_the_nodes_words_are_escaped():
     assert "<b>x" not in text and "&lt;b&gt;x" in text and "<i>" not in text
 
 
+def test_tomorrow_keeps_its_date_wherever_the_node_is():
+    for tz in ("America/Los_Angeles", "Pacific/Kiritimati"):
+        h = node(ONE + f"all.health = {{ ...all.health, tz: '{tz}' }}; out(await only(scene('one', {{ data: {json.dumps(DRAWN['rings'])} }})));")
+        assert "Wed 7 Oct" in h, (tz, h[:300])
+
+
+def test_a_scene_that_stays_keeps_the_figures_it_came_with():
+    """The Wall's answer is lost and a newer reading comes: the drawing goes on saying what its sentence says."""
+    kept, new = node("""const street = v => ({ issues: { heat: { unit: '°C', dp: 0, stack: { yard: { value: v } } } } });
+      all.layers = () => ({ layers: [{ ...layer('heat'), issue: 'heat' }], as_of: new Real(NOW).toISOString(), kind: 'home' });
+      all.issues = street(34); SCENES = [scene('feels', { figure: { value: 34, unit: '°C' } })]; await start();
+      all.wall = 'down'; all.issues = street(40); await advance(6 * 60000); const kept = stage();
+      all.wall = () => ({ scenes: [scene('feels', { figure: { value: 40, unit: '°C' } })] }); await advance(6 * 60000); out([kept, stage()]);""")
+    assert "street 34°C" in kept and "40°C" not in kept, kept[-900:]
+    assert "street 40°C" in new, new[:900]
+
+
+KEYED = """localStorage.setItem('planetai_act', 'x'); const mine = opt => !!(opt.headers || {}).authorization;
+  all.wall = opt => ({ scenes: [scene(mine(opt) ? 'own' : 'open')] });"""
+
+
+def test_scenes_a_token_read_go_when_the_node_refuses_the_token():
+    got = node(KEYED + """await start(); const a = k(); all.wall = 'down'; await advance(6 * 60000); const b = k();
+      all.alerts = 401; await advance(6 * 60000); out([a, b, k(), NX.state.phase, NX.state.viewOnly]);""")
+    assert got == ["own", "own", "sheets", "ready", True], got
+
+
+OPENED = """const own = opt => !!(opt.headers || {}).authorization;
+      all.layers = () => ({ layers: [{ ...layer('heat'), issue: 'heat' }], as_of: new Real(NOW).toISOString(), kind: 'home' });
+      all.issues = opt => ({ issues: own(opt) ? { heat: { unit: '°C', dp: 0, stack: { room: { value: 40 } } } } : {} });
+      SCENES = [scene('feels', { figure: { value: 34, unit: '°C' } })]; await start(); const before = stage();
+      all.wall = 'down'; localStorage.setItem('planetai_act', 'x'); await advance(6 * 60000); const mine = stage();"""
+
+
+def test_a_figure_a_token_read_leaves_an_open_scene_when_the_token_is_refused():
+    """The scene came with no token and the Wall does not answer. What a token added to it goes with the token."""
+    for refusal in ("all.alerts = 401; await advance(6 * 60000);", "all['place/gaps'] = 401; await NX.get('place/gaps').catch(() => {}); await advance(1000);"):
+        before, mine, after, who = node(OPENED + refusal + "out([before, mine, stage(), NX.state.viewOnly]);")
+        assert "40°C" not in before and "40°C" in mine, (refusal, mine[-600:])
+        assert who is True and "40°C" not in after and 'data-k="feels"' in after, (refusal, after[-600:])
+
+
+def test_scenes_asked_for_with_a_refused_token_are_not_drawn_when_they_come_late():
+    got = node(KEYED + """await start(); const real = globalThis.fetch; let let_go = null;
+      const slow = all.wall; globalThis.fetch = (u, o) => (String(u).startsWith('/wall') && !let_go
+        ? new Promise(yes => { const r = real(u, o); let_go = () => yes(r); }) : real(u, o));
+      await advance(5 * 60000 + 2000); const held = !!let_go;
+      all.alerts = 401; await NX.load(); await settle(); let_go(); await settle(); await settle(); await advance(2000); out([held, k(), NX.state.viewOnly]);""")
+    assert got == [True, "open", True], got
+
+
 def test_a_screen_the_node_refuses_keeps_no_scene():
     text = node("""await start(); await key('ArrowRight'); ANSWERS = { ...all, wall: 403 }; await advance(11 * 60000); out(stage());""")
     assert 'data-k="one"' not in text and 'data-k="sheets"' in text, text[:200]
@@ -215,7 +266,7 @@ def test_the_words_of_the_line_stand_where_no_curve_goes_over_it():
 
 def test_tomorrow_is_a_ring_of_the_hours_the_node_has():
     got = drawn("rings")
-    assert (got["red"], got["fill"] >= 20, got["big"]) == (4 + 1, True, False) or got["red"] >= 4, got["h"][:300]
+    assert (got["red"], got["fill"], got["big"]) == (4 + 1, 20 + 1, False), (got["red"], got["fill"], got["big"], got["h"][:300])   # one more of each in the key
     assert got["h"].count(">27<") == 20 and got["h"].count(">34<") == 4 and "Wed 7 Oct" in got["h"]
 
 
@@ -267,6 +318,15 @@ def test_the_first_kilometre_is_waited_for_longer_than_the_rest():
 def test_with_no_token_the_kilometre_is_not_asked_for():
     asked_, h = node(KMS + "ANSWERS.alerts = 401; localStorage.removeItem('planetai_act'); await start(); NX.state.viewOnly = true; await advance(6 * 60000); out([asked, stage()]);")
     assert asked_ == 0 and 'data-kind=' not in h, (asked_, h)
+
+
+def test_a_late_no_to_an_older_token_leaves_the_cells_a_newer_one_read():
+    h = node(KMS + """localStorage.setItem('planetai_act', 'old'); const real = globalThis.fetch; let no = null;
+      globalThis.fetch = (u, o) => (String(u).startsWith('/place/kilometre') && !no ? new Promise((_, bad) => { no = () => bad(new TypeError('late')); }) : real(u, o));
+      await start(); const held = !!no; localStorage.setItem('planetai_act', 'new'); await advance(6 * 60000); const a = stage();
+      no(); await settle(); fire('resize'); NX.emit('frame'); await settle(); out([held, a, stage()]);""")
+    assert h[0] and 'data-kind=' in h[1], h[1][:600]
+    assert 'data-kind=' in h[2], h[2][:600]
 
 
 def test_cells_already_read_are_not_drawn_on_a_screen_that_lost_its_token():

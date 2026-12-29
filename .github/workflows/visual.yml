@@ -1,0 +1,111 @@
+name: visual
+# The visual gate, the one part of CI that needs Macs. GitHub gives this organisation five at a time and the gate
+# takes all five, so a pull request does not start it on every push. It starts when somebody asks, once the review
+# is settled: gh run rerun <the number of this run>. A new push is a new run, so it has to be asked for again.
+# On main and on a tag it runs by itself. docs/WORKFLOW.md says the same for whoever opens the pull request.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+# The same rule as lint.yml: a new push to a pull request stops the run it replaces, and a run on main or a tag
+# gets a group of its own. Rerunning the run of an older commit would stop the newer one, so rerun the newest.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  # Red until the Mac jobs have been asked for on this commit, so that a head nobody has drawn never reads as
+  # green. A skipped job alone would count as a pass. A fork's pull request goes straight through, as its visual
+  # jobs have nothing to draw with.
+  request:
+    name: mac checks requested
+    runs-on: ubuntu-latest
+    steps:
+      - name: has somebody asked for them on this commit
+        env:
+          ASKED: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || github.run_attempt > 1 }}
+          RUN: ${{ github.run_id }}
+        run: |
+          [ "$ASKED" = "true" ] && exit 0
+          echo "Not run yet. When the review is settled: \`gh run rerun $RUN\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::The Mac checks have not run on this commit. When the review is settled: gh run rerun $RUN"
+          exit 1
+
+  # tests/visual/gate.sh: the page rendered from the committed fixture and measured. It is not in
+  # `make test` because Playwright and the place plan live in planetai-design, which is private, so
+  # it is its own job, with the design repo checked out at the commit data/frozen_layer.txt pins.
+  # It was red from v0.73 to v0.75.6 while every job above was green, because nothing ran it.
+  #
+  # The deploy key is required. A missing key FAILS this job instead of skipping it: a gate that
+  # quietly skips wherever its input is missing is green in exactly the place it is meant to guard.
+  # The one exception is a pull request from a fork, because GitHub does not give those the secret.
+  #
+  # macOS, not Linux: the baselines in gate.sh were measured on a Mac, and Linux draws the same page
+  # differently enough to matter. On 28 Sep 2026 (v0.75.7), Now at 390 measured 42.9% empty on
+  # macOS and 45.0% on ubuntu-latest, against a limit of 43.7%. One set of numbers has to hold on a
+  # laptop and in CI, so CI runs where they were measured.
+  #
+  # Five parts side by side, each a few minutes, where the whole gate one after another took twenty. Each part is
+  # named in gate.sh, which runs them all when it is given none; a part name it does not know fails the job.
+  visual:
+    needs: request
+    name: visual (${{ matrix.part }})
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [page, overflow-1, overflow-2, doors, place]
+    env:
+      DESIGN_KEY: ${{ secrets.PLANETAI_DESIGN_DEPLOY_KEY }}
+      FORK: ${{ github.event.pull_request.head.repo.fork || false }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: the deploy key for planetai-design
+        run: |
+          [ -n "$DESIGN_KEY" ] && exit 0
+          if [ "$FORK" = "true" ]; then echo "::notice::a fork's pull request gets no secrets; the visual gate did not run"; exit 0; fi
+          echo "::error::PLANETAI_DESIGN_DEPLOY_KEY is not set, so the visual gate cannot check out planetai-design"; exit 1
+      - name: the design commit the frozen layer is pinned to
+        id: pin
+        run: echo "sha=$(sed -n 's/^design_sha=//p' data/frozen_layer.txt)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: env.DESIGN_KEY != ''
+        with:
+          repository: fabcity/planetai-design
+          ref: ${{ steps.pin.outputs.sha }}
+          ssh-key: ${{ secrets.PLANETAI_DESIGN_DEPLOY_KEY }}
+          persist-credentials: false
+          path: planetai-design
+      - uses: actions/setup-python@v5
+        if: env.DESIGN_KEY != ''
+        with: { python-version: "3.12" }
+      # measure.mjs replays the fixture through app/settings.py and app/issues, as the node would.
+      - if: env.DESIGN_KEY != ''
+        run: pip install pyyaml numpy duckdb -r app/requirements.txt
+      - uses: actions/setup-node@v4
+        if: env.DESIGN_KEY != ''
+        with: { node-version: "22" }
+      - name: playwright, at planetai-design's lockfile
+        if: env.DESIGN_KEY != ''
+        working-directory: planetai-design
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: the new page, on a node made for the check
+        if: env.DESIGN_KEY != '' && matrix.part == 'page'
+        env:
+          PLAYWRIGHT_ENTRY: file://${{ github.workspace }}/planetai-design/node_modules/playwright/index.mjs
+        run: node tools/next_check.mjs
+      - name: the report, printed from a made-up place
+        if: env.DESIGN_KEY != '' && matrix.part == 'page'
+        env:
+          PLAYWRIGHT_ENTRY: file://${{ github.workspace }}/planetai-design/node_modules/playwright/index.mjs
+        run: |
+          command -v pdftocairo || brew install poppler
+          node tools/report_check.mjs
+      - name: the visual gate
+        if: env.DESIGN_KEY != ''
+        env:
+          PAI_DESIGN_REPO: planetai-design
+          PAI_OUT: ${{ runner.temp }}/pai-gate
+        # No artifact upload: this repo is public, so anyone can download its artifacts, and the
+        # screenshots draw node #1's place plan, the one thing this job goes to a private repo for.
+        run: bash tests/visual/gate.sh ${{ matrix.part }}

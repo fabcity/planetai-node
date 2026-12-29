@@ -1,5 +1,5 @@
 /* Place, in a browser: the plan draws, a cell is taken by hand and by key and put down again, the dialog holds what it
-   says it holds, nothing runs off the side, and dragging the plan stays quick. */
+   says it holds, and nothing runs off the side. How quick the plan drags is in place-drag.mjs. */
 export async function run(page, kind) {
   const said = [], want = (ok, what) => { if (!ok) said.push(what); };
   const cells = () => page.locator('#nx-place-over polygon[data-n]');
@@ -81,14 +81,6 @@ export async function run(page, kind) {
   const side = () => page.evaluate(() => { const r = document.querySelector('#nx-place-over polygon[data-n]').getBoundingClientRect(); return Math.min(r.width, r.height); });
   for (let i = 0; i < 3 && await side() < 44; i += 1) await page.locator('#nx-place-over').click({ position: { x: 60, y: 60 } }).catch(() => {});
   if (await page.locator('#nx-place-whole').isVisible()) {
-    const r = await page.locator('#nx-place-plan').boundingBox();
-    await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
-    const times = await page.evaluate(() => { globalThis.frames_ = []; let last = performance.now(); const tick = t => { frames_.push(t - last); last = t; if (frames_.length < 40) requestAnimationFrame(tick); }; requestAnimationFrame(tick); return true; });
-    await page.mouse.down();
-    for (let i = 1; i <= 30; i += 1) { await page.mouse.move(r.x + r.width / 2 + i * 4, r.y + r.height / 2 + i * 2); await page.waitForTimeout(16); }
-    await page.mouse.up();
-    const slow = await page.evaluate(() => { const f = (globalThis.frames_ || []).slice(1).sort((a, b) => a - b); return f.length ? f[Math.floor(f.length * .9)] : 0; });
-    want(times && slow < 50, `dragging the plan takes ${Math.round(slow)} ms a frame`);
     await page.click('[data-do="whole"]');
   }
 
