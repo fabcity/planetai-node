@@ -829,4 +829,11 @@ got = written_page("""
 assert got["locked"] == {"sheet": True, "kept": "", "form": False} and got["after"] is False and got["form"] is True, got
 print("  · an old token brings the form and takes the report off the screen")
 
+got = node("""localStorage.setItem('planetai_admin', 'old'); localStorage.setItem('planetai_act', 'good');
+ANSWERS.mine = o => (JSON.stringify(o.headers).includes('good') ? {n: 1} : 401);
+const [held] = await NX.kept('mine'); ANSWERS.mine = 'down';
+const [still, late] = await NX.kept('mine', held); console.log(JSON.stringify({held, still, late}));""")
+assert got == {"held": {"n": 1}, "still": {"n": 1}, "late": True}, ("what the second token read goes when the node is silent", got)
+print("  · an answer is kept for the token that got it, also after the first one was refused")
+
 print("next page: PASS")
