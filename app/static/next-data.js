@@ -547,13 +547,15 @@ const NXData = (() => {
     line.hidden = !(missedOwn || alerts || actions);
     line.textContent = line.hidden ? '' : NX.LATE;
   }
+  let loads = 0;
   async function load() {
-    const key = NX.auth().authorization, mine = asked = `${NX.data.layers.as_of} ${key}`;
+    const key = NX.auth().authorization, mine = ++loads;
+    asked = `${NX.data.layers.as_of} ${key}`;
     const names = Object.keys(metrics());
     const was = extra || { series: {} }, reads = 'days obs rho effect predict'.split(' '), at = { days: 'issues/days?days=7', obs: 'observations' };
     const [own, series] = await Promise.all([Promise.all(reads.map(k => NX.kept(at[k] || k, was[k]))),
       Promise.all(names.map(m => NX.kept(`series?metric=${encodeURIComponent(m)}&hours=24`, was.series[m])))]);
-    if (mine !== asked) return;
+    if (mine !== loads) return;
     if (NX.auth().authorization !== key) return draw();   /* the node refused the token on the way: what it read goes now, and the page asks again as who is left */
     extra = { ...Object.fromEntries(reads.map((k, i) => [k, own[i][0]])), series: Object.fromEntries(names.map((m, i) => [m, series[i][0]])) };
     missedOwn = own.concat(series).some(([, missed]) => missed);

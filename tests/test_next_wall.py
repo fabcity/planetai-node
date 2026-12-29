@@ -177,6 +177,17 @@ def test_a_scene_that_stays_keeps_the_figures_it_came_with():
     assert "street 40°C" in new, new[:900]
 
 
+def test_a_drawing_never_says_another_figure_than_its_sentence():
+    """The scenes are kept from before, and the first reading to stand beside them is newer: only a drawing holding the scene's own figure is drawn."""
+    late, same = node("""const street = v => ({ issues: { heat: { unit: '°C', dp: 0, stack: { yard: { value: v } } } } });
+      all.layers = () => ({ layers: [{ ...layer('heat'), issue: 'heat' }], as_of: new Real(NOW).toISOString(), kind: 'home' });
+      all.issues = { issues: {} }; SCENES = [scene('feels', { figure: { value: 34, unit: '°C' } })]; await start();
+      all.wall = 'down'; all.issues = street(40); await advance(6 * 60000); const late = stage();
+      all.wall = () => ({ scenes: [scene('feels', { figure: { value: 40, unit: '°C' } })] }); all.issues = street(40.4); await advance(6 * 60000); out([late, stage()]);""")
+    assert 'data-k="feels"' in late and "street 40°C" not in late, late[-900:]
+    assert "street 40°C" in same, same[:900]
+
+
 KEYED = """localStorage.setItem('planetai_act', 'x'); const mine = opt => !!(opt.headers || {}).authorization;
   all.wall = opt => ({ scenes: [scene(mine(opt) ? 'own' : 'open')] });"""
 
@@ -189,7 +200,7 @@ def test_scenes_a_token_read_go_when_the_node_refuses_the_token():
 
 OPENED = """const own = opt => !!(opt.headers || {}).authorization;
       all.layers = () => ({ layers: [{ ...layer('heat'), issue: 'heat' }], as_of: new Real(NOW).toISOString(), kind: 'home' });
-      all.issues = opt => ({ issues: own(opt) ? { heat: { unit: '°C', dp: 0, stack: { room: { value: 40 } } } } : {} });
+      all.issues = opt => ({ issues: own(opt) ? { heat: { unit: '°C', dp: 0, stack: { room: { value: 40 }, yard: { value: 34 } } } } : {} });
       SCENES = [scene('feels', { figure: { value: 34, unit: '°C' } })]; await start(); const before = stage();
       all.wall = 'down'; localStorage.setItem('planetai_act', 'x'); await advance(6 * 60000); const mine = stage();"""
 
@@ -200,6 +211,15 @@ def test_a_figure_a_token_read_leaves_an_open_scene_when_the_token_is_refused():
         before, mine, after, who = node(OPENED + refusal + "out([before, mine, stage(), NX.state.viewOnly]);")
         assert "40°C" not in before and "40°C" in mine, (refusal, mine[-600:])
         assert who is True and "40°C" not in after and 'data-k="feels"' in after, (refusal, after[-600:])
+
+
+def test_a_token_refused_as_the_node_goes_silent_takes_its_figures_off_the_wall():
+    """The node refuses the token and then answers nothing, so nobody without a token has read these figures."""
+    mine, after, phase, who = node(OPENED + """const real_ = globalThis.fetch;
+      globalThis.fetch = (u, o) => (own(o || {}) ? real_(u, o) : Promise.reject(new TypeError('down')));
+      all.layers = 401; await advance(6 * 60000); await advance(1000); out([mine, stage(), NX.state.phase, NX.state.viewOnly]);""")
+    assert "40°C" in mine and (phase, who) == ("silent", True), (phase, who)
+    assert "40°C" not in after, after[-600:]
 
 
 def test_scenes_asked_for_with_a_refused_token_are_not_drawn_when_they_come_late():
