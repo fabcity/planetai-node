@@ -425,7 +425,8 @@ appears only when the wait is longer than a moment.
 Now begins with one sentence about how the place is at this moment. Under it every layer your node can hold is a sheet
 in a stack, and beside the stack each layer has a key with its name, its figure, when that figure is from and how it
 stands: live, a model, partial or not read. A layer with nothing to show says why. When a drawing has shapes for some of
-your cells only, the key says for how many.
+your cells only, the key says for how many. A figure for the whole area covers every cell, and one read in the house sits
+on the small cell in the middle.
 
 Press a sheet or its key and the layer opens:
 
@@ -468,9 +469,12 @@ Node says whether the node is working and when it last heard its sensors, then g
 
 - **What comes in, what goes out, what stays.** Press a source or a way out to read what it brings. A way out that the
   node can switch at run time has **Pause**, when this screen is allowed to change settings, and it shows what the node
-  answered. With the share level unknown every way out is drawn shut. If Home Assistant is connected, the page says that
+  answered. A solid line is working, a dotted one is quiet, a dashed one brings nothing now, and a cut across it means shut
+  or not set up. The marks that move along the lines show the direction only, and **Moving · Stop** holds them still.
+  With the share level unknown every way out is drawn shut. If Home Assistant is connected, the page says that
   raw readings go out to it.
-- **Its sensors, and every feed**, each sensor with the share of the last 168 hours it sent something.
+- **Its sensors, and every feed**, the ones in the house apart from the ones outside. The cells round a sensor are the
+  kinds of reading it sends, and the line round them is the share of the last 168 hours it sent something.
 - **The packs it holds**, a hexagon each. Press one to read what it brings and follow it to its door.
 - **The Fab City Index** of the node's place, when one is chosen, with the day it was read.
 - **How far back it reaches**, and **the nodes around it**.
@@ -597,11 +601,11 @@ node's tokens, and so does writing one.
 
 ### Its Wall
 
-The Wall, at `/?layout=next#wall`, is made for a screen that stays on. It takes the whole screen, without the bar.
-The layers of your place land one at a time, each with its figure, how it stands and its name, and then the scenes the
-node puts together follow, one at a time, each with one figure, one sentence and where it comes from. If a pack is asking
-for something, the question stays at the foot. Move, touch or press a key and the keys show for three seconds: pause,
-back, next, paper or dark, and back to Now. The arrows and the space bar do the same.
+The Wall, at `/?layout=next#wall`, is made for a screen that stays on. It takes the whole screen, without the bar. The
+layers of your place land one at a time and stay in a pile, each with its figure, how it stands and its name, and then
+the scenes the node puts together follow, one at a time, each with one figure, one sentence and where it comes from. If
+a pack is asking for something, the question stays at the foot. Move, touch or press a key and the keys show for three
+seconds: pause, back, next, paper or dark, and back to Now. The arrows and the space bar do the same.
 
 A scene draws what the node has for it. The last day is hills with a line for each degree and this place's own line
 across them. Tomorrow is a ring of 24 hours, the street outside and the house inside, and it goes by the usual hour of the last

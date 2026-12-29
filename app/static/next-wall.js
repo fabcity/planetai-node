@@ -35,7 +35,7 @@ const NXWall = (() => {
 
   /* ---- drawing ---- */
   const hex = (x, y, r, cls, extra = '') => `<path class="${cls}"${extra} d="M${[0, 1, 2, 3, 4, 5].map(i => `${(x + r * Math.sin(i * Math.PI / 3)).toFixed(1)} ${(y - r * Math.cos(i * Math.PI / 3)).toFixed(1)}`).join('L')}Z"/>`;
-  const svg = (box, inside, label) => `<svg class="nx-wsvg" viewBox="${box}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(label)}">${inside}</svg>`;
+  const svg = (box, inside, label, where = 'xMidYMid') => `<svg class="nx-wsvg" viewBox="${box}" preserveAspectRatio="${where} meet" role="img" aria-label="${esc(label)}">${inside}</svg>`;
   const words = (x, y, cls, text) => `<text class="${cls}" x="${x}" y="${y}">${esc(text)}</text>`;
 
   /* n places in a honeycomb, the nearest to the middle first */
@@ -286,30 +286,50 @@ const NXWall = (() => {
     return '';
   }
 
-  /* one sheet, from the node's own shapes. A screen with no token has a plain hexagon instead. */
+  /* one sheet, from the node's own shapes. A screen with no token has a plain hexagon instead, and the wind, which says
+     nothing of where the node is. */
+  const LAID = 'matrix(.7071 .2687 -.7071 .2687 0 0)';
   function face(l) {
     if (!l) return '';
-    if (NX.state.viewOnly) return hex(0, 0, 38, 'nx-wplain');
+    if (NX.state.viewOnly) return (l.figure && NXStack.wind(l)) || `<g transform="${LAID}">${hex(0, 0, 62, 'nx-wplain')}</g>`;
     if (!faces.has(l.key)) faces.set(l.key, NXStack.face(l).replace(/nx-own/g, 'nx-wown'));
     return faces.get(l.key);
   }
-  const SHEET = 'M0 -66.5L175 0L0 66.5L-175 0Z', SIDE = 'M-175 0L0 66.5L175 0L175 9L0 75.5L-175 9Z';
-  const plate = (l, cls) => `<g class="nx-wsheet${cls}" data-colour="${esc((l || {}).colour || 'ground')}"><path class="nx-wside" d="${SIDE}"/><path class="nx-plate" d="${SHEET}"/>${face(l)}<path class="nx-edge" d="${SHEET}"/></g>`;
+  /* as thick as a card: the side to the left takes more light than the one to the right. A wide screen looks from higher up. */
+  const SHEET = 'M0 -66.5L175 0L0 66.5L-175 0Z', UP = 1.37, THICK = 8;
+  const plate = (l, cls, up = 1, is = '') => `<g class="nx-wsheet${cls}" data-colour="${esc((l || {}).colour || 'ground')}"${is ? ` data-is="${is}"` : ''}><g${up === 1 ? '' : ` transform="scale(1 ${up})"`}>`
+    + `<path class="nx-wside" d="M-175 0L0 66.5V${66.5 + THICK}L-175 ${THICK}Z"/><path class="nx-wside far" d="M0 66.5L175 0V${THICK}L0 ${66.5 + THICK}Z"/>`
+    + `<path class="nx-plate" d="${SHEET}"/>${face(l)}<path class="nx-edge" d="${SHEET}"/><g transform="${LAID}">${hex(0, 0, 11, 'nx-wmark')}</g></g></g>`;
   const figureOf = f => (f && f.value != null ? `${num(f.value, f.dp)}${f.unit ? ` ${f.unit}` : ''}` : '');
 
+  /* the sheets land from the ground up, each with its name and figure beside it; the last to land is the one in hand */
+  const inHand = scene => (scene.layers || [])[sheetCount(scene) - landed(scene)];
   function pile(scene) {
-    const all = scene.layers || [], n = all.length, high = tall(), k = landed(scene), dx = 90, dy = 48, step = 66;
-    const spot = i => (high ? [0, i * step] : [(n - 1 - i) * dx, -(n - 1 - i) * dy]);
-    const inside = all.slice(0, k).map((s, i) => {
-      const l = layerOf(s.key) || { key: s.key, name: s.key }, [x, y] = spot(i), [tx, ty] = high ? [188, -2] : [118, 56];
-      const name = say(l.name), figure = figureOf(s.figure), state = WORDS[s.state] || s.state || '';
-      const lead = high ? `M175 0L${tx - 4} 0` : `M80 36L${tx - 4} ${ty - 6}`;
-      const text = high ? `<text class="nx-wname" x="${tx}" y="${ty}"><tspan class="nx-wn">${esc(name)}</tspan><tspan x="${tx}" dy="26">${esc([figure, state].filter(Boolean).join(' '))}</tspan></text>`
-        : `<text class="nx-wname" x="${tx}" y="${ty}"><tspan class="nx-wn">${esc(name)}</tspan> <tspan>${esc(figure)}</tspan> <tspan class="nx-wst">${esc(state)}</tspan></text>`;
-      return `<g transform="translate(${x} ${y})" data-colour="${esc(l.colour || 'ground')}">${plate(l, i === k - 1 && k < n ? ' landing' : '')}<path class="nx-wlead" d="${lead}"/>${text}</g>`;
-    }).join('');
-    const box = high ? `-185 -80 ${185 + 188 + 300} ${(n - 1) * step + 170}` : `-185 ${-(n - 1) * dy - 80} ${(n - 1) * dx + 185 + 460} ${(n - 1) * dy + 170}`;
-    return svg(box, inside, say(scene.says));
+    const all = scene.layers || [], n = all.length, high = tall(), k = landed(scene), step = 66;
+    const dx = Math.min(90, 480 / Math.max(1, n - 1)), W = 965, H = 410, low = H - 66.5 * UP - THICK * UP - 26, dy = Math.min(dx * .42, (low - 66.5 * UP - 3) / Math.max(1, n - 1));
+    const spot = i => (high ? [0, i * step] : [177 + (n - 1 - i) * dx, low - (n - 1 - i) * dy]);
+    let sheets = '', names = '';
+    for (let i = n - 1; i >= n - k; i--) {
+      const s = all[i], l = layerOf(s.key) || { key: s.key, name: s.key }, [x, y] = spot(i), top = i === n - k;
+      const name = say(l.name), figure = figureOf(s.figure), state = WORDS[s.state] || s.state || '', at_ = `transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" data-colour="${esc(l.colour || 'ground')}"`;
+      const by = 66.5 * UP + THICK * UP + 11;
+      sheets += `<g ${at_}>${plate(l, top ? ` top${k < n ? ' landing' : ''}` : '', high ? 1 : UP, NXStack.read(s.state))}</g>`;
+      names += `<g ${at_}>` + (high
+        ? `<path class="nx-wlead" d="M175 0L184 0"/><text class="nx-wname" x="188" y="-2"><tspan class="nx-wn">${esc(name)}</tspan><tspan x="188" dy="26">${esc([figure, state].filter(Boolean).join(' '))}</tspan></text>`
+        : `${hex(12, by, 4.4, 'nx-wdot')}<text class="nx-wname${top ? ' top' : ''}" x="22" y="${(by + 5).toFixed(1)}"><tspan class="nx-wn">${esc(name)}</tspan> <tspan dx="4">${esc(figure)}</tspan> <tspan class="nx-wst" dx="4">${esc(state)}</tspan></text>`) + '</g>';
+    }
+    const box = high ? `-185 -80 ${185 + 188 + 300} ${(n - 1) * step + 170}` : `0 0 ${W} ${H}`;
+    return svg(box, sheets + names, say(scene.says), high ? 'xMidYMid' : 'xMaxYMax');
+  }
+  /* its figure, large enough to read from across the room */
+  function hand(scene) {
+    const s = inHand(scene);
+    if (!s || tall()) return '';
+    const l = layerOf(s.key) || { name: s.key }, f = s.figure || {}, has = f.value != null, text = has ? num(f.value, f.dp) : '';
+    const label = has ? [f.unit, say((l.figure || {}).label)].filter(Boolean).join(' ') : '', state = WORDS[s.state] || s.state || '', when = say((l.time || {}).word);
+    return `<div class="nx-whand" data-colour="${esc(l.colour || 'ground')}"><p class="nx-whname">${esc(say(l.name))}</p>`
+      + (has ? `<p class="nx-whfig"${text.length > 3 ? ' data-long="1"' : ''}>${esc(text)}</p><p class="nx-whunit">${esc(label)}</p>` : '')
+      + `<p class="nx-whword">${esc([state, has ? when : ''].filter(Boolean).join(', '))}</p></div>`;
   }
 
   /* for a scene with nothing more exact: the figures of its layers, or a quiet ground of hexagons */
@@ -375,7 +395,7 @@ const NXWall = (() => {
       + `<p class="nx-wwhen">${dated ? `<b>${esc(dated)}</b>` : ''}${word ? `<span data-word="${esc(scene.word)}">${esc(word)}</span>` : ''}</p>`
       + (say(scene.src) ? `<p class="nx-wsrc">${esc(say(scene.src))}</p>` : '') + '</div>';
     const marks = list_.map((s, i) => `<span class="${i < at ? 'done' : i === at ? 'here' : 'next'}"><svg viewBox="-10 -11 20 22" aria-hidden="true">${hex(0, 0, 9, '')}</svg></span>`).join('');
-    return `<article class="nx-wscene${sheets ? ' sheets' : ''}${told ? ' told' : ''}${at % 2 ? ' flip' : ''}" data-k="${esc(scene.k)}" data-colour="${esc(colourOf(scene.hue))}">${text}<div class="nx-wart">${drawing(scene)}</div></article>`
+    return `<article class="nx-wscene${sheets ? ' sheets' : ''}${told ? ' told' : ''}${at % 2 ? ' flip' : ''}" data-k="${esc(scene.k)}" data-colour="${esc(colourOf(scene.hue))}">${text}<div class="nx-wart">${drawing(scene)}</div>${sheets ? hand(scene) : ''}</article>`
       + ask() + `<p class="nx-wprog"><span class="nx-wtitle">${esc(say(scene.title))}</span> ${marks}</p>`;
   }
 

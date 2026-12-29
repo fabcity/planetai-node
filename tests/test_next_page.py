@@ -344,6 +344,35 @@ console.log(JSON.stringify([[null, 'ring', 'yard'].map(lit), /nx-hex|nx-mid/.tes
 assert r == [[[], ["ring"], []], False, ["true", "false"]], ("a sheet lights a distance nobody measured, an empty sheet is not empty, or the open layer is not the pressed one", r)
 print("  · six kinds of sheet, each with one plain hexagon where it has a figure and no shape the node did not send")
 
+# the wind is drawn from the speed and the direction the node sent: a leaf for each km/h, blowing from the mark on the ring
+r = stack("""const wind = (values, over = {}) => { NXStack.draw(EL, [L('one', false, {drawing: {kind: 'streams', href: null, values}, ...over})], null); const h = EL.innerHTML;
+  const pts = d => [...d.matchAll(/(-?[\\d.]+) (-?[\\d.]+)/g)].map(m => [+m[1], +m[2]]), mid = d => { const p = pts(d); return [0, 1].map(i => p.reduce((s, q) => s + q[i], 0) / p.length); };
+  const leaves = [...h.matchAll(/class="nx-leaf" d="([^"]*)"/g)].map(m => pts(m[1])), from = /class="nx-from[^"]*" d="([^"]*)"/.exec(h);
+  const span = i => Math.max(...leaves.flat().map(p => p[i])) - Math.min(...leaves.flat().map(p => p[i]));
+  return {n: leaves.length, ring: h.includes('nx-rim'), calm: h.includes('nx-from calm'), hex: h.includes('nx-hex'), from: from && mid(from[1]).map(Math.round),
+    long: leaves.length ? leaves.map(l => [0, 1].map(i => Math.max(...l.map(p => p[i])) - Math.min(...l.map(p => p[i])))) : [], out: leaves.flat().every(p => Math.hypot(...p) <= 1000)}; };
+console.log(JSON.stringify([wind({speed: 7.4, direction: 0}), wind({speed: 7.4, direction: 90}), wind({speed: 0, direction: 90}), wind({speed: 7, direction: null}), wind({speed: null, direction: 90}), wind(undefined), wind({speed: 7, direction: 90}, {figure: null})]))""")
+assert [x["n"] for x in r] == [7, 7, 0, 0, 0, 0, 0], ("not a leaf for each km/h, or leaves with no wind sent", [x["n"] for x in r])
+assert r[0]["from"] == [0, -1000] and r[1]["from"] == [1000, 0], ("the wind does not come from where the node says", r[0]["from"], r[1]["from"])
+assert all(h > 3 * w for w, h in r[0]["long"]) and all(w > 3 * h for w, h in r[1]["long"]), ("the leaves do not lie along the wind", r[0]["long"], r[1]["long"])
+assert r[0]["out"] and r[1]["out"] and not r[0]["hex"], ("a leaf leaves the ring, or the wind lies over a lit cell", r[:2])
+assert r[2]["ring"] and r[2]["calm"] and not r[0]["calm"], ("still air is not said on the ring", r[2])
+assert all(x["hex"] and not x["ring"] for x in r[3:6]) and not r[6]["ring"] and not r[6]["hex"], ("wind is drawn that the node did not send", r[3:])
+print("  · the wind is a leaf for each km/h, along the direction the node sent, and none where it sent nothing")
+
+# a figure is laid on the ground it was read for: the house inside its cell, or every cell when it is the area's
+r = stack("""const on = (stack, over = {}) => { NX.data.issues = {issues: {k: {stack}}}; NXStack.draw(EL, [L('one', false, {issue: 'k', ...over})], null); const h = EL.innerHTML; return ['nx-room', 'nx-tiles wide', 'nx-hex'].map(c => h.includes(`class="${c}"`)); };
+const v = {value: 1};
+console.log(JSON.stringify([on({room: v, yard: v}), on({yard: v}), on({region: v}), on({ring: v, yard: null}), on({room: {value: null}, region: v}), on({room: v}, {figure: null}), on({region: v}, {figure: null})]))""")
+assert r == [[True, False, True], [False, False, True], [False, True, True], [False, True, True], [False, True, True], [False, False, False], [False, False, False]], ("a figure is not on the ground it was read for", r)
+print("  · the house is marked inside its cell when it is read, and every cell when only the area is")
+
+# how a sheet's figure came is on the sheet too: live, a model's, or neither
+r = stack("""const is = o => { NXStack.draw(EL, [L('one', false, o)], null); return (/<svg class="nx-sheet"[^>]* data-is="(\\w+)"/.exec(EL.innerHTML) || [])[1] || null; };
+console.log(JSON.stringify([is({}), is({figure: {value: 1, unit: '', dp: 0, model: true, label: null}}), is({state: 'partial'}), is({state: 'absent', figure: null})]))""")
+assert r == ["live", "model", "partial", "held"], ("a sheet does not say how its figure came", r)
+print("  · a sheet is tinted by how its figure came")
+
 # a sheet drawn as hexagons carries one even grid to its edges, with the node's own cell marked and nothing else lit
 r = stack("""const grid = (kind, over = {}) => { NXStack.draw(EL, [L('one', false, {drawing: {kind, href: null}, ...over})], null); const h = EL.innerHTML, d = (/class="nx-tiles" d="([^"]*)"/.exec(h) || [])[1] || '';
   const at = [...d.matchAll(/(-?\\d+) (-?\\d+)/g)].map(m => [+m[1], +m[2]]);

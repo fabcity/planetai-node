@@ -27,16 +27,7 @@ const NXData = (() => {
   const layers = () => (NX.data.layers || {}).layers || [];
   const metrics = () => issues().metrics || {};
   const zone = () => health().tz || (NX.data.layers || {}).tz || 'UTC';
-  const colourOf = key => (layers().find(l => l.issue === key) || layers().find(l => l.key === key) || {}).colour || key || 'ground';
-  const kindName = key => (metrics()[key] || {}).label || key.replace(/_/g, ' ');
-  /* a kind with no issue of its own takes a hue of its own, by its place among such kinds */
-  const OTHER_HUES = ['sky', 'built', 'land', 'soil', 'sea'];
-  function hueOf(m) {
-    const about = metrics()[m] || {};
-    if (about.issue) return colourOf(about.issue);
-    const i = Object.keys(metrics()).filter(k => !metrics()[k].issue).indexOf(m);
-    return i < 0 ? 'ground' : OTHER_HUES[i % OTHER_HUES.length];
-  }
+  const { colourOf, kindName, hueOf } = NXStack;
   const issueName = key => say(((issues().issues || {})[key] || {}).name) || key;
   const distName = d => say(Object.fromEntries(Object.entries(issues().labels || {}).map(([t, words]) => [t, words[d]]))) || d;
   const stamp = (how, words) => `<span class="nx-stamp" data-p="${esc(how)}">${NXStack.badge(how)} ${esc(words || NX.caps(how))}</span>`;

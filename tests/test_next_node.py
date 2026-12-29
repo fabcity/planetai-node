@@ -278,8 +278,106 @@ def what_did_not_arrive_from_the_house_is_never_said_to_be_empty():
             assert empty not in got and want in got, (part, answer, got)
 
 
+KINDS = """ANSWERS.issues = {issues: {air: {name: {en: 'Air'}}}, metrics: {k1: {issue: 'air', label: 'Dust <i>'}, k2: {issue: 'air', label: 'Fine dust'},
+  k3: {issue: null, label: 'pressure'}, k4: {issue: null, label: 'noise'}}};
+  ANSWERS.layers = {layers: [{key: 'x', issue: 'air', colour: 'air'}], as_of: '2026-11-03T06:10:00Z'};
+  ANSWERS.sensors = [{sensor_id:'s1', name:'One', indoor:true, local:true, kind:'sensor'}, {sensor_id:'s2', name:'Two', indoor:false, local:true, kind:'sensor'}];
+  const at_ = '2026-11-03T05:58:00Z', sent = (id, ...ks) => ks.map(metric => ({sensor_id: id, metric, last_ts: at_}));
+  ANSWERS.stats = [...sent('s1', 'k1', 'k2', 'k3', 'k4', 'odd_one', 'k6', 'k7', 'k8'), ...sent('s2', 'k3')];"""
+
+
+def each_kind_a_sensor_sends_is_a_cell_in_its_own_colour():
+    """All of them, however many, and each in the same place on every sensor. A kind only another sensor has is left faint."""
+    got = node(KINDS + "await wake(); out(html('nx-node-sensors').split('data-node-sensor=').slice(1));")
+    petals = [re.findall(r'nx-nd-petal" data-colour="(\w+)" d="([^"]+)"><title>([^<]*)', one) for one in got]
+    assert len(petals[0]) == 8 and len(petals[1]) == 1, [len(p) for p in petals]
+    assert len({d for _, d, _ in petals[0]}) == 8, "two kinds stand on one place"
+    named = {title: (hue, d) for hue, d, title in petals[0]}
+    assert named["Dust &lt;i&gt;"][0] == named["Fine dust"][0] == "air" and named["odd one"][0] == "ground", named
+    assert named["pressure"][0] != named["noise"][0], named
+    assert petals[1][0][1] == named["pressure"][1], "the same kind stands elsewhere on the other sensor"
+    assert [one.count("nx-nd-empty") for one in got] == [0, 7], got[1]
+
+
+def the_colours_of_the_sensors_are_named():
+    got = node(KINDS + "await wake(); out(html('nx-node-sensors'));")
+    legend = got.split('nx-nd-kinds')[1].split("</ul>")[0]
+    assert re.findall(r'data-colour="(\w+)"', legend) == ["air", "sky", "built", "ground"], legend
+    assert all(word in legend for word in ("Air", "pressure", "noise", "other kinds")), legend
+    assert "nx-nd-kinds" not in node("ANSWERS.stats = []; await wake(); out(html('nx-node-sensors'));")
+
+
+def the_node_is_drawn_as_the_cell_it_speaks_for():
+    got = node("ANSWERS.health = {...HEALTH, cell: {res: 8, edge_m: 497}}; await wake(); out([html('nx-node-flow'), text('nx-node-flow')]);")
+    assert got[0].count('class="nx-nd-cell"') == 19 and "resolution 8, 497 m a side" in got[1], got[1]
+    assert "resolution" not in node("await wake(); out(text('nx-node-flow'));")
+
+
+def ways_out_stand_under_what_they_do():
+    """What goes out or could, then what nobody set up, then what stays. Only the first have a line from the node."""
+    got = node("ANSWERS['health/sources'].sources.push({id:'b', name:'B', state:'missing'}, {id:'c', name:'C', state:'quiet'}); await wake(); out(html('nx-node-flow'));")
+    out_, unset = got.split("GOES OUT")[1].split("NOT SET UP")
+    unset, stays = unset.split("STAYS IN THE HOUSE")
+    assert re.findall(r'data-gate="(\w+)"', out_) == ["page", "radio", "phone", "file"], out_
+    assert re.findall(r'data-gate="(\w+)"', unset) == ["ha", "mesh", "parent"] and "Raw readings" in stays
+    assert re.findall(r'<g class="nx-nd-wire" data-side="(\w+)" data-i="(\d)" data-state="(\w+)"', got) == [
+        ("in", "0", "ok"), ("in", "1", "missing"), ("in", "2", "quiet"), ("out", "0", "open"), ("out", "1", "open"), ("out", "2", "open"), ("out", "3", "open")]
+    assert "nx-nd-wall" in got, "nothing shows the raw readings stopping at the wall"
+    leaves = node("const all_ = settings(); all_.runtime.find(r => r.key === 'HA_DISCOVERY').value = '1'; ANSWERS.settings = () => all_; await wake(); out(html('nx-node-flow'));")
+    assert "nx-nd-wall" not in leaves, "raw readings leave for Home Assistant and the drawing says they stop"
+
+
+def each_line_meets_the_node_at_a_point_of_its_own():
+    """The lines are laid once the page has a size, from the edge of each row to the side of the hexagon."""
+    got = node("""let lay; globalThis.ResizeObserver = class { constructor(f) { lay = f; } observe() {} };
+      ANSWERS['health/sources'].sources.push({id:'b', name:'B', state:'quiet'});
+      await wake();
+      const rect = (left, top, width, height) => ({getBoundingClientRect: () => ({left, top, width, height, right: left + width, bottom: top + height})});
+      const wire = (side, i) => { const w = new El(); w.dataset = {side, i: String(i)}; w.paths = [new El(), new El()]; w.querySelectorAll = () => w.paths; return w; };
+      const wires = [wire('in', 0), wire('in', 1), wire('out', 0)], svg = new El(), field = {...rect(10, 20, 900, 400)};
+      const box = document.getElementById('nx-node-flow');
+      const one = {'.nx-nd-flow': field, '.nx-nd-big': rect(310, 100, 260, 300), '.nx-nd-wires': svg}, many = {'.nx-nd-wire': wires, '.nx-nd-in': [rect(10, 40, 200, 50), rect(10, 300, 200, 50)], '.nx-nd-gate[data-wired]': [rect(700, 40, 200, 50)]};
+      box.querySelector = s => one[s] || null; box.querySelectorAll = s => many[s] || [];
+      lay(); out([svg.attrs.viewBox, wires.map(w => w.paths.map(p => p.attrs.d))]);""")
+    assert got[0] == "0 0 900 400", got
+    ends = [[float(n) for n in re.findall(r"-?[\d.]+", w[0])] for w in got[1]]
+    assert ends[0][:2] == [200, 45] and ends[1][:2] == [200, 305], ends
+    assert ends[0][-2] == ends[1][-2] == 300 and ends[0][-1] < ends[1][-1], "two sources meet the node at one point"
+    assert ends[2][0] == 560 and ends[2][-2:] == [690, 45], ends
+
+
+def on_a_narrow_page_the_lines_pass_beside_the_name():
+    """Down the left edge to the hexagon's own side: the name stands above it, and a line that ended there would be cut by it."""
+    got = node("""let lay; globalThis.ResizeObserver = class { constructor(f) { lay = f; } observe() {} };
+      ANSWERS['health/sources'].sources.push({id:'b', name:'B', state:'quiet'}); ANSWERS.health = {...HEALTH, cell: {res: 8, edge_m: 497}};
+      await wake(); globalThis.matchMedia = q => ({matches: q.includes('max-width'), addEventListener() {}});
+      const rect = (left, top, width, height) => ({getBoundingClientRect: () => ({left, top, width, height, right: left + width, bottom: top + height})});
+      const wire = (side, i) => { const w = new El(); w.dataset = {side, i: String(i)}; w.paths = [new El(), new El()]; w.querySelectorAll = () => w.paths; return w; };
+      const wires = [wire('in', 0), wire('in', 1), wire('out', 0), wire('out', 1)], box = document.getElementById('nx-node-flow');
+      const one = {'.nx-nd-flow': rect(0, 0, 320, 900), '.nx-nd-big': rect(90, 300, 180, 200), '.nx-nd-wires': new El()}, many = {'.nx-nd-wire': wires,
+        '.nx-nd-in': [rect(50, 40, 260, 50), rect(50, 100, 260, 50)], '.nx-nd-gate[data-wired]': [rect(50, 600, 260, 50), rect(50, 660, 260, 50)]};
+      box.querySelector = s => one[s] || null; box.querySelectorAll = s => many[s] || [];
+      lay(); out([wires.map(w => w.paths[0].attrs.d), html('nx-node-flow')]);""")
+    runs = [re.fullmatch(r"M([\d.]+) ([\d.]+)H([\d.]+)V([\d.]+)H([\d.]+)", d) for d in got[0]]
+    assert all(runs), got[0]
+    a, b, c, d = [[float(n) for n in r.groups()] for r in runs]
+    assert a[4] == b[4] == 90 and c[0] == d[0] == 90, "a line ends off the hexagon's side"
+    assert 350 <= b[3] < a[3] < 400 < d[1] < c[1] <= 450, "the lines cross, or leave the straight part of the side"
+    assert a[2] < b[2] < 50 and d[2] < c[2] < 50, "the lines cross on their way down"
+    assert re.search(r"nx-nd-name\">[^<]+ <span>resolution", got[1]), "the name runs into the words under it"
+
+
+def what_moves_can_be_stopped():
+    got = node("await wake(); const a = html('nx-node-flow'); await press('nodeMotion', '1'); out([a, html('nx-node-flow')]);")
+    assert "nx-nd-sent" in got[0] and "data-lit" in got[0], "nothing moves"
+    assert "nx-nd-sent" not in got[1] and "data-lit" not in got[1], "it moves after a person stopped it"
+    assert "<animate" not in got[0], "a motion the machine's own setting for less of it cannot stop"
+
+
 if __name__ == "__main__":
-    for t in (a_key_that_answers_and_may_not_see_the_household, a_round_that_fails_keeps_what_was_drawn, a_first_round_that_fails_says_nothing_of_the_node,
+    for t in (each_kind_a_sensor_sends_is_a_cell_in_its_own_colour, the_colours_of_the_sensors_are_named, the_node_is_drawn_as_the_cell_it_speaks_for,
+              ways_out_stand_under_what_they_do, each_line_meets_the_node_at_a_point_of_its_own, on_a_narrow_page_the_lines_pass_beside_the_name, what_moves_can_be_stopped,
+              a_key_that_answers_and_may_not_see_the_household, a_round_that_fails_keeps_what_was_drawn, a_first_round_that_fails_says_nothing_of_the_node,
               every_part_is_drawn, a_way_out_is_open_only_when_the_node_would_send, raw_readings_are_said_to_leave_when_they_do,
               share_unknown_shuts_every_gate, pause_shows_what_the_node_answered, a_sensor_half_heard,
               the_index_in_three_states, what_can_be_taken, a_stranger, around_without_presence, a_pack_pressed, the_packs_in_words_and_round, a_community_node_has_no_house,
