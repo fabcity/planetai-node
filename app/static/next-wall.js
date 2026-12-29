@@ -58,6 +58,10 @@ const NXWall = (() => {
     return svg(`${-wide - 4} ${-high - 4} ${2 * wide + 8} ${2 * high + 8}`, inside, label);
   }
 
+  /* the scene and the reading come in two answers: they go together when the scene's figure is one of the reading's, rounded as the node rounds it */
+  const holds = (issue, value) => typeof value === 'number' && Object.values(issue.stack || {})
+    .some(d => d && d.value != null && Math.abs(d.value - value) <= .5 / 10 ** (issue.dp ?? 1) + 1e-9);
+
   /* one inside the other, a hexagon for each distance the node has a figure for */
   function nested(issue, label) {
     const stack = issue.stack || {}, got = ['region', 'ring', 'yard', 'room'].filter(d => (stack[d] || {}).value != null), words_ = community() ? SHARED : HOME;
@@ -330,7 +334,7 @@ const NXWall = (() => {
     const first = (scene.layers || []).map(s => layerOf(s.key)).find(Boolean), issue = scene.stood || issueOf(first), f = scene.figure || {}, label = say(scene.says);
     const count = typeof f.value === 'number' ? Math.round(f.value) : null;
     let art = made(scene) ? made(scene)(label) : '';
-    if (!art && issue && scene.k === 'feels') art = nested(issue, label);
+    if (!art && issue && scene.k === 'feels' && holds(issue, f.value)) art = nested(issue, label);
     if (!art && count !== null && count >= 0) {
       if (f.unit === 'h' && count <= 400) art = cluster(count, count, scene.k === 'day' ? 'nx-wfill' : 'nx-wred', label);
       else if (f.unit === '%' && count <= 100) art = cluster(count, 100, 'nx-wfill', label);

@@ -84,7 +84,7 @@ def _scenes() -> list[dict]:
     heat, air, built = [("heat", _f(29.3, "°C", 1), "live")], [("air", _f(16, "µg/m³"), "live")], [("built", _f(2714), "partial")]
     scenes = [
         _scene("sheets", "ground", "The sheets", len(SHEETS), "", "Eleven layers of this place, one at a time.", SHEETS, ""),
-        _scene("feels", "heat", "Feels like now", 34, "°", "It feels like 34° in the street and 31° in the house.", heat),
+        _scene("feels", "heat", "Feels like now", 34.1, "°", "It feels like 34.1° in the street and 29.3° in the house.", heat),
         _scene("day", "heat", "The last day", 9, "h", "The street was over 32° for 9 of the last 24 hours.", heat),
         _scene("tomorrow", "heat", "Tomorrow", 6, "h", "Tomorrow the street is likely past 32° for 6 hours, between 11:00 and 17:00.", heat, "model"),
         _scene("line", "heat", "Past the line", 9, "h", "The house felt hotter than 32° for 9 of the last 168 hours.", heat),
