@@ -184,9 +184,180 @@ def test_a_note_on_the_house_says_it_stays_in():
     assert "stays in the node" not in node("await boot(); out(panel());")
 
 
-def test_a_network_lost_while_saving_keeps_the_words_and_says_they_are_not_saved():
+LOST = r"""
+/* the node takes the first change it is sent and its answer never comes back */
+const lose = (test, takes = () => {}) => { const plain = globalThis.fetch; let done = false;
+  globalThis.fetch = async (url, o = {}) => { if (done || !test(String(url), o)) return plain(url, o);
+    done = true; CALLS.push([String(url).slice(1).split('?')[0], o, String(url)]); takes(o); throw new TypeError('Failed to fetch'); }; };
+const posted = (url, o) => o.method === 'POST' && url.endsWith('/marks');
+const drawn = async words => { await press('tool', 'point'); await tap(5, 5); type('nx-notes-words', words); };
+"""
+
+
+def test_a_network_lost_while_saving_keeps_the_words_and_says_it_does_not_know():
     said = node("""await boot(); await press('tool', 'point'); await tap(5, 5); type('nx-notes-words', 'keep me'); ANSWERS['place/maps/1/marks'] = 'down'; await press('keep'); out(panel());""")
-    assert "keep me" in said and "not saved" in said and "did not answer" in said, said
+    assert "keep me" in said and "may or may not be kept" in said and "did not answer" in said and "not saved" not in said, said
+
+
+def test_a_note_the_node_took_without_an_answer_is_not_sent_twice():
+    posts, said, dockd = node(LOST + """await boot(); await drawn('only once');
+      lose(posted, o => { MARKS = [...MARKS, mark(4, { note: 'only once', drawn_by: 'Made', geometry: JSON.parse(o.body).geometry })]; });
+      await press('keep'); await press('keep'); out([sent('POST').length, panel(), dock()]);""")
+    assert posts == 1 and "Note 4 is kept." in said and "in hand" not in said, (posts, said)
+    # and one the node never had is sent again
+    posts, said = node(LOST + "await boot(); await drawn('twice'); lose(posted); await press('keep'); await press('keep'); out([sent('POST').length, panel()]);")
+    assert posts == 2 and "Note 4 is kept." in said, (posts, said)
+
+
+def test_words_changed_after_a_lost_answer_go_to_the_note_the_node_took():
+    posts, patches = node(LOST + """ANSWERS['place/marks/4'] = () => ({ mark: mark(4) }); await boot(); await drawn('the first words');
+      lose(posted, o => { MARKS = [...MARKS, mark(4, { note: 'the first words', drawn_by: 'Made', updated_at: 'then', geometry: JSON.parse(o.body).geometry })]; });
+      await press('keep'); type('nx-notes-words', 'better words'); await press('keep'); out([sent('POST').length, bodies('place/marks/4', 'PATCH')]);""")
+    assert posts == 1 and [(b["note"], b["seen"]) for b in patches] == [("better words", "then")], (posts, patches)
+
+
+def test_a_change_the_node_took_without_an_answer_is_not_a_quarrel_with_oneself():
+    patches, said = node(LOST + """await boot(); await press('change', 3); type('nx-notes-words', 'changed');
+      lose((u, o) => o.method === 'PATCH', () => { MARKS = [mark(3, { note: 'changed', updated_at: 'after' })]; });
+      await press('keep'); await press('keep'); out([sent('PATCH').length, panel()]);""")
+    assert patches == 1 and "Note 3 is kept." in said and "being changed" not in said, (patches, said)
+
+
+def test_nothing_is_sent_again_while_the_node_cannot_be_asked():
+    posts, said = node(LOST + """await boot(); await drawn('hold on'); lose(posted); await press('keep'); ANSWERS['place/maps/1/marks'] = 'down';
+      await press('keep'); out([sent('POST').length, panel()]);""")
+    assert posts == 1 and "hold on" in said and "may or may not be kept" in said, (posts, said)
+
+
+def test_notes_put_away_by_a_refusal_do_not_come_back_with_a_lost_answer():
+    held, posts, said = node(LOST + """await boot(); NX.state.viewOnly = false; await drawn('hold on'); lose(posted); await press('keep'); const plain = globalThis.fetch;
+      globalThis.fetch = async (url, o = {}) => { const r = await plain(url, o);
+        if (String(url).endsWith('/marks') && o.method === 'GET') { NX.state.viewOnly = true; NX.map.got.marks = []; NX.map.got.maps = []; } return r; };
+      await press('keep'); out([[NX.map.got.marks.length, NX.map.got.maps.length], sent('POST').length, panel()]);""")
+    assert held == [0, 0] and posts == 1 and "hold on" in said and "Press unlock" in said, (held, posts, said)
+
+
+def test_a_map_the_node_made_without_an_answer_is_not_made_twice():
+    made = node(LOST + """MAPS = []; ANSWERS['place/maps'] = o => (o.method === 'POST' ? { map: { id: 1 } } : { maps: MAPS, palette: {} });
+      await boot(); await drawn('first'); lose((u, o) => o.method === 'POST' && u.endsWith('/maps'), () => { MAPS = [{ id: 1, name: 'Notes', agent: false, from_node: null }]; });
+      await press('keep'); await press('keep'); out(sent('POST'));""")
+    assert made == ["place/maps", "place/maps/1/marks"], made
+
+
+def test_what_is_written_while_the_note_is_being_kept_stays_in_hand():
+    said, patches = node("""let answer; ANSWERS['place/marks/4'] = () => ({ mark: mark(4) }); await boot(); await press('tool', 'point'); await tap(5, 5); type('nx-notes-words', 'the first');
+      const plain = globalThis.fetch; globalThis.fetch = async (url, o) => { const r = await plain(url, o); if (o && o.method === 'POST') await new Promise(f => { answer = f; }); return r; };
+      const a = press('keep'); await tick(); type('nx-notes-words', 'the first and more'); answer(); await a; await tick(); const said = panel();
+      await press('keep'); await tick(); out([said, bodies('place/marks/4', 'PATCH')]);""")
+    assert "the first and more" in said and "Note 4, being changed" in said and "still in hand" in said, said
+    assert [(b["note"], b["seen"]) for b in patches] == [("the first and more", "2026-09-07T03:00:00+00:00")], patches
+
+
+def test_each_note_taken_away_has_its_own_time_and_its_own_undo():
+    both, sends, back = node("""MARKS = [mark(3), mark(5, { note: 'the fifth' })]; ANSWERS['place/marks/5'] = { ok: true }; await boot(); await press('remove', 3); await press('remove', 5);
+      const both = [panel(), sent('DELETE')]; await press('undoremove', 3); const back = panel(); await later(); out([both, sent('DELETE'), back]);""")
+    assert 'data-do="undoremove" data-v="3"' in both[0] and 'data-do="undoremove" data-v="5"' in both[0] and both[1] == [], both
+    assert "Note 3 is back." in back and "Note 5 is away" in back and sends == ["place/marks/5"], (back, sends)
+    assert sorted(node("""MARKS = [mark(3), mark(5)]; ANSWERS['place/marks/5'] = { ok: true }; await boot(); await press('remove', 3); await press('remove', 5);
+      await fire('pagehide'); await tick(); out(sent('DELETE'));""")) == ["place/marks/3", "place/marks/5"]
+
+
+def test_a_finished_drawing_lets_the_other_tools_work():
+    first, still, words, back = node("""await boot(); await press('tool', 'point'); await tap(5, 5); type('nx-notes-words', 'a well'); await press('tool', 'measure');
+      const at = () => MADE[0].src.hand.features[0].geometry.coordinates.map(v => Math.round(v * 1e5)); await tap(5, 5); await tap(300, 300); const first = [MADE[0].src.measure.features.length, at()];
+      await press('tool', 'line'); await tap(400, 400); await press('tab', 'notes'); const still = [panel(), dock()]; const words = at(); await press('corner'); await tap(50, 60); out([first, still, words, [at(), dock()]]);""")
+    assert first[0] > 0 and first[1] == [5, 5], first
+    assert "a well" in still[0] and "Keep the drawing in hand or drop it" in still[1] and words == [5, 5], (still, words)
+    assert back[0] == [50, 60] and 'data-v="point" aria-pressed="true"' in back[1], back
+
+
+def test_escape_leaves_the_other_tool_before_it_drops_a_finished_drawing():
+    one, two = node("""await boot(); await press('tool', 'point'); await tap(5, 5); type('nx-notes-words', 'a well'); await press('tool', 'measure');
+      await hit('Escape'); await press('tab', 'notes'); const one = [panel(), dock()]; await hit('Escape'); out([one, panel()]);""")
+    assert "a well" in one[0] and 'data-v="read" aria-pressed="true"' in one[1] and "a well" not in two, (one, two)
+
+
+def test_escape_in_an_open_window_leaves_the_drawing_alone():
+    said = node("""await boot(); await press('tool', 'point'); await tap(5, 5); type('nx-notes-words', 'a well');
+      await hit('Escape', { target: { tagName: 'INPUT', closest: s => (s === 'dialog' ? {} : null) } }); await press('tab', 'notes'); out(panel());""")
+    assert "a well" in said, said
+
+
+def test_escape_in_a_field_keeps_the_note_and_still_puts_a_quarrel_down():
+    for tag in ("INPUT", "TEXTAREA"):
+        said = node("""await boot(); await press('tool', 'point'); await tap(5, 5); type('nx-notes-words', 'a well');
+          for (let i = 0; i < 3; i++) await hit('Escape', { target: { tagName: '%s' } });
+          await press('panel'); await press('tab', 'notes'); out(panel());""" % tag)
+        assert "a well" in said, (tag, said)
+    first, then = node("""ANSWERS['place/marks/3'] = 409; const plain = globalThis.fetch;
+      globalThis.fetch = async (url, o = {}) => (o.method === 'PATCH' ? { ok: false, status: 409, json: async () => ({ detail: { say: 'somebody else changed it', mark: mark(3, { note: 'theirs' }) } }) } : plain(url, o));
+      await boot(); await press('change', 3); type('nx-notes-words', 'mine'); await press('keep'); const first = panel();
+      await hit('Escape', { target: { tagName: 'TEXTAREA' } }); out([first, panel()]);""")
+    assert "theirs" in first and "theirs" not in then.split("in hand")[-1].split("<ul")[0] and "mine" in then, (first, then)
+
+
+def test_one_corner_has_nothing_to_put_a_corner_between():
+    said, n, moved = node("""await boot(); await press('tool', 'line'); await tap(100, 100); await hit('.'); const said = panel(); await hit('+');
+      const pts = () => MADE[0].src.hand.features.filter(f => f.geometry.type === 'Point').map(f => f.geometry.coordinates.map(v => Math.round(v * 1e5)));
+      const n = pts(); await tap(150, 100); out([said, n, pts()]);""")
+    assert "Corner 1 is picked" in said and 'data-do="between"' not in said and n == [[100, 100]] and moved == [[150, 100]], (said, n, moved)
+
+
+PHOTO = r"""
+const photo = new File(['made'], 'gate.jpg', { type: 'image/jpeg' });
+const chosen = async () => { for (const f of $('nx-map').on.change || []) f({ target: { id: 'nx-notes-file', files: [photo], value: '' } }); await tick(); };
+ANSWERS.captures = o => (o.method === 'POST' ? { capture: { id: 9 } } : [{ id: 7, kind: 'phone', note: 'a gate', ts: WHEN }]);
+"""
+
+
+def test_a_photo_from_the_device_goes_with_the_note_and_not_before():
+    before, said, order, body = node(PHOTO + """await boot(); await press('tool', 'point'); await tap(5, 5); type('nx-notes-words', 'the gate'); await chosen();
+      const before = sent('POST'), said = panel(); await press('keep'); await tick(); out([before, said, sent('POST'), bodies('place/maps/1/marks', 'POST')[0]]);""")
+    assert before == [] and "gate.jpg" in said, (before, said)
+    assert order == ["captures", "place/maps/1/marks"] and body["properties"]["image"] == 9, (order, body)
+    assert node(PHOTO + """await boot(); await press('tool', 'point'); await tap(5, 5); type('nx-notes-words', 'x'); await chosen(); type('nx-notes-photo', '', 'change');
+      await press('keep'); await tick(); out(sent('POST'));""") == ["place/maps/1/marks"]
+
+
+def test_a_photo_the_node_refuses_stops_the_note_and_is_not_sent_again_once_taken():
+    said, first, all_ = node(PHOTO + """await boot(); await press('tool', 'point'); await tap(5, 5); type('nx-notes-words', 'the gate'); await chosen(); const good = ANSWERS.captures;
+      ANSWERS.captures = 413; await press('keep'); await tick(); const said = panel(), first = sent('POST'); ANSWERS.captures = good;
+      const marks = ANSWERS['place/maps/1/marks']; ANSWERS['place/maps/1/marks'] = 422; await press('keep'); await tick();
+      ANSWERS['place/maps/1/marks'] = marks; await press('keep'); await tick(); out([said, first, sent('POST')]);""")
+    assert "The photo is not saved" in said and "the gate" in said and first == ["captures"], (said, first)
+    assert all_ == ["captures", "captures", "place/maps/1/marks", "place/maps/1/marks"], all_
+
+
+def test_a_photo_chosen_while_another_is_on_its_way_is_the_one_the_note_gets():
+    order, body = node(PHOTO + """let n = 8; ANSWERS.captures = o => (o.method === 'POST' ? { capture: { id: ++n } } : []);
+      await boot(); await press('tool', 'point'); await tap(5, 5); type('nx-notes-words', 'the gate'); await chosen();
+      const plain = globalThis.fetch; let let_go, held = false;
+      globalThis.fetch = async (url, o = {}) => { if (o.method === 'POST' && String(url).endsWith('captures') && !held) { held = true; await new Promise(r => { let_go = r; }); } return plain(url, o); };
+      const kept = press('keep'); await tick(); const other = new File(['new'], 'well.jpg', { type: 'image/jpeg' });
+      for (const f of $('nx-map').on.change) f({ target: { id: 'nx-notes-file', files: [other], value: '' } });
+      let_go(); await kept; await tick(); out([sent('POST'), bodies('place/maps/1/marks', 'POST')]);""")
+    assert order == ["captures", "captures", "place/maps/1/marks"] and [b["properties"]["image"] for b in body] == [10], (order, body)
+
+
+def test_a_photo_with_no_answer_is_said_to_be_unknown():
+    said, posts = node(PHOTO + """await boot(); await press('tool', 'point'); await tap(5, 5); type('nx-notes-words', 'the gate'); await chosen();
+      ANSWERS.captures = 'down'; await press('keep'); await tick(); out([panel(), sent('POST')]);""")
+    assert "The photo may already be in the node" in said and "The photo is not saved" not in said and "the note was not sent" in said, said
+    assert posts == ["captures"], posts
+
+
+def test_a_photo_older_than_the_list_stays_chosen():
+    said = node("MARKS = [mark(3, { capture_id: 2 })]; await boot(); await press('change', 3); out(panel());")
+    assert 'value="2" selected' in said and said.count('value="2"') == 1, said
+    said = node("MARKS = [mark(3, { capture_id: 7 })]; await boot(); await press('change', 3); out(panel());")
+    assert 'value="7" selected' in said and said.count('value="7"') == 1, said
+
+
+def test_a_note_kept_while_the_map_is_reading_is_read_again():
+    said = node("""await boot(); let free; const plain = globalThis.fetch; let held = true;
+      globalThis.fetch = async (url, o = {}) => { const r = await plain(url, o); if (held && String(url).endsWith('/marks') && (o.method || 'GET') === 'GET') { held = false; await new Promise(f => { free = f; }); } return r; };
+      const old = NX.map.reload(); await tick(); MARKS = [mark(3), mark(8, { note: 'the newest' })]; const more = NX.map.reload(); await tick(); free(); await old; await more; await tick(); out(panel());""")
+    assert "the newest" in said, said
 
 
 def test_a_photo_the_node_holds_becomes_part_of_the_note():
@@ -268,6 +439,12 @@ def test_a_file_the_node_cannot_make_says_why():
     said = node(FILES + """ANSWERS['frame/cell.png'] = () => 404; ANSWERS.body = { detail: 'No satellite picture covers these cells yet.' };
       await boot(); await press('tab', 'files'); await press('save', 'frame/cell.png'); out([panel(), SAVED]);""")
     assert "No satellite picture covers these cells yet." in said[0] and said[1] == [], said
+
+
+def test_a_file_that_breaks_off_halfway_is_said_and_nothing_is_saved():
+    said, saved = node(FILES + """globalThis.fetch = async (url, opt) => Object.assign(await plain(url, opt), { blob: async () => { throw new TypeError('cut short'); } });
+      ANSWERS['frame/cell.svg'] = {}; await boot(); await press('tab', 'files'); await press('save', 'frame/cell.svg'); await tick(); out([panel(), SAVED]);""")
+    assert "The node did not answer." in said and saved == [], (said, saved)
 
 
 def test_enter_past_the_date_line_measures_from_where_the_node_counts():
