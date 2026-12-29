@@ -4,6 +4,8 @@ export const SLOW = 50;            /* ms: half the time a drawing moves goes to 
 const QUICK = 25;           /* ms: a plain colour on a quick machine. At 50 it would leave the drawing no time of its own */
 const TRIES = 5;
 const PATIENCE = 180000;    /* ms: how long a machine that is slow at everything gets to become quick */
+const AFTER = 30000;        /* ms: the same once a check of this run has failed for it. The run is red by then, so waiting longer cannot help it */
+let patience = PATIENCE;
 
 /* Counted by time: half of it goes to frames shorter than this. */
 export const middle = gaps => { const g = gaps.sort((a, b) => a - b); let left = g.reduce((a, b) => a + b, 0) / 2; return g.find(ms => (left -= ms) <= 0) ?? null; };
@@ -23,10 +25,11 @@ export const bare = async (page, { width, height }, of = middle) => {
 };
 
 /* A quick reading passes. A slow one counts against the drawing only when a plain colour is quick right after it, and TRIES of those
-   are a slow drawing. While the plain colour is slow too it is read again, and a machine that stays slow fails under its own name.
+   are a slow drawing. While the plain colour is slow too it is read again, and a machine that stays slow fails under its own name,
+   also when a plain colour was quick once or twice in between.
    `slow` is the longest `frame` may say, for a check with a limit of its own. */
 export const timed = async ({ frame, plain, wait, now, slow = SLOW }) => {
-  const gaps = [], plains = [], end = now() + PATIENCE;
+  const gaps = [], plains = [], start = now();
   let against = 0;
   for (;;) {
     gaps.push(await frame() ?? Infinity);
@@ -34,7 +37,7 @@ export const timed = async ({ frame, plain, wait, now, slow = SLOW }) => {
     plains.push(await plain());
     if (plains.at(-1) <= QUICK) against += 1;
     if (against >= TRIES) return { verdict: 'slow', gaps, plains };
-    if (now() > end) return { verdict: against ? 'slow' : 'slow machine', gaps, plains };
+    if (now() - start > (plains.at(-1) <= QUICK ? PATIENCE : patience)) { patience = AFTER; return { verdict: 'slow machine', gaps, plains }; }
     await wait(4000);
   }
 };
