@@ -241,6 +241,32 @@ LATER = """const held = () => { const q = []; const ask = o => new Promise((yes,
 """
 
 
+def test_a_note_is_drawn_in_the_colour_its_map_gives_that_number():
+    known, unknown = node(LATER + """await boot(); const colour = () => MADE[0].src.marks.data.features[0].properties.colour, a = colour();
+      ANSWERS['place/maps'].palette = {}; globalThis.getComputedStyle = () => ({ getPropertyValue: () => ' #eeeeee' }); await again(); out([a, colour()]);""")
+    assert known == "#ff0000" and unknown == "#eeeeee", (known, unknown)
+
+
+def test_the_second_map_is_made_in_a_box_that_is_already_on_the_page():
+    """A map made in a hidden box takes a size of its own and keeps it. Both follow when the page changes size."""
+    hidden, sized = node("""const Fake = maplibregl.Map, was = [], did = [];
+      maplibregl.Map = class extends Fake { constructor(o) { super(o); was.push(o.container.hidden); } resize() { did.push(MADE.indexOf(this)); } };
+      await boot(); press('seam'); did.length = 0; press('tab', 'layers'); out([was, did]);""")
+    assert hidden[-1] is False and len(hidden) == 2, hidden
+    assert sorted(sized) == [0, 1], sized
+
+
+def test_nothing_is_said_about_reading_before_the_node_has_answered():
+    early, late = node(LATER + """STORE.planetai_admin = 'a word'; const all = Object.keys(ANSWERS), had = all.map(p => ANSWERS[p]), [q, ask] = held();
+      for (const p of all) ANSWERS[p] = ask;
+      boot(); await tick(); const a = shown();
+      all.forEach((p, i) => { ANSWERS[p] = had[i]; });
+      for (let i = 0; i < q.length; i += 1) { const p = all.filter(k => q[i].url.includes(k)).sort((x, y) => y.length - x.length)[0], v = had[all.indexOf(p)]; q[i].yes(typeof v === 'function' ? v({ url: q[i].url }) : v); await tick(); }
+      out([a, shown()]);""")
+    assert "unlock" not in early and "only read" not in early, early
+    assert "read from the plan of 6 Sept 2026" in late, late
+
+
 def test_the_split_view_starts_from_the_plan_and_falls_back_to_the_streets():
     plan, streets = node(LATER + """await boot(); press('seam'); const a = [$('nx-map-credit').textContent, $('nx-map-seam').attrs['aria-valuetext']];
       press('seam'); ANSWERS['place/geojson'] = {type: 'FeatureCollection', features: []}; await again(); press('seam');

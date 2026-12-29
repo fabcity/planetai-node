@@ -305,6 +305,7 @@
     if (!at && over) { over.remove(); over = null; }
     if (at && !over && map) {
       const all = sources(), held = { imagery: all.imagery, cells: all.cells, node: all.node };
+      drawnBy('over').hidden = false;                 /* a map takes its size from its box when it is made */
       over = new maplibregl.Map({ ...options('over', held), center: map.getCenter(), zoom: map.getZoom(), interactive: false });
     }
     const frame = drawnBy('frame');
@@ -352,7 +353,7 @@
   const note = () => {
     const km = got.km[state.size], out = [];
     if (got.edge) out.push(`${num(Math.round(got.edge))} m cells`);
-    if (km && km.map_at) out.push(`plan of ${date(km.map_at)}`);
+    if (km && km.map_at) out.push(`read from the plan of ${date(km.map_at)}`);
     return out.join(' · ');
   };
   function missing() {
@@ -505,7 +506,7 @@
     if (!state.base || !holds(state.base)) state.base = (bases()[0] || [''])[0];
     if (state.base !== 'satellite' && state.year) noYear();
     if (state.seam && !(under() && holds('satellite'))) seam(0);     /* a side is gone: the seam closes, and the rest of the page is written without it */
-    const locked = !got.node && NX.state.viewOnly && !state.failed.includes('its own cell'), frame = drawnBy('frame');
+    const locked = !got.node && NX.state.viewOnly && NX.state.phase !== 'loading' && !state.failed.includes('its own cell'), frame = drawnBy('frame');
     const none = !locked && got.meta && got.plan && !bases().length;
     const empty = locked ? `<p>${esc(NX.need(['token']))}</p>` : none ? '<p>This node holds nothing to draw the map with yet.</p>' : '';
     drawnBy('meta').textContent = note();
@@ -579,13 +580,14 @@
     full: () => NX.go(state.full ? address() : 'map/full'),
   };
   const action = name => DOES[name] || (parts.find(p => p.does && p.does[name]) || { does: {} }).does[name];
+  const resize = () => { for (const m of [map, over]) if (m) m.resize(); };
   function pressed(ev) {
     const t = ev.target.closest && ev.target.closest('[data-do]');
     const does = t && action(t.dataset.do);
     if (!does) return;
     does(t.dataset.v);
     render();
-    if (map) map.resize();
+    resize();
   }
   const centre = () => { const c = within(map.getCenter()); return [c.lng, c.lat]; };
   /* Escape goes back one step: the drawing, the tool, the panel, the full screen. Enter puts a point in the middle of the map. */
@@ -596,7 +598,7 @@
     if (ev.key === 'Escape') {
       if (parts.some(p => p.escape && p.escape())) return took();
       if (state.tool !== 'read') { DOES.tool('read'); return took(); }
-      if (state.panel) { state.panel = false; took(); if (map) map.resize(); return; }
+      if (state.panel) { state.panel = false; took(); resize(); return; }
       if (state.full) NX.go(address());
       return;
     }
@@ -642,7 +644,7 @@
     if (what === 'cell' && SIZES.includes(size) && Number(n) > 0) { state.size = size; state.cell = Number(n); state.panel = true; }
     else if (!what) state.cell = 0;
     putAway(); render(); redraw();
-    if (map) map.resize();
+    resize();
   }
   async function draw() {
     drawnBy('kick').textContent = NX.caps(['Map', (NX.data.health || {}).city].filter(Boolean).join(' · '));
