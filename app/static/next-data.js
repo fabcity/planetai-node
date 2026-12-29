@@ -554,7 +554,7 @@ const NXData = (() => {
     const [own, series] = await Promise.all([Promise.all(reads.map(k => NX.kept(at[k] || k, was[k]))),
       Promise.all(names.map(m => NX.kept(`series?metric=${encodeURIComponent(m)}&hours=24`, was.series[m])))]);
     if (mine !== asked) return;
-    if (NX.auth().authorization !== key) { extra = null; return load(); }   /* the node refused the token on the way: ask again as who is left */
+    if (NX.auth().authorization !== key) return draw();   /* the node refused the token on the way: what it read goes now, and the page asks again as who is left */
     extra = { ...Object.fromEntries(reads.map((k, i) => [k, own[i][0]])), series: Object.fromEntries(names.map((m, i) => [m, series[i][0]])) };
     missedOwn = own.concat(series).some(([, missed]) => missed);
     late();

@@ -187,6 +187,21 @@ def test_scenes_a_token_read_go_when_the_node_refuses_the_token():
     assert got == ["own", "own", "sheets", "ready", True], got
 
 
+OPENED = """const own = opt => !!(opt.headers || {}).authorization;
+      all.layers = () => ({ layers: [{ ...layer('heat'), issue: 'heat' }], as_of: new Real(NOW).toISOString(), kind: 'home' });
+      all.issues = opt => ({ issues: own(opt) ? { heat: { unit: '°C', dp: 0, stack: { room: { value: 40 } } } } : {} });
+      SCENES = [scene('feels', { figure: { value: 34, unit: '°C' } })]; await start(); const before = stage();
+      all.wall = 'down'; localStorage.setItem('planetai_act', 'x'); await advance(6 * 60000); const mine = stage();"""
+
+
+def test_a_figure_a_token_read_leaves_an_open_scene_when_the_token_is_refused():
+    """The scene came with no token and the Wall does not answer. What a token added to it goes with the token."""
+    for refusal in ("all.alerts = 401; await advance(6 * 60000);", "all['place/gaps'] = 401; await NX.get('place/gaps').catch(() => {}); await advance(1000);"):
+        before, mine, after, who = node(OPENED + refusal + "out([before, mine, stage(), NX.state.viewOnly]);")
+        assert "40°C" not in before and "40°C" in mine, (refusal, mine[-600:])
+        assert who is True and "40°C" not in after and 'data-k="feels"' in after, (refusal, after[-600:])
+
+
 def test_scenes_asked_for_with_a_refused_token_are_not_drawn_when_they_come_late():
     got = node(KEYED + """await start(); const real = globalThis.fetch; let let_go = null;
       const slow = all.wall; globalThis.fetch = (u, o) => (String(u).startsWith('/wall') && !let_go
@@ -303,6 +318,15 @@ def test_the_first_kilometre_is_waited_for_longer_than_the_rest():
 def test_with_no_token_the_kilometre_is_not_asked_for():
     asked_, h = node(KMS + "ANSWERS.alerts = 401; localStorage.removeItem('planetai_act'); await start(); NX.state.viewOnly = true; await advance(6 * 60000); out([asked, stage()]);")
     assert asked_ == 0 and 'data-kind=' not in h, (asked_, h)
+
+
+def test_a_late_no_to_an_older_token_leaves_the_cells_a_newer_one_read():
+    h = node(KMS + """localStorage.setItem('planetai_act', 'old'); const real = globalThis.fetch; let no = null;
+      globalThis.fetch = (u, o) => (String(u).startsWith('/place/kilometre') && !no ? new Promise((_, bad) => { no = () => bad(new TypeError('late')); }) : real(u, o));
+      await start(); const held = !!no; localStorage.setItem('planetai_act', 'new'); await advance(6 * 60000); const a = stage();
+      no(); await settle(); fire('resize'); NX.emit('frame'); await settle(); out([held, a, stage()]);""")
+    assert h[0] and 'data-kind=' in h[1], h[1][:600]
+    assert 'data-kind=' in h[2], h[2][:600]
 
 
 def test_cells_already_read_are_not_drawn_on_a_screen_that_lost_its_token():

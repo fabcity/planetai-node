@@ -105,9 +105,10 @@ const NX = (() => {
 
   const shut = e => e.status === 401 || e.status === 403;
   async function live() {
-    const may = !!token(), own = (path, was) => (may ? kept(path, was) : [null, false]);   /* missed: which of the two did not arrive this time */
+    const by = token(), may = !!by, own = (path, was) => (may ? kept(path, was) : [null, false]);   /* missed: which of the two did not arrive this time */
     const [health, layers, issues, alerts, actions] = await Promise.allSettled([get('health'), get('layers'), get('issues'),
       own('alerts?limit=500', data.alerts), own('actions?limit=2000', data.actions)]);
+    if (by !== token()) return live();   /* the token went on the way: every answer is asked for again as who is left */
     if (health.status === 'fulfilled') data.health = health.value;
     state.viewOnly = !token();
     if (state.viewOnly) data.alerts = data.actions = null;

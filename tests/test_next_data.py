@@ -378,6 +378,18 @@ def test_what_a_token_read_goes_at_once_when_the_node_refuses_it_elsewhere():
     assert asked == 1, "asked again once, as who is left"
 
 
+def test_what_a_token_read_goes_at_once_when_datas_own_read_is_refused():
+    """One of Data's own reads is refused, and the answers asked again as who is left are still to come."""
+    a, b, again = node("""const obs = [{sensor_id: 'a', name: 'Private source', kind: 'model', metric: 'pm25', value: 1, ts: AS_OF}];
+      ANSWERS.observations = obs; await wake(); const a = html('age'); const real = globalThis.fetch; let held = 0;
+      const mine = o => !!((o || {}).headers || {}).authorization;
+      globalThis.fetch = (u, o) => (String(u).startsWith('/observations') && !mine(o) ? (held++, new Promise(() => {})) : real(u, o));
+      ANSWERS.rho = o => (mine(o) ? 401 : {window_days: 30, alerts_act: 0, acted: 0});
+      ANSWERS.layers = {...ANSWERS.layers, as_of: '2026-10-06T12:00:00Z'}; await NX.load(); await settle(); await settle(); out([a, html('age'), held]);""")
+    assert "Private source" in a and "Private source" not in b, b[:600]
+    assert again >= 1
+
+
 def test_an_early_answer_to_went_quiet_never_lands_on_a_later_press():
     got = node("""await wake(); const real = NX.get, waits = []; NX.get = p => (p.startsWith('layers?quiet') ? new Promise((yes, no) => waits.push([yes, no])) : real(p));
       press('quiet', 'P1D'); press('quiet', ''); press('quiet', 'P1D'); await settle();

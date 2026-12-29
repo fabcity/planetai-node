@@ -19,7 +19,8 @@ const NXWall = (() => {
   const tall = () => innerHeight > innerWidth * 1.05;
   const layers = () => ((NX.data.layers || {}).layers) || [];
   const layerOf = key => layers().find(l => l.key === key);
-  const issueOf = l => (l && (((NX.data.issues || {}).issues) || {})[l.issue]) || null;
+  let told = null;     /* the token the node's figures were read with: they are nobody else's */
+  const issueOf = l => (l && told === bearer() && (((NX.data.issues || {}).issues) || {})[l.issue]) || null;
   const community = () => (NX.data.layers || {}).kind === 'community';
   const colourOf = hue => String(hue || '').replace('--d-', '');     // the node's hue; the sheet of styles gives it a colour
 
@@ -263,7 +264,7 @@ const NXWall = (() => {
   function fetchPlan() {
     if (NX.state.viewOnly || planning) return;
     const by = bearer();
-    planning = NX.get('place/kilometre').then(got => { if (by === bearer()) { plan = got; version++; render(); } }, () => { plan = null; });
+    planning = NX.get('place/kilometre').then(got => { if (by === bearer()) { plan = got; version++; render(); } }, () => { if (by === bearer()) plan = null; });
   }
 
   /* what stands beside the sentence in place of a figure */
@@ -382,7 +383,13 @@ const NXWall = (() => {
     fetchWall();
   }
   /* a scene that stays while the node is not answering stays with the figures it came with */
-  const stand = () => { for (const s of scenes) s.stood = s.stood || issueOf((s.layers || []).map(l => layerOf(l.key)).find(Boolean)); };
+  function stand() {
+    const by = bearer();
+    for (const s of scenes) {
+      if (s.stood && s.by !== by) { s.stood = null; faces = new Map(); version++; }          /* and only for the token that read them */
+      if (!s.stood) { s.stood = issueOf((s.layers || []).map(l => layerOf(l.key)).find(Boolean)); s.by = by; }
+    }
+  }
   function render() {
     putAway(); stand();
     if (on && scenes.some(s => s.k === 'kilometre')) fetchPlan();          /* once after each answer, and only with a token */
@@ -491,7 +498,7 @@ const NXWall = (() => {
 
   /* Every round of the node is a round of the Wall: the same five minutes, and none while the screen is hidden. */
   NX.on('data', () => {
-    faces = new Map(); version++;
+    faces = new Map(); version++; told = bearer();
     if (NX.state.phase === 'refused') { scenes = []; plan = null; }
     if (!on) return;
     if (!asking && (!good || Date.now() - asked >= 60000)) fetchWall();
