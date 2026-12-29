@@ -282,9 +282,9 @@ class H(preview.H):
             if u.path.startswith("/ground/imagery/") and "/ground/imagery/tile" in TABS:
                 return self.send(200, *TABS["/ground/imagery/tile"](q))
             return self.send(204, b"", "application/octet-stream")
-        if u.path in TABS:
-            out = TABS[u.path](q)                  # a file comes with its type
-            return self.send(200, *out) if isinstance(out, tuple) else self.send(200, out)
+        said = answers.ask(TABS, u.path, q)
+        if said:
+            return self.send(*said)
         return super().do_GET()
 
     def written(self, method):

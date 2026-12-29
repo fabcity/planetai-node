@@ -20,10 +20,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def ask(base, path, body=None):
+def ask(base, path, body=None, method=None):
     """(status, the answer): JSON where it is JSON."""
     req = urllib.request.Request(base + path, data=None if body is None else json.dumps(body).encode(),
-                                 headers={"content-type": "application/json"})
+                                 headers={"content-type": "application/json"}, method=method)
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
             code, raw = r.status, r.read()
@@ -173,6 +173,27 @@ def not_now(base):
     return kinds
 
 
+def notes(base):
+    """A note changes and goes the way it does on the node: whoever holds an older one is shown the newer."""
+    at = {"type": "Point", "coordinates": [0, 0]}
+    status, said = ask(base, "/place/maps/1/marks", {"geometry": at, "properties": {"kind": "note", "note": "one"}, "actor": "wayan"})
+    assert status == 200, said
+    first = said["mark"]
+    note = f"/place/marks/{first['id']}"
+    seen = [first["updated_at"]]
+    for words in ("two", "three"):
+        status, said = ask(base, note, {"seen": seen[-1], "note": words}, "PATCH")
+        assert (status, said["mark"]["note"]) == (200, words), said
+        seen.append(said["mark"]["updated_at"])
+    assert len(set(seen)) == 3, seen
+    for method, path, body in (("PATCH", note, {"seen": seen[0], "note": "four"}),
+                               ("DELETE", f"{note}?seen={urllib.parse.quote(seen[0])}", None)):
+        status, said = ask(base, path, body, method)
+        assert status == 409 and said["detail"]["say"]["en"] and said["detail"]["mark"]["note"] == "three", (method, status, said)
+    assert ask(base, f"{note}?seen={urllib.parse.quote(seen[-1])}", method="DELETE")[0] == 200
+    assert first["id"] not in [m["id"] for m in ask(base, "/place/maps/1/marks")[1]["marks"]]
+
+
 # The signal to stop, sent from the inside of the lock that starts a request's thread: an exception raised there leaves
 # the lock as a RuntimeError, and a server takes that for one request that went wrong and goes on. It is sent from the
 # server's own thread as that starts, or from the thread of the first request that waits on that lock.
@@ -224,6 +245,7 @@ with ThreadPoolExecutor(8) as pool:
     sets = {(k, p): pool.submit(every, k, p) for k in ("home", "community") for p in ("own", "all", "none")}
     more = [pool.submit(served, "home", "own", several, "", "--cells", "7"),
             pool.submit(served, "community", "own", lambda base: several(base, 19, None), "", "--cells", "19"), pool.submit(served, "home", "all", answers), pool.submit(served, "community", "own", nobody_answers),
+            pool.submit(served, "home", "own", notes),
             pool.submit(stops_halfway, "server_bind"), pool.submit(stops_halfway, "process_request")]
     held = [pool.submit(served, "home", "own", not_now, "", "--capture", f"node1-2026-10-06-{c}") for c in ("events", "figures")]
     sets = {k: v.result() for k, v in sets.items()}
