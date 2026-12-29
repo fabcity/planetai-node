@@ -103,6 +103,17 @@ console.log(JSON.stringify({full, unsaved, after, back, n: pagesLoad()[0].tiles.
 assert got["full"]["said"] is False and "data-back-place" not in got["full"]["html"], got["full"]["said"]
 assert "24 places is the most" in got["full"]["html"].split("ON THIS PAGE")[0], "a full page says why the place cannot come back"
 assert got["unsaved"] is False and got["after"] and got["back"] is True and got["n"] == 23, got
+# a page past the fourth is not one this page shows, and it is counted all the same
+got = node("""const many = n => Array.from({length: n}, (_, i) => ({key: 'k|' + i, kind: 'value', w: 1})), me = n => ({id: 'x-ab12', name: 'X', tiles: many(n)});
+pagesSave([me(24)]); NXPages.drop('x-ab12', 3); pagesSave([...'abcd'].map(c => ({id: c, name: c, tiles: []})).concat(me(24)));
+console.log(JSON.stringify([NXPages.restore('x-ab12'), JSON.parse(STORE['planetai_pages_v1'])[4].tiles.length]));""")
+assert got == [False, 24], got
+# what the page cannot read is not drawn, and stays where it is while the places around it move
+got = node("""const t = k => ({key: k, kind: 'value', w: 1}), keys = () => pagesLoad()[0].tiles.map(x => (x && x.key) || 0);
+pagesSave([{id: 'x-ab12', name: 'X', tiles: [null, t('a|1'), {odd: 1}, t('b|2'), t('c|3')]}]);
+NXPages.move('x-ab12', 1, -1); const moved = keys(); NXPages.drop('x-ab12', 1); const dropped = keys();
+NXPages.restore('x-ab12'); const back = keys(); NXPages.move('x-ab12', 2, 1); console.log(JSON.stringify([moved, dropped, back, keys()]));""")
+assert got == [[0, "b|2", 0, "a|1", "c|3"], [0, "b|2", 0, "c|3"], [0, "b|2", 0, "a|1", "c|3"], [0, "b|2", 0, "a|1", "c|3"]], got
 print("  · a place that could not go back can still be brought back")
 
 got = node("""NX.data.issues.metrics.m_fine = {issue: 'aa', label: 'fine'};

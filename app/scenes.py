@@ -137,6 +137,11 @@ def _sheet(layer: dict) -> dict:
 NO_SOURCE = dict.fromkeys(LOCS, "")       # a pack's own scene: its name is the title, and no other source is known
 
 
+def _reading(r: dict) -> tuple:
+    """What makes two readouts the same reading: an equal figure from another source, or in another unit, is another."""
+    return r.get("metric"), r.get("value"), r.get("unit"), r.get("source")
+
+
 class _Wall:
     def __init__(self, wall: dict, layers: list, issues: list, now: datetime):
         self.w, self.layers, self.now = wall, layers, now
@@ -144,12 +149,14 @@ class _Wall:
         self.sections = [s for s in issues if s.get("section") and s.get("wall")]
         self.out: list[dict] = []
         self.used: set[str] = set()      # the issues a scene above has drawn
-        self.told: set = set()           # the readings a scene above tells, as (metric, value)
+        self.told: set = set()           # the readings a drawn scene tells, each by _reading()
+        self.taken: set = set()          # what the scene being made has read so far: told once it is drawn
 
     def add(self, k, hue, title, value, unit, word, says, src, issue=None, at=None, data=None):
         mine = [_sheet(x) for x in self.layers if issue and x.get("issue") == issue]
         it = self.issues.get(issue) or {}
         self.used.update([issue] if issue else [])
+        self.told |= self.taken
         self.out.append({"k": k, "hue": f"--d-{hue}", "title": title, "figure": {"value": value, "unit": unit},
                          "word": word, "says": says, "src": src,
                          "at": at or (it.get("time") or {}).get("at"), "layers": mine, "data": data})
@@ -159,7 +166,7 @@ class _Wall:
         r = next((r for r in rows if r.get("metric") == metric), None)
         if not r or not _num(r.get("value")):
             return None
-        self.told.add((metric, r["value"]))
+        self.taken.add(_reading(r))
         return r
 
     def cell(self, key, place):
@@ -683,7 +690,7 @@ class _Wall:
                       for x in it.get("readouts") or [] if _num(x.get("value"))]
             if not at_each:
                 drawn = [x for x in it.get("readouts") or [] if _num(x.get("value"))][:MOST]
-                self.told.update((x.get("metric"), x["value"]) for x in drawn)
+                self.taken = {_reading(x) for x in drawn}
             self.add(f"issue-{key}", hue, name, _round(value, dp), unit or "",
                      "example" if it.get("example") else prov if prov in PROVS else "partial",
                      _told(title, name, it.get("about")), dict(NO_SOURCE), key,
@@ -691,12 +698,11 @@ class _Wall:
 
     def section_scenes(self):
         for sec in self.sections:
-            rows = [r for r in sec.get("readouts") or [] if _num(r.get("value")) and not _stale(r)]
+            # a pack can put one reading on an issue and in a section of its own: one scene tells it
+            rows = [r for r in sec.get("readouts") or []
+                    if _num(r.get("value")) and not _stale(r) and _reading(r) not in self.told]
             r = next(iter(rows), None)
             if not r:
-                continue
-            # a pack can put one reading on an issue and in a section of its own: one scene tells it
-            if (r.get("metric"), r["value"]) in self.told:
                 continue
             title, label = _same(sec.get("title") or sec.get("id")), _same(r.get("label") or r.get("metric"))
             self.add(f"section-{sec['id']}", "ground", title, _round(r["value"], r.get("dp", 0)), r.get("unit") or "",
@@ -725,6 +731,7 @@ def scenes(wall: dict, layers: list, issues: list, now: datetime, kind: str) -> 
     s.sheets()
     if _current(issues):
         for name in ORDER:
+            s.taken = set()
             getattr(s, name)()
     if not placewords.is_house(kind):
         for scene in s.out:

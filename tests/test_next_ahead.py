@@ -5,6 +5,7 @@ Run with node against a stand-in for the page. The forecast is a recorded answer
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -142,8 +143,10 @@ def the_tabs_leave_out_a_hidden_part():
       use('next-now.js'); await wake(); E('nx-now').hidden = false; globalThis.innerHeight = 800; document.documentElement.scrollHeight = 2400; globalThis.scrollY = 1600;
       const marked = () => links.filter(l => l.attrs['aria-current']).map(l => l.attrs.href);
       E('nx-numbers').hidden = true; await fire('scroll'); const without = marked();
-      E('nx-numbers').hidden = false; await fire('scroll'); out([without, marked()]);""")
-    assert got == [["#nx-next"], ["#nx-numbers"]], got
+      E('nx-numbers').hidden = false; await fire('scroll'); const there = marked();
+      globalThis.getComputedStyle = () => ({}); const hit = links[3]; press('nx-tabs', s => (s === 'a' ? hit : null));   // pressed, and then the part goes
+      E('nx-numbers').hidden = true; await fire('scroll'); out([without, there, marked()]);""")
+    assert got == [["#nx-next"], ["#nx-numbers"], ["#nx-next"]], got
 
 
 def the_clock_moves_and_a_chosen_hour_stays():
@@ -218,7 +221,8 @@ def a_warning_day_still_running():
     assert 'data-cross="swell"' not in html, "a key to an hour the chart does not have"
     text, html = node(quiet % ("['2026-11-02', '2026-11-04']", early))
     assert "Big swell should pass 2.5 m tomorrow." in text, text[:300]
-    assert "the day that ends at 06:00 and tomorrow" in text and 'data-cross="swell"' in html
+    assert "the day that ends at 06:00 and tomorrow" in text
+    assert 'data-cross="swell"' not in html and 'nx-ah-watch on' in html, "it stands out, and is no key to an hour the chart does not have"
     # an answer kept from before 06:00 says nothing of that day once it has ended
     text, html = node(quiet % ("['2026-11-02']", late))
     assert "Nothing it watches for is expected" in text and "ends at" not in text, text[:300]
@@ -230,10 +234,76 @@ def a_source_with_nothing_yet():
     assert "Open-Meteo Marine forecast: nothing has arrived from it yet." in got, got[-600:]
 
 
+def the_day_the_clocks_change():
+    """Madrid, 25 October 2026: a day of 25 hours, with two o'clock twice."""
+    moved = """const M = JSON.parse(JSON.stringify(FULL).replaceAll('2026-11-05', '2026-10-27').replaceAll('2026-11-04', '2026-10-26').replaceAll('2026-11-03', '2026-10-25').replaceAll('2026-11-02', '2026-10-24'));
+      ANSWERS.health.tz = 'Europe/Madrid'; ANSWERS.layers.as_of = '2026-10-25T04:30:00Z';"""
+    html = node(moved + "ANSWERS.forecast = M; await wake(); out(next());")
+    six, noon = [float(x) for x in re.findall(r'text-anchor="middle" x="([\d.]+)" y="[\d.]+">(?:06|12)</text>', html)[:2]]
+    second = float(re.search(r'class="nx-ah-rule" d="M([\d.]+) 6V', html).group(1))
+    assert abs((second - six) / (noon - six) * 6 - 18) < .1, "06:00 stands an hour early on the day with 25 hours"
+    text = node(moved + """M.days.forEach(d => Object.values(d.rows).forEach(r => { if (r.state) { r.state = 'under'; r.hours_over = 0; } }));
+      M.watches = [{key:'swell', label:{en:'Big swell'}, line:2.5, unit:'m', sources:['x'], day_starts:6, crosses:['2026-10-24']}];
+      ANSWERS.forecast = M; await wake(); out(plain(next()));""")
+    assert "in the day that ends at 06:00" in text, "05:30 is still before 06:00: " + text[:200]
+
+
+def a_scale_of_any_size():
+    for top in ("1e4", "1e9", "1e17", "1e200"):
+        html = node(f"""const f = JSON.parse(JSON.stringify(FULL)); f.figures[0].hours.forEach((h, i) => {{ h.value = i % 2 ? 0 : {top}; }});
+          f.figures = f.figures.slice(0, 1); ANSWERS.forecast = f; await wake(); out(next());""")
+        assert 2 <= html.count('class="nx-ay"') <= 9, (top, html.count('class="nx-ay"'))
+    html = node("""const f = JSON.parse(JSON.stringify(FULL)); f.figures[0].hours.forEach((h, i) => { h.value = 1e17 + i % 2 * 16; });
+      f.figures = f.figures.slice(0, 1); ANSWERS.forecast = f; await wake(); out(next());""")
+    assert html.count('class="nx-ay"') <= 9
+
+
+def a_node_that_answers_badly_is_asked_again():
+    again = "const real = Date.now; Date.now = () => real() + 11 * 60e3; NX.emit('data', NX.data); await settle();"
+    got = node("ANSWERS['layers/heat/hours'] = {key:'heat', model:false, hours: hours(-8, 5, 30.4)}; await wake(); ANSWERS['layers/heat/hours'] = 503;" + again
+               + "NX.emit('data', NX.data); await settle(); out([next(), asked('forecast')]);")
+    assert "data-heard=" in got[0] and got[1] == 3, "a 503 is a bad moment: the hours stay and it is asked again"
+
+
+def what_a_trusted_reader_saw_goes_at_once():
+    row = "{sensor:'Bedroom', indoor:true, metric:'t', unit:'°C', today:{low:26,high:31,shown:true}, tomorrow:null, why:null}"
+    # nothing of it waits for the new answers, which here never come
+    trusted = "NX.state.viewOnly = false; ANSWERS.insights = {insights: [%s]}; ANSWERS.predict = {state:'ok', model:{name:'M'}, rows:[%s]};" % (ONE % "null", row)
+    never = "const get = NX.get; NX.get = () => new Promise(() => {});"
+    got = node(f"""await wake(); {trusted} NX.emit('data', NX.data); await settle(); const saw = next().includes('Bedroom') && numbers().length > 0;
+      {never} NX.state.viewOnly = true; NX.emit('data', NX.data); await settle(); out([saw, next().includes('Bedroom'), numbers().length > 0, next().includes('data-heard')]);""")
+    assert got == [True, False, False, False], got
+    # an answer asked for as a trusted reader that comes after the token went is not shown, and the page asks again
+    got = node(f"""await wake(); {trusted} NX.emit('data', NX.data); await settle(); const real = Date.now; Date.now = () => real() + 11 * 60e3; const get = NX.get, held = []; NX.get = p => new Promise(r => held.push(() => r(get(p)))); NX.emit('data', NX.data); await settle();
+      const answers = held.splice(0); NX.state.viewOnly = true; NX.emit('data', NX.data); await settle();
+      answers.forEach(f => f()); await settle(); const late = [next().includes('Bedroom'), numbers().length > 0], again = held.length;
+      NX.get = get; Object.assign(ANSWERS, {{insights: {{insights: []}}, predict: 404}}); held.splice(0).forEach(f => f()); await settle();
+      out([answers.length, late, again, next().includes('<svg'), next().includes('Bedroom')]);""")
+    assert got == [3, [False, False], 3, True, False], got
+
+
+def the_rooms_say_the_day_the_model_was_run_for():
+    row = "{sensor:'Bedroom', indoor:true, metric:'t', unit:'°C', today:{low:26,high:31,shown:true}, tomorrow:{low:25,high:32,shown:true}, why:null}"
+    said = lambda origin: node(f"ANSWERS.predict = {{state:'ok', model:{{name:'M'}}, origin:'{origin}', rows:[{row}]}}; await wake(); out(plain(next()));")
+    now = said("2026-11-03")
+    assert "26 to 31 °C today" in now and "25 to 32 °C tomorrow" in now
+    old = said("2026-11-02")
+    assert "25 to 32 °C today" in old and "26 to 31" not in old, "yesterday's run read as today's"
+    assert "Bedroom" not in said("2026-10-30")
+
+
+def a_zero_is_a_reading():
+    flat = node("""ANSWERS.insights = {insights: [{key: 'k', pack: null, figure: {value: 1, unit: '', dp: 0, model: false}, says: {en: 'S'}, from: {since: '2026-11-01', to: '2026-11-03', status: 'on_time', word: {en: 'this week'}},
+      opens: null, draw: {shape: 'lag', start: '2026-10-27T09:00:00+08:00', series: {a: Array.from({length: 24}, (_, i) => i % 6 - 3), b: Array(24).fill(null)}}}]}; await wake(); out(numbers());""")
+    lines = re.findall(r'<path class="nx-ah-line" d="M([^"]*L[^"]*)"', flat)
+    assert len(lines) == 1, "a line broken wherever the value was 0"
+
+
 def main():
     for check in (the_clock_moves_and_a_chosen_hour_stays, a_forecast_every_three_hours, a_route_that_fails_keeps_what_was_read,
                   a_warning_for_a_day_ahead, a_warning_day_still_running, a_source_with_nothing_yet, the_tabs_leave_out_a_hidden_part, no_forecast, dotted_after_the_last_measured, one_hour_one_reading, warnings_and_days, insights,
-                  model_only_when_ready, recording_and_reload):
+                  model_only_when_ready, recording_and_reload, the_day_the_clocks_change, a_scale_of_any_size, a_node_that_answers_badly_is_asked_again,
+                  what_a_trusted_reader_saw_goes_at_once, the_rooms_say_the_day_the_model_was_run_for, a_zero_is_a_reading):
         check()
         print(f"  {check.__name__.replace('_', ' '):50s} ok")
     print("PASS: the foot of Now")

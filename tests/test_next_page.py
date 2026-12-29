@@ -573,6 +573,16 @@ assert r[0] == 2 and "last day: 1.0 to 5.0" in r[1] and "line at 3" in r[1], ("t
 assert r[2:] == [1, 1], ("the same day is asked for again on every redraw", r)
 r = now(LASTDAY.replace("MODEL", "false"))
 assert r[2:] == [0, 0], ("a layer nobody modelled asked for hours", r)
+# the node writes the time of its page and then answers the hours: one read in between is the newest of the day
+LATE = LASTDAY.replace("MODEL", "true").replace("hours: [", "hours: [{at: hour(0), value: 3}, {at: hour(-1), value: 2}, ")
+r = now(LATE.replace("(path.match(/M/g) || []).length", "(path.match(/[ML]/g) || []).length"))
+assert r[0] == 6, ("an hour newer than the page is left out of the last day", r)
+# an answer for an hour that has passed comes after the newer one, and does not take its place
+r = now(LASTDAY.replace("MODEL", "true").split("show(d); NX.emit")[0] + """const held = [], get = NX.get; NX.get = p => (p === 'layers/other/hours' ? new Promise(r => held.push(r)) : get(p));
+const says = v => ({key: 'other', unit: 'm', dp: 1, model: true, line: 9, low: v, high: v, heard: 2, of: 24, hours: [{at: hour(2), value: v}, {at: hour(1), value: v}]});
+show(d); NX.emit('layer', 'other'); await wait(); d.layers.as_of = hour(-1); show(d); await wait();
+held[1](says(7)); await wait(); held[0](says(5)); await wait(); show(d); await wait(); console.log(JSON.stringify([held.length, text(out())]))""")
+assert r[0] == 2 and "7.0 throughout" in r[1] and "5.0 throughout" not in r[1], ("a late answer took the newer one's place", r)
 print("  · a layer from a model shows its last day, and an hour that is missing leaves a gap")
 
 ALONE = """const alone = (hour, silent) => { const d = """ + D() + """, l = d.layers.layers.find(x => x.key === 'other'); NX.state.phase = silent ? 'silent' : 'live';
