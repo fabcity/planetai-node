@@ -4,7 +4,10 @@ const PARTS = ['read', 'week', 'who', 'age', 'ledger', 'use', 'now'];
 export async function run(page) {
   const said = [], fault = x => said.push(x);
   const settled = () => page.waitForLoadState('networkidle').then(() => page.waitForTimeout(150));
-  await page.waitForSelector('#nx-data-in-week .nx-d-out, #nx-data-in-week p', { timeout: 10000 }).catch(() => fault('the week never arrived'));
+  const week = () => page.locator('#nx-data-in-week').innerText({ timeout: 1000 }).then(t => t.trim().replace(/\s+/g, ' ').slice(0, 120), () => 'nothing');
+  /* the page says it is asking until the node has answered: that sentence is not the week */
+  await page.waitForFunction(() => { const e = document.querySelector('#nx-data-in-week'); return e && e.textContent.trim() && !e.textContent.includes('Asking the node'); }, null, { timeout: 30000 })
+    .catch(async () => fault(`the week never arrived, its part says "${await week()}"`));
   await settled();
   for (const k of PARTS) {
     const open = page.locator(`#nx-data-${k} button[data-open]`);
@@ -52,7 +55,7 @@ export async function run(page) {
     await page.mouse.move(line.x + line.width / 2, plot.y + plot.height / 2);
     const byFinger = await out.textContent();
     if (byFinger !== byKey) fault(`the same hour reads "${byFinger}" under the finger and "${byKey}" under the key`);
-  } else if (await page.evaluate(() => NX.data.layers.layers.some(l => l.pack))) fault('there is no hour to read');     // without a pack nothing is read every hour
+  } else if (await page.evaluate(() => NX.data.layers.layers.some(l => l.pack))) fault(`there is no hour to read, the week says "${await week()}"`);     // without a pack nothing is read every hour
 
   const rows = () => page.locator('#nx-data-in-now .nx-d-rows').innerText();
   if (await page.locator('#nx-data [data-quiet="P1D"]').count()) {

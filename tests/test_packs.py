@@ -203,6 +203,22 @@ assert all(c["role"] in ("ambient", "enclosure", "device_health", "derived", "in
 assert len({(c["source"], c["metric"]) for c in _ch}) == len(_ch), "one declaration per source and metric"
 print(f"{len(_ch)} channel roles declared")
 
+# A unit or a reference that is not text cannot be stored, and one such row would keep every role out of the table.
+import tempfile
+from pathlib import Path
+with tempfile.TemporaryDirectory() as _d:
+    _core = _packs.CORE_CHANNELS
+    _packs.CORE_CHANNELS = Path(_d) / "channels.yml"
+    _packs.CORE_CHANNELS.write_text("- {source: made_up, metric: a, role: private, unit: {en: count}, reference: [one]}\n"
+                                    "- {source: made_up, metric: b, role: ambient, unit: count, reference: a paper}\n")
+    try:
+        _odd = {c["metric"]: c for c in _packs.channels() if c["source"] == "made_up"}
+    finally:
+        _packs.CORE_CHANNELS = _core
+assert (_odd["a"]["role"], _odd["a"]["unit"], _odd["a"]["reference"]) == ("private", None, None), _odd["a"]
+assert (_odd["b"]["unit"], _odd["b"]["reference"]) == ("count", "a paper"), _odd["b"]
+print("a channel keeps its role when its unit is not text")
+
 
 # ---------------------------------------------------------------- every alert template speaks every language the node offers
 # A Santiago or Menorca tester read English until v0.32. A rule added with only `en` would silently fall back for
