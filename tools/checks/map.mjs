@@ -3,7 +3,9 @@
 
 export const alone = true;   /* it times the map, so nothing else is drawn beside it */
 const SLOW = 50;            /* ms: half the time the map moves goes to frames shorter than this */
+const QUICK = 25;           /* ms: a plain colour on a quick machine. At 50 it would leave the map no time of its own */
 const TRIES = 5;
+const PATIENCE = 180000;    /* ms: how long a machine that is slow at everything gets to become quick */
 
 /* read in the page, so what is compared is what a person would see */
 const held = async () => {
@@ -66,6 +68,22 @@ const bare = async (page, { width, height }) => {
   }), [Math.round(width), Math.round(height)]);
   await plain.close(); await page.bringToFront();
   return Math.round(middle(gaps));
+};
+
+/* A quick reading passes. A slow one counts against the map only when a plain colour is quick right after it, and TRIES of those
+   are a slow map. While the plain colour is slow too the map is read again, and a machine that stays slow fails under its own name. */
+export const timed = async ({ frame, plain, wait, now }) => {
+  const gaps = [], plains = [], end = now() + PATIENCE;
+  let against = 0;
+  for (;;) {
+    gaps.push(await frame() ?? Infinity);
+    if (gaps.at(-1) <= SLOW) return { verdict: 'quick', gaps, plains };
+    plains.push(await plain());
+    if (plains.at(-1) <= QUICK) against += 1;
+    if (against >= TRIES) return { verdict: 'slow map', gaps, plains };
+    if (now() > end) return { verdict: against ? 'slow map' : 'slow machine', gaps, plains };
+    await wait(4000);
+  }
 };
 
 /* which words over the map lie under something else, the handle of the split view included */
@@ -197,15 +215,12 @@ export async function run(page) {
     for (const base of want.filter(b => b === 'plan' || b === 'satellite')) {
       await press(`[data-do="base"][data-v="${base}"]`);
       await page.locator('#nx-map-gl').scrollIntoViewIfNeeded();
-      /* a busy moment on this machine passes, a slow map is slow every time */
-      const box = await page.locator('#nx-map-gl').boundingBox(), gaps = [];
-      do {
-        if (gaps.length) await page.waitForTimeout(4000);
-        gaps.push(await frames(page, box) ?? Infinity);
-      } while (gaps.at(-1) > SLOW && gaps.length < TRIES);
-      const ms = gaps.map(Math.round).join(', then '), plain = await bare(page, box);
-      console.log(`  the map over the ${base}: ${ms} ms a frame, a plain colour ${plain} ms, drawn by ${drawer}`);
-      if (gaps.at(-1) > SLOW) said.push(`moving over the ${base} takes ${ms} ms a frame, and a plain colour ${plain} ms on this machine`);
+      const box = await page.locator('#nx-map-gl').boundingBox();
+      const { verdict, gaps, plains } = await timed({ frame: () => frames(page, box), plain: () => bare(page, box), wait: ms => page.waitForTimeout(ms), now: Date.now });
+      const ms = gaps.map(Math.round).join(', then '), beside = plains.length ? `, a plain colour ${plains.join(', then ')} ms` : '';
+      console.log(`  the map over the ${base}: ${ms} ms a frame${beside}, drawn by ${drawer}`);
+      if (verdict === 'slow map') said.push(`moving over the ${base} takes ${ms} ms a frame${beside} on this machine`);
+      if (verdict === 'slow machine') said.push(`this machine is too slow to time the map over the ${base}: ${ms} ms a frame${beside}. Run it again on a quieter one`);
     }
   }
 
