@@ -241,6 +241,46 @@ LATER = """const held = () => { const q = []; const ask = o => new Promise((yes,
 """
 
 
+def test_a_note_is_drawn_in_the_colour_its_map_gives_that_number():
+    known, unknown = node(LATER + """await boot(); const colour = () => MADE[0].src.marks.data.features[0].properties.colour, a = colour();
+      ANSWERS['place/maps'].palette = {}; globalThis.getComputedStyle = () => ({ getPropertyValue: () => ' #eeeeee' }); await again(); out([a, colour()]);""")
+    assert known == "#ff0000" and unknown == "#eeeeee", (known, unknown)
+
+
+def test_every_note_keeps_its_own_colour():
+    got = node(LATER + """ANSWERS['place/maps'].palette = {4: '#00e5ff', 5: '#ff3dcb'};
+      const one = ANSWERS['place/maps/1/marks'].marks[0]; ANSWERS['place/maps/1/marks'] = {marks: [{...one, id: 7, colour: 5}, {...one, id: 8, colour: 4}]};
+      await boot(); out(MADE[0].o.style.sources.marks.data.features.map(f => [f.properties.id, f.properties.colour]));""")
+    assert got == [[7, "#ff3dcb"], [8, "#00e5ff"]], got
+
+
+def test_the_second_map_is_made_in_a_box_that_is_already_on_the_page():
+    """A map made in a hidden box takes a size of its own and keeps it. Both follow when the page changes size."""
+    hidden, sized = node("""const Fake = maplibregl.Map, was = [], did = [];
+      maplibregl.Map = class extends Fake { constructor(o) { super(o); was.push(o.container.hidden); } resize() { did.push(MADE.indexOf(this)); } };
+      await boot(); press('seam'); did.length = 0; press('tab', 'layers'); out([was, did]);""")
+    assert hidden[-1] is False and len(hidden) == 2, hidden
+    assert sorted(sized) == [0, 1], sized
+
+
+def test_nothing_is_said_about_reading_before_the_node_has_answered():
+    early, late = node(LATER + """STORE.planetai_admin = 'a word'; const all = Object.keys(ANSWERS), had = all.map(p => ANSWERS[p]), [q, ask] = held();
+      for (const p of all) ANSWERS[p] = ask;
+      boot(); await tick(); const a = shown();
+      all.forEach((p, i) => { ANSWERS[p] = had[i]; });
+      for (let i = 0; i < q.length; i += 1) { const p = all.filter(k => q[i].url.includes(k)).sort((x, y) => y.length - x.length)[0], v = had[all.indexOf(p)]; q[i].yes(typeof v === 'function' ? v({ url: q[i].url }) : v); await tick(); }
+      out([a, shown()]);""")
+    assert "unlock" not in early and "only read" not in early, early
+    assert "read from the plan of 6 Sept 2026" in late, late
+
+
+def test_the_credit_names_no_date_while_the_date_is_on_its_way():
+    early, late = node(LATER + """const km = ANSWERS['place/kilometre'], [q, ask] = held(); ANSWERS['place/kilometre'] = ask;
+      boot(); await tick(); await tick(); const a = $('nx-map-credit').textContent; q.forEach(r => r.yes(typeof km === 'function' ? km({ url: r.url }) : km)); await tick(); await tick(); out([a, $('nx-map-credit').textContent]);""")
+    assert early.startswith("© OpenStreetMap contributors") and "plan of" not in early, early
+    assert late.startswith("© OpenStreetMap contributors, plan of 6 Sept 2026"), late
+
+
 def test_the_split_view_starts_from_the_plan_and_falls_back_to_the_streets():
     plan, streets = node(LATER + """await boot(); press('seam'); const a = [$('nx-map-credit').textContent, $('nx-map-seam').attrs['aria-valuetext']];
       press('seam'); ANSWERS['place/geojson'] = {type: 'FeatureCollection', features: []}; await again(); press('seam');
@@ -249,14 +289,101 @@ def test_the_split_view_starts_from_the_plan_and_falls_back_to_the_streets():
     assert "fetched 1 Sept 2026 | " in streets[0] and streets[1].startswith("Streets to the left"), streets
 
 
+def test_the_split_view_closes_when_nothing_is_left_on_its_left():
+    credit, hidden, failed = node(LATER + """META.on_disk = {...META.on_disk, vector: false}; await boot(); press('seam');
+      ANSWERS['place/geojson'] = {type: 'FeatureCollection', features: []};
+      let failed = ''; try { await again(); } catch (e) { failed = String(e); }
+      out([$('nx-map-credit').textContent, $('nx-map-seam').hidden, failed]);""")
+    assert not failed and hidden and " | " not in credit and "undefined" not in credit, (credit, hidden, failed)
+
+
+def test_the_split_view_closes_on_the_page_while_another_read_is_still_on_its_way():
+    was, now = node(LATER + """META.on_disk = {...META.on_disk, vector: false}; await boot(); press('seam');
+      const read = () => [$('nx-map-credit').textContent.includes(' | '), $('nx-map-seam').hidden, $('nx-map-over').hidden], a = read();
+      const km = ANSWERS['place/kilometre'], late = []; ANSWERS['place/kilometre'] = () => new Promise(yes => late.push(yes));
+      ANSWERS['place/geojson'] = {type: 'FeatureCollection', features: []}; ANSWERS['geo/rings'] = () => new Promise(() => {});
+      again(); await tick(); late[0]({...km({url: 'cells=small'}), map_at: '2026-10-02T00:00:00+00:00'}); await tick(); out([a, [...read(), shown().includes('read from the plan of 2 Oct 2026')]]);""")
+    assert was == [True, False, False] and now == [False, True, True, True], (was, now)
+
+
 def test_a_refusal_takes_off_the_page_what_the_token_gave():
-    """The plan and the node's own cell stay, and what the node simply failed to send stays too."""
+    """What the node did not refuse stays, and what it simply failed to send stays too."""
     before, down, shut = node(LATER + """await boot('#map/cell/small/12'); const m = MADE[0], src = n => m.src[n].data.features.length;
       const now = () => [src('cells'), src('marks'), src('node'), src('plan'), src('chosen'), $('nx-map-panel').innerHTML.includes('What can we walk to?'), HISTORY[HISTORY.length - 1]];
       const a = now(); for (const p of ['place/kilometre', 'place/maps', 'questions']) ANSWERS[p] = 'down'; await again(); const b = now();
       for (const p of ['place/kilometre', 'place/maps', 'questions']) ANSWERS[p] = 403; await again(); out([a, b, now()]);""")
     assert before[:6] == [2, 1, 1, 1, 1, True] and down == before, (before, down)
     assert shut[:6] == [0, 0, 1, 1, 0, False], shut
+
+
+def test_a_refusal_takes_off_the_ground_it_is_about():
+    """The plan, the node's own cell and the rings each go when the node refuses that read, and stay when it only fails."""
+    before, down, bare, shut, back = node(LATER + """await boot(); const m = MADE[0], src = n => m.src[n].data.features.length;
+      const now = () => [src('plan'), src('node'), src('ring'), src('cells'), $('nx-map-frame').hidden];
+      const all = ['place/geojson', 'geo/rings', 'geo/grid'], had = all.map(p => ANSWERS[p]), a = now();
+      for (const p of all) ANSWERS[p] = 'down'; await again(); const b = now();
+      ANSWERS['place/geojson'] = ANSWERS['geo/rings'] = 403; ANSWERS['geo/grid'] = had[2]; await again(); const c = now();
+      ANSWERS['geo/grid'] = 403; await again(); const d = [...now(), shown()];
+      all.forEach((p, i) => { ANSWERS[p] = had[i]; }); await again(); out([a, b, c, d, now()]);""")
+    assert before == [1, 1, 1, 2, False] and down == before, (before, down)
+    assert bare[:4] == [0, 1, 0, 2], bare
+    assert shut[:5] == [0, 0, 0, 0, True] and "Press unlock" in shut[5], shut
+    assert back == before, back
+
+
+def test_a_token_refused_on_another_tab_empties_the_map_before_it_is_seen_again():
+    """What a token gave goes at once, and what the node still sends without one comes back."""
+    before, seen, after, open_ = node(LATER + """STORE.planetai_admin = 'a word'; await boot(); const m = MADE[0], src = n => m.src[n].data.features.length;
+      const now = () => [src('plan'), src('node'), src('ring'), src('cells'), src('marks'), $('nx-map-frame').hidden];
+      const a = now(), all = ['place/geojson', 'geo/rings', 'geo/grid', 'place/kilometre', 'place/maps', 'questions'], had = all.map(p => ANSWERS[p]), [q, ask] = held();
+      NX.go('now'); await tick(); ANSWERS['only/holders'] = 403; await NX.get('only/holders').catch(() => 0);
+      all.forEach((p, i) => { ANSWERS[p] = i < 3 ? ask : 403; });
+      NX.go('map'); const b = [...now(), shown()]; await tick();
+      for (const one of q) { const i = all.findIndex(p => one.url.includes(p)); one.yes(had[i]); }
+      await tick(); const c = [NX.state.viewOnly, q.length > 2]; out([a, b, c, now()]);""")
+    assert before == [1, 1, 1, 2, 1, False], before
+    assert seen[:6] == [0, 0, 0, 0, 0, True] and "Press unlock" in seen[6], seen
+    assert after == [True, True] and open_ == [1, 1, 1, 0, 0, False], (after, open_)
+
+
+def test_ground_asked_for_with_the_token_that_was_refused_is_not_kept_and_is_asked_for_again():
+    seen, late, again_, back = node(LATER + """STORE.planetai_admin = 'a word'; await boot(); const m = MADE[0], src = n => m.src[n].data.features.length;
+      const now = () => [src('plan'), src('node'), src('ring')], all = ['place/geojson', 'geo/rings', 'geo/grid'], had = all.map(p => ANSWERS[p]), [q, ask] = held();
+      const answer = some => { for (const one of some) one.yes(had[all.findIndex(p => one.url.includes(p))]); };
+      for (const p of all) ANSWERS[p] = ask; again(); await tick(); const first = q.length;
+      NX.go('now'); await tick(); ANSWERS['only/holders'] = 403; await NX.get('only/holders').catch(() => 0);
+      for (const p of ['place/kilometre', 'place/maps', 'questions']) ANSWERS[p] = 403;
+      NX.go('map'); await tick(); const a = now(); answer(q.slice(0, first)); await tick(); const b = now(), n = q.length;
+      answer(q.slice(first)); await tick(); out([a, b, [first, n], now()]);""")
+    assert seen == [0, 0, 0] and late == [0, 0, 0], (seen, late)
+    assert again_ == [3, 6] and back == [1, 1, 1], (again_, back)
+
+
+def test_cells_asked_for_with_the_token_that_was_refused_are_asked_for_again_after_the_unlock():
+    first, unlocked, late, asked, back = node(LATER + """STORE.planetai_admin = 'a word'; await boot(); const m = MADE[0], n = () => m.src.cells.data.features.length, [q, ask] = held();
+      const answer = some => { for (const one of some) one.yes(KM(one.url)); };
+      ANSWERS['place/kilometre'] = ask; again(); await tick(); const first = q.length;
+      NX.go('now'); await tick(); ANSWERS['only/holders'] = 403; await NX.get('only/holders').catch(() => 0); NX.go('map'); await tick();
+      $('nx-admin').value = 'another word'; for (const f of $('nx-unlock').on.submit) f({preventDefault() {}}); await tick(); const open = !NX.state.viewOnly;
+      answer(q.slice(0, first)); await tick(); const late = n(), asked = q.length; answer(q.slice(first)); await tick(); out([first, open, late, asked, n()]);""")
+    assert (first, unlocked, late) == (2, True, 0), (first, unlocked, late)
+    assert asked == 4 and back == 2, (asked, back)
+
+
+def test_a_read_that_fails_after_the_unlock_is_said():
+    shut, said, back = node(LATER + """await boot(); const had = ANSWERS['geo/grid']; ANSWERS['geo/grid'] = 403; await again(); const a = shown();
+      ANSWERS['geo/grid'] = 'down'; $('nx-admin').value = 'another word'; for (const f of $('nx-unlock').on.submit) f({preventDefault() {}}); await tick(); const b = [NX.state.viewOnly, shown(), $('nx-map-empty').innerHTML];
+      ANSWERS['geo/grid'] = had; await again(); out([a, b, $('nx-map-frame').hidden]);""")
+    assert "Press unlock" in shut, shut
+    assert said[0] is False and "did not send its own cell" in said[1] and said[2] == "", said
+    assert back is False
+
+
+def test_a_map_deleted_while_its_notes_are_asked_for_leaves_the_page():
+    got = node(LATER + """ANSWERS['place/maps'] = {maps: [{id: 1, name: 'ours'}, {id: 2, name: 'more'}]}; ANSWERS['place/maps/2/marks'] = ANSWERS['place/maps/1/marks'];
+      await boot(); const n = () => MADE[0].src.marks.data.features.length, a = n(); ANSWERS['place/maps/1/marks'] = 404; await again(); const b = n();
+      ANSWERS['place/maps/2/marks'] = 'down'; await again(); out([a, b, n(), shown().includes('did not send the notes')]);""")
+    assert got == [2, 1, 1, True], got
 
 
 def test_a_refusal_takes_the_notes_off_the_map_while_another_answer_is_still_on_its_way():
@@ -336,6 +463,26 @@ def test_a_year_picture_that_does_not_open_is_said_and_put_away():
 def test_another_base_drops_the_year_that_is_still_on_its_way():
     got = node(YEARS + """press('year', '2024'); await tick(); press('base', 'plan'); press('base', 'satellite'); q[0].yes('one'); await tick(); out(see());""")
     assert got == ["", True, ""], got
+
+
+def test_the_speed_check_tells_a_slow_machine_from_a_slow_map():
+    """A slow reading counts against the map only when a plain colour is quick beside it, and a slow map never passes."""
+    prog = """import { timed } from './tools/checks/map.mjs';
+    const run = async (map, plain) => { let i = 0, j = 0, clock = 0;
+      return timed({ frame: async () => { clock += 5000; return map[Math.min(i++, map.length - 1)]; }, plain: async () => plain[Math.min(j++, plain.length - 1)],
+        wait: async ms => { clock += ms; }, now: () => clock }); };
+    const all = [await run([30], [90]), await run([70], [17]), await run([70, 70, 70, 80, 70, 40], [83]), await run([70], [83]), await run([70], [83, 17]),
+      await run([83, 67, 67, 67, 67, 50], [50]), await run([70], [33])];
+    console.log(JSON.stringify(all.map(r => [r.verdict, r.gaps.length])));"""
+    r = subprocess.run(["node", "--input-type=module", "-"], input=prog, capture_output=True, text=True, check=False, timeout=60)
+    assert r.returncode == 0, r.stderr[-1500:]
+    quick, slow_map, slow_then_quick, slow_machine, slow_once, no_room, never_room = json.loads(r.stdout)
+    assert quick == ["quick", 1] and slow_map == ["slow map", 5], (quick, slow_map)
+    assert slow_then_quick == ["quick", 6], slow_then_quick
+    assert slow_machine[0] == "slow machine" and slow_machine[1] > 5, slow_machine
+    assert slow_once[0] == "slow map", slow_once
+    assert no_room == ["quick", 6], f"a plain colour that takes the map's whole allowance is no quick machine: {no_room}"
+    assert never_room[0] == "slow machine", never_room
 
 
 for name, fn in list(globals().items()):
