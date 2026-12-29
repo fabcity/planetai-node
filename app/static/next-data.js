@@ -224,22 +224,26 @@ const NXData = (() => {
     if (!all.length && !gone.length) return `<p class="nx-d-say">${esc(NX.need(['sensor']) || 'No station sends this node a reading.')}</p>`;
     const wide = !matchMedia('(max-width: 720px)').matches, W = wide ? 1130 : 340;
     const home = all.filter(s => s.local && Object.keys(s.read || {}).length), far = all.filter(s => !s.local && Object.keys(s.read || {}).length).sort((a, b) => a.km - b.km);
-    const known = far.filter(s => s.km != null), lost = far.filter(s => s.km == null);   /* a source with no distance is never set at 0 km */
+    /* one far beyond the rest would press all the others into one point of the line, so from there on they stand apart */
+    const kms = [...far, ...all.filter(s => !Object.keys(s.read || {}).length), ...gone].map(s => s.km).filter(k => k != null).sort((a, b) => a - b);
+    const edge = kms.find((k, i) => i && k > 5 * Math.max(kms[i - 1], 20)) ?? Infinity;
+    const known = far.filter(s => s.km != null && s.km < edge), beyond = far.filter(s => s.km >= edge), lost = far.filter(s => s.km == null);   /* a source with no distance is never set at 0 km */
     const mute = [...all.filter(s => !Object.keys(s.read || {}).length), ...gone];
     const has = m => home.some(s => sends(s, m));
     let svg = '', height;
     if (wide) {
-      const x0 = 380, x1 = W - 10, km = s => s.km || 0, most = Math.max(5, Math.ceil(Math.max(0, ...known.map(km), ...mute.map(km)) / 5) * 5), x = k => x0 + (x1 - x0 - RR) * k / most;
+      const x0 = 380, x1 = W - 10, km = s => s.km || 0, reach = Math.max(5, ...known.map(km), ...mute.map(km).filter(k => k < edge));
+      const step = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find(k => reach / k <= 12), most = Math.ceil(reach / step) * step, x = k => x0 + (x1 - x0 - RR) * k / most;
       const { placed, n } = tiers(known, x, x0, x1, 68), tier = 2 * RR + 36, axis = Math.max(200, 56 + n * tier);
       svg += `<line class="nx-d-base" x1="${x0}" y1="${axis}" x2="${x1}" y2="${axis}"/>`
-        + Array.from({ length: most / 5 + 1 }, (_, i) => `<text x="${fixed(x(i * 5))}" y="${axis + 56}" text-anchor="middle">${i * 5}</text>`).join('') + `<text class="nx-d-dist" x="${x0 - 90}" y="${axis + 56}">KM AWAY</text>`;
+        + Array.from({ length: most / step + 1 }, (_, i) => `<text x="${fixed(x(i * step))}" y="${axis + 56}" text-anchor="middle">${i * step}</text>`).join('') + `<text class="nx-d-dist" x="${x0 - 90}" y="${axis + 56}">KM AWAY</text>`;
       svg += placed.map(({ s, at, lane }) => {
         const cy = axis - 34 - RR - lane * tier, true_ = x(km(s));
         return `<path class="nx-d-lead" d="M${fixed(at)} ${fixed(cy + RR + 8)}C${fixed(at)} ${axis - 8} ${fixed(true_)} ${axis - 24} ${fixed(true_)} ${axis}"/>`
           + `<g class="nx-d-src"><title>${esc(s.name)}, ${esc(num(s.km, 1))} km</title><text class="nx-d-km" x="${fixed(at)}" y="${fixed(cy - RR - 12)}" text-anchor="middle">${esc(num(s.km, 1))} km</text>${source(at, cy, list, m => sends(s, m), code(s))}</g>`;
       }).join('');
       let taken = -Infinity;
-      svg += mute.filter(s => s.km != null).sort((a, b) => a.km - b.km).map(s => {
+      svg += mute.filter(s => s.km != null && s.km < edge).sort((a, b) => a.km - b.km).map(s => {
         const at = taken = Math.max(x(s.km), taken + 22);
         return `<g><title>${esc(s.name)}, ${esc(num(s.km, 1))} km, sending nothing</title><path class="nx-d-mute" d="${hex(at, axis + 16, 6)}"/><text x="${fixed(at)}" y="${axis + 37}" text-anchor="middle">${esc(code(s))}</text></g>`;
       }).join('');
@@ -250,17 +254,20 @@ const NXData = (() => {
           + `<text class="nx-d-dist" x="190" y="${cy}" text-anchor="middle">HERE</text><text x="190" y="${cy + 16}" text-anchor="middle">${home.length}</text>`;
       }
       height = axis + 62;
-      const mutes = mute.filter(s => s.km == null), row = [...lost, ...mutes];
-      if (row.length) {
-        const box = 68, across = Math.floor((x1 - x0) / box), top = height + 26;
-        svg += `<text class="nx-d-dist" x="${x0}" y="${top}">DISTANCE UNKNOWN</text>` + row.map((s, i) => {
-          const cx = x0 + box / 2 + (i % across) * box, cy = top + 20 + RR + Math.floor(i / across) * (2 * RR + 16), dead = i >= lost.length;
-          return `<g class="nx-d-src"><title>${esc(s.name)}, distance unknown${dead ? ', sending nothing' : ''}</title>${dead ? `<path class="nx-d-mute" d="${hex(cx, cy, 6)}"/><text x="${cx}" y="${cy + 21}" text-anchor="middle">${esc(code(s))}</text>` : source(cx, cy, list, m => sends(s, m), code(s))}</g>`;
+      const shelf = (title, live, quiet, away) => {
+        const row = [...live, ...quiet], box = 68, across = Math.floor((x1 - x0) / box), top = height + 26, tall = 2 * RR + (away ? 32 : 16);
+        if (!row.length) return;
+        svg += `<text class="nx-d-dist" x="${x0}" y="${top}">${title}</text>` + row.map((s, i) => {
+          const cx = x0 + box / 2 + (i % across) * box, cy = top + 20 + RR + Math.floor(i / across) * tall, dead = i >= live.length, k = away && away(s);
+          return `<g class="nx-d-src"><title>${esc(s.name)}, ${esc(k || 'distance unknown')}${dead ? ', sending nothing' : ''}</title>${dead ? `<path class="nx-d-mute" d="${hex(cx, cy, 6)}"/><text x="${cx}" y="${cy + 21}" text-anchor="middle">${esc(code(s))}</text>` : source(cx, cy, list, m => sends(s, m), code(s))}`
+            + (k ? `<text class="nx-d-km" x="${cx}" y="${cy + RR + 18}" text-anchor="middle">${esc(k)}</text>` : '') + '</g>';
         }).join('');
-        height = top + 20 + Math.ceil(row.length / across) * (2 * RR + 16);
-      }
+        height = top + 20 + Math.ceil(row.length / across) * tall;
+      };
+      shelf('FARTHER AWAY', beyond, mute.filter(s => s.km >= edge), s => `${num(s.km, s.km < 100 ? 1 : 0)} km`);
+      shelf('DISTANCE UNKNOWN', lost, mute.filter(s => s.km == null));
     } else {
-      const cells = [...(home.length ? [{ has, initials: String(home.length), label: 'here' }] : []), ...[...known, ...lost].map(s => ({ has: m => sends(s, m), initials: code(s), label: s.km == null ? 'km unknown' : `${num(s.km, 1)} km` }))];
+      const cells = [...(home.length ? [{ has, initials: String(home.length), label: 'here' }] : []), ...[...known, ...beyond, ...lost].map(s => ({ has: m => sends(s, m), initials: code(s), label: s.km == null ? 'km unknown' : `${num(s.km, 1)} km` }))];
       const step = 92;
       svg += cells.map((c, i) => { const cx = 57 + (i % 3) * 113, cy = 34 + Math.floor(i / 3) * step; return `<g class="nx-d-src">${source(cx, cy, list, c.has, c.initials)}<text class="nx-d-km" x="${cx}" y="${cy + 48}" text-anchor="middle">${esc(c.label)}</text></g>`; }).join('');
       height = Math.ceil(cells.length / 3) * step;

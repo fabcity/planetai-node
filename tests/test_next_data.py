@@ -168,6 +168,26 @@ def test_a_reading_names_its_kind_short_and_in_words_and_says_nothing_about_outs
     assert "outside" not in page
 
 
+def test_one_source_very_far_away_never_presses_the_others_into_one_point():
+    def who(live, quiet):
+        page = node(f"""ANSWERS.issues.metrics.noise = {{unit: 'dB', dp: 0, issue: null, label: 'noise'}};
+          ANSWERS.issues.stations = {json.dumps(live)}.map((km, i) => ({{sensor_id: 'f' + i, name: 'Kit ' + i + ' (Ocean Air)', local: false, km, read: {{noise: {{}}}}}}));
+          ANSWERS.issues.stations_silent = {{stations: {json.dumps(quiet)}.map((km, i) => ({{sensor_id: 'q' + i, name: 'Quiet ' + i + ' (Ocean Air)', local: false, km, read: {{}}}}))}};
+          await wake(); out(html('who'));""")
+        near, _, apart = page.partition("FARTHER AWAY")
+        marks = [(float(x), int(k)) for x, k in re.findall(r'<text x="([\d.]+)" y="[\d.]+" text-anchor="middle">(\d+)</text>', near) if float(x) >= 380]
+        return near, apart, marks
+    near, apart, marks = who([6.6, 12], [28, 3000])
+    assert [k for _, k in marks] == [0, 5, 10, 15, 20, 25, 30], marks
+    assert "Quiet 1 (Ocean Air), 3,000 km, sending nothing" in apart and "Quiet 1" not in near and "Quiet 0" in near
+    near, apart, marks = who([6.6, 2500], [])              # one that sends and stands far is drawn whole, with its distance
+    assert "Kit 1 (Ocean Air), 2,500 km" in apart and "2,500 km</text>" in apart and marks[-1][1] == 10
+    for live in ([40, 180, 700], [300], [8, 60, 290, 1400, 6000]):         # spread out, or alone: the line takes a longer step
+        _, apart, marks = who(live, [])
+        assert not apart and 3 <= len(marks) <= 14 and marks[-1][1] >= live[-1], (live, marks)
+        assert all(b[0] - a[0] >= 40 for a, b in zip(marks, marks[1:])), marks
+
+
 def test_sources_close_in_distance_keep_their_labels_apart_and_hold_only_what_they_send():
     page = node("""ANSWERS.issues.metrics.pressure = {unit: 'kPa', dp: 1, issue: null, label: 'pressure'};
       ANSWERS.issues.metrics.noise = {unit: 'dB', dp: 0, issue: null, label: 'noise'};
