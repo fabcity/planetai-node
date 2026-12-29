@@ -271,6 +271,11 @@ TABS = answers.routes()                           # what each tab of the page as
 TAKES = answers.sends()                           # and the changes a tab sends
 WRITES = answers.writes()                        # and the ones it sends to one address, held until the server stops
 
+
+class Server(ThreadingHTTPServer):
+    request_queue_size = 128                      # several pages open at once: with Python's 5 a Mac drops the rest
+
+
 class H(preview.H):
     half = None
 
@@ -351,7 +356,7 @@ class H(preview.H):
 
 if __name__ == "__main__":
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))     # so the folder of packs goes with the server
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), H)
+    server = Server(("127.0.0.1", args.port), H)
     print(f"http://127.0.0.1:{server.server_address[1]}/", flush=True)
     # The server has its own thread and this one only looks whether it was told to stop. A signal only leaves a mark: an
     # exception raised wherever this thread is can be raised in the middle of starting another one, and a wait without an

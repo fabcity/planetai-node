@@ -253,9 +253,12 @@ def channels() -> list[dict]:
             if key in seen:
                 log.warning("%s: %s/%s is already declared; keeping the first", who, *key); continue
             seen.add(key)
+            # Both are text in the table. One row it cannot store would keep every role out of it.
+            text = {k: c.get(k) if isinstance(c.get(k), str) else None for k in ("unit", "reference")}
+            for k in (k for k in text if text[k] is None and c.get(k) is not None):
+                log.warning("%s: %s/%s has a %s that is not text; left out", who, *key, k)
             out.append({"source": key[0], "metric": key[1], "role": c["role"],
-                        "comparable": bool(c.get("comparable", False)), "unit": c.get("unit"),
-                        "reference": c.get("reference"), "declared_by": who})
+                        "comparable": bool(c.get("comparable", False)), **text, "declared_by": who})
     return out
 
 
