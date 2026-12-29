@@ -67,7 +67,7 @@ const sGroups = d => { const seen = []; for (const r of d.runtime || []) if (!se
 const SECTIONS = () => sCats().flatMap(([, secs]) => secs);
 /* the categories as this node has them: a declared group in its category, any other one in the last */
 const sCats = () => {
-  const without = SETUP_WITHOUT[notHouse(((typeof D !== 'undefined' && D && D.health) || {}).kind) ? 'community' : 'private'];
+  const without = typeof D !== 'undefined' && D && D.heard === false ? [] : SETUP_WITHOUT[notHouse(((typeof D !== 'undefined' && D && D.health) || {}).kind) ? 'community' : 'private'];
   const have = new Set([...(SETUP.desc ? sGroups(SETUP.desc) : []), 'rooms', 'could', 'subscribers', 'machine', 'screen', 'updates'].filter(x => !without.includes(x)));
   const named = new Set(SETUP_CATS.flatMap(([, secs]) => secs));
   const cats = SETUP_CATS.map(([t, secs]) => [t, secs.filter(x => have.has(x))]);
@@ -489,6 +489,7 @@ function sIdentity() {
   const id = D.health.node_id, C = SETUP.children || [];
   const me = `<div class="srow"><div class="sl"><label>This node’s ID</label></div><div class="sc txt">`
     + (id ? `<span class="mono">${esc(id)}</span><small>A short hash of this node’s own key. It signs everything this node sends its parent, so nobody else can send in its name. The key is NODE_KEY in .env: keep a copy of .env somewhere that is not the backup share, because a lost key is a new node.</small>`
+      : D.heard === false ? `not known<small>The node did not answer when this page asked who it is. Open the page again to see its ID.</small>`
       : `none yet<small>This node has no key, so it sends its parent unsigned. <code>./update.sh</code> writes NODE_KEY to .env.</small>`) + `</div></div>`;
   const kids = C.length ? `<div class="srow"><div class="sl"><label>Children</label></div><div class="sc txt">${C.map(c => `${esc(c.name)} · <span class="mono">${c.node_id ? esc(c.node_id) : 'unsigned'}</span> · since ${esc(String(c.first_seen).slice(0, 10))}`).join('<br>')}`
     + `<small>Each name is pinned to the key it first signed with, and a push signed by another key is refused. After a child lost its key, on this node: <code>planetai children forget &lt;name&gt;</code>.</small></div></div>` : '';

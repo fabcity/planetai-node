@@ -205,6 +205,18 @@ RD = {"metric": "zz_gust", "value": 6.5, "unit": "m/s", "dp": 1, "status": "on_t
 both = [{"key": "zz", **NEW, "stack": dict.fromkeys(NEW["stack"]), "readouts": [RD]}, {**section, "readouts": [RD]}]
 own = by_k(scenes.scenes(W, [], ISSUES + both, NOW, "home"))
 assert "issue-zz" in own and "section-zz-counts" not in own, sorted(own)
+# only the reading a drawn scene tells is left out: the section's others stay, and so does another source's equal figure
+RD2 = {**RD, "metric": "zz_calm", "value": 2, "unit": "h", "dp": 0}
+kept = by_k(scenes.scenes(W, [], ISSUES + [both[0], {**section, "readouts": [RD, RD2]}], NOW, "home"))
+assert figures(kept["section-zz-counts"]) == [(2, "h")] and kept["section-zz-counts"]["figure"]["value"] == 2, kept
+for apart in ({"source": "another"}, {"unit": "km/h"}):
+    own = by_k(scenes.scenes(W, [], ISSUES + [both[0], {**section, "readouts": [{**RD, **apart}]}], NOW, "home"))
+    assert "section-zz-counts" in own, (apart, sorted(own))
+# a reading looked at for a scene that is not drawn has been told by nobody
+WAVE = {"metric": "wave_period_s", "value": 9.5, "unit": "s", "dp": 1, "status": "on_time", "at": NOW.isoformat(),
+        "label": {"en": "period", "id": "periode", "es": "periodo"}}
+wall_ = scenes._Wall(W, [], [{"key": "zz", **NEW, "readouts": [WAVE]}], NOW)
+assert wall_.readout("zz", "wave_period_s") and not wall_.told, wall_.told
 
 NOTE = {"en": "Things counted from above, once a day. A small one is not seen.", "id": "Benda dihitung dari atas. Lagi.",
         "es": "Cosas contadas desde arriba. Otra."}

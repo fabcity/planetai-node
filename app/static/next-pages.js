@@ -49,7 +49,9 @@ const NXPages = (() => {
   }
   const rename = (id, name) => { if (clean(name)) change(id, me => { me.name = clean(name); }); };
   const swap = (a, i, j) => { if (i >= 0 && j >= 0 && i < a.length && j < a.length) [a[i], a[j]] = [a[j], a[i]]; };
-  const move = (id, i, by) => change(id, me => swap(me.tiles, i, i + by));
+  /* a place is counted among those the page draws, and what it cannot read stays where it is in the store */
+  const at = (me, i) => me.tiles.indexOf(tiles(me)[i]);
+  const move = (id, i, by) => change(id, me => swap(me.tiles, at(me, i), at(me, i + by)));
   const shift = (id, by) => change(id, (me, pages) => { const i = pages.indexOf(me); swap(pages, i, i + by); });
   /* Today's page draws a box from a reading's own key, so a layer added here takes the reading its sheet
      shows: the issue's own kind, from a sensor behind that figure, and the newest when several are. */
@@ -65,8 +67,8 @@ const NXPages = (() => {
   /* What was deleted is held until the person leaves, newest last. */
   const gone = [];
   function drop(id, i) {
-    let tile;
-    if (change(id, me => { [tile] = me.tiles.splice(i, 1); }) && tile) gone.push({ id, i, tile });
+    let tile, from;
+    if (change(id, me => { from = at(me, i); if (from >= 0) [tile] = me.tiles.splice(from, 1); }) && tile) gone.push({ id, i: from, tile });
   }
   function remove(id) {
     const pages = raw(), i = pages.findIndex(p => sound(p) && p.id === id);
@@ -77,16 +79,20 @@ const NXPages = (() => {
   const full = id => ((find(id) || {}).tiles || []).length >= PLACES;
   const last = id => gone.map(g => g.id).lastIndexOf(id ?? (gone[gone.length - 1] || {}).id);
   function restore(id) {
-    const at = last(id);
-    if (at < 0) return false;
-    const g = gone[at];
+    const n = last(id);
+    if (n < 0) return false;
+    const g = gone[n];
     if (g.page) {
       const pages = raw();
       if (all().length >= MOST) return false;
       pages.splice(g.i, 0, g.page);
       if (!save(pages)) return false;
-    } else if (full(g.id) || !change(g.id, me => { me.tiles.splice(g.i, 0, g.tile); })) return false;
-    gone.splice(at, 1);
+    } else {
+      let put = false;
+      const saved = change(g.id, me => { put = me.tiles.length < PLACES; if (put) me.tiles.splice(g.i, 0, g.tile); });
+      if (!put || !saved) return false;
+    }
+    gone.splice(n, 1);
     return true;
   }
 
@@ -122,7 +128,7 @@ const NXPages = (() => {
         + `${key(`data-off="${i}"`, 'take off', ` aria-label="Take ${esc(told)} off this page"`)}</span></li>`;
     }).join('');
     const rest = layers().filter(l => !drawn.includes(l));
-    const adder = at.length >= PLACES ? `<p class="nx-small">${PLACES} places is the most a page takes.</p>`
+    const adder = full(id) ? `<p class="nx-small">${PLACES} places is the most a page takes.</p>`
       : rest.length ? `<form class="nx-pg-form" data-add><label for="nx-pg-layer">A layer to add</label><select id="nx-pg-layer" name="layer">`
         + rest.map(l => `<option value="${esc(l.key)}">${esc(say(l.name))}</option>`).join('')
         + '</select><button type="submit" class="nx-tool">add it</button></form>' : '';
