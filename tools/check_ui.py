@@ -531,12 +531,12 @@ def check(page):
     # was written with. Template expressions (src="${...}") are the satellite frames and are routes,
     # not assets; they are excluded by the character class.
     _refs |= set(re.findall(r'src="([^"${}]+)"', js))
-    _refs |= {m.split("#")[0] for m in re.findall(r'href="([^"${}]+)"', js) if "/" in m}
+    _refs |= {m.split("#")[0] for m in re.findall(r'href="([^"${}]+)"', js) if "/" in m.split("?")[0]}   # a query alone is this address again
     # A src whose PATH is literal and whose query is a template: the ground asks for its register with
     # `?variant=${ctx.register}`. Without this the whole reference drops out of the check, because the
     # character class above excludes `${}` — which is the same way a reference dropping its prefix
     # dropped out, two comments up. The asset is the path; the query is not part of the allowlist.
-    _refs |= set(re.findall(r'src="([^"${}?]+)\?[^"]*"', js))
+    _refs |= set(re.findall(r'src="([^"${}?]*)\?[^"]*"', js))
     # The map ground (UI_GROUND=map) loads its libraries by building the element in script, as
     # `{ src: 'static/maplibre-gl.js' }`, so the attribute forms above never see them.
     _refs |= set(re.findall(r"(?:src|href):\s*'(static/[^'${}]+)'", js))
@@ -544,7 +544,10 @@ def check(page):
         ref = ref.strip("'\"").split("?")[0]
         # A link OUT (the documentation, the programme) or to one of this node's own routes (the foot's
         # GET /health and /llms.txt) is not an asset the page loads; the route half is checked above.
-        if not ref or ref.startswith(("https://", "http://")) or ref in routes:   # empty: a query alone, this address again
+        if ref.startswith(("https://", "http://")) or ref in routes:
+            continue
+        if not ref:
+            fault("a src that is only a query names no file, so the page would load itself there")
             continue
         if not ref.startswith("static/"):
             fault(f"the page loads {ref}, which is not under static/ — app/main.py serves nothing else")

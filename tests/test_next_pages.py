@@ -89,3 +89,43 @@ got = node(there + """NXPages.drop('kitchen-ab12', 1); const html = NXPages.html
 console.log(JSON.stringify({html, keys: pagesLoad()[0].tiles.map(t => t.key)}));""")
 assert "data-back-place" in got["html"] and got["keys"] == ["s1|m_one", "x|m_two", "s9|m_lost", "s2|m_one"], got["keys"]
 print("  · a page or a place that was deleted comes back where it was")
+
+got = node("""const twenty = Array.from({length: 24}, (_, i) => ({key: 'k|' + i, kind: 'value', w: 1}));
+pagesSave([{id: 'full-ab12', name: 'Full', tiles: twenty}]);
+NXPages.drop('full-ab12', 3); NXPages.add('full-ab12', 'two', []);
+const full = {said: NXPages.restore('full-ab12'), html: NXPages.html('full-ab12')};
+NXPages.drop('full-ab12', 23); NXPages.restore('full-ab12');            // the one just taken off, back again
+NXPages.drop('full-ab12', 23); NXPages.drop('full-ab12', 22);
+const set = localStorage.setItem; localStorage.setItem = () => { throw new Error('full'); };
+const unsaved = NXPages.restore('full-ab12'); localStorage.setItem = set;
+const after = NXPages.html('full-ab12').includes('data-back-place'), back = NXPages.restore('full-ab12');
+console.log(JSON.stringify({full, unsaved, after, back, n: pagesLoad()[0].tiles.length}));""")
+assert got["full"]["said"] is False and "data-back-place" not in got["full"]["html"], got["full"]["said"]
+assert "24 places is the most" in got["full"]["html"].split("ON THIS PAGE")[0], "a full page says why the place cannot come back"
+assert got["unsaved"] is False and got["after"] and got["back"] is True and got["n"] == 23, got
+print("  · a place that could not go back can still be brought back")
+
+got = node("""pagesSave([{id: 'a-ab12', name: 'A', tiles: []}, {id: 'b-ab12', name: 'B', tiles: []}]);
+await fire('DOMContentLoaded'); const wait = () => new Promise(r => setTimeout(r, 30)), el = ELS['nx-p'], typed = {id: 'nx-pg-name', tagName: 'INPUT', value: 'half typed', defaultValue: 'A', dataset: {}};
+location.hash = '#p/a-ab12'; await wait();
+const field = {value: ''}; el.querySelectorAll = () => [typed]; el.querySelector = s => (s === '#nx-pg-name' ? field : null);
+NXPages.rename('b-ab12', 'Bee'); NX.emit('sheets'); await wait(); const other = field.value;   // the same page, nothing new to draw
+NXPages.add('a-ab12', 'two', []); NX.emit('sheets'); await wait(); const same = field.value; field.value = '';
+location.hash = '#p/b-ab12'; await wait(); console.log(JSON.stringify({other, same, next: field.value}));""")
+assert got == {"other": "", "same": "half typed", "next": ""}, ("a name half typed stays with its own page", got)
+print("  · what was typed on one page is not put on another")
+
+got = node("""await fire('DOMContentLoaded'); const bar = ELS['nx-pages'];
+const key = {type: 'button', dataset: {newpage: ''}}, press = hit => { for (const f of bar.on.click) f({target: {closest: () => hit}}); };
+press(key); const field = {value: 'Kit', focused: 0, focus() { this.focused++; document.activeElement = this; }};
+bar.querySelector = s => (s === '#nx-pg-new' && bar.innerHTML.includes('nx-pg-new') ? next : null); let next = field; field.focus();
+let html = bar.innerHTML; const fresh = () => ({value: '', focused: 0, focus() { this.focused++; document.activeElement = this; }});
+Object.defineProperty(bar, 'innerHTML', {get: () => html, set: v => { html = v; next = fresh(); }});
+pagesSave([{id: 'a-ab12', name: 'A', tiles: []}]); await fire('storage', {key: 'planetai_pages_v1'});
+const typed = {value: next.value, focused: next.focused, page: html.includes('#p/a-ab12')};
+document.activeElement = null; await fire('storage', {key: 'planetai_pages_v1'}); const away = {value: next.value, focused: next.focused};
+for (const f of bar.on.keydown) f({key: 'Escape'}); press(key);
+console.log(JSON.stringify({typed, away, again: next.value}));""")
+assert got["typed"] == {"value": "Kit", "focused": 1, "page": True}, ("the name being typed goes when the bar is drawn anew", got)
+assert got["away"] == {"value": "Kit", "focused": 0} and got["again"] == "", got
+print("  · a new page's name survives the bar being drawn anew")
