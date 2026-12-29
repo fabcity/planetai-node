@@ -5,8 +5,12 @@
 I have put the node's layers in one place, and for each one the node now says how old it is and whether you can use it.
 A pack can add its own. There is nothing to set in Set up. The page looks as before, only that the workbench and the
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
-one more feed for the board. There is also a new page you can try at its own address, with its Now, its Place and its Node working so far.
+one more feed for the board. There is also a new page you can try at its own address, with its Now, its Place, its Node and its Map working so far.
 
+- **27 Dec: the new page has its Map.** You can move around your ground on the plan, the streets, the satellite or a drone
+  picture, press a cell to read it and measure a distance. A base your node has not fetched says which command brings it.
+  Its questions show which layers they read and how far your node holds them, and you can switch layers on and off.
+  See [Map](docs/site/dashboard.md#map).
 - **26 Dec: the new page draws your kilometre cell by cell.** The whole plan is there, with the buildings only the
   satellite sees in their own colour, green, water, roads and the places with a name. Take a cell to see what stands in it, save it as a picture
   or a drawing, and see the satellite years, the ground that changed and what the map still lacks. On a phone the lower
@@ -32,8 +36,8 @@ one more feed for the board. There is also a new page you can try at its own add
   The button comes later, for now it is [`POST /place/redraw`](docs/site/api.md#post-placeredraw).
 - **27 Dec: the node lists the questions it can answer about your ground.** Each one says whether it works, works in
   part or waits for data, and which layers it reads. Three of them already come with a sentence, such as how far the
-  nearest school is. A pack can add its own. They are for your household's tokens only. The page for them comes later,
-  for now it is [`GET /questions`](docs/site/api.md#get-questions).
+  nearest school is. A pack can add its own. They are for your household's tokens only, and the new page's
+  Map shows them. See [`GET /questions`](docs/site/api.md#get-questions).
 - **26 Dec: the new page has its Node.** It shows whether the node is working, what comes in and what goes out, its
   sensors, its packs, how far back it reaches and what you can take from it. See
   [Its Node](docs/site/dashboard.md#its-node).

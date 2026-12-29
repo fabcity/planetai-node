@@ -306,12 +306,12 @@ async function doors(browser, node, size) {
 }
 /* What one tab checks of itself: tools/checks/<tab>.mjs exports run(page, kind), given the page open at that door, and
    answers with what it found wrong, a line for each. The file has the door's name; one for a part of a door says which
-   with `export const door = '<its door>'`. */
+   with `export const door = '<its door>'`, and one that times what it draws says `export const alone = true`. */
 const TABS = readdirSync(new URL('checks/', import.meta.url)).filter(f => f.endsWith('.mjs')).map(f => f.slice(0, -4));
 async function tab(browser, node, size, name) {
   const { run, door = name } = await import(new URL(`checks/${name}.mjs`, import.meta.url)), { page, where, close } = await open(browser, node, size, 'dark');
   await page.click(`[data-door="${door}"]`);
-  (await run(page, node.kind)).forEach(x => fail(`${where}, ${name}`, x));
+  (await run(page, node.kind).catch(e => [e.message.split('\n')[0]])).forEach(x => fail(`${where}, ${name}`, x));
   await close();
 }
 /* ---- the check checks itself: each of these is a fault somebody could make ---- */
@@ -357,23 +357,35 @@ async function spoil(browser, node) {
 }
 
 const from = Date.now(), browser = await chromium.launch();
+/* What is timed is drawn by the machine's graphics card, as a reader's browser does. Without this the test browser draws on the processor. */
+const CARD = process.platform === 'darwin' ? { args: ['--use-angle=metal'] } : {};
+let timing;
 try {
   const nodes = await Promise.all(['home', 'community'].flatMap(k => ['own', 'all', 'none'].map(p => serve(k, p))));
   const home = nodes[0], answering = await serve('home', 'own');
   const jobs = nodes.flatMap(n => Object.keys(SIZES).flatMap(s => ['dark', 'paper'].map(t => () => read(n, browser, s, t))));
   jobs.push(...nodes.map(n => () => finger(browser, n)));
   jobs.push(() => keyboard(browser, answering), () => motion(browser, home), () => trouble(browser, home), () => zone(browser, home), () => spoil(browser, home));
-  for (const n of nodes.filter(n => n.packs === 'own')) for (const w of Object.keys(WIDTHS)) jobs.push(() => doors(browser, n, w), ...TABS.map(t => () => tab(browser, n, w, t)));
+  const alone = [], apart = {};
+  for (const t of TABS) apart[t] = (await import(new URL(`checks/${t}.mjs`, import.meta.url))).alone;
+  for (const n of nodes.filter(n => n.packs === 'own')) for (const w of Object.keys(WIDTHS)) {
+    jobs.push(() => doors(browser, n, w));
+    for (const t of TABS) (apart[t] ? alone : jobs).push(() => tab(apart[t] ? timing : browser, n, w, t));
+  }
   /* No pack here fills the list, so nothing waits behind "more" on these nodes. This one is the first with its last two layers folded away. */
   const all = home.answers.layers.layers, folded = { ...home, packs: 'folded', folded: true, answers: { ...home.answers, layers: { ...home.answers.layers, layers: all.map((l, i) => ({ ...l, more: i >= all.length - 2 })) } } };
   jobs.push(() => read(folded, browser, 'phone', 'dark'), () => read(folded, browser, 'laptop', 'paper'));
-  const count = jobs.length;
-  await Promise.all(Array.from({ length: AT_ONCE }, async () => { for (let job = jobs.shift(); job; job = jobs.shift()) await job().catch(e => fail('the check', e.message.split('\n')[0])); }));
+  const count = jobs.length + alone.length;
+  const work = async list => { for (let job = list.shift(); job; job = list.shift()) await job().catch(e => fail('the check', e.message.split('\n')[0])); };
+  await Promise.all(Array.from({ length: AT_ONCE }, () => work(jobs)));
+  /* one at a time, each in a browser of its own, with the other one shut */
+  await browser.close();
+  while (alone.length) { timing = await chromium.launch(CARD); await work([alone.shift()]); await timing.close(); }
   if (outside) fail('outside the node', `${outside} requests`);
   const lines = [...new Set(failed)];
   lines.slice(0, 40).forEach(l => console.log('  ' + l));
   console.log(lines.length ? `next check: FAIL, ${lines.length} faults` : `next check: PASS, ${count} jobs, ${opened} layers opened, ${dials} dials and hours compared, in ${Math.round((Date.now() - from) / 1000)} s, 0 requests outside the node`);
   process.exitCode = lines.length ? 1 : 0;
 } finally {
-  try { await browser.close(); } finally { servers.forEach(p => p.kill('SIGTERM')); }
+  try { await Promise.all([browser.close(), timing?.close()]); } finally { servers.forEach(p => p.kill('SIGTERM')); }
 }
