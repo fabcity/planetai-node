@@ -76,7 +76,7 @@ def test_the_map_opens_while_the_node_is_still_working_out_the_cells():
     waits, there, patience = node("""AbortSignal.timeout = ms => ({ ms }); const lands = [];
       ANSWERS['place/kilometre'] = o => new Promise(r => lands.push(() => r(KM(o.url))));
       await boot(); press('seam', '50'); await tick(); for (const m of MADE) m.src = m.o.style.sources;
-      const now = () => [MADE.map(m => m.src.cells.data.features.length), $('nx-map-panel').innerHTML];
+      const now = () => [MADE.map(m => m.src.cells.data.features.length), $('nx-map-dock').innerHTML];
       const a = now(); for (const land of lands) land(); await tick();
       const ms = p => CALLS.filter(x => x[0] === p).map(x => x[1].signal.ms);
       out([a, now(), [ms('place/kilometre'), ms('ground/meta')]]);""")
@@ -187,7 +187,7 @@ ASKS = """ANSWERS.questions = {questions: [{key: 'one', ask: {en: 'First one?'},
 
 
 def test_a_question_is_a_tile_with_one_sheet_for_each_layer_it_reads():
-    panel = node(LAYERS + ASKS + "await boot(); out($('nx-map-panel').innerHTML);")
+    panel = node(LAYERS + ASKS + "await boot(); press('panel'); out($('nx-map-panel').innerHTML);")
     tile = panel.split('data-v="one"')[1].split("</button>")[0]
     sheets = re.findall(r'data-layer="(\w+)" data-held="(\w+)"', tile)
     assert list(reversed(sheets)) == [("a", "live"), ("b", "partial"), ("c", "absent"), ("gone", "absent")], sheets
@@ -195,13 +195,13 @@ def test_a_question_is_a_tile_with_one_sheet_for_each_layer_it_reads():
 
 
 def test_questions_that_wait_are_folded_behind_one_key_with_their_number():
-    shut, opened = node(LAYERS + ASKS + "await boot(); const a = $('nx-map-panel').innerHTML; press('waits'); out([a, $('nx-map-panel').innerHTML]);")
+    shut, opened = node(LAYERS + ASKS + "await boot(); press('panel'); const a = $('nx-map-panel').innerHTML; press('waits'); out([a, $('nx-map-panel').innerHTML]);")
     assert re.search(r'data-do="waits"[^>]*aria-expanded="false"[^>]*>waits for data <b>1</b>', shut) and "Second one?" not in shut, shut
     assert 'aria-expanded="true"' in opened and "Second one?" in opened and "needs Layer c &lt;b&gt;" in opened, opened
 
 
 def test_a_tile_pressed_opens_its_answer_under_the_tiles():
-    open_, shut = node(LAYERS + ASKS + "await boot(); press('ask', 'one'); const a = $('nx-map-panel').innerHTML; press('ask', 'one'); out([a, $('nx-map-panel').innerHTML]);")
+    open_, shut = node(LAYERS + ASKS + "await boot(); press('panel'); press('ask', 'one'); const a = $('nx-map-panel').innerHTML; press('ask', 'one'); out([a, $('nx-map-panel').innerHTML]);")
     answer = open_.split('id="nx-map-answer"')[1]
     assert "Said &lt;b&gt;so&lt;/b&gt;." in answer and "works in part" in answer, answer
     for want in ("Layer a &lt;b&gt;", "3 Sept a", "3 Sept b", "held", "held in part", "not held"):
@@ -210,7 +210,7 @@ def test_a_tile_pressed_opens_its_answer_under_the_tiles():
 
 
 def test_the_layers_part_switches_what_the_map_draws_and_names_what_it_cannot():
-    panel, off, on = node(LAYERS + """await boot(); press('tab', 'layers'); const a = $('nx-map-panel').innerHTML;
+    panel, off, on = node(LAYERS + """await boot(); press('panel'); press('tab', 'layers'); const a = $('nx-map-panel').innerHTML;
       const see = () => ['plan-bldg', 'plan-road'].map(i => (MADE[0].layers[i].layout || {}).visibility);
       press('layer', 'a'); const b = see(); press('layer', 'a'); out([a, b, see()]);""")
     assert 'data-do="layer" data-v="a" aria-pressed="true"' in panel and "Credit of a" in panel and "3 Sept a" in panel, panel
@@ -220,10 +220,20 @@ def test_the_layers_part_switches_what_the_map_draws_and_names_what_it_cannot():
 
 
 def test_the_satellite_layer_is_the_satellite_underneath():
-    before, after = node(LAYERS + """await boot(); press('tab', 'layers'); const c = () => [$('nx-map-credit').textContent, $('nx-map-panel').innerHTML];
+    before, after = node(LAYERS + """await boot(); press('panel'); press('tab', 'layers'); const c = () => [$('nx-map-credit').textContent, $('nx-map-panel').innerHTML];
       const a = c(); press('layer', 'b'); out([a, c()]);""")
     assert 'data-v="b" aria-pressed="false"' in before[1] and 'data-v="b" aria-pressed="true"' in after[1], after
     assert "Copernicus" not in before[0] and "Copernicus" in after[0], (before[0], after[0])
+
+
+def test_the_panel_is_shut_until_it_is_pressed():
+    a, b = node("await boot(); const a = $('nx-map-panel').innerHTML; press('panel'); out([a, $('nx-map-panel').innerHTML]);")
+    assert 'data-do="panel"' in a and "nx-map-tabs" not in a and "nx-map-tabs" in b, (a, b)
+
+
+def test_a_note_is_drawn_in_the_colour_the_node_gives_its_number():
+    colours = node("await boot(); out(MADE[0].o.style.sources.marks.data.features.map(f => f.properties.colour));")
+    assert colours == ["#ff0000"], colours
 
 
 LATER = """const held = () => { const q = []; const ask = o => new Promise((yes, no) => q.push({url: o.url, yes, no: () => no(new TypeError('down'))})); return [q, ask]; };
@@ -349,6 +359,17 @@ def test_ground_asked_for_with_the_token_that_was_refused_is_not_kept_and_is_ask
     assert again_ == [3, 6] and back == [1, 1, 1], (again_, back)
 
 
+def test_cells_asked_for_with_the_token_that_was_refused_are_asked_for_again_after_the_unlock():
+    first, unlocked, late, asked, back = node(LATER + """STORE.planetai_admin = 'a word'; await boot(); const m = MADE[0], n = () => m.src.cells.data.features.length, [q, ask] = held();
+      const answer = some => { for (const one of some) one.yes(KM(one.url)); };
+      ANSWERS['place/kilometre'] = ask; again(); await tick(); const first = q.length;
+      NX.go('now'); await tick(); ANSWERS['only/holders'] = 403; await NX.get('only/holders').catch(() => 0); NX.go('map'); await tick();
+      $('nx-admin').value = 'another word'; for (const f of $('nx-unlock').on.submit) f({preventDefault() {}}); await tick(); const open = !NX.state.viewOnly;
+      answer(q.slice(0, first)); await tick(); const late = n(), asked = q.length; answer(q.slice(first)); await tick(); out([first, open, late, asked, n()]);""")
+    assert (first, unlocked, late) == (2, True, 0), (first, unlocked, late)
+    assert asked == 4 and back == 2, (asked, back)
+
+
 def test_a_read_that_fails_after_the_unlock_is_said():
     shut, said, back = node(LATER + """await boot(); const had = ANSWERS['geo/grid']; ANSWERS['geo/grid'] = 403; await again(); const a = shown();
       ANSWERS['geo/grid'] = 'down'; $('nx-admin').value = 'another word'; for (const f of $('nx-unlock').on.submit) f({preventDefault() {}}); await tick(); const b = [NX.state.viewOnly, shown(), $('nx-map-empty').innerHTML];
@@ -442,6 +463,26 @@ def test_a_year_picture_that_does_not_open_is_said_and_put_away():
 def test_another_base_drops_the_year_that_is_still_on_its_way():
     got = node(YEARS + """press('year', '2024'); await tick(); press('base', 'plan'); press('base', 'satellite'); q[0].yes('one'); await tick(); out(see());""")
     assert got == ["", True, ""], got
+
+
+def test_the_speed_check_tells_a_slow_machine_from_a_slow_map():
+    """A slow reading counts against the map only when a plain colour is quick beside it, and a slow map never passes."""
+    prog = """import { timed } from './tools/checks/map.mjs';
+    const run = async (map, plain) => { let i = 0, j = 0, clock = 0;
+      return timed({ frame: async () => { clock += 5000; return map[Math.min(i++, map.length - 1)]; }, plain: async () => plain[Math.min(j++, plain.length - 1)],
+        wait: async ms => { clock += ms; }, now: () => clock }); };
+    const all = [await run([30], [90]), await run([70], [17]), await run([70, 70, 70, 80, 70, 40], [83]), await run([70], [83]), await run([70], [83, 17]),
+      await run([83, 67, 67, 67, 67, 50], [50]), await run([70], [33])];
+    console.log(JSON.stringify(all.map(r => [r.verdict, r.gaps.length])));"""
+    r = subprocess.run(["node", "--input-type=module", "-"], input=prog, capture_output=True, text=True, check=False, timeout=60)
+    assert r.returncode == 0, r.stderr[-1500:]
+    quick, slow_map, slow_then_quick, slow_machine, slow_once, no_room, never_room = json.loads(r.stdout)
+    assert quick == ["quick", 1] and slow_map == ["slow map", 5], (quick, slow_map)
+    assert slow_then_quick == ["quick", 6], slow_then_quick
+    assert slow_machine[0] == "slow machine" and slow_machine[1] > 5, slow_machine
+    assert slow_once[0] == "slow map", slow_once
+    assert no_room == ["quick", 6], f"a plain colour that takes the map's whole allowance is no quick machine: {no_room}"
+    assert never_room[0] == "slow machine", never_room
 
 
 for name, fn in list(globals().items()):
