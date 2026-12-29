@@ -20,6 +20,6 @@ export const alone = true;
 ```
 
 `tools/frames.mjs` does the timing for it: a quick reading passes, and a slow one counts only when a plain colour drawn right
-after it is quick. A machine that stays slow fails under its own name.
+after it is quick. A machine that stays slow fails under its own name. A check with a limit of its own gives it as `slow`.
 
 What the tab asks the node for is answered in `tools/answers/<tab>.py`.
