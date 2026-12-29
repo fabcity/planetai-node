@@ -2977,12 +2977,12 @@ async function probe(expr) {
  * for layout=classic, and it serves only names the node's allowlist serves (a flat name, fonts/ for
  * the faces, a path refused). Against the committed fixture it measures the rule, the overflow, the
  * engine's words character for character, the targets, the §7.1 budget, and the locked state. */
-/* The doors as a node serves them: / is doors.html unless ?layout= says otherwise, /static/<name> by name only,
+/* The doors as a node serves them: / is doors.html unless ?layout= says otherwise (setup is Set up's own document), /static/<name> by name only,
    every node route from the committed fixture. `mobile` and `doors` both open the page through this. */
 const docFor = u => {
   if (u.pathname !== '/' && u.pathname !== '/index.html') return null;
   const layout = u.searchParams.get('layout');
-  return layout === 'mobile' ? 'mobile.html' : layout === 'classic' ? 'index.html' : 'doors.html';
+  return layout === 'mobile' ? 'mobile.html' : layout === 'classic' ? 'index.html' : layout === 'setup' ? 'setup.html' : 'doors.html';
 };
 const openRig = async ({ w = 390, h = 844, touch = true, dark = false, token = null, mem = null, throttle = false, locked = false, wireDays = null, admin = null, sections = null, alerts = null, forecast = null, gl = false, ground = null } = {}) => {
   /* gl: software WebGL (SwiftShader), so Place draws its live map and the controls on it, which the still map has not */
@@ -3095,7 +3095,7 @@ async function mobile() {
     const r = await openRig();
     await r.page.goto(`${POP}/?${FIXQ}#setup`, { waitUntil: 'domcontentloaded' });
     await r.page.waitForTimeout(800);
-    ok(!r.page.url().includes('layout=mobile'), 'the rule: /#setup on a phone left the doors');
+    ok(r.page.url().includes('layout=setup'), `the rule: /#setup on a phone did not open Set up (url ${r.page.url()})`);
     await r.browser.close();
   }
   {
@@ -3592,7 +3592,7 @@ async function wallwalk() {
 
 /* ------------------------------------------------------------------ the doors' Data and Set up (phase 4b)
  *
- * Data is tabs routed #data/<tab> and Set up is sections routed #setup/<section>, so a door's overflow is a
+ * Data is tabs routed #data/<tab> and Set up is a document of its own whose sections are #<section>, so a door's overflow is a
  * per-pane fact the classic `overflow` above never sees. This opens the doors at 390 and 1440, paper and dark,
  * locked and with the admin token, and walks every tab and section the page itself lists:
  *   · no pane scrolls sideways;
@@ -3608,13 +3608,18 @@ async function doors() {
   let panes = 0;
   const wait = (page, sel) => page.waitForSelector(sel, { timeout: 20000 });
   const go = async (page, hash) => { await page.evaluate(h => { location.hash = h; }, hash); await page.waitForTimeout(450); };
+  /* Set up is a document of its own, so coming back from it opens the doors again */
+  const back = async (page, hash) => {
+    await page.goto(`${POP}/?fixture=${FIXTURE}${hash}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#asking:not(.on)', { state: 'attached', timeout: 20000 }); await page.waitForTimeout(450);
+  };
   const overflowAt = page => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   for (const w of [390, 1440]) for (const dark of [false, true]) for (const tok of [false, true]) {
     const tag = `${w}_${dark ? 'dark' : 'paper'}_${tok ? 'token' : 'locked'}`;
     const r = await openRig({ w, h: w < 768 ? 844 : 900, touch: w < 768, admin: tok ? ADMIN : null });
     await r.page.goto(`${POP}/?fixture=${FIXTURE}#data`, { waitUntil: 'domcontentloaded' });
     await wait(r.page, '#datahead h1');
-    if (dark) await r.page.click('.reg button[data-r="dark"]');
+    await r.page.click(`.reg button[data-r="${dark ? 'dark' : 'light'}"]`);   /* pressed both ways: with nothing chosen the page is dark */
     await r.page.waitForTimeout(400);
     /* the loading screen holds at least 1.2 s (ASKING's floor); a shot taken under it is a shot of nothing */
     ok(await r.page.waitForSelector('#asking:not(.on)', { state: 'attached', timeout: 6000 }).then(() => true, () => false), `${tag}: the loading screen never closed`);
@@ -3665,11 +3670,15 @@ async function doors() {
       ok(g.there, `${tag} ${h}: #${el} is not drawn`);
       if (h !== `#data/${sid}`) ok(g.top != null && g.top < 900 && g.top > -400, `${tag} ${h}: #${el} is ${g.top}px from the top`);
     }
-    /* Set up: every section the page lists */
-    await go(r.page, '#setup'); await wait(r.page, '#setupv2 .snav');
-    const secs = await r.page.evaluate(() => [...document.querySelectorAll('#setupv2 .snav a')].map(a => a.getAttribute('href')));
-    for (const s of secs) {
+    /* Set up: the doors' own address for it opens its document. A screen without the token is shown the token's form
+       and no menu; with it, every section the menu lists */
+    await go(r.page, '#setup'); await wait(r.page, tok ? '#setupv2 .snav' : '#setupv2 #sunlock');
+    ok(await r.page.evaluate(d => document.body.dataset.view === 'setup' && document.documentElement.dataset.theme === (d ? 'dark' : 'light'), dark), `${tag}: Set up did not open in the register of the page before it`);
+    const menu = await r.page.evaluate(() => [...document.querySelectorAll('#setupv2 .snav a')].map(a => a.getAttribute('href')));
+    ok(tok ? menu.length > 5 : !menu.length, `${tag}: Set up lists ${menu.length} sections`);
+    for (const s of tok ? menu : ['#screen']) {
       await go(r.page, s);
+      if (tok) ok(await r.page.evaluate(() => (document.querySelector('#setupv2 .snav a.on') || { getAttribute: () => null }).getAttribute('href')) === s, `${tag} ${s}: the menu does not mark it`);
       const g = await r.page.evaluate(() => ({
         small: [...document.querySelectorAll('#setupv2 .snav a, #setupv2 .sw, #setupv2 .sbtn')].filter(x => x.getClientRects().length)
           .map(x => x.getBoundingClientRect()).filter(b => b.height < 44 || b.width < 44).length,
@@ -3678,15 +3687,15 @@ async function doors() {
       ok(!g.small, `${tag} ${s}: ${g.small} target(s) under 44 × 44 px`);
       ok(g.gear === 'page', `${tag} ${s}: the gear does not show Set up is open`);
       const o = await overflowAt(r.page); ok(o <= 1, `${tag} ${s}: the page scrolls ${o}px sideways`);
-      if (shots && (s === '#setup/basics' || s === '#setup/sharing' || s === '#setup/screen'))
-        await r.page.screenshot({ path: path.join(OUT, `doors_${s.slice(1).replace('/', '-')}_${tag}.jpg`), fullPage: true, type: 'jpeg', quality: 78 });
+      if (shots && (s === '#basics' || s === '#sharing' || s === '#screen'))
+        await r.page.screenshot({ path: path.join(OUT, `doors_setup-${s.slice(1)}_${tag}.jpg`), fullPage: true, type: 'jpeg', quality: 78 });
     }
     /* Place (SPEC_place_microgis §4, 4 Nov 2026, and Tomas's changes of 5 Nov): the cake on the left in its ten sections,
        the black screen, the tools a menu behind the Tools button on the top line; on a phone the screen first and the
        cake as a disclosure under it. The house named in the list
        under the screen, its own rows withheld without the token; 44 px targets on a phone; nothing scrolls sideways;
        a cake row pressed switches its layer and says so */
-    await go(r.page, '#place'); await r.page.waitForSelector('#cake .ck', { state: 'attached', timeout: 20000 }); await r.page.waitForTimeout(600);
+    await back(r.page, '#place'); await r.page.waitForSelector('#cake .ck', { state: 'attached', timeout: 20000 }); await r.page.waitForTimeout(600);
     if (w < 768) { await r.page.click('.psbar button[data-s="cake"]'); await r.page.waitForTimeout(150); }
     const pl = await r.page.evaluate(() => {
       const vis = x => x.getClientRects().length, sel = '#cake .ly, #ptools .tl, .tools button, .zoom button, #pmargin button.mr, .scales button, .psbar button';
@@ -3768,7 +3777,7 @@ async function doors() {
     /* the consequences step, unlocked only: open sharing asks first; a plain setting saves at once */
     if (tok && w === 1440 && !dark) {
       const puts = []; r.page.on('request', q => { if (q.method() === 'PUT' && q.url().endsWith('/settings')) puts.push(q.postData()); });
-      await go(r.page, '#setup/sharing');
+      await go(r.page, '#setup/sharing'); await wait(r.page, '#setupv2 .share');   /* from the doors: the section comes along */
       await r.page.click('#setupv2 .share input[value="open"]', { force: true });
       await r.page.click('#ssave'); await r.page.waitForTimeout(300);
       const c = await r.page.evaluate(() => { const p = document.getElementById('sconfirm'); return p && !p.hidden ? p.innerText : null; });
@@ -3778,7 +3787,7 @@ async function doors() {
       await r.page.click('#sconfirm [data-a="back"]'); await r.page.waitForTimeout(200);
       ok(await r.page.evaluate(() => !document.getElementById('sconfirm') || document.getElementById('sconfirm').hidden), 'Back did not close the step');
       ok(!puts.length, 'Back sent the change');
-      await go(r.page, '#setup/alerts'); await r.page.waitForTimeout(200);
+      await go(r.page, '#alerts'); await r.page.waitForTimeout(200);
       const k = await r.page.evaluate(() => { const plain = x => { const row = SETUP.desc.runtime.find(y => y.key === x.dataset.key) || {}; return !row.outward && !row.runs_code; };
         const i = [...document.querySelectorAll('#setupv2 .srow .sc input[type=text]')].find(x => !x.disabled && plain(x)); if (!i) return null; i.value = i.value + '1'; i.dispatchEvent(new Event('input', { bubbles: true })); return i.dataset.key; });
       await r.page.click('#ssave'); await r.page.waitForTimeout(500);
@@ -3789,16 +3798,16 @@ async function doors() {
     /* Learn this page, on every door: each part the door shows is listed once, in the order it is seen, with what the
        docs say about it (the quote), and a link to the section; a part on a hidden tab or view is not listed */
     if (!dark) {
-      await go(r.page, '#now'); await r.page.click('#askbtn'); await r.page.check('#learn');
+      await back(r.page, '#now'); await r.page.click('#askbtn'); await r.page.check('#learn');
       /* what changed, year on year is a band under the screen since 5 Nov: place-orbit is on the page; Tools is on the top
          line at every width, so place-tools is too */
       const WANT = { '#now': ['now-sentence', 'now-todo', 'now-rows'], '#place': ['place-head', 'place-map', 'place-orbit', 'place-tools'].concat(w < 768 ? [] : ['place-layers']),   /* a phone keeps the cake in a closed sheet */
         '#node': ['node-verdict', 'node-flow', 'node-refusals'], '#data/readings': ['data-head', 'data-readings', 'data-week'],
-        '#data/home': ['data-images', 'data-things'], '#setup': ['settings', 'setup-sections', 'setup-save'], '#wall': ['wall-never', 'wall-map', 'wall-sentence', 'wall-strip'] };
+        '#data/home': ['data-images', 'data-things'], '#wall': ['wall-never', 'wall-map', 'wall-sentence', 'wall-strip'] };
       const NOT = { '#place': ['earth'], '#data/home': ['data-ledger', 'data-readings'], '#wall': ['bar', 'foot'] };
       let parts = 0;
       for (const [h, want] of Object.entries(WANT)) {
-        await go(r.page, h); await r.page.waitForTimeout(h === '#setup' || h === '#wall' ? 1200 : 600);
+        await go(r.page, h); await r.page.waitForTimeout(h === '#wall' ? 1200 : 600);
         const L = await r.page.evaluate(() => {
           const items = [...document.querySelectorAll('#learnlist li')], ap = document.getElementById('askpane');
           return { got: items.map(li => li.dataset.learnItem), nums: items.map(li => li.querySelector('i').textContent),
@@ -3816,7 +3825,7 @@ async function doors() {
         if (shots && h === '#now') await r.page.screenshot({ path: path.join(OUT, `doors_learn_${tag}.jpg`), type: 'jpeg', quality: 78 });
       }
       await r.page.click('#askclose');
-      said.push(`${tag} learn: ${parts} parts over seven doors and tabs, each with its quote and docs link`);
+      said.push(`${tag} learn: ${parts} parts over six doors and tabs, each with its quote and docs link`);
     }
     await r.browser.close();
   }
