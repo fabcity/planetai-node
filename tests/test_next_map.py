@@ -243,6 +243,35 @@ def test_the_empty_pane_has_the_box_while_the_map_is_fetched():
     assert '<nx-pile data-v="box">' in before and "Asking the node for its map." in before and after == "", (before, after)
 
 
+def test_the_empty_pane_waits_for_the_nodes_own_cell_too():
+    before, after = node("""let land; const own = ANSWERS['geo/grid']; ANSWERS['geo/grid'] = () => new Promise(r => { land = () => r(own); });
+      await boot(); const pane = () => [$('nx-map-empty').innerHTML, $('nx-map-frame').hidden]; const a = pane(); land(); await tick(); out([a, pane()]);""")
+    assert "Asking the node for its map." in before[0] and before[1] is True, before
+    assert after == ["", False], after
+
+
+def test_the_map_says_it_is_being_drawn_until_it_is():
+    before, after = node("""const loads = [], on = maplibregl.Map.prototype.on;
+      maplibregl.Map.prototype.on = function (what, ...a) { if (what === 'load') { loads.push(a[a.length - 1]); return this; } return on.call(this, what, ...a); };
+      await boot(); const a = $('nx-map-opening').innerHTML; for (const f of loads) f(); out([a, $('nx-map-opening').innerHTML]);""")
+    assert '<nx-pile data-v="box">' in before and "Drawing the map." in before and after == "", (before, after)
+
+
+def test_the_drawing_goes_once_the_plan_stands_though_pictures_are_still_coming():
+    other, plan, later = node("""const on = maplibregl.Map.prototype.on;
+      maplibregl.Map.prototype.on = function (what, ...a) { return what === 'load' ? this : on.call(this, what, ...a); };
+      await boot(); const says = () => $('nx-map-opening').innerHTML, m = MADE[0];
+      m.emit('sourcedata', {sourceId: 'cells', isSourceLoaded: true}); const a = says();
+      m.emit('sourcedata', {sourceId: 'plan', isSourceLoaded: true}); const b = says(); press('panel'); out([a, b, says()]);""")
+    assert "Drawing the map." in other and plan == "" and later == "", (other, plan, later)
+
+
+def test_a_map_that_could_not_be_opened_is_no_longer_being_drawn():
+    said = node("""globalThis.maplibregl = { Map: class { constructor() { throw new Error('no webgl'); } } }; console.error = () => {};
+      await boot(); out($('nx-map-opening').innerHTML);""")
+    assert said == "", said
+
+
 LATER = """const held = () => { const q = []; const ask = o => new Promise((yes, no) => q.push({url: o.url, yes, no: () => no(new TypeError('down'))})); return [q, ask]; };
   const again = async () => { for (const t of [...TIMERS.values()]) await t.f(); await tick(); };
 """
