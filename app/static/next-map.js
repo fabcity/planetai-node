@@ -63,10 +63,14 @@
   const refused = {};
   let lentNow = false;                     /* a token was sent for something held here */
   let emptied = 0;                         /* how many times all of it was put away */
+  /* Asked before a read, it says afterwards whether what was read has been put away meanwhile.
+     The ground can still be open to a screen without a token, so it goes only when its own read is refused. */
+  const since = word => {
+    const before = refused[word], had = !NX.state.viewOnly, when = emptied;
+    return () => !!LENT[word] && (refused[word] !== before || emptied !== when || (had && NX.state.viewOnly && !GROUND.includes(word)));
+  };
   async function fetched(word, ask, keep) {
-    const lent = LENT[word], before = refused[word], had = !NX.state.viewOnly, when = emptied;
-    /* The ground can still be open to a screen without a token, so it goes only when its own read is refused. */
-    const old = () => lent && (refused[word] !== before || emptied !== when || (had && NX.state.viewOnly && !GROUND.includes(word)));
+    const lent = LENT[word], before = refused[word], had = !NX.state.viewOnly, old = since(word);
     try {
       const v = await (typeof ask === 'string' ? NX.get(ask) : ask());
       if (!old()) { keep(v); if (lent && had) lentNow = true; }
@@ -605,7 +609,7 @@
     const on = ev.target || {}, field = /^(INPUT|TEXTAREA|SELECT)$/.test(on.tagName || ''), press_ = /^(BUTTON|A)$/.test(on.tagName || '');
     const took = () => { if (ev.preventDefault) ev.preventDefault(); if (ev.stopPropagation) ev.stopPropagation(); redraw(); render(); };
     if (ev.key === 'Escape') {
-      if (parts.some(p => p.escape && p.escape())) return took();
+      if (parts.some(p => p.escape && p.escape(field))) return took();
       if (state.tool !== 'read') { DOES.tool('read'); return took(); }
       if (state.panel) { state.panel = false; took(); resize(); return; }
       if (state.full) NX.go(address());
@@ -664,7 +668,7 @@
   }
 
   NX.map = {
-    add: part => { parts.push(part); render(); }, draw: render, redraw, address, got,
+    add: part => { parts.push(part); render(); }, draw: render, redraw, address, got, since,
     reload: async () => { if (loading) await loading; await read(); redraw(); render(); },
     tool: () => state.tool, take: v => { DOES.tool(v); },
     pane: () => (state.panel ? state.pane : ''),
