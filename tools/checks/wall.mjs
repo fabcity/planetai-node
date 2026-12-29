@@ -1,5 +1,5 @@
-/* The Wall: every scene fits its screen at full height, the keys work and go away, a screen with no token shows plain
-   hexagons, and a change of scene keeps up with the screen. */
+/* The Wall: every scene fits its screen at full height, the keys work and go away, and a screen with no token shows
+   plain hexagons. How quick a change of scene is: wall-scenes.mjs. */
 
 /* Runs in the browser. What is wrong with the scene that is up now. */
 function fits() {
@@ -59,30 +59,13 @@ export async function run(page) {
   });
   if (await covered()) said.add('the keys lie over the header');
   await page.mouse.move(2, innerHeightOf(page) - 2);
-  await page.waitForTimeout(3600);
-  if (await bar() !== '0') said.add('the keys do not go away');
-  const seenAs = () => page.evaluate(() => getComputedStyle(document.querySelector('.nx-wbar')).opacity);
-  await page.waitForTimeout(400);
-  if (await seenAs() !== '0') said.add('the keys are still seen at rest');
+  /* tests/test_next_wall.py holds how long they stay. A busy machine is late with it, so here they only have to be gone. */
+  const gone = test => page.waitForFunction(test, null, { timeout: 15000 }).then(() => true, () => false);
+  if (!await gone(() => document.querySelector('#nx-wview').dataset.bar === '0')) said.add('the keys do not go away');
+  else if (!await gone(() => getComputedStyle(document.querySelector('.nx-wbar')).opacity === '0')) said.add('the keys are still seen at rest');
   await page.keyboard.press('Tab');
   const shown = () => page.waitForFunction(() => getComputedStyle(document.querySelector('.nx-wbar')).opacity === '1', null, { timeout: 3000 }).then(() => true, () => false);
   if (await page.evaluate(() => !!document.activeElement.closest('.nx-wbar')) && !await shown()) said.add('a key with the focus is not seen');
-
-  /* a change of scene, timed where the screen is a wall's: how long the page takes to put the next one together */
-  if (page.viewportSize().width === 1920) {
-    const took = await page.evaluate(async () => {
-      const ms = [];
-      for (let i = 0; i < 60; i++) {
-        await new Promise(r => requestAnimationFrame(r));
-        const t = performance.now();
-        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-        document.querySelector('#nx-wstage').getBoundingClientRect();
-        ms.push(performance.now() - t);
-      }
-      return ms.sort((a, b) => a - b);
-    });
-    if (took[Math.floor(took.length * 0.9)] > 16 || took[took.length - 2] > 20) said.add(`a change of scene takes ${took.slice(-6).map(x => x.toFixed(1)).join(', ')} ms at the slow end`);
-  }
 
   /* the same screen with no token */
   const asked = [];
