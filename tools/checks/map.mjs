@@ -290,6 +290,12 @@ export async function run(page) {
   await press('[data-do="redraw"]');
   await page.waitForFunction(() => (document.querySelector('.nx-notes-state') || {}).textContent?.startsWith('Drawn again.'), null, { timeout: 12000 }).catch(() => said.push('a redraw never says how it ended'));
   await press('#nx-map-panel [data-do="panel"]');
+  /* nothing in the open panel is wider than it, also where the scroll bar takes 16 px of it: this browser hides its own */
+  for (const v of await page.evaluate(() => [...document.querySelectorAll('.nx-map-tabs [data-do="tab"]')].map(b => b.dataset.v))) {
+    await press(`[data-do="tab"][data-v="${v}"]`);
+    const over = await page.evaluate(() => { const p = document.querySelector('.nx-map-panel'), w = p.offsetWidth; p.style.width = `${w - 16}px`; const o = p.scrollWidth - p.clientWidth; p.style.width = ''; return o; });
+    if (over > 0) said.push(`the panel's ${v} is ${over} px wider than the panel`);
+  }
   await press('[data-do="tab"][data-v="files"]');
   for (const [v, name] of [['frame/cell.svg', 'cell.svg'], ['frame/cell.png', 'cell.png'], ['place/maps/1/notes.csv', 'notes-1.csv']]) {
     const [file] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }).catch(() => null), press(`[data-do="save"][data-v="${v}"]`)]);
