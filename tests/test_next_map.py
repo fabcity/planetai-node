@@ -243,6 +243,35 @@ def test_the_empty_pane_has_the_box_while_the_map_is_fetched():
     assert '<nx-pile data-v="box">' in before and "Asking the node for its map." in before and after == "", (before, after)
 
 
+def test_the_empty_pane_waits_for_the_nodes_own_cell_too():
+    before, after = node("""let land; const own = ANSWERS['geo/grid']; ANSWERS['geo/grid'] = () => new Promise(r => { land = () => r(own); });
+      await boot(); const pane = () => [$('nx-map-empty').innerHTML, $('nx-map-frame').hidden]; const a = pane(); land(); await tick(); out([a, pane()]);""")
+    assert "Asking the node for its map." in before[0] and before[1] is True, before
+    assert after == ["", False], after
+
+
+def test_the_map_says_it_is_being_drawn_until_it_is():
+    before, after = node("""const loads = [], on = maplibregl.Map.prototype.on;
+      maplibregl.Map.prototype.on = function (what, ...a) { if (what === 'load') { loads.push(a[a.length - 1]); return this; } return on.call(this, what, ...a); };
+      await boot(); const a = $('nx-map-opening').innerHTML; for (const f of loads) f(); out([a, $('nx-map-opening').innerHTML]);""")
+    assert '<nx-pile data-v="box">' in before and "Drawing the map." in before and after == "", (before, after)
+
+
+def test_the_drawing_goes_once_the_plan_stands_though_pictures_are_still_coming():
+    other, plan, later = node("""const on = maplibregl.Map.prototype.on;
+      maplibregl.Map.prototype.on = function (what, ...a) { return what === 'load' ? this : on.call(this, what, ...a); };
+      await boot(); const says = () => $('nx-map-opening').innerHTML, m = MADE[0];
+      m.emit('sourcedata', {sourceId: 'cells', isSourceLoaded: true}); const a = says();
+      m.emit('sourcedata', {sourceId: 'plan', isSourceLoaded: true}); const b = says(); press('panel'); out([a, b, says()]);""")
+    assert "Drawing the map." in other and plan == "" and later == "", (other, plan, later)
+
+
+def test_a_map_that_could_not_be_opened_is_no_longer_being_drawn():
+    said = node("""globalThis.maplibregl = { Map: class { constructor() { throw new Error('no webgl'); } } }; console.error = () => {};
+      await boot(); out($('nx-map-opening').innerHTML);""")
+    assert said == "", said
+
+
 LATER = """const held = () => { const q = []; const ask = o => new Promise((yes, no) => q.push({url: o.url, yes, no: () => no(new TypeError('down'))})); return [q, ask]; };
   const again = async () => { for (const t of [...TIMERS.values()]) await t.f(); await tick(); };
 """
@@ -474,7 +503,7 @@ def test_another_base_drops_the_year_that_is_still_on_its_way():
 
 def test_the_speed_check_tells_a_slow_machine_from_a_slow_map():
     """A slow reading counts against the map only when a plain colour is quick beside it, and a slow map never passes."""
-    prog = """import { timed } from './tools/checks/map.mjs';
+    prog = """import { timed } from './tools/frames.mjs';
     const run = async (map, plain) => { let i = 0, j = 0, clock = 0;
       return timed({ frame: async () => { clock += 5000; return map[Math.min(i++, map.length - 1)]; }, plain: async () => plain[Math.min(j++, plain.length - 1)],
         wait: async ms => { clock += ms; }, now: () => clock }); };
@@ -484,10 +513,10 @@ def test_the_speed_check_tells_a_slow_machine_from_a_slow_map():
     r = subprocess.run(["node", "--input-type=module", "-"], input=prog, capture_output=True, text=True, check=False, timeout=60)
     assert r.returncode == 0, r.stderr[-1500:]
     quick, slow_map, slow_then_quick, slow_machine, slow_once, no_room, never_room = json.loads(r.stdout)
-    assert quick == ["quick", 1] and slow_map == ["slow map", 5], (quick, slow_map)
+    assert quick == ["quick", 1] and slow_map == ["slow", 5], (quick, slow_map)
     assert slow_then_quick == ["quick", 6], slow_then_quick
     assert slow_machine[0] == "slow machine" and slow_machine[1] > 5, slow_machine
-    assert slow_once[0] == "slow map", slow_once
+    assert slow_once[0] == "slow", slow_once
     assert no_room == ["quick", 6], f"a plain colour that takes the map's whole allowance is no quick machine: {no_room}"
     assert never_room[0] == "slow machine", never_room
 

@@ -317,7 +317,7 @@ def test_no_timer_outlives_a_small_pile():
 
 def test_each_waiting_sentence_has_its_small_pile():
     read = lambda name: (STATIC / name).read_text()
-    for name, sentence in (("next-data.js", "Asking the node for its week."), ("next-data.js", "Asking the node for its models."),
+    for name, sentence in (("next-data.js", "Asking the node for its week."), ("next-data.js", "Asking the node for its latest readings."), ("next-data.js", "Asking the node for its models."),
                            ("next-notes.js", "Asking the node."), ("next-map.js", "Asking the node."),
                            ("report.js", "The node is writing the report."), ("report.html", "The node is writing the report.")):
         assert re.search(r'<nx-pile data-v="key"></nx-pile>[^\n]{0,40}' + re.escape(sentence) + r'|' + re.escape(sentence) + r'[\s\S]{0,400}<nx-pile data-v="key">', read(name)), (name, sentence)

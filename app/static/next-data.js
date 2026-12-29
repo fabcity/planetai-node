@@ -17,8 +17,9 @@ const NXData = (() => {
   };
 
   let extra = null, asked = null, stampAt = null;       /* what this tab asks for itself, and the answer it was for */
-  let lit = null, more = {}, openAlert = null, quiet = '', quietBody = null, quietFail = false, hourAt = {}, geo = {};
+  let lit = null, more = {}, openAlert = null, quiet = '', quietSeq = 0, quietBody = null, quietFail = false, hourAt = {}, geo = {};
   let drawn = {};
+  let reader = null;            /* the token this screen had when it last drew */
   let want = null;              /* a part named in the address, until it is drawn and in view */
   let named = null, gone = null;                  /* a sensor named in the address: looked for once, and said if it is not there */
 
@@ -96,15 +97,16 @@ const NXData = (() => {
       const n = here.length + round.length;
       const short = about.short || kindName(m), words = about.words || kindName(m);
       return `<li data-colour="${esc(hueOf(m))}"><button type="button" class="nx-d-kind" data-kind="${esc(m)}" aria-pressed="${lit === m}">${cluster(marks, marks.length > 19 ? 5 : 6.4, 72)}`
-        + `<span class="nx-d-kline"><span class="nx-d-kshort">${esc(short)}</span> <span class="nx-d-kfig"><b>${last ? esc(value(last.v, about.dp)) : 'no reading'}</b> <span>${esc(last ? about.unit : '')}</span></span></span>`
+        + `<span class="nx-d-kline"><span class="nx-d-kshort">${esc(short)}</span> <span class="nx-d-kfig"><b>${last ? esc(value(last.v, about.dp)) : extra ? 'no reading' : '…'}</b> <span>${esc(last ? about.unit : '')}</span></span></span>`
         + `${words === short ? '' : `<span class="nx-d-kname">${esc(words)}</span>`}<span class="nx-d-ksub">${n ? `${esc(plural(n, 'source'))}, ${here.length} here` : 'no station'}</span>`
-        + `${last ? stamp(last.model ? 'model' : NX.silent() ? 'held' : 'live', last.model ? 'MODEL' : when(last.at)) : stamp('held', 'NOT THIS DAY')}</button></li>`;
+        + `${last ? stamp(last.model ? 'model' : NX.silent() ? 'held' : 'live', last.model ? 'MODEL' : when(last.at)) : stamp('held', extra ? 'NOT THIS DAY' : 'LOADING')}</button></li>`;
     };
     const family = (key, rows) => `<section class="nx-d-family" data-colour="${esc(colourOf(key))}"><h3>${esc(NX.caps(key ? issueName(key) : 'other'))} <span>${esc(plural(rows.length, 'kind'))}</span></h3><ul class="nx-d-kinds">${rows.map(cell).join('')}</ul></section>`;
     const by = new Map();
     for (const m of list) { const k = metrics()[m].issue || ''; by.set(k, [...(by.get(k) || []), m]); }
     const main = [...by].filter(([k]) => k), rest = by.get('') || [];
     return `${lost}<p class="nx-d-say">${esc(plural(list.length, 'kind'))} of reading, from ${esc(plural(sources, 'source'))}, ${local} of them here. Press a kind to see who sends it.</p>`
+      + (extra ? '' : '<p class="nx-d-say"><nx-pile data-v="key"></nx-pile>Asking the node for its latest readings.</p>')
       + main.map(([k, rows]) => family(k, rows)).join('')
       + (rest.length ? family('', rest) : '')
       + `<p class="nx-d-key">${cluster(['here'], 9, 22)} heard here ${cluster(['round'], 9, 22)} heard around ${cluster(['quiet'], 9, 22)} not heard now</p>`;
@@ -226,21 +228,26 @@ const NXData = (() => {
     if (!all.length && !gone.length) return `<p class="nx-d-say">${esc(NX.need(['sensor']) || 'No station sends this node a reading.')}</p>`;
     const wide = !matchMedia('(max-width: 720px)').matches, W = wide ? 1130 : 340;
     const home = all.filter(s => s.local && Object.keys(s.read || {}).length), far = all.filter(s => !s.local && Object.keys(s.read || {}).length).sort((a, b) => a.km - b.km);
+    /* one far beyond the rest would press all the others into one point of the line, so from there on they stand apart */
+    const kms = [...far, ...all.filter(s => !Object.keys(s.read || {}).length), ...gone].map(s => s.km).filter(k => k != null).sort((a, b) => a - b);
+    const edge = kms.find((k, i) => i && k > 5 * Math.max(kms[i - 1], 20)) ?? Infinity;
+    const known = far.filter(s => s.km != null && s.km < edge), beyond = far.filter(s => s.km >= edge), lost = far.filter(s => s.km == null);   /* a source with no distance is never set at 0 km */
     const mute = [...all.filter(s => !Object.keys(s.read || {}).length), ...gone];
     const has = m => home.some(s => sends(s, m));
     let svg = '', height;
     if (wide) {
-      const x0 = 380, x1 = W - 10, km = s => s.km || 0, most = Math.max(5, Math.ceil(Math.max(0, ...far.map(km), ...mute.map(km)) / 5) * 5), x = k => x0 + (x1 - x0 - RR) * k / most;
-      const { placed, n } = tiers(far, x, x0, x1, 68), tier = 2 * RR + 36, axis = Math.max(200, 56 + n * tier);
+      const x0 = 380, x1 = W - 10, km = s => s.km || 0, reach = Math.max(5, ...known.map(km), ...mute.map(km).filter(k => k < edge));
+      const step = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find(k => reach / k <= 12), most = Math.ceil(reach / step) * step, x = k => x0 + (x1 - x0 - RR) * k / most;
+      const { placed, n } = tiers(known, x, x0, x1, 68), tier = 2 * RR + 36, axis = Math.max(200, 56 + n * tier);
       svg += `<line class="nx-d-base" x1="${x0}" y1="${axis}" x2="${x1}" y2="${axis}"/>`
-        + Array.from({ length: most / 5 + 1 }, (_, i) => `<text x="${fixed(x(i * 5))}" y="${axis + 56}" text-anchor="middle">${i * 5}</text>`).join('') + `<text class="nx-d-dist" x="${x0 - 90}" y="${axis + 56}">KM AWAY</text>`;
+        + Array.from({ length: most / step + 1 }, (_, i) => `<text x="${fixed(x(i * step))}" y="${axis + 56}" text-anchor="middle">${i * step}</text>`).join('') + `<text class="nx-d-dist" x="${x0 - 90}" y="${axis + 56}">KM AWAY</text>`;
       svg += placed.map(({ s, at, lane }) => {
         const cy = axis - 34 - RR - lane * tier, true_ = x(km(s));
         return `<path class="nx-d-lead" d="M${fixed(at)} ${fixed(cy + RR + 8)}C${fixed(at)} ${axis - 8} ${fixed(true_)} ${axis - 24} ${fixed(true_)} ${axis}"/>`
           + `<g class="nx-d-src"><title>${esc(s.name)}, ${esc(num(s.km, 1))} km</title><text class="nx-d-km" x="${fixed(at)}" y="${fixed(cy - RR - 12)}" text-anchor="middle">${esc(num(s.km, 1))} km</text>${source(at, cy, list, m => sends(s, m), code(s))}</g>`;
       }).join('');
       let taken = -Infinity;
-      svg += mute.filter(s => s.km != null).sort((a, b) => a.km - b.km).map(s => {
+      svg += mute.filter(s => s.km != null && s.km < edge).sort((a, b) => a.km - b.km).map(s => {
         const at = taken = Math.max(x(s.km), taken + 22);
         return `<g><title>${esc(s.name)}, ${esc(num(s.km, 1))} km, sending nothing</title><path class="nx-d-mute" d="${hex(at, axis + 16, 6)}"/><text x="${fixed(at)}" y="${axis + 37}" text-anchor="middle">${esc(code(s))}</text></g>`;
       }).join('');
@@ -251,8 +258,20 @@ const NXData = (() => {
           + `<text class="nx-d-dist" x="190" y="${cy}" text-anchor="middle">HERE</text><text x="190" y="${cy + 16}" text-anchor="middle">${home.length}</text>`;
       }
       height = axis + 62;
+      const shelf = (title, live, quiet, away) => {
+        const row = [...live, ...quiet], box = 68, across = Math.floor((x1 - x0) / box), top = height + 26, tall = 2 * RR + (away ? 32 : 16);
+        if (!row.length) return;
+        svg += `<text class="nx-d-dist" x="${x0}" y="${top}">${title}</text>` + row.map((s, i) => {
+          const cx = x0 + box / 2 + (i % across) * box, cy = top + 20 + RR + Math.floor(i / across) * tall, dead = i >= live.length, k = away && away(s);
+          return `<g class="nx-d-src"><title>${esc(s.name)}, ${esc(k || 'distance unknown')}${dead ? ', sending nothing' : ''}</title>${dead ? `<path class="nx-d-mute" d="${hex(cx, cy, 6)}"/><text x="${cx}" y="${cy + 21}" text-anchor="middle">${esc(code(s))}</text>` : source(cx, cy, list, m => sends(s, m), code(s))}`
+            + (k ? `<text class="nx-d-km" x="${cx}" y="${cy + RR + 18}" text-anchor="middle">${esc(k)}</text>` : '') + '</g>';
+        }).join('');
+        height = top + 20 + Math.ceil(row.length / across) * tall;
+      };
+      shelf('FARTHER AWAY', beyond, mute.filter(s => s.km >= edge), s => `${num(s.km, s.km < 100 ? 1 : 0)} km`);
+      shelf('DISTANCE UNKNOWN', lost, mute.filter(s => s.km == null));
     } else {
-      const cells = [...(home.length ? [{ has, initials: String(home.length), label: 'here' }] : []), ...far.map(s => ({ has: m => sends(s, m), initials: code(s), label: `${num(s.km, 1)} km` }))];
+      const cells = [...(home.length ? [{ has, initials: String(home.length), label: 'here' }] : []), ...[...known, ...beyond, ...lost].map(s => ({ has: m => sends(s, m), initials: code(s), label: s.km == null ? 'km unknown' : `${num(s.km, 1)} km` }))];
       const step = 92;
       svg += cells.map((c, i) => { const cx = 57 + (i % 3) * 113, cy = 34 + Math.floor(i / 3) * step; return `<g class="nx-d-src">${source(cx, cy, list, c.has, c.initials)}<text class="nx-d-km" x="${cx}" y="${cy + 48}" text-anchor="middle">${esc(c.label)}</text></g>`; }).join('');
       height = Math.ceil(cells.length / 3) * step;
@@ -288,15 +307,21 @@ const NXData = (() => {
     if (p === undefined) return extra ? '<p class="nx-d-say">The node did not send its forecast.</p>' : '';
     if (!p) return '<p class="nx-d-say">This node runs no forecast of its own readings.</p>';
     if (p.state !== 'ok') return `<p class="nx-d-say">${esc(PREDICT[p.state] || 'The node sent no forecast.')}</p>`;
+    /* the two days count from the day it was made, which is yesterday's when the page kept it */
+    const ahead = (i, d = Date.parse(p.origin) + i * 864e5, now = Date.parse(local(NX.data.layers.as_of))) => (Number.isNaN(d) || d - now === i * 864e5 ? ['today', 'tomorrow'][i]
+      : d === now ? 'today' : new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(d));
     const rows = (p.rows || []).map(r => {
-      const said = [['today', r.today], ['tomorrow', r.tomorrow]].filter(([, d]) => d && d.shown && d.low != null).map(([w, d]) => `${w} ${num(d.low, 0)} to ${num(d.high, 0)}`);
-      return said.length ? `<li>${esc(kindName(r.metric))} ${esc(r.indoor ? 'in the house' : 'outside')}: ${esc(said.join(', '))} ${esc(r.unit || '')}</li>` : '';
+      const days = [[ahead(0), r.today], [ahead(1), r.tomorrow]], said = days.filter(([, d]) => d && d.shown && d.low != null).map(([w, d]) => `${w} ${num(d.low, 0)} to ${num(d.high, 0)}`);
+      const unit = r.unit ? ` ${r.unit}` : '', off = days.filter(([, d]) => d && d.shown && d.low != null && d.days && d.model != null)
+        .map(([w, d]) => `${w[0].toUpperCase() + w.slice(1)}: off by ${num(d.model, 1)}${unit} on average, scored on ${plural(d.days, 'day')}.${d.naive == null ? '' : ` Repeating the day before: off by ${num(d.naive, 1)}${unit}.`}`);
+      return said.length ? `<li>${esc(kindName(r.metric))} ${esc(r.indoor ? 'in the house' : 'outside')}: ${esc(said.join(', ') + unit)}${off.map(t => `<span class="nx-d-ksub">${esc(t)}</span>`).join('')}</li>` : '';
     }).join('');
     return `<p class="nx-d-say">${esc((p.model || {}).name || 'A model')} forecasts this node’s own readings.</p>${rows ? `<ul class="nx-d-fore">${rows}</ul>` : ''}`;
   }
   function drawAge() {
     if (!extra) return '<p class="nx-d-say"><nx-pile data-v="key"></nx-pile>Asking the node for its models.</p>';
-    const list = sources(), as_of = Date.parse((NX.data.layers || {}).as_of);
+    if (!extra.obs) return '<p class="nx-d-say">The node did not send its model, map and satellite figures.</p>' + forecast();
+    const list = sources(), now = local((NX.data.layers || {}).as_of);
     if (!list.length) return `<p class="nx-d-say">${esc(NX.need(['model']) || 'This node holds no model, map or satellite figure yet.')}</p>` + forecast();
     const hue = new Map(list.map((s, i) => [s.id, SOURCE_HUES[i % SOURCE_HUES.length]]));
     const groups = [];
@@ -310,7 +335,7 @@ const NXData = (() => {
       const cx = (i % per) * cw + cw / 2, cy = Math.floor(i / per) * ch + 66;
       const dots = g.items.flatMap(s => s.rows.map(() => s));
       const at = spiral(Math.min(dots.length, 61), 6);
-      const fresh = as_of - g.t < 864e5 && as_of >= g.t - 864e5;
+      const fresh = local(new Date(g.t).toISOString()) === now;
       return (i % per ? `<line class="nx-d-base" x1="${fixed(cx - cw + 34)}" y1="${cy}" x2="${fixed(cx - 34)}" y2="${cy}"/>` : '')
         + at.map((p, j) => `<path class="nx-d-h" data-colour="${esc(hue.get(dots[j].id))}" data-k="${dots[j].kind === 'map' ? 'quiet' : 'here'}" d="${hex(cx + p[0], cy + p[1], 5.4)}"/>`).join('')
         + `<text class="nx-d-dist" x="${fixed(cx)}" y="${cy + 70}" text-anchor="middle">${esc(fresh ? 'today, ' + dated(g.t).split(' ').slice(0, 2).join(' ') : dated(g.t))}</text>`
@@ -339,16 +364,17 @@ const NXData = (() => {
     const actions = NX.data.actions || [], byDay = new Map();
     for (const a of alerts) { const k = local(a.ts); const d = byDay.get(k) || { n: 0, done: 0, said: 0 }; d.n++; byDay.set(k, d); }
     for (const a of actions) { const k = local(a.ts), d = byDay.get(k) || { n: 0, done: 0, said: 0 }; d[did(a) ? 'done' : 'said']++; byDay.set(k, d); }
-    const end = local((NX.data.layers || {}).as_of), first = alerts.length ? local(alerts[alerts.length - 1].ts) : end;
+    const end = local((NX.data.layers || {}).as_of);
     const utc = s => Date.parse(s + 'T00:00:00Z');
-    let from = utc(first); from -= ((new Date(from).getUTCDay() + 6) % 7) * 864e5;
-    if (utc(end) - from < 27 * 864e5) from = utc(end) - ((new Date(utc(end)).getUTCDay() + 6) % 7 + 28) * 864e5;
+    let from = utc(end) - 29 * 864e5; from -= ((new Date(from).getUTCDay() + 6) % 7) * 864e5;   /* thirty days, from a Monday */
+    const total = { done: 0, said: 0 };
     const r = 17, w = 38, row = 33, cells = [];
     let top = 34, month = '';
     for (let t = from, i = 0; t <= utc(end); t += 864e5, i++) {
       const iso = new Date(t).toISOString().slice(0, 10), col = i % 7, line = Math.floor(i / 7);
       const cx = 28 + col * w + (line % 2 ? w / 2 : 0), cy = top + line * row;
       const d = byDay.get(iso) || { n: 0, done: 0, said: 0 };
+      total.done += d.done; total.said += d.said;
       const m = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', month: 'short' }).format(t);
       if (col === 0 && m !== month) { month = m; cells.push(`<text class="nx-d-dist" x="330" y="${cy + 4}" text-anchor="end">${esc(m)}</text>`); }
       const acts = [...Array(d.done).fill('nx-d-done'), ...Array(d.said).fill('nx-d-said')].slice(0, 7), spots = spiral(acts.length, 2.9);
@@ -356,11 +382,15 @@ const NXData = (() => {
         + acts.map((k, j) => `<circle class="${k}" cx="${fixed(cx + spots[j][0])}" cy="${fixed(cy + 7 + spots[j][1])}" r="2.2"/>`).join('') + '</g>');
     }
     const height = top + Math.ceil((utc(end) - from) / 864e5 / 7 + .2) * row;
-    return `<svg class="nx-d-month nx-chart" viewBox="0 0 340 ${height}" role="img" aria-label="Alerts by day">${'MTWTFSS'.split('').map((c, i) => `<text x="${28 + i * w}" y="12" text-anchor="middle">${c}</text>`).join('')}${cells.join('')}</svg>`;
+    // the node sends the newest of each list, so where a list came full its first day may have had more
+    const first = [[alerts, 500], [actions, 2000]].filter(([l, most]) => l.length >= most).map(([l]) => local(l.reduce((a, b) => (Date.parse(b.ts) < Date.parse(a.ts) ? b : a)).ts)).sort().pop();
+    const cut = first && utc(first) >= from ? new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }).format(utc(first)) : '';
+    const svg = `<svg class="nx-d-month nx-chart" viewBox="0 0 340 ${height}" role="img" aria-label="Alerts by day">${'MTWTFSS'.split('').map((c, i) => `<text x="${28 + i * w}" y="12" text-anchor="middle">${c}</text>`).join('')}${cells.join('')}</svg>`;
+    return { ...total, cut, svg };
   }
   function drawLedger() {
     if (NX.state.viewOnly) return `<p class="nx-d-say">${esc(NX.need(['token']) || 'This screen cannot read the alerts.')}</p>`;
-    const alerts = (NX.data.alerts || []).slice(0, 200), actions = NX.data.actions || [], community = (NX.data.layers || {}).kind === 'community';
+    const held = NX.data.alerts, alerts = (held || []).slice(0, 200), actions = NX.data.actions || [], month = calendar(held || []), community = (NX.data.layers || {}).kind === 'community';
     const rho = extra && extra.rho, effect = ((extra && extra.effect) || {}).rules || [];
     // a count can hold the member nodes' alerts, and the list under it is always this node's own
     const members = rho && rho.counts ? rho.counts.includes('members') : community;
@@ -378,7 +408,6 @@ const NXData = (() => {
       const notes = actions.filter(x => x.alert_id === a.id && x.note).map(x => `<p class="nx-d-ksub">${esc(x.note)}</p>`).join('');
       return `<li><span class="nx-d-ksub">${esc(day(a.ts))}, ${esc(time(a.ts))}</span><p>${esc(a.text)}</p>${notes}</li>`;
     }).join('')}</ul>` : '';
-    const done = actions.filter(did).length;
     // a rule's hue is its pack's layer, and white where the node shows no layer for that pack
     const about = id => { const mine = layers().filter(l => l.pack && l.pack === String(id).split('/')[0]); return (mine.find(l => l.issue) || mine[0] || {}).colour || 'none'; };
     const names = new Map([...alerts, ...effect].filter(x => x.name).map(x => [x.rule_id, x.name]));
@@ -387,8 +416,9 @@ const NXData = (() => {
     const worked = effect.filter(e => e.acted).map(e => `<li data-colour="${esc(about(e.rule_id))}">${cluster(Array.from({ length: Math.min(e.acted, 37) }, (_, i) => (i < e.cleared ? 'answered' : 'quiet')), e.acted > 19 ? 5 : 6.4, 72)}<b>${e.cleared}/${e.acted}</b> <span>${esc(called(e.rule_id))}</span>${e.already ? `<span class="nx-d-ksub">${esc(plural(e.already, 'time'))} it had already come back on its own</span>` : ''}</li>`).join('');
     return (lead ? `<p class="nx-d-say">${esc(lead)}</p>` : '')
       + (members && alerts.length ? '<p class="nx-d-say">The alerts listed below are this node’s own.</p>' : '')
-      + (!alerts.length ? `<p class="nx-d-say">${members ? 'This node has no alert of its own in its ledger.' : community ? 'This node has no alert in its ledger.' : 'This node has raised no alert yet.'}</p>` : '')
-      + (members && !alerts.length ? '' : `<div class="nx-d-two nx-d-led"><div class="nx-screen nx-d-screen"><h3>The ledger, day by day</h3>${calendar(alerts)}<p class="nx-d-note">${done} acted on (filled dot), ${actions.length - done} answered otherwise (outlined dot). A day with alerts is tinted.</p></div>`
+      + (!held ? '<p class="nx-d-say">The node did not send its alerts just now.</p>' : !alerts.length ? `<p class="nx-d-say">${members ? 'This node has no alert of its own in its ledger.' : community ? 'This node has no alert in its ledger.' : 'This node has raised no alert yet.'}</p>` : '')
+      + (held && !NX.data.actions ? '<p class="nx-d-say">The node did not send what was answered just now.</p>' : '')
+      + (!held || (members && !alerts.length) ? '' : `<div class="nx-d-two nx-d-led"><div class="nx-screen nx-d-screen"><h3>The ledger, day by day</h3>${month.svg}<p class="nx-d-note">${month.done} acted on (filled dot), ${month.said} answered otherwise (outlined dot). A day with alerts is tinted.${month.cut ? ` The node sends only its newest alerts and answers here, so ${esc(month.cut)} and the days before it may have had more.` : ''}</p></div>`
       + (alerts.length ? `<div><h3>The last ${alerts.length} alerts, since ${esc(dated(alerts[alerts.length - 1].ts))}</h3><ul class="nx-d-rules">${clusters}</ul>`
         + (sorted.length > shown.length || more.rules ? `<button type="button" class="nx-chip" data-more="rules" aria-expanded="${!!more.rules}">${more.rules ? 'Show fewer kinds' : `Show ${plural(sorted.length - shown.length, 'more kind')}`}</button>` : '')
         + `<p class="nx-d-key">${cluster(['answered'], 9, 22)} answered ${cluster(['asked'], 9, 22)} asked ${cluster(['warn'], 9, 22)} warning ${cluster(['info'], 9, 22)} for information. Press one to read what it said.</p>${words}</div>` : '') + '</div>')
@@ -519,23 +549,32 @@ const NXData = (() => {
   }
   function draw() {
     if (!NX.data.layers) return;
+    const by = NX.auth().authorization;
+    if (reader && reader !== by) { extra = asked = null; if (quiet) wait(quiet); }     /* what one token read is not kept for a screen that lost it */
+    reader = by;
     seek();
     const kind = NX.data.layers.kind;
     if (stampAt !== kind) { $('nx-data').innerHTML = shell(); stampAt = kind; drawn = {}; }
-    if (asked !== NX.data.layers.as_of) load();
+    if (asked !== `${NX.data.layers.as_of} ${by}`) load(); else late();
     for (const k of Object.keys(DRAWS)) part(k);
   }
+  let missedOwn = false;
+  function late() {
+    const { alerts, actions } = NX.state.missed, line = drawnBy('late');
+    line.hidden = !(missedOwn || alerts || actions);
+    line.textContent = line.hidden ? '' : NX.LATE;
+  }
   async function load() {
-    const mine = asked = NX.data.layers.as_of;
+    const key = NX.auth().authorization, mine = asked = `${NX.data.layers.as_of} ${key}`;
     const names = Object.keys(metrics());
     const was = extra || { series: {} }, reads = 'days obs rho effect predict'.split(' '), at = { days: 'issues/days?days=7', obs: 'observations' };
     const [own, series] = await Promise.all([Promise.all(reads.map(k => NX.kept(at[k] || k, was[k]))),
       Promise.all(names.map(m => NX.kept(`series?metric=${encodeURIComponent(m)}&hours=24`, was.series[m])))]);
     if (mine !== asked) return;
+    if (NX.auth().authorization !== key) return draw();   /* the node refused the token on the way: what it read goes now, and the page asks again as who is left */
     extra = { ...Object.fromEntries(reads.map((k, i) => [k, own[i][0]])), series: Object.fromEntries(names.map((m, i) => [m, series[i][0]])) };
-    const late = drawnBy('late');
-    late.hidden = !own.concat(series).some(([, missed]) => missed);
-    late.textContent = late.hidden ? '' : NX.LATE;
+    missedOwn = own.concat(series).some(([, missed]) => missed);
+    late();
     for (const k of Object.keys(DRAWS)) part(k);
     arrive();
   }
@@ -555,11 +594,12 @@ const NXData = (() => {
     drawnBy('out-' + key).textContent = text; drawnBy('cur-' + key).innerHTML = cursor(key, i);
   }
   async function wait(q) {
+    const mine = ++quietSeq;                               /* a late answer to an earlier press is not this one's */
     quiet = q; quietFail = false; quietBody = null;
     part('now');
     if (!q) return;
-    try { const body = await NX.get('layers?quiet=' + q); if (quiet === q) quietBody = body; } catch (e) { if (quiet === q) quietFail = true; }
-    part('now');
+    try { const body = await NX.get('layers?quiet=' + q); if (mine === quietSeq) quietBody = body; } catch (e) { if (mine === quietSeq) quietFail = true; }
+    if (mine === quietSeq) part('now');
   }
   function click(e) {
     const on = e.target.closest('[data-open], [data-kind], [data-more], [data-rule], [data-quiet], [data-use], [data-how], [data-plot]');

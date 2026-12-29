@@ -19,4 +19,7 @@ A file that times what it draws asks to run by itself, after the others, in a br
 export const alone = true;
 ```
 
+`tools/frames.mjs` does the timing for it: a quick reading passes, and a slow one counts only when a plain colour drawn right
+after it is quick. A machine that stays slow fails under its own name.
+
 What the tab asks the node for is answered in `tools/answers/<tab>.py`.
