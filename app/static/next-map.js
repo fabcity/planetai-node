@@ -599,8 +599,9 @@
   }
   const centre = () => { const c = within(map.getCenter()); return [c.lng, c.lat]; };
   /* Escape goes back one step: the drawing, the tool, the panel, the full screen. Enter puts a point in the middle of the map. */
+  const windowOpen = on => !!(on.closest && on.closest('dialog')) || ['nx-words', 'nx-ask'].some(id => (document.getElementById(id) || {}).open);
   function typed(ev) {
-    if (!section || section.hidden) return;
+    if (!section || section.hidden || windowOpen(ev.target || {})) return;     /* a window over the map has the keys */
     const on = ev.target || {}, field = /^(INPUT|TEXTAREA|SELECT)$/.test(on.tagName || ''), press_ = /^(BUTTON|A)$/.test(on.tagName || '');
     const took = () => { if (ev.preventDefault) ev.preventDefault(); if (ev.stopPropagation) ev.stopPropagation(); redraw(); render(); };
     if (ev.key === 'Escape') {
@@ -664,7 +665,7 @@
 
   NX.map = {
     add: part => { parts.push(part); render(); }, draw: render, redraw, address, got,
-    reload: async () => { await read(); redraw(); render(); },
+    reload: async () => { if (loading) await loading; await read(); redraw(); render(); },
     tool: () => state.tool, take: v => { DOES.tool(v); },
     pane: () => (state.panel ? state.pane : ''),
     show: name => { state.panel = true; state.pane = name; },
