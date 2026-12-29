@@ -532,7 +532,7 @@ def check(page):
     # was written with. Template expressions (src="${...}") are the satellite frames and are routes,
     # not assets; they are excluded by the character class.
     _refs |= set(re.findall(r'src="([^"${}]+)"', js))
-    _refs |= {m.split("#")[0] for m in re.findall(r'href="([^"${}]+)"', js) if "/" in m.split("?")[0]}   # a query alone is this address again
+    _refs |= {m.split("#")[0] for m in re.findall(r'href="([^"${}]+)"', js) if "/" in re.split(r"[?#]", m)[0]}   # a query or a part alone is this address again
     # A src whose PATH is literal and whose query is a template: the ground asks for its register with
     # `?variant=${ctx.register}`. Without this the whole reference drops out of the check, because the
     # character class above excludes `${}` — which is the same way a reference dropping its prefix

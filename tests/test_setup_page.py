@@ -159,6 +159,22 @@ def test_an_answer_that_breaks_off_does_not_stop_the_page():
     assert 'class="spane"' in html, html[:300]
 
 
+def test_what_the_node_did_not_say_is_not_guessed():
+    a = fixture("community")
+    a["health"] = 503
+    steps = "const has = SECTIONS(); SETUP.group = 'node'; setupDraw(); await settle(); out([sIdentity(), ELS.foot.innerHTML, ELS.who.innerHTML, has]);"
+    identity, foot, who, has = node(a, steps)
+    assert "did not answer" in identity and "no key" not in identity, identity
+    assert "home monitor" not in foot and "A node for air" in foot, foot
+    assert "Private node" not in who, who
+    a["health"] = fixture("community")["health"]
+    there = node(a, "out(SECTIONS());")
+    assert set(there) <= set(has), "a part of Set up went missing with one answer"
+    a["health"] = fixture("home")["health"]
+    identity, foot, who = node(a, steps)[:3]
+    assert "This node has no key" in identity and "home monitor" in foot and "Private node" in who
+
+
 def test_one_setting_saved_sends_what_it_sent():
     sent = node(fixture("home"), """const box = new El(); box.dataset.key = 'PLACE_NAME'; box.value = 'Old';
 LISTS['#setupv2 [data-key]'] = [box]; SETUP.group = 'basics'; setupDraw(); box.value = 'New';

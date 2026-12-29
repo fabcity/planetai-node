@@ -39,12 +39,15 @@ const look = async () => {
         const when = first + i * 36e5;
         if (hour.format(new Date(when)) !== at[1]) said.push(`hour ${i} is written ${at[1]} and is ${hour.format(new Date(when))}`);
         if (!expected) continue;
-        const rest = byKey.replace(/^.*?\d\d:\d\d/, '').split('Expected by')[0];
+        /* what each source expects, without what was measured here */
+        const rest = [...byKey.replace(/^.*?\d\d:\d\d,?/, '').matchAll(/(.*?)\. (Measured here|Expected by the .*?)\.(?= |$)/g)].filter(m => m[2] !== 'Measured here').map(m => m[1]).join(' | ');
         for (const f of forecast.figures) {
           const h = f.hours.find(x => +new Date(x.at) === when);
-          if (!h || typeof h.value !== 'number' || !rest.toLowerCase().includes(String(f.label.en || f.label).toLowerCase())) continue;
+          if (!h || typeof h.value !== 'number') continue;
+          const after = t => [...t.matchAll(new RegExp(String(f.label.en || f.label).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' (-?[\\d,.]*\\d)', 'gi'))].map(m => m[1]), shown = after(rest);
+          if (!shown.length) { if (!after(byKey).length) said.push(`${f.key} at hour ${i} is ${h.value} and the page leaves it out`); continue; }
           compared += 1;
-          if (!holds(rest, h.value, f.dp ?? 0)) said.push(`${f.key} at hour ${i} is ${h.value} and the page reads "${rest.trim()}"`);
+          if (!shown.some(n => holds(n, h.value, f.dp ?? 0))) said.push(`${f.key} at hour ${i} is ${h.value} and the page reads "${rest.trim()}"`);
         }
       }
       /* the day under the chart, on a phone the one that is open */
