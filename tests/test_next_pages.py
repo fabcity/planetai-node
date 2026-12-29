@@ -105,6 +105,24 @@ assert "24 places is the most" in got["full"]["html"].split("ON THIS PAGE")[0], 
 assert got["unsaved"] is False and got["after"] and got["back"] is True and got["n"] == 23, got
 print("  · a place that could not go back can still be brought back")
 
+got = node("""NX.data.issues.metrics.m_fine = {issue: 'aa', label: 'fine'};
+NX.data.issues.issues = {aa: {metric: 'm_one', headline: 'yard', stack: {yard: {value: 3, sensors: ['ours', 'ours-2']}}}};
+pagesSave([{id: 'a-ab12', name: 'A', tiles: []}]); const at = d => `2026-01-0${d}T00:00:00Z`, row = (sensor_id, metric, d) => ({sensor_id, metric, ts: at(d)});
+const adds = rows => { NXPages.add('a-ab12', 'one', rows); return pagesLoad()[0].tiles.pop().key; };
+const all = [row('theirs', 'm_fine', 5), row('theirs', 'm_one', 4), row('ours', 'm_fine', 3), row('ours', 'm_one', 1), row('ours-2', 'm_one', 2)];
+const got = {all: adds(all), away: adds(all.filter(r => r.sensor_id === 'theirs')), other: adds(all.filter(r => r.metric === 'm_fine'))};
+NXPages.add('a-ab12', 'one', all); NXPages.drop('a-ab12', 0); got.said = NXPages.html('a-ab12');
+pagesSave([{id: 'a-ab12', name: 'A', tiles: [{key: 'x|m_lost', kind: 'value', w: 1}]}]); NXPages.drop('a-ab12', 0); got.box = NXPages.html('a-ab12');
+const full = Array.from({length: 24}, () => ({key: 'x|m_two', kind: 'value', w: 1})); pagesSave([{id: 'f-ab12', name: 'F', tiles: [...full, {key: 'x|m_two', kind: 'value', w: 1}]}]);
+NXPages.drop('f-ab12', 0); got.full = NXPages.html('f-ab12'); console.log(JSON.stringify(got));""")
+assert got["all"] == "ours-2|m_one", ("the box takes the reading the sheet's own figure stands on, not the newest of any kind", got["all"])
+assert got["away"] == "theirs|m_one", ("without a station of that figure, the figure's own kind of reading", got["away"])
+assert got["other"] == "ours|m_fine", ("without that kind of reading, the figure's own station", got["other"])
+assert "One &lt;b&gt; was taken off." in got["said"] and "One <b>" not in got["said"], "the line names the layer that was taken off, escaped"
+assert "lost &lt;b&gt; was taken off." in got["box"], "a box that no layer holds is named by its reading"
+assert "Two was taken off." in got["full"] and "data-back-place" not in got["full"], "and on a full page too"
+print("  · a layer added here is the reading its sheet shows, and the line that brings it back names it")
+
 got = node("""pagesSave([{id: 'a-ab12', name: 'A', tiles: []}, {id: 'b-ab12', name: 'B', tiles: []}]);
 await fire('DOMContentLoaded'); const wait = () => new Promise(r => setTimeout(r, 30)), el = ELS['nx-p'], typed = {id: 'nx-pg-name', tagName: 'INPUT', value: 'half typed', defaultValue: 'A', dataset: {}};
 location.hash = '#p/a-ab12'; await wait();

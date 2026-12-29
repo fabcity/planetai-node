@@ -3608,9 +3608,9 @@ async function doors() {
   let panes = 0;
   const wait = (page, sel) => page.waitForSelector(sel, { timeout: 20000 });
   const go = async (page, hash) => { await page.evaluate(h => { location.hash = h; }, hash); await page.waitForTimeout(450); };
-  /* Set up is a document of its own, so coming back from it opens the doors again */
+  /* Set up is a document of its own, so coming back from it opens the doors again, by name: a phone would open its own page */
   const back = async (page, hash) => {
-    await page.goto(`${POP}/?fixture=${FIXTURE}${hash}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${POP}/?layout=doors&fixture=${FIXTURE}${hash}`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('#asking:not(.on)', { state: 'attached', timeout: 20000 }); await page.waitForTimeout(450);
   };
   const overflowAt = page => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
