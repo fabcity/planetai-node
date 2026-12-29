@@ -3,7 +3,9 @@
 
 export const alone = true;   /* it times the map, so nothing else is drawn beside it */
 const SLOW = 50;            /* ms: half the time the map moves goes to frames shorter than this */
+const QUICK = 25;           /* ms: a plain colour on a quick machine. At 50 it would leave the map no time of its own */
 const TRIES = 5;
+const PATIENCE = 180000;    /* ms: how long a machine that is slow at everything gets to become quick */
 
 /* read in the page, so what is compared is what a person would see */
 const held = async () => {
@@ -68,11 +70,27 @@ const bare = async (page, { width, height }) => {
   return Math.round(middle(gaps));
 };
 
+/* A quick reading passes. A slow one counts against the map only when a plain colour is quick right after it, and TRIES of those
+   are a slow map. While the plain colour is slow too the map is read again, and a machine that stays slow fails under its own name. */
+export const timed = async ({ frame, plain, wait, now }) => {
+  const gaps = [], plains = [], end = now() + PATIENCE;
+  let against = 0;
+  for (;;) {
+    gaps.push(await frame() ?? Infinity);
+    if (gaps.at(-1) <= SLOW) return { verdict: 'quick', gaps, plains };
+    plains.push(await plain());
+    if (plains.at(-1) <= QUICK) against += 1;
+    if (against >= TRIES) return { verdict: 'slow map', gaps, plains };
+    if (now() > end) return { verdict: against ? 'slow map' : 'slow machine', gaps, plains };
+    await wait(4000);
+  }
+};
+
 /* which words over the map lie under something else, the handle of the split view included */
 const covered = () => {
   const box = s => { const r = document.querySelector(s)?.getBoundingClientRect(); return r && r.width && r.height ? { x: r.left, y: r.top, X: r.right, Y: r.bottom } : null; };
   const line = document.querySelector('#nx-map-seam'), l = box('#nx-map-seam'), x = l.x + (l.X - l.x - 44) * (line.value - line.min) / (line.max - line.min);
-  const boxes = { credit: box('#nx-map-credit'), 'length bar': box('#nx-map-scale'), legend: box('#nx-map-legend'), handle: { ...l, x, X: x + 44 }, panel: box('#nx-map-panel'), 'full screen key': box('#nx-map-fullkey'), keys: box('#nx-map-keys') };
+  const boxes = { credit: box('#nx-map-credit'), 'length bar': box('#nx-map-scale'), legend: box('#nx-map-legend'), handle: { ...l, x, X: x + 44 }, panel: box('#nx-map-panel'), 'full screen key': box('#nx-map-fullkey'), keys: box('#nx-map-keys'), 'row of tools': box('#nx-map-dock') };
   const all = Object.entries(boxes).filter(([, b]) => b), said = [];
   for (const [name, a] of all.slice(0, 3)) for (const [other, b] of all) {
     if (name !== other && !said.includes(`the ${other} and the ${name} overlap`) && a.x < b.X - 1 && b.x < a.X - 1 && a.y < b.Y - 1 && b.y < a.Y - 1) said.push(`the ${name} and the ${other} overlap`);
@@ -82,13 +100,16 @@ const covered = () => {
 
 export async function run(page) {
   const said = [];
-  const drawn = await page.waitForFunction(() => document.querySelector('#nx-map-gl canvas') && document.querySelector('.nx-map-figures, .nx-map-steps'), null, { timeout: 30000 }).then(() => true, () => false);
+  const drawn = await page.waitForFunction(() => document.querySelector('#nx-map-gl canvas') && document.querySelector('.nx-map-tools [data-v="point"]'), null, { timeout: 30000 }).then(() => true, () => false);
   if (!drawn) return ['the map never arrived'];
   const drawer = await page.evaluate(() => { const g = document.createElement('canvas').getContext('webgl'), e = g?.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'not named'; });
   await page.waitForLoadState('networkidle');
   const node = await page.evaluate(held);
   const text = sel => page.evaluate(s => (document.querySelector(s)?.textContent || '').replace(/\s+/g, ' ').trim(), sel);
   const press = sel => page.click(sel, { timeout: 15000 });
+
+  if (await page.$('.nx-map-tabs')) said.push('the panel is open before anybody asked for it');
+  await press('#nx-map-panel [data-do="panel"]');
 
   const bases = await page.evaluate(() => [...document.querySelectorAll('[data-do="base"]')].map(b => b.dataset.v));
   const want = [node.plan && 'plan', node.disk.vector && 'streets', node.disk.imagery && 'satellite', node.disk.drone && 'drone'].filter(Boolean);
@@ -194,15 +215,12 @@ export async function run(page) {
     for (const base of want.filter(b => b === 'plan' || b === 'satellite')) {
       await press(`[data-do="base"][data-v="${base}"]`);
       await page.locator('#nx-map-gl').scrollIntoViewIfNeeded();
-      /* a busy moment on this machine passes, a slow map is slow every time */
-      const box = await page.locator('#nx-map-gl').boundingBox(), gaps = [];
-      do {
-        if (gaps.length) await page.waitForTimeout(4000);
-        gaps.push(await frames(page, box) ?? Infinity);
-      } while (gaps.at(-1) > SLOW && gaps.length < TRIES);
-      const ms = gaps.map(Math.round).join(', then '), plain = await bare(page, box);
-      console.log(`  the map over the ${base}: ${ms} ms a frame, a plain colour ${plain} ms, drawn by ${drawer}`);
-      if (gaps.at(-1) > SLOW) said.push(`moving over the ${base} takes ${ms} ms a frame, and a plain colour ${plain} ms on this machine`);
+      const box = await page.locator('#nx-map-gl').boundingBox();
+      const { verdict, gaps, plains } = await timed({ frame: () => frames(page, box), plain: () => bare(page, box), wait: ms => page.waitForTimeout(ms), now: Date.now });
+      const ms = gaps.map(Math.round).join(', then '), beside = plains.length ? `, a plain colour ${plains.join(', then ')} ms` : '';
+      console.log(`  the map over the ${base}: ${ms} ms a frame${beside}, drawn by ${drawer}`);
+      if (verdict === 'slow map') said.push(`moving over the ${base} takes ${ms} ms a frame${beside} on this machine`);
+      if (verdict === 'slow machine') said.push(`this machine is too slow to time the map over the ${base}: ${ms} ms a frame${beside}. Run it again on a quieter one`);
     }
   }
 
@@ -227,6 +245,58 @@ export async function run(page) {
     else await press(at);
   }
   await press('[data-do="tab"][data-v="read"]');
+
+  /* a note: three corners drawn with the keyboard alone, kept, taken away and brought back */
+  await press('[data-do="tab"][data-v="notes"]');
+  const before = await page.$$eval('.nx-notes-list li', l => l.length);
+  if (before < 200) said.push(`the notes list holds ${before}`);
+  await page.focus('[data-do="tool"][data-v="area"]');
+  await page.keyboard.press('Enter');
+  await page.focus('#nx-map-gl canvas');
+  /* the map glides after an arrow key, so a corner is added once it has come to rest */
+  for (const k of [null, 'ArrowRight', 'ArrowDown', 'same']) {
+    if (k && k !== 'same') await page.keyboard.press(k);
+    await page.waitForTimeout(700);
+    await page.keyboard.press('Enter');
+  }
+  if (!(await page.$('#nx-notes-words'))) said.push('an area drawn with the keyboard asks for no words');
+  else {
+    /* the widths share one made node and run at once, so this note is found by its own words */
+    const words = `a made-up yard ${Math.random().toString(36).slice(2, 8)}`, mine = `.nx-notes-list li:has-text("${words}")`;
+    await page.fill('#nx-notes-words', words);
+    await page.fill('#nx-notes-who', 'Made');
+    await press('[data-do="keep"]');
+    const kept = await page.waitForSelector(mine, { timeout: 5000 }).then(() => true, () => false);
+    if (!kept) said.push('a note kept does not join the list');
+    else {
+      await press(`${mine} [data-do="remove"]`);
+      await press('#nx-map-dock [data-do="undoremove"]');
+      if (!(await page.$(mine))) said.push('undo does not give the note back');
+      await press(`${mine} [data-do="remove"]`);
+      await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+      await page.waitForFunction(async w => !(await (await fetch('place/maps/1/marks', { headers: NX.auth() })).json()).marks.some(m => m.note === w), words, { timeout: 5000 }).catch(() => said.push('the note taken away is still in the node'));
+    }
+  }
+  const tools = await page.evaluate(() => [...document.querySelectorAll('.nx-map-tools .nx-tool')].map(b => b.getBoundingClientRect()).filter(r => r.height < 44 || r.width < 44).length);
+  if (tools) said.push('a tool under the map is under 44 px');
+  await press('[data-do="tool"][data-v="read"]');
+  await press('#nx-map-panel [data-do="panel"]');
+
+  /* the keys beside the heading and the files; the editor's address is read and never opened */
+  await press('[data-do="missing"]');
+  const door = await page.waitForSelector('.nx-notes-missing a', { timeout: 5000 }).then(a => a.evaluate(e => [e.href, e.rel, e.target]), () => null);
+  if (!door || !door[0].startsWith('https://www.openstreetmap.org/edit') || !door[1].includes('noreferrer') || door[2] !== '_blank') said.push(`the editor's link is ${JSON.stringify(door)}`);
+  await press('[data-do="missing"]');
+  await press('[data-do="redraw"]');
+  await page.waitForFunction(() => (document.querySelector('.nx-notes-state') || {}).textContent?.startsWith('Drawn again.'), null, { timeout: 12000 }).catch(() => said.push('a redraw never says how it ended'));
+  await press('#nx-map-panel [data-do="panel"]');
+  await press('[data-do="tab"][data-v="files"]');
+  for (const [v, name] of [['frame/cell.svg', 'cell.svg'], ['frame/cell.png', 'cell.png'], ['place/maps/1/notes.csv', 'notes-1.csv']]) {
+    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }).catch(() => null), press(`[data-do="save"][data-v="${v}"]`)]);
+    if (!file || file.suggestedFilename() !== name) said.push(`${v} does not save as ${name}`);
+  }
+  if (await page.evaluate(() => [...document.querySelectorAll('#nx-map-head .nx-tool, .nx-notes-files .nx-tool')].some(b => b.getBoundingClientRect().height < 44))) said.push('a key for the files is under 44 px high');
+  await press('#nx-map-panel [data-do="panel"]');
 
   await page.evaluate(() => { location.hash = '#map/full'; });
   if (!(await page.waitForSelector('#nx-map-frame.nx-map-big', { timeout: 15000 }).then(() => true, () => false))) said.push('#map/full does not fill the screen');

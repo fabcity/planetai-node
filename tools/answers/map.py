@@ -1,9 +1,11 @@
 """What the Map door asks, answered with no database: made-up ground over the open ocean, measured and ranked by the
 node's own code. Five thousand buildings and two hundred notes, so the browser check moves a full map."""
 import io
+import itertools
 import math
 import random
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import h3
@@ -154,6 +156,76 @@ def _marks(q: dict) -> dict:
     return {"marks": MARKS}
 
 
+CAPTURES = [{"id": 7, "kind": "phone", "note": "a made-up gate", "ts": WHEN}]
+
+
+def _captures(q: dict) -> list:
+    return CAPTURES
+
+
+def _new_capture(found, q: dict, body: dict) -> tuple:
+    CAPTURES.insert(0, {"id": CAPTURES[0]["id"] + 1, "kind": "phone", "note": None, "ts": WHEN})
+    return 200, {"capture": CAPTURES[0]}
+
+
+def _new_mark(found, q: dict, body: dict) -> tuple:
+    props = body.get("properties") or {}
+    mark = _mark(max((m["id"] for m in MARKS), default=0) + 1, props.get("kind") or "note", body["geometry"],
+                 note=props.get("note"), capture_id=props.get("image"), drawn_by=body.get("actor") or "")
+    MARKS.append(mark)
+    return 200, {"mark": mark}
+
+
+CHANGED = itertools.count(1)
+SAY = {"en": "Somebody changed this drawing while you had it.", "es": "Alguien cambió este dibujo mientras lo tenías.",
+       "id": "Seseorang mengubah gambar ini saat Anda membukanya."}
+
+
+def _change(found, q: dict, body: dict) -> tuple:
+    mark = next((m for m in MARKS if m["id"] == int(found[1])), None)
+    if mark is None:
+        return 404, {"detail": "no such drawing"}
+    if body.get("seen") != mark["updated_at"]:
+        return 409, {"detail": {"say": SAY, "mark": mark}}
+    mark.update(geometry=body.get("geometry") or mark["geometry"], note=body.get("note", mark["note"]),
+                capture_id=body.get("image"), updated_at=(datetime.fromisoformat(WHEN) + timedelta(seconds=next(CHANGED))).isoformat())
+    return 200, {"mark": mark}
+
+
+def _take_away(found, q: dict, body: dict) -> tuple:
+    mark, seen = next((m for m in MARKS if m["id"] == int(found[1])), None), (q.get("seen") or [None])[0]
+    if mark and seen and seen != mark["updated_at"]:
+        return 409, {"detail": {"say": SAY, "mark": mark}}
+    MARKS[:] = [m for m in MARKS if m is not mark]
+    return 200, {"ok": True}
+
+
+REDRAW = {"state": "idle", "at": None, "took_s": None, "changed": None, "why": None, "again_at": None,
+          "editor": "https://www.openstreetmap.org/edit#map=17/0.00000/0.00000"}
+
+
+def _redraw(q: dict) -> dict:
+    """A run begun here has ended by the next time it is asked about."""
+    asked = dict(REDRAW)
+    if REDRAW["state"] == "running":
+        REDRAW.update(state="done", took_s=3, changed={"buildings": 3, "roads": 1, "names": 0})
+        asked = dict(REDRAW)
+    return asked
+
+
+def _new_redraw(found, q: dict, body: dict) -> tuple:
+    REDRAW.update(state="running", at=WHEN, took_s=None, changed=None)
+    return 202, dict(REDRAW)
+
+
+def _drawing(q: dict) -> tuple:
+    return b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>', "image/svg+xml"
+
+
+def _notes_file(q: dict) -> tuple:
+    return b"number,day,kind,words,east_m,north_m,length_m,area_m2\r\n", "text/csv; charset=utf-8"
+
+
 def _questions(q: dict) -> dict:
     """The node's own questions, with some of what they read held."""
     held = [{"key": k, "state": "live", "usable": {"word": "usable"}} for k in ("buildings", "green", "weather", "air")]
@@ -178,7 +250,11 @@ def _year(q: dict) -> tuple:
 
 
 ROUTES = {"/ground/meta": _meta, "/place/geojson": _plan, "/geo/grid": _grid, "/geo/rings": _rings, "/geo/measure": _measure,
-          "/place/maps": _maps, "/place/maps/1/marks": _marks, "/questions": _questions,
+          "/captures": _captures, "/place/maps": _maps, "/place/maps/1/marks": _marks, "/questions": _questions,
+          "/place/redraw": _redraw, "/frame/cell.svg": _drawing, "/frame/cell.png": lambda q: TILE, "/place/maps/1/notes.csv": _notes_file,
           "/ground/imagery/tile": lambda q: TILE}                     # tools/next_serve.py gives every tile address this one
 if not (Path(__file__).parent / "place.py").exists():                 # the Place door answers these three where it is built
     ROUTES |= {"/place/kilometre": _kilometre, "/earth": _earth, "/earth/frame.png": _year}
+
+WRITES = [("POST", r"/captures", _new_capture), ("POST", r"/place/maps/(\d+)/marks", _new_mark), ("PATCH", r"/place/marks/(\d+)", _change),
+          ("DELETE", r"/place/marks/(\d+)", _take_away), ("POST", r"/place/redraw", _new_redraw)]

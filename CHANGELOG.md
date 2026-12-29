@@ -7,6 +7,11 @@ A pack can add its own. There is nothing to set in Set up. The page looks as bef
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
 one more feed for the board. There is also a new page you can try at its own address, with its Now, its Place, its Node and its Map working so far.
 
+- **27 Dec: the new Map can redraw itself and give you its files.** **Redraw** brings the public map in again and says
+  what changed. **Add what the map is missing** takes you to OpenStreetMap's editor, after telling you the change is
+  public and in your own name. Your cells save as a drawing or a picture, and your notes as a spreadsheet.
+- **27 Dec: you can write notes on the new Map.** Draw a point, a line or an area, say what is there and add a photo.
+  If you remove a note, you have eight seconds to undo it. The keyboard alone is enough for all of it.
 - **27 Dec: the new page has its Map.** You can move around your ground on the plan, the streets, the satellite or a drone
   picture, press a cell to read it and measure a distance. A base your node has not fetched says which command brings it.
   Its questions show which layers they read and how far your node holds them, and you can switch layers on and off.
@@ -33,7 +38,7 @@ one more feed for the board. There is also a new page you can try at its own add
 - **27 Dec: the node can bring the public map in again when you ask.** It fetches the buildings and roads around you,
   and the street tiles if a newer build is out, and says what changed. If a part fails, the node keeps what it had of that part.
   You can also set one wider view in Set up, such as your whole island, with `GROUND_WIDE_KM` and `GROUND_WIDE_NAME`.
-  The button comes later, for now it is [`POST /place/redraw`](docs/site/api.md#post-placeredraw).
+  The button is on the new page's Map. See [`POST /place/redraw`](docs/site/api.md#post-placeredraw).
 - **27 Dec: the node lists the questions it can answer about your ground.** Each one says whether it works, works in
   part or waits for data, and which layers it reads. Three of them already come with a sentence, such as how far the
   nearest school is. A pack can add its own. They are for your household's tokens only, and the new page's
