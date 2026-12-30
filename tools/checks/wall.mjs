@@ -59,8 +59,9 @@ export async function run(page) {
   });
   if (await covered()) said.add('the keys lie over the header');
   await page.mouse.move(2, innerHeightOf(page) - 2);
-  /* tests/test_next_wall.py holds how long they stay. A busy machine is late with it, so here they only have to be gone. */
-  const until = (test, ms = 15000) => page.waitForFunction(test, null, { timeout: ms }).then(() => true, () => false);
+  /* tests/test_next_wall.py holds how long they stay. The page counts twelve beats, and a busy
+     machine can take more than a second for each, so here they only have to be gone within a minute. */
+  const until = (test, ms = 60000) => page.waitForFunction(test, null, { timeout: ms }).then(() => true, () => false);
   if (!await until(() => document.querySelector('#nx-wview').dataset.bar === '0')) said.add('the keys do not go away');
   else if (!await until(() => getComputedStyle(document.querySelector('.nx-wbar')).opacity === '0')) said.add('the keys are still seen at rest');
   await page.keyboard.press('Tab');
