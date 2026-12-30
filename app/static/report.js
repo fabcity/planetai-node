@@ -26,8 +26,10 @@ const NX = (() => {
   let rooms = true, report = null, busy = false;
 
   /* ---- when ---- */
-  const at = (iso, shape) => {
+  const at = (iso, asked) => {
     const d = new Date(iso);
+    /* a day with no hour is that day everywhere: no zone, no hour */
+    const shape = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? { ...asked, timeZone: 'UTC', hour: undefined, minute: undefined } : asked;
     if (!iso || Number.isNaN(d.getTime())) return '';
     const known = { timeZone: (report || {}).tz || undefined, hourCycle: 'h23' };
     let fmt;
@@ -171,6 +173,7 @@ const NX = (() => {
 
   const KEYS = ['rp-rooms', 'rp-again', 'rp-download', 'rp-print'];
   const off = () => { report = null; $('rp-sheet').hidden = true; $('rp-sheet').innerHTML = ''; $('rp-note').hidden = true; for (const id of KEYS) $(id).hidden = true; };
+  const ASK = ['rp-rooms', 'rp-again'], waiting = on => { busy = on; for (const id of ASK) $(id).disabled = on; };
   const status = text => { $('rp-status').textContent = text; $('rp-status').hidden = !text; };
 
   function draw() {
@@ -186,16 +189,17 @@ const NX = (() => {
     foot();
   }
 
-  async function write() {
+  async function write(want = rooms) {
     if (busy) return;
-    busy = true;
+    const at = document.activeElement;
+    waiting(true);
     status('The node is writing the report.');
     $('rp-status').innerHTML = '<nx-pile data-v="key"></nx-pile>The node is writing the report.';
     try {
       let answer;
       for (;;) {
         const sent = token();
-        answer = await fetch('report/write', { method: 'POST', body: JSON.stringify({ rooms }),
+        answer = await fetch('report/write', { method: 'POST', body: JSON.stringify({ rooms: want }),
           headers: { 'content-type': 'application/json', ...(sent ? { authorization: 'Bearer ' + sent } : {}) } });
         if (!(sent && (answer.status === 401 || answer.status === 403))) break;
         refused.add(sent);
@@ -216,7 +220,7 @@ const NX = (() => {
     } catch (e) {
       status('The node did not answer. Try again in a moment.');
       $('rp-again').hidden = false;
-    } finally { busy = false; }
+    } finally { waiting(false); if (at && ASK.some(id => $(id) === at) && [at, document.body, null].includes(document.activeElement)) at.focus(); }   // unless the reader has moved on
   }
 
   function download() {
@@ -230,8 +234,8 @@ const NX = (() => {
 
   document.addEventListener('DOMContentLoaded', () => {
     document.documentElement.dataset.theme = held('planetai_theme') || 'dark';
-    $('rp-again').addEventListener('click', write);
-    $('rp-rooms').addEventListener('click', () => { rooms = !rooms; return write(); });
+    $('rp-again').addEventListener('click', () => write());
+    $('rp-rooms').addEventListener('click', () => write(!rooms));
     $('rp-download').addEventListener('click', download);
     $('rp-print').addEventListener('click', () => print());
     $('rp-unlock').addEventListener('submit', ev => {

@@ -190,8 +190,11 @@ def ground(shape: str, fr) -> dict:
              "streams": [path(lambda t: (90 * math.sin(t / 150) - 120, t))],
              "contours": [path(lambda t, c=c: (t, c + 60 * math.sin(t / 170))) for c in range(60 - far, far - 59, 60)]}
     whole = [r for r in rings.get(shape, []) if all(held(*p) for p in r)]
-    return frame._answer(fr, shape, whole, lines.get(shape, []), ["made-up ground, for the browser check"],
-                         reached=1 if home is not fr else None)
+    ans = frame._answer(fr, shape, whole, lines.get(shape, []), ["made-up ground, for the browser check"],
+                        reached=1 if home is not fr else None)
+    if not fr.half:
+        ans.held_at = [i for i, c in enumerate(fr.cells) if c in home.cells]
+    return ans
 
 
 def pixels(fr) -> bytes:

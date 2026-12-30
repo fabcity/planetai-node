@@ -10,7 +10,6 @@
 
    PLAYWRIGHT_ENTRY names the browser, as in tools/next_check.mjs. Without it nothing is checked, and the last line says so. */
 import { execFileSync, spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -22,28 +21,51 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const OUT = mkdtempSync(join(tmpdir(), 'report-check-'));      // the paper is of a made-up place, and it goes with the check
 const PAPER = ['A4', 'Letter'];
 const PAGES = { own: [4, 5], none: [2, 5], all: [4, 6] };      // every pack the tests keep is far more layers than a node has
-const FRAME = '4,5,6', MARK = '1,2,3';                          // the two colours above, as red, green and blue
+const SHAPE = 1, FRAME = 2;                                     // the red of a drawing's shapes and of its frame. Green and blue say which drawing
+const START = 60000;                                           // ms: how long a made-up node gets to say its address
 const made = JSON.parse(readFileSync(join(ROOT, 'app/issues/fixtures/node1-2026-10-06-events.json'), 'utf8'));
 const SENSORS = made.sensors.map(s => s.sensor_id);
 const ROOMS = [...new Set(made.sensors.map(s => /^Sensor ([1-9])$/.exec(s.name || '')).filter(Boolean).map(m => `Attic room ${m[1]}`))];   // as `next_serve --rooms` names them
 
+const NODES = [];                                               // every made-up node, so none outlives the check, not even one still starting
+
 async function serve(kind, packs) {
-  const node = spawn('python3', [join(ROOT, 'tools/next_serve.py'), '--kind', kind, '--packs', packs, '--port', '0', '--rooms'], { stdio: ['ignore', 'pipe', 'ignore'] });
-  const [said] = await once(node.stdout, 'data');              // the address is the first line it prints
-  return { node, base: String(said).split('\n')[0].trim() };
+  const node = spawn('python3', [join(ROOT, 'tools/next_serve.py'), '--kind', kind, '--packs', packs, '--port', '0', '--rooms'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  NODES.push({ node, gone: new Promise(done => { node.on('close', done); node.on('error', done); }) });
+  let wrong = '', timer;
+  node.stderr.on('data', d => { wrong = (wrong + d).slice(-2000); });
+  try {
+    const said = await new Promise((yes, no) => {              // the address is the first line it prints
+      let line = '';
+      node.stdout.on('data', d => { line += d; if (line.includes('\n')) yes(line); });
+      node.on('error', no);
+      node.on('close', code => no(new Error(`it stopped with ${code}`)));
+      timer = setTimeout(() => no(new Error(`it said nothing for ${START / 1000} seconds`)), START);
+    });
+    return { node, base: said.split('\n')[0].trim() };
+  } catch (e) {
+    node.kill();
+    throw new Error(`the made-up ${kind} with ${packs} packs did not start: ${e.message}\n${wrong}`);
+  } finally { clearTimeout(timer); }
 }
 
-/* every stroked shape of a drawing gets one colour and its frame another, so the paper can be asked where each landed */
-function mark([frame, shape]) {
-  for (const svg of document.querySelectorAll('#rp-sheet svg')) {
+/* every drawing gets a colour of its own, one for its shapes and one for its frame, so the paper can be asked where each landed.
+   Returns the drawings' names, in the order of their colours. A sheet lies slanted, and its frame slants with it. The
+   browser prints a drawing with a shadow as a picture and a dashed line as filled bits, and neither has a line to
+   measure, so here there are no shadows and every line is solid. */
+function mark([shape, frame]) {
+  return [...document.querySelectorAll('#rp-sheet svg')].map((svg, i) => {
+    svg.style.setProperty('filter', 'none', 'important');
+    const own = red => `rgb(${red},${i >> 8},${i % 256})`;
     for (const el of svg.querySelectorAll('path, line, rect, circle, ellipse, polygon, polyline')) {
-      if (!el.closest('defs, clipPath')) el.setAttribute('style', `stroke:${shape}!important;stroke-opacity:1!important;opacity:1!important`);
+      if (el.ownerSVGElement === svg && !el.closest('defs, clipPath')) el.setAttribute('style', `stroke:${own(shape)}!important;stroke-opacity:1!important;stroke-dasharray:none!important;opacity:1!important`);
     }
     const box = svg.viewBox.baseVal, rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
     for (const k of ['x', 'y', 'width', 'height']) rect.setAttribute(k, box[k]);
-    rect.setAttribute('style', `fill:none!important;stroke:${frame}!important;stroke-width:1px!important;vector-effect:non-scaling-stroke`);
+    rect.setAttribute('style', `fill:none!important;stroke:${own(frame)}!important;stroke-width:1px!important;stroke-dasharray:none!important;vector-effect:non-scaling-stroke`);
     svg.append(rect);
-  }
+    return svg.getAttribute('class') || 'a drawing';
+  });
 }
 
 function points(tag) {
@@ -56,34 +78,42 @@ function points(tag) {
 
 const stroke = tag => {                                  // pdftocairo writes each colour in per cent
   const rgb = /stroke(?:="|:)rgb\(([^)]*)\)/.exec(tag);
-  return rgb ? rgb[1].split(',').map(x => Math.round(parseFloat(x) * 2.55)).join(',') : '';
+  return rgb ? rgb[1].split(',').map(x => Math.round(parseFloat(x) * 2.55)) : [];
 };
 
-function drawings(pdf, pages, found) {
-  let frames = 0, shapes = 0;
+/* Whether a point is inside a frame, or less than one unit out of it. The frame is four corners in turn, at any slant. */
+const holds = (corners, [x, y]) => {
+  const out = corners.map(([ax, ay], i) => {
+    const [bx, by] = corners[(i + 1) % 4], long = Math.hypot(bx - ax, by - ay);
+    return ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / long;
+  });
+  return out.every(d => d >= -1) || out.every(d => d <= 1);
+};
+
+function drawings(pdf, pages, found, names) {
+  const seen = new Set();
+  let shapes = 0;
   for (let n = 1; n <= pages; n++) {
     const file = join(OUT, `page-${process.pid}-${found.name.replace(/\W+/g, '-')}-${n}.svg`);
     execFileSync('pdftocairo', ['-svg', '-f', String(n), '-l', String(n), pdf, file]);
-    const tags = (readFileSync(file, 'utf8').match(/<path [^>]*>/g) || []).map(t => [t, stroke(t)]);
-    const boxes = tags.filter(([, s]) => s === FRAME).map(([t]) => {
-      const p = points(t), xs = p.map(q => q[0]), ys = p.map(q => q[1]);
-      return [Math.min(...xs) - 1, Math.min(...ys) - 1, Math.max(...xs) + 1, Math.max(...ys) + 1];
-    });
-    frames += boxes.length;
-    for (const [t, s] of tags) {
-      if (s !== MARK) continue;
+    const drawn = (readFileSync(file, 'utf8').match(/<path [^>]*>/g) || []).map(t => { const [red, g, b] = stroke(t); return { t, red, of: g * 256 + b }; });
+    const framed = new Map(drawn.filter(d => d.red === FRAME && d.of < names.length).map(d => [d.of, points(d.t).slice(0, 4)]));
+    const out = new Set();
+    for (const of of framed.keys()) seen.add(of);
+    for (const { t, red, of } of drawn) {
+      if (red !== SHAPE || !(of < names.length)) continue;
       shapes++;
-      const p = points(t);
-      if (!boxes.some(([l, u, r, b]) => p.every(([x, y]) => x >= l && x <= r && y >= u && y <= b))) {
-        found.push(`page ${n}: a drawing runs outside its frame`);
-        return;
-      }
+      const corners = framed.get(of);
+      if (!corners || !points(t).every(p => holds(corners, p))) out.add(names[of]);
     }
+    for (const name of out) found.push(`page ${n}: ${name} runs outside its frame`);
   }
-  if (!frames || !shapes) found.push(`the paper shows ${frames} frames and ${shapes} shapes, so the drawings were not looked at`);
+  const missed = [...new Set(names.filter((_, i) => !seen.has(i)))];
+  if (missed.length) found.push(`not looked at, because no line of it is on the paper: ${missed.join(', ')}`);
+  if (!names.length || !shapes) found.push(`the paper shows ${seen.size} of ${names.length} drawings and ${shapes} shapes, so the drawings were not looked at`);
 }
 
-function read(pdf, found, { packs, roomless }) {
+function read(pdf, found, { packs, roomless, names }) {
   const pages = Number(/^Pages:\s+(\d+)/m.exec(execFileSync('pdfinfo', [pdf], { encoding: 'utf8' }))[1]);
   const [least, most] = PAGES[packs];
   if (pages < least || pages > most) found.push(`${pages} pages, where ${least} to ${most} were expected`);
@@ -93,7 +123,7 @@ function read(pdf, found, { packs, roomless }) {
   if (/\b8[0-9a-f]{14}\b/i.test(text)) found.push('shows a cell id');
   const near = (text.match(/\d+\.\d+/g) || []).filter(x => Math.abs(x - 21.5) < 0.6 || Math.abs(x - 80.3) < 0.6);
   if (near.some(x => x.split('.')[1].length > 1)) found.push(`shows a number near the made-up coordinates: ${near.join(' ')}`);
-  drawings(pdf, pages, found);
+  drawings(pdf, pages, found, names);
   return { pages, text };
 }
 
@@ -117,12 +147,12 @@ async function sheet(browser, base, { name, rooms, spoil, papers = PAPER, packs 
   if (stray.length) found.push(`asked for ${stray.join(', ')}`);
   const writes = asked.filter(a => a.startsWith('POST')).length;
   if (writes !== (rooms ? 1 : 2)) found.push(`asked for the report ${writes} times`);
-  await page.evaluate(mark, ['#040506', '#010203']);
+  const names = await page.evaluate(mark, [SHAPE, FRAME]);
   let text = '';
   for (const format of papers) {
     const pdf = join(OUT, `${name.replace(/\W+/g, '-')}-${format}.pdf`);
     await page.pdf({ path: pdf, format, printBackground: true });
-    const got = read(pdf, found, { packs, roomless: !rooms });
+    const got = read(pdf, found, { packs, roomless: !rooms, names });
     sizes.push(`${format} ${got.pages}`);
     text += got.text;
   }
@@ -133,6 +163,8 @@ async function sheet(browser, base, { name, rooms, spoil, papers = PAPER, packs 
 /* each of these has to be found, or the check is not looking */
 const SPOILS = {
   'an uncut shape': [r => { const c = Object.values(r.where.drawing.cuts)[0]; c.polygons.push([[0, 0], [9000, 0], [9000, 9000], [0, 0]]); c.lines.push([[0, 0], [-9000, 4000]]); }, 'outside its frame'],
+  // inside the box around a slanted sheet and outside the sheet itself
+  'a shape beside its sheet': [r => { for (const c of Object.values(r.where.drawing.cuts)) { const wide = Math.max(...c.outline.flat(2).map(Math.abs)); c.lines.push([[0, 0], [1.9 * wide, 0]]); c.polygons.push([[0, 0], [1.9 * wide, 0], [0, 1], [0, 0]]); } }, 'nx-window runs outside'],
   'a coordinate': [r => r.where.text.push('At -21.50412, 80.30317.'), 'near the made-up coordinates'],
   'a cell id': [r => r.missing.push('8a1234567abcdef'), 'a cell id'],
   'a room name': [r => r.missing.push(ROOMS[0]), 'names the room'],
@@ -168,6 +200,8 @@ try {
     }
   } finally { node.kill(); }
 } finally {
+  for (const { node } of NODES) node.kill();
+  await Promise.all(NODES.map(n => n.gone));
   await browser.close();
   rmSync(OUT, { recursive: true, force: true });
 }

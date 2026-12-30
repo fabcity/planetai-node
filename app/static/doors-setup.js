@@ -291,6 +291,8 @@ async function sSubsLoad() {
 /* Suggestions: the sentences under each layer of the report, a pack's and the household's own, and the ideas the node
    works out. Read and written at /could. Somebody who lives there reads them; no name is asked or kept. */
 const COULD_DRAFT = {};                                              /* typed and not yet saved, kept through a redraw */
+const COULD_NEW = {};                       /* the name a new sentence is sent under, kept until it is in: a repeat writes the same one */
+const COULD_BUSY = new Set();                                        /* rows with a write on its way */
 const COULD_LANGS = [['en', 'English'], ['id', 'Indonesian'], ['es', 'Spanish']];
 const COULD_OPS = { '<': 'under', '<=': 'at most', '>': 'over', '>=': 'at least', '==': 'exactly' };
 const couldWhen = w => (w || []).length
@@ -299,6 +301,11 @@ const couldWhen = w => (w || []).length
 const couldUnread = c => [
   ...c.layers.flatMap(l => l.sentences.filter(s => !s.off && !s.read).map(s => [`${l.key}/${s.id}`, s.hash])),
   ...c.ideas.filter(i => !i.read).map(i => [`ideas/${i.id}`, i.hash])];
+const couldIds = (layer, sid) => COULD_LANGS.map(([l]) => `could-${layer}-${sid}-${l}`);
+const couldTyped = (layer, x) => COULD_LANGS.some(([l]) => {
+  const d = COULD_DRAFT[`could-${layer}-${x.id}-${l}`];
+  return d !== undefined && d.trim() !== (x.say[l] || '').trim();
+});
 const couldState = x => x.off ? 'off' : x.read ? `read ${x.read}` : 'not read';
 const couldFields = (layer, sid, say, langs) => langs.map(([l, name]) => {
   const id = `could-${layer}-${sid}-${l}`;
@@ -314,6 +321,7 @@ function couldRow(layer, x) {
     + `<div class="sc">${couldFields(layer, x.id, x.say, langs)}<div class="sacts">${couldKey('save', layer, x.id, 'Save words')}`
     + (x.off ? couldKey('on', layer, x.id, 'Switch on') : couldKey('off', layer, x.id, 'Switch off'))
     + (x.own ? couldKey('remove', layer, x.id, 'Remove') : x.changed ? couldKey('restore', layer, x.id, 'Bring back the pack’s words') : '')
+    + (couldTyped(layer, x) ? couldKey('drop', layer, x.id, 'Drop what I typed') : '')
     + `</div>${couldSay(layer, x.id)}</div></div>`;
 }
 
@@ -348,17 +356,30 @@ async function sCouldLoad() {
   couldDraw();
 }
 async function sCouldDo(b) {
+  const row = `${b.dataset.layer || ''}/${b.dataset.sid || ''}`;
+  if (COULD_BUSY.has(row)) return;
+  COULD_BUSY.add(row);
+  try { await sCouldWrite(b); } finally { COULD_BUSY.delete(row); }
+}
+async function sCouldWrite(b) {
   const { couldDo: act, layer = '', sid = '' } = b.dataset, c = SETUP.could;
   const field = l => sq(`#could-${layer}-${sid}-${l}`);
+  const ids = couldIds(layer, sid), sent = ids.map(i => COULD_DRAFT[i]);
+  if (act === 'drop') { for (const i of ids) delete COULD_DRAFT[i]; couldDraw(); const f = field('en'); if (f) f.focus(); return; }
+  /* what is marked as read is what the node holds, so words typed over it are saved or dropped first */
+  if (act === 'read' && c.layers.some(l => l.sentences.some(x => !x.off && !x.read && couldTyped(l.key, x)))) {
+    couldDraw();
+    const at = sq('#could-say--'); if (at) at.textContent = 'Not marked: some words you typed are not saved yet. Save them or drop them first.';
+    return;
+  }
   let path = `/could/${encodeURIComponent(layer)}/${encodeURIComponent(sid)}`, method = 'PUT', body;
   if (act === 'save' || act === 'add') {
     const say = {};
     for (const [l] of COULD_LANGS) { const f = field(l); if (f && (l !== 'es' || f.value.trim())) say[l] = f.value.trim(); }
     body = { say };
     if (act === 'add') {
-      const has = c.layers.find(x => x.key === layer).sentences.map(x => x.id);
-      let n = 1; while (has.includes('own-' + n)) n++;
-      path = `/could/${encodeURIComponent(layer)}/own-${n}`;
+      COULD_NEW[layer] ??= 'own-' + Array.from(crypto.getRandomValues(new Uint8Array(4)), n => n.toString(16).padStart(2, '0')).join('');
+      path = `/could/${encodeURIComponent(layer)}/${COULD_NEW[layer]}`;
     }
   } else if (act === 'off' || act === 'on') body = { off: act === 'off' };
   else if (act === 'restore' || act === 'remove') method = 'DELETE';
@@ -370,7 +391,8 @@ async function sCouldDo(b) {
     if (at) at.textContent = `Not saved: ${j.detail || (r ? r.status : 'the node did not answer')}`;
     return;
   }
-  if (act === 'save' || act === 'add' || act === 'restore' || act === 'remove') for (const [l] of COULD_LANGS) delete COULD_DRAFT[`could-${layer}-${sid}-${l}`];
+  if (act === 'save' || act === 'add' || act === 'restore' || act === 'remove') ids.forEach((i, n) => { if (COULD_DRAFT[i] === sent[n]) delete COULD_DRAFT[i]; });
+  if (act === 'add') delete COULD_NEW[layer];   /* what was typed meanwhile is another sentence, with its own name */
   await sCouldLoad();
   /* the pane was drawn again: put the keyboard back on the row that was used */
   const turned = act === 'off' ? 'on' : act === 'on' ? 'off' : act;
