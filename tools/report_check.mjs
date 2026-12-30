@@ -27,8 +27,11 @@ const made = JSON.parse(readFileSync(join(ROOT, 'app/issues/fixtures/node1-2026-
 const SENSORS = made.sensors.map(s => s.sensor_id);
 const ROOMS = [...new Set(made.sensors.map(s => /^Sensor ([1-9])$/.exec(s.name || '')).filter(Boolean).map(m => `Attic room ${m[1]}`))];   // as `next_serve --rooms` names them
 
+const NODES = [];                                               // every made-up node, so none outlives the check, not even one still starting
+
 async function serve(kind, packs) {
   const node = spawn('python3', [join(ROOT, 'tools/next_serve.py'), '--kind', kind, '--packs', packs, '--port', '0', '--rooms'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  NODES.push({ node, gone: new Promise(done => { node.on('close', done); node.on('error', done); }) });
   let wrong = '', timer;
   node.stderr.on('data', d => { wrong = (wrong + d).slice(-2000); });
   try {
@@ -197,6 +200,8 @@ try {
     }
   } finally { node.kill(); }
 } finally {
+  for (const { node } of NODES) node.kill();
+  await Promise.all(NODES.map(n => n.gone));
   await browser.close();
   rmSync(OUT, { recursive: true, force: true });
 }

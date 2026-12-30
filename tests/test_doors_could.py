@@ -115,6 +115,13 @@ const one = press('add', 'air', 'new'), two = press('add', 'air', 'new'); go(); 
     assert got == 1, got
 
 
+def test_words_typed_while_one_is_added_become_another_sentence():
+    got = node(ADD + """let go; globalThis.HELD = new Promise(r => { go = r; }); type('could-air-new-en', 'Hang a cloth.'); type('could-air-new-id', 'Jemur kain.');
+const one = press('add', 'air', 'new'); type('could-air-new-en', 'Open both doors.'); COULD_DRAFT['could-air-new-en'] = 'Open both doors.'; go(); await one;
+await press('add', 'air', 'new'); out(writes().map(w => [w[1], w[2].say.en]));""")
+    assert [w[1] for w in got] == ["Hang a cloth.", "Open both doors."] and got[0][0] != got[1][0], got
+
+
 def test_words_typed_while_a_save_is_on_its_way_stay():
     got = node(ADD + """let go; globalThis.HELD = new Promise(r => { go = r; });
 for (const [l, v] of [['en', 'Open both.'], ['id', 'Buka.']]) { type('could-air-calm-' + l, v); COULD_DRAFT['could-air-calm-' + l] = v; }

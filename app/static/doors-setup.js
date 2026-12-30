@@ -392,7 +392,7 @@ async function sCouldWrite(b) {
     return;
   }
   if (act === 'save' || act === 'add' || act === 'restore' || act === 'remove') ids.forEach((i, n) => { if (COULD_DRAFT[i] === sent[n]) delete COULD_DRAFT[i]; });
-  if (act === 'add' && !ids.some(i => COULD_DRAFT[i])) delete COULD_NEW[layer];
+  if (act === 'add') delete COULD_NEW[layer];   /* what was typed meanwhile is another sentence, with its own name */
   await sCouldLoad();
   /* the pane was drawn again: put the keyboard back on the row that was used */
   const turned = act === 'off' ? 'on' : act === 'on' ? 'off' : act;

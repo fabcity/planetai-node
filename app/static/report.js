@@ -173,6 +173,7 @@ const NX = (() => {
 
   const KEYS = ['rp-rooms', 'rp-again', 'rp-download', 'rp-print'];
   const off = () => { report = null; $('rp-sheet').hidden = true; $('rp-sheet').innerHTML = ''; $('rp-note').hidden = true; for (const id of KEYS) $(id).hidden = true; };
+  const ASK = ['rp-rooms', 'rp-again'], waiting = on => { busy = on; for (const id of ASK) $(id).disabled = on; };
   const status = text => { $('rp-status').textContent = text; $('rp-status').hidden = !text; };
 
   function draw() {
@@ -190,7 +191,8 @@ const NX = (() => {
 
   async function write(want = rooms) {
     if (busy) return;
-    busy = true;
+    const at = document.activeElement;
+    waiting(true);
     status('The node is writing the report.');
     try {
       let answer;
@@ -217,7 +219,7 @@ const NX = (() => {
     } catch (e) {
       status('The node did not answer. Try again in a moment.');
       $('rp-again').hidden = false;
-    } finally { busy = false; }
+    } finally { waiting(false); if (at && ASK.some(id => $(id) === at)) at.focus(); }
   }
 
   function download() {

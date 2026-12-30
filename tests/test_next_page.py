@@ -846,6 +846,15 @@ assert got == {"asked": [True, False, True], "key": "Without the rooms"}, ("a ch
 print("  · the rooms change only when the node has answered")
 
 got = written_page("""
+  const hold = ANSWERS['report/write'], keys = () => ['rp-rooms', 'rp-again'].map(id => !!el(id).disabled); let go; const wait = new Promise(r => { go = r; });
+  const before = keys(); ANSWERS['report/write'] = () => wait.then(() => 'down'); document.activeElement = el('rp-rooms');
+  let back = 0; el('rp-rooms').focus = () => { back++; }; const one = press('rp-rooms'); await settle(); const during = keys(); go(); await one;
+  console.log(JSON.stringify({ before, during, after: keys(), back }));
+""")
+assert got == {"before": [False, False], "during": [True, True], "after": [False, False], "back": 1}, ("a key that does nothing looks as if it did", got)
+print("  · while the node writes, the keys that ask it again are off, and the keyboard stays where it was")
+
+got = written_page("""
   STORE.planetai_admin = 'old'; await press('rp-again');
   const locked = { sheet: el('rp-sheet').hidden, kept: el('rp-sheet').innerHTML, form: el('rp-unlock').hidden };
   el('rp-admin').value = 'the-word'; for (const f of el('rp-unlock').on.submit) await f({ preventDefault() {} }); await settle();
