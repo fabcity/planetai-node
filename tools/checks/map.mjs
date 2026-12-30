@@ -1,12 +1,10 @@
 /* The Map against what the node answered: a key for each base it holds and none for the others, the credit of the
-   base on screen, a cell's figures, a measured length, the seam, the addresses, and a map that moves. */
+   base on screen, a cell's figures, a measured length, the seam, the addresses, and a map that moves. How fast it moves is map-speed.mjs. */
 
-import { SLOW, bare, middle, timed } from '../frames.mjs';
-
-export const alone = true;   /* it times the map, so nothing else is drawn beside it */
+export const alone = true;   /* the map wants the graphics card, so nothing else is drawn beside it */
 
 /* read in the page, so what is compared is what a person would see */
-const held = async () => {
+export const held = async () => {
   const get = async path => (await fetch(path, { headers: NX.auth() })).json();
   const [ground, plan, km, notes] = await Promise.all([get('ground/meta'), get('place/geojson?kinds=building,green,road,poi,sat'),
     get('place/kilometre?cells=small'), get('place/maps')]);
@@ -40,20 +38,6 @@ const painted = notes => {
   return [seen, wrong];
 };
 
-/* Counted by time. A slow map draws a short frame after each long one, so the middle frame of the row can be a short one. */
-const frames = async (page, box) => {
-  await page.evaluate(() => {
-    window.__gaps = []; let last = 0;
-    const tick = t => { if (last) window.__gaps.push(t - last); last = t; if (window.__gaps.length < 600) window.__frame = requestAnimationFrame(tick); };
-    window.__frame = requestAnimationFrame(tick);
-  });
-  const x = box.x + box.width / 2, y = box.y + box.height / 2;
-  await page.mouse.move(x, y); await page.mouse.down();
-  for (let i = 1; i <= 60; i += 1) await page.mouse.move(x + 90 * Math.sin(i / 8), y + 60 * Math.cos(i / 8), { steps: 1 });
-  await page.mouse.up();
-  return middle(await page.evaluate(() => { cancelAnimationFrame(window.__frame); return window.__gaps; }));
-};
-
 /* which words over the map lie under something else, the handle of the split view included */
 const covered = () => {
   const box = s => { const r = document.querySelector(s)?.getBoundingClientRect(); return r && r.width && r.height ? { x: r.left, y: r.top, X: r.right, Y: r.bottom } : null; };
@@ -70,7 +54,6 @@ export async function run(page) {
   const said = [];
   const drawn = await page.waitForFunction(() => document.querySelector('#nx-map-gl canvas') && document.querySelector('.nx-map-tools [data-v="point"]'), null, { timeout: 30000 }).then(() => true, () => false);
   if (!drawn) return ['the map never arrived'];
-  const drawer = await page.evaluate(() => { const g = document.createElement('canvas').getContext('webgl'), e = g?.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'not named'; });
   await page.waitForLoadState('networkidle');
   const node = await page.evaluate(held);
   const text = sel => page.evaluate(s => (document.querySelector(s)?.textContent || '').replace(/\s+/g, ' ').trim(), sel);
@@ -176,20 +159,6 @@ export async function run(page) {
   } else {                                                        // whose map it is, is read without scrolling
     const under = await page.evaluate(() => Math.round(document.querySelector('#nx-map-credit').getBoundingClientRect().bottom + scrollY - innerHeight));
     if (under > 0) said.push(`the credit ends ${under} px under the window`);
-  }
-
-  if (page.viewportSize().width === 1280) {
-    if (node.buildings < 5000 || node.marks < 200) said.push(`the map is timed with ${node.buildings} buildings and ${node.marks} notes`);
-    for (const base of want.filter(b => b === 'plan' || b === 'satellite')) {
-      await press(`[data-do="base"][data-v="${base}"]`);
-      await page.locator('#nx-map-gl').scrollIntoViewIfNeeded();
-      const box = await page.locator('#nx-map-gl').boundingBox();
-      const { verdict, gaps, plains } = await timed({ frame: () => frames(page, box), plain: () => bare(page, box), wait: ms => page.waitForTimeout(ms), now: Date.now });
-      const ms = gaps.map(Math.round).join(', then '), beside = plains.length ? `, a plain colour ${plains.join(', then ')} ms` : '';
-      console.log(`  the map over the ${base}: ${ms} ms a frame${beside}, drawn by ${drawer}`);
-      if (verdict === 'slow') said.push(`moving over the ${base} takes ${ms} ms a frame${beside} on this machine`);
-      if (verdict === 'slow machine') said.push(`this machine is too slow to time the map over the ${base}: ${ms} ms a frame${beside}. Run it again on a quieter one`);
-    }
   }
 
   /* the questions are tiles two across, one opens its answer under them, and the layers switch what is drawn */

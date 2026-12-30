@@ -531,6 +531,55 @@ def test_the_speed_check_tells_a_slow_machine_from_a_slow_map():
     assert own_quick == ["quick", 1] and own_slow == ["slow", 5], f"a check with a limit of its own: {own_quick}, {own_slow}"
 
 
+def test_the_speed_check_ends_by_saying_whose_the_slowness_is():
+    """Red for all but a pass. A machine that could not time it has a name of its own, and it never hides a slow drawing or another fault."""
+    prog = (ROOT / "tools/frames.mjs").read_text() + """
+const none = `a page: ${NOT_TIMED}, a`, slow = `a page: ${TOO_SLOW}, b`, other = 'a page: a drag did not move the plan';
+const had = { readings: 6, plains: [133, 33, 40] };
+console.log(JSON.stringify([[], [none], [none, slow], [none, other], [slow, other]].map(f => ending(f, had)).concat([ending([], { readings: 0, plains: [] })])));
+"""
+    r = subprocess.run(["node", "--input-type=module", "-"], input=prog, capture_output=True, text=True, check=False, timeout=60)
+    assert not r.returncode, r.stderr
+    ends = json.loads(r.stdout)
+    assert [e["verdict"] for e in ends] == ["PASS", "NOT TIMED", "SLOW", "FAIL", "FAIL", "FAIL"], ends
+    assert "33 to 133 ms" in ends[1]["why"], ends[1]
+    assert "nothing was timed" in ends[5]["why"], ends[5]
+
+
+def test_what_was_timed_is_counted():
+    """So that a run that timed nothing cannot read as a pass, and one that could not time says what a plain colour took."""
+    prog = (ROOT / "tools/frames.mjs").read_text() + """
+const run = (f, p) => { let t = 0; return timed({ frame: async () => f, plain: async () => p, wait: async ms => { t += ms; }, now: () => t }); };
+await run(20, 16); const one = JSON.stringify(seen); await run(90, 16); const two = JSON.stringify(seen); await run(90, 60);
+console.log(JSON.stringify([JSON.parse(one), JSON.parse(two), seen.readings, [...new Set(seen.plains)]]));
+"""
+    r = subprocess.run(["node", "--input-type=module", "-"], input=prog, capture_output=True, text=True, check=False, timeout=60)
+    assert not r.returncode, r.stderr
+    assert json.loads(r.stdout) == [{"readings": 1, "plains": []}, {"readings": 2, "plains": []}, 3, [60]], r.stdout
+
+
+def test_the_speed_check_is_never_green_without_a_browser():
+    """Its first line is the verdict. The page's own check still says SKIPPED on a machine without one, and a part nobody knows is refused."""
+    env = {k: v for k, v in os.environ.items() if k not in ("PLAYWRIGHT_ENTRY", "GITHUB_STEP_SUMMARY", "GITHUB_ACTIONS")}
+    run = lambda *part: subprocess.run(["node", str(ROOT / "tools/next_check.mjs"), *part], capture_output=True, text=True, check=False, timeout=60, env=env)
+    speed, page, wrong = run("speed"), run("page"), run("sped")
+    assert speed.returncode == 1 and speed.stdout.startswith("speed check: FAIL, "), speed
+    assert page.returncode == 0 and "SKIPPED" in page.stdout, page
+    assert wrong.returncode and "sped" in wrong.stdout, wrong
+
+
+def test_what_is_timed_runs_in_the_speed_part_alone():
+    checks = {f.stem: f.read_text() for f in (ROOT / "tools/checks").glob("*.mjs")}
+    times = {n for n, s in checks.items() if "timed(" in s}
+    assert times == {"map-speed", "place-drag", "wall-scenes"} == {n for n, s in checks.items() if re.search(r"^export const .*\bspeed = true;", s, re.M)}, times
+    jobs = (ROOT / ".github/workflows/visual.yml").read_text()
+    assert re.search(r"part: \[page, speed,", jobs), "no job for the speed check"
+    page, speed = (re.search(rf"if: [^\n]*matrix\.part == '{p}'\n(?:(?!      - ).*\n)*?        run: node tools/next_check\.mjs {p}\n", jobs) for p in ("page", "speed"))
+    assert page and speed, "each job runs its own part"
+    gate = jobs[jobs.index("- name: the visual gate"):]
+    assert "matrix.part != 'speed'" in gate.split("run:")[0], "gate.sh has no part called speed"
+
+
 for name, fn in list(globals().items()):
     if name.startswith("test_"):
         fn()

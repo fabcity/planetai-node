@@ -9,12 +9,32 @@
    One house is then used by keyboard alone up to an answered ask, with less motion, on a machine in another time zone,
    and while its node is silent, private or turns the token down. Last, the page is spoiled on purpose, once for each rule, and every spoiling has to be found.
 
-   PLAYWRIGHT_ENTRY names the browser, as in tools/shots.py. Without it nothing is checked, and the last line says so. */
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { readdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+   PLAYWRIGHT_ENTRY names the browser, as in tools/shots.py. Without it nothing is checked, and the last line says so.
 
+   `next_check.mjs page` leaves out what is timed, and `next_check.mjs speed` runs only that. Speed says its verdict first:
+   PASS, SLOW when a drawing is over its limit, NOT TIMED when this machine is too slow for a plain colour, or FAIL for
+   anything else. All but PASS are red. */
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { appendFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { ending, seen as timings } from './frames.mjs';
+
+const PART = process.argv[2] || 'all', SPEED = PART === 'speed';
+if (!['all', 'page', 'speed'].includes(PART)) { console.log(`next check: no part called ${PART}, only page and speed`); process.exit(2); }
+const held = [], put = console.log;
+if (SPEED) console.log = (...said) => held.push(said.join(' '));      // the verdict comes first
+const git = (...of) => spawnSync('git', of, { cwd: new URL('..', import.meta.url), encoding: 'utf8' }).stdout?.trim();
+/* On GitHub the checkout is a merge of the pull request, so the commit is named only elsewhere. */
+const verdict = ({ verdict: word, why }) => {
+  const on = process.env.GITHUB_ACTIONS ? '' : `, at ${git('rev-parse', 'HEAD')}${git('status', '--porcelain') ? ' with changes that are not committed' : ''}`;
+  const line = `speed check: ${word}, ${why}${on}`;
+  put(line); held.forEach(l => put(l));
+  if (word !== 'PASS' && process.env.GITHUB_ACTIONS) put(`::error::${line}`);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);
+  process.exitCode = word === 'PASS' ? 0 : 1;
+};
+if (SPEED && !process.env.PLAYWRIGHT_ENTRY) { verdict({ verdict: 'FAIL', why: 'PLAYWRIGHT_ENTRY names no browser' }); process.exit(); }
 if (!process.env.PLAYWRIGHT_ENTRY) { console.log('next check: SKIPPED, PLAYWRIGHT_ENTRY names no browser'); process.exit(0); }
 const { chromium } = await import(process.env.PLAYWRIGHT_ENTRY);
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -313,7 +333,8 @@ async function doors(browser, node, size) {
 }
 /* What one tab checks of itself: tools/checks/<tab>.mjs exports run(page, kind), given the page open at that door, and
    answers with what it found wrong, a line for each. The file has the door's name; one for a part of a door says which
-   with `export const door = '<its door>'`, and one that times what it draws says `export const alone = true`. */
+   with `export const door = '<its door>'`, one that wants the graphics card says `export const alone = true`,
+   and one that times what it draws says `speed = true`: it runs alone too, in the speed part. */
 const TABS = readdirSync(new URL('checks/', import.meta.url)).filter(f => f.endsWith('.mjs')).map(f => f.slice(0, -4));
 async function tab(browser, node, size, name, theme = 'dark') {
   const { run, door = name } = await import(new URL(`checks/${name}.mjs`, import.meta.url)), { page, where, close } = await open(browser, node, size, theme);
@@ -384,29 +405,38 @@ try {
   const jobs = nodes.flatMap(n => Object.keys(SIZES).flatMap(s => ['dark', 'paper'].map(t => () => read(n, browser, s, t))));
   jobs.push(...nodes.map(n => () => finger(browser, n)));
   jobs.push(() => keyboard(browser, answering), () => motion(browser, home), () => trouble(browser, home), () => zone(browser, home), () => spoil(browser, home));
-  const alone = [], apart = {};
-  for (const t of TABS) apart[t] = (await import(new URL(`checks/${t}.mjs`, import.meta.url))).alone;
-  const add = (t, job) => apart[t] ? alone.push(() => job(timing)) : jobs.push(() => job(browser));
+  const alone = [], apart = {}, times = {};
+  for (const t of TABS) { const own = await import(new URL(`checks/${t}.mjs`, import.meta.url)); if (own.speed) times[t] = 0; apart[t] = own.alone; }
+  if (SPEED) jobs.length = 0;
+  const add = (t, job) => {
+    if (t in times) { if (PART !== 'page') alone.push(async () => { const had = timings.readings; await job(timing); times[t] += timings.readings - had; }); }
+    else if (!SPEED) (apart[t] ? alone : jobs).push(() => job(apart[t] ? timing : browser));
+  };
   for (const t of TABS) add(t, b => spoilTab(b, home, t));
   for (const n of nodes.filter(n => n.packs === 'own')) for (const w of Object.keys(WIDTHS)) {
-    jobs.push(() => doors(browser, n, w));
+    if (!SPEED) jobs.push(() => doors(browser, n, w));
     for (const t of TABS) add(t, b => tab(b, n, w, t));
   }
   for (const n of nodes.filter(n => n.packs !== 'own')) for (const w of ['phone', 'laptop']) for (const theme of ['dark', 'paper']) for (const t of TABS) add(t, b => tab(b, n, w, t, theme));
   /* No pack here fills the list, so nothing waits behind "more" on these nodes. This one is the first with its last two layers folded away. */
   const all = home.answers.layers.layers, folded = { ...home, packs: 'folded', folded: true, answers: { ...home.answers, layers: { ...home.answers.layers, layers: all.map((l, i) => ({ ...l, more: i >= all.length - 2 })) } } };
-  jobs.push(() => read(folded, browser, 'phone', 'dark'), () => read(folded, browser, 'laptop', 'paper'));
+  if (!SPEED) jobs.push(() => read(folded, browser, 'phone', 'dark'), () => read(folded, browser, 'laptop', 'paper'));
   const count = jobs.length + alone.length;
   const work = async list => { for (let job = list.shift(); job; job = list.shift()) await job().catch(e => fail('the check', e.message.split('\n')[0])); };
   await Promise.all(Array.from({ length: AT_ONCE }, () => work(jobs)));
   /* one at a time, each in a browser of its own, with the other one shut */
   await browser.close();
   while (alone.length) { timing = await chromium.launch(CARD); await work([alone.shift()]); await timing.close(); }
+  if (PART !== 'page') for (const [t, n] of Object.entries(times)) if (!n) fail(`the ${t} check itself`, 'it timed nothing');
   if (outside) fail('outside the node', `${outside} requests`);
   const lines = [...new Set(failed)];
   lines.slice(0, 40).forEach(l => console.log('  ' + l));
-  console.log(lines.length ? `next check: FAIL, ${lines.length} faults` : `next check: PASS, ${count} jobs, ${opened} layers opened, ${dials} dials and hours compared, in ${Math.round((Date.now() - from) / 1000)} s, 0 requests outside the node`);
-  process.exitCode = lines.length ? 1 : 0;
+  if (SPEED) verdict(ending(lines, timings));
+  else console.log(lines.length ? `next check: FAIL, ${lines.length} faults` : `next check: PASS, ${count} jobs, ${opened} layers opened, ${dials} dials and hours compared, in ${Math.round((Date.now() - from) / 1000)} s, 0 requests outside the node`);
+  if (!SPEED) process.exitCode = lines.length ? 1 : 0;
+} catch (e) {
+  if (!SPEED) throw e;
+  verdict({ verdict: 'FAIL', why: `the run broke off: ${e.message.split('\n')[0]}` });
 } finally {
   try { await Promise.all([browser.close(), timing?.close()]); } finally { servers.forEach(p => p.kill('SIGTERM')); }
 }

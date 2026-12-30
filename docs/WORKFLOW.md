@@ -42,11 +42,21 @@ more review fixes are coming, ask for them on the newest commit:
 gh run rerun <run>
 ```
 
-`<run>` is the number after `/runs/` in the link beside `mac checks requested`. The five `visual` jobs then start.
+`<run>` is the number after `/runs/` in the link beside `mac checks requested`. The six `visual` jobs then start, five at a time.
 Another push puts it back to not run, so ask again for the commit you mean to merge. On `main` and on a release tag
 the gate runs by itself, and a pull request from a fork needs no asking.
 
-Merge with a squash once every check is green.
+Merge with a squash once every check is green, with one exception. `visual (speed)` times how fast the page draws, and its
+first line says PASS, SLOW, NOT TIMED or FAIL. NOT TIMED means that GitHub's Mac was too slow to time every drawing. When
+that is the only red, run the same check on a quicker Mac:
+
+```bash
+node tools/next_check.mjs speed
+```
+
+It has to pass on the newest commit of the pull request, with nothing uncommitted. The first line gives the full commit. Write
+that commit and the milliseconds a frame in a comment on the pull request, then merge. SLOW, FAIL or any other red check
+has to be fixed first.
 
 ## 2. Prove it on a node
 

@@ -9,7 +9,7 @@ one more feed for the board. There is also a new page you can try at its own add
 
 - **30 Dec: the new page says where tomorrow comes from.** On the Wall, the scene about tomorrow opens with "If tomorrow
   goes like this week", because it goes by the usual hour of the last seven days. On Now, when the
-  headline says a figure should pass its line, it adds that this is by the forecast. A long sentence on the Wall is
+  headline counts the hours a figure should spend over its line, it adds that this is by the forecast. A long sentence on the Wall is
   written smaller, so it keeps clear of the rest of the screen. The Energy layer credits the source of the grid figure
   your node reads.
 - **27 Dec: the new page shows your layers while it asks the node.** The sheets are drawn from the ground up as the
