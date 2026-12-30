@@ -68,11 +68,7 @@ def series(q: dict) -> dict:
             "model": [mean(b, lambda r: r.get("kind") == "model") for b in buckets]}
 
 
-def predict(q: dict) -> dict:
-    return {"state": "off", "model": None, "origin": None, "rows": []}
-
-
-ROUTES = {"/issues/days": days, "/series": series, "/predict": predict}
+ROUTES = {"/issues/days": days, "/series": series}      # /predict is ahead.py's, once for both tabs
 
 
 def said(name: str):

@@ -118,7 +118,7 @@ function register() {
 
 function foot() {
   const h = D.health, docs = h.docs || 'https://planetai.fab.city/docs/', rel = h.release || {};
-  $('#foot').innerHTML = `<div><b>This node</b><p>${notHouse(h.kind) ? `A ${esc(h.kind)} node` : 'A home monitor'} for air, heat, sea and land, part of Fab City’s PLANETAI.</p><p>${esc(D.node.name)}${D.node.place ? ` · ${esc(D.node.place)}` : ''} · planetai-node ${esc(h.version || '')}</p>`
+  $('#foot').innerHTML = `<div><b>This node</b><p>${!D.heard ? 'A node' : notHouse(h.kind) ? `A ${esc(h.kind)} node` : 'A home monitor'} for air, heat, sea and land, part of Fab City’s PLANETAI.</p><p>${esc(D.node.name)}${D.node.place ? ` · ${esc(D.node.place)}` : ''} · planetai-node ${esc(h.version || '')}</p>`
     + (rel.newer ? `<p>${esc(rel.latest)} is out: <code>planetai update</code> on the node.</p>` : '') + `</div>`
     + `<div><b>Read</b><a href="${esc(docs)}" target="_blank" rel="noopener">Documentation</a><a href="${esc(docs)}dashboard/" target="_blank" rel="noopener">These pages, explained</a>`
     + `<a href="${esc(h.llms || '/llms.txt')}">For agents: llms.txt</a></div>`
@@ -129,12 +129,12 @@ function foot() {
 
 /* what the bar and the foot say, from the node: its name and kind, how fresh it is, whether a release is waiting */
 async function boot() {
-  const ask = (p, or) => doorsFetch('/' + p).then(r => (r.ok ? r.json() : or), () => or);
-  const [h, issues, sensors, settings] = await Promise.all([ask('health', {}), ask('issues', {}), ask('sensors', []), ask('settings', {})]);
-  const share = (settings.runtime || []).find(x => x.key === 'SHARE_LEVEL') || {};
-  Object.assign(D, { health: h, node: { name: h.node || 'this node', place: h.city }, tz: h.tz, as_of: issues.as_of,
+  const ask = (p, or) => doorsFetch('/' + p).then(r => (r.ok ? r.json() : or)).catch(() => or);
+  const [heard, issues, sensors, settings] = await Promise.all([ask('health', null), ask('issues', {}), ask('sensors', []), ask('settings', {})]);
+  const h = heard || {}, share = (settings.runtime || []).find(x => x.key === 'SHARE_LEVEL') || {};
+  Object.assign(D, { heard: !!heard, health: h, node: { name: h.node || 'this node', place: h.city }, tz: h.tz, as_of: issues.as_of,
     share: share.value || share.default || null, sensors: Array.isArray(sensors) ? sensors : [] });
-  $('#who').innerHTML = whoHTML(D.node.name, D.node.place, h.kind);
+  $('#who').innerHTML = D.heard ? whoHTML(D.node.name, D.node.place, h.kind) : esc(D.node.name);
   placeWatch(h.kind);
   $('#asof').textContent = D.as_of ? `LIVE · as of ${hhmm(D.as_of)}${DOORS_TOKEN() ? '' : ' · view only'}` : '';
   const rel = h.release || {};

@@ -358,6 +358,17 @@ next_broken("a note without a label", {"next-core.js": add("const n = { id: 'n1'
             r"'n1' has no `label:`")
 next_broken("an address outside the node", {"next-core.js": add("fetch('https://example.org/x');")},
             r"names https://example\.org")
+next_broken("a picture whose address is only a query", {"next.html": body('<img alt="" src="?variant=paper">')},
+            r"a src that is only a query names no file")
+next_broken("the same, written by a script", {"next-core.js": lambda t: t + '\nconst pic = v => `<img alt="" src="?variant=${v}">`;\n'},
+            r"a src that is only a query names no file", first="next.html")
+next_broken("a file named by a link in a script", {"next-core.js": add("const a = '<a href=\"static/none.pdf\">x</a>';")},
+            r"none\.pdf", first="next.html")
+tmp = next_tree()                       # a link to a part of this page names no file, whatever the part is called
+core = tmp / "app" / "static" / "next-core.js"
+core.write_text(core.read_text() + "\nconst part = '<a href=\"#p/x\">x</a><a href=\"?layout=next#p/x\">x</a>';\n")
+rc, out = run(tmp, tmp / "check_ui.py")
+assert rc == 0, f"a link inside this page is read as a file:\n{out}"
 next_broken("an address without its scheme", {"next.html": body('<img alt="" src="//example.org/x.png">')},
             r"names //example\.org")
 next_broken("an SVG <animate>", {"next-core.js": add("const a = '<animate attributeName=\"r\" dur=\"1s\"/>';")},

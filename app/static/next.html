@@ -79,7 +79,7 @@
       <a class="nx-tab" aria-current="true" href="#nx-now">now</a>
       <a class="nx-tab" href="#nx-layers">the place</a>
       <a class="nx-tab" href="#nx-next">next</a>
-      <a class="nx-tab" href="#nx-numbers">the numbers</a>
+      <a class="nx-tab" id="nx-numbers-tab" href="#nx-numbers" hidden>the numbers</a>
     </nav>
     <div class="nx-two">
       <section class="nx-mod" id="nx-layers" aria-labelledby="nx-layers-h">
@@ -91,11 +91,11 @@
     <div id="nx-packs"></div>
     <section class="nx-mod nx-later" id="nx-next" aria-labelledby="nx-next-h">
       <h2 class="nx-mh"><span id="nx-next-h">WHAT COMES NEXT</span> <span class="nx-ix" aria-hidden="true">// MOD-03</span></h2>
-      <p class="nx-in">The next days are not drawn on this page yet. <a href="/">Today's page has the forecast</a></p>
+      <div class="nx-in" id="nx-next-in"><p class="nx-ah-none">Reading the forecast.</p></div>
     </section>
-    <section class="nx-mod nx-later" id="nx-numbers" aria-labelledby="nx-numbers-h">
+    <section class="nx-mod nx-later" id="nx-numbers" aria-labelledby="nx-numbers-h" hidden>
       <h2 class="nx-mh"><span id="nx-numbers-h">WHAT THE NUMBERS SAY</span> <span class="nx-ix" aria-hidden="true">// MOD-04</span></h2>
-      <p class="nx-in">What the readings say together is not written on this page yet. <a href="/">Today's page has what the node holds</a></p>
+      <div class="nx-in" id="nx-numbers-in"></div>
     </section>
   </section>
   <section class="nx-door" id="nx-place" aria-labelledby="nx-place-h" hidden>

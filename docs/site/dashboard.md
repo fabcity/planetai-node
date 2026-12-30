@@ -431,7 +431,19 @@ Under the stack, each pack that declares a section of readings has its own box. 
 written: on its scale when it has one, over its last day, as a compass for a bearing, or counted in signs. One that has
 not arrived keeps its place, dashed, and one that is late says when it was last read.
 
-Every figure comes from the node, from [`/layers`](api.md#get-layers) and `/issues`, and the page only draws it. It
+Further down is **the next three days**. One chart goes hour by hour from this morning to the end of the last day, with
+the hours the node measured in a full line and the forecast in dots. Move the slider with a finger or the arrow keys and
+it reads that hour, and says whether it was measured or who expects it. On a phone you see one day at a time. Under the
+chart each day has its own column, with the hours it goes over a line and any warning in force. After that comes what the
+node watches for: each thing with its line, lit when one of the three days crosses it.
+
+This part needs the forecast pack. A node without it says "No forecast is read here." The heat and the dust ahead come
+from the model packs, so a node with no model leaves those two out.
+
+**What the numbers say** puts readings side by side, one card for each thing the node worked out from more than
+one of them. A card can take you to where the reading is. If the node has nothing to say yet, the part is not there.
+
+Every figure comes from the node, from [`/layers`](api.md#get-layers), `/issues`, `/forecast` and `/insights`, and the page only draws it. It
 works on a network with no internet, on paper and dark, on a phone and on a wall screen. If the node stops answering, the
 page keeps its last figures and says which day and hour they are from.
 
@@ -585,8 +597,6 @@ each in its own hexagon.
 The screen asks the node again every five minutes. If the node stops answering, the Wall keeps the last scenes with
 their day, and after an hour it says so. A screen with no token shows plain hexagons in place of the sheets' shapes. A
 screen that asks for less motion, or one too old to move well, shows one still picture that you change by key.
-
-The days ahead are not here yet.
 
 ### A page of your own
 

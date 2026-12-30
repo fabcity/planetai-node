@@ -335,3 +335,8 @@ if __name__ == "__main__":
     threading.Thread(target=server.serve_forever, daemon=True).start()
     while not told:
         time.sleep(.2)
+    # Its folder of packs goes, and then the program: Python's own way out waits for the log, or aborts, when a request's
+    # thread is writing in it.
+    if args.packs != "own":
+        shutil.rmtree(folder, ignore_errors=True)
+    os._exit(0)

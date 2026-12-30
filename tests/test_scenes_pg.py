@@ -57,7 +57,9 @@ def shaped(out):
         assert s["word"] in ("live", "partial", "model", "cached", "example"), (s["k"], s["word"])
         assert set(s["figure"]) == {"value", "unit"} and s["figure"]["value"] is not None, s
         for field in ("title", "says", "src"):
-            assert set(s[field]) == {"en", "id", "es"} and all(s[field].values()), (s["k"], field, s[field])
+            assert set(s[field]) == {"en", "id", "es"}, (s["k"], field, s[field])
+            # a pack's own scene has its name in the title and no other source to give
+            assert all(s[field].values()) or (field == "src" and s["k"].startswith(("issue-", "section-"))), (s["k"], field)
         for x in s["layers"]:
             assert set(x) == {"key", "figure", "state", "at"}, x
         drawn(s)
@@ -169,6 +171,68 @@ assert by_k(with_section)["section-zz-counts"]["figure"] == {"value": 12, "unit"
 assert figures(by_k(with_section)["section-zz-counts"]) == [(12, "things")]
 assert "section-zz-counts" not in by_k(scenes.scenes(W, [], ISSUES + [{**section, "wall": False}], NOW, "home"))
 print("  - a new pack is one more scene and one more sheet, long name and no line included")
+
+# ---------------------------------------------------------------- a scene says a thing once, and says what it is
+says_of = lambda out, k: by_k(out)[k]["says"]["en"]  # noqa: E731
+quiet = [{**W["stations"][0], "pm25": [None]}] * 3
+some = scenes.scenes({**W, "stations": W["stations"] + quiet}, [], ISSUES, NOW, "home")
+dots_ = len(by_k(some)["around"]["data"]["dots"])
+assert dots_ == len(W["stations"]) and f"one of the {dots_} stations" in says_of(some, "around"), says_of(some, "around")
+assert "Another 3 sent no figure." in says_of(some, "around"), says_of(some, "around")
+assert "Another" not in says_of(out, "around"), says_of(out, "around")
+none_in = {**W["island"], "items": W["island"]["items"] + [{"place": "zz", "pm25": None}]}
+isle = scenes.scenes({**W, "island": none_in}, [], ISSUES, NOW, "home")
+n_isle = len(by_k(isle)["island"]["data"]["dots"])
+assert says_of(isle, "island").startswith(f"{n_isle} stations across"), says_of(isle, "island")
+
+large = next(x for x in W["grid"]["plants"] if x.get("large"))
+twice = scenes.scenes({**W, "grid": {**W["grid"], "plants": [large, {**large}]}}, [], ISSUES, NOW, "home")
+labels = [x["label"]["en"] for x in by_k(twice)["grid"]["data"]["parts"]]
+assert len(labels) == len(set(labels)), labels
+
+head = {**W["basin"], "properties": {**W["basin"]["properties"], "sub_area": 12.5, "up_area": 12.5}}
+top = scenes.scenes({**W, "basin": head}, [], ISSUES, NOW, "home")
+assert figures(by_k(top)["basin"]).count((12.5, "km²")) == 1, figures(by_k(top)["basin"])
+
+lst = next(r for i in ISSUES if i["key"] == "heat" for r in i["readouts"] if r["metric"] == "lst")
+again = {**section, "id": "zz-ground", "readouts": [{**lst, "status": "on_time"}]}
+assert "section-zz-ground" not in by_k(scenes.scenes(W, [], ISSUES + [again], NOW, "home"))
+other = {**again, "readouts": [{**lst, "status": "on_time", "value": lst["value"] + 3}]}
+assert "section-zz-ground" in by_k(scenes.scenes(W, [], ISSUES + [other], NOW, "home"))
+
+RD = {"metric": "zz_gust", "value": 6.5, "unit": "m/s", "dp": 1, "status": "on_time", "at": NOW.isoformat(),
+      "label": {"en": "gusts", "id": "embusan", "es": "ráfagas"}}
+both = [{"key": "zz", **NEW, "stack": dict.fromkeys(NEW["stack"]), "readouts": [RD]}, {**section, "readouts": [RD]}]
+own = by_k(scenes.scenes(W, [], ISSUES + both, NOW, "home"))
+assert "issue-zz" in own and "section-zz-counts" not in own, sorted(own)
+# only the reading a drawn scene tells is left out: the section's others stay, and so does another source's equal figure
+RD2 = {**RD, "metric": "zz_calm", "value": 2, "unit": "h", "dp": 0}
+kept = by_k(scenes.scenes(W, [], ISSUES + [both[0], {**section, "readouts": [RD, RD2]}], NOW, "home"))
+assert figures(kept["section-zz-counts"]) == [(2, "h")] and kept["section-zz-counts"]["figure"]["value"] == 2, kept
+for apart in ({"source": "another"}, {"unit": "km/h"}):
+    own = by_k(scenes.scenes(W, [], ISSUES + [both[0], {**section, "readouts": [{**RD, **apart}]}], NOW, "home"))
+    assert "section-zz-counts" in own, (apart, sorted(own))
+# a reading looked at for a scene that is not drawn has been told by nobody
+WAVE = {"metric": "wave_period_s", "value": 9.5, "unit": "s", "dp": 1, "status": "on_time", "at": NOW.isoformat(),
+        "label": {"en": "period", "id": "periode", "es": "periodo"}}
+wall_ = scenes._Wall(W, [], [{"key": "zz", **NEW, "readouts": [WAVE]}], NOW)
+assert wall_.readout("zz", "wave_period_s") and not wall_.told, wall_.told
+
+NOTE = {"en": "Things counted from above, once a day. A small one is not seen.", "id": "Benda dihitung dari atas. Lagi.",
+        "es": "Cosas contadas desde arriba. Otra."}
+told = by_k(scenes.scenes(W, [], ISSUES + [{**section, "note": NOTE}], NOW, "home"))["section-zz-counts"]
+assert told["says"]["en"] == "Things counted from above, once a day.", told["says"]
+assert told["says"]["es"] == "Cosas contadas desde arriba.", told["says"]
+assert not any(told["src"].values()), ("the source repeats the title", told["src"])
+named = {"key": "zz", **NEW, "name": {"en": "Things", "id": "Benda", "es": "Cosas"}, "about": NOTE}
+plain = by_k(scenes.scenes(W, [], ISSUES + [named], NOW, "home"))["issue-zz"]
+assert plain["says"]["en"] == "Things counted from above, once a day." and not any(plain["src"].values()), plain
+titled = by_k(scenes.scenes(W, [], ISSUES + [{**named, "title": {loc: "More than usual." for loc in ("en", "id", "es")}}],
+                            NOW, "home"))["issue-zz"]
+assert titled["says"]["en"] == "More than usual. Things counted from above, once a day.", titled["says"]
+long_note = {loc: "word " * 60 + "end." for loc in ("en", "id", "es")}
+assert by_k(scenes.scenes(W, [], ISSUES + [{**named, "about": long_note}], NOW, "home"))["issue-zz"]["says"]["en"] == "Things."
+print("  - a figure, a plant or a pack's reading is told once, and a pack's scene says what it counts")
 
 # ---------------------------------------------------------------- a community node never says house
 os.environ["NODE_KIND"] = "community"

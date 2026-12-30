@@ -167,6 +167,12 @@ def test_tomorrow_keeps_its_date_wherever_the_node_is():
         assert "Wed 7 Oct" in h, (tz, h[:300])
 
 
+def test_a_scene_with_no_source_draws_no_empty_line():
+    draw = """SCENES = [scene('one', { src: %s })]; await start(); out(stage());"""
+    assert 'nx-wsrc' in node(draw % "{ en: 'made up' }")
+    assert 'nx-wsrc' not in node(draw % "{ en: '', id: '', es: '' }")
+
+
 def test_a_scene_that_stays_keeps_the_figures_it_came_with():
     """The Wall's answer is lost and a newer reading comes: the drawing goes on saying what its sentence says."""
     kept, new = node("""const street = v => ({ issues: { heat: { unit: '°C', dp: 0, stack: { yard: { value: v } } } } });

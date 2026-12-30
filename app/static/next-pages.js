@@ -16,8 +16,8 @@ const NXPages = (() => {
   const find = id => all().find(p => p.id === id);
   const change = (id, fn) => {
     const pages = raw(), me = pages.find(p => sound(p) && p.id === id);
-    if (!me) return;
-    fn(me, pages); save(pages);
+    if (!me) return false;
+    fn(me, pages); return save(pages);
   };
 
   /* ---- what each box of a page is, as a layer. The node says which issue a metric is of and which pack reads it. ---- */
@@ -49,52 +49,64 @@ const NXPages = (() => {
   }
   const rename = (id, name) => { if (clean(name)) change(id, me => { me.name = clean(name); }); };
   const swap = (a, i, j) => { if (i >= 0 && j >= 0 && i < a.length && j < a.length) [a[i], a[j]] = [a[j], a[i]]; };
-  const move = (id, i, by) => change(id, me => swap(me.tiles, i, i + by));
+  /* a place is counted among those the page draws, and what it cannot read stays where it is in the store */
+  const at = (me, i) => me.tiles.indexOf(tiles(me)[i]);
+  const move = (id, i, by) => change(id, me => swap(me.tiles, at(me, i), at(me, i + by)));
   const shift = (id, by) => change(id, (me, pages) => { const i = pages.indexOf(me); swap(pages, i, i + by); });
-  /* Today's page draws a box from a reading's own key, so a layer added here takes the newest reading of its issue. */
+  /* Today's page draws a box from a reading's own key, so a layer added here takes the reading its sheet
+     shows: the issue's own kind, from a sensor behind that figure, and the newest when several are. */
   function add(id, key, rows) {
     const l = layers().find(x => x.key === key), metrics = issues().metrics || {};
     if (!l) return;
+    const issue = (issues().issues || {})[l.issue] || {}, behind = list(((issue.stack || {})[issue.headline] || {}).sensors);
+    const near = r => (r.metric === issue.metric ? 2 : 0) + (behind.includes(r.sensor_id) ? 1 : 0);
     const found = l.issue ? list(rows).filter(r => (metrics[r.metric] || {}).issue === l.issue)
-      .sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts))[0] : null;
+      .sort((a, b) => near(b) - near(a) || Date.parse(b.ts) - Date.parse(a.ts))[0] : null;
     change(id, me => { if (me.tiles.length < PLACES) me.tiles.push({ key: found ? `${found.sensor_id}|${found.metric}` : `layer|${l.key}`, kind: 'value', w: 1, layer: l.key }); });
   }
   /* What was deleted is held until the person leaves, newest last. */
   const gone = [];
-  const drop = (id, i) => change(id, me => { const [tile] = me.tiles.splice(i, 1); if (tile) gone.push({ id, i, tile }); });
+  function drop(id, i) {
+    let tile, from;
+    if (change(id, me => { from = at(me, i); if (from >= 0) [tile] = me.tiles.splice(from, 1); }) && tile) gone.push({ id, i: from, tile });
+  }
   function remove(id) {
     const pages = raw(), i = pages.findIndex(p => sound(p) && p.id === id);
     if (i < 0) return;
     const [page] = pages.splice(i, 1);
     if (save(pages)) gone.push({ id, i, page });
   }
+  const full = id => ((find(id) || {}).tiles || []).length >= PLACES;
   const last = id => gone.map(g => g.id).lastIndexOf(id ?? (gone[gone.length - 1] || {}).id);
   function restore(id) {
-    const at = last(id);
-    if (at < 0) return false;
-    const g = gone[at];
+    const n = last(id);
+    if (n < 0) return false;
+    const g = gone[n];
     if (g.page) {
       const pages = raw();
       if (all().length >= MOST) return false;
       pages.splice(g.i, 0, g.page);
       if (!save(pages)) return false;
     } else {
-      if (!find(g.id)) return false;
-      change(g.id, me => { if (me.tiles.length < PLACES) me.tiles.splice(g.i, 0, g.tile); });
+      let put = false;
+      const saved = change(g.id, me => { put = me.tiles.length < PLACES; if (put) me.tiles.splice(g.i, 0, g.tile); });
+      if (!put || !saved) return false;
     }
-    gone.splice(at, 1);
+    gone.splice(n, 1);
     return true;
   }
 
   /* ---- the page's own part ---- */
   const key = (attr, words, more = '') => `<button type="button" class="nx-tool" ${attr}${more}>${words}</button>`;
+  const words = t => say(((issues().metrics || {})[metricOf(t)] || {}).label) || metricOf(t).replace(/_/g, ' ');
+  const called = t => { const l = layerOf(t); return esc((l && say(l.name)) || words(t)); };
   const back = id => {
     const g = gone[last(id)];
     if (!g) return '';
     if (g.page && all().length >= MOST) return `<p class="nx-pg-back" role="status">“${esc(g.page.name)}” is deleted. ${MOST} pages is the most, so delete another one to bring it back.</p>`;
-    return `<p class="nx-pg-back" role="status">${g.page ? `“${esc(g.page.name)}” is deleted.` : 'A place was taken off.'} ${key(g.page ? 'data-back-page' : 'data-back-place', 'bring it back')}</p>`;
+    if (!g.page && full(g.id)) return `<p class="nx-pg-back" role="status">${called(g.tile)} was taken off. ${PLACES} places is the most a page takes, so there is no room to bring it back.</p>`;
+    return `<p class="nx-pg-back" role="status">${g.page ? `“${esc(g.page.name)}” is deleted.` : `${called(g.tile)} was taken off.`} ${key(g.page ? 'data-back-page' : 'data-back-place', 'bring it back')}</p>`;
   };
-  const words = t => say(((issues().metrics || {})[metricOf(t)] || {}).label) || metricOf(t).replace(/_/g, ' ');
   const module = (head, inside) => `<section class="nx-mod nx-later"><h2 class="nx-mh"><span>${head}</span></h2><div class="nx-in">${inside}</div></section>`;
   function html(id) {
     const p = find(id);
@@ -116,7 +128,7 @@ const NXPages = (() => {
         + `${key(`data-off="${i}"`, 'take off', ` aria-label="Take ${esc(told)} off this page"`)}</span></li>`;
     }).join('');
     const rest = layers().filter(l => !drawn.includes(l));
-    const adder = at.length >= PLACES ? `<p class="nx-small">${PLACES} places is the most a page takes.</p>`
+    const adder = full(id) ? `<p class="nx-small">${PLACES} places is the most a page takes.</p>`
       : rest.length ? `<form class="nx-pg-form" data-add><label for="nx-pg-layer">A layer to add</label><select id="nx-pg-layer" name="layer">`
         + rest.map(l => `<option value="${esc(l.key)}">${esc(say(l.name))}</option>`).join('')
         + '</select><button type="submit" class="nx-tool">add it</button></form>' : '';
@@ -136,25 +148,31 @@ const NXPages = (() => {
       + (making ? `<form class="nx-pg-form" data-new><label for="nx-pg-new">Name the new page</label><input id="nx-pg-new" name="name" maxlength="${NAME}" autocomplete="off" required><button type="submit" class="nx-tool">make it</button>${key('data-cancel', 'cancel')}</form>`
         : pages.length < MOST ? key('data-newpage', '+', ' aria-label="Add a page of your own"') : '');
   }
-  function bar() { $('#nx-pages').innerHTML = nav(); }
+  /* A name being typed stays when the bar is drawn anew, and so does the focus in it. */
+  function bar() {
+    const el = $('#nx-pages'), was = making && el.querySelector('#nx-pg-new'), on = was && document.activeElement === was;
+    el.innerHTML = nav();
+    const field = was && el.querySelector('#nx-pg-new');
+    if (field) { field.value = was.value; if (on) field.focus({ preventScroll: true }); }
+  }
 
-  let shown = '';
+  let shown = '', shownOf = null;   /* what stands, and the page it is of */
   function draw() {
     if (here === null) return;
-    const el = $('#nx-p'), next = html(here);
-    if (next === shown) return;
+    const el = $('#nx-p'), next = html(here), same = here === shownOf;
+    if (same && next === shown) return;
     /* The same key or field again, when the page is drawn anew under a person's hands. */
     const was = el.contains(document.activeElement) ? document.activeElement : null;
     const held = was && { id: was.id, data: Object.entries(was.dataset || {})[0], words: was.id ? was.value : null };
-    /* What a person has chosen or typed and not yet sent stays too, wherever the focus is. */
-    const unsent = [...el.querySelectorAll('input[id], select[id]')].filter(f => (f.tagName === 'SELECT' ? f.selectedIndex > 0 : f.value !== f.defaultValue)).map(f => [f.id, f.value]);
-    el.innerHTML = shown = next;
+    /* What a person has chosen or typed and not yet sent stays too, wherever the focus is, on the page it was typed on. */
+    const unsent = !same ? [] : [...el.querySelectorAll('input[id], select[id]')].filter(f => (f.tagName === 'SELECT' ? f.selectedIndex > 0 : f.value !== f.defaultValue)).map(f => [f.id, f.value]);
+    el.innerHTML = shown = next; shownOf = here;
     for (const [id, value] of unsent) {
       const f = el.querySelector('#' + id);
       if (f && (!f.options || [...f.options].some(o => o.value === value))) f.value = value;
     }
     if (!held) return;
-    const again = held.id ? el.querySelector('#' + held.id) : held.data && el.querySelector(`[data-${held.data[0].replace(/[A-Z]/g, c => '-' + c.toLowerCase())}${held.data[1] ? `="${CSS.escape(held.data[1])}"` : ''}]`);
+    const again = !same ? null : held.id ? el.querySelector('#' + held.id) : held.data && el.querySelector(`[data-${held.data[0].replace(/[A-Z]/g, c => '-' + c.toLowerCase())}${held.data[1] ? `="${CSS.escape(held.data[1])}"` : ''}]`);
     if (again && !again.disabled) { if (held.words !== null) again.value = held.words; again.focus({ preventScroll: true }); }
     else { const head = el.querySelector('h1'); if (head) head.focus({ preventScroll: true }); }
   }

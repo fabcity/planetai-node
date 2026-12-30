@@ -31,6 +31,7 @@ WHO = {"room": {"en": "the house", "id": "rumah", "es": "la casa"},
        "yard": {"en": "the street", "id": "jalan", "es": "la calle"}}
 AT = {**WHO, "ring": {"en": "around", "id": "sekitar", "es": "alrededor"},
       "region": {"en": "the region", "id": "wilayah", "es": "la región"}}
+LONG = 190                                # the most letters a pack's own scene says
 MOST = 4                                  # the most further figures one scene shows
 COMPASS = {"en": ("north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"),
            "id": ("utara", "timur laut", "timur", "tenggara", "selatan", "barat daya", "barat", "barat laut"),
@@ -76,6 +77,28 @@ def _parts(*parts) -> dict | None:
     return {"shape": "parts", "parts": got} if got else None
 
 
+def _first(text) -> dict | None:
+    """The first sentence of what a pack wrote about its own reading, or None when it wrote nothing."""
+    if not text:
+        return None
+    first = {loc: re.split(r"(?<=\.)\s+(?=[A-ZÁÉÍÓÚÑ¿¡])", t.strip())[0] for loc, t in _same(text).items()}
+    return first if all(first.values()) else None
+
+
+def _told(title: dict, name: dict, about) -> dict:
+    """What a pack's own scene says. The name stands in the title already, so the pack's words about it come
+    in its place; a longer title is kept and the words follow it. Whatever is too long for the wall is left out."""
+    more = _first(about)
+    says = {loc: _cap(title[loc] if len(title[loc]) <= 90 else name[loc]).rstrip(".") + "." for loc in LOCS}
+    if not more:
+        return says
+    if all(says[loc].rstrip(".").lower() == name[loc].rstrip(".").lower() for loc in LOCS):
+        said = more
+    else:
+        said = _join(says, more)
+    return said if max(map(len, said.values())) <= LONG else says
+
+
 def _last(values) -> float | None:
     return next((v for v in reversed(values or []) if _num(v)), None)
 
@@ -111,6 +134,14 @@ def _sheet(layer: dict) -> dict:
             "at": (layer.get("time") or {}).get("at")}
 
 
+NO_SOURCE = dict.fromkeys(LOCS, "")       # a pack's own scene: its name is the title, and no other source is known
+
+
+def _reading(r: dict) -> tuple:
+    """What makes two readouts the same reading: an equal figure from another source, or in another unit, is another."""
+    return r.get("metric"), r.get("value"), r.get("unit"), r.get("source")
+
+
 class _Wall:
     def __init__(self, wall: dict, layers: list, issues: list, now: datetime):
         self.w, self.layers, self.now = wall, layers, now
@@ -118,11 +149,14 @@ class _Wall:
         self.sections = [s for s in issues if s.get("section") and s.get("wall")]
         self.out: list[dict] = []
         self.used: set[str] = set()      # the issues a scene above has drawn
+        self.told: set = set()           # the readings a drawn scene tells, each by _reading()
+        self.taken: set = set()          # what the scene being made has read so far: told once it is drawn
 
     def add(self, k, hue, title, value, unit, word, says, src, issue=None, at=None, data=None):
         mine = [_sheet(x) for x in self.layers if issue and x.get("issue") == issue]
         it = self.issues.get(issue) or {}
         self.used.update([issue] if issue else [])
+        self.told |= self.taken
         self.out.append({"k": k, "hue": f"--d-{hue}", "title": title, "figure": {"value": value, "unit": unit},
                          "word": word, "says": says, "src": src,
                          "at": at or (it.get("time") or {}).get("at"), "layers": mine, "data": data})
@@ -130,7 +164,10 @@ class _Wall:
     def readout(self, key, metric):
         rows = (self.issues.get(key) or {}).get("readouts") or []
         r = next((r for r in rows if r.get("metric") == metric), None)
-        return r if r and _num(r.get("value")) else None
+        if not r or not _num(r.get("value")):
+            return None
+        self.taken.add(_reading(r))
+        return r
 
     def cell(self, key, place):
         s = ((self.issues.get(key) or {}).get("stack") or {}).get(place)
@@ -426,14 +463,19 @@ class _Wall:
         counted = re.fullmatch(r"(\d+) sensors?", str(ring.get("source") or ""))
         src = _t("{n} sensors", "{n} sensor", "{n} sensores", n=counted[1]) if counted else \
             _t("stations around", "stasiun di sekitar", "estaciones de alrededor")
+        data = self._dots([(_last(x.get("pm25")), False) for x in stations])
+        drawn = len(data["dots"]) if data else len(stations)
+        says = _t("Each dot is one of the {n} stations around the house, red in any hour it reads over the line.",
+                  "Tiap titik adalah satu dari {n} stasiun di sekitar rumah, merah pada jam ketika bacaannya "
+                  "melewati batas.",
+                  "Cada punto es una de las {n} estaciones alrededor de la casa, roja en la hora en que marca por "
+                  "encima de la línea.", n=drawn)
+        if drawn < len(stations):
+            says = _join(says, _t("Another {n} sent no figure.", "{n} lainnya tidak mengirim angka.",
+                                  "Otras {n} no mandaron ninguna cifra.", n=len(stations) - drawn))
         self.add("around", "air", _t("Air around", "Udara di sekitar", "El aire de alrededor"),
                  _round(ring["value"], 1), self.issues[AIR].get("unit") or "", _word(ring.get("provenance")),
-                 _t("Each dot is one of the {n} stations around the house, red in any hour it reads over the line.",
-                    "Tiap titik adalah satu dari {n} stasiun di sekitar rumah, merah pada jam ketika bacaannya "
-                    "melewati batas.",
-                    "Cada punto es una de las {n} estaciones alrededor de la casa, roja en la hora en que marca por "
-                    "encima de la línea.", n=len(stations)), src, AIR,
-                 data=self._dots([(_last(x.get("pm25")), False) for x in stations]))
+                 says, src, AIR, data=data)
 
     def _dots(self, got) -> dict | None:
         """One dot a station, red where its last figure is over the line. No name and no point goes with it."""
@@ -516,7 +558,10 @@ class _Wall:
                                   "Pembangkit besar terdekat adalah {n}, {k} km dari sini, berbahan bakar {f}.",
                                   "La gran central más cercana es {n}, a {k} km, y funciona con {f}.",
                                   n=_plant(plant), k=plant["km"], f=plant["fuel"]))
-        near = [p for p in g.get("plants") or [] if p.get("large")][:2]
+        # the map can hold one plant as several shapes: its nearest is enough
+        large = [p for p in g.get("plants") or [] if p.get("large")]
+        near = [p for i, p in enumerate(large)
+                if (_plant(p), p["fuel"]) not in {(_plant(q), q["fuel"]) for q in large[:i]}][:2]
         self.add("grid", "energy", _t("Fossil power", "Listrik fosil", "Electricidad fósil"), g["fossil_low_pct"],
                  "%", "model", says, _same("PLN Bali system · OpenStreetMap"), ENERGY, data=_parts(
                      _part(g["fossil_low_pct"], "%", _t("at least, from burning fuel", "setidaknya, dari bahan bakar",
@@ -545,7 +590,7 @@ class _Wall:
         self.add("basin", "water", _t("The basin", "Daerah aliran", "La cuenca"), area, "km²", "model", says,
                  _same("HydroBASINS level 12"), data=_parts(
                      _part(p.get("sub_area"), "km²", _t("this basin", "daerah aliran ini", "esta cuenca")),
-                     _part(p.get("up_area"), "km²", _t("with all the ground upstream", "beserta semua lahan di hulu",
+                     _part(p.get("up_area") if p.get("up_area") != p.get("sub_area") else None, "km²", _t("with all the ground upstream", "beserta semua lahan di hulu",
                                                        "con todo el terreno aguas arriba")),
                      _part(r["largest_m3s"] if r else None, "m³/s", _t("the largest river carries",
                                                                        "sungai terbesar mengalirkan",
@@ -593,6 +638,7 @@ class _Wall:
         if not off:
             return
         place = str(off.get("place") or "").split(" ")[-1]
+        data = self._dots([(i.get("pm25"), bool(i.get("official"))) for i in items])
         self.add("island", "air", _t("City air", "Udara kota", "El aire de la ciudad"), _round(off["pm25"], 1),
                  "µg/m³", "partial",
                  _t("{n} stations across the island. The ringed one at {p} is the government's, and its figure is "
@@ -600,9 +646,8 @@ class _Wall:
                     "{n} stasiun di seluruh pulau. Yang dilingkari di {p} milik pemerintah, angkanya dihitung balik "
                     "dari indeks udaranya. Sisanya milik warga dan usaha.",
                     "{n} estaciones por toda la isla. La marcada en {p} es del gobierno, y su cifra se calcula hacia "
-                    "atrás desde su índice de aire. Las demás son de vecinos y negocios.", n=len(items), p=place),
-                 _same("Bali Air Dispatch"), at=off.get("at"),
-                 data=self._dots([(i.get("pm25"), bool(i.get("official"))) for i in items]))
+                    "atrás desde su índice de aire. Las demás son de vecinos y negocios.", n=len(data["dots"]), p=place),
+                 _same("Bali Air Dispatch"), at=off.get("at"), data=data)
 
     def kilometre(self):
         k = self.w.get("kilometre")
@@ -637,26 +682,31 @@ class _Wall:
                 value, unit, dp, prov = r["value"], r.get("unit"), r.get("dp", it.get("dp", 0)), r.get("provenance")
             name = _same(it.get("name") or key)
             title = _same(it.get("title")) if it.get("title") else name
-            says = {loc: (title[loc] if len(title[loc]) <= 90 else name[loc]).rstrip(".") + "." for loc in LOCS}
             layer = next((x for x in self.layers if x.get("issue") == key), {})
             hue = layer.get("colour") if layer.get("colour") in HUES else "ground"
             at_each = [_part(_round(c["value"], it.get("dp", 0)), it.get("unit") or "", AT[d])
                        for d in DISTANCES if (c := self.cell(key, d))]
             others = [_part(_round(x["value"], x.get("dp", 0)), x.get("unit") or "", _same(x.get("label") or name))
                       for x in it.get("readouts") or [] if _num(x.get("value"))]
+            if not at_each:
+                drawn = [x for x in it.get("readouts") or [] if _num(x.get("value"))][:MOST]
+                self.taken = {_reading(x) for x in drawn}
             self.add(f"issue-{key}", hue, name, _round(value, dp), unit or "",
-                     "example" if it.get("example") else prov if prov in PROVS else "partial", says, name, key,
+                     "example" if it.get("example") else prov if prov in PROVS else "partial",
+                     _told(title, name, it.get("about")), dict(NO_SOURCE), key,
                      data=_parts(*(at_each or others)[:MOST]))
 
     def section_scenes(self):
         for sec in self.sections:
-            rows = [r for r in sec.get("readouts") or [] if _num(r.get("value")) and not _stale(r)]
+            # a pack can put one reading on an issue and in a section of its own: one scene tells it
+            rows = [r for r in sec.get("readouts") or []
+                    if _num(r.get("value")) and not _stale(r) and _reading(r) not in self.told]
             r = next(iter(rows), None)
             if not r:
                 continue
             title, label = _same(sec.get("title") or sec.get("id")), _same(r.get("label") or r.get("metric"))
             self.add(f"section-{sec['id']}", "ground", title, _round(r["value"], r.get("dp", 0)), r.get("unit") or "",
-                     "partial", {loc: _cap(label[loc]).rstrip(".") + "." for loc in LOCS}, title, at=r.get("at"),
+                     "partial", _told(label, label, sec.get("note")), dict(NO_SOURCE), at=r.get("at"),
                      data=_parts(*[_part(_round(x["value"], x.get("dp", 0)), x.get("unit") or "",
                                          _same(x.get("label") or title)) for x in rows[:MOST]]))
 
@@ -681,6 +731,7 @@ def scenes(wall: dict, layers: list, issues: list, now: datetime, kind: str) -> 
     s.sheets()
     if _current(issues):
         for name in ORDER:
+            s.taken = set()
             getattr(s, name)()
     if not placewords.is_house(kind):
         for scene in s.out:

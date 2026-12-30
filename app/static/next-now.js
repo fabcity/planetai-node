@@ -285,6 +285,28 @@ const NXNow = (() => {
       + (peak ? `<p class="nx-say2">${esc(peak)}</p>` : '') + nest(issue) + `<p class="nx-sfoot">${day ? `${esc(caps('the last'))} <span data-mark>24</span> ${esc(caps('hours, then ' + cells))}` : esc(caps(cells))}</p></div>`
       + `<details class="nx-how"${howOpen ? ' open' : ''}><summary data-how data-key="how">How to read this</summary><p>${esc(how)}</p></details>`;
   }
+  /* the last day of a layer a model works out, asked for once while the page stands at one time */
+  const pasts = {};
+  function lastDay(l) {
+    if (!l.figure || !l.figure.model || NX.recording()) return '';
+    const as_of = NX.data.layers.as_of, had = pasts[l.key];
+    if (!had || had.as_of !== as_of) {
+      const asked = pasts[l.key] = { as_of, day: had && had.day };
+      NX.get(`layers/${l.key}/hours`).then(a => {
+        if (pasts[l.key] !== asked) return;                                 // a newer hour has been asked for since
+        asked.day = a && a.hours && a.hours.length ? { ...a, hours: slots(a, as_of) } : null;
+        if (chosen === l.key) draw();
+      }).catch(() => {});
+    }
+    const past = pasts[l.key].day;
+    return past ? `<div class="nx-past">${day(past, say(l.name), true)}</div>` : '';
+  }
+  /* one place for every hour of the day, and nothing in the place of an hour that is not in the answer */
+  function slots(a, as_of) {
+    const hour = t => Math.floor(Date.parse(t) / 36e5), end = Math.max(hour(as_of), ...a.hours.map(h => hour(h.at))), list = Array(a.of).fill(null);
+    a.hours.forEach(h => { const i = a.of - 1 - end + hour(h.at); if (i in list) list[i] = h.value; });
+    return list;
+  }
   /* what stands in the module, and the ask apart from it: a narrow screen shows the ask above the tabs */
   function opened(l) {
     const issue = issueOf(l), top = lead().issue === issue && issue ? [issue.title, issue.tagline || issue.sentence].map(say) : [];
@@ -298,6 +320,7 @@ const NXNow = (() => {
       + (l.state === 'absent' ? `<p>${esc(say(l.reason))}</p>` : '') + (!event && !has && why ? `<p class="nx-small">${esc(why)}</p>` : '')
       + lines.map(x => `<p>${esc(x)}</p>`).join('') + (has ? face(l, issue, peak) : '') + (issue ? outs(issue.readouts) : '')
       + (!issue && l.figure ? outs([{ ...l.figure, label: NX.labelOf(l) || l.name, provenance: l.figure.model ? 'model' : 'live' }]) : '')
+      + (!issue ? lastDay(l) : '')
       + (credit.credit || credit.name ? `<p class="nx-small">${esc([credit.credit, credit.name].filter(Boolean).join(', '))}</p>` : '');
     return { ask, rest };
   }
@@ -460,15 +483,17 @@ const NXNow = (() => {
     const end = () => document.documentElement.scrollHeight - innerHeight;
     function read() {
       if ($('nx-now').hidden) return;
+      if (held && $(held.id).hidden) held = null;
       if (held) {
         const to = Math.max(0, Math.min(end(), held.top)), there = Math.abs(scrollY - to) < 24;
         if (there) held.there = true;
         if (there || (!held.there && Date.now() - held.at < 1200)) return mark(held.id);
         held = null;
       }
-      if (scrollY < 4) return mark(parts[0]);
-      if (scrollY > end() - 4) return mark(parts[parts.length - 1]);
-      mark(parts.filter(id => $(id).getBoundingClientRect().top <= 90).pop() || parts[0]);
+      const shown = parts.filter(id => !$(id).hidden);
+      if (scrollY < 4) return mark(shown[0]);
+      if (scrollY > end() - 4) return mark(shown[shown.length - 1]);
+      mark(shown.filter(id => $(id).getBoundingClientRect().top <= 90).pop() || parts[0]);
     }
     nav.addEventListener('click', ev => {
       const a = ev.target.closest('a'); if (!a) return;
