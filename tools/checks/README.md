@@ -26,7 +26,8 @@ export const speed = true;
 ```
 
 The check needs Playwright with its Chromium, and `PLAYWRIGHT_ENTRY` set to the address of its `index.mjs`, for example
-`file:///path/to/node_modules/playwright/index.mjs`.
+`file:///path/to/node_modules/playwright/index.mjs`. The node it starts needs the Python packages from
+`pip install pyyaml numpy duckdb -r app/requirements.txt`.
 
 `node tools/next_check.mjs` runs everything, `node tools/next_check.mjs page` leaves out what is timed and
 `node tools/next_check.mjs speed` runs only that. The first line of the speed check says how it ended: PASS, SLOW when a

@@ -91,7 +91,7 @@ const NXStack = (() => {
   function framed(href, pixels) {
     if (NX.recording() || !/^\/(?!\/)/.test(href)) return null;
     if (!frames.has(href) && lost.get(href) !== NX.data.layers) {
-      const kept = frames;
+      const kept = frames, round = NX.data.layers;
       kept.set(href, null);
       pending.set(href, kept);
       NX.get(href.slice(1) + '?sheet=1', pixels ? { as: 'picture' } : {})
@@ -102,7 +102,7 @@ const NXStack = (() => {
           NX.emit('sheets');     /* for a stack that is not Now's */
           NX.emit('frame');                                /* the Wall draws the same sheets */
         })
-        .catch(e => { if (e.status !== 404) { kept.delete(href); if (kept === frames) lost.set(href, NX.data.layers); } })
+        .catch(e => { if (e.status !== 404) { kept.delete(href); if (kept === frames) lost.set(href, round); } })
         .finally(() => { if (pending.get(href) === kept) pending.delete(href); });   /* an older asking says nothing about the newer */
     }
     return frames.get(href);

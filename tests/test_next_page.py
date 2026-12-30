@@ -410,6 +410,9 @@ r = stack(FRAMES + """(async () => { const G = 'frame/green?sheet=1', l = S('one
   old[1](no(500)); await beat(); out.push(NXStack.waits(l)); NXStack.face(l); out.push(asked.length); ok[G][0]({half: 1000, outline: CELL, polygons: [], lines: []}); await beat(); out.push(NXStack.waits(l));
   console.log(JSON.stringify(out)); })()""")
 assert r == [2, True, True, 2, False], ("an answer to an asking given up ends the wait for the newer one", r)
+r = stack(FRAMES + """(async () => { const G = 'frame/green?sheet=1', l = S('one', 'outlines', 'green'), out = [];
+  NX.data.layers = {}; NXStack.face(l); NX.data.layers = {}; ok[G][1](no(500)); await beat(); NXStack.face(l); out.push(asked.length, NXStack.waits(l)); console.log(JSON.stringify(out)); })()""")
+assert r == [2, True], ("a failure from the round before stops this round from asking", r)
 print("  · a drawing that did not come is asked for once in a round")
 
 # how far the picture reaches comes in its header, and a node that does not say so has sent the cells' own

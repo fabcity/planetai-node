@@ -48,7 +48,8 @@ the gate runs by itself, and a pull request from a fork needs no asking.
 
 Merge with a squash once every check is green, with one exception. `visual (speed)` times how fast the page draws, and its
 first line says PASS, SLOW, NOT TIMED or FAIL. NOT TIMED means that GitHub's Mac was too slow to time every drawing. When
-that is the only red, run the same check on a quicker Mac that has Playwright and its Chromium:
+that is the only red, run the same check on a quicker Mac that has Playwright and its Chromium, and the Python packages
+from `pip install pyyaml numpy duckdb -r app/requirements.txt`:
 
 ```bash
 PLAYWRIGHT_ENTRY=file:///path/to/node_modules/playwright/index.mjs node tools/next_check.mjs speed

@@ -151,9 +151,10 @@
 
   function picture() {
     const small = phone(), W = small ? 340 : matchMedia(NARROW).matches ? 860 : 1160, day = view.days[shown] || view.days[0];
-    const G = { from: small ? day.from : 0, to: small ? day.to : view.count, X0: 40, X1: W - 8 };
+    const main = view.rows.find(r => r.draw === 'line') || null;
+    const G = { from: small ? day.from : 0, to: small ? day.to : view.count, X0: Math.max(40, 9 + (main && real(main.line) ? num(main.line).length * 7.3 : 0)), X1: W - 8 };   /* room for the line's own figure, 7.2 a letter */
     G.step = (G.X1 - G.X0) / (G.to - G.from); G.mid = i => G.X0 + (i - G.from + .5) * G.step; G.r = Math.min(5.5, G.step * .46);
-    const main = view.rows.find(r => r.draw === 'line') || null, others = view.rows.filter(r => r !== main);
+    const others = view.rows.filter(r => r !== main);
     const TOP = 34, FLOOR = main ? (small ? 204 : 234) : TOP, edge = i => G.X0 + (i - G.from) * G.step, today = dated(now());
     let y = FLOOR + 10, names = '';
     const low = others.map(row => {

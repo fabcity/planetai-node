@@ -105,6 +105,13 @@ def warnings_and_days():
       heat.value = 35.3; heat.state = 'over'; heat.hours_over = 1; heat.line = 35.25;
       ANSWERS.forecast = near; await wake(); out(plain(next()));""")
     assert "Heat just over 35.25 °C at most" in fine and "hour past 35.25 °C" in fine, fine[:600]
+    # its name beside the chart stays inside the drawing, 7.2 a letter at 12 px
+    for line in (35, 100.5, 35.25, 35.123456):
+        drawn = node("""const near = JSON.parse(JSON.stringify(FULL));
+          near.figures.find(f => f.key === 'heat').line = %s;
+          ANSWERS.forecast = near; await wake(); out(next());""" % line)
+        at = re.findall(r'class="nx-at nx-ay" x="([0-9.]+)"[^>]*>([^<]+)<', drawn)
+        assert at and all(name == str(line) and float(x) >= 7.2 * len(name) for x, name in at), (line, at)
     # a card that crosses is a key and goes to its first hour past the line; the other is flat
     assert 'data-cross="heat"' in got[1] and 'data-cross="air"' not in got[1]
 
