@@ -138,7 +138,7 @@ def figures_doc(cells=3, held=3, cells_total=7, **over):
     a.update(over)
     doc = reading.shape(**a)
     doc["where"] = {"cells": cells}
-    doc["credits"] = reading.credits(doc, MANIFESTS)
+    doc["credits"] = reading.owed(doc, MANIFESTS)
     return doc
 
 
@@ -281,7 +281,54 @@ for lang, line in (("en", "measures in 12 of its 19 cells."), ("id", "mengukur d
     wide = report("community", lang, doc=figures_doc(held=12, cells_total=19))
     check(line in wide["text"], f"a community node counts its own cells, not a house's seven ({lang})")
     check({12.0, 19.0} <= {float(f["value"]) for f in wide["figures"]}, f"both counts are among the figures ({lang})")
+numeric = {k for k, form in reading.FORM.items() if form != "s"}
+check(numeric == set(written.FACTS), f"every figure of the place has a name to be read by: {sorted(numeric ^ set(written.FACTS))}")
+for key, words in written.FACTS.items():
+    for lang in ("en", "id"):
+        name = words[lang]
+        check(name and "_" not in name and name.lower() != key.replace("_", " "), f"{key} is named in words ({lang}): {name!r}")
+    check(words["en"] != words["id"], f"{key} is named in both languages")
+check(len({w["en"] for w in written.FACTS.values()}) == len({w["id"] for w in written.FACTS.values()}) == len(written.FACTS), "no two share a name")
+for lang in ("en", "id"):
+    rows = {f["name"]: f for f in report(lang=lang)["figures"]}
+    for key, value, unit in (("poi_food", 10, ""), ("roads_km", 58, "km"), ("green_share", 34, "%"), ("heat_delta_c", 0.6, "°C")):
+        row = rows.get(written.FACTS[key][lang])
+        check(row and (row["value"], row["unit"]) == (value, unit) and row["state"] == "held", f"{key} under its name, with its unit ({lang}): {row}")
+    said = [f for f in report(lang=lang, rooms=False)["figures"] if re.search(r" (?:at|pukul) \d\d:\d\d$", f["name"])]
+    check(len(said) == 48 and len({f["name"] for f in said}) == 48, f"each hour of the two layers is a row of its own ({lang}): {len(said)}")
+    for f in said:
+        check(f["name"].endswith(datetime.fromisoformat(f["at"]).astimezone(ZoneInfo(TZ)).strftime("%H:%M")), f"an hour's row is dated at that hour: {f}")
+cool = figures_doc(latest={"lst_delta": (-0.58, "2026-10-01")})
+row = next(f for f in report(doc=cool)["figures"] if f["name"] == written.FACTS["heat_delta_c"]["en"])
+check(row["value"] == -0.6, f"ground cooler than the land around it keeps its sign: {row}")
+bare = body()
+bare["issues"]["air"]["buckets"] = []
+check(any(f["name"].endswith("one of the last 24 hours") for f in report(issues=bare, rooms=False)["figures"]), "an hour nobody dated says only that it is one of the last 24")
 print("  every number in the text is among the figures, and each is the one /layers has")
+
+OSM, GOOGLE, EMBER = "OpenStreetMap", "Google Open Buildings", "Ember"
+none = dict(hydro=None, energy=None, labs=None, air=None, yearly=[])
+said = figures_doc(latest={"buildings": (2459.0, "2026-10-01")}, **none)["credits"]
+check(len(said) == 1 and OSM in said[0] and GOOGLE not in said[0], f"what the public map gave credits the map alone: {said}")
+said = figures_doc(latest={"sat_buildings": (5994.0, "2026-10-01")}, **none)["credits"]
+check(len(said) == 1 and GOOGLE in said[0] and OSM not in said[0], f"what the satellite counted credits the satellite's alone: {said}")
+said = figures_doc(latest={"osm_building_coverage": (0.41, "2026-10-01")}, **none)["credits"]
+check(any(OSM in x for x in said) and any(GOOGLE in x for x in said), f"a figure out of two sources credits both: {said}")
+power = {"grid": "somewhere", "share": {"low": 0.84, "high": 0.99}}
+said = figures_doc(latest={}, **{**none, "energy": {**power, "attribution": ["Ember Yearly Electricity Data (CC BY 4.0)"]}})["credits"]
+check(said == ["Ember Yearly Electricity Data (CC BY 4.0)"], f"the power's figure credits what it was read from: {said}")
+said = figures_doc(latest={}, **{**none, "energy": power})["credits"]
+check(any(EMBER in x for x in said), f"and the pack's own line when the reading names nobody: {said}")
+said = figures_doc(latest={}, **{**none, "labs": [12.0]})["credits"]
+check(said == ["Fab Lab Network directory, fablabs.io, via the Fab Foundation's Fab Lab Network Data archive"], f"the labs' figure has its short credit: {said}")
+check(not any("fablabs" in x for x in figures_doc(latest={"buildings": (2459.0, "2026-10-01")}, **none)["credits"]), "and nobody else's figure carries it")
+for m in MANIFESTS:
+    for one in m.get("credits") or []:
+        check(isinstance(one.get("credit"), str) and one["credit"].strip() and set(one.get("facts") or []) <= {k for k, v in reading.PACK_OF.items() if v == m["id"]} and one.get("facts"),
+              f"{m['id']}: each credit has its words and the figures it is for: {one}")
+    if m.get("credits"):
+        said = [k for one in m["credits"] for k in one["facts"]]
+        check(set(said) == {k for k, v in reading.PACK_OF.items() if v == m["id"]}, f"{m['id']}: no figure of its own is left without a credit: {sorted(set(k for k, v in reading.PACK_OF.items() if v == m['id']) - set(said))}")
 
 # ---------------------------------------------------------------- rooms
 r = report(rooms=True)
@@ -366,12 +413,24 @@ def dirty(yard=137.0, ring=None, silent=True):
     return b
 
 
-OVER = {"en": "outside is over its line right now", "id": "di luar sedang di atas garis batasnya"}
+WHERE = {"en": {"yard": "outside, at this node's own sensors, ", "ring": "outside, at the stations around, "},
+         "id": {"yard": "di luar, di sensor milik node ini, ", "ring": "di luar, di stasiun sekitar, "}}
+OVER = {"en": "is over its line right now", "id": "sedang di atas garis batasnya"}
 for kind, lang, rooms in BOTH:
-    for held, where in ((dirty(), "its own sensor"), (dirty(yard=7.0, ring=137.0), "the stations around")):
+    for held, where in ((dirty(), "yard"), (dirty(yard=7.0, ring=137.0), "ring")):
         r = report(kind, lang, rooms, issues=held)
-        check(OVER[lang] in r["do"]["text"] and r["do"]["layer"] == "air",
-              f"{kind}/{lang}/{rooms}: dirty air at {where} is what there is to say: {r['do']}")
+        check(WHERE[lang][where] + OVER[lang] in r["do"]["text"] and r["do"]["layer"] == "air",
+              f"{kind}/{lang}/{rooms}: dirty air at {where} is what there is to say, and it says whose reading that is: {r['do']}")
+    # the day behind it says whose readings it counted too: this node's own when it has them, the stations' when not
+    away = body()
+    air = away["issues"]["air"]
+    air["series"]["ring"], air["series"]["yard"] = air["series"]["yard"], air["series"]["ring"]
+    calm = body()
+    calm["issues"]["air"]["series"]["yard"] = [1.0] * 24
+    for held, where, what in ((body(), "yard", "over"), (away, "ring", "over"), (calm, "yard", "under")):
+        said = " ".join(report(kind, lang, rooms, issues=held)["last24"])
+        check(WHERE[lang][where] + {"over": {"en": "was over", "id": "melewati"}, "under": {"en": "stayed under", "id": "tetap di bawah"}}[what][lang] in said,
+              f"{kind}/{lang}/{rooms}: the last 24 hours, {what} at {where}: {said}")
 r = report(issues=dirty(yard=7.0, silent=False))
 check(r["do"]["text"].startswith("Nothing today.") and r["do"]["layer"] is None, f"clean outside and nothing open: {r['do']}")
 print("  the thing to do is the node's own action, and never the time it was asked at")

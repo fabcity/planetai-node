@@ -194,20 +194,37 @@ def shape(latest: dict, hydro: dict | None, energy: dict | None, index: dict | N
             put("supply_second", ok[1].get("kind"))
     put("cells_held", held)
     put("cells_total", cells_total)
-    return {"at": day, "facts": F, "fill": {k: FILL[k] for k, v in F.items() if v is None}}
+    return {"at": day, "facts": F, "fill": {k: FILL[k] for k, v in F.items() if v is None},
+            "named": {"energy": _lines(e.get("attribution"))}}      # the sources an answer names itself, for `owed`
+
+
+KEEPER = "Water supply as stated by the keeper of this node"
+
+
+def _lines(a) -> list[str]:
+    return [str(x) for x in (a if isinstance(a, list) else [a]) if x]
 
 
 def credits(doc: dict, manifests: list) -> list[str]:
     """The credit each held figure owes: the `attribution` of every pack the reading rests on, in the packs' order."""
     packs_held = {PACK_OF[k] for k, f in doc["facts"].items() if f and k in PACK_OF}
+    out = [x for m in manifests if m.get("id") in packs_held for x in _lines(m.get("attribution"))]
+    return list(dict.fromkeys(out + ([KEEPER] if "supply" in packs_held else [])))
+
+
+def owed(doc: dict, manifests: list) -> list[str]:
+    """The report's credits: only the sources behind the figures held. The ones the pack's own answer names, else the
+    lines of the pack's `credits:` whose facts are held, else its whole `attribution`."""
+    held = {k for k, f in doc["facts"].items() if f and k in PACK_OF}
     out: list[str] = []
     for m in manifests:
-        if m.get("id") in packs_held:
-            a = m.get("attribution")
-            out += [str(x) for x in (a if isinstance(a, list) else [a]) if x and str(x) not in out]
-    if "supply" in packs_held:
-        out.append("Water supply as stated by the keeper of this node")
-    return out
+        mine = {k for k in held if PACK_OF[k] == m.get("id")}
+        if not mine:
+            continue
+        told = {k for one in m.get("credits") or [] for k in one["facts"]}
+        out += (doc.get("named") or {}).get(m["id"]) or (
+            _lines(m.get("attribution")) if mine - told else [one["credit"] for one in m["credits"] if mine & set(one["facts"])])
+    return list(dict.fromkeys(out + ([KEEPER] if any(PACK_OF[k] == "supply" for k in held) else [])))
 
 
 # ---------------------------------------------------------------- the rules: the node's own reading

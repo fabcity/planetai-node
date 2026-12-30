@@ -6,7 +6,7 @@ about air, water or heat; the packs do. Thirty-one ship in `packs/`.
 ```
 packs/<id>/
   pack.yaml     id, name, description, kind (data | code), version, requires:, domain:, sources:, needs:, pip:, env:,
-                secrets:, switch:, stations:, footprint:, share:, agent_scripts:, readouts:, sections:, ahead:, warn:, (read by people only) author:, attribution:,
+                secrets:, switch:, stations:, footprint:, share:, agent_scripts:, readouts:, sections:, ahead:, warn:, (read by people only) author:, attribution:, credits:,
                 metrics:, scales:, thresholds:
   warn.py       day_values and outcome for the hazards `warn:` names; code packs only
   rules.yml     alerts: SQL that returns rows, one message per row

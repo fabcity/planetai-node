@@ -12,6 +12,10 @@ one more feed for the board. There is also a new page you can try at its own add
   headline counts the hours a figure should spend over its line, it adds that this is by the forecast. A long sentence on the Wall is
   written smaller, so it keeps clear of the rest of the screen. The Energy layer credits the source of the grid figure
   your node reads.
+- **30 Dec: the long report names its figures in words.** The list at the end says "cells the node measures in" and the
+  hour each figure is from. Years are written as years, and when both the sensors around you and the yard are over the
+  line the sentence on the air says which is which. The credits name only the sources behind the figures your node holds.
+  See [the two reports](docs/site/report.md#the-two-reports).
 - **27 Dec: the new page shows your layers while it asks the node.** The sheets are drawn from the ground up as the
   answers arrive, and then move to their places on Now. Any click, tap or key shows the page straight away. A silent
   page now has an **Ask the node again** button, and other waits show a small pile of sheets.

@@ -830,6 +830,10 @@ got = written_page("""
 assert "Where it is" in got["html"] and "All the cells" not in got["html"], "ground with no share prints a label with nothing after it"
 assert "roofs 12%" in got["html"] and "<li></li>" not in got["html"], "a cell with no share is a number with nothing after it"
 
+got = written_page("""console.log(JSON.stringify(el('rp-sheet').innerHTML));""", report={**REPORT, "figures": [
+    {"name": "The year of the first count", "value": 2016, "unit": "", "at": "2026-10-01", "state": "held", "model": False},
+    {"name": "Buildings", "value": 12345, "unit": "", "at": "2026-10-01", "state": "held", "model": False}]})
+assert "<dd>2016 " in got and "<dd>12,345 " in got, "a year is printed as a year, and a thousand gets its comma from ten thousand on, as in the sentences"
 got = written_page("""console.log(JSON.stringify(el('rp-sheet').innerHTML));""", report={**REPORT, "tz": "America/New_York", "figures": [
     {"name": "Trees", "value": 12, "unit": "%", "at": "2026-10-01", "state": "live", "model": False},
     {"name": "Dust", "value": 41.0, "unit": "u", "at": "2026-12-27T02:00:00+00:00", "state": "live", "model": False}]})
