@@ -42,6 +42,7 @@ args.add_argument("--packs", choices=("own", "all", "none"), default="own")
 args.add_argument("--port", type=int, default=8092, help="0 takes a free one")
 args.add_argument("--capture", default="node1-2026-10-06-events", help="a name in app/issues/fixtures")
 args.add_argument("--cells", type=int, choices=(1, 7, 19), default=1, help="7 adds the ring round the home cell, 19 the ring round that")
+args.add_argument("--rooms", action="store_true", help="give each indoor sensor a made-up room name, for tools/report_check.mjs")
 args = args.parse_args()
 os.environ["NODE_KIND"] = args.kind               # before preview too: the node's code asks here what it is for
 
@@ -62,13 +63,16 @@ import preview  # noqa: E402
 
 import ask  # noqa: E402 — these are the node's own, and preview put app/ on the path
 import buttons  # noqa: E402
+import could  # noqa: E402
 import events_pg  # noqa: E402
 import events_wire  # noqa: E402
 import frame  # noqa: E402
 import h3  # noqa: E402
 import layers  # noqa: E402
 import packs  # noqa: E402
+import reading  # noqa: E402
 import usable  # noqa: E402
+import written as writer  # noqa: E402
 from PIL import Image  # noqa: E402
 
 TZ = "Asia/Makassar"
@@ -103,7 +107,10 @@ def day_of(snap: dict, sensor: str, metric: str, value: float) -> None:
 
 def captured() -> dict:
     """The capture as this node would hold it: its kind, its packs' readings, and its issues worked out again."""
-    snap = json.loads((preview.FIXTURES / f"{args.capture}.json").read_text())
+    text = (preview.FIXTURES / f"{args.capture}.json").read_text()
+    if args.rooms:                                   # the capture calls its rooms "Sensor 1" and on
+        text = re.sub(r'"Sensor ([1-9])"', r'"Attic room \1"', text)
+    snap = json.loads(text)
     now = datetime.fromisoformat(snap["as_of"])
     snap["health"]["kind"] = args.kind
     if args.kind == "community":
@@ -183,8 +190,11 @@ def ground(shape: str, fr) -> dict:
              "streams": [path(lambda t: (90 * math.sin(t / 150) - 120, t))],
              "contours": [path(lambda t, c=c: (t, c + 60 * math.sin(t / 170))) for c in range(60 - far, far - 59, 60)]}
     whole = [r for r in rings.get(shape, []) if all(held(*p) for p in r)]
-    return frame._answer(fr, shape, whole, lines.get(shape, []), ["made-up ground, for the browser check"],
-                         reached=1 if home is not fr else None)
+    ans = frame._answer(fr, shape, whole, lines.get(shape, []), ["made-up ground, for the browser check"],
+                        reached=1 if home is not fr else None)
+    if not fr.half:
+        ans.held_at = [i for i, c in enumerate(fr.cells) if c in home.cells]
+    return ans
 
 
 def pixels(fr) -> bytes:
@@ -235,6 +245,29 @@ def answered(body: dict) -> tuple[int, dict]:
         return 200, {"ok": True}
     SNAP["actions"].insert(0, {"ts": now, "alert_id": alert["id"], "stage": stage, "choice": body["choice"], **who})
     return 200, {"ok": True}
+
+
+def report(body: dict) -> dict:
+    """POST /report/write with no database: the node's own writer over the capture and the made-up ground."""
+    now = datetime.fromisoformat(SNAP["as_of"])
+    manifests = packs.manifests()
+    declared = {x["key"]: x.get("could") for x in layers.load(manifests)}
+    found = held()
+    for layer in found["layers"]:
+        layer["could"] = copy.deepcopy(declared.get(layer["key"]))
+    read = {k: (v, "2026-10-01") for k, v in {
+        "buildings": 2459.0, "sat_buildings": 5994.0, "green_share": .341, "built_share": .076, "roads_km": 58.48,
+        "businesses_per_km2": 6.048, "poi_food": 10.0, "poi_retail": 3.0, "nearest_health_m": 948.3, "lst_delta": .58}.items()}
+    doc = reading.shape(latest=read, hydro={"nearest": {"dist_m": 3555}, "basin": {"level12": {"up_area": 318.6, "endo": 0},
+                        "level4": {"sub_area": 140534.8}}}, energy={"grid": "the made-up", "share": {"low": .84, "high": .99}},
+                        index=None, supply=None, labs=[3.4], labs_radius_km=50, air=(12, 45), held=len(CUT.cells),
+                        cells_total=7, yearly=[(2016, 3105.0), (2023, 5994.0)], today=now.date())
+    doc["where"] = {"cells": len(CUT.cells)}
+    doc["credits"] = reading.credits(doc, manifests)
+    cuts = {s: ground(s, CUT) for s in frame.SHAPES if s != "picture"} if args.packs != "none" else {}
+    lang = body.get("lang") if body.get("lang") in ("en", "id") else "en"
+    return writer.write(args.kind, lang, args.kind == "home" and body.get("rooms", True) is True, found, SNAP["issues"],
+                        doc, cuts, could.load(), now)
 
 
 TABS = answers.routes()                           # what each tab of the page asks, from tools/answers/
@@ -306,6 +339,8 @@ class H(preview.H):
         for under, take in TAKES.items():
             if u.path == under or u.path.startswith(under + "/"):
                 return self.send(*take(method, u.path, body))
+        if method == "POST" and u.path == "/report/write":
+            return self.send(200, json.loads(json.dumps(report(body), default=str)))
         for verb, address, answer in WRITES:
             found = verb == method and re.fullmatch(address, u.path)
             if found:

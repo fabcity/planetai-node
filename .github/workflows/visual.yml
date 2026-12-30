@@ -94,6 +94,13 @@ jobs:
         env:
           PLAYWRIGHT_ENTRY: file://${{ github.workspace }}/planetai-design/node_modules/playwright/index.mjs
         run: node tools/next_check.mjs
+      - name: the report, printed from a made-up place
+        if: env.DESIGN_KEY != '' && matrix.part == 'page'
+        env:
+          PLAYWRIGHT_ENTRY: file://${{ github.workspace }}/planetai-design/node_modules/playwright/index.mjs
+        run: |
+          command -v pdftocairo || brew install poppler
+          node tools/report_check.mjs
       - name: the visual gate
         if: env.DESIGN_KEY != ''
         env:

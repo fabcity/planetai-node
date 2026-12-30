@@ -28,6 +28,9 @@ PAGES = [
     # Set up, moved out of the older page as it was. It keeps that page's words, links and capitals, so the three
     # rules about those are not read on it ("moved" below); every other rule of the new page is.
     {"html": "setup.html", "js": ["setup-core.js", "doors-setup.js"], "css": ["setup.css"], "moved": True},
+    # The report's page: a document of its own, held to every rule of the new page. It draws its sheets with that
+    # page's script and takes its variables, so both are read with it.
+    {"html": "report.html", "js": ["report.js", "next-stack.js"], "css": ["next.css", "report.css"]},
 ]
 OLDER = "index.html"
 errs = []

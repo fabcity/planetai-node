@@ -124,7 +124,8 @@ def test_the_document_reads_its_own_scripts_only():
 def test_every_row_is_there_under_its_key():
     for kind, role in (("home", "home"), ("community", "community")):
         seen, whole = node(fixture(kind), DRAW_ALL)
-        assert set(seen) == set(KEPT[role]), (role, sorted(set(seen) ^ set(KEPT[role])))
+        assert set(seen) == set(KEPT[role]) | {"could"}, (role, sorted(set(seen) ^ set(KEPT[role])))   # Suggestions is newer
+        seen.pop("could")
         for section, html in seen.items():
             missing = set(KEPT[role][section].split(" | ")) - keys(html)
             assert not missing, (role, section, sorted(missing))

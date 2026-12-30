@@ -7,6 +7,15 @@ A pack can add its own. There is nothing to set in Set up. The page looks as bef
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
 one more feed for the board. There is also a new page you can try at its own address, with its Now, its Place, its Node, its Data, its Map and its Wall working so far.
 
+- **27 Dec: the printed report is checked.** Each change now prints it from a made-up place and looks for room names,
+  coordinates and drawings that leave their frame.
+- **27 Dec: the report's sentences have a place in Set up.** Under **Suggestions** you can read every sentence the long
+  report may put under a layer, change it, add your own, switch one off and mark the list as read. See
+  [the two reports](docs/site/report.md#the-two-reports).
+- **27 Dec: the long report has its own page, and it prints.** Press **write a report** at the top of
+  `/?layout=next`, or go to `/?layout=report`. A house can write it without the rooms and pass that one on. Print it,
+  or save it as a PDF, and it comes out on four pages, more with many layers. See
+  [the two reports](docs/site/report.md#the-two-reports).
 - **27 Dec: the new page shows the next three days.** On Now you can go hour by hour, with what was measured in a full
   line and what is expected in dots, and see which days cross a line the node is watching. Under that are cards where the
   node puts several readings together and says what they mean for you. You need the forecast pack for the days ahead, and

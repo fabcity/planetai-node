@@ -292,3 +292,11 @@ included, owned by the node's ID), trust on first use, `/children`. Schema `0.63
 ## 7. The kilometre's cells on Place (26 December 2026)
 
 Place on the new page (`/?layout=next#place`) now draws it: the plan of the whole kilometre from `GET /place/kilometre/plan`, buildings only the satellite sees in their own colour, with the cells over it. Still not on it: a note on what the map and the satellite can each be used for, keys for the satellite years on the plan, and putting a year on the map. The Map door it links to is not built.
+
+## 8. The report's page (27 December 2026)
+
+`/?layout=report` draws the long report and prints it. Still to do before a release: print on real paper in both sizes and print from Safari, where the line at the foot of each page may not show. Its headings and keys are English even when the report is written in Indonesian.
+
+Set up has a place for the report's sentences, under Suggestions. A sentence added there has no condition, so it is used whatever the figure is.
+
+`tools/report_check.mjs` prints the report from a made-up place on every change. It does not stand in for real paper or Safari.

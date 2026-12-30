@@ -697,8 +697,8 @@ console.log(JSON.stringify({ home: menu('home'), community: menu('community'), p
 _r = subprocess.run(["node", "-e", _prog], capture_output=True, text=True, cwd=ROOT)
 assert _r.returncode == 0, _r.stderr
 _o = json.loads(_r.stdout)
-assert _o["home"] == ["alerts", "model"], _o["home"]
-assert _o["community"] == ["alerts", "model", "subscribers"], _o["community"]
+assert _o["home"] == ["alerts", "model", "could"], _o["home"]
+assert _o["community"] == ["alerts", "model", "could", "subscribers"], _o["community"]
 assert _o["placeHome"] == ["rooms"] and _o["placeCommunity"] == [], (_o["placeHome"], _o["placeCommunity"])
 assert "<b>3</b>" in _o["html"] and "Big swell warning</div><div class=\"sc\"><b>1</b>" in _o["html"] and "Total</div><div class=\"sc\"><b>3</b>" in _o["html"], _o["html"]
 assert "Surf</div><div class=\"sc\"><b>2</b>" in _o["html"], "a feed a pack declares, counted by the route, is a row"

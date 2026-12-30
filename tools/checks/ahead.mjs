@@ -15,6 +15,10 @@ const look = async () => {
   if (!forecast) {
     if (text(next.querySelector('.nx-ah-none')) !== 'No forecast is read here.') said.push(`with no forecast the page says "${text(next).slice(0, 60)}"`);
     if (document.querySelector('#nx-ahead-chart') || slider) said.push('there is a chart with no forecast behind it');
+  } else if (!forecast.days.length || !forecast.figures.length) {
+    /* the node answers, and nothing it reads has sent a figure yet */
+    if (text(next.querySelector('.nx-ah-none')) !== 'The forecast has not arrived yet.') said.push(`with no figures yet the page says "${text(next).slice(0, 60)}"`);
+    if (document.querySelector('#nx-ahead-chart') || slider) said.push('there is a chart with no figures behind it');
   } else {
     const zone = (NX.data.layers || {}).tz, date = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' });
     const hour = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
