@@ -26,8 +26,10 @@ const NX = (() => {
   let rooms = true, report = null, busy = false;
 
   /* ---- when ---- */
-  const at = (iso, shape) => {
+  const at = (iso, asked) => {
     const d = new Date(iso);
+    /* a day with no hour is that day everywhere: no zone, no hour */
+    const shape = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? { ...asked, timeZone: 'UTC', hour: undefined, minute: undefined } : asked;
     if (!iso || Number.isNaN(d.getTime())) return '';
     const known = { timeZone: (report || {}).tz || undefined, hourCycle: 'h23' };
     let fmt;
@@ -186,7 +188,7 @@ const NX = (() => {
     foot();
   }
 
-  async function write() {
+  async function write(want = rooms) {
     if (busy) return;
     busy = true;
     status('The node is writing the report.');
@@ -194,7 +196,7 @@ const NX = (() => {
       let answer;
       for (;;) {
         const sent = token();
-        answer = await fetch('report/write', { method: 'POST', body: JSON.stringify({ rooms }),
+        answer = await fetch('report/write', { method: 'POST', body: JSON.stringify({ rooms: want }),
           headers: { 'content-type': 'application/json', ...(sent ? { authorization: 'Bearer ' + sent } : {}) } });
         if (!(sent && (answer.status === 401 || answer.status === 403))) break;
         refused.add(sent);
@@ -229,8 +231,8 @@ const NX = (() => {
 
   document.addEventListener('DOMContentLoaded', () => {
     document.documentElement.dataset.theme = held('planetai_theme') || 'dark';
-    $('rp-again').addEventListener('click', write);
-    $('rp-rooms').addEventListener('click', () => { rooms = !rooms; return write(); });
+    $('rp-again').addEventListener('click', () => write());
+    $('rp-rooms').addEventListener('click', () => write(!rooms));
     $('rp-download').addEventListener('click', download);
     $('rp-print').addEventListener('click', () => print());
     $('rp-unlock').addEventListener('submit', ev => {

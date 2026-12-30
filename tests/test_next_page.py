@@ -830,6 +830,21 @@ got = written_page("""
 assert "Where it is" in got["html"] and "All the cells" not in got["html"], "ground with no share prints a label with nothing after it"
 assert "roofs 12%" in got["html"] and "<li></li>" not in got["html"], "a cell with no share is a number with nothing after it"
 
+got = written_page("""console.log(JSON.stringify(el('rp-sheet').innerHTML));""", report={**REPORT, "tz": "America/New_York", "figures": [
+    {"name": "Trees", "value": 12, "unit": "%", "at": "2026-10-01", "state": "live", "model": False},
+    {"name": "Dust", "value": 41.0, "unit": "u", "at": "2026-12-27T02:00:00+00:00", "state": "live", "model": False}]})
+assert "1 October 2026" in got and "30 September" not in got, "a day with no hour is read as midnight somewhere else"
+assert "26 December 2026" in got, "a time is not on the node's own clock"
+print("  · a figure known by its day keeps that day, whatever the zone")
+
+got = written_page("""
+  const hold = ANSWERS['report/write'], bodies = () => CALLS.map(([, o]) => JSON.parse(o.body).rooms);
+  ANSWERS['report/write'] = 'down'; await press('rp-rooms'); ANSWERS['report/write'] = hold; await press('rp-again');
+  console.log(JSON.stringify({ asked: bodies(), key: el('rp-rooms').textContent }));
+""")
+assert got == {"asked": [True, False, True], "key": "Without the rooms"}, ("a choice the node never answered is kept", got)
+print("  · the rooms change only when the node has answered")
+
 got = written_page("""
   STORE.planetai_admin = 'old'; await press('rp-again');
   const locked = { sheet: el('rp-sheet').hidden, kept: el('rp-sheet').innerHTML, form: el('rp-unlock').hidden };

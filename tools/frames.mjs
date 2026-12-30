@@ -26,7 +26,8 @@ export const bare = async (page, { width, height }, of = middle) => {
 
 /* A quick reading passes. A slow one counts against the drawing only when a plain colour is quick right after it, and TRIES of those
    are a slow drawing. While the plain colour is slow too it is read again, and a machine that stays slow fails under its own name,
-   also when a plain colour was quick once or twice in between.
+   also when a plain colour was quick once or twice in between. The wait ends only on a slow plain colour: beside a quick one the
+   drawing gets all its readings, however long each takes.
    `slow` is the longest `frame` may say, for a check with a limit of its own. */
 export const timed = async ({ frame, plain, wait, now, slow = SLOW }) => {
   const gaps = [], plains = [], start = now();
@@ -37,7 +38,7 @@ export const timed = async ({ frame, plain, wait, now, slow = SLOW }) => {
     plains.push(await plain());
     if (plains.at(-1) <= QUICK) against += 1;
     if (against >= TRIES) return { verdict: 'slow', gaps, plains };
-    if (now() - start > (plains.at(-1) <= QUICK ? PATIENCE : patience)) { patience = AFTER; return { verdict: 'slow machine', gaps, plains }; }
+    if (plains.at(-1) > QUICK && now() - start > patience) { patience = AFTER; return { verdict: 'slow machine', gaps, plains }; }
     await wait(4000);
   }
 };

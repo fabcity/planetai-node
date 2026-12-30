@@ -4,6 +4,7 @@ changes (other words, one more, one off, the list read), each sent to the node's
 import json
 import os
 import pathlib
+import re
 import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -87,10 +88,46 @@ def test_the_keeper_changes_one():
     assert got == [["PUT", "could/air/calm", {"say": {"en": "Open both doors.", "id": "Buka pintu."}}, "Bearer made-up-token"]], got
 
 
-def test_the_keeper_adds_one_under_the_next_free_name():
-    got = node("""type('could-coast-new-en', 'Look at the tide.'); type('could-coast-new-id', 'Lihat pasang.'); await press('add', 'coast', 'new');
-type('could-air-new-en', 'Hang a cloth.'); type('could-air-new-id', 'Jemur kain.'); await press('add', 'air', 'new'); out(writes().map(w => [w[1], w[2].say.en]));""")
-    assert got == [["could/coast/own-1", "Look at the tide."], ["could/air/own-2", "Hang a cloth."]], got
+ADD = """globalThis.fetch = async (u, o = {}) => { const p = String(u).split('?')[0].replace(/^[/]+/, ''); CALLS.push([p, o]);
+  if (o.method && o.method !== 'GET') { if (typeof HELD !== 'undefined' && HELD) await HELD; if (globalThis.LOST) { LOST = false; throw new Error('lost'); } }
+  return { ok: true, status: 200, json: async () => ANSWERS[p] || { ok: true } }; };
+"""
+
+
+def test_the_keeper_adds_one_under_a_name_nobody_else_has():
+    got = node(ADD + """type('could-coast-new-en', 'Look at the tide.'); type('could-coast-new-id', 'Lihat pasang.'); await press('add', 'coast', 'new');
+type('could-air-new-en', 'Hang a cloth.'); type('could-air-new-id', 'Jemur kain.'); await press('add', 'air', 'new');
+await press('add', 'air', 'new'); out(writes().map(w => [w[1], w[2].say.en]));""")
+    assert [w[1] for w in got] == ["Look at the tide.", "Hang a cloth.", "Hang a cloth."], got
+    assert all(re.fullmatch(r"could/(coast|air)/own-[0-9a-f]{8}", w[0]) for w in got), got
+    assert len({w[0] for w in got}) == 3, got
+
+
+def test_adding_again_after_a_lost_answer_writes_the_same_sentence():
+    got = node(ADD + """globalThis.LOST = true; type('could-air-new-en', 'Hang a cloth.'); type('could-air-new-id', 'Jemur kain.');
+await press('add', 'air', 'new'); await press('add', 'air', 'new'); await press('add', 'air', 'new'); out(writes().map(w => w[1]));""")
+    assert got[0] == got[1] and got[2] != got[1], got
+
+
+def test_a_second_press_waits_for_the_first():
+    got = node(ADD + """let go; globalThis.HELD = new Promise(r => { go = r; }); type('could-air-new-en', 'Hang a cloth.'); type('could-air-new-id', 'Jemur kain.');
+const one = press('add', 'air', 'new'), two = press('add', 'air', 'new'); go(); await one; await two; out(writes().length);""")
+    assert got == 1, got
+
+
+def test_words_typed_while_a_save_is_on_its_way_stay():
+    got = node(ADD + """let go; globalThis.HELD = new Promise(r => { go = r; });
+for (const [l, v] of [['en', 'Open both.'], ['id', 'Buka.']]) { type('could-air-calm-' + l, v); COULD_DRAFT['could-air-calm-' + l] = v; }
+const one = press('save', 'air', 'calm'); COULD_DRAFT['could-air-calm-en'] = 'Open both doors.'; go(); await one; out(COULD_DRAFT);""")
+    assert got == {"could-air-calm-en": "Open both doors."}, got
+
+
+def test_words_not_saved_yet_are_not_marked_as_read():
+    got = node(ADD + """COULD_DRAFT['could-air-over-en'] = 'Something else.'; await press('read');
+const first = [writes().length, document.querySelector('#setupv2 #could-say--').textContent, pane().includes('data-could-do="drop" data-layer="air" data-sid="over"')];
+await press('drop', 'air', 'over'); const kept = { ...COULD_DRAFT }; await press('read'); out([first, kept, writes().map(w => w[1]), pane().includes('data-could-do="drop"')]);""")
+    assert got[0][0] == 0 and "not saved" in got[0][1] and got[0][2], got
+    assert got[1:] == [{}, ["could/read"], False], got
 
 
 def test_the_keeper_switches_one_off_and_on_and_takes_a_change_back():
