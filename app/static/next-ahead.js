@@ -216,7 +216,9 @@
     const all = [];
     for (const [key, r] of Object.entries(d.rows)) {
       const f = figure(key), label = f.label ? say(f.label) : cap(key.replace(/_/g, ' '));
-      if (real(r.value)) all.push({ label, over: r.state === 'over', hours: r.hours_over, line: r.line, unit: r.unit, value: num(r.value, f.dp ?? 1), how: HOW[r.of] || '', peak: real(r.peak) ? `, ${num(r.peak, f.dp ?? 0)} at ${r.peak_at}` : '' });
+      // the node judges the whole figure and this one is rounded, so one a hair over the line must not read as the line
+      const over = r.state === 'over', shown = num(r.value, f.dp ?? 1), hair = over && real(r.line) && shown === num(r.line, f.dp ?? 1);
+      if (real(r.value)) all.push({ label, over, hours: r.hours_over, line: r.line, unit: r.unit, value: hair ? `just over ${num(r.line, r.line % 1 ? 1 : 0)}` : shown, how: HOW[r.of] || '', peak: real(r.peak) ? `, ${num(r.peak, f.dp ?? 0)} at ${r.peak_at}` : '' });
       if (real(r.gust)) all.push({ label: 'Gusts', value: num(r.gust, 0), unit: figure('wind').unit || 'km/h', how: 'at most', peak: '' });
       if (real(r.rain_mm)) all.push(r.rain_mm > 0 ? { label: 'Rain', value: num(r.rain_mm, 0), unit: 'mm', how: 'in all', peak: r.rain_hours ? `, ${r.rain_hours}` : '' } : { label: 'Rain', none: true });
     }
@@ -237,7 +239,7 @@
     const past = [];
     f.days.forEach(d => facts(d).forEach(x => { if (x.over && x.hours) { const p = past.find(q => q.label === x.label); if (p) p.when.push([x.hours, d.date]); else past.push({ ...x, when: [[x.hours, d.date]] }); } }));
     const on = date => (['today', 'tomorrow'].includes(named(date)) ? named(date) : `on ${named(date)}`);
-    if (past.length) { const p = past[0]; return `${p.label} should pass ${num(p.line, 0)} ${p.unit} for ${list(p.when.map(([h, d], i) => `${h}${i ? '' : h === 1 ? ' hour' : ' hours'} ${on(d)}`))}.`; }
+    if (past.length) { const p = past[0]; return `${p.label} should pass ${num(p.line, 0)} ${p.unit} for ${list(p.when.map(([h, d], i) => `${h}${i ? '' : h === 1 ? ' hour' : ' hours'} ${on(d)}`))}, by the forecast.`; }
     const w = f.watches.find(x => coming(x).length), still = f.watches.find(until), line = x => `${num(x.line, x.line % 1 ? 1 : 0)} ${x.unit}`;
     if (w) return `${say(w.label)} should pass ${line(w)} ${list(coming(w).map(on))}.`;
     if (still) return `${say(still.label)} passes ${line(still)} in ${until(still)}.`;

@@ -279,20 +279,20 @@ class _Wall:
         if lead is None:
             both = len(hours) == 2
             one = WHO[next(iter(hours))]
-            says = (_t("Tomorrow the house and the street should both stay under {l}°.",
-                       "Besok rumah dan jalan diperkirakan tetap di bawah {l}°.",
-                       "Mañana la casa y la calle deberían quedar bajo {l}°.", l=_n(line)) if both else
-                    _t("Tomorrow {en} should stay under {l}°.", "Besok {id} diperkirakan tetap di bawah {l}°.",
-                       "Mañana {es} debería quedar bajo {l}°.", l=_n(line), **one))
+            says = (_t("If tomorrow goes like this week, the house and the street both stay under {l}°.",
+                       "Kalau besok seperti minggu ini, rumah dan jalan tetap di bawah {l}°.",
+                       "Si mañana es como esta semana, la casa y la calle se quedan bajo {l}°.", l=_n(line)) if both else
+                    _t("If tomorrow goes like this week, {en} stays under {l}°.", "Kalau besok seperti minggu ini, {id} tetap di bawah {l}°.",
+                       "Si mañana es como esta semana, {es} se queda bajo {l}°.", l=_n(line), **one))
         else:
             h = hours[lead]
-            says = _t("Tomorrow {en} is likely past {l}° for {n} hours, between {a:02d}:00 and {b:02d}:00",
-                      "Besok {id} kemungkinan melewati {l}° selama {n} jam, antara {a:02d}:00 dan {b:02d}:00",
-                      "Mañana {es} probablemente pase de {l}° durante {n} horas, entre las {a:02d}:00 y las {b:02d}:00",
+            says = _t("If tomorrow goes like this week, {en} is past {l}° for {n} hours, between {a:02d}:00 and {b:02d}:00",
+                      "Kalau besok seperti minggu ini, {id} melewati {l}° selama {n} jam, antara {a:02d}:00 dan {b:02d}:00",
+                      "Si mañana es como esta semana, {es} pasa de {l}° durante {n} horas, entre las {a:02d}:00 y las {b:02d}:00",
                       l=_n(line), n=len(h), a=h[0], b=h[-1] + 1, **WHO[lead])
             if len(h) == 24:
-                says = _t("Tomorrow {en} is likely past {l}° all day", "Besok {id} kemungkinan melewati {l}° sepanjang hari",
-                          "Mañana {es} probablemente pase de {l}° todo el día", l=_n(line), **WHO[lead])
+                says = _t("If tomorrow goes like this week, {en} is past {l}° all day", "Kalau besok seperti minggu ini, {id} melewati {l}° sepanjang hari",
+                          "Si mañana es como esta semana, {es} pasa de {l}° todo el día", l=_n(line), **WHO[lead])
             tail = None
             if lead == "yard" and room:
                 tail = _t("and the house for {m}.", "dan rumah selama {m} jam.", "y la casa durante {m}.", m=len(room))
@@ -300,6 +300,7 @@ class _Wall:
                 tail = _t("while the house stays under it.", "sementara rumah tetap di bawahnya.",
                           "mientras la casa se queda por debajo.")
             says = {loc: f"{says[loc]}, {tail[loc]}" if tail else says[loc] + "." for loc in LOCS}
+        # Now's tomorrow comes from the forecast and may differ, so the sentence opens with what this one goes by
         self.add("tomorrow", "heat", _t("Tomorrow", "Besok", "Mañana"), len(hours[lead]) if lead else 0, "h", "model",
                  says, _t("the usual hour of the last seven days, laid over tomorrow",
                           "jam yang biasa dalam tujuh hari terakhir, diterapkan ke besok",
@@ -461,7 +462,9 @@ class _Wall:
             return
         # the ring's source is one sensor's own name when only one is fresh, so only a count is passed on
         counted = re.fullmatch(r"(\d+) sensors?", str(ring.get("source") or ""))
-        src = _t("{n} sensors", "{n} sensor", "{n} sensores", n=counted[1]) if counted else \
+        # the figure is from the sensors heard in the last two hours, the dots are every station with a figure
+        src = _t("the figure is from {n} sensors", "angkanya dari {n} sensor", "la cifra es de {n} sensores",
+                 n=counted[1]) if counted else \
             _t("stations around", "stasiun di sekitar", "estaciones de alrededor")
         data = self._dots([(_last(x.get("pm25")), False) for x in stations])
         drawn = len(data["dots"]) if data else len(stations)

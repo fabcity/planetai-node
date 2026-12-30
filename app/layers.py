@@ -42,7 +42,7 @@ NO_READING = {"en": "This node has no figure for this yet.",
               "id": "Node ini belum punya angka untuk ini.",
               "es": "Este nodo todavía no tiene una cifra para esto."}
 FIELDS = ("key", "name", "group", "colour", "order", "issue", "figure", "lines", "time", "whole", "licence",
-          "drawing", "reason", "could")
+          "credit_of", "drawing", "reason", "could")
 _KEY = re.compile(r"[a-z0-9][a-z0-9-]*")
 
 _said: set = set()
@@ -142,6 +142,8 @@ def _problem(d: dict, issue_keys: set, metrics: set) -> str | None:
     if licence is not None and not (isinstance(licence, dict) and isinstance(licence.get("name"), (str, type(None)))
                                     and type(licence.get("open")) in (bool, type(None))):
         return "licence must be a name and open: true or false"
+    if "credit_of" in d and not (isinstance(d["credit_of"], str) and d["credit_of"].strip()):
+        return "credit_of must be a sensor's id"
     if d.get("reason") is not None and not _three(d["reason"]):
         return "reason needs en, id and es"
     return None
@@ -375,19 +377,32 @@ def _own(d: dict, newest: dict, now: datetime, tz: str, reaches: dict) -> dict:
                   usable=usable.verdict(row["ts"], status, free, whole, None))
 
 
+def credits(cur, declared: list[dict]) -> dict[str, str]:
+    """The credit each sensor named by a layer's `credit_of` carries. A pack that reads a different source in each
+    place names them all in its pack.yaml, and its sensor names the ones behind this node's figure. No indoor sensor."""
+    named = sorted({d["credit_of"] for d in declared if d.get("credit_of")})
+    if not named:
+        return {}
+    cur.execute("SELECT sensor_id, meta->>'attribution' AS said FROM sensors WHERE sensor_id = ANY(%s) "
+                "AND NOT COALESCE(indoor, false) AND jsonb_typeof(meta->'attribution') = 'string'", (named,))
+    return {r["sensor_id"]: r["said"] for r in cur.fetchall() if r["said"].strip()}
+
+
 def build(declared: list[dict], issues: dict, latest: list[dict], now: datetime, kind: str, tz: str = "UTC",
-          manifests=(), reaches: dict | None = None, quiet: timedelta = timedelta(0)) -> dict:
+          manifests=(), reaches: dict | None = None, quiet: timedelta = timedelta(0),
+          credits: dict | None = None) -> dict:
     """The answer, from what is handed in: no database, settings or clock.
 
     `issues` is the /issues body, `latest` what latest() read, `manifests` the packs' (domain and attribution for an
     issue with no declared layer), `reaches` which packs cover every cell the node holds. `quiet` judges the same
-    readings that much later, as if nothing had spoken since."""
+    readings that much later, as if nothing had spoken since. `credits` is what credits() read."""
     newest, reaches = _newest(latest, now), reaches or {}
     now += quiet                                   # after _newest: waiting brings in no reading dated ahead
     body = (issues or {}).get("issues") or {}
     about = {_folder(m): m for m in manifests}
     own = []
     for d in declared:
+        d = {**d, "credit": (credits or {}).get(d.get("credit_of")) or d.get("credit")}
         # a figure is credited to the pack that declares its layer, so a pack may only draw its own issue
         if d.get("issue") in body and body[d["issue"]].get("pack") != d["pack"]:
             _warn_once("pack %s layers.yml: layer %s left out: issue %s is another pack's",
@@ -487,10 +502,11 @@ def answer(issues: dict, trusted: bool, declared: list[dict], manifests: list,
     home, held = None, set()
     with main.db() as con, con.cursor() as cur:
         rows = latest(cur, trusted, declared)
+        said = credits(cur, declared)
         if lat or lon:
             cur.execute("SELECT cell FROM node_cells")          # cells.load would write; this only reads
             home = cells.home(lat, lon)
             held = cells.own(home, {r["cell"] for r in cur.fetchall()})
     return build(declared, issues, rows, datetime.now(timezone.utc), "home" if placewords.is_house() else "community",
                  tz=os.getenv("NODE_TZ", "").strip() or "UTC", manifests=manifests,
-                 reaches=reaches(manifests, settings, home, held), quiet=quiet), held
+                 reaches=reaches(manifests, settings, home, held), quiet=quiet, credits=said), held

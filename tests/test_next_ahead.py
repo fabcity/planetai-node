@@ -89,11 +89,17 @@ def warnings_and_days():
     assert "What the node watches for" in got[0]
     for d in FULL["days"]:
         assert f'data-date="{d["date"]}"' in got[1]
-    assert "Heat should pass 35 °C for 2 hours today" in got[0], got[0][:400]
+    # the Wall says tomorrow from the last seven days, so this line names what it goes by
+    assert re.search(r"Heat should pass 35 °C for 2 hours today[^.]*, by the forecast\.", got[0]), got[0][:400]
     calm = node("""const quiet = JSON.parse(JSON.stringify(FULL)); quiet.watches.forEach(w => { w.crosses = []; });
       quiet.days.forEach(d => Object.values(d.rows).forEach(r => { if (r.state) { r.state = 'under'; r.hours_over = 0; } }));
       ANSWERS.forecast = quiet; await wake(); out(plain(next()));""")
     assert "Nothing it watches for is expected in these three days." in calm
+    # a figure that rounds to the line is still over it, and the fact says so
+    near = node("""const near = JSON.parse(JSON.stringify(FULL)), heat = near.days[0].rows.heat;
+      heat.value = 35.04; heat.state = 'over'; heat.hours_over = 1; heat.line = 35;
+      ANSWERS.forecast = near; await wake(); out(plain(next()));""")
+    assert "Heat just over 35 °C at most" in near and "35.0 °C" not in near, near[:600]
     # a card that crosses is a key and goes to its first hour past the line; the other is flat
     assert 'data-cross="heat"' in got[1] and 'data-cross="air"' not in got[1]
 

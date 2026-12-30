@@ -448,7 +448,8 @@ not arrived keeps its place, dashed, and one that is late says when it was last 
 Further down is **the next three days**. One chart goes hour by hour from this morning to the end of the last day, with
 the hours the node measured in a full line and the forecast in dots. Move the slider with a finger or the arrow keys and
 it reads that hour, and says whether it was measured or who expects it. On a phone you see one day at a time. Under the
-chart each day has its own column, with the hours it goes over a line and any warning in force. After that comes what the
+chart each day has its own column, with the hours it goes over a line and any warning in force, and these go by the
+forecast. After that comes what the
 node watches for: each thing with its line, lit when one of the three days crosses it.
 
 This part needs the forecast pack. A node without it says "No forecast is read here." The heat and the dust ahead come
@@ -603,7 +604,8 @@ for something, the question stays at the foot. Move, touch or press a key and th
 back, next, paper or dark, and back to Now. The arrows and the space bar do the same.
 
 A scene draws what the node has for it. The last day is hills with a line for each degree and this place's own line
-across them. Tomorrow is a ring of 24 hours, the street outside and the house inside. The hours past the line are a
+across them. Tomorrow is a ring of 24 hours, the street outside and the house inside, and it goes by the usual hour of the last
+seven days. The hours past the line are a
 hexagon for each hour of the week, and fine dust a cluster for each distance, full at the line. With a token the
 kilometre is drawn cell by cell, coloured and counted by what each cell holds. A scene with a few further figures sets
 each in its own hexagon.

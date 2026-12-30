@@ -308,6 +308,9 @@ to these rules:
 - Name a `licence` only when every source behind the figure carries it. Leave it out and the pack's `attribution` still
   gives the credit, and the node still reads from the sensor whether the figure is free to reuse. `open: false` closes a
   figure the reading leaves open, and `open: true` never opens a closed one.
+- If your pack reads a different source in each place, set `credit_of` to the id of a sensor and the layer shows the
+  credit that sensor carries. Until the sensor has said one, your pack's `attribution` is shown, and the node never
+  uses the credit of an indoor sensor.
 
 A wrong layer is left out on its own, the rest of the file stays, and the node's log says which one and why. A field
 the node does not know is ignored, and the log says that too. A file that cannot be read loses only that pack's layers.

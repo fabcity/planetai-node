@@ -110,6 +110,13 @@ def test_a_scene_that_goes_gives_way():
     assert got[0] == "three" and got[1] in ("sheets", "one") and got[2] is True, got
 
 
+def test_a_long_sentence_is_written_smaller():
+    short, long = node("""SCENES = [scene('one', { says: { en: 'x'.repeat(80) } }), scene('two', { says: { en: 'x'.repeat(81) } })];
+      await start(); await click('nx-wpause'); const a = stage(); await key('ArrowRight');
+      out([/nx-wsay much/.test(a), /nx-wsay much/.test(stage())]);""")
+    assert (short, long) == (False, True), (short, long)
+
+
 def test_a_new_scene_before_the_one_on_screen_does_not_move_it():
     a, b = node("""await start(); await key('ArrowRight'); await click('nx-wpause'); const a = k();
       SCENES = [SHEETS, scene('new'), scene('one'), scene('two')]; await advance(6 * 60000); out([a, k()]);""")

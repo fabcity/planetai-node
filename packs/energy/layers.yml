@@ -8,6 +8,7 @@ layers:
     colour: energy
     order: 20
     issue: energy
+    credit_of: energy-grid          # the grid's sensor carries the credit of the source this node reads
     drawing: { kind: rings }
     could:
       - id: fossil

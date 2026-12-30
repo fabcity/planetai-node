@@ -540,6 +540,19 @@ def loose(**said) -> dict:
     return answered(mine)["loose"]
 
 
+# a pack with a source for each place names the sensor that says whose figure this one is
+def credited(credits=None, **said):
+    mine = pack_with(yaml.safe_dump({"layers": [{**FULL, **said}]}))
+    return built(declared(mine, other), {"issues": {}}, readings, manifests=[mine, other], credits=credits)
+
+
+assert credited({"s-one": "the grid's own"}, credit_of="s-one")["swept"]["licence"]["credit"] == "the grid's own"
+assert credited({"s-one": "the grid's own"}, credit_of="s-one")["good"]["licence"]["credit"] == "the makers"
+assert credited({"s-one": "the grid's own"})["swept"]["licence"]["credit"] == "the makers"
+assert credited({}, credit_of="s-one")["swept"]["licence"]["credit"] == "the makers", "nothing said yet"
+for wrong in (3, ["s-one"], "", {"a": 1}):
+    assert "swept" not in credited({}, credit_of=wrong), wrong
+
 assert loose(domain="air")["group"] == "air" and loose(domain=["air"])["group"] == "built"
 assert loose()["licence"]["credit"] == "the makers" and loose(attribution=["x"])["licence"]["credit"] == ""
 # a pack.yaml whose metrics is no list names no metric, so only a layer that asks for one goes
