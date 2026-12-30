@@ -92,18 +92,22 @@ const NXStack = (() => {
     if (NX.recording() || !/^\/(?!\/)/.test(href)) return null;
     if (!frames.has(href) && lost.get(href) !== NX.data.layers) {
       const kept = frames, round = NX.data.layers;
+      const show = () => {
+        if (drawn) draw(drawn.el, drawn.layers, drawn.chosen, drawn.lit);
+        NX.emit('sheets');     /* for a stack that is not Now's */
+        NX.emit('frame');                                /* the Wall draws the same sheets */
+      };
+      let late = false;                                    /* it failed after a newer round had begun: that round asks for itself */
       kept.set(href, null);
       pending.set(href, kept);
       NX.get(href.slice(1) + '?sheet=1', pixels ? { as: 'picture' } : {})
         .then(got => {
           if (kept !== frames) return;                     /* the screen was locked while this was on its way */
           kept.set(href, pixels ? { src: URL.createObjectURL(got.pixels), half: got.half } : got);
-          if (drawn) draw(drawn.el, drawn.layers, drawn.chosen, drawn.lit);
-          NX.emit('sheets');     /* for a stack that is not Now's */
-          NX.emit('frame');                                /* the Wall draws the same sheets */
+          show();
         })
-        .catch(e => { if (e.status !== 404) { kept.delete(href); if (kept === frames) lost.set(href, round); } })
-        .finally(() => { if (pending.get(href) === kept) pending.delete(href); });   /* an older asking says nothing about the newer */
+        .catch(e => { if (e.status !== 404) { kept.delete(href); if (kept === frames) { lost.set(href, round); late = round !== NX.data.layers; } } })
+        .finally(() => { if (pending.get(href) === kept) pending.delete(href); if (late) show(); });   /* an older asking says nothing about the newer */
     }
     return frames.get(href);
   }

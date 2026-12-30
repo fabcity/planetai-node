@@ -413,6 +413,11 @@ assert r == [2, True, True, 2, False], ("an answer to an asking given up ends th
 r = stack(FRAMES + """(async () => { const G = 'frame/green?sheet=1', l = S('one', 'outlines', 'green'), out = [];
   NX.data.layers = {}; NXStack.face(l); NX.data.layers = {}; ok[G][1](no(500)); await beat(); NXStack.face(l); out.push(asked.length, NXStack.waits(l)); console.log(JSON.stringify(out)); })()""")
 assert r == [2, True], ("a failure from the round before stops this round from asking", r)
+r = stack(FRAMES + """(async () => { const G = 'frame/green?sheet=1', l = S('one', 'outlines', 'green'), out = []; let told = 0; NX.on('sheets', () => told++);
+  NX.data.layers = {}; NXStack.draw(EL, [l], null); ok[G][1](no(500)); await beat(); out.push(asked.length, told);
+  NX.data.layers = {}; NXStack.draw(EL, [l], null); NX.data.layers = {}; ok[G][1](no(500)); await beat(); out.push(asked.length, told, NXStack.waits(l));
+  ok[G][1](no(500)); await beat(); out.push(asked.length, told, NXStack.waits(l)); console.log(JSON.stringify(out)); })()""")
+assert r == [1, 0, 3, 1, True, 3, 1, False], ("a failure from the round before leaves the sheet plain until something else draws it", r)
 print("  · a drawing that did not come is asked for once in a round")
 
 # how far the picture reaches comes in its header, and a node that does not say so has sent the cells' own
@@ -866,20 +871,20 @@ print("  · the rooms change only when the node has answered")
 
 got = written_page("""
   const hold = ANSWERS['report/write'], keys = () => ['rp-rooms', 'rp-again'].map(id => !!el(id).disabled); let go; const wait = new Promise(r => { go = r; });
-  const before = keys(); ANSWERS['report/write'] = () => wait.then(() => 'down'); document.activeElement = el('rp-rooms');
+  const before = keys(); ANSWERS['report/write'] = 'down'; const ask = globalThis.fetch; globalThis.fetch = async (...x) => { await wait; return ask(...x); }; document.activeElement = el('rp-rooms');
   let back = 0; el('rp-rooms').focus = () => { back++; }; const one = press('rp-rooms'); await settle(); const during = keys(); go(); await one;
-  console.log(JSON.stringify({ before, during, after: keys(), back }));
+  console.log(JSON.stringify({ before, during, after: keys(), back, said: el('rp-status').textContent }));
 """)
-assert got == {"before": [False, False], "during": [True, True], "after": [False, False], "back": 1}, ("a key that does nothing looks as if it did", got)
+assert got == {"before": [False, False], "during": [True, True], "after": [False, False], "back": 1, "said": "The node did not answer. Try again in a moment."}, ("a key that does nothing looks as if it did", got)
 print("  · while the node writes, the keys that ask it again are off, and the keyboard stays where it was")
 
 got = written_page("""
-  let go; const wait = new Promise(r => { go = r; }); ANSWERS['report/write'] = () => wait.then(() => 'down');
+  let go; const wait = new Promise(r => { go = r; }); ANSWERS['report/write'] = 'down'; const ask = globalThis.fetch; globalThis.fetch = async (...x) => { await wait; return ask(...x); };
   document.activeElement = el('rp-rooms'); let back = 0; el('rp-rooms').focus = () => { back++; };
   const one = press('rp-rooms'); await settle(); document.activeElement = el('rp-print'); go(); await one;
-  console.log(JSON.stringify(back));
+  console.log(JSON.stringify([back, el('rp-status').textContent]));
 """)
-assert got == 0, "the keyboard was taken from the key the reader had moved on to"
+assert got == [0, "The node did not answer. Try again in a moment."], "the keyboard was taken from the key the reader had moved on to"
 print("  · a reader who moves on while the node writes keeps the keyboard where it went")
 
 got = written_page("""

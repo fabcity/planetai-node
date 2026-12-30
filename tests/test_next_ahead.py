@@ -112,6 +112,15 @@ def warnings_and_days():
           ANSWERS.forecast = near; await wake(); out(next());""" % line)
         at = re.findall(r'class="nx-at nx-ay" x="([0-9.]+)"[^>]*>([^<]+)<', drawn)
         assert at and all(name == str(line) and float(x) >= 7.2 * len(name) for x, name in at), (line, at)
+    # and on a phone it does not push the names of the rows under it to the right
+    names = {}
+    for line in (35, 35.123456):
+        drawn = node("""const near = JSON.parse(JSON.stringify(FULL)); NARROW = true;
+          near.figures.find(f => f.key === 'heat').line = %s;
+          ANSWERS.forecast = near; await wake(); out(next());""" % line)
+        assert 'viewBox="0 0 340 ' in drawn, drawn[:600]
+        names[line] = re.findall(r'<text x="([0-9.]+)" y="[0-9.]+">([^<]*(?:arrows|drop|past)[^<]*)<', drawn)
+    assert names[35] and names[35] == names[35.123456], names
     # a card that crosses is a key and goes to its first hour past the line; the other is flat
     assert 'data-cross="heat"' in got[1] and 'data-cross="air"' not in got[1]
 

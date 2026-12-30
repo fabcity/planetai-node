@@ -152,13 +152,13 @@
   function picture() {
     const small = phone(), W = small ? 340 : matchMedia(NARROW).matches ? 860 : 1160, day = view.days[shown] || view.days[0];
     const main = view.rows.find(r => r.draw === 'line') || null;
-    const G = { from: small ? day.from : 0, to: small ? day.to : view.count, X0: Math.max(40, 9 + (main && real(main.line) ? num(main.line).length * 7.3 : 0)), X1: W - 8 };   /* room for the line's own figure, 7.2 a letter */
+    const LEFT = 40, G = { from: small ? day.from : 0, to: small ? day.to : view.count, X0: Math.max(LEFT, 9 + (main && real(main.line) ? num(main.line).length * 7.3 : 0)), X1: W - 8 };   /* room for the line's own figure, 7.2 a letter */
     G.step = (G.X1 - G.X0) / (G.to - G.from); G.mid = i => G.X0 + (i - G.from + .5) * G.step; G.r = Math.min(5.5, G.step * .46);
     const others = view.rows.filter(r => r !== main);
     const TOP = 34, FLOOR = main ? (small ? 204 : 234) : TOP, edge = i => G.X0 + (i - G.from) * G.step, today = dated(now());
     let y = FLOOR + 10, names = '';
     const low = others.map(row => {
-      const top = y; names += `<text x="${G.X0}" y="${top + 15}">${esc(about(row))}</text>`; y += kind(row) === 'arrows' ? 66 : kind(row) === 'line' ? 60 : 48;
+      const top = y; names += `<text x="${LEFT}" y="${top + 15}">${esc(about(row))}</text>`; y += kind(row) === 'arrows' ? 66 : kind(row) === 'line' ? 60 : 48;
       return `<g data-colour="${LAYER[row.key] || row.key}"><path class="nx-ah-rule" d="M${G.X0} ${top}H${G.X1}"/>${DRAW[kind(row)] ? DRAW[kind(row)](row, G, top) : ''}</g>`;
     }).join('');
     const foot = y + 4, H = foot + 22;
