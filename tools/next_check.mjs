@@ -36,7 +36,6 @@ const verdict = ({ verdict: word, why }) => {
 };
 if (SPEED && !process.env.PLAYWRIGHT_ENTRY) { verdict({ verdict: 'FAIL', why: 'PLAYWRIGHT_ENTRY names no browser' }); process.exit(); }
 if (!process.env.PLAYWRIGHT_ENTRY) { console.log('next check: SKIPPED, PLAYWRIGHT_ENTRY names no browser'); process.exit(0); }
-const { chromium } = await import(process.env.PLAYWRIGHT_ENTRY);
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SIZES = { phone: [375, 812], laptop: [1440, 900], wall: [1920, 1080] };
 const WIDTHS = { 390: [390, 844], 768: [768, 1024], 1280: [1280, 800], 1920: [1920, 1080] };     // the doors are opened at these
@@ -395,11 +394,13 @@ async function spoil(browser, node) {
   await close();
 }
 
-const from = Date.now(), browser = await chromium.launch();
+const from = Date.now();
 /* What is timed is drawn by the machine's graphics card, as a reader's browser does. Without this the test browser draws on the processor. */
 const CARD = process.platform === 'darwin' ? { args: ['--use-angle=metal'] } : {};
-let timing;
+let chromium, browser, timing;
 try {
+  ({ chromium } = await import(process.env.PLAYWRIGHT_ENTRY));
+  browser = await chromium.launch();
   const nodes = await Promise.all(['home', 'community'].flatMap(k => ['own', 'all', 'none'].map(p => serve(k, p))));
   const home = nodes[0], answering = await serve('home', 'own');
   const jobs = nodes.flatMap(n => Object.keys(SIZES).flatMap(s => ['dark', 'paper'].map(t => () => read(n, browser, s, t))));
@@ -438,5 +439,5 @@ try {
   if (!SPEED) throw e;
   verdict({ verdict: 'FAIL', why: `the run broke off: ${e.message.split('\n')[0]}` });
 } finally {
-  try { await Promise.all([browser.close(), timing?.close()]); } finally { servers.forEach(p => p.kill('SIGTERM')); }
+  try { await Promise.all([browser?.close(), timing?.close()]); } finally { servers.forEach(p => p.kill('SIGTERM')); }
 }

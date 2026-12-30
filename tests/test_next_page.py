@@ -378,7 +378,7 @@ print("  · a sheet draws the square of ground the node serves out to its own ed
 r = stack(FRAMES + """(async () => { const two = [S('one', 'outlines', 'green'), S('two', 'outlines', 'buildings')];
   NXStack.draw(EL, two, null); ok['frame/green?sheet=1'][0]({half: null, outline: CELL, polygons: [[[0, 0], [100, 0], [100, 100]]], lines: []}); ok['frame/buildings?sheet=1'][1](no(404)); await beat(); NXStack.draw(EL, two, null);
   const first = [asked.map(a => a[0]), tag(/<path class="nx-cells"[^>]*>/).d, (EL.innerHTML.match(/nx-hex/g) || []).length];
-  asked.length = 0; NXStack.draw(EL, [S('one', 'outlines', 'roads')], null); ok['frame/roads?sheet=1'][1](no(403)); await beat(); NXStack.draw(EL, [S('one', 'outlines', 'roads')], null);
+  asked.length = 0; NXStack.draw(EL, [S('one', 'outlines', 'roads')], null); ok['frame/roads?sheet=1'][1](no(403)); await beat(); NX.data.layers = {}; NXStack.draw(EL, [S('one', 'outlines', 'roads')], null);
   console.log(JSON.stringify([...first, asked.map(a => a[0])])); })()""")
 assert r[0] == ["frame/green?sheet=1", "frame/buildings?sheet=1"], ("a shape is asked twice, or a missing one is asked again", r[0])
 assert r[1].startswith("M0 -1180L944 590") and r[2] == 1, ("the cell is not as large as the sheet takes, or a missing shape is not plain", r[1:])
@@ -399,6 +399,18 @@ assert r[:3] == [[True, True], [True, True], 2], ("a drawing is dropped or asked
 assert r[3:6] == [[False, False], 4, ["blob:the-node/1"]], ("a screen that was locked keeps the drawings it had while it was open", r)
 assert r[6:] == [[False, False], [True, False]], ("a drawing asked before the refusal is drawn after it, or one still open to the screen is not asked again", r)
 print("  · a screen that may see less gives back the drawings it was sent")
+
+# a drawing that did not come is asked for once in a round, however often the sheet is drawn, and an old answer says nothing about a newer asking
+r = stack(FRAMES + """(async () => { const G = 'frame/green?sheet=1', l = S('one', 'outlines', 'green'), out = [], face = () => { NXStack.face(l); return NXStack.waits(l); };
+  NX.data.layers = {}; out.push(face()); for (let i = 0; i < 6; i++) { ok[G][1](no(500)); await beat(); out.push(face()); } out.push(asked.length);
+  NX.data.layers = {}; out.push(face(), asked.length); ok[G][1](no(404)); await beat(); NX.data.layers = {}; out.push(face(), asked.length); console.log(JSON.stringify(out)); })()""")
+assert r == [True] + [False] * 6 + [1, True, 2, False, 2], ("a drawing that failed is asked for again before the next round, or never", r)
+r = stack(FRAMES + """(async () => { const G = 'frame/green?sheet=1', l = S('one', 'outlines', 'green'), out = [], turn = (phase, viewOnly) => { Object.assign(NX.state, {phase, viewOnly}); NX.emit('data', NX.data); };
+  NX.data.layers = {}; turn('ready', false); NXStack.face(l); const old = ok[G]; turn('refused', true); turn('ready', true); NXStack.face(l); out.push(asked.length, NXStack.waits(l));
+  old[1](no(500)); await beat(); out.push(NXStack.waits(l)); NXStack.face(l); out.push(asked.length); ok[G][0]({half: 1000, outline: CELL, polygons: [], lines: []}); await beat(); out.push(NXStack.waits(l));
+  console.log(JSON.stringify(out)); })()""")
+assert r == [2, True, True, 2, False], ("an answer to an asking given up ends the wait for the newer one", r)
+print("  · a drawing that did not come is asked for once in a round")
 
 # how far the picture reaches comes in its header, and a node that does not say so has sent the cells' own
 r = node(NODE + """const sent = half => { globalThis.fetch = async () => ({ ok: true, status: 200, headers: new Headers(half), blob: async () => 'the pixels' }); return NX.get('frame/picture?sheet=1', {as: 'picture'}); };

@@ -100,6 +100,11 @@ def warnings_and_days():
       heat.value = 35.04; heat.state = 'over'; heat.hours_over = 1; heat.line = 35;
       ANSWERS.forecast = near; await wake(); out(plain(next()));""")
     assert "Heat just over 35 °C at most" in near and "35.0 °C" not in near, near[:600]
+    # and the line keeps every decimal the pack gave it
+    fine = node("""const near = JSON.parse(JSON.stringify(FULL)), heat = near.days[0].rows.heat;
+      heat.value = 35.3; heat.state = 'over'; heat.hours_over = 1; heat.line = 35.25;
+      ANSWERS.forecast = near; await wake(); out(plain(next()));""")
+    assert "Heat just over 35.25 °C at most" in fine and "hour past 35.25 °C" in fine, fine[:600]
     # a card that crosses is a key and goes to its first hour past the line; the other is flat
     assert 'data-cross="heat"' in got[1] and 'data-cross="air"' not in got[1]
 

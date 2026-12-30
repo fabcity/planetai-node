@@ -7,6 +7,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 os.chdir(ROOT)
@@ -565,6 +566,14 @@ def test_the_speed_check_is_never_green_without_a_browser():
     speed, page, wrong = run("speed"), run("page"), run("sped")
     assert speed.returncode == 1 and speed.stdout.startswith("speed check: FAIL, "), speed
     assert page.returncode == 0 and "SKIPPED" in page.stdout, page
+    with tempfile.TemporaryDirectory() as d:
+        shut = pathlib.Path(d) / "shut.mjs"
+        shut.write_text("export const chromium = { launch: async () => { throw new Error('no browser here'); } };")
+        for entry, why in ((shut.with_name("missing.mjs"), "missing.mjs"), (shut, "no browser here")):
+            env["PLAYWRIGHT_ENTRY"] = entry.as_uri()
+            broke, whole = run("speed"), run("page")
+            assert broke.returncode == 1 and broke.stdout.startswith("speed check: FAIL, the run broke off: ") and why in broke.stdout.splitlines()[0], broke
+            assert whole.returncode and why in whole.stderr, whole
     assert wrong.returncode and "sped" in wrong.stdout, wrong
 
 

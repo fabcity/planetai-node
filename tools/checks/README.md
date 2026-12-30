@@ -25,6 +25,9 @@ A file that times what it draws runs like that too, and only when the speed is a
 export const speed = true;
 ```
 
+The check needs Playwright with its Chromium, and `PLAYWRIGHT_ENTRY` set to the address of its `index.mjs`, for example
+`file:///path/to/node_modules/playwright/index.mjs`.
+
 `node tools/next_check.mjs` runs everything, `node tools/next_check.mjs page` leaves out what is timed and
 `node tools/next_check.mjs speed` runs only that. The first line of the speed check says how it ended: PASS, SLOW when a
 drawing is over its limit, NOT TIMED when the machine is too slow to time every drawing, FAIL for any other fault. Only PASS is
