@@ -140,11 +140,24 @@ def test_a_sheet_takes_more_of_its_colour_the_better_it_was_read():
 def test_a_sheet_whose_figure_is_a_models_says_model():
     """The node sends a model's figure with the state `partial` and `model: true`: the Wall says what Now says."""
     got = node("""const f = { value: 9, unit: 'x', dp: 0, model: true };
-      ANSWERS.layers = () => ({ layers: [{ ...layer('heat'), state: 'partial', figure: f }, { ...layer('air'), state: 'partial' }], as_of: new Real(NOW).toISOString(), kind: 'home' });
-      SCENES = [{ ...scene('sheets'), layers: [{ key: 'heat', figure: { value: 9, unit: 'x', dp: 0 }, state: 'partial' }, { key: 'air', figure: { value: 4, unit: 'x' }, state: 'partial' }] }];
+      ANSWERS.layers = () => ({ layers: ['heat', 'air'].map(layer), as_of: new Real(NOW).toISOString(), kind: 'home' });
+      SCENES = [{ ...scene('sheets'), layers: [{ key: 'heat', figure: f, state: 'partial' }, { key: 'air', figure: { value: 4, unit: 'x' }, state: 'partial' }] }];
       await start(); await advance(3000); const h = stage(), said = r => [...h.matchAll(r)].map(m => m[1]);
       out([said(/class="nx-wst"[^>]*>([^<]*)/g), said(/data-is="([^"]*)"/g), said(/class="nx-whword">([^<]*)/g)]);""")
     assert got == [["partial", "model"], ["partial", "model"], ["model"]], got
+
+
+def test_a_sheet_describes_the_figure_it_holds():
+    """The Wall's answer is lost and the layer moves on to a model's figure: the one in hand keeps its own label, day and word."""
+    kept, new = node("""const f = (value, label, model) => ({ value, unit: 'x', dp: 0, model, label: { en: label } }), day = en => ({ en });
+      const sheet = (figure, when) => [{ ...scene('sheets'), layers: [{ key: 'heat', figure, state: 'live', at: null, when: day(when) }] }];
+      const said = () => [/nx-whfig"[^>]*>([^<]*)/, /nx-whunit">([^<]*)/, /nx-whword">([^<]*)/, /class="nx-wst"[^>]*>([^<]*)/].map(r => (stage().match(r) || [])[1]);
+      SCENES = sheet(f(29, 'in the house', false), '4 Oct'); await start(); await advance(3000);
+      all.wall = 'down'; all.layers = () => ({ layers: [{ ...layer('heat'), figure: f(40, 'in the street', true), time: { word: day('today') } }], as_of: new Real(NOW).toISOString(), kind: 'home' });
+      await advance(6 * 60000); const kept = said();
+      all.wall = () => ({ scenes: sheet(f(40, 'in the street', true), 'today') }); await advance(6 * 60000); out([kept, said()]);""")
+    assert kept == ["29", "x in the house", "live, 4 Oct", "live"], kept
+    assert new == ["40", "x in the street", "model, today", "model"], new
 
 
 def test_every_sheet_stays_inside_the_drawing_however_many_there_are():

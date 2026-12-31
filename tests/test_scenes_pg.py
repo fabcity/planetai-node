@@ -61,7 +61,7 @@ def shaped(out):
             # a pack's own scene has its name in the title and no other source to give
             assert all(s[field].values()) or (field == "src" and s["k"].startswith(("issue-", "section-"))), (s["k"], field)
         for x in s["layers"]:
-            assert set(x) == {"key", "figure", "state", "at"}, x
+            assert set(x) == {"key", "figure", "state", "at", "when"}, x
         drawn(s)
 
 
@@ -256,11 +256,11 @@ old = copy.deepcopy(ISSUES)
 for i in old:
     i["time"] = {"at": "2026-01-02T03:00:00+00:00", "status": "history"}
 sheets = [{"key": "zz", "figure": {"value": 3, "unit": "u"}, "state": "partial",
-           "time": {"at": "2026-01-02T03:00:00+00:00", "status": "history"}}]
+           "time": {"at": "2026-01-02T03:00:00+00:00", "status": "history", "word": {"en": "2 Jan"}}}]
 left = scenes.scenes(W, sheets, old, NOW, "home")
 assert [s["k"] for s in left] == ["sheets"], [s["k"] for s in left]
 assert left[0]["layers"] == [{"key": "zz", "figure": {"value": 3, "unit": "u"}, "state": "partial",
-                              "at": "2026-01-02T03:00:00+00:00"}], left[0]["layers"]
+                              "at": "2026-01-02T03:00:00+00:00", "when": {"en": "2 Jan"}}], left[0]["layers"]
 print("  - with everything stale one scene is left, the sheets with their days")
 
 # ---------------------------------------------------------------- the route, on a database

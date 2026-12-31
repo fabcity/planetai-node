@@ -469,10 +469,11 @@ Node says whether the node is working and when it last heard its sensors, then g
 
 - **What comes in, what goes out, what stays.** Press a source or a way out to read what it brings. A way out that the
   node can switch at run time has **Pause**, when this screen is allowed to change settings, and it shows what the node
-  answered. A solid line is working, a dotted one is quiet, a dashed one brings nothing now, and a cut across it means shut
-  or not set up. The marks that move along the lines show the direction only, and **Moving · Stop** holds them still.
-  With the share level unknown every way out is drawn shut. If Home Assistant is connected, the page says that
-  raw readings go out to it.
+  answered. A solid line is working, a dotted one is quiet, a dashed one brings nothing now. A cut across the line means
+  a way out that is shut, or a source that is not set up or not here. A way out that is not set up has no line. The marks
+  that move along the lines show the direction only, and **Moving · Stop** holds them still. If the page cannot read the
+  share level, each way out says **Not known** and its line is dashed, with no cut. If Home Assistant is connected, the
+  page says that raw readings go out to it.
 - **Its sensors, and every feed**, the ones in the house apart from the ones outside. The cells round a sensor are the
   kinds of reading it sends, and the line round them is the share of the last 168 hours it sent something.
 - **The packs it holds**, a hexagon each. Press one to read what it brings and follow it to its door.

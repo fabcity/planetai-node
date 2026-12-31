@@ -303,7 +303,7 @@ const NXWall = (() => {
   const figureOf = f => (f && f.value != null ? `${num(f.value, f.dp)}${f.unit ? ` ${f.unit}` : ''}` : '');
 
   /* how a sheet was read. A figure that a model gave says so, as its key does on Now */
-  const readAs = (s, l) => ((s.figure && s.figure.model) || (l.figure && l.figure.model) ? 'model' : s.state);
+  const readAs = s => (s.figure && s.figure.model ? 'model' : s.state);
 
   /* the sheets land from the ground up, each with its name and figure beside it; the last to land is the one in hand */
   const inHand = scene => (scene.layers || [])[sheetCount(scene) - landed(scene)];
@@ -314,7 +314,7 @@ const NXWall = (() => {
     let sheets = '', names = '';
     for (let i = n - 1; i >= n - k; i--) {
       const s = all[i], l = layerOf(s.key) || { key: s.key, name: s.key }, [x, y] = spot(i), top = i === n - k;
-      const name = say(l.name), figure = figureOf(s.figure), is = readAs(s, l), state = WORDS[is] || is || '', at_ = `transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" data-colour="${esc(l.colour || 'ground')}"`;
+      const name = say(l.name), figure = figureOf(s.figure), is = readAs(s), state = WORDS[is] || is || '', at_ = `transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" data-colour="${esc(l.colour || 'ground')}"`;
       const by = 66.5 * UP + THICK * UP + 11;
       sheets += `<g ${at_}>${plate(l, top ? ` top${k < n ? ' landing' : ''}` : '', high ? 1 : UP, NXStack.read(is))}</g>`;
       names += `<g ${at_}>` + (high
@@ -328,8 +328,8 @@ const NXWall = (() => {
   function hand(scene) {
     const s = inHand(scene);
     if (!s || tall()) return '';
-    const l = layerOf(s.key) || { name: s.key }, f = s.figure || {}, is = readAs(s, l), has = f.value != null, text = has ? num(f.value, f.dp) : '';
-    const label = has ? [f.unit, say((l.figure || {}).label)].filter(Boolean).join(' ') : '', state = WORDS[is] || is || '', when = say((l.time || {}).word);
+    const l = layerOf(s.key) || { name: s.key }, f = s.figure || {}, is = readAs(s), has = f.value != null, text = has ? num(f.value, f.dp) : '';
+    const label = has ? [f.unit, say(f.label)].filter(Boolean).join(' ') : '', state = WORDS[is] || is || '', when = say(s.when);
     return `<div class="nx-whand" data-colour="${esc(l.colour || 'ground')}"><p class="nx-whname">${esc(say(l.name))}</p>`
       + (has ? `<p class="nx-whfig"${text.length > 3 ? ' data-long="1"' : ''}>${esc(text)}</p><p class="nx-whunit">${esc(label)}</p>` : '')
       + `<p class="nx-whword">${esc([state, has ? when : ''].filter(Boolean).join(', '))}</p></div>`;

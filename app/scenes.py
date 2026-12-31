@@ -131,7 +131,7 @@ def _current(issues: list) -> bool:
 
 def _sheet(layer: dict) -> dict:
     return {"key": layer["key"], "figure": layer.get("figure"), "state": layer.get("state"),
-            "at": (layer.get("time") or {}).get("at")}
+            "at": (layer.get("time") or {}).get("at"), "when": (layer.get("time") or {}).get("word")}
 
 
 NO_SOURCE = dict.fromkeys(LOCS, "")       # a pack's own scene: its name is the title, and no other source is known
