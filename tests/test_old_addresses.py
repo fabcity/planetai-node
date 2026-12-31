@@ -127,6 +127,19 @@ def test_a_recording_without_the_sheets_opens_the_earlier_page():
         assert node(DOORS_BUILT + play % (search, answer, "#wall")) == [], (search, answer)
 
 
+def test_an_old_address_leaves_once_and_takes_the_recordings_name_along():
+    """An address of the earlier page sends the reader there by itself. The answer that comes in later must not send them
+    somewhere else on the way, and a recording goes on being played."""
+    play = "location.search = '%s'; ANSWERS = %s; HISTORY[0] = '%s'; await fire('DOMContentLoaded'); out(GONE); process.exit(0);"
+    old = "{'issues/fixtures/a-day': {health: {node: 'Test node'}, issues: {issues: {}}}}"
+    shut = "{health: {node: 'Test node'}, layers: 404, issues: {issues: {}}}"
+    assert node(DOORS_BUILT + play % ("?fixture=a-day", old, "#data/report?m=pm25")) == [["replace", "?fixture=a-day&layout=doors#data/report?m=pm25"]]
+    assert node(DOORS_BUILT + play % ("", shut, "#place/report")) == [["replace", "?layout=doors#place/report"]]
+    gone = node(DOORS_BUILT + "location.search = '?layout=next&fixture=a-day'; ANSWERS = " + old.replace("issues: {issues", "layers: {layers: []}, issues: {issues")
+                + "; await fire('DOMContentLoaded'); NX.go('#data/report'); location.hash = '#place/report'; NX.go('#setup'); out(GONE); process.exit(0);")
+    assert gone == [["assign", "?fixture=a-day&layout=doors#data/report"], ["replace", "?fixture=a-day&layout=doors#place/report"], ["assign", "/?layout=setup"]], gone
+
+
 def test_the_workbench_opened_on_its_own_stays():
     text = (STATIC / "workbench-node.html").read_text()
     assert "location.replace" not in text and "location.assign" not in text, "it would send a person round in a circle"
@@ -142,8 +155,8 @@ const seen = []; const read = () => document.getElementById('nx-data-in-read').i
 """
 
 
-def data(address):
-    return node(DATA_NODE + f"""const at = []; for (const k of ['read', 'age']) document.getElementById('nx-data-' + k).scrollIntoView = () => at.push(k);
+def data(address, before=""):
+    return node(DATA_NODE + before + f"""const at = []; for (const k of ['read', 'age']) document.getElementById('nx-data-' + k).scrollIntoView = () => at.push(k);
       HISTORY[0] = '{address}'; await fire('DOMContentLoaded'); await settle(); await new Promise(r => setTimeout(r, 20)); out([read(), at]);""",
                 scripts=("next-core.js", "next-stack.js", "next-data.js"))
 
@@ -160,6 +173,15 @@ def test_a_sensor_that_is_there_opens_who_sends_its_reading():
     assert at == ["age"], at
 
 
+def test_a_model_that_only_the_observations_name_is_not_gone():
+    row = "{sensor_id: 'm2', name: 'Model two', kind: 'model', ts: '2026-10-06T10:00:00Z', metric: 'pm25', value: 9}"
+    page, at = data("#data/m2", f"ANSWERS.observations = async () => {{ await new Promise(r => setTimeout(r, 5)); return [{row}]; }};")
+    assert "No source called" not in page and at == ["age"], (page[:300], at)
+    # the node did not say, so the page does not say it is gone
+    page, at = data("#data/m2", "ANSWERS.observations = 500;")
+    assert "No source called" not in page and at == ["read"], (page[:300], at)
+
+
 def test_a_packs_link_to_an_issue_is_not_a_sensor():
     page, at = data("#data/air")
     assert "No source called" not in page, page[:300]
@@ -171,6 +193,18 @@ def test_node_and_now_go_to_the_part():
       HISTORY[0] = '#node/nodes'; await fire('DOMContentLoaded'); await new Promise(r => setTimeout(r, 20));
       location.hash = '#data/cells'; await new Promise(r => setTimeout(r, 20)); out(at);""", scripts=("next-core.js", "next-stack.js", "next-node.js"))
     assert node_at == ["nx-node-around-card", "nx-node-cells"], node_at
+
+
+def test_cells_are_in_place_before_the_page_goes_to_them():
+    """The cells are asked for on their own. Going there before they are drawn leaves the reader above them."""
+    seen = node("""let answer; ANSWERS = {health: {node: 'Test node'}, layers: {layers: [], as_of: '2026-10-06T11:00:00Z'}, issues: {issues: {}},
+      'place/cells': () => new Promise(r => { answer = r; })};
+      const at = []; document.getElementById('nx-node-cells').scrollIntoView = () => at.push('cells');
+      const rest = () => new Promise(r => setTimeout(r, 20));
+      HISTORY[0] = '#node/cells'; await fire('DOMContentLoaded'); await rest(); const before = at.length;
+      answer(null); await rest(); const after = at.length; await NX.load(); await rest(); out([before, after, at.length]);""",
+                scripts=("next-core.js", "next-stack.js", "next-node.js", "next-cells.js"))
+    assert seen == [0, 1, 1], seen
 
 
 if __name__ == "__main__":

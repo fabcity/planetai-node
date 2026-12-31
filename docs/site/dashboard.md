@@ -554,7 +554,8 @@ what can be used and what counts as now, opens a few lines that explain the draw
   it would say if every sensor and source had been silent that long, and it writes nothing. On Now, fresh still means
   the last hour.
 
-The last lines lead to the weekly report and, on a community node, to the Workbench, both on the earlier page.
+The last lines lead to the weekly report, which is on the earlier page, and on a community node also to the Workbench,
+which has its own page at `/workbench`.
 
 ### Map
 

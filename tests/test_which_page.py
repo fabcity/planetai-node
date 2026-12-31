@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Which page opens at `/` and `/ui`: UI_PAGE says, `next` when it is empty, and `?layout=` overrides it."""
+import re
 import logging
 import os
 import sys
@@ -99,6 +100,9 @@ assert "UI_PAGE" in setup, "Set up has no row for it"
 html = (STATIC / "next.html").read_text()
 assert 'href="?layout=doors">Leave this one' in html, "Leave this one does not lead to the earlier page"
 assert 'id="nx-back"' in html and 'id="nx-backshut"' in html, "the new page does not say where the way back is"
+css = re.sub(r"/\*.*?\*/", "", (STATIC / "next.css").read_text(), flags=re.S)
+for cls in re.search(r'<p class="([^"]+)" id="nx-back"', html)[1].split():
+    assert not re.search(r"(?m)^\s*\." + re.escape(cls) + r" \{ display: none", css), f"the way back is never seen: .{cls} is hidden by another part of the page"
 # a public link opens /ui and keeps / shut, so links from the new page and its report stay on the path they were read at
 for f in [STATIC / "next.html", *STATIC.glob("next*.js"), *STATIC.glob("report.*")]:
     for page in ("doors", "report", "next#"):

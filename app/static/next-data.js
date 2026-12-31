@@ -525,15 +525,18 @@ const NXData = (() => {
     el.innerHTML = drawn[k] = html;
     if (key) { const back = el.querySelector(key); if (back) back.focus({ preventScroll: true }); }
   }
-  /* A sensor's name opens at what it sends: among the models if it is one, and if it is no longer listed, saying so. */
+  /* A sensor's name opens at what it sends: among the models if it is one, and if it is no longer listed, saying so.
+     A model, a map or a satellite may be named only among the last readings, so nothing is called gone before they are in. */
   function seek() {
     if (named === null || !Array.isArray(issues().stations)) return;
     /* a link can name an issue, a layer or a pack's own part here: that is not a sensor, and opens Data as it is */
     const known = [...Object.keys(issues().issues || {}), ...layers().map(l => l.key), ...Object.keys(metrics()), ...(issues().sections || []).map(x => x.id)];
     if (known.includes(named)) { named = null; return; }
     const s = heard().find(x => String(x.sensor_id) === named);
-    want = s && ['model', 'map'].includes(s.kind) ? 'age' : 'read';
-    if (s) lit = Object.keys(s.read || {})[0] || lit; else gone = named;
+    if (!s && !extra) return;
+    const row = s ? null : (extra.obs || []).find(r => String(r.sensor_id) === named);
+    want = row || (s && ['model', 'map'].includes(s.kind)) ? 'age' : 'read';
+    if (s) lit = Object.keys(s.read || {})[0] || lit; else if (extra.obs && !row) gone = named;
     more['open-' + want] = true;
     named = null;
     requestAnimationFrame(arrive);
@@ -568,6 +571,7 @@ const NXData = (() => {
     extra = { ...Object.fromEntries(reads.map((k, i) => [k, own[i][0]])), series: Object.fromEntries(names.map((m, i) => [m, series[i][0]])) };
     missedOwn = own.concat(series).some(([, missed]) => missed);
     late();
+    seek();
     for (const k of Object.keys(DRAWS)) part(k);
     arrive();
   }

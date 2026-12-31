@@ -12,15 +12,16 @@ what stands in its place.
 - `/captures/{cid}/describe`: asked the image model to describe one picture. The new page does not ask.
 - `/captures/{cid}/file`: the picture itself, for the table of images. The new page does not show the pictures.
 - `/cells`: the Fab City Index cells this node can compute. The new page does not list them.
-- `/energy`: the plants around the node and the home's own power. The new page does not show them.
+- `/energy`: the plants around the node and the home's own power. The Wall names the nearest large plants from `/wall`; the rest is not shown.
 - `/geo/cell`: the facts of one H3 cell. The new page draws the node's cells from `/place/cells` and `/geo/grid`.
 - `/geo/planet`: the world grid under the map of nodes. The new page does not draw a world map.
 - `/ground/wind`: the wind moving over the map. The new page's map does not draw wind.
 - `/history`: every reading of one metric, for the yearly count of buildings. The new page does not show the yearly count.
-- `/hydro`: the rivers and basins around the node. The new page does not show them as a row of figures.
+- `/hydro`: the rivers and basins around the node. The Wall tells of the basin with what `/wall` sends; the rivers are not listed.
 - `/learned`: what the node has learned, with its cases. The new page does not list it.
 - `/learned/search`: searched what the node has learned. The new page has no search of it.
-- `/nearby`: other people's stations around the node and how far each is. The new page does not list the distances.
+- `/nearby`: other people's stations around the node and how far each is. Data draws the sources and their distances from
+  `/issues`.
 - `/offers`: what a home would lend or give. The new page does not list offers.
 - `/place/maps/{map_id:int}.{ext}`: downloaded a map file with exact coordinates. The new page downloads a map's notes as CSV.
 - `/place/maps/{map_id}`: renamed, shared or deleted a map. The new page makes maps and draws on them.
@@ -29,9 +30,8 @@ what stands in its place.
 - `/place/photos/asks`: the photo requests waiting for this node. The new page does not list them.
 - `/place/photos/asks/{ask_id}`: answered one photo request with send or no. The new page does not answer them.
 - `/place/reading`: the written reading of the place. The new page does not show it.
-- `/predict`: a model's guess for the coming days. The new page shows the forecast from `/forecast`.
-- `/rho`: the house score drawn from the Index. The new page does not show it.
-- `/smoke`: the record of smoke days. The new page does not show it.
+- `/smoke`: the record of smoke days. The new page does not show the record. When the wind is bringing smoke this way the
+  Wall says so, from `/wall`.
 - `/species`: the species somebody at the node has confirmed. The new page does not list them.
 - `/supply`: what is made and grown around the node. The new page does not show it.
 - `/terrain/low`: the low ground that fills first in heavy rain. The new page does not show it.

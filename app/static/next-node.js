@@ -44,8 +44,9 @@
     arrive();
   }
   let want = null;              /* a part named in the address, until the node has answered and it is in view */
+  let cells = false;            /* their first answer is in, whatever it was */
   function arrive() {
-    if (!want || $('nx-node').hidden) return;
+    if (!want || $('nx-node').hidden || (want === 'cells' && window.NXCells && !cells)) return;     /* the cells are asked for on their own */
     const part = $(want === 'cells' ? 'nx-node-cells' : `nx-node-${want}-card`);
     fold(want, true);
     want = null;
@@ -469,7 +470,7 @@
   function draw() {
     if ($('nx-node').hidden) return;
     head(); flow(); reading(); sensors(); packs(); index(); reach(); around(); kept(); take(); running(); limits();
-    if (window.NXCells) NXCells.draw();
+    if (window.NXCells) NXCells.draw().then(last => { if (last) { cells = true; arrive(); } });
   }
 
   /* ---- what is pressed ---- */

@@ -3,9 +3,10 @@
 ## Unreleased
 
 I have put the node's layers in one place, and for each one the node now says how old it is and whether you can use it.
-A pack can add its own. There is nothing to set in Set up. The page looks as before, only that the workbench and the
-Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
-one more feed for the board. Your node also opens on a new page, with its Now, Place, Map, Node, Data and Wall.
+A pack can add its own. Your node opens on a new page, with its Now, Place, Map, Node, Data and Wall, and there is
+nothing you have to set for it. The earlier page looks as before, only that its Data tab and the workbench now show how
+often some sensors speak, and the hectares of green around you come as one more row in Data and one more feed for the
+board.
 
 - **27 Dec: the new page is now what `/` opens.** The earlier one stays for one more release at `/?layout=doors`, and
   Set up, **This screen**, can put it back at `/` (or `planetai config set UI_PAGE doors`). Your old links open the same

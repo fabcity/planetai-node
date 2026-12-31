@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """List each route of the node that today's page (doors) calls. Each must be called by a file of the new page or by
-Set up, or stand in docs/retired.md with one line saying why. A route is matched by its path, whatever the method."""
+Set up, or stand in docs/retired.md with one line saying why. A route in that list must not be called there. A route is
+matched by its path, whatever the method."""
 import pathlib
 import re
 import sys
@@ -15,6 +16,9 @@ PATH = re.compile(r"""(?<=['"`\0])/?[a-z][\w./\0-]*(?=['"`?#\0 ]|$)""", re.M)
 CALL = re.compile(r"""\b(?:fetch|doorsFetch|get|ask|soft|send|file)\(\s*(?:'[A-Z]+',\s*)?['"`]$""")
 TABLE = re.compile(r"const \w*ROUTES\w* = \{.*?\n\};", re.S)
 EACH = re.compile(r"\[(?:\s*'[\w/.-]+'\s*,?)+\]\.map\(\s*\w+\s*=>\s*(?:\w+Fetch|fetch|get|ask|soft)\(")       # words handed to a fetch
+WORDS = r"""['"`]([a-z][\w./-]*(?: [a-z][\w./-]*)*)['"`]"""
+SPLIT = re.compile(WORDS + r"""\.split\(['"] ['"]\)""")                                        # words split on their spaces
+NAMED = re.compile(r"\bconst (\w+) = " + WORDS)
 
 
 def routes(root):
@@ -31,8 +35,9 @@ def routes(root):
 
 
 def calls(files, known):
-    """The routes these files ask for: a path with a slash in it, or one word handed to a fetch or listed in a table
-    of routes. A path put together from pieces is matched with any one part where a piece goes."""
+    """The routes these files ask for: a path with a slash in it, one word handed to a fetch or listed in a table
+    of routes, or a word of a string split on its spaces. A path put together from pieces is matched with any one part
+    where a piece goes."""
     found = set()
     for f in files:
         text = COMMENT.sub(" ", f.read_text())
@@ -50,6 +55,8 @@ def calls(files, known):
             hits = [r for r, rx in known.items() if rx.fullmatch(path)]
             if hits:
                 found.add(max(hits, key=lambda r: len(re.sub(r"\{[^}]*\}", "", r))))     # the most exact one
+        lists = SPLIT.findall(text) + [words for name, words in NAMED.findall(text) if f"{name}.split(' ')" in text]
+        found |= {"/" + word for words in lists for word in words.split(" ")} & set(known)
     return found
 
 
@@ -62,10 +69,11 @@ def check(root=ROOT):
     static, known = root / "app" / "static", routes(root)
     today = [f for f in [*static.glob("doors*.js"), *static.glob("doors.html")] if f.name != "doors-setup.js"]
     new = [*static.glob("next*.js"), *static.glob("next.html"), *static.glob("setup*.js"), *static.glob("setup.html"),
-           *static.glob("doors-setup.js")]
-    gone = retired(root)
+           *static.glob("doors-setup.js"), *static.glob("report.js")]
+    gone, used = retired(root), calls(new, known)
     out = [f"{r} is called by today's page and by no file of the new page or Set up, and docs/retired.md has no line for it"
-           for r in sorted(calls(today, known) - calls(new, known) - set(gone))]
+           for r in sorted(calls(today, known) - used - set(gone))]
+    out += [f"{r} is in docs/retired.md and the new page or Set up still calls it" for r in sorted(set(gone) & used)]
     out += [f"{r} has no reason in docs/retired.md" for r, why in sorted(gone.items()) if not why.strip()]
     out += [f"{r} is in docs/retired.md and the node has no such route" for r in sorted(gone) if r not in known]
     return out

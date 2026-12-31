@@ -109,8 +109,8 @@ from the code's default, both are given.
 
 ## The dashboard
 
-The new page at `/?layout=next` has no setting. You open it by its address, and `/` stays the page you have. See
-[the new page](dashboard.md#the-new-page).
+The new page is what `/` opens, and `UI_PAGE` below puts the earlier one back there. Each has its own address too,
+`/?layout=next` and `/?layout=doors`, whatever `UI_PAGE` says. See [the new page](dashboard.md#the-new-page).
 
 | Setting | Default | Values | Meaning | Kind |
 |---|---|---|---|---|

@@ -74,6 +74,14 @@ def test_a_table_of_routes_is_read_and_a_bare_word_is_not_a_call():
     assert len(tool.check(d)) == 1, tool.check(d)
 
 
+def test_the_words_of_a_split_string_are_calls():
+    old = "fetch('/rho'); fetch('/events')"
+    assert tool.check(node(old, "for (const r of 'days rho events'.split(' ')) NX.get(r);")) == []
+    assert tool.check(node(old, "const READS = 'rho events';\nREADS.split(' ').map(optional);")) == []
+    d = node(old, "const WORDS = 'rho events';\ntext.split(' ').forEach(draw);")       # words nobody splits are no calls
+    assert [line.split()[0] for line in tool.check(d)] == ["/events", "/rho"], tool.check(d)
+
+
 def test_a_word_in_a_comment_is_not_a_call():
     d = node("/* once read `/health` */\n// and '/rho'\nx.accept = 'image/*'; fetch('/events'); /* end */", "")
     assert [line.split()[0] for line in tool.check(d)] == ["/events"], tool.check(d)
@@ -91,6 +99,13 @@ def test_a_retired_route_with_no_reason_fails():
 
 def test_a_retired_route_that_does_not_exist_fails():
     fails(node("", "", retired="- `/gone`: it was here.\n"), "/gone", "no such route")
+
+
+def test_a_retired_route_the_new_page_calls_fails():
+    line = "- `/rho`: the house score; no longer shown.\n"
+    fails(node("fetch('/rho')", "NX.get('rho')", retired=line), "/rho", "still calls")
+    fails(node("fetch('/rho')", "'days rho'.split(' ').map(ask)", retired=line), "/rho", "still calls")
+    fails(node("fetch('/rho')", "", setup="get('rho')", retired=line), "/rho", "still calls")
 
 
 if __name__ == "__main__":

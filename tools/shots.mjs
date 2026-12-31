@@ -105,11 +105,11 @@ async function round(token, tag = '') {
     }
     await tab.ctx.close();
   }), (async () => {
-    /* no layout asked for: a node opens the new page, a capture without the sheets is sent on to the doors */
+    /* no layout asked for: a node opens the new page, a capture without the sheets is sent on to the doors, and a phone's own page has a third name */
     const phone = await open(390, token, '');
-    await phone.page.waitForSelector('#nx-now:not([hidden]) #nx-stack, .view[data-view="now"]', { timeout: 20000 }).catch(() => {});
+    await phone.page.waitForSelector('#nx-now:not([hidden]) #nx-stack, .view[data-view="now"], #now-v', { timeout: 20000 }).catch(() => {});
     await settle(phone.page);
-    await picture(phone, 'phone' + tag, '#nx-now:not([hidden]), .view[data-view="now"]', 390);
+    await picture(phone, 'phone' + tag, '#nx-now:not([hidden]), .view[data-view="now"], #now-v', 390);
     await phone.ctx.close();
   })()]);
 }
