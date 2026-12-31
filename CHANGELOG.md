@@ -12,6 +12,15 @@ one more feed for the board. Your node also opens on a new page, with its Now, P
   thing. A phone opening `/` stays on the new page. If you shared a public link, share it as `/ui?layout=doors#wall` and
   `/ui?layout=doors#place/report` for now, see [Sharing](docs/site/sharing.md#a-public-link-for-the-report-and-the-wall).
 
+- **30 Dec: the new page says where tomorrow comes from.** On the Wall, the scene about tomorrow opens with "If tomorrow
+  goes like this week", because it goes by the usual hour of the last seven days. On Now, when the
+  headline counts the hours a figure should spend over its line, it adds that this is by the forecast. A long sentence on the Wall is
+  written smaller, so it keeps clear of the rest of the screen. The Energy layer credits the source of the grid figure
+  your node reads.
+- **30 Dec: the long report names its figures in words.** The list at the end says "cells the node measures in" and the
+  hour each figure is from. Years are written as years, and when both the sensors around you and the yard are over the
+  line the sentence on the air says which is which. The credits name only the sources behind the figures your node holds.
+  See [the two reports](docs/site/report.md#the-two-reports).
 - **27 Dec: the new page shows your layers while it asks the node.** The sheets are drawn from the ground up as the
   answers arrive, and then move to their places on Now. Any click, tap or key shows the page straight away. A silent
   page now has an **Ask the node again** button, and other waits show a small pile of sheets.
@@ -34,6 +43,11 @@ one more feed for the board. Your node also opens on a new page, with its Now, P
 - **29 Dec: a page of your own keeps what you are typing.** A name you have half written stays while the page draws itself
   again, and only on the page you wrote it on. A place you took off can come back as long as there is room for it, and
   the page tells you when there is none.
+- **30 Dec: new drawings on Now, the Wall and Node.** On Now, a figure for the whole area covers every cell, one
+  read in the house sits on the small cell in the middle, and the wind has a mark on the side it comes from. On the
+  Wall the sheets land in a pile, with figures you can read from across the room. On Node a line joins each source
+  to your node, and your node to each way out that is set up. Each sensor has a cell round it for every kind of
+  reading it sends.
 
 - **27 Dec: your own pages work on the new page too.** Press **+** after the doors at `/?layout=next`. A page there is a
   list of layers, each with its sheet, and it is the same page you had on the earlier one. See

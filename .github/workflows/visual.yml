@@ -1,6 +1,6 @@
 name: visual
 # The visual gate, the one part of CI that needs Macs. GitHub gives this organisation five at a time and the gate
-# takes all five, so a pull request does not start it on every push. It starts when somebody asks, once the review
+# takes them all, so a pull request does not start it on every push. It starts when somebody asks, once the review
 # is settled: gh run rerun <the number of this run>. A new push is a new run, so it has to be asked for again.
 # On main and on a tag it runs by itself. docs/WORKFLOW.md says the same for whoever opens the pull request.
 on:
@@ -45,16 +45,19 @@ jobs:
   # macOS and 45.0% on ubuntu-latest, against a limit of 43.7%. One set of numbers has to hold on a
   # laptop and in CI, so CI runs where they were measured.
   #
-  # Five parts side by side, each a few minutes, where the whole gate one after another took twenty. Each part is
-  # named in gate.sh, which runs them all when it is given none; a part name it does not know fails the job.
+  # Six parts, five side by side as that is how many Macs there are, each a few minutes, where the whole gate one
+  # after another took twenty. All but `speed` are named in gate.sh, which runs them all when it is given none; a part
+  # name it does not know fails the job. `speed` is what the page's own check times, on a Mac that does nothing else.
+  # Its first line says PASS, SLOW or NOT TIMED, and docs/WORKFLOW.md says what to do with a NOT TIMED.
   visual:
     needs: request
     name: visual (${{ matrix.part }})
     runs-on: macos-15
     strategy:
       fail-fast: false
+      max-parallel: 5
       matrix:
-        part: [page, overflow-1, overflow-2, doors, place]
+        part: [page, speed, overflow-1, overflow-2, doors, place]
     env:
       DESIGN_KEY: ${{ secrets.PLANETAI_DESIGN_DEPLOY_KEY }}
       FORK: ${{ github.event.pull_request.head.repo.fork || false }}
@@ -93,7 +96,12 @@ jobs:
         if: env.DESIGN_KEY != '' && matrix.part == 'page'
         env:
           PLAYWRIGHT_ENTRY: file://${{ github.workspace }}/planetai-design/node_modules/playwright/index.mjs
-        run: node tools/next_check.mjs
+        run: node tools/next_check.mjs page
+      - name: how fast the new page draws
+        if: env.DESIGN_KEY != '' && matrix.part == 'speed'
+        env:
+          PLAYWRIGHT_ENTRY: file://${{ github.workspace }}/planetai-design/node_modules/playwright/index.mjs
+        run: node tools/next_check.mjs speed
       - name: the report, printed from a made-up place
         if: env.DESIGN_KEY != '' && matrix.part == 'page'
         env:
@@ -102,7 +110,7 @@ jobs:
           command -v pdftocairo || brew install poppler
           node tools/report_check.mjs
       - name: the visual gate
-        if: env.DESIGN_KEY != ''
+        if: env.DESIGN_KEY != '' && matrix.part != 'speed'
         env:
           PAI_DESIGN_REPO: planetai-design
           PAI_OUT: ${{ runner.temp }}/pai-gate

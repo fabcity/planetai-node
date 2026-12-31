@@ -104,10 +104,108 @@ def test_the_sheets_land_one_at_a_time_and_then_the_next_scene_comes():
     assert seen[3][0] != "sheets", seen
 
 
+# three sheets as the node sends them, the sky first and the ground last
+PILE = r"""
+SCENES = [{ ...scene('sheets'), figure: { value: 3, unit: '' }, layers: [
+  { key: 'heat', figure: { value: 29.3, unit: '\u00b0C', dp: 1 }, state: 'live' }, { key: 'air', figure: { value: 16, unit: 'x' }, state: 'model' },
+  { key: 'water', figure: null, state: 'absent' }] }, scene('one')];
+const names = () => [...stage().matchAll(/class="nx-wn">([^<]*)/g)].map(m => m[1]);
+const hand = () => (stage().match(/<div class="nx-whand[^]*?<\/div>/) || [''])[0];
+"""
+
+
+def test_the_sheets_land_from_the_ground_up():
+    got = node(PILE + "await start(); const a = names(); await advance(1500); const b = names(); await advance(1500); out([a, b, names()]);")
+    assert got == [["water"], ["water", "air"], ["water", "air", "heat"]], got
+
+
+def test_the_sheet_that_landed_last_has_its_figure_large():
+    got = node(PILE + "await start(); const a = hand(); await advance(1500); const b = hand(); await advance(1500); out([a, b, hand()]);")
+    assert "water" in got[0] and "nx-whfig" not in got[0], got[0]              # nothing read, so no figure in its place
+    assert re.search(r'nx-whfig"[^>]*>16<', got[1]) and "air" in got[1], got[1]
+    assert re.search(r'nx-whfig"[^>]*>29\.3<', got[2]) and "heat" in got[2] and "live" in got[2], got[2]
+
+
+def test_a_sheet_is_as_thick_as_a_card_and_the_house_is_marked_on_it():
+    many, sides, home = node(PILE + """localStorage.setItem('planetai_act', 'x'); await start(); await advance(3000); const h = stage(), n = r => (h.match(r) || []).length;
+      out([n(/class="nx-wsheet/g), n(/class="nx-wside"/g) + n(/class="nx-wside far"/g), n(/class="nx-wmark"/g)]);""")
+    assert (many, sides, home) == (3, 6, 3), (many, sides, home)
+
+
+def test_a_sheet_takes_more_of_its_colour_the_better_it_was_read():
+    got = node(PILE + """await start(); await advance(3000); out([...stage().matchAll(/class="nx-wsheet[^"]*"[^>]*data-is="([^"]*)"/g)].map(m => m[1]));""")
+    assert got == ["held", "model", "live"], got
+
+
+def test_a_sheet_whose_figure_is_a_models_says_model():
+    """The node sends a model's figure with the state `partial` and `model: true`: the Wall says what Now says."""
+    got = node("""const f = { value: 9, unit: 'x', dp: 0, model: true };
+      ANSWERS.layers = () => ({ layers: ['heat', 'air'].map(layer), as_of: new Real(NOW).toISOString(), kind: 'home' });
+      SCENES = [{ ...scene('sheets'), layers: [{ key: 'heat', figure: f, state: 'partial' }, { key: 'air', figure: { value: 4, unit: 'x' }, state: 'partial' }] }];
+      await start(); await advance(3000); const h = stage(), said = r => [...h.matchAll(r)].map(m => m[1]);
+      out([said(/class="nx-wst"[^>]*>([^<]*)/g), said(/data-is="([^"]*)"/g), said(/class="nx-whword">([^<]*)/g)]);""")
+    assert got == [["partial", "model"], ["partial", "model"], ["model"]], got
+
+
+def test_a_sheet_describes_the_figure_it_holds():
+    """The Wall's answer is lost and the layer moves on to a model's figure: the one in hand keeps its own label, day and word."""
+    kept, new = node("""const f = (value, label, model) => ({ value, unit: 'x', dp: 0, model, label: { en: label } }), day = en => ({ en });
+      const sheet = (figure, when) => [{ ...scene('sheets'), layers: [{ key: 'heat', figure, state: 'live', at: null, when: day(when) }] }];
+      const said = () => [/nx-whfig"[^>]*>([^<]*)/, /nx-whunit">([^<]*)/, /nx-whword">([^<]*)/, /class="nx-wst"[^>]*>([^<]*)/].map(r => (stage().match(r) || [])[1]);
+      SCENES = sheet(f(29, 'in the house', false), '4 Oct'); await start(); await advance(3000);
+      all.wall = 'down'; all.layers = () => ({ layers: [{ ...layer('heat'), figure: f(40, 'in the street', true), time: { word: day('today') } }], as_of: new Real(NOW).toISOString(), kind: 'home' });
+      await advance(6 * 60000); const kept = said();
+      all.wall = () => ({ scenes: sheet(f(40, 'in the street', true), 'today') }); await advance(6 * 60000); out([kept, said()]);""")
+    assert kept == ["29", "x in the house", "live, 4 Oct", "live"], kept
+    assert new == ["40", "x in the street", "model, today", "model"], new
+
+
+def test_a_sheet_keeps_its_day_when_only_the_layers_answer():
+    """The Wall has never answered, so the page makes the sheets from the layers: the figure still says the day it is from."""
+    got = node("""all.wall = 'down';
+      all.layers = () => ({ layers: [{ ...layer('heat'), figure: { value: 29, unit: 'x', dp: 0 }, time: { word: { en: '4 Oct' } } }], as_of: new Real(NOW).toISOString(), kind: 'home' });
+      await start(); await advance(3000); out((stage().match(/nx-whword">([^<]*)/) || [])[1]);""")
+    assert got == "live, 4 Oct", got
+
+
+def test_an_upright_screen_says_what_the_sheet_in_hand_holds_and_its_day():
+    """In its own colour, sheet by sheet as they land. The drawing makes room for the longest line and keeps its size."""
+    said, wide = node(PILE + """innerWidth = 375; innerHeight = 812;
+      const [heat, air, water] = SCENES[0].layers; heat.figure.label = { en: 'años de imágenes de satélite guardadas' }; heat.when = { en: 'today' }; air.when = { en: '4 Oct' }; water.when = { en: 'today' };
+      const said = () => [...stage().matchAll(/<text class="nx-wname( top)?"[^]*?<[/]text>/g)].map(m => (m[1] ? '* ' : '') + m[0].split(/<[^>]*>/).map(t => t.trim()).filter(Boolean).join(' | '));
+      const wide = () => +stage().match(/nx-wart"><svg[^>]*viewBox="[^ ]+ [^ ]+ ([^ ]+)/)[1];
+      await start(); const seen = [said()], w = [wide()]; for (let i = 0; i < 2; i++) { await advance(1500); seen.push(said()); w.push(wide()); } out([seen, w]);""")
+    assert said == [["* water | not read"], ["water | not read", "* air | 16 x | model, 4 Oct"],
+                    ["water | not read", "air | 16 x | model", "* heat | años de imágenes de satélite guardadas | 29.3 \u00b0C | live, today"]], said
+    assert len(set(wide)) == 1 and wide[0] > 673, wide
+
+
+def test_every_sheet_stays_inside_the_drawing_however_many_there_are():
+    for many in (3, 8, 12, 16):
+        got = node("""SCENES = [{ ...scene('sheets'), layers: Array.from({ length: %d }, (_, i) => ({ key: 'x' + i, figure: null, state: 'absent' })) }];
+          await start(); await advance(30000); out([...stage().matchAll(/<g transform="translate\\(([\\d.-]+) ([\\d.-]+)\\)"[^>]*><g class="nx-wsheet/g)].map(m => [+m[1], +m[2]]));""" % many)
+        assert len(got) == many, (many, got)
+        assert min(y for _, y in got) >= 93 and min(x for x, _ in got) >= 175 and max(x for x, _ in got) <= 790, (many, got)
+
+
+def test_the_wind_is_drawn_on_a_screen_that_has_no_token():
+    h = node("""const l = { ...layer('heat'), figure: { value: 4 }, drawing: { kind: 'streams', values: { speed: 4, direction: 90 } } };
+      ANSWERS.layers = () => ({ layers: [l], as_of: new Real(NOW).toISOString(), kind: 'home' }); SCENES = [scene('sheets')]; await start(); out(stage());""")
+    assert h.count('class="nx-leaf"') == 4 and "nx-wplain" not in h, h[:800]
+    assert "--wx:-160px;--wy:0px" in h, h[:800]                                # from the east, so they drift to the west
+
+
 def test_a_scene_that_goes_gives_way():
     got = node("""await start(); await key('ArrowLeft'); await click('nx-wpause'); const a = k(); SCENES = [SHEETS, scene('one')];
       await advance(6 * 60000); out([a, k(), /nx-wscene/.test(stage()) && /class="here"/.test(stage())]);""")
     assert got[0] == "three" and got[1] in ("sheets", "one") and got[2] is True, got
+
+
+def test_a_long_sentence_is_written_smaller():
+    short, long = node("""SCENES = [scene('one', { says: { en: 'x'.repeat(80) } }), scene('two', { says: { en: 'x'.repeat(81) } })];
+      await start(); await click('nx-wpause'); const a = stage(); await key('ArrowRight');
+      out([/nx-wsay much/.test(a), /nx-wsay much/.test(stage())]);""")
+    assert (short, long) == (False, True), (short, long)
 
 
 def test_a_new_scene_before_the_one_on_screen_does_not_move_it():

@@ -103,7 +103,36 @@ console.log(JSON.stringify({full, unsaved, after, back, n: pagesLoad()[0].tiles.
 assert got["full"]["said"] is False and "data-back-place" not in got["full"]["html"], got["full"]["said"]
 assert "24 places is the most" in got["full"]["html"].split("ON THIS PAGE")[0], "a full page says why the place cannot come back"
 assert got["unsaved"] is False and got["after"] and got["back"] is True and got["n"] == 23, got
+# a page past the fourth is not one this page shows, and it is counted all the same
+got = node("""const many = n => Array.from({length: n}, (_, i) => ({key: 'k|' + i, kind: 'value', w: 1})), me = n => ({id: 'x-ab12', name: 'X', tiles: many(n)});
+pagesSave([me(24)]); NXPages.drop('x-ab12', 3); pagesSave([...'abcd'].map(c => ({id: c, name: c, tiles: []})).concat(me(24)));
+console.log(JSON.stringify([NXPages.restore('x-ab12'), JSON.parse(STORE['planetai_pages_v1'])[4].tiles.length]));""")
+assert got == [False, 24], got
+# what the page cannot read is not drawn, and stays where it is while the places around it move
+got = node("""const t = k => ({key: k, kind: 'value', w: 1}), keys = () => pagesLoad()[0].tiles.map(x => (x && x.key) || 0);
+pagesSave([{id: 'x-ab12', name: 'X', tiles: [null, t('a|1'), {odd: 1}, t('b|2'), t('c|3')]}]);
+NXPages.move('x-ab12', 1, -1); const moved = keys(); NXPages.drop('x-ab12', 1); const dropped = keys();
+NXPages.restore('x-ab12'); const back = keys(); NXPages.move('x-ab12', 2, 1); console.log(JSON.stringify([moved, dropped, back, keys()]));""")
+assert got == [[0, "b|2", 0, "a|1", "c|3"], [0, "b|2", 0, "c|3"], [0, "b|2", 0, "a|1", "c|3"], [0, "b|2", 0, "a|1", "c|3"]], got
 print("  · a place that could not go back can still be brought back")
+
+got = node("""NX.data.issues.metrics.m_fine = {issue: 'aa', label: 'fine'};
+NX.data.issues.issues = {aa: {metric: 'm_one', headline: 'yard', stack: {yard: {value: 3, sensors: ['ours', 'ours-2']}}}};
+pagesSave([{id: 'a-ab12', name: 'A', tiles: []}]); const at = d => `2026-01-0${d}T00:00:00Z`, row = (sensor_id, metric, d) => ({sensor_id, metric, ts: at(d)});
+const adds = rows => { NXPages.add('a-ab12', 'one', rows); return pagesLoad()[0].tiles.pop().key; };
+const all = [row('theirs', 'm_fine', 5), row('theirs', 'm_one', 4), row('ours', 'm_fine', 3), row('ours', 'm_one', 1), row('ours-2', 'm_one', 2)];
+const got = {all: adds(all), away: adds(all.filter(r => r.sensor_id === 'theirs')), other: adds(all.filter(r => r.metric === 'm_fine'))};
+NXPages.add('a-ab12', 'one', all); NXPages.drop('a-ab12', 0); got.said = NXPages.html('a-ab12');
+pagesSave([{id: 'a-ab12', name: 'A', tiles: [{key: 'x|m_lost', kind: 'value', w: 1}]}]); NXPages.drop('a-ab12', 0); got.box = NXPages.html('a-ab12');
+const full = Array.from({length: 24}, () => ({key: 'x|m_two', kind: 'value', w: 1})); pagesSave([{id: 'f-ab12', name: 'F', tiles: [...full, {key: 'x|m_two', kind: 'value', w: 1}]}]);
+NXPages.drop('f-ab12', 0); got.full = NXPages.html('f-ab12'); console.log(JSON.stringify(got));""")
+assert got["all"] == "ours-2|m_one", ("the box takes the reading the sheet's own figure stands on, not the newest of any kind", got["all"])
+assert got["away"] == "theirs|m_one", ("without a station of that figure, the figure's own kind of reading", got["away"])
+assert got["other"] == "ours|m_fine", ("without that kind of reading, the figure's own station", got["other"])
+assert "One &lt;b&gt; was taken off." in got["said"] and "One <b>" not in got["said"], "the line names the layer that was taken off, escaped"
+assert "lost &lt;b&gt; was taken off." in got["box"], "a box that no layer holds is named by its reading"
+assert "Two was taken off." in got["full"] and "data-back-place" not in got["full"], "and on a full page too"
+print("  · a layer added here is the reading its sheet shows, and the line that brings it back names it")
 
 got = node("""pagesSave([{id: 'a-ab12', name: 'A', tiles: []}, {id: 'b-ab12', name: 'B', tiles: []}]);
 await fire('DOMContentLoaded'); const wait = () => new Promise(r => setTimeout(r, 30)), el = ELS['nx-p'], typed = {id: 'nx-pg-name', tagName: 'INPUT', value: 'half typed', defaultValue: 'A', dataset: {}};

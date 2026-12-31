@@ -61,7 +61,7 @@ def shaped(out):
             # a pack's own scene has its name in the title and no other source to give
             assert all(s[field].values()) or (field == "src" and s["k"].startswith(("issue-", "section-"))), (s["k"], field)
         for x in s["layers"]:
-            assert set(x) == {"key", "figure", "state", "at"}, x
+            assert set(x) == {"key", "figure", "state", "at", "when"}, x
         drawn(s)
 
 
@@ -180,6 +180,10 @@ dots_ = len(by_k(some)["around"]["data"]["dots"])
 assert dots_ == len(W["stations"]) and f"one of the {dots_} stations" in says_of(some, "around"), says_of(some, "around")
 assert "Another 3 sent no figure." in says_of(some, "around"), says_of(some, "around")
 assert "Another" not in says_of(out, "around"), says_of(out, "around")
+# the dots are the stations and the source counts the sensors, so the source says what they are for
+src_ = by_k(out)["around"]["src"]
+assert re.fullmatch(r"the figure is from \d+ sensors", src_["en"]), src_
+assert re.fullmatch(r"angkanya dari \d+ sensor", src_["id"]) and re.fullmatch(r"la cifra es de \d+ sensores", src_["es"]), src_
 none_in = {**W["island"], "items": W["island"]["items"] + [{"place": "zz", "pm25": None}]}
 isle = scenes.scenes({**W, "island": none_in}, [], ISSUES, NOW, "home")
 n_isle = len(by_k(isle)["island"]["data"]["dots"])
@@ -205,6 +209,18 @@ RD = {"metric": "zz_gust", "value": 6.5, "unit": "m/s", "dp": 1, "status": "on_t
 both = [{"key": "zz", **NEW, "stack": dict.fromkeys(NEW["stack"]), "readouts": [RD]}, {**section, "readouts": [RD]}]
 own = by_k(scenes.scenes(W, [], ISSUES + both, NOW, "home"))
 assert "issue-zz" in own and "section-zz-counts" not in own, sorted(own)
+# only the reading a drawn scene tells is left out: the section's others stay, and so does another source's equal figure
+RD2 = {**RD, "metric": "zz_calm", "value": 2, "unit": "h", "dp": 0}
+kept = by_k(scenes.scenes(W, [], ISSUES + [both[0], {**section, "readouts": [RD, RD2]}], NOW, "home"))
+assert figures(kept["section-zz-counts"]) == [(2, "h")] and kept["section-zz-counts"]["figure"]["value"] == 2, kept
+for apart in ({"source": "another"}, {"unit": "km/h"}):
+    own = by_k(scenes.scenes(W, [], ISSUES + [both[0], {**section, "readouts": [{**RD, **apart}]}], NOW, "home"))
+    assert "section-zz-counts" in own, (apart, sorted(own))
+# a reading looked at for a scene that is not drawn has been told by nobody
+WAVE = {"metric": "wave_period_s", "value": 9.5, "unit": "s", "dp": 1, "status": "on_time", "at": NOW.isoformat(),
+        "label": {"en": "period", "id": "periode", "es": "periodo"}}
+wall_ = scenes._Wall(W, [], [{"key": "zz", **NEW, "readouts": [WAVE]}], NOW)
+assert wall_.readout("zz", "wave_period_s") and not wall_.told, wall_.told
 
 NOTE = {"en": "Things counted from above, once a day. A small one is not seen.", "id": "Benda dihitung dari atas. Lagi.",
         "es": "Cosas contadas desde arriba. Otra."}
@@ -240,11 +256,11 @@ old = copy.deepcopy(ISSUES)
 for i in old:
     i["time"] = {"at": "2026-01-02T03:00:00+00:00", "status": "history"}
 sheets = [{"key": "zz", "figure": {"value": 3, "unit": "u"}, "state": "partial",
-           "time": {"at": "2026-01-02T03:00:00+00:00", "status": "history"}}]
+           "time": {"at": "2026-01-02T03:00:00+00:00", "status": "history", "word": {"en": "2 Jan"}}}]
 left = scenes.scenes(W, sheets, old, NOW, "home")
 assert [s["k"] for s in left] == ["sheets"], [s["k"] for s in left]
 assert left[0]["layers"] == [{"key": "zz", "figure": {"value": 3, "unit": "u"}, "state": "partial",
-                              "at": "2026-01-02T03:00:00+00:00"}], left[0]["layers"]
+                              "at": "2026-01-02T03:00:00+00:00", "when": {"en": "2 Jan"}}], left[0]["layers"]
 print("  - with everything stale one scene is left, the sheets with their days")
 
 # ---------------------------------------------------------------- the route, on a database
@@ -315,6 +331,10 @@ assert mine["feels"]["figure"] == {"value": float(IN_FELT), "unit": "°C"} and m
 assert re.search(r"under 35° for 0 of the last (\d+) hours, the street went past it for \1\.",
                  mine["day"]["says"]["en"]), mine["day"]["says"]["en"]
 assert mine["tomorrow"]["word"] == "model" and mine["tomorrow"]["figure"] == {"value": 24, "unit": "h"}, mine["tomorrow"]
+# Now says tomorrow by the forecast, so the Wall says what this one goes by
+for loc, by in (("en", "If tomorrow goes like this week, "), ("id", "Kalau besok seperti minggu ini, "),
+                ("es", "Si mañana es como esta semana, ")):
+    assert mine["tomorrow"]["says"][loc].startswith(by), mine["tomorrow"]["says"]
 assert mine["kilometre"]["figure"]["value"] == 1, mine["kilometre"]
 assert "1 of" in mine["kilometre"]["says"]["en"] and "in 1." in mine["kilometre"]["says"]["en"], mine["kilometre"]
 print("  - the route: the first seven scenes in order, from the node's own readings")
@@ -388,7 +408,7 @@ open_hours = hours_with("zz-open-probe")
 open_felt = f"{engine.apparent(21.0, 60):.1f}"
 assert theirs["feels"]["figure"]["value"] == float(open_felt), ("a private channel reaches a stranger", theirs["feels"])
 assert theirs["day"]["figure"]["value"] == open_hours and theirs["line"]["figure"]["value"] == 0, (open_hours, theirs["day"], theirs["line"])
-assert "should stay under" in theirs["tomorrow"]["says"]["en"], ("a private week reaches a stranger", theirs["tomorrow"])
+assert re.search(r"this week, [a-z ]+ stays? under \d+°\.$", theirs["tomorrow"]["says"]["en"]), ("a private week reaches a stranger", theirs["tomorrow"])
 text = told(list(theirs.values()))
 for secret in (OUT_FELT, "zzwell", "zz-open"):
     assert secret not in text, ("a private figure or a station's name", secret, text[max(0, text.find(secret) - 200):text.find(secret) + 80])

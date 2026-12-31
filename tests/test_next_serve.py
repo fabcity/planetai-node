@@ -135,6 +135,14 @@ def reach(cut):
     return max(abs(v) for path in cut["polygons"] + cut["lines"] for p in path for v in p)
 
 
+def written(base):
+    """A community's report says what each of its cells holds and what they hold together, from the ground the page draws."""
+    code, said = ask(base, "/report/write", {})
+    assert code == 200, (code, said)
+    assert said["where"]["places"] and all("roof" in p and "green" in p for p in said["where"]["places"]), said["where"]["places"]
+    assert set(said["where"]["ground"]) >= {"roof", "green"}, said["where"]["ground"]
+
+
 def several(base, cells=7, only="There are shapes for 1 of the 7 cells."):
     """A node with several cells has no square. With seven, three of its shapes are kept for the home cell alone."""
     said = {}
@@ -325,7 +333,7 @@ with ThreadPoolExecutor(8) as pool:
     sets = {(k, p): pool.submit(every, k, p) for k in ("home", "community") for p in ("own", "all", "none")}
     more = [pool.submit(served, "home", "own", several, "", "--cells", "7"),
             pool.submit(served, "community", "own", lambda base: several(base, 19, None), "", "--cells", "19"), pool.submit(served, "home", "all", answers), pool.submit(served, "community", "own", nobody_answers),
-            pool.submit(served, "home", "own", notes),
+            pool.submit(served, "home", "own", notes), pool.submit(served, "community", "own", written),
             *(pool.submit(served, k, "own", foot) for k in ("home", "community")), pool.submit(served, "home", "none", bare),
             pool.submit(stops_halfway, "server_bind"), pool.submit(stops_halfway, "process_request"), pool.submit(stops_while_writing)]
     held = [pool.submit(served, "home", "own", not_now, "", "--capture", f"node1-2026-10-06-{c}") for c in ("events", "figures")]

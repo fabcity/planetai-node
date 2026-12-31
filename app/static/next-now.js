@@ -291,9 +291,10 @@ const NXNow = (() => {
     if (!l.figure || !l.figure.model || NX.recording()) return '';
     const as_of = NX.data.layers.as_of, had = pasts[l.key];
     if (!had || had.as_of !== as_of) {
-      pasts[l.key] = { as_of, day: had && had.day };
+      const asked = pasts[l.key] = { as_of, day: had && had.day };
       NX.get(`layers/${l.key}/hours`).then(a => {
-        pasts[l.key].day = a && a.hours && a.hours.length ? { ...a, hours: slots(a, as_of) } : null;
+        if (pasts[l.key] !== asked) return;                                 // a newer hour has been asked for since
+        asked.day = a && a.hours && a.hours.length ? { ...a, hours: slots(a, as_of) } : null;
         if (chosen === l.key) draw();
       }).catch(() => {});
     }
@@ -302,8 +303,8 @@ const NXNow = (() => {
   }
   /* one place for every hour of the day, and nothing in the place of an hour that is not in the answer */
   function slots(a, as_of) {
-    const HOUR = 36e5, end = Math.floor(Date.parse(as_of) / HOUR), list = Array(a.of).fill(null);
-    a.hours.forEach(h => { const i = a.of - 1 - end + Math.floor(Date.parse(h.at) / HOUR); if (i in list) list[i] = h.value; });
+    const hour = t => Math.floor(Date.parse(t) / 36e5), end = Math.max(hour(as_of), ...a.hours.map(h => hour(h.at))), list = Array(a.of).fill(null);
+    a.hours.forEach(h => { const i = a.of - 1 - end + hour(h.at); if (i in list) list[i] = h.value; });
     return list;
   }
   /* what stands in the module, and the ask apart from it: a narrow screen shows the ask above the tabs */
@@ -484,6 +485,7 @@ const NXNow = (() => {
     const end = () => document.documentElement.scrollHeight - innerHeight;
     function read() {
       if ($('nx-now').hidden) return;
+      if (held && $(held.id).hidden) held = null;
       if (held) {
         const to = Math.max(0, Math.min(end(), held.top)), there = Math.abs(scrollY - to) < 24;
         if (there) held.there = true;

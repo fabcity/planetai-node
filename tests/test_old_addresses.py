@@ -116,6 +116,17 @@ def test_a_public_link_that_shuts_the_new_pages_routes_opens_the_earlier_page():
         assert node(DOORS_BUILT + shut % (search, answer, "#wall")) == [], (search, answer)
 
 
+def test_a_recording_without_the_sheets_opens_the_earlier_page():
+    """The captures in app/issues/fixtures hold no layers, so the new page has nothing of theirs to draw. The name of the
+    capture goes along, and a page asked for by name stays."""
+    play = "location.search = '%s'; ANSWERS = {'issues/fixtures/a-day': %s}; HISTORY[0] = '%s'; await fire('DOMContentLoaded'); out(GONE); process.exit(0);"
+    old, new = "{health: {node: 'Test node'}, issues: {issues: {}}}", "{health: {node: 'Test node'}, layers: {layers: []}, issues: {issues: {}}}"
+    assert node(DOORS_BUILT + play % ("?fixture=a-day", old, "#wall")) == [["replace", "?fixture=a-day&layout=doors#wall"]]
+    assert node(DOORS_BUILT + play % ("?fixture=a-day", old, "")) == [["replace", "?fixture=a-day&layout=doors#now"]]
+    for search, answer in (("?layout=next&fixture=a-day", old), ("?fixture=a-day", new)):
+        assert node(DOORS_BUILT + play % (search, answer, "#wall")) == [], (search, answer)
+
+
 def test_the_workbench_opened_on_its_own_stays():
     text = (STATIC / "workbench-node.html").read_text()
     assert "location.replace" not in text and "location.assign" not in text, "it would send a person round in a circle"
@@ -158,7 +169,7 @@ def test_node_and_now_go_to_the_part():
     node_at = node("""ANSWERS = {health: {node: 'Test node'}, layers: {layers: [], as_of: '2026-10-06T11:00:00Z'}, issues: {issues: {}}};
       const at = []; for (const id of ['nx-node-around-card', 'nx-node-cells']) document.getElementById(id).scrollIntoView = () => at.push(id);
       HISTORY[0] = '#node/nodes'; await fire('DOMContentLoaded'); await new Promise(r => setTimeout(r, 20));
-      location.hash = '#data/cells'; await new Promise(r => setTimeout(r, 20)); out(at);""", scripts=("next-core.js", "next-node.js"))
+      location.hash = '#data/cells'; await new Promise(r => setTimeout(r, 20)); out(at);""", scripts=("next-core.js", "next-stack.js", "next-node.js"))
     assert node_at == ["nx-node-around-card", "nx-node-cells"], node_at
 
 

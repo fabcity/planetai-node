@@ -344,6 +344,35 @@ console.log(JSON.stringify([[null, 'ring', 'yard'].map(lit), /nx-hex|nx-mid/.tes
 assert r == [[[], ["ring"], []], False, ["true", "false"]], ("a sheet lights a distance nobody measured, an empty sheet is not empty, or the open layer is not the pressed one", r)
 print("  · six kinds of sheet, each with one plain hexagon where it has a figure and no shape the node did not send")
 
+# the wind is drawn from the speed and the direction the node sent: a leaf for each km/h, blowing from the mark on the ring
+r = stack("""const wind = (values, over = {}) => { NXStack.draw(EL, [L('one', false, {drawing: {kind: 'streams', href: null, values}, ...over})], null); const h = EL.innerHTML;
+  const pts = d => [...d.matchAll(/(-?[\\d.]+) (-?[\\d.]+)/g)].map(m => [+m[1], +m[2]]), mid = d => { const p = pts(d); return [0, 1].map(i => p.reduce((s, q) => s + q[i], 0) / p.length); };
+  const leaves = [...h.matchAll(/class="nx-leaf" d="([^"]*)"/g)].map(m => pts(m[1])), from = /class="nx-from[^"]*" d="([^"]*)"/.exec(h);
+  const span = i => Math.max(...leaves.flat().map(p => p[i])) - Math.min(...leaves.flat().map(p => p[i]));
+  return {n: leaves.length, ring: h.includes('nx-rim'), calm: h.includes('nx-from calm'), hex: h.includes('nx-hex'), from: from && mid(from[1]).map(Math.round),
+    long: leaves.length ? leaves.map(l => [0, 1].map(i => Math.max(...l.map(p => p[i])) - Math.min(...l.map(p => p[i])))) : [], out: leaves.flat().every(p => Math.hypot(...p) <= 1000)}; };
+console.log(JSON.stringify([wind({speed: 7.4, direction: 0}), wind({speed: 7.4, direction: 90}), wind({speed: 0, direction: 90}), wind({speed: 7, direction: null}), wind({speed: null, direction: 90}), wind(undefined), wind({speed: 7, direction: 90}, {figure: null})]))""")
+assert [x["n"] for x in r] == [7, 7, 0, 0, 0, 0, 0], ("not a leaf for each km/h, or leaves with no wind sent", [x["n"] for x in r])
+assert r[0]["from"] == [0, -1000] and r[1]["from"] == [1000, 0], ("the wind does not come from where the node says", r[0]["from"], r[1]["from"])
+assert all(h > 3 * w for w, h in r[0]["long"]) and all(w > 3 * h for w, h in r[1]["long"]), ("the leaves do not lie along the wind", r[0]["long"], r[1]["long"])
+assert r[0]["out"] and r[1]["out"] and not r[0]["hex"], ("a leaf leaves the ring, or the wind lies over a lit cell", r[:2])
+assert r[2]["ring"] and r[2]["calm"] and not r[0]["calm"], ("still air is not said on the ring", r[2])
+assert all(x["hex"] and not x["ring"] for x in r[3:6]) and not r[6]["ring"] and not r[6]["hex"], ("wind is drawn that the node did not send", r[3:])
+print("  · the wind is a leaf for each km/h, along the direction the node sent, and none where it sent nothing")
+
+# a figure is laid on the ground it was read for: the house inside its cell, or every cell when it is the area's
+r = stack("""const on = (stack, over = {}) => { NX.data.issues = {issues: {k: {stack}}}; NXStack.draw(EL, [L('one', false, {issue: 'k', ...over})], null); const h = EL.innerHTML; return ['nx-room', 'nx-tiles wide', 'nx-hex'].map(c => h.includes(`class="${c}"`)); };
+const v = {value: 1};
+console.log(JSON.stringify([on({room: v, yard: v}), on({yard: v}), on({region: v}), on({ring: v, yard: null}), on({room: {value: null}, region: v}), on({room: v}, {figure: null}), on({region: v}, {figure: null})]))""")
+assert r == [[True, False, True], [False, False, True], [False, True, True], [False, True, True], [False, True, True], [False, False, False], [False, False, False]], ("a figure is not on the ground it was read for", r)
+print("  · the house is marked inside its cell when it is read, and every cell when only the area is")
+
+# how a sheet's figure came is on the sheet too: live, a model's, or neither
+r = stack("""const is = o => { NXStack.draw(EL, [L('one', false, o)], null); return (/<svg class="nx-sheet"[^>]* data-is="(\\w+)"/.exec(EL.innerHTML) || [])[1] || null; };
+console.log(JSON.stringify([is({}), is({figure: {value: 1, unit: '', dp: 0, model: true, label: null}}), is({state: 'partial'}), is({state: 'absent', figure: null})]))""")
+assert r == ["live", "model", "partial", "held"], ("a sheet does not say how its figure came", r)
+print("  · a sheet is tinted by how its figure came")
+
 # a sheet drawn as hexagons carries one even grid to its edges, with the node's own cell marked and nothing else lit
 r = stack("""const grid = (kind, over = {}) => { NXStack.draw(EL, [L('one', false, {drawing: {kind, href: null}, ...over})], null); const h = EL.innerHTML, d = (/class="nx-tiles" d="([^"]*)"/.exec(h) || [])[1] || '';
   const at = [...d.matchAll(/(-?\\d+) (-?\\d+)/g)].map(m => [+m[1], +m[2]]);
@@ -378,7 +407,7 @@ print("  · a sheet draws the square of ground the node serves out to its own ed
 r = stack(FRAMES + """(async () => { const two = [S('one', 'outlines', 'green'), S('two', 'outlines', 'buildings')];
   NXStack.draw(EL, two, null); ok['frame/green?sheet=1'][0]({half: null, outline: CELL, polygons: [[[0, 0], [100, 0], [100, 100]]], lines: []}); ok['frame/buildings?sheet=1'][1](no(404)); await beat(); NXStack.draw(EL, two, null);
   const first = [asked.map(a => a[0]), tag(/<path class="nx-cells"[^>]*>/).d, (EL.innerHTML.match(/nx-hex/g) || []).length];
-  asked.length = 0; NXStack.draw(EL, [S('one', 'outlines', 'roads')], null); ok['frame/roads?sheet=1'][1](no(403)); await beat(); NXStack.draw(EL, [S('one', 'outlines', 'roads')], null);
+  asked.length = 0; NXStack.draw(EL, [S('one', 'outlines', 'roads')], null); ok['frame/roads?sheet=1'][1](no(403)); await beat(); NX.data.layers = {}; NXStack.draw(EL, [S('one', 'outlines', 'roads')], null);
   console.log(JSON.stringify([...first, asked.map(a => a[0])])); })()""")
 assert r[0] == ["frame/green?sheet=1", "frame/buildings?sheet=1"], ("a shape is asked twice, or a missing one is asked again", r[0])
 assert r[1].startswith("M0 -1180L944 590") and r[2] == 1, ("the cell is not as large as the sheet takes, or a missing shape is not plain", r[1:])
@@ -399,6 +428,26 @@ assert r[:3] == [[True, True], [True, True], 2], ("a drawing is dropped or asked
 assert r[3:6] == [[False, False], 4, ["blob:the-node/1"]], ("a screen that was locked keeps the drawings it had while it was open", r)
 assert r[6:] == [[False, False], [True, False]], ("a drawing asked before the refusal is drawn after it, or one still open to the screen is not asked again", r)
 print("  · a screen that may see less gives back the drawings it was sent")
+
+# a drawing that did not come is asked for once in a round, however often the sheet is drawn, and an old answer says nothing about a newer asking
+r = stack(FRAMES + """(async () => { const G = 'frame/green?sheet=1', l = S('one', 'outlines', 'green'), out = [], face = () => { NXStack.face(l); return NXStack.waits(l); };
+  NX.data.layers = {}; out.push(face()); for (let i = 0; i < 6; i++) { ok[G][1](no(500)); await beat(); out.push(face()); } out.push(asked.length);
+  NX.data.layers = {}; out.push(face(), asked.length); ok[G][1](no(404)); await beat(); NX.data.layers = {}; out.push(face(), asked.length); console.log(JSON.stringify(out)); })()""")
+assert r == [True] + [False] * 6 + [1, True, 2, False, 2], ("a drawing that failed is asked for again before the next round, or never", r)
+r = stack(FRAMES + """(async () => { const G = 'frame/green?sheet=1', l = S('one', 'outlines', 'green'), out = [], turn = (phase, viewOnly) => { Object.assign(NX.state, {phase, viewOnly}); NX.emit('data', NX.data); };
+  NX.data.layers = {}; turn('ready', false); NXStack.face(l); const old = ok[G]; turn('refused', true); turn('ready', true); NXStack.face(l); out.push(asked.length, NXStack.waits(l));
+  old[1](no(500)); await beat(); out.push(NXStack.waits(l)); NXStack.face(l); out.push(asked.length); ok[G][0]({half: 1000, outline: CELL, polygons: [], lines: []}); await beat(); out.push(NXStack.waits(l));
+  console.log(JSON.stringify(out)); })()""")
+assert r == [2, True, True, 2, False], ("an answer to an asking given up ends the wait for the newer one", r)
+r = stack(FRAMES + """(async () => { const G = 'frame/green?sheet=1', l = S('one', 'outlines', 'green'), out = [];
+  NX.data.layers = {}; NXStack.face(l); NX.data.layers = {}; ok[G][1](no(500)); await beat(); NXStack.face(l); out.push(asked.length, NXStack.waits(l)); console.log(JSON.stringify(out)); })()""")
+assert r == [2, True], ("a failure from the round before stops this round from asking", r)
+r = stack(FRAMES + """(async () => { const G = 'frame/green?sheet=1', l = S('one', 'outlines', 'green'), out = []; let told = 0; NX.on('sheets', () => told++);
+  NX.data.layers = {}; NXStack.draw(EL, [l], null); ok[G][1](no(500)); await beat(); out.push(asked.length, told);
+  NX.data.layers = {}; NXStack.draw(EL, [l], null); NX.data.layers = {}; ok[G][1](no(500)); await beat(); out.push(asked.length, told, NXStack.waits(l));
+  ok[G][1](no(500)); await beat(); out.push(asked.length, told, NXStack.waits(l)); console.log(JSON.stringify(out)); })()""")
+assert r == [1, 0, 3, 1, True, 3, 1, False], ("a failure from the round before leaves the sheet plain until something else draws it", r)
+print("  · a drawing that did not come is asked for once in a round")
 
 # how far the picture reaches comes in its header, and a node that does not say so has sent the cells' own
 r = node(NODE + """const sent = half => { globalThis.fetch = async () => ({ ok: true, status: 200, headers: new Headers(half), blob: async () => 'the pixels' }); return NX.get('frame/picture?sheet=1', {as: 'picture'}); };
@@ -573,6 +622,16 @@ assert r[0] == 2 and "last day: 1.0 to 5.0" in r[1] and "line at 3" in r[1], ("t
 assert r[2:] == [1, 1], ("the same day is asked for again on every redraw", r)
 r = now(LASTDAY.replace("MODEL", "false"))
 assert r[2:] == [0, 0], ("a layer nobody modelled asked for hours", r)
+# the node writes the time of its page and then answers the hours: one read in between is the newest of the day
+LATE = LASTDAY.replace("MODEL", "true").replace("hours: [", "hours: [{at: hour(0), value: 3}, {at: hour(-1), value: 2}, ")
+r = now(LATE.replace("(path.match(/M/g) || []).length", "(path.match(/[ML]/g) || []).length"))
+assert r[0] == 6, ("an hour newer than the page is left out of the last day", r)
+# an answer for an hour that has passed comes after the newer one, and does not take its place
+r = now(LASTDAY.replace("MODEL", "true").split("show(d); NX.emit")[0] + """const held = [], get = NX.get; NX.get = p => (p === 'layers/other/hours' ? new Promise(r => held.push(r)) : get(p));
+const says = v => ({key: 'other', unit: 'm', dp: 1, model: true, line: 9, low: v, high: v, heard: 2, of: 24, hours: [{at: hour(2), value: v}, {at: hour(1), value: v}]});
+show(d); NX.emit('layer', 'other'); await wait(); d.layers.as_of = hour(-1); show(d); await wait();
+held[1](says(7)); await wait(); held[0](says(5)); await wait(); show(d); await wait(); console.log(JSON.stringify([held.length, text(out())]))""")
+assert r[0] == 2 and "7.0 throughout" in r[1] and "5.0 throughout" not in r[1], ("a late answer took the newer one's place", r)
 print("  · a layer from a model shows its last day, and an hour that is missing leaves a gap")
 
 ALONE = """const alone = (hour, silent) => { const d = """ + D() + """, l = d.layers.layers.find(x => x.key === 'other'); NX.state.phase = silent ? 'silent' : 'live';
@@ -830,6 +889,43 @@ got = written_page("""
 """, report={**REPORT, "where": {**REPORT["where"], "ground": {}, "places": [{"state": "read"}, {"state": "read", "roof": 12}]}})
 assert "Where it is" in got["html"] and "All the cells" not in got["html"], "ground with no share prints a label with nothing after it"
 assert "roofs 12%" in got["html"] and "<li></li>" not in got["html"], "a cell with no share is a number with nothing after it"
+
+got = written_page("""console.log(JSON.stringify(el('rp-sheet').innerHTML));""", report={**REPORT, "figures": [
+    {"name": "The year of the first count", "value": 2016, "unit": "", "at": "2026-10-01", "state": "held", "model": False},
+    {"name": "Buildings", "value": 12345, "unit": "", "at": "2026-10-01", "state": "held", "model": False}]})
+assert "<dd>2016 " in got and "<dd>12,345 " in got, "a year is printed as a year, and a thousand gets its comma from ten thousand on, as in the sentences"
+got = written_page("""console.log(JSON.stringify(el('rp-sheet').innerHTML));""", report={**REPORT, "tz": "America/New_York", "figures": [
+    {"name": "Trees", "value": 12, "unit": "%", "at": "2026-10-01", "state": "live", "model": False},
+    {"name": "Dust", "value": 41.0, "unit": "u", "at": "2026-12-27T02:00:00+00:00", "state": "live", "model": False}]})
+assert "1 October 2026" in got and "30 September" not in got, "a day with no hour is read as midnight somewhere else"
+assert "26 December 2026" in got, "a time is not on the node's own clock"
+print("  · a figure known by its day keeps that day, whatever the zone")
+
+got = written_page("""
+  const hold = ANSWERS['report/write'], bodies = () => CALLS.map(([, o]) => JSON.parse(o.body).rooms);
+  ANSWERS['report/write'] = 'down'; await press('rp-rooms'); ANSWERS['report/write'] = hold; await press('rp-again');
+  console.log(JSON.stringify({ asked: bodies(), key: el('rp-rooms').textContent }));
+""")
+assert got == {"asked": [True, False, True], "key": "Without the rooms"}, ("a choice the node never answered is kept", got)
+print("  · the rooms change only when the node has answered")
+
+got = written_page("""
+  const hold = ANSWERS['report/write'], keys = () => ['rp-rooms', 'rp-again'].map(id => !!el(id).disabled); let go; const wait = new Promise(r => { go = r; });
+  const before = keys(); ANSWERS['report/write'] = 'down'; const ask = globalThis.fetch; globalThis.fetch = async (...x) => { await wait; return ask(...x); }; document.activeElement = el('rp-rooms');
+  let back = 0; el('rp-rooms').focus = () => { back++; }; const one = press('rp-rooms'); await settle(); const during = keys(); go(); await one;
+  console.log(JSON.stringify({ before, during, after: keys(), back, said: el('rp-status').textContent }));
+""")
+assert got == {"before": [False, False], "during": [True, True], "after": [False, False], "back": 1, "said": "The node did not answer. Try again in a moment."}, ("a key that does nothing looks as if it did", got)
+print("  · while the node writes, the keys that ask it again are off, and the keyboard stays where it was")
+
+got = written_page("""
+  let go; const wait = new Promise(r => { go = r; }); ANSWERS['report/write'] = 'down'; const ask = globalThis.fetch; globalThis.fetch = async (...x) => { await wait; return ask(...x); };
+  document.activeElement = el('rp-rooms'); let back = 0; el('rp-rooms').focus = () => { back++; };
+  const one = press('rp-rooms'); await settle(); document.activeElement = el('rp-print'); go(); await one;
+  console.log(JSON.stringify([back, el('rp-status').textContent]));
+""")
+assert got == [0, "The node did not answer. Try again in a moment."], "the keyboard was taken from the key the reader had moved on to"
+print("  · a reader who moves on while the node writes keeps the keyboard where it went")
 
 got = written_page("""
   STORE.planetai_admin = 'old'; await press('rp-again');

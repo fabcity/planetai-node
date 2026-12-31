@@ -136,6 +136,19 @@ assert not [r for r in layers.latest(cur, False) if r["sensor_id"] in (INDOOR, C
 assert [r["value"] for r in rows if r["sensor_id"] == "zz-tide-cast"] == [1.5], "a forecast was read ahead of now"
 print("  the newest reading: never private, a peer or a facility; only a sensor may be a few minutes ahead")
 
+# a layer may name the sensor that says whose figure it is; an indoor one or one that says nothing gives none
+for sid in ("zz-tide-cast", INDOOR):
+    cur.execute("UPDATE sensors SET meta = %s::jsonb WHERE sensor_id = %s", ('{"attribution": "zz tide office"}', sid))
+cur.execute("UPDATE sensors SET meta = %s::jsonb WHERE sensor_id = %s", ('{"attribution": ["zz"]}', "try-noise-mast"))
+asked = [{"credit_of": x} for x in ("zz-tide-cast", INDOOR, "try-noise-mast", "try-beds-probe", "zz-nobody")] + [{}]
+assert layers.credits(cur, asked) == {"zz-tide-cast": "zz tide office"}, layers.credits(cur, asked)
+assert layers.credits(cur, [{}]) == {}
+manifests = layers.packs.manifests()
+told = [{**d, "credit_of": "zz-tide-cast"} if d["key"] == "noise" else d for d in layers.load(manifests)]
+shown = {x["key"]: x["licence"]["credit"] for x in layers.answer({"issues": {}}, False, told, manifests)[0]["layers"]}
+assert shown.pop("noise") == "zz tide office" and "zz tide office" not in shown.values(), shown
+print("  the credit: from the sensor a layer names, never an indoor one, and only that layer's")
+
 os.environ["NODE_KIND"] = "community"
 ans, by, _ = answer(False)
 assert by["noise"]["usable"]["whole"] is True, by["noise"]["usable"]

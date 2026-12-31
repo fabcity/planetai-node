@@ -11,7 +11,7 @@ const NXStack = (() => {
   const WORDS = { live: 'live', partial: 'partial', absent: 'not read' };
   let open = false, last = null, drawn = null, wired = null;
   let frames = new Map(), may = 0;
-  const pending = new Set();   /* the drawings on their way */
+  const pending = new Map(), lost = new Map();   /* the drawings on their way, and those that did not come in this round */
 
   /* ---- the sheet's plane, seen from a corner: metres from the middle of the node's own cell, x east and y south ---- */
   const HALF = 1180, A = 175, B = 66.5, C = A / (2 * HALF), S = C * B / A;
@@ -37,12 +37,46 @@ const NXStack = (() => {
      themselves on a node that holds several, and the node's own cell in the middle once there is a figure. The cell lights
      when the distance held up in the opened layer is one this layer has a figure for. */
   const plain = (l, lit) => {
+    const blown = l.figure && wind(l);
+    if (blown) return blown;
     const cells = several(), k = cells && HALF / reach(cells), tiled = ['hexagons', 'rings'].includes(kind(l));
-    const grid = !tiled ? '' : cells ? paths('nx-tiles', cells, 'Z', k) : `<path class="nx-tiles" d="${GRID}"/>`;
+    const stack = (l.figure && (issueOf(l) || {}).stack) || {}, read = d => (stack[d] || {}).value != null;
+    /* a figure of the whole area lies on every cell; one read in the house, on the small cell inside the node's own */
+    const tiles = !read('room') && !read('yard') && (read('ring') || read('region')) ? 'nx-tiles wide' : 'nx-tiles';
+    const grid = !tiled ? '' : cells ? paths(tiles, cells, 'Z', k) : `<path class="${tiles}" d="${GRID}"/>`;
     if (!l.figure) return grid && lay(grid);
-    const on = DISTANCES.includes(lit) && ((issueOf(l) || {}).stack || {})[lit];
-    const own = cells ? line(south(middle(cells)).map(p => p.map(v => v * k))) + 'Z' : OWN;
-    return lay(grid + `<path class="nx-hex${on ? ' lit' : ''}"${on ? ` data-distance="${lit}"` : ''} d="${own}"/>`);
+    const on = DISTANCES.includes(lit) && stack[lit];
+    const ring = cells && south(middle(cells)).map(p => p.map(v => v * k)), own = cells ? line(ring) + 'Z' : OWN;
+    const room = !read('room') ? '' : `<path class="nx-room" d="${cells ? line(ring.map(p => p.map(v => v / Math.sqrt(7)))) + 'Z' : hexagon(SMALL)}"/>`;
+    return lay(grid + `<path class="nx-hex${on ? ' lit' : ''}"${on ? ` data-distance="${lit}"` : ''} d="${own}"/>${room}`);
+  };
+
+  /* ---- the wind, from the speed and the direction the node sends: a ring with its north, a hexagon on it where the wind
+     comes from, and inside it one leaf for each unit of speed, slender behind and round in front. Still air is an open
+     hexagon and no leaf. Without both values there is no wind to draw. ---- */
+  const RIM = 1000, MOST = 60;
+  const leaf = (i, n, along, across) => {
+    const step = 1.72 * RIM / Math.max(1, n), wide = Math.min(RIM * .05, step * .34) * .82, u = (i - (n - 1) / 2) * step;
+    const reach = Math.sqrt(Math.max(0, RIM * RIM - u * u)) * .93;
+    const from = -reach * (1 - .34 * ((i * .618) % 1)), to = reach * (1 - .34 * ((i * .382 + .3) % 1)), left = [], right = [];
+    for (let j = 0; j <= 48; j++) {
+      const e = j <= 30 ? j / 30 * .86 : .86 + .14 * Math.sin((j - 30) / 18 * Math.PI / 2);
+      const m = u + RIM * .028 * Math.sin(e * 5.4 + i * 1.9), t = from + (to - from) * e;
+      const z = wide * (e > .86 ? Math.sqrt(Math.max(0, 1 - ((e - .86) / .14) ** 2)) : (e / .86) ** .9);
+      const at = v => [along[0] * t + across[0] * v, along[1] * t + across[1] * v];
+      left.push(at(m + z)); right.unshift(at(m - z));
+    }
+    return `<path class="nx-leaf" d="${line([...left, ...right])}Z"/>`;
+  };
+  const wind = l => {
+    const { speed, direction } = (l.drawing || {}).values || {};
+    if (kind(l) !== 'streams' || !Number.isFinite(speed) || !Number.isFinite(direction) || speed < 0) return '';
+    const a = direction * Math.PI / 180, along = [-Math.sin(a), Math.cos(a)], across = [Math.cos(a), Math.sin(a)], n = Math.min(MOST, Math.round(speed));
+    const ticks = [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([x, y]) => line([[x * RIM, y * RIM], [x * RIM * 1.08, y * RIM * 1.08]])).join('');
+    return lay(`<path class="nx-rim" d="M0 ${-RIM}A${RIM} ${RIM} 0 1 1 0 ${RIM}A${RIM} ${RIM} 0 1 1 0 ${-RIM}Z"/><path class="nx-ticks" d="${ticks}"/>`
+      + `<g class="nx-blown" style="--wx:${Math.round(along[0] * 160)}px;--wy:${Math.round(along[1] * 160)}px">${Array.from({ length: n }, (_, i) => leaf(i, n, along, across)).join('')}</g>`
+      + `<path class="nx-from${n ? '' : ' calm'}" d="${hexagon(68, -along[0] * RIM, -along[1] * RIM)}"/>`)
+      + `<text class="nx-north" x="${(C * RIM * 1.16 + 9).toFixed(1)}" y="${(-S * RIM * 1.16 - 3).toFixed(1)}">N</text>`;
   };
 
   /* ---- the node's own shapes. A frame holds metres from the middle of the node's own cell, east then north: the cells'
@@ -90,20 +124,24 @@ const NXStack = (() => {
      leaves the sheet plain, and a shape the node says it does not have is not asked for again. */
   function framed(href, pixels) {
     if (NX.recording() || !/^\/(?!\/)/.test(href)) return null;
-    if (!frames.has(href)) {
-      const kept = frames;
+    if (!frames.has(href) && lost.get(href) !== NX.data.layers) {
+      const kept = frames, round = NX.data.layers;
+      const show = () => {
+        if (drawn) draw(drawn.el, drawn.layers, drawn.chosen, drawn.lit);
+        NX.emit('sheets');     /* for a stack that is not Now's */
+        NX.emit('frame');                                /* the Wall draws the same sheets */
+      };
+      let late = false;                                    /* it failed after a newer round had begun: that round asks for itself */
       kept.set(href, null);
-      pending.add(href);
+      pending.set(href, kept);
       NX.get(href.slice(1) + '?sheet=1', pixels ? { as: 'picture' } : {})
         .then(got => {
           if (kept !== frames) return;                     /* the screen was locked while this was on its way */
           kept.set(href, pixels ? { src: URL.createObjectURL(got.pixels), half: got.half } : got);
-          if (drawn) draw(drawn.el, drawn.layers, drawn.chosen, drawn.lit);
-          NX.emit('sheets');     /* for a stack that is not Now's */
-          NX.emit('frame');                                /* the Wall draws the same sheets */
+          show();
         })
-        .catch(e => { if (e.status !== 404) kept.delete(href); })
-        .finally(() => pending.delete(href));
+        .catch(e => { if (e.status !== 404) { kept.delete(href); if (kept === frames) { lost.set(href, round); late = round !== NX.data.layers; } } })
+        .finally(() => { if (pending.get(href) === kept) pending.delete(href); if (late) show(); });   /* an older asking says nothing about the newer */
     }
     return frames.get(href);
   }
@@ -113,7 +151,7 @@ const NXStack = (() => {
     const href = l.figure && (l.drawing || {}).href, k = kind(l), frame = href && framed(href, k === 'picture');
     return (frame && (k === 'picture' ? pictured(frame, at) : shapes(frame, k))) || plain(l, lit);
   };
-  const sheet = (attr, inside, k = '') => `<svg class="nx-sheet" viewBox="${-A} ${-B} ${2 * A} ${2 * B}" aria-hidden="true" focusable="false"${k ? ` data-kind="${k}"` : ''}>`
+  const sheet = (attr, inside, k = '', is = '') => `<svg class="nx-sheet" viewBox="${-A} ${-B} ${2 * A} ${2 * B}" aria-hidden="true" focusable="false"${k ? ` data-kind="${k}"` : ''}${is ? ` data-is="${is}"` : ''}>`
     + `<path class="nx-plate" ${attr} d="${SHEET}"/>${inside}<path class="nx-edge" d="${SHEET}"/></svg>`;
   /* The upright lines between a sheet and the one under it: the node's own place, and the two side corners. */
   const RISE = '<svg class="nx-rise" aria-hidden="true" focusable="false"><line class="nx-side" x1="0" y1="0" x2="0" y2="100%"/>'
@@ -157,7 +195,7 @@ const NXStack = (() => {
   }
   const layer = (l, lit, chosen, at) => ({
     colour: l.colour, on: l.key === chosen, gone: !l.figure,
-    inside: sheet(`data-layer="${esc(l.key)}"`, onSheet(l, l.key === chosen && lit, at) + (l.figure ? `<path class="nx-mid" d="${mark(3)}"/>` : ''), kind(l)) + key(l, l.key === chosen),
+    inside: sheet(`data-layer="${esc(l.key)}"`, onSheet(l, l.key === chosen && lit, at) + (l.figure ? `<path class="nx-mid" d="${mark(3)}"/>` : ''), kind(l), badged(word(l))) + key(l, l.key === chosen),
   });
   const rest = hidden => ({
     colour: '', on: false, gone: true,
@@ -201,10 +239,24 @@ const NXStack = (() => {
   const cut = (l, cuts) => {
     frames = new Map(Object.entries(cuts || {}));
     const k = kind(l), f = l.figure && k !== 'picture' && frames.get((l.drawing || {}).shape);
-    return sheet('', ((f && shapes(f, k)) || plain(l, '')) + (l.figure ? `<path class="nx-mid" d="${mark(3)}"/>` : ''), k);
+    return sheet('', ((f && shapes(f, k)) || plain(l, '')) + (l.figure ? `<path class="nx-mid" d="${mark(3)}"/>` : ''), k, badged(word(l)));
   };
   /* whether a sheet's drawing is still on its way */
   const waits = l => !!l.figure && pending.has((l.drawing || {}).href);
   /* `face` is one sheet's drawing alone, for a screen that lays the sheets out its own way */
-  return { draw, sheets, badge: w => badge(badged(w)), face: l => onSheet(l, ''), waits, cut };
+  /* ---- the colour and the name of a kind of reading: its layer's, as the node sends them ---- */
+  const metrics = () => ((NX.data || {}).issues || {}).metrics || {};
+  const layers = () => ((NX.data || {}).layers || {}).layers || [];
+  const colourOf = key => (layers().find(l => l.issue === key) || layers().find(l => l.key === key) || {}).colour || key || 'ground';
+  const kindName = key => (metrics()[key] || {}).label || key.replace(/_/g, ' ');
+  /* a kind with no issue of its own takes a hue of its own, by its place among such kinds */
+  const OTHER_HUES = ['sky', 'built', 'land', 'sea', 'soil'];
+  function hueOf(m) {
+    const about = metrics()[m] || {};
+    if (about.issue) return colourOf(about.issue);
+    const i = Object.keys(metrics()).filter(k => !metrics()[k].issue).indexOf(m);
+    return i < 0 ? 'ground' : OTHER_HUES[i % OTHER_HUES.length];
+  }
+
+  return { colourOf, kindName, hueOf, metrics, draw, sheets, badge: w => badge(badged(w)), face: l => onSheet(l, ''), wind, read: w => badged(w), waits, cut };
 })();

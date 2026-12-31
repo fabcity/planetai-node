@@ -29,6 +29,10 @@ function address(layout) {
   return `${URL_}/?${q}`;
 }
 
+/* the doors keep their loading screen in the page and switch it off; the phone page takes it out */
+const opened = page => page.waitForFunction(() => { const a = document.querySelector('#asking');
+  return !a || (document.querySelector('.view') && !a.classList.contains('on')); }, null, { timeout: 20000 });
+
 /* One tab on one screen. What it throws, and what it asks another site for, is kept with it. */
 async function open(width, token, layout, hash = '') {
   const ctx = await browser.newContext({ ...SCREENS[width], reducedMotion: 'reduce' });
@@ -47,10 +51,7 @@ async function open(width, token, layout, hash = '') {
     return r.abort();
   });
   await page.goto(address(layout) + hash, { waitUntil: 'load' });
-  /* the doors keep their loading screen in the page and switch it off; the phone page takes it out */
-  await page.waitForFunction(() => { const a = document.querySelector('#asking');
-    return !a || (document.querySelector('.view') && !a.classList.contains('on')); }, null, { timeout: 20000 })
-    .catch(() => errors.push('still loading after 20 seconds'));
+  await opened(page).catch(() => errors.push('still loading after 20 seconds'));
   return { ctx, page, errors, outside };
 }
 
@@ -61,8 +62,13 @@ async function settle(page) {
   await page.waitForTimeout(600);
 }
 
+/* Set up is a page of its own: going there and coming back from it are loads, the other doors a change of hash. */
 async function goTo(page, door) {
-  await page.evaluate(d => { location.hash = d; }, door);
+  const there = await page.evaluate(() => document.body.dataset.view);
+  if (there !== door && (door === 'setup' || there === 'setup')) {
+    await page.goto(`${address(door === 'setup' ? 'setup' : 'doors')}#${door === 'setup' ? '' : door}`, { waitUntil: 'load' });
+    await opened(page);
+  } else await page.evaluate(d => { location.hash = d; }, door);
   await page.waitForFunction(d => document.body.dataset.view === d, door, { timeout: 5000 }).catch(() => {});
 }
 
@@ -99,10 +105,11 @@ async function round(token, tag = '') {
     }
     await tab.ctx.close();
   }), (async () => {
-    /* no layout asked for: a phone is sent on to its own page, and this is where that is seen to happen */
+    /* no layout asked for: a node opens the new page, a capture without the sheets is sent on to the doors */
     const phone = await open(390, token, '');
+    await phone.page.waitForSelector('#nx-now:not([hidden]) #nx-stack, .view[data-view="now"]', { timeout: 20000 }).catch(() => {});
     await settle(phone.page);
-    await picture(phone, 'phone' + tag, '#now-v', 390);
+    await picture(phone, 'phone' + tag, '#nx-now:not([hidden]), .view[data-view="now"]', 390);
     await phone.ctx.close();
   })()]);
 }

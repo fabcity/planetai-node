@@ -15,6 +15,10 @@ const look = async () => {
   if (!forecast) {
     if (text(next.querySelector('.nx-ah-none')) !== 'No forecast is read here.') said.push(`with no forecast the page says "${text(next).slice(0, 60)}"`);
     if (document.querySelector('#nx-ahead-chart') || slider) said.push('there is a chart with no forecast behind it');
+  } else if (!forecast.days.length || !forecast.figures.length) {
+    /* the node answers, and nothing it reads has sent a figure yet */
+    if (text(next.querySelector('.nx-ah-none')) !== 'The forecast has not arrived yet.') said.push(`with no figures yet the page says "${text(next).slice(0, 60)}"`);
+    if (document.querySelector('#nx-ahead-chart') || slider) said.push('there is a chart with no figures behind it');
   } else {
     const zone = (NX.data.layers || {}).tz, date = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' });
     const hour = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -39,12 +43,15 @@ const look = async () => {
         const when = first + i * 36e5;
         if (hour.format(new Date(when)) !== at[1]) said.push(`hour ${i} is written ${at[1]} and is ${hour.format(new Date(when))}`);
         if (!expected) continue;
-        const rest = byKey.replace(/^.*?\d\d:\d\d/, '').split('Expected by')[0];
+        /* what each source expects, without what was measured here */
+        const rest = [...byKey.replace(/^.*?\d\d:\d\d,?/, '').matchAll(/(.*?)\. (Measured here|Expected by the .*?)\.(?= |$)/g)].filter(m => m[2] !== 'Measured here').map(m => m[1]).join(' | ');
         for (const f of forecast.figures) {
           const h = f.hours.find(x => +new Date(x.at) === when);
-          if (!h || typeof h.value !== 'number' || !rest.toLowerCase().includes(String(f.label.en || f.label).toLowerCase())) continue;
+          if (!h || typeof h.value !== 'number') continue;
+          const after = t => [...t.matchAll(new RegExp(String(f.label.en || f.label).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' (-?[\\d,.]*\\d)', 'gi'))].map(m => m[1]), shown = after(rest);
+          if (!shown.length) { if (!after(byKey).length) said.push(`${f.key} at hour ${i} is ${h.value} and the page leaves it out`); continue; }
           compared += 1;
-          if (!holds(rest, h.value, f.dp ?? 0)) said.push(`${f.key} at hour ${i} is ${h.value} and the page reads "${rest.trim()}"`);
+          if (!shown.some(n => holds(n, h.value, f.dp ?? 0))) said.push(`${f.key} at hour ${i} is ${h.value} and the page reads "${rest.trim()}"`);
         }
       }
       /* the day under the chart, on a phone the one that is open */

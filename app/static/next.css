@@ -228,6 +228,7 @@ button.nx-dial[aria-pressed="true"] { border-color: var(--nx-amber); box-shadow:
 .nx-legend li { display: flex; align-items: center; gap: 6px; }
 .nx-legend svg { flex: none; width: 22px; height: 12px; }
 .nx-say2 { margin-top: -8px; padding: 0 14px 14px; font-size: 14px; line-height: 1.5; }
+.nx-four + .nx-say2 { margin-top: 10px; }                       /* no chart between them, so nothing to tuck under */
 
 /* the cells inside one another, and the list beside them */
 .nx-nest { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-items: center; gap: 14px 28px; padding: 12px 14px 16px; border-top: 1px solid var(--nx-hair); }
@@ -348,20 +349,32 @@ button.nx-dial[aria-pressed="true"] { border-color: var(--nx-amber); box-shadow:
 .nx-lay:last-child { min-height: calc(var(--hh) + 17px); }
 .nx-sheet { position: absolute; left: calc(var(--ox) + 8px); top: calc(17px - var(--hh)); width: calc(var(--a) * 2); height: calc(var(--hh) * 2); overflow: visible; transition: transform var(--nx-t); }
 .nx-sheet path { vector-effect: non-scaling-stroke; }
-.nx-plate { fill: var(--nx-ground); pointer-events: all; cursor: pointer; }
+/* A sheet takes a little of its layer's colour: most when the figure is live, least when a model wrote it. It stays opaque. */
+.nx-plate { fill: color-mix(in srgb, var(--h) 9%, var(--nx-ground)); pointer-events: all; cursor: pointer; }
+.nx-sheet[data-is="live"] .nx-plate { fill: color-mix(in srgb, var(--h) 18%, var(--nx-ground)); }
+.nx-sheet[data-is="model"] .nx-plate { fill: color-mix(in srgb, var(--h) 5%, var(--nx-ground)); }
 .nx-edge { fill: var(--h); fill-opacity: .05; stroke: var(--h); stroke-width: 1.25; stroke-opacity: .7; pointer-events: none; transition: fill-opacity var(--nx-t), stroke-width var(--nx-t); }
 .nx-lay.gone .nx-edge { fill-opacity: 0; stroke-opacity: .6; stroke-dasharray: 3 3; }
 /* An empty sheet hides nothing: the one under it shows through, and it can still be pressed. */
 .nx-lay.gone .nx-plate { fill: none; }
 .nx-tiles { fill: none; stroke: var(--nx-ink); stroke-opacity: .3; stroke-width: .75; }
+.nx-tiles.wide { fill: var(--h); fill-opacity: .3; stroke: var(--h); stroke-opacity: .6; }
 .nx-hex { fill: var(--h); fill-opacity: .2; stroke: var(--h); stroke-width: 1.6; }
 .nx-hex.lit { fill-opacity: .65; }
+.nx-room { fill: var(--h); stroke: none; }
 .nx-mid { fill: var(--nx-ink); }
+/* the wind: the ring dotted, a leaf for each unit of speed, and where it comes from */
+.nx-rim { fill: none; stroke: var(--nx-mute); stroke-width: 1; stroke-dasharray: .1 4.5; stroke-linecap: round; }
+.nx-ticks { fill: none; stroke: var(--nx-ink); stroke-width: 1; }
+.nx-leaf { fill: var(--h); }
+.nx-from { fill: var(--nx-ink); stroke: var(--nx-ink); stroke-width: 1.25; }
+.nx-from.calm { fill: none; }
+.nx-north { fill: var(--nx-ink); font: 700 10px var(--mono); }
 .nx-cells { fill: none; stroke: var(--nx-ink); stroke-opacity: .35; stroke-width: 1; }
 .nx-areas { fill: var(--h); fill-opacity: .32; stroke: var(--h); stroke-width: .75; }
 .nx-window[data-shape="buildings"] .nx-areas { fill-opacity: 1; stroke: none; }
 .nx-lines { fill: none; stroke: var(--h); stroke-width: 1; }
-.nx-window[data-shape="streams"] .nx-lines { stroke-width: 1.6; }
+.nx-window[data-shape="streams"] .nx-lines { stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 /* Several cells on one sheet: a building is smaller than a pixel, so it gets an edge of its own, and what is a line steps back. */
 .nx-window[data-many] .nx-cells { stroke-opacity: .2; }
 .nx-window[data-many][data-shape="buildings"] .nx-areas { stroke: var(--h); stroke-width: .7; stroke-linejoin: round; }

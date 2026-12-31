@@ -76,10 +76,10 @@ W = {
     "line_is": _w("The line is {line}.", "Garis batasnya {line}."),
     "no_now": _w("The node has no reading for this yet.", "Node ini belum punya bacaan untuk ini."),
 
-    "over": _w("{name} outside was over its line of {line} for {n} of these 24 hours, highest at {at} with {value}.",
-               "{name} di luar melewati garis batas {line} selama {n} dari 24 jam ini, tertinggi pukul {at} dengan {value}."),
-    "under": _w("{name} outside stayed under its line of {line} for these 24 hours.",
-                "{name} di luar tetap di bawah garis batas {line} selama 24 jam ini."),
+    "over": _w("{name} outside, {where}, was over its line of {line} for {n} of these 24 hours, highest at {at} with {value}.",
+               "{name} di luar, {where}, melewati garis batas {line} selama {n} dari 24 jam ini, tertinggi pukul {at} dengan {value}."),
+    "under": _w("{name} outside, {where}, stayed under its line of {line} for these 24 hours.",
+                "{name} di luar, {where}, tetap di bawah garis batas {line} selama 24 jam ini."),
     "opened": _w("{name} passed {line} {places} at {at} and got to {peak}.",
                  "{name} melewati {line} {places} pukul {at} dan naik sampai {peak}."),
     "opened_bare": _w("{name}: the node opened something {places} at {at}.",
@@ -104,7 +104,10 @@ W = {
                      "{n} sensor luar milik node ini berhenti mengirim. Periksa listriknya dulu, lalu jaringannya."),
     "still_open": _w("Something is still open on the node. The Now page shows what it is.",
                      "Masih ada yang terbuka di node. Halaman Sekarang menunjukkan apa itu."),
-    "over_now": _w("{name} outside is over its line right now.", "{name} di luar sedang di atas garis batasnya."),
+    "over_now": _w("{name} outside, {where}, is over its line right now.",
+                   "{name} di luar, {where}, sedang di atas garis batasnya."),
+    "where_yard": _w("at this node's own sensors", "di sensor milik node ini"),
+    "where_ring": _w("at the stations around", "di stasiun sekitar"),
     "over_more": _w("Its layer further down says what could be done.",
                     "Lapisannya di bawah mengatakan apa yang bisa dilakukan."),
     "nothing": _w("Nothing today. Nothing outside needs a hand.", "Tidak ada hari ini. Di luar tidak ada yang perlu dikerjakan."),
@@ -149,9 +152,56 @@ W = {
     "peak_figure": _w("{name}, highest", "{name}, tertinggi"),
     "own_figure": _w("{name} at this node's own sensors", "{name} di sensor milik node ini"),
     "ring_figure": _w("{name} at the stations around", "{name} di stasiun sekitar"),
-    "hour_figure": _w("{name}, one of the last 24 hours", "{name}, satu dari 24 jam terakhir"),
+    "hour_figure": _w("{name} at {at}", "{name} pukul {at}"),
+    "hour_unknown_figure": _w("{name}, one of the last 24 hours", "{name}, satu dari 24 jam terakhir"),
     "in_words": _w("{name}, a figure in its sentence", "{name}, angka dalam kalimatnya"),
 }
+
+# Each figure of the reading of the place, as the report's list of figures names it, with its unit.
+FACTS = {key: {**_w(en, ind), "unit": unit} for key, unit, en, ind in (
+    ("buildings", "", "buildings on OpenStreetMap", "bangunan di OpenStreetMap"),
+    ("sat_buildings", "", "buildings counted from satellite", "bangunan yang dihitung dari satelit"),
+    ("osm_coverage", "%", "buildings on OpenStreetMap, out of those the satellite counts", "bangunan di OpenStreetMap, dari yang dihitung satelit"),
+    ("built_share", "%", "ground under buildings", "tanah di bawah bangunan"),
+    ("green_share", "%", "ground mapped as green", "tanah yang dipetakan hijau"),
+    ("commercial_share", "%", "buildings mapped as commercial", "bangunan yang dipetakan komersial"),
+    ("businesses_km2", "per km²", "businesses", "usaha"),
+    ("roads_km", "km", "length of the roads", "panjang jalan"),
+    ("poi_food", "", "places to eat and drink", "tempat makan dan minum"),
+    ("poi_retail", "", "shops", "toko"),
+    ("poi_education", "", "schools and other places to learn", "sekolah dan tempat belajar lain"),
+    ("poi_health", "", "clinics, pharmacies and other health services", "klinik, apotek, dan layanan kesehatan lain"),
+    ("poi_worship", "", "places of worship", "tempat ibadah"),
+    ("poi_lodging", "", "places to stay", "penginapan"),
+    ("poi_services", "", "banks, post offices and other services", "bank, kantor pos, dan layanan lain"),
+    ("school_km", "km", "distance to the nearest school", "jarak ke sekolah terdekat"),
+    ("clinic_km", "km", "distance to the nearest health service", "jarak ke layanan kesehatan terdekat"),
+    ("market_km", "km", "distance to the nearest market", "jarak ke pasar terdekat"),
+    ("heat_delta_c", "°C", "surface heat, against the land around", "panas permukaan, dibanding lahan sekitarnya"),
+    ("upslope_ha", "ha", "higher ground that drains past here", "tanah lebih tinggi yang airnya lewat di sini"),
+    ("tree_share", "%", "land under trees", "lahan di bawah pepohonan"),
+    ("crop_share", "%", "land that is farmed", "lahan yang ditanami"),
+    ("place_radius_km", "km", "how far round the node things are counted", "sejauh mana hal di sekitar node dihitung"),
+    ("buildings_then", "", "buildings in the first year counted", "bangunan pada tahun pertama yang dihitung"),
+    ("buildings_then_year", "", "the first year counted", "tahun pertama yang dihitung"),
+    ("buildings_now", "", "buildings in the last year counted", "bangunan pada tahun terakhir yang dihitung"),
+    ("buildings_now_year", "", "the last year counted", "tahun terakhir yang dihitung"),
+    ("river_km", "km", "distance to the nearest river", "jarak ke sungai terdekat"),
+    ("basin_km2", "km²", "area of the river basin", "luas daerah aliran sungai"),
+    ("bioregion_km2", "km²", "area of the bioregion", "luas bioregion"),
+    ("fossil_low_pct", "%", "power made by burning fuel, at least", "listrik dari pembakaran bahan bakar, paling sedikit"),
+    ("fossil_high_pct", "%", "power made by burning fuel, at most", "listrik dari pembakaran bahan bakar, paling banyak"),
+    ("index_measured", "", "cells measured on the Fab City Index", "sel yang diukur di Fab City Index"),
+    ("index_cells", "", "cells on the Fab City Index", "sel di Fab City Index"),
+    ("labs_near", "", "fab labs near", "fab lab di sekitar"),
+    ("labs_radius_km", "km", "how far fab labs are looked for", "sejauh mana fab lab dicari"),
+    ("lab_km", "km", "distance to the nearest fab lab", "jarak ke fab lab terdekat"),
+    ("air_days_over", "", "days with the air outside over the WHO guideline", "hari dengan udara luar di atas pedoman WHO"),
+    ("air_days", "", "days with the air outside measured", "hari dengan udara luar diukur"),
+    ("cells_held", "", "cells the node measures in", "sel tempat node mengukur"),
+    ("cells_total", "", "cells the node has", "sel milik node"),
+    ("supply_origin_km", "km", "distance to the works the water comes from", "jarak ke instalasi asal air"),
+)}
 
 
 def heading(part: str, lang: str) -> str:
@@ -430,24 +480,25 @@ class _Writer:
             issue = self.issues[key]
             line = (issue.get("line") or {}).get("value")
             buckets = issue.get("buckets") or []
-            _, values = self.series(issue, "yard", "ring")
+            near, values = self.series(issue, "yard", "ring")
             seen = [(v, b) for v, b in zip(values, buckets) if v is not None and _moment(b)]
             if line is None or not seen:
                 continue
             name, unit, dp = self.name_of(issue), issue.get("unit") or "", issue.get("dp") or 0
+            where = self.say("where_" + near)
             shown_line = _with_unit(float(line), 0 if float(line).is_integer() else 1, unit)
             self.figures.add(self.say("line_figure", name=name), line, unit, self.stamp)
             over = [(v, b) for v, b in seen if v > line]
             if not over:
-                out.append(self.say("under", name=name, line=shown_line))
+                out.append(self.say("under", name=name, where=where, line=shown_line))
                 continue
             peak, at = max(over, key=lambda x: x[0])
             peak = _num(peak, dp)
             when = _moment(at)
             self.figures.add(self.say("over_figure", name=name), len(over), "", self.stamp)
             self.figures.add(self.say("peak_figure", name=name), peak, unit, when.astimezone(timezone.utc).isoformat())
-            out.append(self.say("over", name=name, line=shown_line, n=len(over), at=_clock(when, self.zone),
-                                value=_with_unit(peak, dp, unit)))
+            out.append(self.say("over", name=name, where=where, line=shown_line, n=len(over),
+                                at=_clock(when, self.zone), value=_with_unit(peak, dp, unit)))
         return out
 
     def recent_events(self) -> list[dict]:
@@ -543,16 +594,19 @@ class _Writer:
                 return key
         return None
 
-    def over_now(self) -> str | None:
-        """The first issue whose value outside is over its line as the report is written."""
+    def over_now(self) -> tuple[str, str] | None:
+        """The first issue whose value outside is over its line as the report is written, and whose value that is:
+        this node's own sensors before the stations around."""
         for key in self.order:
             issue = self.issues[key]
             line = (issue.get("line") or {}).get("value")
             if issue.get("state") in (None, "none", "context") or line is None:
                 continue
             stack = issue.get("stack") or {}
-            if any(v is not None and v > line for v in ((stack.get(d) or {}).get("value") for d in ("yard", "ring"))):
-                return key
+            for near in ("yard", "ring"):
+                value = (stack.get(near) or {}).get("value")
+                if value is not None and value > line:
+                    return key, near
         return None
 
     def do(self) -> dict:
@@ -573,9 +627,10 @@ class _Writer:
         key = self.open_issue()
         if key is not None:
             return {"text": self.say("still_open"), "layer": self.layer_of(key)}
-        key = self.over_now()
-        if key is not None:
-            said = self.say("over_now", name=self.name_of(self.issues[key]))
+        over = self.over_now()
+        if over is not None:
+            key, near = over
+            said = self.say("over_now", name=self.name_of(self.issues[key]), where=self.say("where_" + near))
             layer = self.layer_of(key)
             return {"text": said + " " + self.say("over_more") if layer else said, "layer": layer}
         quiet = len(self.quiet())
@@ -689,8 +744,8 @@ class _Writer:
                 old = (today - datetime.fromisoformat(day).date()).days > OLD_DAYS
             except ValueError:
                 old = False
-            unit = "%" if "%" in text else ""
-            self.figures.add(key.replace("_", " "), numbers[0], unit, day, "old" if old else "held")
+            value = -numbers[0] if fact["v"] < 0 else numbers[0]
+            self.figures.add(FACTS[key][self.lang], value, FACTS[key]["unit"], day, "old" if old else "held")
 
     def hours(self) -> list[dict]:
         out = []
@@ -703,9 +758,16 @@ class _Writer:
                 continue
             dp, unit, name = issue.get("dp") or 0, issue.get("unit") or "", self.name_of(issue)
             values = [None if v is None else _num(v, dp) for v in values[-24:]]
-            for v in values:
-                if v is not None:
-                    self.figures.add(self.say("hour_figure", name=name), v, unit, self.stamp)
+            hours = [_moment(b) for b in (issue.get("buckets") or [])[-24:]]
+            if len(hours) != len(values):
+                hours = [None] * len(values)
+            for v, at in zip(values, hours):
+                if v is None:
+                    continue
+                if at:
+                    self.figures.add(self.say("hour_figure", name=name, at=_clock(at, self.zone)), v, unit, at.isoformat())
+                else:
+                    self.figures.add(self.say("hour_unknown_figure", name=name), v, unit, self.stamp)
             out.append({"key": key, "title": f"{name} · {LABEL_WORDS[self.lang][where]}", "unit": unit, "values": values})
         return out or [{"key": "none", "title": self.say("h_hours"), "unit": "", "values": [],
                         "reason": self.say("h_hours_none")}]
@@ -912,7 +974,7 @@ def report_write(request: Request, body: dict | None = Body(None)):
     with main.db() as con, con.transaction(), con.cursor() as cur:
         doc = reading.facts(cur)
         doc["where"] = {"cells": len(held)}
-        doc["credits"] = reading.credits(doc, manifests)
+        doc["credits"] = reading.owed(doc, manifests)
     with main.db() as con, con.cursor() as cur:       # apart from the reading: a pack read that failed stays there
         if kind == "community":
             doc["area"] = _area(cur, held)

@@ -1,8 +1,7 @@
 /* The Wall, on a screen of its size: a change of scene keeps up with the screen. */
-import { bare, timed } from '../frames.mjs';
+import { NOT_TIMED, TOO_SLOW, bare, timed } from '../frames.mjs';
 
-export const door = 'wall';
-export const alone = true;   /* it times the page, so nothing else is drawn beside it */
+export const door = 'wall', speed = true;
 
 const MOST = 16, LONGEST = 20;   /* ms: nine changes in ten, and all of them but one */
 
@@ -41,7 +40,7 @@ export async function run(page) {
   const { verdict, plains } = await timed({ frame, slow: 1, plain: () => bare(page, screen), wait: ms => page.waitForTimeout(ms), now: Date.now });
   const said = `${read.join(', then ')} ms`, beside = plains.join(', ');
   console.log(`  wall: a change of scene takes ${said}${plains.length ? `, beside ${beside} for a plain colour` : ''}`);
-  if (verdict === 'slow') return [`a change of scene takes ${said}, over ${MOST} and ${LONGEST}, while a plain colour takes ${beside}`];
-  if (verdict === 'slow machine') return [`this machine is slow at everything, so a change of scene could not be timed: a plain colour takes ${beside} ms a frame`];
+  if (verdict === 'slow') return [`${TOO_SLOW}, a change of scene takes ${said}, over ${MOST} and ${LONGEST}, while a plain colour takes ${beside}`];
+  if (verdict === 'slow machine') return [`${NOT_TIMED}, a change of scene: a plain colour takes ${beside} ms a frame`];
   return [];
 }

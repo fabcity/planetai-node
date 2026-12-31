@@ -1608,6 +1608,7 @@ example, is in [docs/PACKS.md](../PACKS.md#a-layer).
 | `time` | no | `beat`: `PT5M`, `PT1H`, `P1D`, `P30D`, `P1Y` or `once`; `grain`: `hour`, `day`, `month`, `year` or `once` |
 | `whole` | no | `reaches`, when the pack's `footprint` covers the middle of every cell the node holds, or `{ metric, at_least }` |
 | `licence` | no | `name` and `open` |
+| `credit_of` | no | the id of a sensor; the credit shown is the one that sensor carries, for a pack that reads a different source in each place |
 | `drawing` | yes | `kind`: `streams`, `hexagons`, `outlines`, `contours`, `picture` or `rings`; `shape`: `buildings`, `green`, `roads`, `water`, `contours`, `streams` or `picture`; `values`: `name: metric` |
 | `reason` | no | `en`, `id` and `es`: what the node says while it has no figure |
 | `could` | no | a list of sentences, each with `id`, `say` (`en` and `id`, `es` when there is one) and maybe `when`; see [what could be done](../PACKS.md#what-could-be-done) |

@@ -39,3 +39,7 @@ attribution: >-
   Foundation decided on 2026-09-20 that PLANETAI may read it and accepted responsibility, pending a
   Terms of Use clause. That decision covers the Foundation and not each node's operator — see
   data/sources/data/economic/community/fablabs-io.yaml before relying on this pack.
+# The line the written report prints under a figure on fab labs. The whole note above stays with the pack.
+credits:
+  - credit: "Fab Lab Network directory, fablabs.io, via the Fab Foundation's Fab Lab Network Data archive"
+    facts: [labs_near, labs_radius_km, lab_km]

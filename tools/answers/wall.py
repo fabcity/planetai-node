@@ -14,7 +14,8 @@ def _t(en: str) -> dict:
 def _scene(k, hue, title, value, unit, says, layers=(), word="live", at=None, src="made up for the browser check", data=None):
     return {"k": k, "hue": f"--d-{hue}", "title": _t(title), "figure": {"value": value, "unit": unit}, "word": word,
             "says": _t(says), "src": _t(src), "at": at, "data": data,
-            "layers": [{"key": key, "figure": fig, "state": state, "at": AT} for key, fig, state in layers]}
+            "layers": [{"key": key, "figure": fig, "state": state, "at": AT, "when": _t("today") if fig else None}
+                       for key, fig, state in layers]}
 
 
 def _f(value, unit="", dp=0):
@@ -86,7 +87,7 @@ def _scenes() -> list[dict]:
         _scene("sheets", "ground", "The sheets", len(SHEETS), "", "Eleven layers of this place, one at a time.", SHEETS, ""),
         _scene("feels", "heat", "Feels like now", 34.1, "°", "It feels like 34.1° in the street and 29.3° in the house.", heat),
         _scene("day", "heat", "The last day", 9, "h", "The street was over 32° for 9 of the last 24 hours.", heat),
-        _scene("tomorrow", "heat", "Tomorrow", 6, "h", "Tomorrow the street is likely past 32° for 6 hours, between 11:00 and 17:00.", heat, "model"),
+        _scene("tomorrow", "heat", "Tomorrow", 6, "h", "If tomorrow goes like this week, the street is past 32° for 6 hours, between 11:00 and 17:00.", heat, "model"),
         _scene("line", "heat", "Past the line", 9, "h", "The house felt hotter than 32° for 9 of the last 168 hours.", heat),
         _scene("dust", "air", "Fine dust", 16, "µg/m³", "Fine dust in the house, against the WHO line of 15 µg/m³.", air),
         _scene("built", "ground", "Buildings", 38, "%", "OpenStreetMap has 2714 roofs here, and 38 % of the ground is built on.", built, "partial"),

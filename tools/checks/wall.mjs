@@ -59,13 +59,19 @@ export async function run(page) {
   });
   if (await covered()) said.add('the keys lie over the header');
   await page.mouse.move(2, innerHeightOf(page) - 2);
-  /* tests/test_next_wall.py holds how long they stay. A busy machine is late with it, so here they only have to be gone. */
-  const gone = test => page.waitForFunction(test, null, { timeout: 15000 }).then(() => true, () => false);
-  if (!await gone(() => document.querySelector('#nx-wview').dataset.bar === '0')) said.add('the keys do not go away');
-  else if (!await gone(() => getComputedStyle(document.querySelector('.nx-wbar')).opacity === '0')) said.add('the keys are still seen at rest');
+  /* tests/test_next_wall.py holds how long they stay. The page counts twelve beats, and a busy
+     machine can take more than a second for each, so here they only have to be gone within a minute. */
+  const until = (test, ms = 60000) => page.waitForFunction(test, null, { timeout: ms }).then(() => true, () => false);
+  if (!await until(() => document.querySelector('#nx-wview').dataset.bar === '0')) said.add('the keys do not go away');
+  else if (!await until(() => getComputedStyle(document.querySelector('.nx-wbar')).opacity === '0')) said.add('the keys are still seen at rest');
   await page.keyboard.press('Tab');
-  const shown = () => page.waitForFunction(() => getComputedStyle(document.querySelector('.nx-wbar')).opacity === '1', null, { timeout: 3000 }).then(() => true, () => false);
-  if (await page.evaluate(() => !!document.activeElement.closest('.nx-wbar')) && !await shown()) said.add('a key with the focus is not seen');
+  /* Any key brings them back for a moment; the one with the focus holds them after that. A key takes two pictures to show, and a busy
+     machine can need seconds for each. */
+  const lit = () => getComputedStyle(document.querySelector('.nx-wbar')).opacity === '1';
+  if (!await page.evaluate(() => !!document.activeElement.closest('.nx-wbar'))) said.add('Tab does not reach the keys');
+  else if (!await until(lit)) said.add('a key with the focus is not seen');
+  else if (!await until(() => document.querySelector('#nx-wview').dataset.bar === '0')) said.add('the keys do not go away');
+  else if (await until(() => getComputedStyle(document.querySelector('.nx-wbar')).opacity !== '1', 1500)) said.add('a key with the focus goes out of sight');
 
   /* the same screen with no token */
   const asked = [];

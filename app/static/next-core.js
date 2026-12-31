@@ -102,6 +102,7 @@ const NX = (() => {
     e => (e.status && e.status < 500 ? [null, false] : [was && readBy.get(was) === token() ? was : undefined, true]));
   const LATE = 'The node did not answer everything this page asked just now. What it sent before stays, and the page asks again in a few minutes.';
   const recording = () => new URLSearchParams(location.search).get('fixture');
+  const named = () => new URLSearchParams(location.search).has('layout');   /* the address says which page it wants */
 
   const shut = e => e.status === 401 || e.status === 403;
   let readAs = null;   /* the token that read the layers and the issues on this page, null when they came without one */
@@ -132,11 +133,13 @@ const NX = (() => {
     clearTimeout(soon); starting = false;
     try {
       await (name ? recorded(name) : live());
+      /* a recording made for the earlier page holds no layers, so that page plays it */
+      if (name && !data.layers && !named()) { location.replace(today(here.name, here.rest || []).replace('?', `?fixture=${encodeURIComponent(name)}&`)); return; }
       Object.assign(state, { why: '' }); fault = false;
     } catch (e) {
       /* A public link passes on only the paths it names. One made for the earlier page has none for the layers, so its
          addresses open that page. Asked for by name, this one stays and says what is wrong. */
-      if (e.status === 404 && !name && !data.layers && !new URLSearchParams(location.search).has('layout')) { location.replace(today(here.name, here.rest || [])); return; }
+      if (e.status === 404 && !name && !data.layers && !named()) { location.replace(today(here.name, here.rest || [])); return; }
       starting = e.status === 503; fault = !!e.status && !starting && !shut(e);
       Object.assign(state, { phase: shut(e) ? 'refused' : 'silent', why: e.status ? e.message : '' });
       if (shut(e) || (readAs && readAs !== token())) Object.assign(data, { layers: null, issues: null, alerts: null, actions: null });   /* what it took back is not kept on a screen, nor what a token read once that token is gone */

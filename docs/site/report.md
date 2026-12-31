@@ -33,7 +33,14 @@ prints on two pages. Writing it sends nothing to anybody, so if somebody should 
 yourself. Somebody who knows your streets can still recognise the place from the drawings, so think about who you
 give it to.
 
-`node tools/report_check.mjs` prints the report from a made-up place and reads the paper for what should not be on it.
+If you change the page, this prints the report from a made-up place and reads the paper for what should not be on it:
+
+```bash
+PLAYWRIGHT_ENTRY=file:///path/to/node_modules/playwright/index.mjs node tools/report_check.mjs
+```
+
+It needs Playwright with its Chromium, and Poppler for `pdfinfo`, `pdftotext` and `pdftocairo`. Without
+`PLAYWRIGHT_ENTRY` it prints `SKIPPED` and checks nothing.
 
 A community's report also has figures for every cell, in `where.places`: the share of that cell's ground under roofs
 and the share the public map shows as green. `where.ground` has the same two for all the cells whose map the node has,

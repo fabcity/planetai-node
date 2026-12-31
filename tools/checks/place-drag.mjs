@@ -1,8 +1,7 @@
 /* Place, in a browser: somebody comes closer to the plan and drags it, and it stays quick. */
-import { SLOW, bare, timed } from '../frames.mjs';
+import { NOT_TIMED, SLOW, TOO_SLOW, bare, timed } from '../frames.mjs';
 
-export const door = 'place';
-export const alone = true;   /* it times the plan, so nothing else is drawn beside it */
+export const door = 'place', speed = true;
 
 const most = gaps => { const g = gaps.slice(1).sort((a, b) => a - b); return g[Math.floor(g.length * .9)] ?? null; };   /* nine frames in ten are shorter */
 
@@ -37,7 +36,7 @@ export async function run(page) {
   const read = gaps.map(g => Math.round(g)).join(', ');
   console.log(`  place: ${read} ms a frame dragged${plains.length ? `, beside ${plains.join(', ')} for a plain colour` : ''}`);
   if (!moved) return ['a drag did not move the plan'];
-  if (verdict === 'slow') return [`dragging the plan takes ${read} ms a frame, over ${SLOW}, while a plain colour takes ${plains.join(', ')}`];
-  if (verdict === 'slow machine') return [`this machine is slow at everything, so the plan could not be timed: a plain colour takes ${plains.join(', ')} ms a frame`];
+  if (verdict === 'slow') return [`${TOO_SLOW}, dragging the plan takes ${read} ms a frame, over ${SLOW}, while a plain colour takes ${plains.join(', ')}`];
+  if (verdict === 'slow machine') return [`${NOT_TIMED}, dragging the plan: a plain colour takes ${plains.join(', ')} ms a frame`];
   return [];
 }

@@ -131,10 +131,15 @@ def _current(issues: list) -> bool:
 
 def _sheet(layer: dict) -> dict:
     return {"key": layer["key"], "figure": layer.get("figure"), "state": layer.get("state"),
-            "at": (layer.get("time") or {}).get("at")}
+            "at": (layer.get("time") or {}).get("at"), "when": (layer.get("time") or {}).get("word")}
 
 
 NO_SOURCE = dict.fromkeys(LOCS, "")       # a pack's own scene: its name is the title, and no other source is known
+
+
+def _reading(r: dict) -> tuple:
+    """What makes two readouts the same reading: an equal figure from another source, or in another unit, is another."""
+    return r.get("metric"), r.get("value"), r.get("unit"), r.get("source")
 
 
 class _Wall:
@@ -144,12 +149,14 @@ class _Wall:
         self.sections = [s for s in issues if s.get("section") and s.get("wall")]
         self.out: list[dict] = []
         self.used: set[str] = set()      # the issues a scene above has drawn
-        self.told: set = set()           # the readings a scene above tells, as (metric, value)
+        self.told: set = set()           # the readings a drawn scene tells, each by _reading()
+        self.taken: set = set()          # what the scene being made has read so far: told once it is drawn
 
     def add(self, k, hue, title, value, unit, word, says, src, issue=None, at=None, data=None):
         mine = [_sheet(x) for x in self.layers if issue and x.get("issue") == issue]
         it = self.issues.get(issue) or {}
         self.used.update([issue] if issue else [])
+        self.told |= self.taken
         self.out.append({"k": k, "hue": f"--d-{hue}", "title": title, "figure": {"value": value, "unit": unit},
                          "word": word, "says": says, "src": src,
                          "at": at or (it.get("time") or {}).get("at"), "layers": mine, "data": data})
@@ -159,7 +166,7 @@ class _Wall:
         r = next((r for r in rows if r.get("metric") == metric), None)
         if not r or not _num(r.get("value")):
             return None
-        self.told.add((metric, r["value"]))
+        self.taken.add(_reading(r))
         return r
 
     def cell(self, key, place):
@@ -272,20 +279,20 @@ class _Wall:
         if lead is None:
             both = len(hours) == 2
             one = WHO[next(iter(hours))]
-            says = (_t("Tomorrow the house and the street should both stay under {l}°.",
-                       "Besok rumah dan jalan diperkirakan tetap di bawah {l}°.",
-                       "Mañana la casa y la calle deberían quedar bajo {l}°.", l=_n(line)) if both else
-                    _t("Tomorrow {en} should stay under {l}°.", "Besok {id} diperkirakan tetap di bawah {l}°.",
-                       "Mañana {es} debería quedar bajo {l}°.", l=_n(line), **one))
+            says = (_t("If tomorrow goes like this week, the house and the street both stay under {l}°.",
+                       "Kalau besok seperti minggu ini, rumah dan jalan tetap di bawah {l}°.",
+                       "Si mañana es como esta semana, la casa y la calle se quedan bajo {l}°.", l=_n(line)) if both else
+                    _t("If tomorrow goes like this week, {en} stays under {l}°.", "Kalau besok seperti minggu ini, {id} tetap di bawah {l}°.",
+                       "Si mañana es como esta semana, {es} se queda bajo {l}°.", l=_n(line), **one))
         else:
             h = hours[lead]
-            says = _t("Tomorrow {en} is likely past {l}° for {n} hours, between {a:02d}:00 and {b:02d}:00",
-                      "Besok {id} kemungkinan melewati {l}° selama {n} jam, antara {a:02d}:00 dan {b:02d}:00",
-                      "Mañana {es} probablemente pase de {l}° durante {n} horas, entre las {a:02d}:00 y las {b:02d}:00",
+            says = _t("If tomorrow goes like this week, {en} is past {l}° for {n} hours, between {a:02d}:00 and {b:02d}:00",
+                      "Kalau besok seperti minggu ini, {id} melewati {l}° selama {n} jam, antara {a:02d}:00 dan {b:02d}:00",
+                      "Si mañana es como esta semana, {es} pasa de {l}° durante {n} horas, entre las {a:02d}:00 y las {b:02d}:00",
                       l=_n(line), n=len(h), a=h[0], b=h[-1] + 1, **WHO[lead])
             if len(h) == 24:
-                says = _t("Tomorrow {en} is likely past {l}° all day", "Besok {id} kemungkinan melewati {l}° sepanjang hari",
-                          "Mañana {es} probablemente pase de {l}° todo el día", l=_n(line), **WHO[lead])
+                says = _t("If tomorrow goes like this week, {en} is past {l}° all day", "Kalau besok seperti minggu ini, {id} melewati {l}° sepanjang hari",
+                          "Si mañana es como esta semana, {es} pasa de {l}° todo el día", l=_n(line), **WHO[lead])
             tail = None
             if lead == "yard" and room:
                 tail = _t("and the house for {m}.", "dan rumah selama {m} jam.", "y la casa durante {m}.", m=len(room))
@@ -293,6 +300,7 @@ class _Wall:
                 tail = _t("while the house stays under it.", "sementara rumah tetap di bawahnya.",
                           "mientras la casa se queda por debajo.")
             says = {loc: f"{says[loc]}, {tail[loc]}" if tail else says[loc] + "." for loc in LOCS}
+        # Now's tomorrow comes from the forecast and may differ, so the sentence opens with what this one goes by
         self.add("tomorrow", "heat", _t("Tomorrow", "Besok", "Mañana"), len(hours[lead]) if lead else 0, "h", "model",
                  says, _t("the usual hour of the last seven days, laid over tomorrow",
                           "jam yang biasa dalam tujuh hari terakhir, diterapkan ke besok",
@@ -454,7 +462,9 @@ class _Wall:
             return
         # the ring's source is one sensor's own name when only one is fresh, so only a count is passed on
         counted = re.fullmatch(r"(\d+) sensors?", str(ring.get("source") or ""))
-        src = _t("{n} sensors", "{n} sensor", "{n} sensores", n=counted[1]) if counted else \
+        # the figure is from the sensors heard in the last two hours, the dots are every station with a figure
+        src = _t("the figure is from {n} sensors", "angkanya dari {n} sensor", "la cifra es de {n} sensores",
+                 n=counted[1]) if counted else \
             _t("stations around", "stasiun di sekitar", "estaciones de alrededor")
         data = self._dots([(_last(x.get("pm25")), False) for x in stations])
         drawn = len(data["dots"]) if data else len(stations)
@@ -683,7 +693,7 @@ class _Wall:
                       for x in it.get("readouts") or [] if _num(x.get("value"))]
             if not at_each:
                 drawn = [x for x in it.get("readouts") or [] if _num(x.get("value"))][:MOST]
-                self.told.update((x.get("metric"), x["value"]) for x in drawn)
+                self.taken = {_reading(x) for x in drawn}
             self.add(f"issue-{key}", hue, name, _round(value, dp), unit or "",
                      "example" if it.get("example") else prov if prov in PROVS else "partial",
                      _told(title, name, it.get("about")), dict(NO_SOURCE), key,
@@ -691,12 +701,11 @@ class _Wall:
 
     def section_scenes(self):
         for sec in self.sections:
-            rows = [r for r in sec.get("readouts") or [] if _num(r.get("value")) and not _stale(r)]
+            # a pack can put one reading on an issue and in a section of its own: one scene tells it
+            rows = [r for r in sec.get("readouts") or []
+                    if _num(r.get("value")) and not _stale(r) and _reading(r) not in self.told]
             r = next(iter(rows), None)
             if not r:
-                continue
-            # a pack can put one reading on an issue and in a section of its own: one scene tells it
-            if (r.get("metric"), r["value"]) in self.told:
                 continue
             title, label = _same(sec.get("title") or sec.get("id")), _same(r.get("label") or r.get("metric"))
             self.add(f"section-{sec['id']}", "ground", title, _round(r["value"], r.get("dp", 0)), r.get("unit") or "",
@@ -725,6 +734,7 @@ def scenes(wall: dict, layers: list, issues: list, now: datetime, kind: str) -> 
     s.sheets()
     if _current(issues):
         for name in ORDER:
+            s.taken = set()
             getattr(s, name)()
     if not placewords.is_house(kind):
         for scene in s.out:

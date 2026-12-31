@@ -24,17 +24,19 @@
   const clock = t => new Intl.DateTimeFormat('en-GB', { timeZone: zone(), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(t);
   const iso = t => new Date(t).toISOString();
   const now = () => Date.parse((((NX.data || {}).layers) || {}).as_of) || Date.now();
-  function midnight(date) {
-    const want = Date.parse(date + 'T00:00:00Z');
+  /* the instant the clock there says h:00 on that date, also on the day the clocks change */
+  function clockAt(date, h) {
+    const want = Date.parse(date + 'T00:00:00Z') + h * HOUR;
     let t = want;
     for (let i = 0; i < 2; i++) t += want - Date.parse(`${dated(t)}T${clock(t)}:00Z`);
     return t;
   }
+  const midnight = date => clockAt(date, 0);
   const after = date => iso(Date.parse(date + 'T12:00:00Z') + 24 * HOUR).slice(0, 10);
   const named = date => (date === dated(now()) ? 'today' : date === after(dated(now())) ? 'tomorrow' : NX.day(iso(midnight(date) + 12 * HOUR)));
   /* a warning's day can begin at 06:00, so before that hour the one still running carries yesterday's date */
   const coming = w => w.crosses.filter(d => d >= dated(now()));
-  const until = w => (w.crosses.some(d => after(d) === dated(now())) && now() < midnight(dated(now())) + (w.day_starts || 0) * HOUR ? `the day that ends at ${String(w.day_starts).padStart(2, '0')}:00` : '');
+  const until = w => (w.crosses.some(d => after(d) === dated(now())) && now() < clockAt(dated(now()), w.day_starts || 0) ? `the day that ends at ${String(w.day_starts).padStart(2, '0')}:00` : '');
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
   /* ---- the hours of the days the node named, measured where it was measured ---- */
@@ -57,7 +59,7 @@
   const runs = (cells, from, to, pick, step = 1) => {
     const all = []; let run = null, was = 0;
     for (let i = from; i < to; i++) {
-      if (!cells[i]) continue;
+      if (cells[i] == null) continue;
       if (!pick(cells[i])) { run = null; continue; }
       if (!run || i - was > (cells[i].heard ? 1 : step)) all.push(run = []);
       run.push(i); was = i;
@@ -90,9 +92,10 @@
 
   /* ---- the picture ---- */
   const LAYER = { rain: 'water', wind: 'sky', sea: 'sea' };
+  /* a handful of round values, whatever the size of the range */
   function steps(low, high) {
-    const step = [1, 2, 5, 10, 20, 50, 100, 200, 500].find(s => (high - low) / s <= 5) || 1000, all = [];
-    for (let v = Math.ceil(low / step) * step; v <= high; v += step) all.push(v);
+    const least = Math.max(1, (high - low) / 5), ten = 10 ** Math.floor(Math.log10(least)), step = [1, 2, 5, 10].map(n => n * ten).find(n => n >= least), all = [];
+    for (let v = Math.ceil(low / step) * step; v <= high && all.length < 7 && v !== all[all.length - 1]; v += step) all.push(v);
     return all;
   }
   function curve(row, G, top, floor, big) {
@@ -108,7 +111,7 @@
       under = ticks.map(t => `<path class="nx-grid" d="M${G.X0} ${p1(y(t))}H${G.X1}"/><text class="nx-ay" x="${G.X0 - 7}" y="${p1(y(t) + 4)}">${num(t, 0)}</text>`).join('');
       if (limit !== null) {
         under += runs(row.cells, G.from, G.to, () => true, row.step).map(r => over(r, i => [G.mid(i), y(row.cells[i].value)], limit)).join('');
-        under += `<path class="nx-limit" d="M${G.X0} ${p1(limit)}H${G.X1}"/><text class="nx-at nx-ay" x="${G.X0 - 7}" y="${p1(limit + 4)}">${num(row.line, 0)}</text>`;
+        under += `<path class="nx-limit" d="M${G.X0} ${p1(limit)}H${G.X1}"/><text class="nx-at nx-ay" x="${G.X0 - 7}" y="${p1(limit + 4)}">${num(row.line)}</text>`;
       }
     } else {
       under = `<text class="nx-ay" x="${G.X0 - 7}" y="${p1(y(hi) + 4)}">${num(hi, row.dp)}</text>` + (y(lo) - y(hi) > 13 ? `<text class="nx-ay" x="${G.X0 - 7}" y="${p1(y(lo) + 4)}">${num(lo, row.dp)}</text>` : '');
@@ -142,26 +145,27 @@
   };
   const kind = row => (row.draw === 'line' && real(row.line) ? 'dots' : row.draw);
   const about = row => ({
-    dots: `${say(row.label)}, filled in the hours past ${num(row.line, 0)} ${row.unit}`, drops: `${say(row.label)}, a full drop is 1 ${row.unit} or more`,
+    dots: `${say(row.label)}, filled in the hours past ${num(row.line)} ${row.unit}`, drops: `${say(row.label)}, a full drop is 1 ${row.unit} or more`,
     arrows: `${say(row.label)}, ${row.unit}, arrows point where it goes`, line: `${say(row.label)}, ${row.unit}`,
   })[kind(row)];
 
   function picture() {
     const small = phone(), W = small ? 340 : matchMedia(NARROW).matches ? 860 : 1160, day = view.days[shown] || view.days[0];
-    const G = { from: small ? day.from : 0, to: small ? day.to : view.count, X0: 40, X1: W - 8 };
+    const main = view.rows.find(r => r.draw === 'line') || null;
+    const LEFT = 40, G = { from: small ? day.from : 0, to: small ? day.to : view.count, X0: Math.max(LEFT, 9 + (main && real(main.line) ? num(main.line).length * 7.3 : 0)), X1: W - 8 };   /* room for the line's own figure, 7.2 a letter */
     G.step = (G.X1 - G.X0) / (G.to - G.from); G.mid = i => G.X0 + (i - G.from + .5) * G.step; G.r = Math.min(5.5, G.step * .46);
-    const main = view.rows.find(r => r.draw === 'line') || null, others = view.rows.filter(r => r !== main);
+    const others = view.rows.filter(r => r !== main);
     const TOP = 34, FLOOR = main ? (small ? 204 : 234) : TOP, edge = i => G.X0 + (i - G.from) * G.step, today = dated(now());
     let y = FLOOR + 10, names = '';
     const low = others.map(row => {
-      const top = y; names += `<text x="${G.X0}" y="${top + 15}">${esc(about(row))}</text>`; y += kind(row) === 'arrows' ? 66 : kind(row) === 'line' ? 60 : 48;
+      const top = y; names += `<text x="${LEFT}" y="${top + 15}">${esc(about(row))}</text>`; y += kind(row) === 'arrows' ? 66 : kind(row) === 'line' ? 60 : 48;
       return `<g data-colour="${LAYER[row.key] || row.key}"><path class="nx-ah-rule" d="M${G.X0} ${top}H${G.X1}"/>${DRAW[kind(row)] ? DRAW[kind(row)](row, G, top) : ''}</g>`;
     }).join('');
     const foot = y + 4, H = foot + 22;
     view.foot = foot; view.G = G;
     const days = view.days.filter(d => d.to > G.from && d.from < G.to).map(d => `${d.from > G.from ? `<path class="nx-ah-rule" d="M${p1(edge(d.from))} 6V${foot}"/>` : ''}
       <text class="${d.date === today ? 'nx-ax nx-ah-today' : 'nx-ax'}" x="${p1(edge(d.from) + (d.from > G.from ? 8 : 0))}" y="16">${esc(NX.day(iso(instant(d.from) + 12 * HOUR)))}${['today', 'tomorrow'].includes(named(d.date)) ? ', ' + named(d.date) : ''}</text>
-      ${[6, 12, 18].map(h => `<text class="nx-ax" text-anchor="middle" x="${p1(edge(d.from + h))}" y="${foot + 16}">${String(h).padStart(2, '0')}</text>`).join('')}`).join('');
+      ${[6, 12, 18].map(h => `<text class="nx-ax" text-anchor="middle" x="${p1(edge((clockAt(d.date, h) - view.first) / HOUR))}" y="${foot + 16}">${String(h).padStart(2, '0')}</text>`).join('')}`).join('');
     const mark = nowMark();
     const said = main && main.last >= 0 ? ` data-heard="${main.cells.findIndex(c => c && c.heard)}-${main.last}"` : '';
     const soon = main ? main.cells.findIndex(c => c && !c.heard) : -1;
@@ -190,7 +194,7 @@
     const from = small ? day.from : 0, to = (small ? day.to : view.count) - 1, w = words(at), heard = view.rows.some(r => r.last >= 0);
     const keys = small ? `<div class="nx-ah-days">${view.days.map((d, i) => `<button type="button" class="nx-tool" data-day="${i}" aria-pressed="${i === shown}">${esc(cap(named(d.date)))}</button>`).join('')}</div>` : '';
     return `${keys}<div class="nx-screen nx-ah-screen">
-      <p class="nx-cap">${main ? `<b>${esc(say(main.label))}, ${esc(main.unit)}</b>${real(main.line) ? ` Red is past the line at ${num(main.line, 0)} ${esc(main.unit)}.` : ''}` : '<b>Hour by hour</b>'}</p>
+      <p class="nx-cap">${main ? `<b>${esc(say(main.label))}, ${esc(main.unit)}</b>${real(main.line) ? ` Red is past the line at ${num(main.line)} ${esc(main.unit)}.` : ''}` : '<b>Hour by hour</b>'}</p>
       <ul class="nx-legend">${heard ? '<li><svg viewBox="0 0 22 12" aria-hidden="true"><path class="nx-ah-line" d="M0 6H22"/></svg> measured here</li>' : ''}<li><svg viewBox="0 0 22 12" aria-hidden="true"><path class="nx-ah-next" d="M0 6H22"/></svg> expected</li><li class="nx-ah-hint">press an hour to read it</li></ul>
       <p class="nx-ah-read" id="nx-ahead-read" aria-live="polite">${read(w)}</p>
       ${picture()}
@@ -213,7 +217,9 @@
     const all = [];
     for (const [key, r] of Object.entries(d.rows)) {
       const f = figure(key), label = f.label ? say(f.label) : cap(key.replace(/_/g, ' '));
-      if (real(r.value)) all.push({ label, over: r.state === 'over', hours: r.hours_over, line: r.line, unit: r.unit, value: num(r.value, f.dp ?? 1), how: HOW[r.of] || '', peak: real(r.peak) ? `, ${num(r.peak, f.dp ?? 0)} at ${r.peak_at}` : '' });
+      // the node judges the whole figure and this one is rounded, so one a hair over the line must not read as the line
+      const over = r.state === 'over', shown = num(r.value, f.dp ?? 1), hair = over && real(r.line) && shown === num(r.line, f.dp ?? 1);
+      if (real(r.value)) all.push({ label, over, hours: r.hours_over, line: r.line, unit: r.unit, value: hair ? `just over ${num(r.line)}` : shown, how: HOW[r.of] || '', peak: real(r.peak) ? `, ${num(r.peak, f.dp ?? 0)} at ${r.peak_at}` : '' });
       if (real(r.gust)) all.push({ label: 'Gusts', value: num(r.gust, 0), unit: figure('wind').unit || 'km/h', how: 'at most', peak: '' });
       if (real(r.rain_mm)) all.push(r.rain_mm > 0 ? { label: 'Rain', value: num(r.rain_mm, 0), unit: 'mm', how: 'in all', peak: r.rain_hours ? `, ${r.rain_hours}` : '' } : { label: 'Rain', none: true });
     }
@@ -223,10 +229,10 @@
   function column(d, i) {
     const all = facts(d), lead = all.find(x => x.over && x.hours) || all.find(x => x.value), name = named(d.date), full = NX.day(iso(midnight(d.date) + 12 * HOUR));
     const warned = got.forecast.watches.filter(w => w.crosses.includes(d.date)), more = (got.forecast.lines || []).filter(l => l.days[d.date]);
-    const big = !lead ? '' : lead.over && lead.hours ? `<p class="nx-ah-big"><b>${lead.hours}</b> <span>${lead.hours === 1 ? 'hour' : 'hours'} past ${num(lead.line, 0)} ${esc(lead.unit)}</span></p>` : `<p class="nx-ah-big"><b>${lead.value}</b> <span>${esc(lead.unit)} ${esc(lead.how)}</span></p>`;
+    const big = !lead ? '' : lead.over && lead.hours ? `<p class="nx-ah-big"><b>${lead.hours}</b> <span>${lead.hours === 1 ? 'hour' : 'hours'} past ${num(lead.line)} ${esc(lead.unit)}</span></p>` : `<p class="nx-ah-big"><b>${lead.value}</b> <span>${esc(lead.unit)} ${esc(lead.how)}</span></p>`;
     return `<section class="nx-ah-day${name === 'tomorrow' ? ' lead' : ''}" data-date="${d.date}" aria-label="${esc(full)}">
       <h3 class="nx-ah-name">${esc(cap(name))} ${name === full ? '' : `<span>${esc(full)}</span>`}</h3>${big}
-      ${warned.map(w => `<p class="nx-ah-warn">${esc(say(w.label))} passes ${num(w.line, w.line % 1 ? 1 : 0)} ${esc(w.unit)}</p>`).join('')}${(d.warnings || []).map(warning).join('')}
+      ${warned.map(w => `<p class="nx-ah-warn">${esc(say(w.label))} passes ${num(w.line)} ${esc(w.unit)}</p>`).join('')}${(d.warnings || []).map(warning).join('')}
       <ul class="nx-ah-facts">${all.map(x => `<li>${esc(x.none ? 'No rain expected' : `${x.label} ${x.value} ${x.unit} ${x.how}${x.peak}`)}</li>`).join('')}${more.map(l => `<li>${l.title ? `<b>${esc(say(l.title))}</b> ` : ''}${esc(say(l.days[d.date]))}</li>`).join('')}</ul>
       ${stamp('model')}</section>`;
   }
@@ -234,8 +240,8 @@
     const past = [];
     f.days.forEach(d => facts(d).forEach(x => { if (x.over && x.hours) { const p = past.find(q => q.label === x.label); if (p) p.when.push([x.hours, d.date]); else past.push({ ...x, when: [[x.hours, d.date]] }); } }));
     const on = date => (['today', 'tomorrow'].includes(named(date)) ? named(date) : `on ${named(date)}`);
-    if (past.length) { const p = past[0]; return `${p.label} should pass ${num(p.line, 0)} ${p.unit} for ${list(p.when.map(([h, d], i) => `${h}${i ? '' : h === 1 ? ' hour' : ' hours'} ${on(d)}`))}.`; }
-    const w = f.watches.find(x => coming(x).length), still = f.watches.find(until), line = x => `${num(x.line, x.line % 1 ? 1 : 0)} ${x.unit}`;
+    if (past.length) { const p = past[0]; return `${p.label} should pass ${num(p.line)} ${p.unit} for ${list(p.when.map(([h, d], i) => `${h}${i ? '' : h === 1 ? ' hour' : ' hours'} ${on(d)}`))}, by the forecast.`; }
+    const w = f.watches.find(x => coming(x).length), still = f.watches.find(until), line = x => `${num(x.line)} ${x.unit}`;
     if (w) return `${say(w.label)} should pass ${line(w)} ${list(coming(w).map(on))}.`;
     if (still) return `${say(still.label)} passes ${line(still)} in ${until(still)}.`;
     return f.watches.length ? `Nothing it watches for is expected in these ${COUNT[f.days.length] || ''} days.`.replace('  ', ' ') : 'The next days, hour by hour.';
@@ -243,8 +249,8 @@
   function watching(f) {
     if (!f.watches.length) return '';
     return `<h3 class="nx-ah-h">What the node watches for</h3><div class="nx-ah-watches">${f.watches.map(w => {
-      const ahead = coming(w), when = [until(w), ...ahead.map(named)].filter(Boolean), hit = when.length > 0, inner = `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="${hit ? 'nx-ah-full' : 'nx-ah-rest'}" d="${hexa(12, 12, 10)}"/></svg><span><b>${esc(say(w.label))}</b> past ${num(w.line, w.line % 1 ? 1 : 0)} ${esc(w.unit)}</span><span class="nx-ah-state">${hit ? esc(list(when)) : 'not expected'}</span>`;
-      return ahead.length ? `<button type="button" class="nx-ah-watch on" data-cross="${esc(w.key)}" data-colour="${esc(w.key)}">${inner}</button>` : `<div class="nx-ah-watch${hit ? ' on' : ''}" data-colour="${esc(w.key)}">${inner}</div>`;
+      const ahead = coming(w), when = [until(w), ...ahead.map(named)].filter(Boolean), hit = when.length > 0, row = view.rows.find(r => r.key === w.key), hour = ahead.length && row && row.cells.some(c => c && c.over && !c.heard), inner = `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="${hit ? 'nx-ah-full' : 'nx-ah-rest'}" d="${hexa(12, 12, 10)}"/></svg><span><b>${esc(say(w.label))}</b> past ${num(w.line)} ${esc(w.unit)}</span><span class="nx-ah-state">${hit ? esc(list(when)) : 'not expected'}</span>`;
+      return hour ? `<button type="button" class="nx-ah-watch on" data-cross="${esc(w.key)}" data-colour="${esc(w.key)}">${inner}</button>` : `<div class="nx-ah-watch${hit ? ' on' : ''}" data-colour="${esc(w.key)}">${inner}</div>`;
     }).join('')}</div>`;
   }
   const sources = f => `<details class="nx-how"><summary>Where this comes from</summary>${f.sources.map(s => s.absent ? `<p><b>${esc(s['name'] || s.sensor_id)}</b>: nothing has arrived from it yet.</p>` : `<p><b>${esc(s['name'])}</b> ${[s.issued && `issued ${NX.when(s.issued)}`, s.fetched && `read ${NX.when(s.fetched)}`, real(s.km_from_node) && s.km_from_node >= .1 && `for a point ${num(s.km_from_node, 1)} km from here`].filter(Boolean).map(esc).join(', ')}</p>`).join('')}${f.far_from_node ? '<p>The nearest point it is made for is far from here, so read it as the region.</p>' : ''}${f.attribution.map(a => `<p>${esc(a)}</p>`).join('')}</details>`;
@@ -252,7 +258,8 @@
   /* the node's own model of its rooms, only when it is ready and only the days it stands behind */
   function rooms(m) {
     if (!m || m.state !== 'ok') return '';
-    const said = m.rows.flatMap(r => [['today', r.today], ['tomorrow', r.tomorrow]].filter(([, x]) => x && x.shown).map(([d, x]) => `<li><b>${esc(r.sensor)}</b> ${num(x.low, 0)} to ${num(x.high, 0)} ${esc(r.unit)} ${d}</li>`));
+    const today = dated(now()), run = m.origin || today;             // its "today" is the day it was run for
+    const said = m.rows.flatMap(r => [[run, r.today], [after(run), r.tomorrow]].filter(([d, x]) => x && x.shown && d >= today).map(([d, x]) => `<li><b>${esc(r.sensor)}</b> ${num(x.low, 0)} to ${num(x.high, 0)} ${esc(r.unit)} ${named(d)}</li>`));
     return said.length ? `<h3 class="nx-ah-h">What its own model expects</h3><ul class="nx-ah-rooms">${said.join('')}</ul>` : '';
   }
 
@@ -310,7 +317,7 @@
     roofs: d => pair(d.series, (a, b) => [236, 200, tally(LAST(a), LAST(b), 236, 200, ['roofs', 'dashed is not on the map'], 'nx-ah-rest')]),
     dust: d => {
       const v = only(d.series), [, hi] = bounds(v, [d.line || 0]), R = x => 24 + x / (hi || 1) * 68, C = 118;
-      return [236, 250, `${real(d.line) ? `<circle class="nx-limit" cx="${C}" cy="${C}" r="${p1(R(d.line))}"/><text class="nx-at" text-anchor="middle" x="${C}" y="244">line ${num(d.line, 0)}</text>` : ''}
+      return [236, 250, `${real(d.line) ? `<circle class="nx-limit" cx="${C}" cy="${C}" r="${p1(R(d.line))}"/><text class="nx-at" text-anchor="middle" x="${C}" y="244">line ${num(d.line)}</text>` : ''}
         ${v.map((x, h) => (real(x) ? `<path class="${x === hi ? 'nx-ah-worst' : 'nx-ah-spoke'}" d="M${turn(C, C, 20, h * 15)}L${turn(C, C, R(x), h * 15)}"/>` : '')).join('')}
         ${[0, 6, 12, 18].map(h => { const [x, y] = turn(C, C, 107, h * 15).split(' '); return `<text text-anchor="middle" x="${x}" y="${+y + 4}">${String(h).padStart(2, '0')}</text>`; }).join('')}`];
     },
@@ -352,25 +359,31 @@
   }
 
   async function ask() {
-    if (asking || !NX.data) return;
-    const who = String(!!NX.state.viewOnly);
-    if (NX.recording()) { got = { forecast: 'A recording holds no forecast.', insights: null, predict: null, past: {} }; held = 'recording'; if (drawn !== held) { drawn = held; draw(); } return; }
+    if (!NX.data) return;
+    const reader = () => (NX.recording() ? 'recording' : String(!!NX.state.viewOnly)), who = reader();
+    if (who === 'recording') { got = { forecast: 'A recording holds no forecast.', insights: null, predict: null, past: {} }; held = 'recording'; if (drawn !== held) { drawn = held; draw(); } return; }
+    /* a screen that lost its token drops what the token read at once, before any new answer */
+    if (held === 'false' && who === 'true') { got = { forecast: 'The forecast is being read again.', insights: null, predict: null, past: {} }; held = who; asked = 0; drawn = ''; draw(); }
+    if (asking) return;
     if (held === who && Date.now() - asked < FRESH) return show();
     asking = true;
+    const gone = () => reader() !== who;                                  // these answers were for another reader
     try {
-      const optional = path => NX.get(path).catch(e => (e.status ? null : undefined));
+      const optional = path => NX.get(path).catch(e => (e.status && e.status < 500 ? null : undefined));
       const ROUTES = 'insights predict';                       // two of the node's own routes, each may be missing
       const [forecast, insights, predict] = await Promise.all([
         NX.get('forecast?hours=72').catch(e => (e.status === 404 ? 'No forecast is read here.' : undefined)), ...ROUTES.split(' ').map(optional)]);
+      if (gone()) return;
       const layers = ((NX.data.layers || {}).layers || []).map(l => l.key), past = {}, old = held === who ? got : {};          // what a trusted reader saw does not stay for the next one
       let lost = forecast === undefined || insights === undefined;
       if (forecast && forecast.figures) await Promise.all(forecast.figures.filter(f => layers.includes(f.key)).map(async f => { const h = await optional(`layers/${f.key}/hours`), had = h === undefined ? (old.past || {})[f.key] : h; if (h === undefined) lost = true; if (had) past[f.key] = had; }));
+      if (gone()) return;
       const keep = !forecast && old.forecast && typeof old.forecast !== 'string', when = forecast ? iso(now()) : readAt;
       got = { forecast: forecast || (keep ? old.forecast : 'The forecast could not be read just now.'), late: keep ? `The forecast could not be read just now. This one was read ${NX.when(when)}.` : null, insights: insights === undefined ? old.insights : insights, predict: predict === undefined ? old.predict : predict, past: keep ? old.past : past };
       readAt = when;
       asked = lost ? 0 : Date.now(); held = who;
       show();
-    } finally { asking = false; }
+    } finally { asking = false; if (gone()) ask(); }
   }
 
   function press(ev) {
