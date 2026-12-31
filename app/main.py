@@ -2694,6 +2694,8 @@ COMPANIONS = {
     "next-data.js": (STATIC / "next-data.js", "application/javascript"), "next-data.css": (STATIC / "next-data.css", "text/css"),
     "next-wall.js": (STATIC / "next-wall.js", "application/javascript"), "next-wall.css": (STATIC / "next-wall.css", "text/css"),
     "next-pages.js": (STATIC / "next-pages.js", "application/javascript"), "next-pages.css": (STATIC / "next-pages.css", "text/css"),
+    "next-pile.js": (STATIC / "next-pile.js", "application/javascript"),
+    "next-loading.js": (STATIC / "next-loading.js", "application/javascript"), "next-loading.css": (STATIC / "next-loading.css", "text/css"),
     "setup-core.js": (STATIC / "setup-core.js", "application/javascript"), "setup.css": (STATIC / "setup.css", "text/css"), "doors-setup.js": (STATIC / "doors-setup.js", "application/javascript"),
     # The drawing library (docs/SPEC_dashboard_figures.md §4.1): Observable Plot and the d3 it is built on, vendored
     # for the same reason as the fonts. ISC; the licences are in app/static/licences/. data/vendor.sha256 pins both.

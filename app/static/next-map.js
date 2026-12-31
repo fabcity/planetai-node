@@ -23,7 +23,7 @@
   const points = [];                       /* what measure was pressed at: sent to the node, printed nowhere */
   const parts = [];                        /* what other parts of the tab add */
   const written = {};                      /* what each element was last given, so a poll does not take a key from a hand */
-  let section = null, built = false, map = null, over = null, ready = false, loading = null, measured = null, scaleWait = 0, picture = '';
+  let section = null, built = false, map = null, over = null, ready = false, planUp = false, loading = null, measured = null, scaleWait = 0, picture = '';
   const asks = { scale: 0, path: 0, year: 0 };   /* one more with each, so only the last one asked is drawn */
 
   const css = name => (globalThis.getComputedStyle ? getComputedStyle(drawnBy('frame')).getPropertyValue(name).trim() : '');
@@ -306,7 +306,8 @@
     try { map = new maplibregl.Map(options('gl', sources())); }
     catch (e) { console.error(e); state.shut = 'This browser cannot draw the map.'; return; }
     map.touchZoomRotate.disableRotation();
-    map.on('load', () => { ready = true; redraw(); fitRing(got.rings[1]); scale(); });
+    map.on('sourcedata', e => { if (!planUp && e.sourceId === 'plan' && e.isSourceLoaded) { planUp = true; render(); } });     /* the pictures under it can take longer */
+    map.on('load', () => { ready = planUp = true; render(); redraw(); fitRing(got.rings[1]); scale(); });
     map.on('click', press);
     map.on('moveend', () => { clearTimeout(scaleWait); scaleWait = setTimeout(scale, 400); });
     map.on('move', () => { if (over) over.jumpTo({ center: map.getCenter(), zoom: map.getZoom() }); });
@@ -442,7 +443,7 @@
   function measuring() {
     if (state.tool !== 'measure') return '';
     const said = !points.length ? 'Press the map where you start.' : points.length < 2 ? 'Press where you want to measure to.'
-      : !measured ? 'Asking the node.' : measured.failed ? 'The node did not measure it. Press once more.' : '';
+      : !measured ? '<nx-pile data-v="key"></nx-pile>Asking the node.' : measured.failed ? 'The node did not measure it. Press once more.' : '';
     return `<div class="nx-map-measure"><p class="nx-kick">Measure</p>${said ? `<p class="nx-small">${said}</p>` : `<p class="nx-map-total">${esc(long(measured.total_m))}</p>`}`
       + (points.length >= MOST ? `<p class="nx-small">That is the ${num(MOST)} points one path can have. Start again for another.</p>` : '')
       + (points.length ? key('clear', '', 'start again', null) : '') + '</div>';
@@ -518,15 +519,17 @@
     if (!state.base || !holds(state.base)) state.base = (bases()[0] || [''])[0];
     if (state.base !== 'satellite' && state.year) noYear();
     if (state.seam && !(under() && holds('satellite'))) seam(0);     /* a side is gone: the seam closes, and the rest of the page is written without it */
-    const locked = !got.node && NX.state.viewOnly && NX.state.phase !== 'loading' && !state.failed.includes('its own cell'), frame = drawnBy('frame');
+    const locked = !got.node && (refused['its own cell'] || emptied || !loading) && NX.state.viewOnly && NX.state.phase !== 'loading' && !state.failed.includes('its own cell'), frame = drawnBy('frame');
     const none = !locked && got.meta && got.plan && !bases().length;
-    const empty = locked ? `<p>${esc(NX.need(['token']))}</p>` : none ? '<p>This node holds nothing to draw the map with yet.</p>' : '';
+    const empty = locked ? `<p>${esc(NX.need(['token']))}</p>` : none ? '<p>This node holds nothing to draw the map with yet.</p>'
+      : loading && !(bases().length && middle()) ? '<div class="nx-map-wait"><nx-pile data-v="box"></nx-pile><p class="nx-small">Asking the node for its map.</p></div>' : '';
     drawnBy('meta').textContent = note();
     set('empty', empty); set('missing', locked ? '' : missing());
     frame.hidden = !!empty || !bases().length || !middle();
     frame.classList.toggle('nx-map-big', state.full);
     frame.classList.toggle('nx-map-split', !!state.seam);
     frame.classList.toggle('nx-map-shut', !state.panel);
+    set('opening', frame.hidden || planUp || state.shut ? '' : '<nx-pile data-v="box"></nx-pile><p class="nx-small" role="status">Drawing the map.</p>');
     set('keys', keys()); set('legend', legend()); set('panel', panel()); set('dock', dock());
     set('head', locked ? '' : parts.map(p => (p.head ? p.head() : '')).join(''));
     drawnBy('credit').textContent = credit();
@@ -635,7 +638,7 @@
       + '<div class="nx-map-stage"><div class="nx-map-gl" id="nx-map-gl" role="region" aria-label="The map. Drag or use the arrow keys to move it, plus and minus to zoom."></div>'
       + '<div class="nx-map-gl nx-map-over" id="nx-map-over" hidden></div><img class="nx-map-year" id="nx-map-year" alt="" hidden>'
       + '<input class="nx-map-seam" id="nx-map-seam" type="range" min="1" max="99" value="50" aria-label="The line between the plan and the satellite" hidden>'
-      + '<div class="nx-map-scale" id="nx-map-scale"></div>'
+      + '<div class="nx-map-scale" id="nx-map-scale"></div><div class="nx-map-opening" id="nx-map-opening"></div>'
       + `<button type="button" class="nx-tool nx-map-fullkey" id="nx-map-fullkey" data-do="full" aria-pressed="false">${hidden('⛶', 'full screen')}</button></div>`
       + '<div class="nx-map-dock" id="nx-map-dock"></div>'
       + '<p class="nx-map-credit" id="nx-map-credit"></p>'
@@ -661,7 +664,9 @@
   }
   async function draw() {
     drawnBy('kick').textContent = NX.caps(['Map', (NX.data.health || {}).city].filter(Boolean).join(' · '));
-    await read();
+    const asked = read();
+    render();                                        /* the empty pane says it is waiting */
+    await asked;
     render(); redraw();
     await start();
     render();

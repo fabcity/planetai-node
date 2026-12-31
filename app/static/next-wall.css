@@ -30,6 +30,7 @@
 .nx-wsay { font: 600 max(21px, calc(60 * var(--u)))/1.12 var(--nx-display); letter-spacing: -.022em; text-wrap: balance; }
 .nx-wsrc { font-size: max(12px, calc(24 * var(--u))); color: var(--nx-mute); }
 .nx-wscene.told .nx-wsay { font-size: max(23px, calc(76 * var(--u))); }
+.nx-wscene .nx-wsay.much, .nx-wscene.told .nx-wsay.much { font-size: max(19px, calc(50 * var(--u))); }   /* a long sentence keeps clear of the head and of what is asked */
 @media (orientation: landscape) { .nx-wscene.told { grid-template-columns: 35fr 65fr; } .nx-wscene.told.flip { grid-template-columns: 65fr 35fr; } }
 .nx-wwhen { display: flex; flex-wrap: wrap; align-items: center; gap: .9em; font: 600 max(13px, calc(28 * var(--u))) var(--mono); color: var(--nx-mute); }
 .nx-wwhen b { font-weight: 600; }
@@ -145,7 +146,7 @@
 @media (max-aspect-ratio: 20/21) {
   .nx-wview { --u: max(.56px, min(.092593vw, .066667vh)); }
   .nx-wstage { padding: 14px 16px 62px; gap: 10px; }   /* the keys stand in the room below the marks */
-  .nx-wsay, .nx-wscene.told .nx-wsay, .nx-wscene.sheets .nx-wsay { font-size: 19px; }
+  .nx-wsay, .nx-wscene.told .nx-wsay, .nx-wscene.sheets .nx-wsay, .nx-wscene .nx-wsay.much, .nx-wscene.told .nx-wsay.much { font-size: 19px; }
   .nx-wwords { gap: 7px; }
   .nx-wkeys { flex-direction: row; flex-wrap: wrap; gap: 3px 14px; font-size: 13px; }
   .nx-wscene, .nx-wscene.flip { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); row-gap: 10px; align-items: start; }

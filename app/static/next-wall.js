@@ -369,7 +369,7 @@ const NXWall = (() => {
       + `<p class="nx-wunit">${esc([f.unit === '°' || f.unit === '%' ? '' : f.unit === 'h' ? 'hours' : f.unit, say(scene.title)].filter(Boolean).join(' \u00b7 '))}</p>`;
     const dated = scene.at ? NX.day(scene.at) : '';
     const word = WORDS[scene.word] || scene.word, keyed = keys(scene);
-    const text = `<div class="nx-wwords">${big}<p class="nx-wsay">${esc(say(scene.says))}</p>`
+    const text = `<div class="nx-wwords">${big}<p class="nx-wsay${say(scene.says).length > 80 ? ' much' : ''}">${esc(say(scene.says))}</p>`
       + (sheets ? `<p class="nx-wunit">${esc(figure)}, each with its own day</p>` : '')
       + (keyed ? `<ul class="nx-wkeys">${keyed}</ul>` : '')
       + `<p class="nx-wwhen">${dated ? `<b>${esc(dated)}</b>` : ''}${word ? `<span data-word="${esc(scene.word)}">${esc(word)}</span>` : ''}</p>`

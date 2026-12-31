@@ -16,8 +16,10 @@
 <link rel="stylesheet" href="static/next-data.css">
 <link rel="stylesheet" href="static/next-wall.css">
 <link rel="stylesheet" href="static/next-pages.css">
+<link rel="stylesheet" href="static/next-loading.css">
 <!-- read here and not at the end: it sets paper or dark before anything is drawn -->
 <script defer src="static/next-core.js"></script>
+<script defer src="static/next-pile.js"></script>
 <script defer src="static/next-stack.js"></script>
 <script defer src="static/next-now.js"></script>
 <script defer src="static/next-ahead.js"></script>
@@ -29,6 +31,7 @@
 <script defer src="static/next-data.js"></script>
 <script defer src="static/next-wall.js"></script>
 <script defer src="static/next-pages.js"></script>
+<script defer src="static/next-loading.js"></script>
 </head>
 <body>
 <a class="nx-skip" href="#nx-main">Skip to the readings</a>
@@ -61,6 +64,7 @@
 <main id="nx-main" tabindex="-1">
   <div class="nx-state" id="nx-state">
     <p id="nx-say" role="status">Asking the node for its readings.</p>
+    <button id="nx-again" class="nx-tool" type="button" hidden>Ask the node again</button>
     <p class="nx-why" id="nx-why" hidden></p>
     <form id="nx-unlock" class="nx-unlock" hidden>
       <p>Whoever runs the node has both words. <code>planetai ui</code>, typed on the node, prints the admin one. They stay in this browser.</p>

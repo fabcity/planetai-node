@@ -112,12 +112,16 @@
     return got.plan ? [got.plan.cell.outline] : null;
   }
   const coming = new WeakMap();                                     /* each round's drawings on their way, so two that need one wait for the same */
+  const unread = new Set();                                         /* the drawings asked for and not yet here */
   function shape(name) {
     const held = got.frame, on = coming.get(held) || {};            /* a newer round starts a new one */
     coming.set(held, on);
     if (!name || held[name] !== undefined) return on[name];
-    return (on[name] = fetchShape(name, held));
+    const answer = on[name] = fetchShape(name, held);
+    unread.add(answer); answer.finally(() => unread.delete(answer));
+    return answer;
   }
+  const onItsWay = name => unread.has((coming.get(got.frame) || {})[name]);
   async function fetchShape(name, held) {
     held[name] = null;
     try {
@@ -361,6 +365,7 @@
     const credit = [...new Set(credits.flatMap(x => [(x.licence || {}).credit, (got.frame[x.drawing && x.drawing.shape] || {}).credit].flat()).filter(Boolean))];
     const when = (got.km[st.size] || {}).map_at;
     return `<ul class="nx-pl-legend">${signs.join('')}</ul>`
+      + (l && onItsWay(framed()) ? `<p class="nx-pl-one"><nx-pile data-v="one" data-layer="${esc(l.key)}"></nx-pile>Asking the node for this layer.</p>` : '')
       + (left.length ? `<p class="nx-small">Not all of it is drawn. Left out here: ${left.join(', ')}.</p>` : '')
       + `<p class="nx-small nx-pl-credit">${when ? `Map of ${NX.day(when)}. ` : ''}${esc(credit.join(' '))}</p>`;
   }
@@ -454,8 +459,10 @@
   }
   async function lay(to) {
     st.lay = to;
-    drawnBy('lays').innerHTML = column(); views();
-    await shape(framed());
+    drawnBy('lays').innerHTML = column();
+    const sent = shape(framed());
+    views();                                          /* the legend says the layer is on its way */
+    await sent;
     views();
     paint();
   }
@@ -709,7 +716,7 @@
       : no.status ? 'The node did not answer for the kilometre. This page asks again in a few minutes.' : k && !k.map_at ? NO_MAP : '';
     const other = st.size === 'small' ? 'street' : 'small';   /* the size keys go with the drawing: the one already held keeps a way back */
     const way = why && got.km[other] ? ` <button type="button" class="nx-tool" data-size="${other}">${drawnBy(other).textContent}</button>` : '';
-    none.innerHTML = (why ? why + way : got.moved ? RENUMBERED : got.late ? NX.LATE : ''); none.hidden = !none.innerHTML;
+    none.innerHTML = (why ? why + way + (why === WORKING ? '<nx-pile data-v="box"></nx-pile>' : '') : got.moved ? RENUMBERED : got.late ? NX.LATE : ''); none.hidden = !none.innerHTML;
     const shut = !!why || !k;
     drawnBy('mods').hidden = shut;
     drawnBy('report').hidden = shut;

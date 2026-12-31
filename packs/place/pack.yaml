@@ -28,6 +28,12 @@ env:
   - "GROUND_WIDE_NAME="
 pip: [earthengine-api]
 attribution: "© OpenStreetMap contributors, ODbL, via Overpass; Google Open Buildings V3 and Temporal v1 (CC BY 4.0) via Earth Engine"
+# The same, one line a source, with the figures each is behind: the written report credits only those it holds.
+credits:
+  - credit: "© OpenStreetMap contributors, ODbL, via Overpass"
+    facts: [place_radius_km, buildings, osm_coverage, built_share, green_share, commercial_share, businesses_km2, roads_km, poi_food, poi_retail, poi_education, poi_health, poi_worship, poi_lodging, poi_services, school_km, clinic_km, market_km]
+  - credit: "Google Open Buildings V3 and Temporal v1 (CC BY 4.0) via Earth Engine"
+    facts: [sat_buildings, osm_coverage, buildings_then, buildings_then_year, buildings_now, buildings_now_year]
 # Where this pack's word reaches (app/issues/geometry.py::claims): the kilometre it draws.
 footprint:
   key: place

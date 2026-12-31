@@ -26,7 +26,7 @@ OUT="${PAI_OUT:-/tmp/pai-gate}"; mkdir -p "$OUT"
 export PAI_STATIC="$PWD/app/static" PAI_OUT="$OUT" PAI_DESIGN_REPO="$DESIGN" PAI_Q="?fixture=node1-2026-10-06-figures"
 
 # The parts. One after another the gate took 20 minutes on CI's Mac, and every pull request waited on it, so CI runs
-# the five parts side by side (the `visual` matrix in visual.yml), each a few minutes. No argument runs them all, here and
+# the five parts side by side (the `visual` matrix in visual.yml, which adds one for the speed), each a few minutes. No argument runs them all, here and
 # before shipping. A part name nobody knows is an error, never an empty green run. Every check below is in exactly one
 # part; a new check goes in one of them too, or it runs only on a laptop.
 PART="${1:-all}"

@@ -7,6 +7,18 @@ A pack can add its own. There is nothing to set in Set up. The page looks as bef
 Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
 one more feed for the board. There is also a new page you can try at its own address, with its Now, its Place, its Node, its Data, its Map and its Wall working so far.
 
+- **30 Dec: the new page says where tomorrow comes from.** On the Wall, the scene about tomorrow opens with "If tomorrow
+  goes like this week", because it goes by the usual hour of the last seven days. On Now, when the
+  headline counts the hours a figure should spend over its line, it adds that this is by the forecast. A long sentence on the Wall is
+  written smaller, so it keeps clear of the rest of the screen. The Energy layer credits the source of the grid figure
+  your node reads.
+- **30 Dec: the long report names its figures in words.** The list at the end says "cells the node measures in" and the
+  hour each figure is from. Years are written as years, and when both the sensors around you and the yard are over the
+  line the sentence on the air says which is which. The credits name only the sources behind the figures your node holds.
+  See [the two reports](docs/site/report.md#the-two-reports).
+- **27 Dec: the new page shows your layers while it asks the node.** The sheets are drawn from the ground up as the
+  answers arrive, and then move to their places on Now. Any click, tap or key shows the page straight away. A silent
+  page now has an **Ask the node again** button, and other waits show a small pile of sheets.
 - **27 Dec: the printed report is checked.** Each change now prints it from a made-up place and looks for room names,
   coordinates and drawings that leave their frame.
 - **27 Dec: the report's sentences have a place in Set up.** Under **Suggestions** you can read every sentence the long

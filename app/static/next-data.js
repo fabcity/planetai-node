@@ -95,15 +95,16 @@ const NXData = (() => {
       const n = here.length + round.length;
       const short = about.short || kindName(m), words = about.words || kindName(m);
       return `<li data-colour="${esc(hueOf(m))}"><button type="button" class="nx-d-kind" data-kind="${esc(m)}" aria-pressed="${lit === m}">${cluster(marks, marks.length > 19 ? 5 : 6.4, 72)}`
-        + `<span class="nx-d-kline"><span class="nx-d-kshort">${esc(short)}</span> <span class="nx-d-kfig"><b>${last ? esc(value(last.v, about.dp)) : 'no reading'}</b> <span>${esc(last ? about.unit : '')}</span></span></span>`
+        + `<span class="nx-d-kline"><span class="nx-d-kshort">${esc(short)}</span> <span class="nx-d-kfig"><b>${last ? esc(value(last.v, about.dp)) : extra ? 'no reading' : '…'}</b> <span>${esc(last ? about.unit : '')}</span></span></span>`
         + `${words === short ? '' : `<span class="nx-d-kname">${esc(words)}</span>`}<span class="nx-d-ksub">${n ? `${esc(plural(n, 'source'))}, ${here.length} here` : 'no station'}</span>`
-        + `${last ? stamp(last.model ? 'model' : NX.silent() ? 'held' : 'live', last.model ? 'MODEL' : when(last.at)) : stamp('held', 'NOT THIS DAY')}</button></li>`;
+        + `${last ? stamp(last.model ? 'model' : NX.silent() ? 'held' : 'live', last.model ? 'MODEL' : when(last.at)) : stamp('held', extra ? 'NOT THIS DAY' : 'LOADING')}</button></li>`;
     };
     const family = (key, rows) => `<section class="nx-d-family" data-colour="${esc(colourOf(key))}"><h3>${esc(NX.caps(key ? issueName(key) : 'other'))} <span>${esc(plural(rows.length, 'kind'))}</span></h3><ul class="nx-d-kinds">${rows.map(cell).join('')}</ul></section>`;
     const by = new Map();
     for (const m of list) { const k = metrics()[m].issue || ''; by.set(k, [...(by.get(k) || []), m]); }
     const main = [...by].filter(([k]) => k), rest = by.get('') || [];
     return `<p class="nx-d-say">${esc(plural(list.length, 'kind'))} of reading, from ${esc(plural(sources, 'source'))}, ${local} of them here. Press a kind to see who sends it.</p>`
+      + (extra ? '' : '<p class="nx-d-say"><nx-pile data-v="key"></nx-pile>Asking the node for its latest readings.</p>')
       + main.map(([k, rows]) => family(k, rows)).join('')
       + (rest.length ? family('', rest) : '')
       + `<p class="nx-d-key">${cluster(['here'], 9, 22)} heard here ${cluster(['round'], 9, 22)} heard around ${cluster(['quiet'], 9, 22)} not heard now</p>`;
@@ -181,7 +182,7 @@ const NXData = (() => {
       + (wide ? '' : `<ul class="nx-d-past">${list.slice().reverse().filter(d => sums[d]).map(d => `<li><span>${esc(distName(d))}</span><b>${sums[d].past != null ? esc(pastWords(sums[d])) : ''}</b>${(v.provenance || {})[d] ? stamp(v.provenance[d]) : ''}<span class="nx-d-ksub">${esc(highWords(sums[d], dp, about.unit))}, ${esc(atWords(sums[d]))}</span></li>`).join('')}</ul>`);
   }
   function drawWeek() {
-    if (!extra) return '<p class="nx-d-say">Asking the node for its week.</p>';
+    if (!extra) return '<p class="nx-d-say"><nx-pile data-v="key"></nx-pile>Asking the node for its week.</p>';
     const list = weekIssues();
     if (!list.length) return `<p class="nx-d-say">${esc(NX.need(['sensor']) || (extra.days ? 'This node has no hourly reading in the last seven days.' : 'The node did not send its week.'))}</p>`;
     return '<p class="nx-d-say">Seven days, hour by hour. Press or drag on a drawing, or use the arrow keys, to read an hour.</p>'
@@ -316,7 +317,7 @@ const NXData = (() => {
     return `<p class="nx-d-say">${esc((p.model || {}).name || 'A model')} forecasts this node’s own readings.</p>${rows ? `<ul class="nx-d-fore">${rows}</ul>` : ''}`;
   }
   function drawAge() {
-    if (!extra) return '<p class="nx-d-say">Asking the node for its models.</p>';
+    if (!extra) return '<p class="nx-d-say"><nx-pile data-v="key"></nx-pile>Asking the node for its models.</p>';
     if (!extra.obs) return '<p class="nx-d-say">The node did not send its model, map and satellite figures.</p>' + forecast();
     const list = sources(), now = local((NX.data.layers || {}).as_of);
     if (!list.length) return `<p class="nx-d-say">${esc(NX.need(['model']) || 'This node holds no model, map or satellite figure yet.')}</p>` + forecast();

@@ -409,6 +409,19 @@ one**, at the foot, takes you back to `/`, and your browser does not remember th
 The bar has all six doors: Now, Place, Map, Node, Data and Wall. Each opens inside the page and its name goes in the
 address, as in `/?layout=next#now`, so you can keep the link and the back key works.
 
+While the page asks your node for the first time, it shows a pile of sheets beside the names of your node's layers. A
+sheet is drawn when the node has answered for it, from the ground up, and then each one moves to its place on Now. It
+stays for about three seconds. A click, a tap, a key or a scroll shows the page at once, and with less motion switched on
+in your system there is no wait. After five seconds without an answer it says it is still asking, and after eight that
+the node did not answer. It does not come back when the page checks for new readings.
+
+When the node has stopped answering, the page says so and has an **Ask the node again** button. Press it and your layers
+step out of the page to the middle, empty, and are read again. The same happens when your network comes back. If the node
+still does not answer, the page goes back to the figures it had.
+
+A smaller pile of sheets shows beside some other waits, such as the map being fetched or the report being written. It
+appears only when the wait is longer than a moment.
+
 Now begins with one sentence about how the place is at this moment. Under it every layer your node can hold is a sheet
 in a stack, and beside the stack each layer has a key with its name, its figure, when that figure is from and how it
 stands: live, a model, partial or not read. A layer with nothing to show says why. When a drawing has shapes for some of
@@ -435,7 +448,8 @@ not arrived keeps its place, dashed, and one that is late says when it was last 
 Further down is **the next three days**. One chart goes hour by hour from this morning to the end of the last day, with
 the hours the node measured in a full line and the forecast in dots. Move the slider with a finger or the arrow keys and
 it reads that hour, and says whether it was measured or who expects it. On a phone you see one day at a time. Under the
-chart each day has its own column, with the hours it goes over a line and any warning in force. After that comes what the
+chart each day has its own column, with the hours it goes over a line and any warning in force, and these go by the
+forecast. After that comes what the
 node watches for: each thing with its line, lit when one of the three days crosses it.
 
 This part needs the forecast pack. A node without it says "No forecast is read here." The heat and the dust ahead come
@@ -590,7 +604,8 @@ for something, the question stays at the foot. Move, touch or press a key and th
 back, next, paper or dark, and back to Now. The arrows and the space bar do the same.
 
 A scene draws what the node has for it. The last day is hills with a line for each degree and this place's own line
-across them. Tomorrow is a ring of 24 hours, the street outside and the house inside. The hours past the line are a
+across them. Tomorrow is a ring of 24 hours, the street outside and the house inside, and it goes by the usual hour of the last
+seven days. The hours past the line are a
 hexagon for each hour of the week, and fine dust a cluster for each distance, full at the line. With a token the
 kilometre is drawn cell by cell, coloured and counted by what each cell holds. A scene with a few further figures sets
 each in its own hexagon.

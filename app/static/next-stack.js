@@ -11,6 +11,7 @@ const NXStack = (() => {
   const WORDS = { live: 'live', partial: 'partial', absent: 'not read' };
   let open = false, last = null, drawn = null, wired = null;
   let frames = new Map(), may = 0;
+  const pending = new Map(), lost = new Map();   /* the drawings on their way, and those that did not come in this round */
 
   /* ---- the sheet's plane, seen from a corner: metres from the middle of the node's own cell, x east and y south ---- */
   const HALF = 1180, A = 175, B = 66.5, C = A / (2 * HALF), S = C * B / A;
@@ -89,18 +90,24 @@ const NXStack = (() => {
      leaves the sheet plain, and a shape the node says it does not have is not asked for again. */
   function framed(href, pixels) {
     if (NX.recording() || !/^\/(?!\/)/.test(href)) return null;
-    if (!frames.has(href)) {
-      const kept = frames;
+    if (!frames.has(href) && lost.get(href) !== NX.data.layers) {
+      const kept = frames, round = NX.data.layers;
+      const show = () => {
+        if (drawn) draw(drawn.el, drawn.layers, drawn.chosen, drawn.lit);
+        NX.emit('sheets');     /* for a stack that is not Now's */
+        NX.emit('frame');                                /* the Wall draws the same sheets */
+      };
+      let late = false;                                    /* it failed after a newer round had begun: that round asks for itself */
       kept.set(href, null);
+      pending.set(href, kept);
       NX.get(href.slice(1) + '?sheet=1', pixels ? { as: 'picture' } : {})
         .then(got => {
           if (kept !== frames) return;                     /* the screen was locked while this was on its way */
           kept.set(href, pixels ? { src: URL.createObjectURL(got.pixels), half: got.half } : got);
-          if (drawn) draw(drawn.el, drawn.layers, drawn.chosen, drawn.lit);
-          NX.emit('sheets');     /* for a stack that is not Now's */
-          NX.emit('frame');                                /* the Wall draws the same sheets */
+          show();
         })
-        .catch(e => { if (e.status !== 404) kept.delete(href); });
+        .catch(e => { if (e.status !== 404) { kept.delete(href); if (kept === frames) { lost.set(href, round); late = round !== NX.data.layers; } } })
+        .finally(() => { if (pending.get(href) === kept) pending.delete(href); if (late) show(); });   /* an older asking says nothing about the newer */
     }
     return frames.get(href);
   }
@@ -200,6 +207,8 @@ const NXStack = (() => {
     const k = kind(l), f = l.figure && k !== 'picture' && frames.get((l.drawing || {}).shape);
     return sheet('', ((f && shapes(f, k)) || plain(l, '')) + (l.figure ? `<path class="nx-mid" d="${mark(3)}"/>` : ''), k);
   };
+  /* whether a sheet's drawing is still on its way */
+  const waits = l => !!l.figure && pending.has((l.drawing || {}).href);
   /* `face` is one sheet's drawing alone, for a screen that lays the sheets out its own way */
-  return { draw, sheets, badge: w => badge(badged(w)), face: l => onSheet(l, ''), cut };
+  return { draw, sheets, badge: w => badge(badged(w)), face: l => onSheet(l, ''), waits, cut };
 })();

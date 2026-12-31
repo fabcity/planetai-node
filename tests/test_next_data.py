@@ -285,6 +285,14 @@ def test_a_round_that_fails_keeps_what_was_drawn():
     assert "did not answer everything" in got[3], got[3]
 
 
+def test_readings_on_their_way_are_loading_and_never_missing():
+    before, after = node("""const kept = NX.kept, held = [];
+      NX.kept = (...a) => new Promise(go => held.push(() => go(kept(...a))));
+      await wake(); const before = html('read'); held.forEach(go => go()); await settle(); out([before, html('read')]);""")
+    assert "LOADING" in before and "no reading" not in before and "NOT THIS DAY" not in before, before[:900]
+    assert "Asking the node for its latest readings." in before and "Asking the node" not in after and "LOADING" not in after, after[:600]
+
+
 def test_a_forecast_that_did_not_arrive_is_not_a_node_without_one():
     down, none = node("ANSWERS.predict = 'down'; await wake(); out(document.getElementById('nx-data').innerHTML + html('age'));"), node("await wake(); out(html('age'));")
     assert "runs no forecast" not in down and "did not send its forecast" in down, down[:300]

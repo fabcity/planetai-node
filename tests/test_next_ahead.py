@@ -89,11 +89,38 @@ def warnings_and_days():
     assert "What the node watches for" in got[0]
     for d in FULL["days"]:
         assert f'data-date="{d["date"]}"' in got[1]
-    assert "Heat should pass 35 °C for 2 hours today" in got[0], got[0][:400]
+    # the Wall says tomorrow from the last seven days, so this line names what it goes by
+    assert re.search(r"Heat should pass 35 °C for 2 hours today[^.]*, by the forecast\.", got[0]), got[0][:400]
     calm = node("""const quiet = JSON.parse(JSON.stringify(FULL)); quiet.watches.forEach(w => { w.crosses = []; });
       quiet.days.forEach(d => Object.values(d.rows).forEach(r => { if (r.state) { r.state = 'under'; r.hours_over = 0; } }));
       ANSWERS.forecast = quiet; await wake(); out(plain(next()));""")
     assert "Nothing it watches for is expected in these three days." in calm
+    # a figure that rounds to the line is still over it, and the fact says so
+    near = node("""const near = JSON.parse(JSON.stringify(FULL)), heat = near.days[0].rows.heat;
+      heat.value = 35.04; heat.state = 'over'; heat.hours_over = 1; heat.line = 35;
+      ANSWERS.forecast = near; await wake(); out(plain(next()));""")
+    assert "Heat just over 35 °C at most" in near and "35.0 °C" not in near, near[:600]
+    # and the line keeps every decimal the pack gave it
+    fine = node("""const near = JSON.parse(JSON.stringify(FULL)), heat = near.days[0].rows.heat;
+      heat.value = 35.3; heat.state = 'over'; heat.hours_over = 1; heat.line = 35.25;
+      ANSWERS.forecast = near; await wake(); out(plain(next()));""")
+    assert "Heat just over 35.25 °C at most" in fine and "hour past 35.25 °C" in fine, fine[:600]
+    # its name beside the chart stays inside the drawing, 7.2 a letter at 12 px
+    for line in (35, 100.5, 35.25, 35.123456):
+        drawn = node("""const near = JSON.parse(JSON.stringify(FULL));
+          near.figures.find(f => f.key === 'heat').line = %s;
+          ANSWERS.forecast = near; await wake(); out(next());""" % line)
+        at = re.findall(r'class="nx-at nx-ay" x="([0-9.]+)"[^>]*>([^<]+)<', drawn)
+        assert at and all(name == str(line) and float(x) >= 7.2 * len(name) for x, name in at), (line, at)
+    # and on a phone it does not push the names of the rows under it to the right
+    names = {}
+    for line in (35, 35.123456):
+        drawn = node("""const near = JSON.parse(JSON.stringify(FULL)); NARROW = true;
+          near.figures.find(f => f.key === 'heat').line = %s;
+          ANSWERS.forecast = near; await wake(); out(next());""" % line)
+        assert 'viewBox="0 0 340 ' in drawn, drawn[:600]
+        names[line] = re.findall(r'<text x="([0-9.]+)" y="[0-9.]+">([^<]*(?:arrows|drop|past)[^<]*)<', drawn)
+    assert names[35] and names[35] == names[35.123456], names
     # a card that crosses is a key and goes to its first hour past the line; the other is flat
     assert 'data-cross="heat"' in got[1] and 'data-cross="air"' not in got[1]
 

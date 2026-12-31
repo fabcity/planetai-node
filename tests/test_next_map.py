@@ -7,6 +7,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 os.chdir(ROOT)
@@ -234,6 +235,42 @@ def test_the_panel_is_shut_until_it_is_pressed():
 def test_a_note_is_drawn_in_the_colour_the_node_gives_its_number():
     colours = node("await boot(); out(MADE[0].o.style.sources.marks.data.features.map(f => f.properties.colour));")
     assert colours == ["#ff0000"], colours
+
+
+def test_the_empty_pane_has_the_box_while_the_map_is_fetched():
+    before, after = node("""const lands = []; const hold = (path, v) => { ANSWERS[path] = () => new Promise(r => lands.push(() => r(v))); };
+      hold('ground/meta', META); hold('place/geojson', ANSWERS['place/geojson']);
+      await boot(); const a = $('nx-map-empty').innerHTML; for (const land of lands) land(); await tick(); out([a, $('nx-map-empty').innerHTML]);""")
+    assert '<nx-pile data-v="box">' in before and "Asking the node for its map." in before and after == "", (before, after)
+
+
+def test_the_empty_pane_waits_for_the_nodes_own_cell_too():
+    before, after = node("""let land; const own = ANSWERS['geo/grid']; ANSWERS['geo/grid'] = () => new Promise(r => { land = () => r(own); });
+      await boot(); const pane = () => [$('nx-map-empty').innerHTML, $('nx-map-frame').hidden]; const a = pane(); land(); await tick(); out([a, pane()]);""")
+    assert "Asking the node for its map." in before[0] and before[1] is True, before
+    assert after == ["", False], after
+
+
+def test_the_map_says_it_is_being_drawn_until_it_is():
+    before, after = node("""const loads = [], on = maplibregl.Map.prototype.on;
+      maplibregl.Map.prototype.on = function (what, ...a) { if (what === 'load') { loads.push(a[a.length - 1]); return this; } return on.call(this, what, ...a); };
+      await boot(); const a = $('nx-map-opening').innerHTML; for (const f of loads) f(); out([a, $('nx-map-opening').innerHTML]);""")
+    assert '<nx-pile data-v="box">' in before and "Drawing the map." in before and after == "", (before, after)
+
+
+def test_the_drawing_goes_once_the_plan_stands_though_pictures_are_still_coming():
+    other, plan, later = node("""const on = maplibregl.Map.prototype.on;
+      maplibregl.Map.prototype.on = function (what, ...a) { return what === 'load' ? this : on.call(this, what, ...a); };
+      await boot(); const says = () => $('nx-map-opening').innerHTML, m = MADE[0];
+      m.emit('sourcedata', {sourceId: 'cells', isSourceLoaded: true}); const a = says();
+      m.emit('sourcedata', {sourceId: 'plan', isSourceLoaded: true}); const b = says(); press('panel'); out([a, b, says()]);""")
+    assert "Drawing the map." in other and plan == "" and later == "", (other, plan, later)
+
+
+def test_a_map_that_could_not_be_opened_is_no_longer_being_drawn():
+    said = node("""globalThis.maplibregl = { Map: class { constructor() { throw new Error('no webgl'); } } }; console.error = () => {};
+      await boot(); out($('nx-map-opening').innerHTML);""")
+    assert said == "", said
 
 
 LATER = """const held = () => { const q = []; const ask = o => new Promise((yes, no) => q.push({url: o.url, yes, no: () => no(new TypeError('down'))})); return [q, ask]; };
@@ -493,6 +530,63 @@ def test_the_speed_check_tells_a_slow_machine_from_a_slow_map():
     assert soon == ["quick", 2] and at_once == ["quick", 1], after
     assert still_slow == ["slow", 5], f"a slow map keeps its name after a slow machine: {after}"
     assert own_quick == ["quick", 1] and own_slow == ["slow", 5], f"a check with a limit of its own: {own_quick}, {own_slow}"
+
+
+def test_the_speed_check_ends_by_saying_whose_the_slowness_is():
+    """Red for all but a pass. A machine that could not time it has a name of its own, and it never hides a slow drawing or another fault."""
+    prog = (ROOT / "tools/frames.mjs").read_text() + """
+const none = `a page: ${NOT_TIMED}, a`, slow = `a page: ${TOO_SLOW}, b`, other = 'a page: a drag did not move the plan';
+const had = { readings: 6, plains: [133, 33, 40] };
+console.log(JSON.stringify([[], [none], [none, slow], [none, other], [slow, other]].map(f => ending(f, had)).concat([ending([], { readings: 0, plains: [] })])));
+"""
+    r = subprocess.run(["node", "--input-type=module", "-"], input=prog, capture_output=True, text=True, check=False, timeout=60)
+    assert not r.returncode, r.stderr
+    ends = json.loads(r.stdout)
+    assert [e["verdict"] for e in ends] == ["PASS", "NOT TIMED", "SLOW", "FAIL", "FAIL", "FAIL"], ends
+    assert "33 to 133 ms" in ends[1]["why"], ends[1]
+    assert "nothing was timed" in ends[5]["why"], ends[5]
+
+
+def test_what_was_timed_is_counted():
+    """So that a run that timed nothing cannot read as a pass, and one that could not time says what a plain colour took."""
+    prog = (ROOT / "tools/frames.mjs").read_text() + """
+const run = (f, p) => { let t = 0; return timed({ frame: async () => f, plain: async () => p, wait: async ms => { t += ms; }, now: () => t }); };
+await run(20, 16); const one = JSON.stringify(seen); await run(90, 16); const two = JSON.stringify(seen); await run(90, 60);
+console.log(JSON.stringify([JSON.parse(one), JSON.parse(two), seen.readings, [...new Set(seen.plains)]]));
+"""
+    r = subprocess.run(["node", "--input-type=module", "-"], input=prog, capture_output=True, text=True, check=False, timeout=60)
+    assert not r.returncode, r.stderr
+    assert json.loads(r.stdout) == [{"readings": 1, "plains": []}, {"readings": 2, "plains": []}, 3, [60]], r.stdout
+
+
+def test_the_speed_check_is_never_green_without_a_browser():
+    """Its first line is the verdict. The page's own check still says SKIPPED on a machine without one, and a part nobody knows is refused."""
+    env = {k: v for k, v in os.environ.items() if k not in ("PLAYWRIGHT_ENTRY", "GITHUB_STEP_SUMMARY", "GITHUB_ACTIONS")}
+    run = lambda *part: subprocess.run(["node", str(ROOT / "tools/next_check.mjs"), *part], capture_output=True, text=True, check=False, timeout=60, env=env)
+    speed, page, wrong = run("speed"), run("page"), run("sped")
+    assert speed.returncode == 1 and speed.stdout.startswith("speed check: FAIL, "), speed
+    assert page.returncode == 0 and "SKIPPED" in page.stdout, page
+    with tempfile.TemporaryDirectory() as d:
+        shut = pathlib.Path(d) / "shut.mjs"
+        shut.write_text("export const chromium = { launch: async () => { throw new Error('no browser here'); } };")
+        for entry, why in ((shut.with_name("missing.mjs"), "missing.mjs"), (shut, "no browser here")):
+            env["PLAYWRIGHT_ENTRY"] = entry.as_uri()
+            broke, whole = run("speed"), run("page")
+            assert broke.returncode == 1 and broke.stdout.startswith("speed check: FAIL, the run broke off: ") and why in broke.stdout.splitlines()[0], broke
+            assert whole.returncode and why in whole.stderr, whole
+    assert wrong.returncode and "sped" in wrong.stdout, wrong
+
+
+def test_what_is_timed_runs_in_the_speed_part_alone():
+    checks = {f.stem: f.read_text() for f in (ROOT / "tools/checks").glob("*.mjs")}
+    times = {n for n, s in checks.items() if "timed(" in s}
+    assert times == {"map-speed", "place-drag", "wall-scenes"} == {n for n, s in checks.items() if re.search(r"^export const .*\bspeed = true;", s, re.M)}, times
+    jobs = (ROOT / ".github/workflows/visual.yml").read_text()
+    assert re.search(r"part: \[page, speed,", jobs), "no job for the speed check"
+    page, speed = (re.search(rf"if: [^\n]*matrix\.part == '{p}'\n(?:(?!      - ).*\n)*?        run: node tools/next_check\.mjs {p}\n", jobs) for p in ("page", "speed"))
+    assert page and speed, "each job runs its own part"
+    gate = jobs[jobs.index("- name: the visual gate"):]
+    assert "matrix.part != 'speed'" in gate.split("run:")[0], "gate.sh has no part called speed"
 
 
 for name, fn in list(globals().items()):

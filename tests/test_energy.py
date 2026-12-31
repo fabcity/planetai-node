@@ -645,6 +645,11 @@ with tempfile.TemporaryDirectory() as tmp:
     check(client.get("/energy", headers={**ADMIN, "X-Agent": "agent"}).json()["cells"] is None,
           "an agent never gets the cells, whatever token it holds")
 
+import yaml  # noqa: E402
+layer = yaml.safe_load((ROOT / "packs/energy/layers.yml").read_text())["layers"][0]
+if layer.get("credit_of") != "energy-grid":
+    fails.append("the layer credits every grid's source, not the one behind this node's figure")
+
 if fails:
     print("\n".join(f"  ✗ {f}" for f in fails))
     sys.exit(1)

@@ -7,6 +7,7 @@ const NX = (() => {
   const num = (v, dp) => {
     if (v == null || !Number.isFinite(Number(v))) return '';
     const digits = dp == null ? { maximumFractionDigits: 6 } : { minimumFractionDigits: dp, maximumFractionDigits: dp };
+    digits.useGrouping = Math.abs(v) >= 10000;           // a year is no thousand: 2016, and 12,345, as in the sentences
     return new Intl.NumberFormat('en-US', digits).format(v).replace(/^-(?=[0.,]*$)/, '');
   };
   const caps = s => String(s == null ? '' : s).split(' ').map(w => (/[\d/\u00b5\u03bc]/.test(w) ? w : w.toLocaleUpperCase())).join(' ');
@@ -194,6 +195,7 @@ const NX = (() => {
     const at = document.activeElement;
     waiting(true);
     status('The node is writing the report.');
+    $('rp-status').innerHTML = '<nx-pile data-v="key"></nx-pile>The node is writing the report.';
     try {
       let answer;
       for (;;) {
@@ -219,7 +221,7 @@ const NX = (() => {
     } catch (e) {
       status('The node did not answer. Try again in a moment.');
       $('rp-again').hidden = false;
-    } finally { waiting(false); if (at && ASK.some(id => $(id) === at)) at.focus(); }
+    } finally { waiting(false); if (at && ASK.some(id => $(id) === at) && [at, document.body, null].includes(document.activeElement)) at.focus(); }   // unless the reader has moved on
   }
 
   function download() {
