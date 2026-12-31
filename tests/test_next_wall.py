@@ -160,6 +160,14 @@ def test_a_sheet_describes_the_figure_it_holds():
     assert new == ["40", "x in the street", "model, today", "model"], new
 
 
+def test_a_sheet_keeps_its_day_when_only_the_layers_answer():
+    """The Wall has never answered, so the page makes the sheets from the layers: the figure still says the day it is from."""
+    got = node("""all.wall = 'down';
+      all.layers = () => ({ layers: [{ ...layer('heat'), figure: { value: 29, unit: 'x', dp: 0 }, time: { word: { en: '4 Oct' } } }], as_of: new Real(NOW).toISOString(), kind: 'home' });
+      await start(); await advance(3000); out((stage().match(/nx-whword">([^<]*)/) || [])[1]);""")
+    assert got == "live, 4 Oct", got
+
+
 def test_every_sheet_stays_inside_the_drawing_however_many_there_are():
     for many in (3, 8, 12, 16):
         got = node("""SCENES = [{ ...scene('sheets'), layers: Array.from({ length: %d }, (_, i) => ({ key: 'x' + i, figure: null, state: 'absent' })) }];

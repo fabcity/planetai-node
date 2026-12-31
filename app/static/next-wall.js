@@ -26,7 +26,7 @@ const NXWall = (() => {
 
   /* Before the node has sent the scenes there is still the place: its sheets. */
   const list = () => (scenes.length ? scenes : layers().length
-    ? [{ k: 'sheets', hue: '--d-ground', title: { en: 'The sheets' }, figure: { value: layers().length, unit: '' }, says: { en: 'The layers of this place.' }, word: '', src: {}, layers: layers().map(l => ({ key: l.key, figure: l.figure, state: l.state, at: (l.time || {}).at })) }]
+    ? [{ k: 'sheets', hue: '--d-ground', title: { en: 'The sheets' }, figure: { value: layers().length, unit: '' }, says: { en: 'The layers of this place.' }, word: '', src: {}, layers: layers().map(l => ({ key: l.key, figure: l.figure, state: l.state, at: (l.time || {}).at, when: (l.time || {}).word })) }]
     : []);
   const now = () => list()[at] || list()[0];
   const sheetCount = s => (s.layers || []).length;
