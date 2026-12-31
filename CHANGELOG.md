@@ -38,6 +38,11 @@ one more feed for the board. There is also a new page you can try at its own add
 - **29 Dec: a page of your own keeps what you are typing.** A name you have half written stays while the page draws itself
   again, and only on the page you wrote it on. A place you took off can come back as long as there is room for it, and
   the page tells you when there is none.
+- **30 Dec: new drawings on Now, the Wall and Node.** On Now, a figure for the whole area covers every cell, one
+  read in the house sits on the small cell in the middle, and the wind has a mark on the side it comes from. On the
+  Wall the sheets land in a pile, with figures you can read from across the room. On Node a line joins each source
+  to your node, and your node to each way out that is set up. Each sensor has a cell round it for every kind of
+  reading it sends.
 
 - **27 Dec: your own pages work on the new page too.** Press **+** after the doors at `/?layout=next`. A page there is a
   list of layers, each with its sheet, and it is the same page you have at `/`. See

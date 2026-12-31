@@ -95,15 +95,36 @@
 .nx-whouse { fill: var(--nx-amber); stroke: var(--nx-ground); stroke-width: 2; }
 .nx-whome { fill: var(--nx-ground); font-family: var(--nx-text); font-weight: 700; text-anchor: middle; }
 .nx-wsheet .nx-plate { fill: var(--nx-card); }
-.nx-wsheet .nx-wside { fill: var(--h); fill-opacity: .28; stroke: var(--h); stroke-opacity: .5; stroke-width: 1; }
-.nx-wsheet .nx-edge { fill: var(--h); fill-opacity: .05; stroke: var(--h); stroke-width: 1.5; }
-.nx-wsheet.landing .nx-edge { stroke: var(--nx-amber); stroke-width: 4; }
+.nx-wsheet[data-is="partial"] .nx-plate, .nx-wsheet[data-is="model"] .nx-plate { fill: color-mix(in srgb, var(--h) 12%, var(--nx-card)); }
+.nx-wsheet[data-is="live"] .nx-plate { fill: color-mix(in srgb, var(--h) 20%, var(--nx-card)); }
+.nx-wsheet .nx-wside { fill: color-mix(in srgb, var(--h) 62%, var(--nx-card)); }
+.nx-wsheet .nx-wside.far { fill: color-mix(in srgb, var(--h) 38%, var(--nx-card)); }
+.nx-wsheet .nx-edge { fill: none; stroke: var(--h); stroke-width: 1.5; }
+.nx-wsheet.top .nx-edge { stroke: var(--nx-amber); stroke-width: 3; }
+.nx-wsheet .nx-tiles { fill: var(--h); fill-opacity: .2; stroke: var(--h); stroke-opacity: .6; }
+.nx-wmark { fill: var(--nx-amber); stroke: var(--nx-card); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.nx-wdot { fill: var(--h); }
+/* the wind goes the way it blows, and the leaves do not all set out together */
+.nx-wsheet .nx-blown .nx-leaf { animation: nx-wdrift 5.6s linear infinite; }
+.nx-wsheet .nx-blown .nx-leaf:nth-child(3n) { animation-delay: -1.9s; }
+.nx-wsheet .nx-blown .nx-leaf:nth-child(3n+1) { animation-delay: -3.7s; }
+.nx-wsheet .nx-blown .nx-leaf:nth-child(5n) { animation-delay: -4.6s; }
+@keyframes nx-wdrift { 0% { opacity: 0; transform: translate(calc(-1 * var(--wx)), calc(-1 * var(--wy))); } 22%, 78% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--wx), var(--wy)); } }
+/* the sheet in hand, large, at the foot of the drawing */
+.nx-whand { position: absolute; right: 0; bottom: 0; max-width: 34%; text-align: right; }
+.nx-whname { font: 700 max(16px, calc(40 * var(--u)))/1.1 var(--nx-display); color: var(--h); }
+.nx-whfig { font: 700 max(64px, calc(200 * var(--u)))/.95 var(--nx-display); letter-spacing: -.04em; font-variant-numeric: tabular-nums; color: var(--nx-ink); }
+.nx-whfig[data-long="1"] { font-size: max(48px, calc(130 * var(--u))); }
+.nx-whunit { font: 400 max(15px, calc(32 * var(--u)))/1.2 var(--nx-text); color: var(--nx-ink); }
+.nx-whword { font: 400 max(13px, calc(26 * var(--u)))/1.3 var(--nx-text); color: var(--nx-mute); }
 .nx-wsheet.landing { animation: nx-wland .5s cubic-bezier(.2, .7, .2, 1) both; }
 @keyframes nx-wland { from { opacity: 0; transform: translateY(-40px); } to { opacity: 1; transform: none; } }
 .nx-wlead { fill: none; stroke: var(--nx-wire-on); stroke-width: 1; }
 .nx-wname { fill: var(--nx-mute); font: 400 22px var(--mono); }
-.nx-wname .nx-wn { fill: var(--nx-ink); font-weight: 700; }
-.nx-wst { font-family: var(--nx-text); font-size: 18px; }
+.nx-wname .nx-wn { fill: var(--nx-ink); font-family: var(--nx-text); font-weight: 700; }
+.nx-wst { font-family: var(--nx-text); }
+.nx-wname.top .nx-wn { fill: var(--h); }
+@media (min-aspect-ratio: 20/21) { .nx-wname { font-size: 14px; } }
 
 /* ---- what the node is asking, and where the scenes stand ---- */
 .nx-wask { grid-row: 4; display: flex; align-items: center; gap: calc(24 * var(--u)); padding: calc(20 * var(--u)) calc(30 * var(--u)); position: relative; color: var(--nx-ink); }
@@ -157,13 +178,14 @@
   .nx-wscene.sheets .nx-wwords { position: static; max-width: none; }
   .nx-wscene.sheets .nx-wart { grid-area: 2 / 1; }
   .nx-wname { font-size: 22px; }
+  .nx-wname .nx-wst { font-size: 20px; }
   .nx-wbar { top: auto; bottom: 0; gap: 4px; padding: 6px 4px; }
   .nx-wkey { padding: 0 9px; }
   .nx-wprog { gap: 1px; }
   .nx-wprog svg { width: 9px; height: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .nx-wsheet.landing, .nx-wbeat { animation: none; }
+  .nx-wsheet.landing, .nx-wbeat, .nx-wsheet .nx-blown .nx-leaf { animation: none; }
   .nx-wcover { display: none; }
   .nx-wbar { transition: none; }
 }

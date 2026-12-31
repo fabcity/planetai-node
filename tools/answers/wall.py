@@ -14,7 +14,8 @@ def _t(en: str) -> dict:
 def _scene(k, hue, title, value, unit, says, layers=(), word="live", at=None, src="made up for the browser check", data=None):
     return {"k": k, "hue": f"--d-{hue}", "title": _t(title), "figure": {"value": value, "unit": unit}, "word": word,
             "says": _t(says), "src": _t(src), "at": at, "data": data,
-            "layers": [{"key": key, "figure": fig, "state": state, "at": AT} for key, fig, state in layers]}
+            "layers": [{"key": key, "figure": fig, "state": state, "at": AT, "when": _t("today") if fig else None}
+                       for key, fig, state in layers]}
 
 
 def _f(value, unit="", dp=0):
