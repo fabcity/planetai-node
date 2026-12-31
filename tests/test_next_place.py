@@ -338,7 +338,7 @@ def no_key_says_figures():
     for label in re.findall(r"<(?:button|a)\b[^>]*>(.*?)</(?:button|a)>", got, re.S):
         assert "figure" not in label.lower(), label
     assert "<b>Warung" not in got and "Buildings <b>" not in got, "the node's words are escaped"
-    assert 'href="/?layout=doors#place/report"' in got
+    assert 'href="?layout=doors#place/report"' in got
 
 
 def an_address_opens_the_same_thing():

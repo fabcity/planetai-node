@@ -511,9 +511,7 @@ def week(cur, chat: str) -> dict:
         link = m.group(0)
         parts.pop()
         if placepdf.fresh():   # queued on Monday, printed since: open this print's PDF, whatever address was queued
-            if link.endswith(_REPORT_PAGE):
-                link = link[:-len(_REPORT_PAGE)] + _pdf_path()
-            elif (pm := _QUEUED_PDF.search(link)):
+            if (pm := _QUEUED_PAGE.search(link) or _QUEUED_PDF.search(link)):
                 link = link[:pm.start()] + _pdf_path()
     data = got["texts"].get("data")
     bars = data.get("bars") if isinstance(data, dict) else None
@@ -602,7 +600,8 @@ def _rain(cur, w0: date, w1: date):
     return None
 
 
-_REPORT_PDF, _REPORT_PAGE = "/place/report.pdf", "/ui#place/report"
+_REPORT_PDF, _REPORT_PAGE = "/place/report.pdf", "/ui?layout=doors#place/report"   # the report is on the earlier page
+_QUEUED_PAGE = re.compile(r"/ui(\?layout=doors)?#place/report$")   # a page link, with or without the page named
 _QUEUED_PDF = re.compile(r"/place/report\.pdf(\?v=[0-9]{1,20})?$")   # a PDF link queued with an older print, or none
 
 

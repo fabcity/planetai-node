@@ -46,6 +46,9 @@ RUNTIME = {
                            "is, in the packs' own order. Your preset guessed for this place \u2014 change it: what "
                            "matters here is decided by the people who live here, not by which pack was written first."),
     "ALERT_LOCALE":       ("basics", "Alert language", False, False, "en, id or es. The alert rules, the reports, the test alert and the bot's own replies; the dashboard and the terminal stay in English. Anything else falls back to English."),
+    "UI_PAGE":            ("basics", "The first page", False, False,
+                           "Which page every screen gets when it opens this node's address: next, the new page, or "
+                           "doors, the earlier one. Blank is next."),
     "UI_MODE":            ("basics", "How much of the page is shown", False, False,
                            "simple = one sentence per stage, written by this node, and nothing else: for a phone, "
                            "a visitor, or anybody who wants the answer rather than the working. advanced (default) = "
@@ -246,7 +249,7 @@ RUNTIME = {
 # the role from /health anyway).
 PUBLIC = {"REPORT_EVERY", "REPORT_ANCHOR", "REPORT_DEPTH", "LEARN_PUSH", "ALERT_LEVEL", "QUIET_HOURS", "QUIET_FROM", "QUIET_TO", "ALERT_LOCALE",
           "MESH_ALERTS", "HA_DISCOVERY", "PACKS_ENABLED", "PACKS_ALLOW_CODE", "OPENMETEO_ENABLED",
-          "SENSOR_INDOOR", "COAST_MAX_KM", "AGENT_PREFER", "AGENT_REMOTE_MODEL", "AGENT_ONLINE_MODEL", "EYES_MODEL", "UI_LAYOUT", "UI_MODE", "UI_ASK", "UI_GROUND", "MAP_TILES", "UPDATE_CHECK", "AUTO_UPDATE", "SPECIES_MATCH", "STATIONS_SHOWN", "SHARE_LEVEL", "NODE_ISSUES",
+          "SENSOR_INDOOR", "COAST_MAX_KM", "AGENT_PREFER", "AGENT_REMOTE_MODEL", "AGENT_ONLINE_MODEL", "EYES_MODEL", "UI_LAYOUT", "UI_PAGE", "UI_MODE", "UI_ASK", "UI_GROUND", "MAP_TILES", "UPDATE_CHECK", "AUTO_UPDATE", "SPECIES_MATCH", "STATIONS_SHOWN", "SHARE_LEVEL", "NODE_ISSUES",
           "RETICULUM_PRESENCE", "RETICULUM_PRESENCE_RES", "RETICULUM_PROPAGATION"}
 # Which Set up tab shows each bootstrap key, read-only. The place itself is Basics; the machinery is System.
 BOOTSTRAP_GROUP = {k: "basics" for k in ("NODE_NAME", "NODE_CITY", "NODE_LAT", "NODE_LON", "NODE_TZ", "NODE_SCALE", "NODE_KIND")}
@@ -291,6 +294,7 @@ CHOICES = {
     "REPORT_DEPTH":  ("auto", "brief", "standard", "deep"),
     "LEARN_PUSH":    ("all", "week", "off"),
     "ALERT_ENGINE":  ("rules", "shadow", "events"),
+    "UI_PAGE":       ("next", "doors"),
     "UI_MODE":       ("simple", "advanced", "learn"),
     # private first because it is the default and because the order is what every surface offers: `describe()`
     # publishes this tuple and the dashboard's select and `planetai config` both walk it as given.

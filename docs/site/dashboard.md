@@ -6,16 +6,24 @@ there, whether that worked, and what the machine itself is doing. The node compu
 sentence, number and state word on it comes from the node's routes. A number the page worked out for itself would be
 a bug.
 
-The address `/` opens one of four pages:
+The address `/` opens the new page. The pages a node serves:
 
 | address | what it opens |
 |---|---|
-| `/` | the five doors, Now, Place, Node, Data and Wall, with Set up behind the gear. The default |
-| `/?layout=mobile` | the phone page, one column. A phone opening `/` is moved here on its own, see [The phone page](#the-phone-page) |
+| `/` | the new page: Now, Place, Map, Node, Data and Wall, see [The new page](#the-new-page). The default |
+| `/?layout=doors` | the earlier page, with its five doors, Now, Place, Node, Data and Wall. It stays for one more release |
+| `/?layout=mobile` | the phone page, one column, see [The phone page](#the-phone-page) |
 | `/?layout=classic` | the classic dashboard, with its ladder, its three modes and its six views, see [The classic dashboard](#the-classic-dashboard) |
-| `/?layout=next` | the new page, to try. Now, Place, Node, Data, Map and Wall work so far, see [The new page, to try](#the-new-page-to-try) |
 
-All four read the same routes with the same token, kept in the browser as `planetai_admin` (the admin token) or
+**To go back to the earlier page**, open Set up, **This screen**, and set **The first page** to **the earlier page**. Every
+screen then gets it at `/`. If no page opens, run `planetai config set UI_PAGE doors` on the node. The setting is
+`UI_PAGE` and needs no restart. `/?layout=doors` and `/?layout=next` open their page whatever it says.
+
+An address you kept from the earlier page, such as `/#data/report`, still opens the same thing. Where the new page has
+no section of its own for it, it opens the nearest one, or the earlier page. The sections from here to
+[Set up](#set-up) describe the earlier page.
+
+All of them read the same routes with the same token, kept in the browser as `planetai_admin` (the admin token) or
 `planetai_act` (the reply token, for closing a loop, which can answer the node and change nothing). Every file the pages load,
 scripts, stylesheets, fonts and the vendored map and drawing libraries, is served by name from `GET /static/{name}`,
 so the dashboard draws on a network with no route out.
@@ -294,7 +302,7 @@ The sections below appear once the screen is unlocked.
 | **System** | tuning numbers, how the classic ground is drawn (`UI_GROUND`), the layout Arrange writes, whether [Grafana](grafana.md) is running and how to open it, and what is read once at start |
 | **Rooms** | the household's word for where each of its sensors is, which every alert, the report and every page then use. Never on the Wall; a screen without the token reads "Room A" and "Sensor 1", see [Sharing](sharing.md#rooms-and-sensor-names-stay-in-the-house) |
 | **Machine** | the machine under the node (`GET /machine`) and how long its disk lasts (`GET /storage`) |
-| **This screen** | the two token fields and **Unlock this screen**. With the admin token, **Show the code** under "A phone" draws a QR code that opens the phone page holding the token for closing a loop. **Try the new page** opens [the new page](#the-new-page-to-try) |
+| **This screen** | the two token fields and **Unlock this screen**. With the admin token, **Show the code** under "A phone" draws a QR code that opens the phone page holding the token for closing a loop. **The first page** says which page `/` opens, [the new page](#the-new-page) or the earlier one |
 | **Updates** | the version running, the latest release, and how to update. **Automatic updates** is the switch for `AUTO_UPDATE` (it is drawn only in Updates): it is greyed out on a git checkout and while `UPDATE_CHECK` is off, and it needs the admin token to change. When it is on, the line under it says which release is next and from what day. **Last update** shows the version, the date, who started it (by itself, or Update now) and whether it was done, failed or not installed (the host refused it, or the download did not arrive). **Update now** shows when a newer release is out on a node installed from the release download, needs the admin token, and installs at once, without the 5 days or the hour. It says what the host is doing while it runs, and the page reloads when the node is back |
 
 A save sends only the fields you edited. A value saved here is live within 20 seconds and wins over `.env`; a blank
@@ -367,7 +375,8 @@ gateway.
 
 ## The phone page
 
-A phone gets its own page (`mobile.html` and `mobile.js`, which reuse the doors' loader). The choice is made once,
+A phone has its own page (`mobile.html` and `mobile.js`, which reuse the doors' loader) at `/?layout=mobile`. The new
+page fits a phone, so a phone opening `/` stays on it. With `UI_PAGE` set to `doors`, the choice is made once,
 before anything loads: a coarse pointer and a screen side under 600 px moves `/` to `/?layout=mobile`. A narrow desk
 window and a tablet stay on the doors, and nothing is decided again on a resize. "Phone view" and "Full dashboard"
 switch between them, and the browser remembers. A link to a door the phone page has no section for (`#place`, `#setup`, `#data`,
@@ -400,11 +409,11 @@ answers without what it says relative to the node (`is_node`, `cells_from_node`,
 `off` it walks only on an unlocked phone. The phone page reads the node again when it is shown again and what it drew
 is more than five minutes old.
 
-## The new page, to try
+## The new page
 
-There is a new page at `/?layout=next`, and so far Now, Place, Node, Data, Map and Wall work. The page at `/` is the same as before. To open the
-new one, add `/?layout=next` to your node's address, or press **Try the new page** in Set up › This screen. **Leave this
-one**, at the foot, takes you back to `/`, and your browser does not remember the visit.
+The new page is what `/` opens, with Now, Place, Map, Node, Data and Wall. The first time, a line at the top says where
+the earlier page is; press **close** and this browser does not show it again. **Leave this one**, at the foot, opens the
+earlier page.
 
 The bar has all six doors: Now, Place, Map, Node, Data and Wall. Each opens inside the page and its name goes in the
 address, as in `/?layout=next#now`, so you can keep the link and the back key works.
@@ -545,7 +554,8 @@ what can be used and what counts as now, opens a few lines that explain the draw
   it would say if every sensor and source had been silent that long, and it writes nothing. On Now, fresh still means
   the last hour.
 
-The last lines lead to the weekly report and, on a community node, to the Workbench, both on today's page.
+The last lines lead to the weekly report, which is on the earlier page, and on a community node also to the Workbench,
+which has its own page at `/workbench`.
 
 ### Map
 
@@ -628,10 +638,10 @@ A page is a list of layers. Each one shows the same sheet it has on Now, and pre
 layer from the list under your sheets, move it up or down, or take it off. You can rename the page or delete it. What you
 took off or deleted can be brought back until you close or reload the page. All of it works with a finger or with the keys.
 
-The pages you made at `/` are the same pages, with the same names and addresses, and what you change here changes there.
+The pages you made on the earlier page are the same pages, with the same names and addresses, and what you change here changes there.
 A box from one of those pages shows as its layer's sheet. When the node has no single layer for what the box reads, the
 page lists it by name and says it has no sheet, and it stays on your page. The line, bars, dial and value drawings of a
-box, and its width, are set at `/`.
+box, and its width, are set on the earlier page, at `/?layout=doors`.
 
 ## Times, languages and fixtures
 
@@ -643,7 +653,8 @@ the node's sentences are drawn in English, Bahasa Indonesia or Spanish.
 layout, and shows a screen without the token only what the node would show it. Eight ship, six captures of node #1 and
 two derived ones where coast and land lead; `GET /issues/fixtures` lists them. `node1-2026-10-06-figures` carries the
 days the strips draw. `planetai snapshot` writes a new one from a running node; a snapshot missing a table the engine
-reads comes back with an error in place of the issues.
+reads comes back with an error in place of the issues. The captures that ship hold no layers, so `/?fixture=<name>` opens the
+earlier page, with the same capture.
 
 ## The classic dashboard
 

@@ -3,9 +3,15 @@
 ## Unreleased
 
 I have put the node's layers in one place, and for each one the node now says how old it is and whether you can use it.
-A pack can add its own. There is nothing to set in Set up. The page looks as before, only that the workbench and the
-Data tab now show how often some sensors speak, and the hectares of green around you come as one more row in Data and
-one more feed for the board. There is also a new page you can try at its own address, with its Now, its Place, its Node, its Data, its Map and its Wall working so far.
+A pack can add its own. Your node opens on a new page, with its Now, Place, Map, Node, Data and Wall, and there is
+nothing you have to set for it. The earlier page looks as before, only that its Data tab and the workbench now show how
+often some sensors speak, and the hectares of green around you come as one more row in Data and one more feed for the
+board.
+
+- **27 Dec: the new page is now what `/` opens.** The earlier one stays for one more release at `/?layout=doors`, and
+  Set up, **This screen**, can put it back at `/` (or `planetai config set UI_PAGE doors`). Your old links open the same
+  thing. A phone opening `/` stays on the new page. If you shared a public link, share it as `/ui?layout=doors#wall` and
+  `/ui?layout=doors#place/report` for now, see [Sharing](docs/site/sharing.md#a-public-link-for-the-report-and-the-wall).
 
 - **30 Dec: the new page says where tomorrow comes from.** On the Wall, the scene about tomorrow opens with "If tomorrow
   goes like this week", because it goes by the usual hour of the last seven days. On Now, when the
@@ -30,8 +36,8 @@ one more feed for the board. There is also a new page you can try at its own add
   [the two reports](docs/site/report.md#the-two-reports).
 - **27 Dec: the new page shows the next three days.** On Now you can go hour by hour, with what was measured in a full
   line and what is expected in dots, and see which days cross a line the node is watching. Under that are cards where the
-  node puts several readings together and says what they mean for you. You need the forecast pack for the days ahead, and
-  the page at `/` stays the same. See [the new page](docs/site/dashboard.md#the-new-page-to-try).
+  node puts several readings together and says what they mean for you. You need the forecast pack for the days ahead.
+  See [the new page](docs/site/dashboard.md#the-new-page).
 - **29 Dec: the Wall tells each thing once.** A power plant, a basin or a pack's reading comes in one place, the air
   around you counts the stations it draws and says how many sent nothing, and a pack's own scene uses the pack's words to
   say what it measures.
@@ -45,14 +51,14 @@ one more feed for the board. There is also a new page you can try at its own add
   reading it sends.
 
 - **27 Dec: your own pages work on the new page too.** Press **+** after the doors at `/?layout=next`. A page there is a
-  list of layers, each with its sheet, and it is the same page you have at `/`. See
+  list of layers, each with its sheet, and it is the same page you had on the earlier one. See
   [A page of your own](docs/site/dashboard.md#a-page-of-your-own).
 - **27 Dec: Set up has its own address, `/?layout=setup`.** It looks and works as it did, and your old links still get
   you there. One change: on a screen without a token it now shows only the two token fields, and the sections appear
   once you unlock it. See [Set up](docs/site/dashboard.md#set-up).
 - **27 Dec: the new page has its Wall.** I made it for a screen that stays on. At `/?layout=next#wall` the layers of your
   place land one at a time and then the scenes follow. It keeps the last ones up if the node goes quiet. See
-  [The new page, to try](docs/site/dashboard.md#the-new-page-to-try).
+  [The new page](docs/site/dashboard.md#the-new-page).
 - **27 Dec: the ledger says whose alerts it counts.** `/rho` answers `counts`, and on a community node the new page
   says the figure is the member nodes' and the list under it is the node's own. Readings and rules also show by the
   words their packs give them, a share as per cent. See [the API](docs/site/api.md#get-rho).
@@ -80,7 +86,7 @@ one more feed for the board. There is also a new page you can try at its own add
   scene of its own. A screen with no token gets no indoor figure and nothing from a private channel. A scene also
   brings the further figures it needs to be drawn, such as the hours of the day, and `/place/kilometre` now counts its
   cells by kind. The node keeps the scenes for up to ten minutes so the Wall gets its answer quickly, and only the first
-  one after a restart takes longer. The Wall on your screen looks as before for now. See [GET /wall](docs/site/api.md#get-wall).
+  one after a restart takes longer. The new page's Wall draws them. See [GET /wall](docs/site/api.md#get-wall).
 - **27 Dec: the forecast now comes by the hour too.** `/forecast` says how hot it will feel, the dust, the rain, the wind
   and the waves for each hour, where each one comes from, and which hours go over the line. It also says what the node is
   watching for and the days that cross it. See [the routes](docs/site/api.md).
@@ -144,8 +150,7 @@ one more feed for the board. There is also a new page you can try at its own add
   first, then its figure. A pack you add yourself is drawn the same way, from what its `pack.yaml` declares. A readout
   can also declare a `range` and a `line`, both optional. See [a declared section](docs/PACKS.md#a-declared-section).
 - **26 Dec: the new page keeps the open door in its address.** You can send somebody the link to a door, and the back
-  key takes you to the one before. Only Now opens there so far, and the foot of the page says which doors still open
-  today's page. See [The new page, to try](docs/site/dashboard.md#the-new-page-to-try). While
+  key takes you to the one before. See [The new page](docs/site/dashboard.md#the-new-page). While
   the node answers that it is still starting, the page says so and asks it again every fifteen seconds.
 - **26 Dec: on the new page, a node with several cells draws the same ground on every sheet.** With 19 cells the
   buildings were too small to see, so they have an edge now. An empty sheet no longer covers the one under it, and on
@@ -186,12 +191,11 @@ one more feed for the board. There is also a new page you can try at its own add
 - **25 Dec: tests, their data and the docs use the middle of the node's cell.** Where one of them needs a place near
   node 1, it takes the middle of its cell, and the ground drawing that ships with the page is redrawn from there. The
   page and the node's code stay the same.
-- **25 Dec: a new page to try, at `/?layout=next`.** Only its Now works: every layer as a sheet you can press, with its
-  figure, its day and what it asks of you. The other doors open today's page, and the page everybody uses is
-  the same as before. Set up › This screen has a link to it. See
-  [the new page](docs/site/dashboard.md#the-new-page-to-try).
+- **25 Dec: the new page has its Now, at `/?layout=next`.** You find every layer as a sheet you can press, with its
+  figure, its day and what it asks of you. See
+  [the new page](docs/site/dashboard.md#the-new-page).
 - **26 Dec: the short links on the new page are easier to press on a phone.** "Leave this one" and the links
-  to today's page were too thin for a finger. Each one now takes a press at least 44 px high, and the page looks the
+  to the earlier page were too thin for a finger. Each one now takes a press at least 44 px high, and the page looks the
   same.
 - **25 Dec: the place pack fetches the shapes up to 1,500 m around you, and your figures keep the circle they had.**
   Buildings, green, roads, water and the satellite's footprints now come from 1,500 m around the node. Every figure

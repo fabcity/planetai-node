@@ -102,6 +102,7 @@ const NX = (() => {
     e => (e.status && e.status < 500 ? [null, false] : [was && readBy.get(was) === token() ? was : undefined, true]));
   const LATE = 'The node did not answer everything this page asked just now. What it sent before stays, and the page asks again in a few minutes.';
   const recording = () => new URLSearchParams(location.search).get('fixture');
+  const named = () => new URLSearchParams(location.search).has('layout');   /* the address says which page it wants */
 
   const shut = e => e.status === 401 || e.status === 403;
   let readAs = null;   /* the token that read the layers and the issues on this page, null when they came without one */
@@ -127,13 +128,19 @@ const NX = (() => {
     if (!token()) data.alerts = data.actions = null;
     Object.assign(state, { phase: 'recording', viewOnly: true });
   }
+  let leaving = false;     /* another page is on its way, so a late answer sends nobody anywhere */
   async function ask() {
     const name = recording();
     clearTimeout(soon); starting = false;
     try {
       await (name ? recorded(name) : live());
+      /* a recording made for the earlier page holds no layers, so that page plays it */
+      if (!leaving && name && !data.layers && !named()) { location.replace(played(earlier(location.hash, here.name, here.rest || []))); return; }
       Object.assign(state, { why: '' }); fault = false;
     } catch (e) {
+      /* A public link passes on only the paths it names. One made for the earlier page has none for the layers, so its
+         addresses open that page. Asked for by name, this one stays and says what is wrong. */
+      if (!leaving && e.status === 404 && !name && !data.layers && !named()) { location.replace(earlier(location.hash, here.name, here.rest || [])); return; }
       starting = e.status === 503; fault = !!e.status && !starting && !shut(e);
       Object.assign(state, { phase: shut(e) ? 'refused' : 'silent', why: e.status ? e.message : '' });
       if (shut(e) || (readAs && readAs !== token())) Object.assign(data, { layers: null, issues: null, alerts: null, actions: null });   /* what it took back is not kept on a screen, nor what a token read once that token is gone */
@@ -181,7 +188,11 @@ const NX = (() => {
      put here is not built yet, and its address leads to today's page. ---- */
   const DOORS = ['now', 'place', 'map', 'node', 'data', 'wall'], TITLE = { now: 'Now', place: 'Place', map: 'Map', node: 'Node', data: 'Data', wall: 'Wall' };
   const doors = { now: { title: 'now' } }, here = { name: 'now', rest: null };
-  const today = (name, rest = []) => '/#' + (name === 'map' ? 'place' : [name, ...rest].join('/'));   /* today's map is a part of its Place */
+  const today = (name, rest = []) => '?layout=doors#' + (name === 'map' ? 'place' : [name, ...rest].join('/'));   /* today's map is a part of its Place */
+  /* That page knows its sections by the names an address was written with, so a door's address goes over as it is. */
+  const earlier = (address, name, rest) => { const [word, ...part] = address.replace(/^#/, '').split('/'); return DOORS.includes(word) ? today(word, part) : today(name, rest); };
+  /* The earlier page goes on playing the recording this one was opened with. */
+  const played = at => (recording() && at.startsWith('?layout=doors') ? at.replace('?', `?fixture=${encodeURIComponent(recording())}&`) : at);
   /* Set up is a document of its own; a section of it is named after the # */
   const setupAt = rest => '/?layout=setup' + (rest.length ? '#' + rest.join('/') : '');
   const section = name => $('#nx-' + name);
@@ -201,13 +212,35 @@ const NX = (() => {
     $('#nx-old').hidden = !last;
     if (last) $('#nx-old').textContent = old.length ? `${old.join(', ')} and ${last} open today's page.` : `${last} opens today's page.`;
   }
+  /* Addresses that were written before the page had these doors, in a bookmark, a message or the node's own pages. Each
+     opens what it opened before, or the nearest door. A target that starts with / is a page of its own. */
+  const WEEKLY = '?layout=doors#data/report', REPORT = '?layout=doors#place/report', BENCH = '/workbench';
+  const old = { 'now/next': 'now/next', 'place/figures': 'place', 'place/report': REPORT,
+    'node/flow': 'node/flow', 'node/nodes': 'node/around', 'node/cells': 'node/cells', 'node/remember': 'node',
+    'data/ledger': 'data/ledger', 'data/dnote': 'data/ledger', 'data/report': WEEKLY, 'data/d-smoke': WEEKLY,
+    'data/models': 'data/age', 'data/predict': 'data/age', 'data/calibrate': 'data/read', 'data/corrections': 'data/read',
+    'data/readings': 'data/read', 'data/d-readings': 'data/read', 'data/metrics': 'data/read', 'data/sensors': 'data/read',
+    'data/issues7': 'data/week', 'data/perday': 'data/week', 'data/cells': 'node/cells', 'data/d-learned': 'node',
+    'data/d-usual': 'node', 'data/d-diary': 'node', 'data/d-things': 'node/home', 'data/home': 'node/home', 'data/d-images': 'map',
+    'data/api': 'node/take', 'data/warn': 'now/next', 'data/workbench': BENCH };
+  /* Where an address goes now: a door and a part of it, without the #, or a path. One nobody knows comes back as it was. */
+  function where(address) {
+    const to = address.replace(/^#/, ''), [path, ...query] = to.split('?'), [word, ...rest] = path.split('/');
+    if (word === 'setup') return setupAt(rest);
+    const key = `${word}/${rest[0]}`;
+    if (!Object.hasOwn(old, key)) return /^[/?]/.test(to) ? '' : to;      /* a typed slash is never a place to be sent */
+    const at = old[key];
+    if (at === BENCH) return rest[1] ? `${at}#${rest.slice(1).join('/')}` : at;
+    return /^[/?]/.test(at) && query.length ? `${at}?${query.join('?')}` : at;
+  }
   /* A part of the page (#nx-…) belongs to the door it stands in; one outside every door leaves the open door as it is. */
   function route(person) {
     const hash = location.hash, part = hash.startsWith('#nx-') ? document.getElementById(hash.slice(1)) : null, inside = part && part.closest('.nx-door');
-    const [word, ...rest] = hash.slice(1).split('/');
+    let at = where(hash);
+    if (/^[/?]/.test(at)) { leaving = true; location.replace(played(at)); if (here.rest) return; at = ''; }       /* replaced, so the back key does not bring a person here again */
+    const [word, ...rest] = at.split('/');
     const name = inside ? inside.id.slice(3) : hash.startsWith('#nx-') ? here.name : DOORS.includes(word) || Object.hasOwn(doors, word) ? word : 'now';   /* a door outside the bar's six: a household's page */
-    if (word === 'setup') { location.replace(setupAt(rest)); if (here.rest) return; }
-    if (!doors[name]) { location.replace(today(name, rest)); if (here.rest) return; }     /* replaced, so the back key does not bring a person here again */
+    if (!doors[name]) { leaving = true; location.replace(played(earlier(hash, name, rest))); if (here.rest) return; }
     const to = doors[name] ? name : 'now', was = here.name, first = !here.rest, same = to === was && !first;
     if (same && (hash.startsWith('#nx-') || rest.join('/') === here.rest.join('/'))) return;
     if (!first && !same) tell(was, 'close');
@@ -221,8 +254,9 @@ const NX = (() => {
     if (inside && part !== inside) part.scrollIntoView(); else scrollTo(0, 0);
   }
   function go(address) {
-    const to = address.replace(/^#/, ''), [word, ...rest] = to.split('/');
-    if (word === 'setup') location.assign(setupAt(rest)); else if (DOORS.includes(word) && !doors[word]) location.assign(today(word, rest)); else location.hash = '#' + to;
+    const to = where(address), [word, ...rest] = to.split('/');
+    const away = /^[/?]/.test(to) ? to : DOORS.includes(word) && !doors[word] ? earlier(address, word, rest) : '';
+    if (away) { leaving = true; location.assign(played(away)); } else location.hash = '#' + to;
   }
 
   /* What a tab lacks, and what would bring it, in the same words on every tab. Only what the node said it lacks counts. */
@@ -286,8 +320,8 @@ const NX = (() => {
   /* What the model proposed. The node ran none of it: the card says what it was and opens the place where a person does it. */
   function card(p) {
     const id = (p.args || {}).alert_id;
-    const [head, words, href, go] = p.tool === 'act' ? ['Say what you did' + (id == null ? '' : ` about alert ${id}`), 'The node keeps it in your own words.', '/', "Open today's page"]
-      : p.tool === 'place_report' ? ['The place report', 'It opens on Place, to print or save as PDF.', '/?layout=doors#place/report', 'Open the report']
+    const [head, words, href, go] = p.tool === 'act' ? ['Say what you did' + (id == null ? '' : ` about alert ${id}`), 'The node keeps it in your own words.', '?layout=doors', 'Open the earlier page']
+      : p.tool === 'place_report' ? ['The place report', 'It opens on Place, to print or save as PDF.', '?layout=doors#place/report', 'Open the report']
       : p.setting ? [`Change ${p.setting}`, [`Now: ${p.current || 'blank'}.`, p.proposed != null ? `Proposed: ${p.proposed}.` : (p.choices || []).length ? `It can be ${p.choices.join(', ')}.` : '', say(p.leaves), say(p.undo)].filter(Boolean).join(' '), '/?layout=setup', 'Open Set up']
       : [p.tool, 'The model asked for this and the page did not run it.', '/?layout=setup', 'Open Set up'];
     return `<div class="nx-plan"><p><strong>${esc(head)}</strong></p><p>${esc(words)}</p><p><a href="${esc(href)}">${esc(go)}</a></p></div>`;
@@ -363,6 +397,7 @@ const NX = (() => {
     return round();
   }
   document.addEventListener('visibilitychange', wake);
+  addEventListener('pageshow', e => { if (e.persisted) { leaving = false; round(); } });       /* the back key brought this page back as it was left */
   addEventListener('online', () => { if (state.phase === 'silent' && !recording()) askNow(); });
   document.addEventListener('DOMContentLoaded', () => {
     theme(document.documentElement.dataset.theme);
@@ -385,10 +420,14 @@ const NX = (() => {
       if (act) keep('planetai_act', act);
       if (admin || act) { refusedTokens.clear(); model = null; $('#nx-admin').value = $('#nx-act').value = ''; unlock(false); again(); }
     });
+    /* Said on the page a node opens by itself, until it is closed: where the earlier one still is. */
+    const way = $('#nx-back');
+    way.hidden = new URLSearchParams(location.search).has('layout') || !!held('planetai_nx_back');
+    $('#nx-backshut').addEventListener('click', () => { keep('planetai_nx_back', '1'); way.hidden = true; $('#nx-main').focus(); });
     addEventListener('hashchange', () => route(true));
     route(false);
     return wake();
   });
 
-  return { data, state, answers, asks, get, kept, LATE, load, recording, on, emit, say, caps, time, day, when, recent, readAt, labelOf, silent, num, esc, newest, sentence, theme, auth, events, docs, door, go, need };
+  return { data, state, answers, asks, get, kept, LATE, load, recording, on, emit, say, caps, time, day, when, recent, readAt, labelOf, silent, num, esc, newest, sentence, theme, auth, events, docs, door, go, need, old, where };
 })();

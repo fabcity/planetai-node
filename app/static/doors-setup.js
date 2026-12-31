@@ -75,8 +75,10 @@ const sCats = () => {
   return cats.filter(([, secs]) => secs.length);
 };
 /* what a section holds, for its explainer: its settings' names, or its packs' */
+/* the section a setting is drawn in: its group's, but for the two that have a row of their own elsewhere */
+const sOwn = r => ({ UI_PAGE: 'screen', AUTO_UPDATE: 'updates' })[r.key] || r.group;
 const sHolds = g => {
-  const d = SETUP.desc || {}, rows = (d.runtime || []).filter(r => r.group === g && !r.pack);
+  const d = SETUP.desc || {}, rows = (d.runtime || []).filter(r => sOwn(r) === g && !r.pack);
   const names = g === 'packs' ? (SETUP.packs || []).map(p => p.name || p.id) : rows.map(r => r.label);
   if (!names.length) return '';
   return names.length > 6 ? `${names.slice(0, 6).join(', ')} and ${names.length - 6} more` : names.join(', ');
@@ -132,7 +134,7 @@ function setupDraw() {
     const lock = sq('#slock'); if (lock) lock.onclick = sLock;
     return;
   }
-  const setHere = k => rows.filter(r => r.group === k && r.source === 'gui' && r.key !== 'AUTO_UPDATE').length;   /* the Updates switch is not a Sharing row */
+  const setHere = k => rows.filter(r => sOwn(r) === k && r.source === 'gui').length;
   el.innerHTML = head
     + `<p class="lede">Everything here is live within about twenty seconds; nothing needs a restart. Leave a field blank to use the value the node was installed with; a value set here takes its place.</p></header>`
     + `<div class="sgrid" data-learn="setup-sections" data-reads="/settings /health/sources"><nav class="snav" aria-label="Set up sections">${sCats().map(([cat, secs]) => `<div class="scat" aria-hidden="true">${esc(cat)}</div>`
@@ -417,7 +419,7 @@ function sRow(r, unlocked) {
     const on = r.value === '1';
     ctl = `<button type="button" role="switch" aria-checked="${on}" aria-labelledby="${id}" id="${id}" class="sw ${on ? 'on' : ''}" data-key="${esc(r.key)}" data-bool="1"${dis}><span>${on ? 'on' : 'off'}</span></button>`;
   } else {
-    const opts = r.key === 'ALERT_LOCALE' ? [['en', 'English'], ['id', 'Bahasa Indonesia'], ['es', 'Español']] : (r.choices || []).map(v => [v, v]);
+    const opts = r.key === 'ALERT_LOCALE' ? [['en', 'English'], ['id', 'Bahasa Indonesia'], ['es', 'Español']] : (r.choices || []).map(v => [v, (r.names || {})[v] || v]);
     if (opts.length) ctl = `<select id="${id}" aria-describedby="help-${r.key}" data-key="${esc(r.key)}"${dis}>`
       + (!r.set ? `<option value="" selected>— not set: the node’s default —</option>` : '')
       + opts.map(([v, l]) => `<option value="${esc(v)}"${r.value === v ? ' selected' : ''}>${esc(l)}</option>`).join('') + `</select>`;
@@ -428,7 +430,7 @@ function sRow(r, unlocked) {
 }
 
 function sGroup(g, unlocked) {
-  const d = SETUP.desc, rows = (d.runtime || []).filter(r => r.group === g), mine = rows.filter(r => !r.pack && r.key !== 'AUTO_UPDATE');   /* AUTO_UPDATE is drawn as a switch in Set up › Updates, which knows when it cannot work */
+  const d = SETUP.desc, rows = (d.runtime || []).filter(r => r.group === g), mine = rows.filter(r => !r.pack && sOwn(r) === g);   /* AUTO_UPDATE is drawn as a switch in Set up › Updates, which knows when it cannot work; UI_PAGE is under This screen */
   const gate = unlocked ? '' : `<p class="gate">This screen reads the settings the node makes public and cannot change any of them. <a href="#screen" data-go="screen">Unlock it with the admin token</a> to change them.</p>`;
   let body = mine.map(r => sRow(r, unlocked)).join('');
   if (g === 'sharing') body = sIdentity() + body;
@@ -478,8 +480,14 @@ function sScreen(unlocked) {
     + (unlocked ? `<div class="srow"><div class="sl"><label>A phone</label><p class="help">Scan this with the phone's camera. It opens the phone page `
       + `holding the reply token, so it can answer the node; it cannot change a setting. Anyone who scans it can answer, so show it to the household only.</p></div>`
       + `<div class="sc" id="sqr"><button type="button" class="sbtn" id="sqrb">Show the code</button></div></div>` : '')
-    + (unlocked ? `<div class="srow"><div class="sl"><label>The new page</label><p class="help">All six doors open there. This page stays as it is.</p></div>`
-    + `<div class="sc"><a href="/?layout=next">Try the new page</a></div></div>` : '');
+    + sFirstPage(unlocked);
+}
+function sFirstPage(unlocked) {
+  const r = ((SETUP.desc && SETUP.desc.runtime) || []).find(x => x.key === 'UI_PAGE');
+  if (!r || !unlocked) return '';
+  const names = { next: 'the new page', doors: 'the earlier page' };
+  return `<div class="rows">${sRow({ ...r, value: r.value || 'next', set: true, choices: ['next', 'doors'], names }, unlocked)}</div>`
+    + `<p class="fine"><a href="?layout=next">Open the new page</a> · <a href="?layout=doors">Open the earlier page</a></p>`;
 }
 /* the phone's unlock, drawn here only: GET /settings/phone answers the admin token, and the code is made in this page */
 async function sQR() {

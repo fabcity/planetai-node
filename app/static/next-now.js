@@ -472,7 +472,9 @@ const NXNow = (() => {
       $('nx-open').innerHTML = `<h2 class="nx-mh"><span>${esc(caps(say(l.name)))}</span> <span class="nx-ix" aria-hidden="true">// MOD-02</span></h2><div class="nx-in">${narrow ? '' : ask}${rest}</div>`;
     } else $('nx-first').innerHTML = '';
     back(); above(); packs();
+    if (next) { next = false; requestAnimationFrame(() => $('nx-next').scrollIntoView()); }
   }
+  let next = false;             /* the address asked for what comes next */
 
   /* ---- the tab of the part being read: the first at the top of the page, the last at its end, and between them the
      last part whose top has passed under the tabs. A pressed tab keeps its light where the press took the page. ---- */
@@ -539,7 +541,7 @@ const NXNow = (() => {
   }
   tabs();
   for (const query of [NARROW, PHONE]) { const width = matchMedia(query); if (width.addEventListener) width.addEventListener('change', draw); }
-  NX.door('now', { title: 'now', draw });
+  NX.door('now', { title: 'now', draw, open: (section, rest) => { next = (rest || [])[0] === 'next'; } });
   NX.on('layer', key => {
     if (key !== chosen) { chosen = key; lit = null; asked = null; fault = null; }
     draw();

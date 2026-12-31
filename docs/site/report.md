@@ -25,7 +25,7 @@ yours is used before the pack's, so it takes their place until you switch it off
 there has read the list, press **Mark all of these as read**. The node keeps the date and asks for no name. Until then
 the report says nobody there has read them, and a sentence whose words change goes back to unread.
 
-Its page is `/?layout=report`, and **write a report** at the top of `/?layout=next` takes you there. With no token on
+Its page is `/?layout=report`, and **write a report** at the top of the new page takes you there. With no token on
 the screen it asks for one. The keys write it again, download the text, print or save it as a PDF, and in a house
 leave the rooms out. It prints on A4 or Letter in four pages, five or six when the node has many layers, and each
 page says which report it is, when it was written and its number. A node with no packs has much less to say and

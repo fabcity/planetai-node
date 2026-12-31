@@ -41,6 +41,16 @@
     for (const g of gates()) if (g.open) paused.delete(g.key);
     late = answers.some(([, missed]) => missed);
     draw();
+    arrive();
+  }
+  let want = null;              /* a part named in the address, until the node has answered and it is in view */
+  let cells = false;            /* their first answer is in, whatever it was */
+  function arrive() {
+    if (!want || $('nx-node').hidden || (want === 'cells' && window.NXCells && !cells)) return;     /* the cells are asked for on their own */
+    const part = $(want === 'cells' ? 'nx-node-cells' : `nx-node-${want}-card`);
+    fold(want, true);
+    want = null;
+    if (part) requestAnimationFrame(() => part.scrollIntoView());
   }
 
   /* ---- the head ---- */
@@ -460,7 +470,7 @@
   function draw() {
     if ($('nx-node').hidden) return;
     head(); flow(); reading(); sensors(); packs(); index(); reach(); around(); kept(); take(); running(); limits();
-    if (window.NXCells) NXCells.draw();
+    if (window.NXCells) NXCells.draw().then(last => { if (last) { cells = true; arrive(); } });
   }
 
   /* ---- what is pressed ---- */
@@ -500,5 +510,5 @@
     if (!r !== !round) packs(); else if (r) { round = r; settle(at, r); }
   });
   NX.on('data', () => { if (!$('nx-node').hidden) load(); });
-  NX.door('node', { title: 'node', open: () => { load(); }, close: () => { if (window.NXCells) NXCells.leave(); }, draw: () => {} });
+  NX.door('node', { title: 'node', open: (section, rest) => { want = (rest || [])[0] || null; load(); }, close: () => { if (window.NXCells) NXCells.leave(); }, draw: () => {} });
 })();

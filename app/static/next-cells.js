@@ -241,11 +241,12 @@
   async function load() {
     const t = ++turn;
     const got = await NX.get('place/cells').then(v => v, () => null);
-    if (t !== turn) return;
+    if (t !== turn) return false;     /* a later one is on its way */
     if (got && got.cells) body = got;
-    if (!body) return;
+    if (!body) return true;
     draw();
     ground();
+    return true;
   }
   async function send(url, method, sent) {
     const r = await fetch(url, { method, headers: { ...NX.auth(), ...(sent ? { 'content-type': 'application/json' } : {}) }, ...(sent ? { body: JSON.stringify(sent) } : {}) });

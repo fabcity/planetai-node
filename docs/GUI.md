@@ -1,7 +1,8 @@
 # The dashboard
 
-This page describes the classic dashboard, `/?layout=classic`. Since v0.80 `/` opens the five doors
-(Now, Place, Node, Data, Wall): [docs/site/dashboard.md](site/dashboard.md) describes them.
+This page describes the classic dashboard, `/?layout=classic`. `/` opens the new page by
+default, or the earlier one when `UI_PAGE` is `doors`, and `/?layout=doors` always opens the five doors of the
+earlier one: [docs/site/dashboard.md](site/dashboard.md) describes both.
 
 One page the node serves. No build step, no framework, no account, and no connection to
 anywhere else — a node hands this page to the machine you are reading it on, and if the house has no

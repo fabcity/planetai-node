@@ -280,10 +280,11 @@ notes above](#share-level)), and a public link hands it to anyone.
    The printed PDF ([the PDF a community node prints](place.md#the-pdf-a-community-node-prints)) is in the loop above.
    A link set up before it needs `/place/report.pdf` added: run the loop again, or just that entry. Add exactly
    `/place/report.pdf`. A `/place` mount would also open `/place/geojson`, the shape of the building.
-3. **Share the three pages.** The Place report is `https://<name>.<your-tailnet>.ts.net:8443/ui#place/report`, with
+3. **Share the three pages.** The Place report is `https://<name>.<your-tailnet>.ts.net:8443/ui?layout=doors#place/report`, with
    the picture of the place, its reading, the forecast and a button to save it as a PDF. The weekly report ends in
-   `/ui#data/report` and the Wall in `/ui#wall`. Put the address up to the port in `PUBLIC_URL` and the community
-   bot's weekly message ends with the Place report. `/ui` is the page `/` serves. `/` stays shut, because opening it would
+   `/ui?layout=doors#data/report` and the Wall in `/ui?layout=doors#wall`. Put the address up to the port in `PUBLIC_URL` and the community
+   bot's weekly message ends with the Place report. `/ui` is the page `/` serves. These
+   addresses open the earlier page, because the new one asks for routes that the list above does not open. An address without `?layout=doors`, such as `/ui#wall`, finds those routes shut and opens the earlier page too. `/` stays shut, because opening it would
    open everything under it, which is the whole node.
 
    `/tg` is the community bot's page inside Telegram. Mount `/tg` only, once: Funnel passes everything under it, the
