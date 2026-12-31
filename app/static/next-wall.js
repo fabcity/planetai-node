@@ -302,6 +302,9 @@ const NXWall = (() => {
     + `<path class="nx-plate" d="${SHEET}"/>${face(l)}<path class="nx-edge" d="${SHEET}"/><g transform="${LAID}">${hex(0, 0, 11, 'nx-wmark')}</g></g></g>`;
   const figureOf = f => (f && f.value != null ? `${num(f.value, f.dp)}${f.unit ? ` ${f.unit}` : ''}` : '');
 
+  /* how a sheet was read. A figure that a model gave says so, as its key does on Now */
+  const readAs = (s, l) => ((s.figure && s.figure.model) || (l.figure && l.figure.model) ? 'model' : s.state);
+
   /* the sheets land from the ground up, each with its name and figure beside it; the last to land is the one in hand */
   const inHand = scene => (scene.layers || [])[sheetCount(scene) - landed(scene)];
   function pile(scene) {
@@ -311,9 +314,9 @@ const NXWall = (() => {
     let sheets = '', names = '';
     for (let i = n - 1; i >= n - k; i--) {
       const s = all[i], l = layerOf(s.key) || { key: s.key, name: s.key }, [x, y] = spot(i), top = i === n - k;
-      const name = say(l.name), figure = figureOf(s.figure), state = WORDS[s.state] || s.state || '', at_ = `transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" data-colour="${esc(l.colour || 'ground')}"`;
+      const name = say(l.name), figure = figureOf(s.figure), is = readAs(s, l), state = WORDS[is] || is || '', at_ = `transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" data-colour="${esc(l.colour || 'ground')}"`;
       const by = 66.5 * UP + THICK * UP + 11;
-      sheets += `<g ${at_}>${plate(l, top ? ` top${k < n ? ' landing' : ''}` : '', high ? 1 : UP, NXStack.read(s.state))}</g>`;
+      sheets += `<g ${at_}>${plate(l, top ? ` top${k < n ? ' landing' : ''}` : '', high ? 1 : UP, NXStack.read(is))}</g>`;
       names += `<g ${at_}>` + (high
         ? `<path class="nx-wlead" d="M175 0L184 0"/><text class="nx-wname" x="188" y="-2"><tspan class="nx-wn">${esc(name)}</tspan><tspan x="188" dy="26">${esc([figure, state].filter(Boolean).join(' '))}</tspan></text>`
         : `${hex(12, by, 4.4, 'nx-wdot')}<text class="nx-wname${top ? ' top' : ''}" x="22" y="${(by + 5).toFixed(1)}"><tspan class="nx-wn">${esc(name)}</tspan> <tspan dx="4">${esc(figure)}</tspan> <tspan class="nx-wst" dx="4">${esc(state)}</tspan></text>`) + '</g>';
@@ -325,8 +328,8 @@ const NXWall = (() => {
   function hand(scene) {
     const s = inHand(scene);
     if (!s || tall()) return '';
-    const l = layerOf(s.key) || { name: s.key }, f = s.figure || {}, has = f.value != null, text = has ? num(f.value, f.dp) : '';
-    const label = has ? [f.unit, say((l.figure || {}).label)].filter(Boolean).join(' ') : '', state = WORDS[s.state] || s.state || '', when = say((l.time || {}).word);
+    const l = layerOf(s.key) || { name: s.key }, f = s.figure || {}, is = readAs(s, l), has = f.value != null, text = has ? num(f.value, f.dp) : '';
+    const label = has ? [f.unit, say((l.figure || {}).label)].filter(Boolean).join(' ') : '', state = WORDS[is] || is || '', when = say((l.time || {}).word);
     return `<div class="nx-whand" data-colour="${esc(l.colour || 'ground')}"><p class="nx-whname">${esc(say(l.name))}</p>`
       + (has ? `<p class="nx-whfig"${text.length > 3 ? ' data-long="1"' : ''}>${esc(text)}</p><p class="nx-whunit">${esc(label)}</p>` : '')
       + `<p class="nx-whword">${esc([state, has ? when : ''].filter(Boolean).join(', '))}</p></div>`;

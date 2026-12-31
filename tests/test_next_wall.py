@@ -137,6 +137,16 @@ def test_a_sheet_takes_more_of_its_colour_the_better_it_was_read():
     assert got == ["held", "model", "live"], got
 
 
+def test_a_sheet_whose_figure_is_a_models_says_model():
+    """The node sends a model's figure with the state `partial` and `model: true`: the Wall says what Now says."""
+    got = node("""const f = { value: 9, unit: 'x', dp: 0, model: true };
+      ANSWERS.layers = () => ({ layers: [{ ...layer('heat'), state: 'partial', figure: f }, { ...layer('air'), state: 'partial' }], as_of: new Real(NOW).toISOString(), kind: 'home' });
+      SCENES = [{ ...scene('sheets'), layers: [{ key: 'heat', figure: { value: 9, unit: 'x', dp: 0 }, state: 'partial' }, { key: 'air', figure: { value: 4, unit: 'x' }, state: 'partial' }] }];
+      await start(); await advance(3000); const h = stage(), said = r => [...h.matchAll(r)].map(m => m[1]);
+      out([said(/class="nx-wst"[^>]*>([^<]*)/g), said(/data-is="([^"]*)"/g), said(/class="nx-whword">([^<]*)/g)]);""")
+    assert got == [["partial", "model"], ["partial", "model"], ["model"]], got
+
+
 def test_every_sheet_stays_inside_the_drawing_however_many_there_are():
     for many in (3, 8, 12, 16):
         got = node("""SCENES = [{ ...scene('sheets'), layers: Array.from({ length: %d }, (_, i) => ({ key: 'x' + i, figure: null, state: 'absent' })) }];
