@@ -10,15 +10,18 @@ says "Nothing is asked now.", says "this place" where a private node says "this 
 size.
 
 ```
-http://<node>:8080/#wall
+http://<node>:8080/?layout=doors#wall
 ```
+
+This page describes the Wall of the earlier page. `/#wall` opens the new one, which goes through
+the node's layers and scenes one at a time, see [Its Wall](dashboard.md#its-wall).
 
 ## Putting one up
 
 1. **Let the house read the node.** A wall screen carries no token, so it needs `SHARE_LEVEL=open`:
    `planetai config set SHARE_LEVEL open`, or Set up › Sharing. At `off` the Wall draws one line, "This screen needs
    sharing turned on.", and asks for no token.
-2. **Open `/#wall` on the screen.** You should see, in the dark register and inside one viewport, the map on the
+2. **Open `/?layout=doors#wall` on the screen.** You should see, in the dark register and inside one viewport, the map on the
    left, a column on the right with the time, the node's sentence and the size on the map, and a strip of four
    readings under both. The bar and the foot of the other doors are gone.
 3. **Leave it.** The map spends one replayed day at each size, 30 seconds, an hour every 1.25 s, so the whole walk
@@ -164,7 +167,7 @@ government's station or the nearest lab. It is always dark, whatever register th
 
 `/?layout=classic#wall` opens the classic dashboard's wall, which re-reads the node on `POLL_SECONDS` like every
 classic view. The line `planetai ui` prints for a wall screen (add `#wall`, it moves its own ladder, it needs
-`SHARE_LEVEL=open`) describes this one, although on `/` the same `#wall` opens the doors' Wall. At `off` it draws the
+`SHARE_LEVEL=open`) describes this one, although on `/` the same `#wall` opens the new page's Wall. At `off` it draws the
 refused page in the dark register, with the node's own sentence.
 
 **The top bar**, from the left: a **back** button, first in keyboard order; up to four metric chips (the one shown

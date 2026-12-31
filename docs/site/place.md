@@ -3,7 +3,8 @@
 
 Place is the ground around the node as a small GIS, built like a layer cake: the sky at the top, the ground at the
 bottom, and between them a map drawn from data the node keeps on its own disk and geometry it computes itself. It is
-one of the five doors on the [dashboard](dashboard.md). Nothing from inside the house is listed or drawn here.
+one of the five doors of the earlier page, at `/?layout=doors#place`, and the new page has
+[its own Place](dashboard.md#place-on-the-new-page). Nothing from inside the house is listed or drawn here.
 
 These packs feed the ground. The `place` pack fetches everything within 1,500 m of the node from OpenStreetMap into
 PostGIS. Every month it summarises what stands inside `PLACE_RADIUS_M` (1,000 m): buildings and the ground they cover,

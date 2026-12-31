@@ -108,7 +108,7 @@ def test_a_door_that_did_not_load_opens_todays_page_and_never_this_one():
 def test_a_public_link_that_shuts_the_new_pages_routes_opens_the_earlier_page():
     """A public link passes on only the paths it names. One set up for the earlier page answers 404 for /layers, and
     the page behind an address somebody already has must still draw."""
-    shut = "location.search = '%s'; ANSWERS = {health: {node: 'Test node'}, layers: %s, issues: {issues: {}}}; HISTORY[0] = '%s'; await fire('DOMContentLoaded'); out(GONE); process.exit(0);"
+    shut = "location.search = '%s'; ANSWERS = {health: {node: 'Test node'}, layers: %s, issues: {issues: {}}}; HISTORY[0] = '%s'; await fire('DOMContentLoaded'); out(GONE); process.exit(0);"   # a node that is starting is asked again and again
     assert node(DOORS_BUILT + shut % ("", 404, "#wall")) == [["replace", "?layout=doors#wall"]]
     assert node(DOORS_BUILT + shut % ("", 404, "")) == [["replace", "?layout=doors#now"]]
     assert node(DOORS_BUILT + shut % ("", 404, "#map")) == [["replace", "?layout=doors#place"]]
@@ -119,7 +119,7 @@ def test_a_public_link_that_shuts_the_new_pages_routes_opens_the_earlier_page():
 def test_a_recording_without_the_sheets_opens_the_earlier_page():
     """The captures in app/issues/fixtures hold no layers, so the new page has nothing of theirs to draw. The name of the
     capture goes along, and a page asked for by name stays."""
-    play = "location.search = '%s'; ANSWERS = {'issues/fixtures/a-day': %s}; HISTORY[0] = '%s'; await fire('DOMContentLoaded'); out(GONE); process.exit(0);"
+    play = "location.search = '%s'; ANSWERS = {'issues/fixtures/a-day': %s}; HISTORY[0] = '%s'; await fire('DOMContentLoaded'); out(GONE);"
     old, new = "{health: {node: 'Test node'}, issues: {issues: {}}}", "{health: {node: 'Test node'}, layers: {layers: []}, issues: {issues: {}}}"
     assert node(DOORS_BUILT + play % ("?fixture=a-day", old, "#wall")) == [["replace", "?fixture=a-day&layout=doors#wall"]]
     assert node(DOORS_BUILT + play % ("?fixture=a-day", old, "")) == [["replace", "?fixture=a-day&layout=doors#now"]]
@@ -127,17 +127,48 @@ def test_a_recording_without_the_sheets_opens_the_earlier_page():
         assert node(DOORS_BUILT + play % (search, answer, "#wall")) == [], (search, answer)
 
 
+def test_the_earlier_page_is_given_the_address_it_knows():
+    """An old address has another name here. When the earlier page has to open it after all, it gets the one it wrote."""
+    play = "location.search = '%s'; ANSWERS = %s; HISTORY[0] = '%s'; await fire('DOMContentLoaded'); out(GONE);"
+    old = "{'issues/fixtures/a-day': {health: {node: 'Test node'}, issues: {issues: {}}}}"
+    shut = "{health: {node: 'Test node'}, layers: 404, issues: {issues: {}}}"
+    assert node(DOORS_BUILT + play % ("?fixture=a-day", old, "#data/models")) == [["replace", "?fixture=a-day&layout=doors#data/models"]]
+    assert node(DOORS_BUILT + play % ("", shut, "#data/d-things")) == [["replace", "?layout=doors#data/d-things"]]
+    assert node(DOORS_BUILT + play % ("", shut, "#map/cell/small/12")) == [["replace", "?layout=doors#place"]]
+    gone = node("""ANSWERS = {health: {}, layers: {layers: []}, issues: {issues: {}}}; HISTORY[0] = '#data/models'; await fire('DOMContentLoaded');
+      NX.go('#data/calibrate'); out(GONE);""")
+    assert gone == [["replace", "?layout=doors#data/models"], ["assign", "?layout=doors#data/calibrate"]], gone
+
+
 def test_an_old_address_leaves_once_and_takes_the_recordings_name_along():
     """An address of the earlier page sends the reader there by itself. The answer that comes in later must not send them
     somewhere else on the way, and a recording goes on being played."""
-    play = "location.search = '%s'; ANSWERS = %s; HISTORY[0] = '%s'; await fire('DOMContentLoaded'); out(GONE); process.exit(0);"
+    play = "location.search = '%s'; ANSWERS = %s; HISTORY[0] = '%s'; await fire('DOMContentLoaded'); out(GONE);"
     old = "{'issues/fixtures/a-day': {health: {node: 'Test node'}, issues: {issues: {}}}}"
     shut = "{health: {node: 'Test node'}, layers: 404, issues: {issues: {}}}"
     assert node(DOORS_BUILT + play % ("?fixture=a-day", old, "#data/report?m=pm25")) == [["replace", "?fixture=a-day&layout=doors#data/report?m=pm25"]]
     assert node(DOORS_BUILT + play % ("", shut, "#place/report")) == [["replace", "?layout=doors#place/report"]]
     gone = node(DOORS_BUILT + "location.search = '?layout=next&fixture=a-day'; ANSWERS = " + old.replace("issues: {issues", "layers: {layers: []}, issues: {issues")
-                + "; await fire('DOMContentLoaded'); NX.go('#data/report'); location.hash = '#place/report'; NX.go('#setup'); out(GONE); process.exit(0);")
+                + "; await fire('DOMContentLoaded'); NX.go('#data/report'); location.hash = '#place/report'; NX.go('#setup'); out(GONE);")
     assert gone == [["assign", "?fixture=a-day&layout=doors#data/report"], ["replace", "?fixture=a-day&layout=doors#place/report"], ["assign", "/?layout=setup"]], gone
+
+
+def test_an_answer_that_comes_while_the_reader_leaves_does_not_send_them_elsewhere():
+    """Following an old address, or a key that leads to one, while the node is still being asked. Coming back with the
+    browser's back key, the page asks again and may send them on as before."""
+    late = """let answer; location.search = '?fixture=a-day'; ANSWERS = {'issues/fixtures/a-day': () => new Promise(r => { answer = r; })};
+      const rest = () => new Promise(r => setTimeout(r, 20)), old = {health: {node: 'Test node'}, issues: {issues: {}}};
+      fire('DOMContentLoaded'); await rest(); %s; answer(old); await rest(); %s out(GONE);"""
+    assert node(DOORS_BUILT + late % ("location.hash = '#data/report'", "")) == [["replace", "?fixture=a-day&layout=doors#data/report"]]
+    assert node(DOORS_BUILT + late % ("NX.go('#data/report')", "")) == [["assign", "?fixture=a-day&layout=doors#data/report"]]
+    back = "fire('pageshow', {persisted: true}); await rest(); answer(old); await rest();"
+    assert node(DOORS_BUILT + late % ("NX.go('#data/report')", back)) == [["assign", "?fixture=a-day&layout=doors#data/report"], ["replace", "?fixture=a-day&layout=doors#now"]]
+
+
+def test_a_page_that_stayed_open_after_a_link_goes_on_asking():
+    """A link can hand over a file and leave the page where it is."""
+    phase = node(DOORS_BUILT + "await fire('DOMContentLoaded'); NX.go('#data/report'); ANSWERS.layers = {layers: [], as_of: '2026-10-06T12:00:00Z'}; await NX.load(); out([NX.data.layers.as_of, NX.state.phase]); process.exit(0);")
+    assert phase == ["2026-10-06T12:00:00Z", "ready"], phase
 
 
 def test_the_workbench_opened_on_its_own_stays():
@@ -195,16 +226,27 @@ def test_node_and_now_go_to_the_part():
     assert node_at == ["nx-node-around-card", "nx-node-cells"], node_at
 
 
-def test_cells_are_in_place_before_the_page_goes_to_them():
-    """The cells are asked for on their own. Going there before they are drawn leaves the reader above them."""
-    seen = node("""let answer; ANSWERS = {health: {node: 'Test node'}, layers: {layers: [], as_of: '2026-10-06T11:00:00Z'}, issues: {issues: {}},
+ONE_CELL = """{outside: {map: true, satellite: true, days: 30, seconds: 300}, home: 'c0', res: 8, held: 1, of: 7, km2: 0.7, community_ready: false, grown: [],
+      cells: [{cell: 'c0', state: 'home', map: 'here', stays: 'The cell the node stands in cannot be released.',
+        ring: ['c0', -21.494, 80.3, -21.497, 80.305, -21.503, 80.305, -21.506, 80.3, -21.503, 80.295, -21.497, 80.295]}]}"""
+CELLS = """let answer; ANSWERS = {health: {node: 'Test node'}, layers: {layers: [], as_of: '2026-10-06T11:00:00Z'}, issues: {issues: {}},
       'place/cells': () => new Promise(r => { answer = r; })};
-      const at = []; document.getElementById('nx-node-cells').scrollIntoView = () => at.push('cells');
+      const at = [], cells = document.getElementById('nx-node-cells'); cells.scrollIntoView = () => at.push(cells.innerHTML.includes('nx-c-cell'));
       const rest = () => new Promise(r => setTimeout(r, 20));
       HISTORY[0] = '#node/cells'; await fire('DOMContentLoaded'); await rest(); const before = at.length;
-      answer(null); await rest(); const after = at.length; await NX.load(); await rest(); out([before, after, at.length]);""",
-                scripts=("next-core.js", "next-stack.js", "next-node.js", "next-cells.js"))
-    assert seen == [0, 1, 1], seen
+      answer(%s); await rest(); const then = [...at]; NX.load(); await rest(); answer(%s); await rest(); out([before, then, at.length]);"""
+
+
+def test_cells_are_in_place_before_the_page_goes_to_them():
+    """The cells are asked for on their own. Going there before they are drawn leaves the reader above them."""
+    seen = node(CELLS % (ONE_CELL, ONE_CELL), scripts=("next-core.js", "next-stack.js", "next-node.js", "next-cells.js"))
+    assert seen == [0, [True], 1], seen
+
+
+def test_cells_that_did_not_come_do_not_move_the_page_later():
+    """The page goes to where they belong and stays. The next answer can be minutes away, with the reader somewhere else."""
+    seen = node(CELLS % ("null", ONE_CELL), scripts=("next-core.js", "next-stack.js", "next-node.js", "next-cells.js"))
+    assert seen == [0, [False], 1], seen
 
 
 if __name__ == "__main__":

@@ -123,7 +123,7 @@ The dashboard, the same as `/ui`.
 ### GET /ui
 Access: public
 
-The dashboard: the five doors by default, the older dashboard with `?layout=classic`, the phone page with `?layout=mobile` (or `walk`). All of them read the same routes with the same token.
+The dashboard: the new page by default, the earlier one with `?layout=doors`, the classic dashboard with `?layout=classic`, the phone page with `?layout=mobile` (or `walk`). All of them read the same routes with the same token.
 
 ### GET /workbench
 Access: public

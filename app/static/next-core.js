@@ -128,21 +128,19 @@ const NX = (() => {
     if (!token()) data.alerts = data.actions = null;
     Object.assign(state, { phase: 'recording', viewOnly: true });
   }
-  let leaving = false;     /* the address this page was opened at belongs to another one, which is on its way */
+  let leaving = false;     /* another page is on its way, so a late answer sends nobody anywhere */
   async function ask() {
     const name = recording();
     clearTimeout(soon); starting = false;
     try {
       await (name ? recorded(name) : live());
-      if (leaving) return;
       /* a recording made for the earlier page holds no layers, so that page plays it */
-      if (name && !data.layers && !named()) { location.replace(played(today(here.name, here.rest || []))); return; }
+      if (!leaving && name && !data.layers && !named()) { location.replace(played(earlier(location.hash, here.name, here.rest || []))); return; }
       Object.assign(state, { why: '' }); fault = false;
     } catch (e) {
-      if (leaving) return;
       /* A public link passes on only the paths it names. One made for the earlier page has none for the layers, so its
          addresses open that page. Asked for by name, this one stays and says what is wrong. */
-      if (e.status === 404 && !name && !data.layers && !named()) { location.replace(today(here.name, here.rest || [])); return; }
+      if (!leaving && e.status === 404 && !name && !data.layers && !named()) { location.replace(earlier(location.hash, here.name, here.rest || [])); return; }
       starting = e.status === 503; fault = !!e.status && !starting && !shut(e);
       Object.assign(state, { phase: shut(e) ? 'refused' : 'silent', why: e.status ? e.message : '' });
       if (shut(e) || (readAs && readAs !== token())) Object.assign(data, { layers: null, issues: null, alerts: null, actions: null });   /* what it took back is not kept on a screen, nor what a token read once that token is gone */
@@ -191,6 +189,8 @@ const NX = (() => {
   const DOORS = ['now', 'place', 'map', 'node', 'data', 'wall'], TITLE = { now: 'Now', place: 'Place', map: 'Map', node: 'Node', data: 'Data', wall: 'Wall' };
   const doors = { now: { title: 'now' } }, here = { name: 'now', rest: null };
   const today = (name, rest = []) => '?layout=doors#' + (name === 'map' ? 'place' : [name, ...rest].join('/'));   /* today's map is a part of its Place */
+  /* That page knows its sections by the names an address was written with, so a door's address goes over as it is. */
+  const earlier = (address, name, rest) => { const [word, ...part] = address.replace(/^#/, '').split('/'); return DOORS.includes(word) ? today(word, part) : today(name, rest); };
   /* The earlier page goes on playing the recording this one was opened with. */
   const played = at => (recording() && at.startsWith('?layout=doors') ? at.replace('?', `?fixture=${encodeURIComponent(recording())}&`) : at);
   /* Set up is a document of its own; a section of it is named after the # */
@@ -237,10 +237,10 @@ const NX = (() => {
   function route(person) {
     const hash = location.hash, part = hash.startsWith('#nx-') ? document.getElementById(hash.slice(1)) : null, inside = part && part.closest('.nx-door');
     let at = where(hash);
-    if (/^[/?]/.test(at)) { location.replace(played(at)); if (here.rest) return; leaving = true; at = ''; }       /* replaced, so the back key does not bring a person here again */
+    if (/^[/?]/.test(at)) { leaving = true; location.replace(played(at)); if (here.rest) return; at = ''; }       /* replaced, so the back key does not bring a person here again */
     const [word, ...rest] = at.split('/');
     const name = inside ? inside.id.slice(3) : hash.startsWith('#nx-') ? here.name : DOORS.includes(word) || Object.hasOwn(doors, word) ? word : 'now';   /* a door outside the bar's six: a household's page */
-    if (!doors[name]) { location.replace(played(today(name, rest))); if (here.rest) return; leaving = true; }
+    if (!doors[name]) { leaving = true; location.replace(played(earlier(hash, name, rest))); if (here.rest) return; }
     const to = doors[name] ? name : 'now', was = here.name, first = !here.rest, same = to === was && !first;
     if (same && (hash.startsWith('#nx-') || rest.join('/') === here.rest.join('/'))) return;
     if (!first && !same) tell(was, 'close');
@@ -255,7 +255,8 @@ const NX = (() => {
   }
   function go(address) {
     const to = where(address), [word, ...rest] = to.split('/');
-    if (/^[/?]/.test(to)) location.assign(played(to)); else if (DOORS.includes(word) && !doors[word]) location.assign(played(today(word, rest))); else location.hash = '#' + to;
+    const away = /^[/?]/.test(to) ? to : DOORS.includes(word) && !doors[word] ? earlier(address, word, rest) : '';
+    if (away) { leaving = true; location.assign(played(away)); } else location.hash = '#' + to;
   }
 
   /* What a tab lacks, and what would bring it, in the same words on every tab. Only what the node said it lacks counts. */
@@ -396,6 +397,7 @@ const NX = (() => {
     return round();
   }
   document.addEventListener('visibilitychange', wake);
+  addEventListener('pageshow', e => { if (e.persisted) { leaving = false; round(); } });       /* the back key brought this page back as it was left */
   addEventListener('online', () => { if (state.phase === 'silent' && !recording()) askNow(); });
   document.addEventListener('DOMContentLoaded', () => {
     theme(document.documentElement.dataset.theme);
