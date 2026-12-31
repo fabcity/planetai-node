@@ -107,4 +107,11 @@ for cls in re.search(r'<p class="([^"]+)" id="nx-back"', html)[1].split():
 for f in [STATIC / "next.html", *STATIC.glob("next*.js"), *STATIC.glob("report.*")]:
     for page in ("doors", "report", "next#"):
         assert f"/?layout={page}" not in f.read_text(), f"{f.name} sends a public link's reader to / for {page}"
+# the API page names every file the node serves beside its pages, and no other
+part = (ROOT / "docs/site/api.md").read_text().split("### GET /static/{name}\n")[1].split("\n### ")[0].split("The names are ")[1].split("`node-ground.svg` is drawn")[0]
+named = set()
+for piece in re.split(r"(?=`[a-z]+-<name>)", part):
+    family = re.match(r"`([a-z]+-)<name>(\.\w+)` for ", piece)
+    named |= {family[1] + n + family[2] for n in re.findall(r"`([^`]+)`", piece[family.end():])} if family else set(re.findall(r"`([^`]+)`", piece))
+assert named == set(main.COMPANIONS), ("docs/site/api.md", "leaves out", sorted(set(main.COMPANIONS) - named), "names what is not served", sorted(named - set(main.COMPANIONS)))
 print("which page: ok")
