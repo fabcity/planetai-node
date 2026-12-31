@@ -307,10 +307,19 @@ const NXWall = (() => {
 
   /* the sheets land from the ground up, each with its name and figure beside it; the last to land is the one in hand */
   const inHand = scene => (scene.layers || [])[sheetCount(scene) - landed(scene)];
+  const saidOf = s => { const is = readAs(s), f = figureOf(s.figure); return { figure: f, label: f ? say(s.figure.label) : '', state: WORDS[is] || is || '', when: f ? say(s.when) : '' }; };
+  /* upright, the one in hand also says what its figure is and its day, and its name stands a line higher for it */
+  function upright(name, { figure, label, state, when }, top) {
+    const line = (y, t, k) => `<tspan x="188" y="${y}"${k ? ` class="${k}"` : ''}>${esc(t)}</tspan>`, of = top ? label : '', word = [state, top ? when : ''].filter(Boolean).join(', ');
+    return `<path class="nx-wlead" d="M175 0L184 0"/><text class="nx-wname${top ? ' top' : ''}">${line(of ? -28 : -2, name, 'nx-wn')}${of ? line(-2, of, 'nx-wst') : ''}`
+      + (figure ? `${line(24, figure)}<tspan class="nx-wst" dx="9">${esc(word)}</tspan>` : line(24, word, 'nx-wst')) + '</text>';
+  }
   function pile(scene) {
     const all = scene.layers || [], n = all.length, high = tall(), k = landed(scene), step = 66;
     const dx = Math.min(90, 480 / Math.max(1, n - 1)), W = 965, H = 410, low = H - 66.5 * UP - THICK * UP - 26, dy = Math.min(dx * .42, (low - 66.5 * UP - 3) / Math.max(1, n - 1));
     const spot = i => (high ? [0, i * step] : [177 + (n - 1 - i) * dx, low - (n - 1 - i) * dy]);
+    /* room for the longest line any of them will say, so the drawing keeps its size as they land */
+    const wide = high ? Math.max(300, ...all.map(saidOf).map(t => Math.ceil(Math.max(t.label.length * 10, t.figure.length * 13.3 + (t.state.length + t.when.length) * 10 + 30)))) : 0;
     let sheets = '', names = '';
     for (let i = n - 1; i >= n - k; i--) {
       const s = all[i], l = layerOf(s.key) || { key: s.key, name: s.key }, [x, y] = spot(i), top = i === n - k;
@@ -318,10 +327,10 @@ const NXWall = (() => {
       const by = 66.5 * UP + THICK * UP + 11;
       sheets += `<g ${at_}>${plate(l, top ? ` top${k < n ? ' landing' : ''}` : '', high ? 1 : UP, NXStack.read(is))}</g>`;
       names += `<g ${at_}>` + (high
-        ? `<path class="nx-wlead" d="M175 0L184 0"/><text class="nx-wname" x="188" y="-2"><tspan class="nx-wn">${esc(name)}</tspan><tspan x="188" dy="26">${esc([figure, state].filter(Boolean).join(' '))}</tspan></text>`
+        ? upright(name, saidOf(s), top)
         : `${hex(12, by, 4.4, 'nx-wdot')}<text class="nx-wname${top ? ' top' : ''}" x="22" y="${(by + 5).toFixed(1)}"><tspan class="nx-wn">${esc(name)}</tspan> <tspan dx="4">${esc(figure)}</tspan> <tspan class="nx-wst" dx="4">${esc(state)}</tspan></text>`) + '</g>';
     }
-    const box = high ? `-185 -80 ${185 + 188 + 300} ${(n - 1) * step + 170}` : `0 0 ${W} ${H}`;
+    const box = high ? `-185 -80 ${185 + 188 + wide} ${(n - 1) * step + 170}` : `0 0 ${W} ${H}`;
     return svg(box, sheets + names, say(scene.says), high ? 'xMidYMid' : 'xMaxYMax');
   }
   /* its figure, large enough to read from across the room */

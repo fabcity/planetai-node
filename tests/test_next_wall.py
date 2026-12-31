@@ -168,6 +168,18 @@ def test_a_sheet_keeps_its_day_when_only_the_layers_answer():
     assert got == "live, 4 Oct", got
 
 
+def test_an_upright_screen_says_what_the_sheet_in_hand_holds_and_its_day():
+    """In its own colour, sheet by sheet as they land. The drawing makes room for the longest line and keeps its size."""
+    said, wide = node(PILE + """innerWidth = 375; innerHeight = 812;
+      const [heat, air, water] = SCENES[0].layers; heat.figure.label = { en: 'años de imágenes de satélite guardadas' }; heat.when = { en: 'today' }; air.when = { en: '4 Oct' }; water.when = { en: 'today' };
+      const said = () => [...stage().matchAll(/<text class="nx-wname( top)?"[^]*?<[/]text>/g)].map(m => (m[1] ? '* ' : '') + m[0].split(/<[^>]*>/).map(t => t.trim()).filter(Boolean).join(' | '));
+      const wide = () => +stage().match(/nx-wart"><svg[^>]*viewBox="[^ ]+ [^ ]+ ([^ ]+)/)[1];
+      await start(); const seen = [said()], w = [wide()]; for (let i = 0; i < 2; i++) { await advance(1500); seen.push(said()); w.push(wide()); } out([seen, w]);""")
+    assert said == [["* water | not read"], ["water | not read", "* air | 16 x | model, 4 Oct"],
+                    ["water | not read", "air | 16 x | model", "* heat | años de imágenes de satélite guardadas | 29.3 \u00b0C | live, today"]], said
+    assert len(set(wide)) == 1 and wide[0] > 673, wide
+
+
 def test_every_sheet_stays_inside_the_drawing_however_many_there_are():
     for many in (3, 8, 12, 16):
         got = node("""SCENES = [{ ...scene('sheets'), layers: Array.from({ length: %d }, (_, i) => ({ key: 'x' + i, figure: null, state: 'absent' })) }];

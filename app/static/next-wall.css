@@ -123,7 +123,8 @@
 .nx-wname { fill: var(--nx-mute); font: 400 22px var(--mono); }
 .nx-wname .nx-wn { fill: var(--nx-ink); font-family: var(--nx-text); font-weight: 700; }
 .nx-wst { font-family: var(--nx-text); }
-@media (min-aspect-ratio: 20/21) { .nx-wname { font-size: 14px; } .nx-wname.top .nx-wn { fill: var(--h); } }
+.nx-wname.top .nx-wn { fill: var(--h); }
+@media (min-aspect-ratio: 20/21) { .nx-wname { font-size: 14px; } }
 
 /* ---- what the node is asking, and where the scenes stand ---- */
 .nx-wask { grid-row: 4; display: flex; align-items: center; gap: calc(24 * var(--u)); padding: calc(20 * var(--u)) calc(30 * var(--u)); position: relative; color: var(--nx-ink); }
@@ -177,6 +178,7 @@
   .nx-wscene.sheets .nx-wwords { position: static; max-width: none; }
   .nx-wscene.sheets .nx-wart { grid-area: 2 / 1; }
   .nx-wname { font-size: 22px; }
+  .nx-wname .nx-wst { font-size: 20px; }
   .nx-wbar { top: auto; bottom: 0; gap: 4px; padding: 6px 4px; }
   .nx-wkey { padding: 0 9px; }
   .nx-wprog { gap: 1px; }
