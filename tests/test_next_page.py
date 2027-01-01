@@ -65,7 +65,10 @@ for key in re.findall(r'<(?:a|button)[^>]*class="[^"]*nx-sign[^"]*".*?</(?:a|but
     assert re.sub(r"<svg.*?</svg>|<[^>]+>|\s", "", key, flags=re.S), f"a key drawn as an icon has no name: {key[:90]}"
 print("  · one bar on the new page, Set up and the report, and every icon in it has a name")
 
-shown = re.sub(r"<!--.*?-->|<head>.*?</head>|<span class=.nx-ix.*?</span>|<[^>]+>", " ", HTML, flags=re.S)
+# The sheets of the loading drawing carry single characters, which a screen reader does not read and no one can take for a reading.
+PAGE = re.sub(r'(<div class="nx-load-s wait"><svg.*?</svg>)((?:<i>[0-9a-f]</i>){8})(</div>)', r"\1\3", HTML)
+assert "<i>" not in PAGE and 'id="nx-load" aria-hidden="true"' in PAGE, "a character stands outside the sheets of the loading drawing"
+shown = re.sub(r"<!--.*?-->|<head>.*?</head>|<span class=.nx-ix.*?</span>|<[^>]+>", " ", PAGE, flags=re.S)
 assert not re.search(r"\d", shown), f"next.html carries a figure of its own: {re.search(r'.{0,30}[0-9].{0,30}', shown, re.S).group()!r}"
 CSS = "\n".join(f.read_text() for f in sorted(STATIC.glob("next*.css")))
 screen = "".join(re.findall(r"^\[data-theme=\"dark\"\], \.nx-screen \{(.*?)^\}", CSS, re.S | re.M))      # the bar has its own, next.css the page's

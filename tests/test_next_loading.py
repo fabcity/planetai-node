@@ -17,16 +17,23 @@ STUB = (ROOT / "tests" / "nx_stub.js").read_text()
 # The stub has no tree, no clock and no layout: enough of each is added for the drawing.
 MORE = """
 let NOW = 1000; Date.now = () => NOW;
-let HOLD = '3s'; globalThis.getComputedStyle = () => ({ getPropertyValue: n => (n === '--motion-asking-hold' ? HOLD : '') });
+let HOLD = '3s'; globalThis.getComputedStyle = () => ({ getPropertyValue: n => (n === '--motion-asking-hold' ? HOLD : ''), transform: 'none', opacity: '1' });
+globalThis.DOMMatrix = class { constructor() { this.b = 0; this.f = -35; } };      /* a character of the first drawing, caught a little over its sheet */
 globalThis.innerWidth = 1280; globalThis.innerHeight = 800; globalThis.CSS = { escape: s => s };
 const BOX = { left: 0, top: 0, width: 0, height: 0 };
 Object.assign(El.prototype, { append(...c) { for (const e of c) { e.parent = this; (this.kids = this.kids || []).push(e); } },
   remove() { if (this.parent) this.parent.kids = this.parent.kids.filter(e => e !== this); this.parent = null; },
   getBoundingClientRect() { return this.rect || BOX; } });
 Object.defineProperty(El.prototype, 'style', { get() { return this.css || (this.css = { setProperty(k, v) { this[k] = v; } }); } });
+/* a sheet's characters are its only children that are not a class of the drawing; its svg is the text of it, as the page writes it */
+const letter = c => { const e = new El(); e.className = ''; e.letter = c; e.outerHTML = `<i>${c}</i>`; return e; };
+El.prototype.querySelectorAll = function (s) { return s === 'i' ? (this.kids || []).filter(e => e.letter) : []; };
+El.prototype.insertAdjacentHTML = function (where, html) { if (where !== 'beforeend' || html.replace(/<i>.<[/]i>/g, '')) throw new Error('not characters: ' + html); this.append(...[...html.matchAll(/<i>(.)<[/]i>/g)].map(m => letter(m[1]))); };
+Object.defineProperty(El.prototype, 'firstElementChild', { get() { const e = this; return { set outerHTML(v) { e.innerHTML = v; } }; } });
+Object.defineProperty(El.prototype, 'offsetWidth', { get() { return 350; } });
 document.body = new El(); document.createElement = () => new El();
 /* the drawing as next.html writes it: a tree of its elements, found by class and copied as a browser does */
-const kid = ([cls, words, kids]) => { const e = new El(); e.className = cls; e.textContent = words; e.append(...kids.map(kid)); return e; };
+const kid = ([cls, words, kids, letters]) => { const e = new El(); e.className = cls; e.textContent = words; e.append(...kids.map(kid), ...[...letters].map(letter)); return e; };
 const deep = (e, out = []) => { for (const k of e.kids || []) { out.push(k); deep(k, out); } return out; };
 const draw = spec => { const root = kid(spec); Object.defineProperty(root, 'isConnected', { get() { return !!this.parent; } });
   root.cloneNode = () => draw(spec); root.querySelectorAll = s => deep(root).filter(e => e.className.split(' ').includes(s.slice(1))); root.querySelector = s => root.querySelectorAll(s)[0] || null;
@@ -38,14 +45,15 @@ document.addEventListener = globalThis.addEventListener;
 
 
 class First(html.parser.HTMLParser):
-    """The waiting drawing in next.html, as [class, words, children]."""
+    """The waiting drawing in next.html, as [class, words, children, characters]."""
     def __init__(self):
         super().__init__()
-        self.open, self.tree = [], None
+        self.open, self.tree, self.letter = [], None, False
 
     def handle_starttag(self, tag, attrs):
+        self.letter = tag == "i"
         if tag == "div" and (self.open or dict(attrs).get("id") == "nx-load"):
-            node = [dict(attrs)["class"], "", []]
+            node = [dict(attrs)["class"], "", [], ""]
             if self.open:
                 self.open[-1][2].append(node)
             else:
@@ -54,9 +62,10 @@ class First(html.parser.HTMLParser):
 
     def handle_data(self, data):
         if self.open:
-            self.open[-1][1] += data.strip()
+            self.open[-1][3 if self.letter else 1] += data.strip()
 
     def handle_endtag(self, tag):
+        self.letter = False
         if tag == "div" and self.open:
             self.open.pop()
 
@@ -108,6 +117,29 @@ def test_opens_from_the_ground_up_and_only_what_arrived():
       out([seen[0], early, some('nx-load-n').map(e => e.textContent), waiting]);""")
     assert order == ["soil"] and early == ["soil", "sky"] and waiting == 3, (order, early, waiting)
     assert names == ["SOIL", "SATELLITE", "SKY"], names
+
+
+def test_eight_characters_on_every_sheet_before_any_script():
+    sheets = [s for part in _first.tree[2] for s in part[2] if s[0] == "nx-load-s wait"]
+    assert len(sheets) == 7 and all(re.fullmatch("[0-9a-f]{8}", s[3]) for s in sheets), [s[3] for s in sheets]
+    css = (STATIC / "next-loading.css").read_text()
+    assert re.search(r"(?m)^\.first \.nx-load-s i \{[^}]*animation: nx-load-fall", css), "the characters of the first drawing do not move"
+
+
+def test_characters_come_to_a_layer_with_a_figure_and_go_when_its_drawing_is_there():
+    seen, left = node("""
+      LAYERS = [ONE('sky'), ONE('heat', { figure: null }), ONE('satellite', { drawing: { kind: 'outlines', href: '/layers/satellite/shape' } }), ONE('soil')]; node();
+      ANSWERS['layers/satellite/shape'] = () => new Promise(() => {});      // the node never answers for this one
+      stack(); await boot(); const seen = {};
+      for (let i = 0; i < 150 && loader(); i++) { await run(1); for (const e of some('nx-load-s')) { const k = e.dataset.layer; if (!k) continue;
+        const lit = e.querySelectorAll('i').filter(c => Number(c.style.opacity) === 1).length, open = !e.className.includes('wait'), s = seen[k] = seen[k] || { lit: 0, before: 0, open: false, after: 8 };
+        s.lit = Math.max(s.lit, i < 6 ? 0 : lit); if (!open) s.before = Math.max(s.before, i < 6 ? 0 : lit); else { s.open = true; s.after = e.querySelectorAll('i').length; } } }
+      out([seen, !!loader()]);""")
+    assert not left, seen
+    for key in ("soil", "sky"):
+        assert seen[key] == {"lit": 8, "before": 8, "open": True, "after": 0}, (key, seen[key])
+    assert seen["satellite"]["lit"] == 0 and not seen["satellite"]["open"], seen["satellite"]
+    assert seen["heat"]["lit"] == 0, seen["heat"]
 
 
 def test_holds_for_the_token_then_leaves_nothing():
