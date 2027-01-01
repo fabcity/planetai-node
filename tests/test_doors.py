@@ -1394,7 +1394,7 @@ for _sel in (".snav a{display:flex;justify-content:space-between;align-items:cen
              ".sbtn{background:none;border:1px solid var(--ink);color:var(--ink);padding:0 20px;min-width:44px;height:44px", ".lfilt button{min-height:44px",
              ".dgrid .snav{position:sticky;top:0;z-index:5;background:var(--ground);flex-wrap:wrap", ".iconbtn[aria-current=\"page\"]{"):
     assert _sel in html, f"lost: {_sel}"
-assert re.search(r'id="gear"[^>]*aria-current="page"', (STATIC / "setup.html").read_text()), "Set up's own document says it is open"
+assert re.search(r'id="nx-gear"[^>]*aria-current="page"', (STATIC / "setup.html").read_text()), "Set up's own document says it is open"
 print("doors: every tab, switch and button in Data and Set up is a 44 px target; the gear shows Set up is open")
 # the Wall shows no alert answers (Tomas, 16 Oct): no row of answered alerts, no rings around the house
 _w = (STATIC / "doors-wall.js").read_text()

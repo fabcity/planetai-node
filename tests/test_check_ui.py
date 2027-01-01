@@ -322,7 +322,7 @@ next_broken("a route the node does not have, asked for from another file",
             {"next-now.js": lambda t: t.replace("NX.get('actions'", "NX.get('action'")},
             r"calls /action, which app/main\.py does not define", first="next.html")
 next_broken("a file asked for that the node does not serve",
-            {"next-core.js": lambda t: t.replace("get('static/learn.json')", "get('static/lern.json')")},
+            {"next-bar.js": lambda t: t.replace("fetch('static/learn.json')", "fetch('static/lern.json')")},
             r"asks for static/lern\.json, which app/main\.py's COMPANIONS allowlist does not serve", first="next.html")
 next_broken("a hidden part that a display rule brings back",
             {"next.html": body('<div class="brk" id="brk" hidden></div>'), "next.css": add(".brk{display:grid}"),

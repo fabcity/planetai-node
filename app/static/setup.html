@@ -1,26 +1,54 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PLANETAI node · Set up</title>
+<script async src="static/next-first.js"></script>
 <link rel="stylesheet" href="static/planetai-theme.css">
+<link rel="stylesheet" href="static/next-bar.css">
 <link rel="stylesheet" href="static/setup.css">
 </head>
 <body data-view="setup">
-<header class="bar">
-  <span class="who" id="who"></span>
-  <nav class="doors" aria-label="Doors"><a href="?#now">Now</a><a href="?#place">Place</a><a href="?#node">Node</a><a href="?#data">Data</a><a href="?#wall">Wall</a></nav>
-  <span class="sp"></span>
-  <a class="proto relnote" id="relnote" href="#updates" title="What changed, and how to update" hidden></a>
-  <a id="layout-switch" href="?layout=mobile" title="Open the phone page">Phone view</a>
-  <span class="proto" id="asof"></span>
-  <div class="reg" role="group" aria-label="Register"><button data-r="light" class="on">PAPER</button><button data-r="dark">DARK</button></div>
-  <a class="iconbtn" href="https://planetai.fab.city/docs/" target="_blank" rel="noopener" aria-label="Documentation (opens planetai.fab.city)" title="Documentation"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2.5h7l3.5 3.5v11.5h-10.5zM12 2.5v3.5h3.5M7.5 10h5M7.5 12.5h5M7.5 15h3"/></svg></a>
-  <a class="iconbtn" href="?layout=setup" id="gear" aria-current="page" aria-label="Set up" title="Set up"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.6 2h2.8l.4 2.2 1.5.7 1.9-1.3 2 2-1.3 1.9.7 1.5 2.2.4v2.8l-2.2.4-.7 1.5 1.3 1.9-2 2-1.9-1.3-1.5.7-.4 2.2H8.6l-.4-2.2-1.5-.7-1.9 1.3-2-2 1.3-1.9-.7-1.5L1.2 11.4V8.6l2.2-.4.7-1.5-1.3-1.9 2-2 1.9 1.3 1.5-.7z"/><circle cx="10" cy="10" r="2.6"/></svg></a>
+<a class="nx-skip" href="#setupv2">Skip to the settings</a>
+<!-- bar: the same in next.html, setup.html and report.html, but for aria-current -->
+<header class="nx-bar" id="nx-bar">
+  <p class="nx-name"><strong id="nx-nodename">This node</strong> <span id="nx-city"></span></p>
+  <nav class="nx-doors" id="nx-doors" aria-label="The node's pages">
+    <a class="nx-go" data-door="now" href="?layout=next#now">now</a>
+    <a class="nx-go" data-door="map" href="?layout=next#map">map</a>
+    <a class="nx-go" data-door="place" href="?layout=next#place">place</a>
+    <a class="nx-go" data-door="data" href="?layout=next#data">data</a>
+    <a class="nx-go" data-door="node" id="nx-nodedoor" href="?layout=next#node">node</a>
+  </nav>
+  <nav class="nx-pages" id="nx-pages" aria-label="Your pages"></nav>
+  <p class="nx-age" id="nx-age"></p>
+  <div class="nx-tools" id="nx-tools">
+    <div class="nx-more" id="nx-more">
+      <button type="button" class="nx-tool nx-sign" id="nx-unlocker" aria-expanded="false" aria-controls="nx-unlock" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 9h11v8.5h-11zM7 9V6a3 3 0 0 1 6 0M10 12v2.5"/></svg><span class="nx-hint">unlock</span></button>
+      <button type="button" class="nx-tool nx-sign" id="nx-asker" aria-haspopup="dialog" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3.5h14v10h-7l-4 3.5v-3.5h-3zM6.5 7h7M6.5 10h4"/></svg><span class="nx-hint">ask</span></button>
+      <a class="nx-tool nx-sign" id="nx-writer" data-keeper href="?layout=report"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2.5h7l3.5 3.5v11.5h-10.5zM12 2.5v3.5h3.5M7.5 10h5M7.5 12.5h5M7.5 15h3"/></svg><span class="nx-hint">write a report</span></a>
+      <a class="nx-tool nx-sign" id="nx-gear" data-keeper aria-current="page" href="?layout=setup"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.6 2h2.8l.4 2.2 1.5.7 1.9-1.3 2 2-1.3 1.9.7 1.5 2.2.4v2.8l-2.2.4-.7 1.5 1.3 1.9-2 2-1.9-1.3-1.5.7-.4 2.2H8.6l-.4-2.2-1.5-.7-1.9 1.3-2-2 1.3-1.9-.7-1.5L1.2 11.4V8.6l2.2-.4.7-1.5-1.3-1.9 2-2 1.9 1.3 1.5-.7z"/><circle cx="10" cy="10" r="2.6"/></svg><span class="nx-hint">set up</span></a>
+      <a class="nx-tool nx-sign" data-door="wall" href="?layout=next#wall"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 3.5h15v10.5h-15zM10 14v3M6.5 17h7"/></svg><span class="nx-hint">wall</span></a>
+    </div>
+    <button type="button" class="nx-tool nx-sign" id="nx-worder" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 7a3 3 0 1 1 4.2 2.8c-.8.4-1.2 1-1.2 1.9v.6M10 15v.6"/></svg><span class="nx-hint">what the words mean</span></button>
+    <button type="button" class="nx-tool nx-sign" id="nx-theme"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path class="nx-shade" d="M10 3.5a6.5 6.5 0 0 1 0 13z"/></svg><span class="nx-hint" id="nx-themesays">paper</span></button>
+    <button type="button" class="nx-tool nx-sign" id="nx-opener" aria-expanded="false" aria-controls="nx-more"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 6h13M3.5 10h13M3.5 14h13"/></svg><span class="nx-hint">more</span></button>
+  </div>
 </header>
-<main class="page view" data-view="setup"><div id="setupv2"></div></main>
+<dialog class="nx-panel" id="nx-words" aria-labelledby="nx-wordstitle">
+  <form method="dialog" class="nx-shut"><button class="nx-tool" aria-label="Close the words">close</button></form>
+  <h2 id="nx-wordstitle">What the words mean</h2>
+  <label for="nx-find">Find a word</label>
+  <input id="nx-find" type="search" autocomplete="off">
+  <div id="nx-list"></div>
+</dialog>
+<!-- /bar -->
+<main class="page view" data-view="setup"><p class="su-line"><a class="proto relnote" id="relnote" href="#updates" title="What changed, and how to update" hidden></a>
+  <a id="layout-switch" href="?layout=mobile" title="Open the phone page">Phone view</a></p>
+  <div id="setupv2"></div></main>
 <footer class="foot" id="foot"></footer>
+<script src="static/next-bar.js"></script>
 <script src="static/setup-core.js"></script>
 <script src="static/doors-setup.js"></script>
 </body>

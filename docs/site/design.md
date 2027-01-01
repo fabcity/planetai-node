@@ -15,9 +15,9 @@ the layer imports; the layer's own tokens are unprefixed and redefine no `--fc-`
 
 `--ground` is `#F9F5F2` on paper and `#171717` in the dark register, and `--ink` is the reverse. Everything drawn is
 ink on ground: buildings, roads, labels, provenance. The register is one attribute on `<html>`, `data-theme="dark"`,
-so a page carries both. The Paper / Dark switch is in the bar of the doors and the classic dashboard and in the phone
-page's foot; the choice is kept per browser, and the doors and the phone follow the system's setting until one is
-chosen. The Wall is always dark.
+so a page carries both. The Paper / Dark switch is one icon in the bar of the new page, Set up and the report. It is
+also in the bar of the doors and the classic dashboard, and in the phone page's foot; the choice is kept per browser,
+and the doors and the phone follow the system's setting until one is chosen. The Wall is always dark.
 
 Corners are square. There are no gauges, no dials with needles and no rounded verdict: a reading is a number with its
 comparison beside it.

@@ -106,16 +106,6 @@ function printedPdf() {
 }
 /* end of copy */
 
-let userTheme = (() => { try { const t = localStorage.getItem('planetai_theme'); if (t === 'light' || t === 'dark') return t; } catch (e) { /* no storage here */ }
-  return 'dark'; })();   /* the same default as the other pages; the switch offers paper */
-function register() {
-  document.documentElement.dataset.theme = userTheme;
-  document.querySelectorAll('.bar .reg button').forEach(b => {
-    b.classList.toggle('on', b.dataset.r === userTheme);
-    b.onclick = () => { userTheme = b.dataset.r; try { localStorage.setItem('planetai_theme', userTheme); } catch (e) { /* no storage here */ } register(); };
-  });
-}
-
 function foot() {
   const h = D.health, docs = h.docs || 'https://planetai.fab.city/docs/', rel = h.release || {};
   $('#foot').innerHTML = `<div><b>This node</b><p>${!D.heard ? 'A node' : notHouse(h.kind) ? `A ${esc(h.kind)} node` : 'A home monitor'} for air, heat, sea and land, part of Fab City’s PLANETAI.</p><p>${esc(D.node.name)}${D.node.place ? ` · ${esc(D.node.place)}` : ''} · planetai-node ${esc(h.version || '')}</p>`
@@ -134,15 +124,16 @@ async function boot() {
   const h = heard || {}, share = (settings.runtime || []).find(x => x.key === 'SHARE_LEVEL') || {};
   Object.assign(D, { heard: !!heard, health: h, node: { name: h.node || 'this node', place: h.city }, tz: h.tz, as_of: issues.as_of,
     share: share.value || share.default || null, sensors: Array.isArray(sensors) ? sensors : [] });
-  $('#who').innerHTML = D.heard ? whoHTML(D.node.name, D.node.place, h.kind) : esc(D.node.name);
+  const asked = (settings.runtime || []).find(x => x.key === 'UI_ASK'), on = String((asked || {}).value || '').trim();
+  NXBar.say({ name: D.node.name, city: D.node.place, age: D.as_of ? `AS OF ${hhmm(D.as_of)}` : '' });
+  NXBar.reader(h.kind, !DOORS_TOKEN());
+  NXBar.asks(!!asked && !on.startsWith('•') && on !== 'off');
   placeWatch(h.kind);
-  $('#asof').textContent = D.as_of ? `LIVE · as of ${hhmm(D.as_of)}${DOORS_TOKEN() ? '' : ' · view only'}` : '';
   const rel = h.release || {};
   $('#relnote').hidden = !rel.newer; $('#relnote').textContent = rel.newer ? `${rel.latest} is out` : '';
   foot();
   await VIEWS.setup();
 }
 
-register();
 if (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600) document.documentElement.dataset.phone = '1';   /* shows "Phone view" */
 document.addEventListener('DOMContentLoaded', () => boot().then(() => window.addEventListener('hashchange', () => { VIEWS.setup(); window.scrollTo(0, 0); })));

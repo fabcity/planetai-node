@@ -1,18 +1,12 @@
 /* The new page. Colour has four jobs here and each keeps to one: ink changes the screen, cyan leaves for another page,
    a layer's own colour belongs to that layer, and amber is what is chosen or live. A filled key with a lower edge can
-   be pressed; a flat word is a reading. Every colour is a variable of the two blocks below, paper and then dark. */
+   be pressed; a flat word is a reading. The page's own colours are in next-bar.css, which every
+   page with the bar reads first; the layers' colours are in the two blocks below, paper and then dark. */
 :root {
-  --nx-ground: #F9F5F2; --nx-card: #FFFFFF; --nx-ink: #171717; --nx-mute: #5F5A54; --nx-hair: #E6E1DB; --nx-wire: #D9D4CE; --nx-wire-on: #8A8580; --nx-raise: #F1ECE6;
-  --nx-key: #EFE9E2; --nx-key-on: #E3DBD1; --nx-key-edge: #8A8580;
-  --nx-amber: #B45309; --nx-cyan: #0369A1; --nx-red: #C8102E; --nx-lamp: #B45309;
   --layer-sky: #0F766E; --layer-satellite: var(--satellite-only); --layer-heat: #8A6D00; --layer-air: #6D28D9; --layer-plants: #3F7A0C; --layer-built: #171717;
   --layer-energy: #B45309; --layer-land: #7A5A2A; --layer-sea: #1F5F8B; --layer-water: #0369A1; --layer-soil: #8A4B1F; --layer-ground: #6B4F1D;
-  --nx-display: var(--fc-font-display); --nx-text: var(--fc-font-body); --nx-t: .15s cubic-bezier(.2, .7, .2, 1);
 }
 [data-theme="dark"], .nx-screen {
-  --nx-ground: #0E0E10; --nx-card: #141416; --nx-ink: #F4F4F5; --nx-mute: #A1A1AA; --nx-hair: #232326; --nx-wire: #323236; --nx-wire-on: #52525B; --nx-raise: #1A1A1E;
-  --nx-key: #1D1D22; --nx-key-on: #2C2C34; --nx-key-edge: #6B6B75;
-  --nx-amber: #F59E0B; --nx-cyan: #38BDF8; --nx-red: #F0445A; --nx-lamp: #F59E0B;
   --layer-sky: #7EE0C3; --layer-satellite: var(--satellite-only); --layer-heat: #F2C14E; --layer-air: #A78BFA; --layer-plants: #8BC34A; --layer-built: #F4F4F5;
   --layer-energy: #F28C28; --layer-land: #D9B382; --layer-sea: #5AA9E6; --layer-water: #5BC8F5; --layer-soil: #C08457; --layer-ground: #C9995A;
   --satellite-only: #FF931E;
@@ -36,37 +30,18 @@ button, input, textarea { font: inherit; color: inherit; }
 code { font: 500 .92em/1.4 var(--mono); }
 :focus-visible { outline: 2px solid var(--nx-amber); outline-offset: 2px; }
 #nx-main:focus, .nx-door h1:focus { outline: none; }
-#nx-main, #nx-foot, .nx-note { max-width: 1328px; margin-inline: auto; }
+#nx-main, .nx-note { max-width: 1328px; margin-inline: auto; }
 
 /* asked again by a person: it says so while the node has not answered */
 #nx-again[aria-disabled="true"] { opacity: .55; cursor: progress; }
 
 /* anything a script hides stays hidden, whatever its class says about display */
-#nx-state[hidden], #nx-again[hidden], #nx-why[hidden], #nx-unlocker[hidden], #nx-unlock[hidden], #nx-asker[hidden], .nx-door[hidden],
+#nx-state[hidden], #nx-again[hidden], #nx-why[hidden], #nx-unlock[hidden], .nx-door[hidden],
 #nx-lead[hidden], #nx-open[hidden], #nx-back[hidden] { display: none; }
 
-.nx-skip { position: absolute; left: 16px; top: -60px; z-index: 5; padding: 10px 14px; background: var(--nx-ink); color: var(--nx-ground); }
-.nx-skip:focus { top: 8px; }
+/* The bar is next-bar.css. Here the page has a margin of its own, and the bar runs over it from edge to edge. */
+.nx-bar { margin-inline: calc(-1 * var(--nx-side)); }
 
-/* ---- the bar ---- */
-.nx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin: 0 calc(-1 * clamp(16px, 3vw, 40px)); padding: 10px clamp(16px, 3vw, 40px); border-bottom: 1px solid var(--nx-hair); }
-.nx-name { margin: 0; font: 700 19px/1 var(--nx-display); letter-spacing: -.38px; }
-.nx-name span { margin-left: 6px; font: 400 14px/1 var(--nx-text); letter-spacing: 0; color: var(--nx-mute); }
-.nx-doors { display: flex; border: 1px solid var(--nx-key-edge); }
-.nx-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.nx-more { display: flex; gap: 8px; }
-.nx-registers { display: flex; border: 1px solid var(--nx-key-edge); }
-.nx-go, .nx-tool { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 13px; border: 0; background: var(--nx-key); box-shadow: inset 0 -2px 0 0 var(--nx-key-edge); color: var(--nx-ink); font: 600 13px/1 var(--mono); letter-spacing: .26px; text-decoration: none; white-space: nowrap; cursor: pointer; }
-.nx-go:hover, .nx-tool:hover { background: var(--nx-key-on); }
-.nx-go:active, .nx-tool:active { transform: translateY(1px); }
-.nx-tool:disabled { opacity: .5; cursor: default; }
-.nx-go { padding: 0 15px; border-right: 1px solid var(--nx-key-edge); font-size: 14px; letter-spacing: 0; }
-.nx-go[aria-current] { background: var(--nx-ink); box-shadow: inset 0 -4px 0 0 var(--nx-lamp); color: var(--nx-ground); }
-.nx-go[aria-current]::before { content: ""; width: 7px; height: 7px; background: var(--nx-lamp); }
-
-.nx-tool[aria-pressed="true"] { background: var(--nx-ink); box-shadow: inset 0 -4px 0 0 var(--nx-lamp); color: var(--nx-ground); }
-.nx-registers .nx-tool[aria-pressed="true"]::before { content: ""; width: 7px; height: 7px; background: var(--nx-lamp); }
-.nx-age { display: flex; align-items: center; gap: 8px; margin-left: auto; font: 500 12px/1.2 var(--mono); letter-spacing: 1.2px; color: var(--nx-mute); }
 .nx-note { position: relative; margin-top: 24px; padding: 17px 0 0; font-size: 14px; color: var(--nx-mute); }
 .nx-note::before { content: ""; position: absolute; inset: 0 0 auto; height: 1px; background: var(--nx-hair); box-shadow: 0 0 0 100vw var(--nx-hair); clip-path: inset(0 -100vw); }     /* the line runs to both sides of the window, and a shadow never makes the page scroll */
 
@@ -85,11 +60,6 @@ code { font: 500 .92em/1.4 var(--mono); }
 input, textarea { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid var(--nx-wire-on); background: var(--nx-card); }
 
 /* ---- the question and the words ---- */
-.nx-panel { width: min(640px, calc(100vw - 24px)); max-height: 86dvh; padding: 20px; border: 1px solid var(--nx-wire); background: var(--nx-card); color: var(--nx-ink); overflow: auto; }
-.nx-panel::backdrop { background: var(--nx-ground); opacity: .78; }
-.nx-panel h2 { font-size: 24px; }
-.nx-panel label { display: block; margin: 14px 0 6px; font-size: 14px; }
-.nx-shut { float: right; }
 .nx-quiet { margin-top: 4px; font-size: 14px; color: var(--nx-mute); }
 #nx-qsend { margin-top: 8px; }
 .nx-thread { display: grid; gap: 10px; margin-top: 12px; }
@@ -99,11 +69,7 @@ input, textarea { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px 
 .nx-plan { margin-top: 10px; padding: 12px; border: 1px solid var(--nx-wire); white-space: normal; }
 .nx-plan p + p { margin-top: 6px; }
 .nx-hits { display: grid; gap: 12px; padding-left: 20px; white-space: normal; }
-.nx-hits p, #nx-list p { font-size: 15px; color: var(--nx-mute); }
-#nx-list { margin-top: 12px; }
-#nx-list details { border-top: 1px solid var(--nx-hair); }
-#nx-list summary { padding: 11px 0; font-weight: 500; cursor: pointer; }
-#nx-list details p { padding-bottom: 10px; }
+.nx-hits p { font-size: 15px; color: var(--nx-mute); }
 
 /* ---- Now: the stack beside the layer that is open ---- */
 .nx-door { padding-top: 14px; }
@@ -315,7 +281,6 @@ button.nx-dial[aria-pressed="true"] { border-color: var(--nx-amber); box-shadow:
 }
 
 /* A mark for a reading: the six-sided cell the node counts in. */
-.nx-age:not(:empty)::before { content: ""; width: 8px; height: 9px; background: var(--nx-lamp); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
 #nx-head { margin: 2px 0 0; font-size: clamp(30px, 3.5vw, 46px); line-height: 1.05; letter-spacing: -.03em; }
 
 /* Where to go on this page: four doors to its four parts, in reach while it scrolls. */
@@ -461,21 +426,7 @@ button.nx-dial[aria-pressed="true"] { border-color: var(--nx-amber); box-shadow:
 [data-colour="soil"] { --h: var(--layer-soil); }
 [data-colour="ground"] { --h: var(--layer-ground); }
 
-@media (max-width: 1180px) { .nx-more { padding-top: 20px; } }
-/* just over the width where the keys leave for the foot, the bar is tighter so they all stay on its one row */
-@media (min-width: 1181px) and (max-width: 1260px) { .nx-bar { column-gap: 10px; } .nx-tools, .nx-more { gap: 5px; } .nx-bar :is(.nx-go, .nx-tool) { padding: 0 9px; } }
-@media (max-width: 1010px) { .nx-doors { order: 3; flex-basis: 100%; } .nx-go { flex: 1 1 auto; } }
 @media (max-width: 720px) {
-  .nx-bar { gap: 10px; }
-  .nx-name { flex: 1 1 100%; }
-  .nx-go { min-width: 0; padding: 0 6px; }
-  .nx-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding-block: 8px; }
-  .nx-tools { grid-area: 1 / 2 / span 2 / auto; flex-wrap: nowrap; }
-  .nx-tools #nx-worder span { display: none; }
-  .nx-doors { grid-column: 1 / -1; margin-top: 8px; }
-  .nx-more .nx-tool { flex: 1 1 0; }
-  .nx-tool { padding: 0 10px; }
-  .nx-age { margin-left: 0; }
   .nx-tab { justify-content: center; padding: 0 4px; text-align: center; }
   .nx-ix { display: none; }
   .nx-idle { flex-direction: column; align-items: stretch; }

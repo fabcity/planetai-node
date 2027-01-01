@@ -129,7 +129,7 @@ def test_a_part_of_the_page_keeps_its_door():
 def test_links_and_the_line_follow_what_is_built():
     href, old = node("""build('place'); await wake(); out([Object.fromEntries(WORDS.map(w => [w, links[w].attrs.href])), document.getElementById('nx-old').textContent]);""")
     assert href == {"now": "#now", "place": "#place", "map": "/#map", "node": "/#node", "data": "/#data", "wall": "/#wall"}, href
-    assert old == "Map, Node, Data and Wall open today's page.", old
+    assert old == "Map, Data, Node and Wall open today's page.", old
     one, none = node("""build('place', 'map', 'node', 'data'); await wake(); const old = document.getElementById('nx-old'), a = old.textContent; build('wall'); await wake(); out([a, old.hidden]);""")
     assert one == "Wall opens today's page." and none is True, (one, none)
 

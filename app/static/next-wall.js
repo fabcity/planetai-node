@@ -508,7 +508,7 @@ const NXWall = (() => {
   }
 
   /* ---- the door ---- */
-  const AROUND = ['.nx-bar', '#nx-state', '#nx-foot', '.nx-note', '#nx-back'];
+  const AROUND = ['.nx-bar', '#nx-state', '.nx-note', '#nx-back'];
   const around = hide => { for (const s of AROUND) { const el = $(s); if (el) { if (hide) el.setAttribute('inert', ''); else el.removeAttribute('inert'); } } };
   function open() {
     on = true; seen = ''; at = 0; elapsed = 0; paused = false; idle = IDLE;

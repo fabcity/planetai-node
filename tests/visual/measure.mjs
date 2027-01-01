@@ -3682,7 +3682,7 @@ async function doors() {
       const g = await r.page.evaluate(() => ({
         small: [...document.querySelectorAll('#setupv2 .snav a, #setupv2 .sw, #setupv2 .sbtn')].filter(x => x.getClientRects().length)
           .map(x => x.getBoundingClientRect()).filter(b => b.height < 44 || b.width < 44).length,
-        gear: document.getElementById('gear').getAttribute('aria-current') }));
+        gear: document.getElementById('nx-gear').getAttribute('aria-current') }));
       panes += 1;
       ok(!g.small, `${tag} ${s}: ${g.small} target(s) under 44 × 44 px`);
       ok(g.gear === 'page', `${tag} ${s}: the gear does not show Set up is open`);

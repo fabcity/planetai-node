@@ -3,7 +3,7 @@
 ## Unreleased
 
 I have put the node's layers in one place, and for each one the node now says how old it is and whether you can use it.
-A pack can add its own. Your node opens on a new page, with its Now, Place, Map, Node, Data and Wall, and there is
+A pack can add its own. Your node opens on a new page, with its Now, Map, Place, Data, Node and Wall, and there is
 nothing you have to set for it. The earlier page looks as before, only that its Data tab and the workbench now show how
 often some sensors speak, and the hectares of green around you come as one more row in Data and one more feed for the
 board.
@@ -13,6 +13,11 @@ board.
   thing. A phone opening `/` stays on the new page. If you shared a public link, share it as `/ui?layout=doors#wall` and
   `/ui?layout=doors#place/report` for now, see [Sharing](docs/site/sharing.md#a-public-link-for-the-report-and-the-wall).
 
+- **1 Jan: one bar at the top, the same on the new page, Set up and the report.** Five tabs, now, map, place, data and
+  node, and the rest are icons: ask, write a report, set up, the Wall, what the words mean, and one to change between
+  paper and dark. Point at one and it tells you its name. On a phone the less used ones are under **more**. A visitor of a
+  community node sees **join** where the household sees node. The links you kept still open. See
+  [the bar](docs/site/dashboard.md#its-bar).
 - **1 Jan: the new page draws something from the first moment.** Opening it, you see a small pile of sheets moving while
   the rest arrives, where there was an empty screen with a few loose links. The three squares under it now fill as your
   node answers, and a node that is only slow is called slow. When the page comes up nothing lies over its heading.

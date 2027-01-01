@@ -54,10 +54,21 @@ for name in refs + sorted(f.name for f in STATIC.glob("next-*.js")) + ["learn.js
     assert want in r.headers["content-type"], (name, r.headers["content-type"])
 print(f"  · the node serves every file of the page ({len(refs)})")
 
+# one bar: the new page, Set up and the report carry the same lines, and only the door the reader stands in is marked differently
+def bar(name):
+    found = re.search(r"<!-- bar: .*?-->\n(.*?)<!-- /bar -->", (STATIC / name).read_text(), re.S)
+    assert found, f"{name} has no bar"
+    return re.sub(r'\s*aria-current="[a-z]+"', "", found.group(1))
+for name in ("setup.html", "report.html"):
+    assert bar(name) == bar("next.html"), f"the bar of {name} is not the bar of next.html"
+for key in re.findall(r'<(?:a|button)[^>]*class="[^"]*nx-sign[^"]*".*?</(?:a|button)>', bar("next.html"), re.S):
+    assert re.sub(r"<svg.*?</svg>|<[^>]+>|\s", "", key, flags=re.S), f"a key drawn as an icon has no name: {key[:90]}"
+print("  · one bar on the new page, Set up and the report, and every icon in it has a name")
+
 shown = re.sub(r"<!--.*?-->|<head>.*?</head>|<span class=.nx-ix.*?</span>|<[^>]+>", " ", HTML, flags=re.S)
 assert not re.search(r"\d", shown), f"next.html carries a figure of its own: {re.search(r'.{0,30}[0-9].{0,30}', shown, re.S).group()!r}"
 CSS = "\n".join(f.read_text() for f in sorted(STATIC.glob("next*.css")))
-screen = re.search(r"^\[data-theme=\"dark\"\], \.nx-screen \{(.*?)^\}", CSS, re.S | re.M).group(1)
+screen = "".join(re.findall(r"^\[data-theme=\"dark\"\], \.nx-screen \{(.*?)^\}", CSS, re.S | re.M))      # the bar has its own, next.css the page's
 assert "--satellite-only: #FF931E;" in screen, "on paper, the satellite is drawn on a dark screen in the orange meant for paper"
 drawn = "".join(p.read_text() for p in sorted(STATIC.glob("next-*.js")))
 worn = {c for said in re.findall(r'class="([^"]*)"', HTML + drawn) for c in re.findall(r"(?<![\w${.-])nx-[\w-]+", re.sub(r"\$\{[^}]*\}", " ", said))}
@@ -75,10 +86,11 @@ print("  · the frame carries no figure, and the page leaves the browser's own c
 
 nav = re.search(r'<nav[^>]*id="nx-doors".*?</nav>', HTML, re.S).group()
 doors = re.findall(r'<a [^>]*href="([^"]+)"[^>]*>([^<]+)</a>', nav)
-assert doors == [("/?layout=next", "now"), ("/#place", "place"), ("/#place", "map"), ("/#node", "node"), ("/#data", "data"), ("/#wall", "wall")], doors
+assert doors == [(f"?layout=next#{d}", d) for d in ("now", "map", "place", "data", "node")], doors
+assert re.search(r'<a class="nx-tool nx-sign" data-door="wall" href="\?layout=next#wall">', HTML), "the Wall has no key in the bar"
 assert nav.count("aria-current") == 1 and "aria-current" in nav.split("</a>")[0], "the open door is not the marked one"
-assert re.search(r"(?i)open today.s page", shown), "nothing says where the other five doors go"
-print("  · six doors: Now is this page, the other five open today's page and one line says so")
+assert re.search(r"(?i)open today.s page", shown), "nothing says where a door that is not built goes"
+print("  · five tabs in one order, the Wall a key beside them, and one line for a door that is not built")
 
 # --- the node's hour, whatever hour this machine keeps -----------------------------------------------------------
 hours = """NX.data.health = {tz: 'Asia/Makassar', locale: 'en'};
@@ -816,7 +828,7 @@ assert asked_for.index("report.js") < asked_for.index("next-stack.js"), "the she
 for name in asked_for:
     assert web.get(f"/static/{name}").status_code == 200, name
 assert "next-core.js" not in PAGE, "the report's page reads the script that asks the node for everything"
-assert re.search(r'<a [^>]*href="\?layout=report"[^>]*>write a report</a>', HTML), "no key writes a report"
+assert re.search(r'<a [^>]*href="\?layout=report"[^>]*>.*?<span class="nx-hint">write a report</span></a>', HTML), "no key writes a report"
 
 
 def layer(key, colour, read=True, figure=True):
@@ -855,7 +867,7 @@ def written_page(steps, report=None):
               "ANSWERS = { 'report/write': opt => (opt.headers.authorization === 'Bearer the-word' ? (R.kind === 'home' ? { ...R, rooms: JSON.parse(opt.body).rooms } : R) : 401) };"
               "const settle = () => new Promise(r => setTimeout(r, 20)), press = async id => { for (const f of document.getElementById(id).on.click) await f({ preventDefault() {} }); await settle(); };"
               "const el = id => document.getElementById(id);")
-    return node("await fire('DOMContentLoaded'); await settle();" + steps, "report.js", "next-stack.js", before=before)
+    return node("await fire('DOMContentLoaded'); await settle();" + steps, "next-bar.js", "report.js", "next-stack.js", before=before)
 
 
 got = written_page("""
@@ -864,7 +876,9 @@ got = written_page("""
   console.log(JSON.stringify({ first, shown: !el('rp-sheet').hidden, form: el('rp-unlock').hidden, rooms: el('rp-rooms').textContent,
     calls: CALLS.map(([path, o]) => [path, o.method, o.body]), one: one.length, saved: SAVED, text: BLOBS[0] && BLOBS[0].text, printed: PRINTED }));
 """)
-assert got["one"] == 1, got["calls"]
+# the bar asks whose node this is and whether it answers questions; the report itself is one call
+assert got["one"] == 3 and sorted(c_[0] for c_ in got["calls"][:2]) == ["health", "settings"], got["calls"]
+got["calls"] = got["calls"][2:]
 assert [c_[:2] for c_ in got["calls"]] == [["report/write", "POST"]] * 3, f"the page calls more than POST /report/write: {got['calls']}"
 assert [json.loads(c_[2])["rooms"] for c_ in got["calls"]] == [True, False, False], got["calls"]
 assert got["shown"] and got["form"] and got["printed"] == 1, got
@@ -904,7 +918,7 @@ assert "26 December 2026" in got, "a time is not on the node's own clock"
 print("  · a figure known by its day keeps that day, whatever the zone")
 
 got = written_page("""
-  const hold = ANSWERS['report/write'], bodies = () => CALLS.map(([, o]) => JSON.parse(o.body).rooms);
+  const hold = ANSWERS['report/write'], bodies = () => CALLS.filter(([p]) => p === 'report/write').map(([, o]) => JSON.parse(o.body).rooms);
   ANSWERS['report/write'] = 'down'; await press('rp-rooms'); ANSWERS['report/write'] = hold; await press('rp-again');
   console.log(JSON.stringify({ asked: bodies(), key: el('rp-rooms').textContent }));
 """)

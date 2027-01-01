@@ -87,7 +87,7 @@ location.search = '?layout=setup';
 if (""" + json.dumps(token) + """) STORE.planetai_admin = """ + json.dumps(token) + """;
 ANSWERS = """ + json.dumps(answers, default=str) + """;
 """ + before + """
-use('setup-core.js', 'doors-setup.js');
+use('next-bar.js', 'setup-core.js', 'doors-setup.js');
 const settle = () => new Promise(r => setTimeout(r, 30));
 const page = () => Object.values(ELS).concat(Object.values(SUB)).map(e => e.innerHTML + ' ' + e.textContent).join('\\n');
 (async () => { await fire('DOMContentLoaded'); await settle();
@@ -115,9 +115,9 @@ def keys(html):
 
 
 def test_the_document_reads_its_own_scripts_only():
-    assert re.findall(r'<script src="([^"]+)"', HTML) == ["static/setup-core.js", "static/doors-setup.js"]
-    assert re.findall(r'<link rel="stylesheet" href="([^"]+)"', HTML) == ["static/planetai-theme.css", "static/setup.css"]
-    for i in ("setupv2", "who", "relnote", "asof", "foot"):
+    assert re.findall(r'<script src="([^"]+)"', HTML) == ["static/next-bar.js", "static/setup-core.js", "static/doors-setup.js"]
+    assert re.findall(r'<link rel="stylesheet" href="([^"]+)"', HTML) == ["static/planetai-theme.css", "static/next-bar.css", "static/setup.css"]
+    for i in ("setupv2", "relnote", "nx-nodename", "nx-age", "foot"):
         assert f'id="{i}"' in HTML, i
 
 
@@ -134,8 +134,8 @@ def test_every_row_is_there_under_its_key():
 
 
 def test_the_bar_and_the_foot_are_there():
-    who, foot = node(fixture("home"), "out([ELS.who.innerHTML, ELS.foot.innerHTML]);")
-    assert "Test node" in who and "Private node" in who, who
+    name, city, foot = node(fixture("home"), "out([ELS['nx-nodename'].textContent, ELS['nx-city'].textContent, ELS.foot.innerHTML]);")
+    assert name == "Test node" and "Nowhere" in city, (name, city)
     assert 'href="?layout=setup#screen"' in foot and "Apache-2.0" in foot, foot
 
 
@@ -163,17 +163,16 @@ def test_an_answer_that_breaks_off_does_not_stop_the_page():
 def test_what_the_node_did_not_say_is_not_guessed():
     a = fixture("community")
     a["health"] = 503
-    steps = "const has = SECTIONS(); SETUP.group = 'node'; setupDraw(); await settle(); out([sIdentity(), ELS.foot.innerHTML, ELS.who.innerHTML, has]);"
-    identity, foot, who, has = node(a, steps)
+    steps = "const has = SECTIONS(); SETUP.group = 'node'; setupDraw(); await settle(); out([sIdentity(), ELS.foot.innerHTML, ELS['nx-nodedoor'].textContent, has]);"
+    identity, foot, last, has = node(a, steps)
     assert "did not answer" in identity and "no key" not in identity, identity
     assert "home monitor" not in foot and "A node for air" in foot, foot
-    assert "Private node" not in who, who
     a["health"] = fixture("community")["health"]
     there = node(a, "out(SECTIONS());")
     assert set(there) <= set(has), "a part of Set up went missing with one answer"
     a["health"] = fixture("home")["health"]
-    identity, foot, who = node(a, steps)[:3]
-    assert "This node has no key" in identity and "home monitor" in foot and "Private node" in who
+    identity, foot, last = node(a, steps)[:3]
+    assert "This node has no key" in identity and "home monitor" in foot and last == "node", (foot, last)
 
 
 def test_one_setting_saved_sends_what_it_sent():
@@ -204,7 +203,7 @@ def test_served():
     from fastapi.testclient import TestClient
     c = TestClient(main.app)
     assert main.ui("setup").body.decode() == HTML
-    for name in ("setup-core.js", "setup.css", "doors-setup.js"):
+    for name in ("next-bar.js", "next-bar.css", "setup-core.js", "setup.css", "doors-setup.js"):
         assert c.get(f"/static/{name}").status_code == 200, name
 
 
