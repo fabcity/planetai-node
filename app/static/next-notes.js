@@ -141,7 +141,7 @@
     const own = the.got.maps.filter(m => !m.agent && !m.from_node);
     let chosen = '';
     try { chosen = localStorage.getItem('planetai_place_map') || ''; } catch (e) { /* a private window keeps nothing */ }
-    const held = own.find(m => String(m.id) === chosen) || own[0];
+    const held = own.find(m => String(m.id) === chosen) || own.find(m => !m.pack);
     if (held) return { id: held.id };
     const made = await send('POST', 'place/maps', { name: 'Notes', actor });
     return made.ok ? { id: made.body.map.id } : { no: made };

@@ -746,7 +746,7 @@ A request with `X-Agent` gets no pack's private channels. Same access as `GET /p
 ### GET /place/maps
 Access: act
 
-The household's maps, which `BACKUP_TOKEN` does not open (401 `Maps need the household's token.`), each with how many drawings it holds and which of the colours they use, and the six drawing colours: `{maps: [{id, name, owner, agent, shared, held, share_error, from_node, marks, colours, updated_at}], palette}`. `colours` lists keys of `palette`, and is empty while the map has no drawing. A map with `from_node` set came from a child node and is read-only here. `share_error` says why a shared map has not gone up, and `held` is true while a drawing on the house keeps it here.
+The household's maps, which `BACKUP_TOKEN` does not open (401 `Maps need the household's token.`), each with how many drawings it holds and which of the colours they use, and the six drawing colours: `{maps: [{id, name, owner, agent, pack, shared, held, share_error, from_node, marks, colours, updated_at}], palette}`. `colours` lists keys of `palette`, and is empty while the map has no drawing. `pack` is the id of the pack that made the map, read from the `actor` it posted the map with (`mobility-pack` gives `mobility`), and is null for a map a person, an agent or another node made; the household can change a pack's map like its own. A map with `from_node` set came from a child node and is read-only here. `share_error` says why a shared map has not gone up, and `held` is true while a drawing on the house keeps it here.
 
 ### GET /place/maps/{map_id}/marks
 Access: act

@@ -9,11 +9,11 @@ export const held = async () => {
   const [ground, plan, km, notes] = await Promise.all([get('ground/meta'), get('place/geojson?kinds=building,green,road,poi,sat'),
     get('place/kilometre?cells=small'), get('place/maps')]);
   const marks = [], packs = [];                                  // a map a pack drew is off until somebody turns it on
-  for (const m of notes.maps) (m.agent ? packs : marks).push(...(await get(`place/maps/${encodeURIComponent(m.id)}/marks`)).marks);
+  for (const m of notes.maps) (m.pack ? packs : marks).push(...(await get(`place/maps/${encodeURIComponent(m.id)}/marks`)).marks);
   const plain = list => ({ notes: list.map(m => ({ id: m.id, map: m.map_id, colour: (notes.palette || {})[m.colour], at: m.geometry.coordinates.flat(9).slice(0, 2) })),
     colours: [...new Set(list.map(m => (notes.palette || {})[m.colour]))] });
   return { disk: ground.on_disk || {}, plan: plan.features.length, buildings: plan.features.filter(f => ['building', 'sat'].includes(f.properties.kind)).length, cells: km.list, marks: marks.length, ...plain(marks),
-    maps: notes.maps.map(m => ({ id: m.id, name: m.name, agent: !!m.agent })), packs: plain(packs) };
+    maps: notes.maps.map(m => ({ id: m.id, name: m.name, pack: m.pack })), packs: plain(packs) };
 };
 
 /* which of these colours no point of the map has */
@@ -203,11 +203,11 @@ export async function run(page) {
   };
   for (const m of node.maps) {
     const is = await page.$(sw(m.id)) && await page.getAttribute(sw(m.id), 'aria-pressed');
-    if (is !== String(!m.agent)) said.push(`the switch of the map "${m.name}" reads ${is}`);
+    if (is !== String(!m.pack)) said.push(`the switch of the map "${m.name}" reads ${is}`);
   }
   const base = await page.evaluate(() => document.querySelector('[data-do="base"][aria-pressed="true"]')?.dataset.v);
   if (want.includes('plan')) await press('[data-do="base"][data-v="plan"]');
-  const pack = node.maps.find(m => m.agent), packed = node.packs;
+  const pack = node.maps.find(m => m.pack), packed = node.packs;
   if (pack && await page.$(sw(pack.id))) {
     const wrong = async on => {
       const colours = await settled(on, packed.colours), n = await page.evaluate(pressed, packed.notes);

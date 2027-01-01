@@ -31,9 +31,9 @@ board.
   layer takes their place. A sheet with no answer stays empty. They are only letters and numbers and
   say nothing about your place. With less motion switched on there are none.
 - **1 Jan: on the new Map you choose which kept maps you see.** Open **layers** and there is a switch for each one, with
-  its name and its colours. The maps a pack draws, mobility for example, start off, and the notes you wrote start on.
-  Your browser remembers what you choose. The line above the map now gives the size of the cells you are looking at, and
-  **Cell size** is there only when there is more than one. See [Map](docs/site/dashboard.md#map).
+  its name and its colours. The maps a pack draws, mobility for example, start off and say which pack drew them, and
+  the notes you wrote start on. Your browser remembers what you choose. The line above the map now gives the size of the
+  cells you are looking at, and **Cell size** is there only when there is more than one. See [Map](docs/site/dashboard.md#map).
 
 - **30 Dec: the new page says where tomorrow comes from.** On the Wall, the scene about tomorrow opens with "If tomorrow
   goes like this week", because it goes by the usual hour of the last seven days. On Now, when the

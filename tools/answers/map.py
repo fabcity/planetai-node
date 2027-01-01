@@ -123,8 +123,8 @@ def _measure(q: dict) -> dict:
 
 PALETTE = {"1": "#FFFFFF", "2": "#FFE600", "3": "#9BFF2E", "4": "#00E5FF", "5": "#FF3DCB", "6": "#FF3B30"}
 WHEN = "2026-09-07T03:00:00+00:00"
-MAPS = [{"id": 1, "name": "Made-up notes", "owner": "Made-up", "agent": False, "from_node": None, "shared": False},
-        {"id": 2, "name": "Made-up bus stops", "owner": "made-up pack", "agent": True, "from_node": None, "shared": False}]
+MAPS = [{"id": 1, "name": "Made-up notes", "owner": "Made-up", "agent": None, "pack": None, "from_node": None, "shared": False},
+        {"id": 2, "name": "Made-up bus stops", "owner": None, "agent": None, "pack": "made-up", "from_node": None, "shared": False}]
 
 
 def _made() -> list:
@@ -141,7 +141,7 @@ def _made() -> list:
         x, y = 90 * (i % 6) - 225, 90 * (i // 6) - 135
         type_, coords = (("Point", _lonlat(x, y)), ("LineString", [_lonlat(x, y), _lonlat(x + 60, y + 10)]))[i % 2]
         out.append(_mark(201 + i, ("note", "line")[i % 2], {"type": type_, "coordinates": coords}, map_id=2,
-                         note=f"made-up stop {i + 1}", drawn_by="made-up pack", colour=(3, 6)[i % 2]))
+                         note=f"made-up stop {i + 1}", drawn_by="made-up-pack", colour=(3, 6)[i % 2]))
     return out
 
 

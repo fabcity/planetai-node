@@ -591,7 +591,7 @@ def test_what_is_timed_runs_in_the_speed_part_alone():
 
 # ---- the maps people and packs keep on this node ----
 KEPT = """const dot = (id, map_id, colour) => ({id, map_id, kind: 'marker', colour, geometry: {type: 'Point', coordinates: [80.3, -21.5]}});
-  ANSWERS['place/maps'] = {maps: [{id: 1, name: 'Ours <b>x</b>', agent: false, marks: 1, colours: [2]}, {id: 2, name: 'Roads', agent: true, marks: 2, colours: [4, 5]}], palette: {2: '#ff0000', 4: '#00e5ff', 5: '#ff3dcb'}};
+  ANSWERS['place/maps'] = {maps: [{id: 1, name: 'Ours <b>x</b>', agent: null, pack: null, marks: 1, colours: [2]}, {id: 2, name: 'Roads', agent: null, pack: 'bus-<i>stops', marks: 2, colours: [4, 5]}], palette: {2: '#ff0000', 4: '#00e5ff', 5: '#ff3dcb'}};
   ANSWERS['place/maps/1/marks'] = {marks: [dot(3, 1, 2)]}; ANSWERS['place/maps/2/marks'] = {marks: [dot(7, 2, 4), dot(8, 2, 5)]};
   const asked = id => CALLS.filter(c => c[0] === `place/maps/${id}/marks`).length, drawn = () => (MADE[0].src.marks.data || {features: []}).features.map(f => f.properties.id);
   const pane = () => $('nx-map-panel').innerHTML, legend = () => $('nx-map-legend').innerHTML.includes('notes, each in the colour');
@@ -610,8 +610,14 @@ def test_a_kept_map_has_a_switch_with_its_name_and_its_colours():
     assert "Ours &lt;b&gt;x" in ours and "#ff0000" in ours and "<b>Roads</b>" in roads, (ours, roads)
     assert re.findall(r'<span style="--h:([^"]+)"></span>', roads) == ["#00e5ff", "#ff3dcb"], roads
     assert re.findall(r'<span style="--h:([^"]+)"></span>', ours) == ["#ff0000"] and "gradient" not in roads, ours
-    assert "2 notes, drawn by an agent" in roads and "1 note<" in ours and "agent" not in ours, (ours, roads)
+    assert "2 notes, drawn by the bus &lt;i&gt;stops pack<" in roads and "1 note<" in ours and "pack" not in ours, (ours, roads)
     assert "Kept maps" in said and said.index("Kept maps") < said.index("No drawing on this map"), said
+
+
+def test_an_agents_map_and_another_nodes_map_keep_their_own_rule():
+    got = node(KEPT + """ANSWERS['place/maps'].maps = [{id: 1, name: 'Shade', agent: 'ask', pack: null, marks: 1, colours: [2]}, {id: 2, name: 'Theirs', agent: null, pack: null, from_node: 'a-child', marks: 2, colours: [4]}];
+      await boot(); await layers(); out([on(1), on(2), sw(1), sw(2)]);""")
+    assert got[:2] == ["false", "true"] and "drawn by an agent" in got[2] and "from another node" in got[3], got
 
 
 def test_turning_a_kept_map_on_asks_for_its_notes_once_and_turning_it_off_takes_all_of_it_away():

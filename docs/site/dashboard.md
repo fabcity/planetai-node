@@ -616,8 +616,8 @@ draws can be switched off and on, and switching the satellite on puts its pictur
 having no drawing on this map.
 
 **Kept maps**, in the same list, are the maps with notes on them, each with its name, its colours and how many notes it
-holds. Press one to turn it on or off. A map drawn by an agent, such as the ones a pack makes, starts off, and a map a
-person drew starts on. When a map is off its notes are nowhere on the Map, and under **Notes** a line says which maps are
+holds. Press one to turn it on or off. A map that a pack or an agent made starts off, and the line under its name says
+who drew it. A map a person drew starts on. When a map is off its notes are nowhere on the Map, and under **Notes** a line says which maps are
 turned off. Your browser remembers what you chose, on that screen only. If you keep a new note on a map that is off, the
 map comes on. Kept maps need the household's token, so a visitor does not see them.
 

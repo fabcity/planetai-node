@@ -95,7 +95,7 @@
   };
   let choice = null;                       /* read once, when it is first needed. A browser that keeps nothing has it until the page is loaded again */
   const keptChoice = () => choice || (choice = stored());
-  const isOn = m => (typeof keptChoice()[m.id] === 'boolean' ? choice[m.id] : !m.agent);
+  const isOn = m => (typeof keptChoice()[m.id] === 'boolean' ? choice[m.id] : !m.agent && !m.pack);
   const held = new Set(), coming = new Map();       /* the maps whose notes are here, and those on their way */
   function remember(id, on) {
     keptChoice()[id] = on;
@@ -537,7 +537,7 @@
     };
     const words = m => {
       const n = held.has(m.id) ? kept().filter(k => k.map_id === m.id).length : m.marks || 0;
-      return `<span><b>${esc(m.name || `map ${m.id}`)}</b><small>${num(n)} note${n === 1 ? '' : 's'}${m.agent ? ', drawn by an agent' : m.from_node ? ', from another node' : ''}</small></span>`;
+      return `<span><b>${esc(m.name || `map ${m.id}`)}</b><small>${num(n)} note${n === 1 ? '' : 's'}${m.agent ? ', drawn by an agent' : m.pack ? `, drawn by the ${esc(m.pack.replace(/[-_]/g, ' '))} pack` : m.from_node ? ', from another node' : ''}</small></span>`;
     };
     return got.maps.length ? `<p class="nx-kick">Kept maps</p><ul class="nx-map-layers">${got.maps.map(m =>
       `<li><button type="button" class="nx-map-layer" data-do="kept" data-v="${esc(String(m.id))}" aria-pressed="${isOn(m)}">${square(m)}${words(m)}</button></li>`).join('')}</ul>` : '';

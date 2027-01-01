@@ -282,12 +282,44 @@ assert c.post(f"/place/maps/{AG}/marks", json={"type": "Feature", "properties": 
               "geometry": {"type": "Point", "coordinates": [0, 0]}}, headers=H).json()["detail"] == "This is ask's map."
 print("  an agent's map is refused to the household's edits")
 
+# A pack draws as anybody does, with "<its id>-pack" as the actor, and the node answers which pack made a map.
+def made_by(actor, *by, name="Stops"):
+    """A map posted by `actor`, and a mark on it by each of `by`."""
+    i = c.post("/place/maps", json={"name": name, "actor": actor}, headers=H).json()["map"]["id"]
+    for who in by:
+        assert c.post(f"/place/maps/{i}/marks", headers=H, json={"type": "Feature", "actor": who, "properties": {"kind": "marker"},
+                      "geometry": {"type": "Point", "coordinates": [115.171, -8.818]}}).status_code == 200
+    return i
+
+
+def pack_of(i):
+    return next(x for x in c.get("/place/maps", headers=H).json()["maps"] if x["id"] == i)["pack"]
+
+
+STOPS, BARE = made_by("bus-stops-pack", "bus-stops-pack", "bus-stops-pack", "Tomas"), made_by("bus-stops-pack")
+MINE, QUIET = made_by("Tomas", "bus-stops-pack"), made_by("", "bus-stops-pack", name="Roads, by bus-stops-pack")
+assert [pack_of(i) for i in (STOPS, BARE, MINE, QUIET)] == ["bus-stops", "bus-stops", None, None]
+assert c.post("/place/maps", json={"name": "Made", "actor": "trees-pack"}, headers=H).json()["map"]["pack"] == "trees"
+assert made_by("-pack") and pack_of(made_by("-pack")) is None and pack_of(made_by("backpack")) is None
+r = c.patch(f"/place/maps/{STOPS}", json={"name": "Stops I know", "actor": "Tomas"}, headers=H)
+assert r.status_code == 200 and r.json()["map"]["pack"] == "bus-stops", "a pack's map is the household's to change, and stays the pack's"
+assert one("SELECT agent, owner FROM place_maps WHERE id = %s", STOPS) == {"agent": None, "owner": None}
+first = one("SELECT min(id) AS id FROM place_marks WHERE map_id = %s", STOPS)["id"]
+assert c.delete(f"/place/marks/{first}?actor=Tomas", headers=H).status_code == 200 and pack_of(STOPS) == "bus-stops"
+# without the ledger's row, the first mark says it; a map with neither is a person's
+ac.execute("DELETE FROM actions WHERE stage = 'place' AND choice = 'drew' AND note LIKE ANY(%s)", ([f"%(map {i})" for i in (STOPS, BARE, MINE)],))
+assert [pack_of(i) for i in (STOPS, BARE)] == ["bus-stops", None]
+ac.execute("UPDATE place_maps SET from_node = 'a-child' WHERE id = %s", (STOPS,))
+assert pack_of(STOPS) is None, "a map from another node is that node's"
+ac.execute("DELETE FROM place_maps WHERE id >= %s", (STOPS,))           # the steps below count the maps
+print("  a map says which pack made it, and a person's note on it does not change that")
+
 r = c.patch(f"/place/maps/{mid}", json={"name": "Garden", "actor": "Tomas"}, headers=H)
 assert r.status_code == 200 and r.json()["map"]["name"] == "Garden"
 g = c.get("/place/maps", headers=H).json()
 assert set(g["palette"]) == {"1", "2", "3", "4", "5", "6"} and g["palette"]["3"].startswith("#"), g["palette"]
 m = next(x for x in g["maps"] if x["id"] == mid)
-assert set(m) == {"id", "name", "owner", "agent", "shared", "held", "share_error", "from_node", "marks", "colours", "updated_at"}, m
+assert set(m) == {"id", "name", "owner", "agent", "pack", "shared", "held", "share_error", "from_node", "marks", "colours", "updated_at"}, m
 assert m["marks"] == 2 and m["owner"] == "Tomas", m
 held = [k["colour"] for k in c.get(f"/place/maps/{mid}/marks", headers=H).json()["marks"]]
 assert m["colours"] == sorted(set(held)) and held, (m["colours"], held)     # what its switch is drawn in

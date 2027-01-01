@@ -34,7 +34,7 @@ const WHEN = '2026-09-07T03:00:00+00:00';
 const point = (x, y) => [x / 1e5, y / 1e5];
 const mark = (id, more = {}) => ({ id, map_id: 1, kind: 'note', colour: 2, label: null, note: 'made-up <b>words</b>', capture_id: null, length_m: null, area_m2: null,
   drawn_by: 'Ayu', created_at: WHEN, updated_at: WHEN, geometry: { type: 'Point', coordinates: point(10, 10) }, ...more });
-let MARKS = [mark(3)], MAPS = [{ id: 1, name: 'ours', agent: false, from_node: null }];
+let MARKS = [mark(3)], MAPS = [{ id: 1, name: 'ours', agent: null, pack: null, from_node: null }];
 const bodies = (path, method) => CALLS.filter(c => c[0] === path && (c[1].method || 'GET') === method).map(c => (typeof c[1].body === 'string' ? JSON.parse(c[1].body) : c[1].body || null));
 const sent = method => CALLS.filter(c => (c[1].method || 'GET') === method).map(c => c[0]);
 ANSWERS = { health: { node: 'Test node', locale: 'en' }, layers: { layers: [], as_of: WHEN }, issues: { issues: [] },
@@ -81,6 +81,14 @@ def test_the_list_says_who_and_when_and_takes_the_words_as_text():
 def test_an_agents_drawing_is_read_and_not_changed():
     said = node("MAPS[0].agent = true; STORE.planetai_map_kept = '{\"1\":true}'; await boot(); out(panel());")
     assert "Drawn by an agent." in said and 'data-do="change"' not in said and 'data-do="remove"' not in said, said
+
+
+def test_a_packs_drawing_is_changed_as_any_other_and_a_new_note_goes_to_a_persons_map():
+    said, kept, made = node("""MAPS = [{ id: 2, name: 'Roads', agent: null, pack: 'roads', from_node: null }, ...MAPS]; MARKS = [mark(3, { map_id: 2 })]; STORE.planetai_map_kept = '{"2":true}'; ANSWERS['place/maps/2/marks'] = { marks: MARKS };
+      await boot(); const said = panel(), note = async () => { await press('tool', 'point'); await tap(5, 5); type('nx-notes-words', 'mine'); await press('keep'); }; await note(); const kept = sent('POST');
+      MAPS = MAPS.slice(0, 1); ANSWERS['place/maps'] = o => (o.method === 'POST' ? { map: { id: 1 } } : { maps: MAPS, palette: {} }); await NX.map.reload(); await tick(); await note(); out([said, kept, sent('POST').slice(1)]);""")
+    assert 'data-do="change"' in said and 'data-do="remove"' in said, said
+    assert kept == ["place/maps/1/marks"] and made[0] == "place/maps", (kept, made)
 
 
 def test_a_line_is_drawn_by_presses_and_sent_only_when_kept():
@@ -460,9 +468,9 @@ def test_a_refusal_takes_the_maps_with_their_notes():
 
 
 def test_a_list_with_a_map_turned_off_says_which_one_and_does_not_say_there_is_no_note():
-    said = node("MAPS = [{ id: 1, name: 'Roads <i>', agent: true, marks: 2, from_node: null }]; await boot(); out(panel());")
+    said = node("MAPS = [{ id: 1, name: 'Roads <i>', agent: null, pack: 'roads', marks: 2, from_node: null }]; await boot(); out(panel());")
     assert "No note yet" not in said and "Roads &lt;i&gt;" in said and "layers" in said and 'data-v="3"' not in said, said
-    assert "No note yet" in node("MAPS = [{ id: 1, name: 'Roads', agent: true, marks: 0, from_node: null }]; MARKS = []; await boot(); out(panel());")
+    assert "No note yet" in node("MAPS = [{ id: 1, name: 'Roads', agent: null, pack: 'roads', marks: 0, from_node: null }]; MARKS = []; await boot(); out(panel());")
 
 
 def test_a_note_kept_on_a_map_that_was_off_turns_the_map_on():
@@ -473,7 +481,7 @@ def test_a_note_kept_on_a_map_that_was_off_turns_the_map_on():
 
 def test_looking_for_a_lost_note_does_not_put_the_notes_of_an_off_map_on_the_map():
     """The page reads every map to find the note, and then shows only the maps that are on."""
-    posts, said, marks = node(LOST + """MAPS = [...MAPS, { id: 2, name: 'Roads', agent: true, from_node: null }]; ANSWERS['place/maps/2/marks'] = { marks: [mark(9, { map_id: 2 })] };
+    posts, said, marks = node(LOST + """MAPS = [...MAPS, { id: 2, name: 'Roads', agent: null, pack: 'roads', from_node: null }]; ANSWERS['place/maps/2/marks'] = { marks: [mark(9, { map_id: 2 })] };
       await boot(); await drawn('only once');
       lose(posted, o => { MARKS = [...MARKS, mark(4, { note: 'only once', drawn_by: 'Made', geometry: JSON.parse(o.body).geometry })]; });
       await press('keep'); type('nx-notes-words', 'only once, and more'); await press('keep'); out([sent('POST').length, panel(), NX.map.got.marks.map(m => m.id)]);""")
