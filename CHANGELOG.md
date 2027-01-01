@@ -26,6 +26,10 @@ board.
 - **1 Jan: the new page draws something from the first moment.** Opening it, you see a small pile of sheets moving while
   the rest arrives, where there was an empty screen with a few loose links. The three squares under it now fill as your
   node answers, and a node that is only slow is called slow. When the page comes up nothing lies over its heading.
+- **1 Jan: characters come down on the sheets while the new page loads.** They fall from the first moment, before the
+  node has said anything. When your node answers for a layer they settle on its sheet, and then the drawing of that
+  layer takes their place. A sheet with no answer stays empty. They are only letters and numbers and
+  say nothing about your place. With less motion switched on there are none.
 
 - **30 Dec: the new page says where tomorrow comes from.** On the Wall, the scene about tomorrow opens with "If tomorrow
   goes like this week", because it goes by the usual hour of the last seven days. On Now, when the

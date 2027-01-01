@@ -23,6 +23,11 @@ function fits() {
   return said;
 }
 
+/* The fault this check makes and then finds: tools/next_check.mjs runs it. */
+export const spoils = {
+  'a Wall that is stuck on its first scene': ["addEventListener('keydown', e => { if (e.key === 'ArrowRight') e.stopImmediatePropagation(); }, true)", 'never shown'],
+};
+
 const innerHeightOf = page => page.viewportSize().height;
 
 export async function run(page) {
@@ -30,6 +35,11 @@ export async function run(page) {
   await page.waitForSelector('#nx-wstage .nx-wsheet');
   await page.waitForLoadState('networkidle');
   await page.keyboard.press('Space');                                    // held, so a scene is read where it stands
+  const until = (test, ms = 60000, arg = null) => page.waitForFunction(test, arg, { timeout: ms }).then(() => true, () => false);
+  /* Until the node sends its scenes the Wall has one of its own, the sheets. A mark for each scene says they are in. If they
+     never come, the scenes below are missed and said. */
+  const sent = await page.evaluate(() => fetch('/wall').then(r => r.json()).then(j => j.scenes));
+  await until(n => document.querySelectorAll('#nx-wstage .nx-wprog svg').length === n, 30000, sent.length);
   const seen = [], k = () => page.evaluate(() => (document.querySelector('.nx-wscene') || { dataset: {} }).dataset.k);
   for (let i = 0; i < 40; i++) {
     const now = await k();
@@ -39,7 +49,6 @@ export async function run(page) {
     add(await page.evaluate(() => { const art = document.querySelector('.nx-wart svg'), b = art && art.getBoundingClientRect(); return b && b.width > 40 && b.height > 40 ? [] : [`${document.querySelector('.nx-wscene').dataset.k}: no drawing is seen`]; }));
     await page.keyboard.press('ArrowRight');
   }
-  const sent = await page.evaluate(() => fetch('/wall').then(r => r.json()).then(j => j.scenes));
   const missed = sent.map(s => s.k).filter(x => !seen.includes(x));
   if (missed.length) said.add(`never shown: ${missed.join(', ')}`);
   const marked = sent.find(s => /<b>/.test((s.says || {}).en || ''));
@@ -61,7 +70,6 @@ export async function run(page) {
   await page.mouse.move(2, innerHeightOf(page) - 2);
   /* tests/test_next_wall.py holds how long they stay. The page counts twelve beats, and a busy
      machine can take more than a second for each, so here they only have to be gone within a minute. */
-  const until = (test, ms = 60000) => page.waitForFunction(test, null, { timeout: ms }).then(() => true, () => false);
   if (!await until(() => document.querySelector('#nx-wview').dataset.bar === '0')) said.add('the keys do not go away');
   else if (!await until(() => getComputedStyle(document.querySelector('.nx-wbar')).opacity === '0')) said.add('the keys are still seen at rest');
   await page.keyboard.press('Tab');

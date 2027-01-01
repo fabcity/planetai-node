@@ -1,6 +1,7 @@
 /* The drawing shown while the node is asked: a pile of sheets, one for each layer it names, beside a list of their
-   names. Until the answer is in it is the plain pile of next.html, moved by next-loading.css alone. A sheet takes the
-   page's own drawing once the node's answer for that layer is in, from the ground up. When all are read the pile opens
+   names. Until the answer is in it is the plain pile of next.html, moved by next-loading.css alone, and characters come
+   down through its open place. Once the node's answer for a layer is in, they fall on its sheet and lie there until the
+   page's own drawing of it takes over, from the ground up; a sheet with no answer gets none. When all are read the pile opens
    out, and each sheet, line, square and name steps to its place on Now; on another tab the pile leaves first and the page
    comes up after it. It plays on the first asking, after a token is typed, when a person presses `Ask the node again` and
    when the network comes back to a silent page; asked again, the page's own pile first steps out to the middle. It is
@@ -10,10 +11,12 @@ const NXLoad = (() => {
   const REST = 2, WHOLE = 4, LAND = 7, SHOW = 4, CUT = 5;   /* ticks: a sheet's climb, opening out, stepping to the page, the cards, shutting */
   const SLOW = 5000, SILENT = 8000, LATE = 2000;      /* said at five and eight seconds; how long past the hold a drawing is waited for */
   const IN = 5;                                       /* ticks: the plain pile becoming the node's own */
+  const FALL = 3, APART = 1, LIE = 1;                 /* characters: ticks to come down from the sheet above, between the first and the last, lying there */
   const OUT = 5, STEP = 60;                           /* the steps out of the page to the middle, when the node is asked again */
   const { TICK, A, B, SHEET, lift, ease, drawing } = NXPile;
   const KEPT = ['health', 'layers', 'issues'];
   const first = document.getElementById('nx-load'), plain = first.cloneNode(true);   /* in the page already; the copy is for asking again */
+  const CHARS = [...plain.querySelectorAll('.nx-load-s')].map(e => [...e.querySelectorAll('i')].map(c => c.outerHTML).join(''));
   let run = null;
 
   const $ = s => document.querySelector(s);
@@ -120,11 +123,45 @@ const NXLoad = (() => {
     const r = run, layers = [...(NX.data.layers.layers || [])].reverse(), n = layers.length, short = !!$('#nx-now').hidden;
     r.short = short; r.hold = short ? 0 : holding(); r.still = !holding();
     if (!n || r.still) return end();
-    const rest = (2 * WHOLE + IN) * TICK;
-    r.from = { scr: rect(r.scr), said: rect(r.said), sheets: r.sheets.map(rect), named: !!r.layers };   /* wherever it stands now, it goes on from there */
+    const rest = (2 * WHOLE + IN + LIE + 1) * TICK;
+    r.from = { scr: rect(r.scr), said: rect(r.said), sheets: r.sheets.map(rect), named: !!r.layers, chars: r.sheets.map(standing) };   /* wherever it stands now, it goes on from there */
     r.phase = 'open'; r.at = now + IN * TICK;
-    r.dur = short ? Math.min(n, 2 * WHOLE) * TICK : Math.max(Math.min(n * REST * TICK, r.hold - rest), r.hold - (now - r.seen) - rest);
+    r.dur = short ? Math.max(1, Math.min(n, 2 * WHOLE) - LIE - 1) * TICK : Math.max(Math.min(n * REST * TICK, r.hold - rest), r.hold - (now - r.seen) - rest);
+    r.ahead = Math.min(3, FALL * TICK * (n - 1) / r.dur);   /* they set out as the place opens, and land while it is */
     parts(layers);
+    r.sheets.forEach((e, i) => { if (r.from.chars[i]) scatter(i, r.from.chars[i]); });
+  }
+
+  /* ---- the characters. Each stands `h` over its sheet, 1 being the sheet above, and is seen as far as `o`.
+     Those of the plain pile keep the height they had, `own`, in half-widths ---- */
+  function standing(sheet) {
+    const a = sheet.offsetWidth / 2, list = [...sheet.querySelectorAll('i')];
+    return list.length ? list.map(c => { const now = getComputedStyle(c), m = new DOMMatrix(now.transform); return { h: 1, own: Math.max(0, -m.f / a), o: +now.opacity, lie: m.b !== 0 }; }) : null;
+  }
+  function scatter(i, was) {
+    const r = run;
+    r.sheets[i].insertAdjacentHTML('beforeend', CHARS[i % CHARS.length]);
+    r.chars[i] = [...r.sheets[i].querySelectorAll('i')].map((e, j) => ({ e, h: 1, o: 0, ...(was && was[j]) }));
+    r.chars[i].forEach(c => stand(c, 0));
+  }
+  const stand = (c, gap) => { c.e.style.setProperty('--h', (c.h * (c.own === undefined ? gap : c.own)).toFixed(3)); c.e.style.opacity = c.o.toFixed(2); c.e.classList.toggle('lie', !!c.lie); };
+  /* One step down for all that are on their way. On a sheet with an answer they gather and lie; anywhere else they go out. */
+  function fall(gap) {
+    const r = run;
+    r.chars.forEach((list, i) => {
+      if (!list) return;
+      const at = r.got[i] || r.phase !== 'open' ? -1 : r.fell[i];           /* steps since this sheet began to fill; none where the node has not answered, or the drawing is there */
+      if (at >= 0) r.fell[i]++;
+      r.sheets[i].style.setProperty('--a', px(r.sheets[i].offsetWidth / 2));
+      list.forEach((c, j) => {
+        if (at >= 0 && c.o < 1) { if (at < j % (APART + 1)) return; Object.assign(c, { o: 1, h: 1, lie: false, own: undefined }); }
+        else if (c.h > 0) c.h = c.h < 1.1 / FALL ? 0 : c.h - 1 / FALL;
+        else c.lie = true;
+        if (!(at >= 0)) c.o = Math.max(0, c.o - .34);
+        stand(c, gap(i));
+      });
+      if (!(at >= 0) && list.every(c => !c.o)) { list.forEach(c => c.e.remove()); r.chars[i] = null; }
+    });
   }
   function parts(layers) {
     const r = run;
@@ -137,6 +174,7 @@ const NXLoad = (() => {
     r.marks = layers.map(l => part('nx-load-q', l));
     r.rules = layers.map(l => part('nx-load-line', l));
     r.got = layers.map(() => false);
+    r.chars = []; r.fell = [];
     r.pos = [];
   }
 
@@ -144,9 +182,21 @@ const NXLoad = (() => {
   function read(i) {
     const r = run, l = r.layers[i], inside = drawing(l);
     if (inside === null) return false;
-    r.got[i] = true; r.sheets[i].innerHTML = svg(inside); r.sheets[i].dataset.gone = l.figure ? '' : '1';
+    r.got[i] = true; r.sheets[i].firstElementChild.outerHTML = svg(inside); r.sheets[i].dataset.gone = l.figure ? '' : '1';
     r.marks[i].dataset.gone = r.sheets[i].dataset.gone;
     return true;
+  }
+
+  /* the characters first, where there is a figure to place; then, once they lie, the drawing */
+  function fill(i) {
+    const r = run, l = r.layers[i];
+    if (r.fell[i] === undefined) {
+      if (!l.figure || !drawing(l)) return read(i);
+      r.fell[i] = 0;
+      if (!r.chars[i]) scatter(i);
+      return true;
+    }
+    return r.fell[i] > FALL + APART + LIE && read(i);
   }
 
   const say2 = line => { if (run.p.textContent !== line) { run.p.textContent = line; $('#nx-say').textContent = line; } };
@@ -160,16 +210,17 @@ const NXLoad = (() => {
         return draw();
       }
       if (NX.state.phase !== 'ready' || !NX.data.layers) return end();
+      r.p.textContent = '';                           /* the wait is over; what the page itself says is written already */
       begin(now);
       if (run !== r) return;
     } else if (NX.state.phase !== 'ready' || !NX.data.layers) return end();
     const n = r.layers.length;
     if (r.phase === 'open') {
-      const prog = Math.max(0, Math.min(1, (now - r.at) / r.dur));
+      const way = (now - r.at) / r.dur, prog = Math.max(0, Math.min(1, way));
       r.in = Math.min(1, 1 + (now - r.at) / (IN * TICK));
       if (r.in === 1) r.from = null;
       r.f = prog * (n - 1);
-      for (let i = 0, taken = 0; i < n && taken < 3; i++) if (!r.got[i] && (i <= Math.round(r.f) || past >= r.hold) && read(i)) taken++;
+      for (let i = 0, taken = 0; i < n && taken < 3; i++) if (!r.got[i] && (i <= way * (n - 1) + r.ahead || past >= r.hold) && fill(i)) taken++;
       if (prog === 1 && (r.got.every(Boolean) || past >= r.hold + LATE) && past >= r.hold - WHOLE * TICK) r.phase = 'whole';
       return draw();
     }
@@ -214,6 +265,8 @@ const NXLoad = (() => {
     const y = whole ? lift(n, r.f).map((v, i) => v + (flat[i] - v) * r.q) : lift(n, r.f);
     const box = i => ({ left: L.cx - L.a, top: L.base - y[i] * L.k - B * L.k, width: 2 * L.a, height: 2 * B * L.k });
     r.sheets.forEach((e, i) => { put(e, on_way(r.from && r.from.sheets[Math.min(i, r.from.sheets.length - 1)], box(i))); });
+    /* the way down is the room under the sheet above; over the top one, as far as the edge of the screen */
+    fall(i => (i < n - 1 ? (y[i + 1] - y[i]) * L.k : box(i).top - L.y) / L.a);
     r.lead.forEach(e => show(e, false));
     const on = whole || r.from || r.phase === 'ask' ? -1 : Math.round(r.f), tx = L.cx + L.a + 2 * L.go;
     r.sheets.forEach((e, i) => { e.className = 'nx-load-s' + (r.got[i] ? '' : ' wait') + (i === on ? ' on' : ''); });
