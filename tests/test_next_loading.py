@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The loading drawing on the new page: it opens a layer only when the node's answer for it is in, holds for the theme's
 time, ends on a press or on a failure, never plays for a poll, and leaves nothing behind."""
+import html.parser
 import json
 import os
 import pathlib
@@ -24,9 +25,45 @@ Object.assign(El.prototype, { append(...c) { for (const e of c) { e.parent = thi
   getBoundingClientRect() { return this.rect || BOX; } });
 Object.defineProperty(El.prototype, 'style', { get() { return this.css || (this.css = { setProperty(k, v) { this[k] = v; } }); } });
 document.body = new El(); document.createElement = () => new El();
+/* the drawing as next.html writes it: a tree of its elements, found by class and copied as a browser does */
+const kid = ([cls, words, kids]) => { const e = new El(); e.className = cls; e.textContent = words; e.append(...kids.map(kid)); return e; };
+const deep = (e, out = []) => { for (const k of e.kids || []) { out.push(k); deep(k, out); } return out; };
+const draw = spec => { const root = kid(spec); Object.defineProperty(root, 'isConnected', { get() { return !!this.parent; } });
+  root.cloneNode = () => draw(spec); root.querySelectorAll = s => deep(root).filter(e => e.className.split(' ').includes(s.slice(1))); root.querySelector = s => root.querySelectorAll(s)[0] || null;
+  root.classList.remove = c => { root.className = root.className.split(' ').filter(x => x !== c).join(' '); }; return root; };
+ELS['nx-load'] = draw(FIRST); document.body.append(ELS['nx-load']);
 globalThis.addEventListener = (n, f, o) => { (EV[n] = EV[n] || []).push(f); if (o && o.signal) o.signal.addEventListener('abort', () => { EV[n] = EV[n].filter(g => g !== f); }); };
 document.addEventListener = globalThis.addEventListener;
 """
+
+
+class First(html.parser.HTMLParser):
+    """The waiting drawing in next.html, as [class, words, children]."""
+    def __init__(self):
+        super().__init__()
+        self.open, self.tree = [], None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "div" and (self.open or dict(attrs).get("id") == "nx-load"):
+            node = [dict(attrs)["class"], "", []]
+            if self.open:
+                self.open[-1][2].append(node)
+            else:
+                self.tree = node
+            self.open.append(node)
+
+    def handle_data(self, data):
+        if self.open:
+            self.open[-1][1] += data.strip()
+
+    def handle_endtag(self, tag):
+        if tag == "div" and self.open:
+            self.open.pop()
+
+
+_first = First()
+_first.feed((STATIC / "next.html").read_text())
+MORE = f"const FIRST = {json.dumps(_first.tree)};" + MORE
 
 SETUP = """
 const ONE = (key, more = {}) => ({ key, name: { en: key }, colour: 'air', state: 'live', figure: { value: 1, unit: 'x', dp: 0 }, drawing: { kind: 'hexagons' }, ...more });
@@ -126,7 +163,7 @@ def test_slow_node_is_said_at_five_and_eight_seconds():
       use('next-loading.js'); fire('DOMContentLoaded'); await run(1, 4900); const none = text('nx-load-p'); await run(1, 200); const five = text('nx-load-p');
       await run(1, 3100); out([none + '/' + five, text('nx-load-p'), document.getElementById('nx-say').textContent, !!loader()]);""")
     assert five == "/Still asking the node.", five
-    assert eight == "The node did not answer. This page asks it again by itself." and said == eight and ticks, (eight, said)
+    assert eight == "The node is slow to answer. This page goes on asking." and said == eight and ticks, (eight, said)
 
 
 def test_one_layer_and_none():
@@ -142,8 +179,8 @@ def test_a_name_is_escaped():
 
 
 def test_the_drawing_is_hidden_from_a_reader_and_takes_no_focus():
-    hidden, focus = node("""stack(); await boot(); await run(2); out([loader().attrs['aria-hidden'], all(loader()).filter(e => e.focused).length]);""")
-    assert hidden == "true" and focus == 0
+    _, focus = node("""stack(); await boot(); await run(2); out([0, all(loader()).filter(e => e.focused).length]);""")
+    assert '<div class="nx-load first" id="nx-load" aria-hidden="true">' in (STATIC / "next.html").read_text() and focus == 0
 
 
 def test_no_satellite_picture():
@@ -194,15 +231,15 @@ def test_the_network_coming_back_counts_only_on_a_silent_page():
 
 def test_the_pages_pile_steps_out_to_the_middle_and_empties_from_the_sky():
     got = node(QUIET + """await quiet(); NEVER(); await press();
-      const n = some('nx-load-s').length, where = () => at(some('nx-load-s')[0]), start = where(), a = bare(), clip = some('nx-load-back')[0].style.clipPath;
+      const n = some('nx-load-s').length, where = () => at(some('nx-load-s')[0]), start = where(), a = bare(), veil = () => some('nx-load-back')[0].style.opacity, clip = veil(), deep = [];
       const steps = [], beat = [...TIMERS.values()].filter(t => t.ms === 60).length;
-      for (let i = 0; i < 5; i++) { await run(1, 60); steps.push([bare(), some('nx-load-q').filter(e => !String(e.className).includes('got')).length, where()]); }
+      for (let i = 0; i < 5; i++) { await run(1, 60); deep.push(Number(veil() === '' ? 1 : veil())); steps.push([bare(), some('nx-load-q').filter(e => !String(e.className).includes('got')).length, where()]); }
       const white = some('nx-load-n').filter(e => String(e.className).includes('got')).length;
-      out([n, start, a, clip, beat, steps, white, some('nx-load-back')[0].style.clipPath, [...TIMERS.values()].filter(t => t.ms === 60).length, bare()]);""")
+      out([n, start, a, clip, beat, steps, white, deep, [...TIMERS.values()].filter(t => t.ms === 60).length, bare()]);""")
     n, start, a, clip, beat, steps, white, clip2, left, waiting = got
-    assert n == 12 and start == [60, 760] and a == 0 and clip.startswith("inset(") and beat == 1, got[:5]
+    assert n == 12 and start == [60, 760] and a == 0 and clip == 0 and beat == 1, got[:5]
     assert [s[0] for s in steps] == [3, 6, 9, 12, 12] and [s[1] for s in steps] == [3, 6, 9, 12, 12], steps
-    assert steps[-1][2] != start and white == 12 and clip2 == "" and left == 0 and waiting == 12, got[5:]
+    assert steps[-1][2] != start and white == 12 and clip2 == sorted(clip2) and clip2[-1] == 1 and left == 0 and waiting == 12, got[5:]
 
 
 def test_a_tall_pile_is_emptied_by_the_time_it_arrives():
@@ -213,7 +250,7 @@ def test_a_tall_pile_is_emptied_by_the_time_it_arrives():
 
 def test_the_answer_after_stepping_out_fills_the_pile_again_and_the_hold_counts_from_the_press():
     got = node(QUIET + """await quiet(); node(); await press(); for (let i = 0; i < 5; i++) await run(1, 60);
-      await run(25); const a = [!!loader(), bare()]; await run(40); out([a, !!loader(), beats(), key().hidden, document.getElementById('nx-head').focused || 0]);""")
+      await run(30); const a = [!!loader(), bare()]; await run(35); out([a, !!loader(), beats(), key().hidden, document.getElementById('nx-head').focused || 0]);""")
     assert got[0][0] and got[0][1] == 0 and got[1:] == [False, 0, True, 0], got
 
 
@@ -242,7 +279,7 @@ def test_no_stepping_where_the_pile_cannot_be_seen():
         got = node(QUIET + f"""await quiet(); {how} if ('{how[:4]}' !== 'stac') PAGE(document.getElementById('nx-stack'));
           let moved = 0; globalThis.scrollTo = () => {{ moved++; }}; scrollY = 500; NEVER(); await press(); const b = [...TIMERS.values()].filter(t => t.ms === 60).length;
           out([!!loader(), some('nx-load-s').length, b, moved]);""")
-        assert got == [True, 1, 0, 0 if "nx-now" in how else 1], (how, got)
+        assert got == [True, 7, 0, 0 if "nx-now" in how else 1], (how, got)
 
 
 def test_its_own_scroll_to_the_top_does_not_end_it():

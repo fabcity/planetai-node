@@ -108,7 +108,8 @@ const NX = (() => {
   let readAs = null;   /* the token that read the layers and the issues on this page, null when they came without one */
   async function live() {
     const by = token(), may = !!by, own = (path, was) => (may ? kept(path, was) : [null, false]);   /* missed: which of the two did not arrive this time */
-    const [health, layers, issues, alerts, actions] = await Promise.allSettled([get('health'), get('layers'), get('issues'),
+    const came = (what, asked) => asked.then(v => { emit('came', what); return v; });    /* said as each one arrives, for the drawing that waits */
+    const [health, layers, issues, alerts, actions] = await Promise.allSettled([came('health', get('health')), came('layers', get('layers')), came('issues', get('issues')),
       own('alerts?limit=500', data.alerts), own('actions?limit=2000', data.actions)]);
     if (by !== token()) return live();   /* the token went on the way: every answer is asked for again as who is left */
     if (health.status === 'fulfilled') data.health = health.value;
@@ -401,6 +402,7 @@ const NX = (() => {
   addEventListener('online', () => { if (state.phase === 'silent' && !recording()) askNow(); });
   document.addEventListener('DOMContentLoaded', () => {
     theme(document.documentElement.dataset.theme);
+    if (typeof NXLoad === 'undefined') $('#nx-load').remove();       /* without its script the drawing would stay over the page */
     for (const b of document.querySelectorAll('[data-register]')) b.addEventListener('click', () => theme(b.dataset.register));
     $('#nx-asker').addEventListener('click', () => { $('#nx-ask').showModal(); $('#nx-q').focus(); mode(); });
     $('#nx-qform').addEventListener('submit', question);

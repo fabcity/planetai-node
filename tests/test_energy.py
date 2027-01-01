@@ -263,8 +263,22 @@ with tempfile.TemporaryDirectory() as tmp:
           "result() writes out/energy/result.json for Bali with nearest substation first")
 
     os.environ["NODE_LAT"], os.environ["NODE_LON"] = "39.9493", "4.0500"
-    s_men, r_men = A.fetch(StubHC(json.load(open(FIX / "overpass-menorca-2026-11-08.json"))))
-    m_men = {m: v for _, sid, m, v in r_men if sid == "energy-grid"}
+    # the day is given: on the 1st the month has no full day yet, so what the node holds depends on the calendar
+    _ree_fetch, _men = R.fetch, json.load(open(FIX / "overpass-menorca-2026-11-08.json"))
+
+    def menorca_on(day):
+        os.environ["PACK_OUT"] = tempfile.mkdtemp(dir=tmp)       # nothing held from the run before
+        A.ree.fetch = lambda hc, st, _today, g=None: _ree_fetch(hc, st, day, g)
+        try:
+            s, r = A.fetch(StubHC(_men))
+        finally:
+            A.ree.fetch, os.environ["PACK_OUT"] = _ree_fetch, tmp
+        return s, {m: v for _, sid, m, v in r if sid == "energy-grid"}
+
+    m_first = menorca_on(date(2026, 11, 1))[1]
+    check(m_first.get("grid_months") == 2.0 and "fossil_share_pct" in m_first and "fossil_share_day_pct" not in m_first,
+          f"mahon1 on the 1st: the two months before, and no share for yesterday: {m_first}")
+    s_men, m_men = menorca_on(date(2026, 11, 8))
     check("fossil_share_pct" in m_men and "fossil_share_day_pct" in m_men
           and m_men["fossil_share_low_pct"] == m_men["fossil_share_high_pct"] == m_men["fossil_share_pct"]
           and m_men.get("grid_months") == 3.0,

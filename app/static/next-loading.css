@@ -28,3 +28,54 @@
 .nx-load-off { visibility: hidden; }
 @media (max-width: 560px) { .nx-load-h { font-size: 23px; } .nx-load-n { font-size: 12px; } }
 @media (min-width: 1800px) { .nx-load-h { font-size: 40px; } .nx-load-n { font-size: 20px; line-height: 24px; } .nx-load-reads { font-size: 18px; } }
+
+/* ---- before the node answers: seven plain sheets, and the open place climbs from the ground to the sky and back. All of it is
+   here and in the page, so it is on the screen before any script is. The sizes are those of `layout` in next-loading.js,
+   and a percentage is a share of the sheet's own height. ---- */
+.nx-load.first {
+  --lab: 112px; --px: 12px; --py: 24px; --gap: 0px; --words: 0px; --most: 200px;
+  --a: max(40px, min((100vw - 32px - 2 * var(--px) - var(--lab)) / 2, (100dvh - 230px - 2 * var(--py)) * .4237, var(--most)));
+  --w: calc(2 * var(--a) + 2 * var(--px) + var(--lab)); --hi: calc(2.36 * var(--a) + 2 * var(--py));
+  --bx: calc((100vw - var(--w)) / 2); --by: max(16px, min((100dvh - var(--hi) - 98px) / 2, 100dvh - var(--hi) - 198px));
+  --x: calc(var(--bx) + var(--px)); --y: calc(var(--by) + var(--hi) - var(--py) - .76 * var(--a));
+}
+.first .nx-load-scr { width: var(--w); height: var(--hi); transform: translate(var(--bx), var(--by)); }
+.first .nx-load-say { width: var(--w); transform: translate(var(--bx), calc(var(--by) + var(--hi) + 22px)); }
+.first .nx-load-s { width: calc(2 * var(--a)); height: calc(.76 * var(--a)); opacity: .5; animation: 1.5s steps(3) infinite alternate; }
+@media (min-width: 560px) { .nx-load.first { --lab: 160px; --px: 28px; } }
+@media (min-width: 900px), (min-width: 640px) and (orientation: landscape) {
+  .nx-load.first {
+    --gap: 20px; --words: 200px; --tall: .86;
+    --a: max(40px, min((100vw - 64px - var(--words) - var(--gap) - 2 * var(--px) - var(--lab)) / 2, (100dvh * var(--tall) - 2 * var(--py)) * .4237, var(--most)));
+    --bx: calc((100vw - var(--w) - var(--gap) - var(--words)) / 2); --by: calc((100dvh - var(--hi)) / 2);
+  }
+  .first .nx-load-say { width: var(--words); height: 150px; transform: translate(calc(var(--bx) + var(--w) + var(--gap)), calc(var(--by) + var(--hi) - 150px)); }
+}
+@media (min-width: 900px) { .nx-load.first { --lab: 226px; --gap: 36px; --words: 340px; } }
+@media (min-width: 1800px) { .nx-load.first { --lab: 330px; --gap: 56px; --words: 450px; --most: 300px; } }
+@media (min-width: 640px) and (orientation: landscape) and (max-height: 499px) { .nx-load.first { --py: 12px; --tall: .94; } }
+/* where a sheet stands with the place in the middle open: how the pile rests when movement is off */
+.first .nx-load-s:nth-child(1) { transform: translate(var(--x), calc(var(--y) - 0%)); animation-name: nx-load-climb-a; }
+.first .nx-load-s:nth-child(2) { transform: translate(var(--x), calc(var(--y) - 6.8%)); animation-name: nx-load-climb-b; }
+.first .nx-load-s:nth-child(3) { transform: translate(var(--x), calc(var(--y) - 24.8%)); animation-name: nx-load-climb-c; }
+.first .nx-load-s:nth-child(4) { transform: translate(var(--x), calc(var(--y) - 66.2%)); animation-name: nx-load-climb-d; opacity: 1; }
+.first .nx-load-s:nth-child(5) { transform: translate(var(--x), calc(var(--y) - 151.1%)); animation-name: nx-load-climb-e; }
+.first .nx-load-s:nth-child(6) { transform: translate(var(--x), calc(var(--y) - 192.5%)); animation-name: nx-load-climb-f; }
+.first .nx-load-s:nth-child(7) { transform: translate(var(--x), calc(var(--y) - 210.5%)); animation-name: nx-load-climb-g; }
+@keyframes nx-load-climb-a { from { opacity: 1; transform: translate(var(--x), calc(var(--y) - 0.0%)); } 16.67% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 0.0%)); } 33.33% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 0.0%)); } 50.00% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 0.0%)); } 66.67% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 0.0%)); } 83.33% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 0.0%)); } to { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 0.0%)); } }
+@keyframes nx-load-climb-b { from { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 85.0%)); } 16.67% { opacity: 1; transform: translate(var(--x), calc(var(--y) - 41.4%)); } 33.33% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 18.0%)); } 50.00% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 6.8%)); } 66.67% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 6.8%)); } 83.33% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 6.8%)); } to { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 6.8%)); } }
+@keyframes nx-load-climb-c { from { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 126.3%)); } 16.67% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 126.3%)); } 33.33% { opacity: 1; transform: translate(var(--x), calc(var(--y) - 59.4%)); } 50.00% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 24.8%)); } 66.67% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 13.5%)); } 83.33% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 13.5%)); } to { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 13.5%)); } }
+@keyframes nx-load-climb-d { from { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 144.4%)); } 16.67% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 167.7%)); } 33.33% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 144.4%)); } 50.00% { opacity: 1; transform: translate(var(--x), calc(var(--y) - 66.2%)); } 66.67% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 31.6%)); } 83.33% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 20.3%)); } to { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 20.3%)); } }
+@keyframes nx-load-climb-e { from { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 151.1%)); } 16.67% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 185.7%)); } 33.33% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 185.7%)); } 50.00% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 151.1%)); } 66.67% { opacity: 1; transform: translate(var(--x), calc(var(--y) - 72.9%)); } 83.33% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 38.3%)); } to { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 27.1%)); } }
+@keyframes nx-load-climb-f { from { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 157.9%)); } 16.67% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 192.5%)); } 33.33% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 203.8%)); } 50.00% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 192.5%)); } 66.67% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 157.9%)); } 83.33% { opacity: 1; transform: translate(var(--x), calc(var(--y) - 79.7%)); } to { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 45.1%)); } }
+@keyframes nx-load-climb-g { from { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 164.7%)); } 16.67% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 199.2%)); } 33.33% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 210.5%)); } 50.00% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 210.5%)); } 66.67% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 199.2%)); } 83.33% { opacity: 0.5; transform: translate(var(--x), calc(var(--y) - 164.7%)); } to { opacity: 1; transform: translate(var(--x), calc(var(--y) - 86.5%)); } }
+/* A page whose scripts are late says so. It is a word that comes once and no movement, so it comes with movement off too. */
+.nx-load .nx-load-late { max-width: 44ch; color: var(--nx-mute); visibility: hidden; animation: nx-load-late 1ms 8s forwards !important; }
+.nx-load:not(.first) .nx-load-late { display: none; }
+@keyframes nx-load-late { to { visibility: visible; } }
+/* a sheet with no colour of its own is drawn in ink, so a waiting pile can be seen */
+:where(.nx-load-s) { --h: var(--nx-ink); }
+/* the page's loose lines wait for the page */
+body:has(#nx-state[data-phase="loading"]) :is(#nx-back, .nx-note) { visibility: hidden; }
+/* on a narrow screen the scripts carry these tools to the foot; until then they would push the page wider than a phone */
+@media (max-width: 1180px) { body:has(#nx-state[data-phase="loading"]) .nx-bar .nx-more { display: none; } }

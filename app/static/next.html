@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PLANETAI node</title>
+<!-- paper or dark as early as it can be told, and nothing waits for it -->
+<script async src="static/next-first.js"></script>
 <link rel="stylesheet" href="static/tokens.css">
 <link rel="stylesheet" href="static/planetai-theme.css">
 <link rel="stylesheet" href="static/next.css">
@@ -17,7 +19,6 @@
 <link rel="stylesheet" href="static/next-wall.css">
 <link rel="stylesheet" href="static/next-pages.css">
 <link rel="stylesheet" href="static/next-loading.css">
-<!-- read here and not at the end: it sets paper or dark before anything is drawn -->
 <script defer src="static/next-core.js"></script>
 <script defer src="static/next-pile.js"></script>
 <script defer src="static/next-stack.js"></script>
@@ -34,6 +35,27 @@
 <script defer src="static/next-loading.js"></script>
 </head>
 <body>
+<!-- On the screen with the first paint: it stands and moves by next-loading.css alone. next-loading.js takes it over
+     once the node answers, and takes it away. -->
+<div class="nx-load first" id="nx-load" aria-hidden="true">
+  <div class="nx-load-back"></div>
+  <div class="nx-load-scr nx-screen"></div>
+  <div class="nx-load-stage nx-screen">
+    <div class="nx-load-s wait"><svg class="nx-load-svg" viewBox="-175 -66.5 350 133" focusable="false"><path class="nx-plate" d="M0 -66.5L175 0L0 66.5L-175 0Z"/><path class="nx-edge" d="M0 -66.5L175 0L0 66.5L-175 0Z"/></svg></div>
+    <div class="nx-load-s wait"><svg class="nx-load-svg" viewBox="-175 -66.5 350 133" focusable="false"><path class="nx-plate" d="M0 -66.5L175 0L0 66.5L-175 0Z"/><path class="nx-edge" d="M0 -66.5L175 0L0 66.5L-175 0Z"/></svg></div>
+    <div class="nx-load-s wait"><svg class="nx-load-svg" viewBox="-175 -66.5 350 133" focusable="false"><path class="nx-plate" d="M0 -66.5L175 0L0 66.5L-175 0Z"/><path class="nx-edge" d="M0 -66.5L175 0L0 66.5L-175 0Z"/></svg></div>
+    <div class="nx-load-s wait"><svg class="nx-load-svg" viewBox="-175 -66.5 350 133" focusable="false"><path class="nx-plate" d="M0 -66.5L175 0L0 66.5L-175 0Z"/><path class="nx-edge" d="M0 -66.5L175 0L0 66.5L-175 0Z"/></svg></div>
+    <div class="nx-load-s wait"><svg class="nx-load-svg" viewBox="-175 -66.5 350 133" focusable="false"><path class="nx-plate" d="M0 -66.5L175 0L0 66.5L-175 0Z"/><path class="nx-edge" d="M0 -66.5L175 0L0 66.5L-175 0Z"/></svg></div>
+    <div class="nx-load-s wait"><svg class="nx-load-svg" viewBox="-175 -66.5 350 133" focusable="false"><path class="nx-plate" d="M0 -66.5L175 0L0 66.5L-175 0Z"/><path class="nx-edge" d="M0 -66.5L175 0L0 66.5L-175 0Z"/></svg></div>
+    <div class="nx-load-s wait"><svg class="nx-load-svg" viewBox="-175 -66.5 350 133" focusable="false"><path class="nx-plate" d="M0 -66.5L175 0L0 66.5L-175 0Z"/><path class="nx-edge" d="M0 -66.5L175 0L0 66.5L-175 0Z"/></svg></div>
+  </div>
+  <div class="nx-load-say">
+    <div class="nx-load-h">Asking the node</div>
+    <div class="nx-load-p"></div>
+    <div class="nx-load-reads"><div class="nx-load-read">the node</div><div class="nx-load-read">its layers</div><div class="nx-load-read">its readings</div></div>
+    <div class="nx-load-late">Still fetching this page from the node.</div>
+  </div>
+</div>
 <a class="nx-skip" href="#nx-main">Skip to the readings</a>
 <header class="nx-bar">
   <p class="nx-name"><strong id="nx-nodename">This node</strong> <span id="nx-city"></span></p>
@@ -63,7 +85,7 @@
 </header>
 <p class="nx-way" id="nx-back" hidden><span>The <a href="?layout=doors">earlier page</a> is still here for one more release, and <a href="?layout=setup#screen">Set up, under This screen,</a> can open it first again.</span> <button type="button" class="nx-tool" id="nx-backshut">close</button></p>
 <main id="nx-main" tabindex="-1">
-  <div class="nx-state" id="nx-state">
+  <div class="nx-state" id="nx-state" data-phase="loading">
     <p id="nx-say" role="status">Asking the node for its readings.</p>
     <button id="nx-again" class="nx-tool" type="button" hidden>Ask the node again</button>
     <p class="nx-why" id="nx-why" hidden></p>

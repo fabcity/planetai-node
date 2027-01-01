@@ -13,6 +13,10 @@ board.
   thing. A phone opening `/` stays on the new page. If you shared a public link, share it as `/ui?layout=doors#wall` and
   `/ui?layout=doors#place/report` for now, see [Sharing](docs/site/sharing.md#a-public-link-for-the-report-and-the-wall).
 
+- **1 Jan: the new page draws something from the first moment.** Opening it, you see a small pile of sheets moving while
+  the rest arrives, where there was an empty screen with a few loose links. The three squares under it now fill as your
+  node answers, and a node that is only slow is called slow. When the page comes up nothing lies over its heading.
+
 - **30 Dec: the new page says where tomorrow comes from.** On the Wall, the scene about tomorrow opens with "If tomorrow
   goes like this week", because it goes by the usual hour of the last seven days. On Now, when the
   headline counts the hours a figure should spend over its line, it adds that this is by the forecast. A long sentence on the Wall is
