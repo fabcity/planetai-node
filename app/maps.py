@@ -408,9 +408,19 @@ def tie(cur, mark_id: int, issue: dict | None, words: str, actor: str) -> None:
 
 # ---------------------------------------------------------------- reads and guards
 
-_MAP = """SELECT p.id, p.name, p.owner, p.agent, p.shared, p.held, p.share_error, p.from_node, p.updated_at,
-                 (SELECT count(*) FROM place_marks k WHERE k.map_id = p.id)::int AS marks
-            FROM place_maps p"""
+# `pack` is the pack that made a map, or null. A pack posts its map with "<its id>-pack" as the actor, and the ledger's row for
+# the new map keeps that: the first mark answers only where there is no row. A row without an actor is a person's. It says who
+# made the map and no more: unlike `agent`, it stops nobody from changing it. No "%" in here, as one caller passes no values.
+_MAP = """SELECT p.id, p.name, p.owner, p.agent,
+                 CASE WHEN p.from_node IS NULL AND right(made.by, 5) = '-pack' THEN nullif(left(made.by, -5), '') END AS pack,
+                 p.shared, p.held, p.share_error, p.from_node, p.updated_at,
+                 (SELECT count(*) FROM place_marks k WHERE k.map_id = p.id)::int AS marks,
+                 ARRAY(SELECT DISTINCT k.colour FROM place_marks k WHERE k.map_id = p.id ORDER BY 1) AS colours
+            FROM place_maps p
+            CROSS JOIN LATERAL (SELECT coalesce(
+                (SELECT coalesce(a.actor, '') FROM actions a WHERE a.stage = 'place' AND a.choice = 'drew'
+                    AND right(a.note, length(p.id::text) + 7) = ' (map ' || p.id || ')' ORDER BY a.ts LIMIT 1),
+                (SELECT k.drawn_by FROM place_marks k WHERE k.map_id = p.id ORDER BY k.id LIMIT 1)) AS by) made"""
 _MARK = """SELECT id, map_id, kind, colour, label, note, capture_id, photo, length_m, area_m2, drawn_by, alert_id, event_id,
                   created_at, updated_at, ST_AsGeoJSON(geom)::json AS geometry FROM place_marks"""
 # Measured from the geometry the row ends with; `g.geom` is the new one, NULL when the geometry did not change.

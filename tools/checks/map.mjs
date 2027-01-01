@@ -8,11 +8,12 @@ export const held = async () => {
   const get = async path => (await fetch(path, { headers: NX.auth() })).json();
   const [ground, plan, km, notes] = await Promise.all([get('ground/meta'), get('place/geojson?kinds=building,green,road,poi,sat'),
     get('place/kilometre?cells=small'), get('place/maps')]);
-  const marks = [];
-  for (const m of notes.maps) marks.push(...(await get(`place/maps/${encodeURIComponent(m.id)}/marks`)).marks);
-  return { disk: ground.on_disk || {}, plan: plan.features.length, buildings: plan.features.filter(f => ['building', 'sat'].includes(f.properties.kind)).length, cells: km.list, marks: marks.length,
-    notes: marks.map(m => ({ id: m.id, colour: (notes.palette || {})[m.colour], at: m.geometry.coordinates.flat(9).slice(0, 2) })),
-    colours: [...new Set(marks.map(m => (notes.palette || {})[m.colour]))] };
+  const marks = [], packs = [];                                  // a map a pack drew is off until somebody turns it on
+  for (const m of notes.maps) (m.pack ? packs : marks).push(...(await get(`place/maps/${encodeURIComponent(m.id)}/marks`)).marks);
+  const plain = list => ({ notes: list.map(m => ({ id: m.id, map: m.map_id, colour: (notes.palette || {})[m.colour], at: m.geometry.coordinates.flat(9).slice(0, 2) })),
+    colours: [...new Set(list.map(m => (notes.palette || {})[m.colour]))] });
+  return { disk: ground.on_disk || {}, plan: plan.features.length, buildings: plan.features.filter(f => ['building', 'sat'].includes(f.properties.kind)).length, cells: km.list, marks: marks.length, ...plain(marks),
+    maps: notes.maps.map(m => ({ id: m.id, name: m.name, pack: m.pack })), packs: plain(packs) };
 };
 
 /* which of these colours no point of the map has */
@@ -36,6 +37,12 @@ const painted = notes => {
     if (drawn.colour !== own.get(drawn.id)) wrong.push(`${drawn.id} in ${drawn.colour}`);
   }
   return [seen, wrong];
+};
+
+/* how many of these notes a press at their own place finds */
+const pressed = notes => {
+  const ids = new Set(notes.map(n => n.id)), box = document.querySelector('#nx-map-gl canvas').getBoundingClientRect();
+  return notes.filter(n => { const p = NX.map.pixel(n.at); return p.x >= 0 && p.y >= 0 && p.x <= box.width && p.y <= box.height && ids.has(NX.map.under([p.x, p.y], ['mark-point', 'mark-line', 'mark-area'])?.id); }).length;
 };
 
 /* which words over the map lie under something else, the handle of the split view included */
@@ -172,15 +179,54 @@ export async function run(page) {
   await page.keyboard.press('Enter');
   if (await page.$('#nx-map-answer')) said.push('the answer does not close');
   await press('[data-do="tab"][data-v="layers"]');
-  const rows = await page.evaluate(() => [...document.querySelectorAll('button.nx-map-layer')].map(b => [b.dataset.v, b.getBoundingClientRect().height]));
+  const rows = await page.evaluate(() => [...document.querySelectorAll('button.nx-map-layer')].map(b => [b.dataset.v, b.getBoundingClientRect().height, b.dataset.do]));
   if (!rows.length && await page.evaluate(() => NX.data.layers.layers.some(l => l.pack))) said.push('the layers part switches no layer');
   if (rows.some(([, h]) => h < 44)) said.push('a layer switch is under 44 px high');
-  for (const [v] of rows) {
+  for (const [v, , does] of rows) {
+    if (does === 'kept') continue;                               // these ask the node for their notes, and are read below
     const at = `button.nx-map-layer[data-v="${v}"]`, was = await page.getAttribute(at, 'aria-pressed');
     await press(at);
     if ((await page.getAttribute(at, 'aria-pressed')) === was) said.push(`the ${v} switch does not move`);
     else await press(at);
   }
+
+  /* the kept maps: each has its switch, and one a pack drew is nowhere on the map until it is turned on, here with the keyboard alone */
+  const sw = id => `button.nx-map-layer[data-do="kept"][data-v="${id}"]`;
+  const settled = async (want, colours) => {
+    let lost = [];
+    for (let i = 0; i < 40; i += 1) {
+      lost = await page.evaluate(absent, colours);
+      if (want ? !lost.length : lost.length === colours.length) return '';
+      await page.waitForTimeout(200);
+    }
+    return colours.filter(c => lost.includes(c) === want).join(', ');
+  };
+  for (const m of node.maps) {
+    const is = await page.$(sw(m.id)) && await page.getAttribute(sw(m.id), 'aria-pressed');
+    if (is !== String(!m.pack)) said.push(`the switch of the map "${m.name}" reads ${is}`);
+  }
+  const base = await page.evaluate(() => document.querySelector('[data-do="base"][aria-pressed="true"]')?.dataset.v);
+  if (want.includes('plan')) await press('[data-do="base"][data-v="plan"]');
+  const pack = node.maps.find(m => m.pack), packed = node.packs;
+  if (pack && await page.$(sw(pack.id))) {
+    const wrong = async on => {
+      const colours = await settled(on, packed.colours), n = await page.evaluate(pressed, packed.notes);
+      if (colours) said.push(`"${pack.name}" is ${on ? 'on' : 'off'}, and the map ${on ? 'has not' : 'still has'} its ${colours}`);
+      if (on ? !n : n) said.push(`"${pack.name}" is ${on ? 'on' : 'off'}, and a press on the map finds ${n} of its notes`);
+      const kept = await page.evaluate(id => (JSON.parse(localStorage.getItem('planetai_map_kept')) || {})[id], pack.id);
+      if (kept !== on && !(kept === undefined && !on)) said.push(`"${pack.name}" is ${on ? 'on' : 'off'}, and the browser keeps ${kept}`);
+    };
+    await wrong(false);
+    for (const [k, on] of [['Enter', true], ['Space', false]]) {
+      await page.focus(sw(pack.id));
+      await page.keyboard.press(k);
+      if (!await page.evaluate(s => document.activeElement === document.querySelector(s), sw(pack.id))) said.push(`${k} on the switch of "${pack.name}" loses the place of the keyboard`);
+      await wrong(on);
+    }
+  }
+  const sizes = await page.evaluate(() => [...document.querySelectorAll('[data-do="size"]')].length);
+  if (sizes === 1) said.push('"cell size" offers one size');
+  if (base && want.includes('plan')) await press(`[data-do="base"][data-v="${base}"]`);
   await press('[data-do="tab"][data-v="read"]');
 
   /* a note: three corners drawn with the keyboard alone, kept, taken away and brought back */

@@ -589,6 +589,96 @@ def test_what_is_timed_runs_in_the_speed_part_alone():
     assert "matrix.part != 'speed'" in gate.split("run:")[0], "gate.sh has no part called speed"
 
 
+# ---- the maps people and packs keep on this node ----
+KEPT = """const dot = (id, map_id, colour) => ({id, map_id, kind: 'marker', colour, geometry: {type: 'Point', coordinates: [80.3, -21.5]}});
+  ANSWERS['place/maps'] = {maps: [{id: 1, name: 'Ours <b>x</b>', agent: null, pack: null, marks: 1, colours: [2]}, {id: 2, name: 'Roads', agent: null, pack: 'bus-<i>stops', marks: 2, colours: [4, 5]}], palette: {2: '#ff0000', 4: '#00e5ff', 5: '#ff3dcb'}};
+  ANSWERS['place/maps/1/marks'] = {marks: [dot(3, 1, 2)]}; ANSWERS['place/maps/2/marks'] = {marks: [dot(7, 2, 4), dot(8, 2, 5)]};
+  const asked = id => CALLS.filter(c => c[0] === `place/maps/${id}/marks`).length, drawn = () => (MADE[0].src.marks.data || {features: []}).features.map(f => f.properties.id);
+  const pane = () => $('nx-map-panel').innerHTML, legend = () => $('nx-map-legend').innerHTML.includes('notes, each in the colour');
+  const sw = id => (pane().match(new RegExp(`<button[^>]*data-do="kept"[^>]*data-v="${id}"[^]*?</button>`)) || [''])[0], on = id => (sw(id).match(/aria-pressed="(\\w+)"/) || [])[1];
+  const layers = async () => { press('panel'); press('tab', 'layers'); await tick(); };
+"""
+
+
+def test_a_map_a_pack_drew_starts_off_and_its_notes_are_not_asked_for():
+    got = node(KEPT + "await boot(); await layers(); out([drawn(), asked(1), asked(2), on(1), on(2), legend()]);")
+    assert got == [[3], 1, 0, "true", "false", True], got
+
+
+def test_a_kept_map_has_a_switch_with_its_name_and_its_colours():
+    ours, roads, said = node(KEPT + "await boot(); await layers(); out([sw(1), sw(2), pane()]);")
+    assert "Ours &lt;b&gt;x" in ours and "#ff0000" in ours and "<b>Roads</b>" in roads, (ours, roads)
+    assert re.findall(r'<span style="--h:([^"]+)"></span>', roads) == ["#00e5ff", "#ff3dcb"], roads
+    assert re.findall(r'<span style="--h:([^"]+)"></span>', ours) == ["#ff0000"] and "gradient" not in roads, ours
+    assert "2 notes, drawn by the bus &lt;i&gt;stops pack<" in roads and "1 note<" in ours and "pack" not in ours, (ours, roads)
+    assert "Kept maps" in said and said.index("Kept maps") < said.index("No drawing on this map"), said
+
+
+def test_an_agents_map_and_another_nodes_map_keep_their_own_rule():
+    got = node(KEPT + """ANSWERS['place/maps'].maps = [{id: 1, name: 'Shade', agent: 'ask', pack: null, marks: 1, colours: [2]}, {id: 2, name: 'Theirs', agent: null, pack: null, from_node: 'a-child', marks: 2, colours: [4]}];
+      await boot(); await layers(); out([on(1), on(2), sw(1), sw(2)]);""")
+    assert got[:2] == ["false", "true"] and "drawn by an agent" in got[2] and "from another node" in got[3], got
+
+
+def test_turning_a_kept_map_on_asks_for_its_notes_once_and_turning_it_off_takes_all_of_it_away():
+    got = node(KEPT + """await boot(); await layers(); const now = () => [drawn(), asked(2), on(1), on(2), legend()], all = [];
+      press('kept', '2'); await tick(); all.push(now()); press('kept', '2'); await tick(); all.push(now()); press('kept', '1'); await tick(); all.push(now()); out(all);""")
+    assert got == [[[3, 7, 8], 1, "true", "true", True], [[3], 1, "true", "false", True], [[], 1, "false", "false", False]], got
+
+
+def test_the_choice_of_kept_maps_survives_a_reload():
+    kept = node(KEPT + "await boot(); await layers(); press('kept', '1'); press('kept', '2'); await tick(); out(STORE);")
+    assert json.loads(kept["planetai_map_kept"]) == {"1": False, "2": True}, kept
+    got = node(KEPT + f"Object.assign(STORE, {json.dumps(kept)}); await boot(); await layers(); out([drawn(), asked(1), asked(2), on(1), on(2)]);")
+    assert got == [[7, 8], 0, 1, "false", "true"], got
+
+
+def test_a_browser_that_keeps_nothing_still_has_switches_that_work():
+    """Shut storage throws, and what an older page or a person left there may be anything."""
+    for broken in ("Object.defineProperty(globalThis, 'localStorage', {configurable: true, get() { throw new Error('shut'); }});",
+                   "STORE.planetai_map_kept = 'not json';", "STORE.planetai_map_kept = 'null';", "STORE.planetai_map_kept = '[3]';"):
+        got = node(KEPT + broken + """await boot(); await layers(); const a = [drawn(), on(1), on(2)]; press('kept', '2'); await tick(); const b = [drawn(), on(2)];
+          await NX.map.reload(); await tick(); out([a, b, [drawn(), on(2)]]);""")
+        assert got == [[[3], "true", "false"], [[3, 7, 8], "true"], [[3, 7, 8], "true"]], (broken, got)
+
+
+def test_a_visitor_who_is_refused_the_kept_maps_sees_no_switch_and_no_heading():
+    for answer in ("403", "{maps: [], palette: {}}"):
+        got = node(KEPT + f"ANSWERS['place/maps'] = {answer}; await boot(); await layers(); out([pane(), drawn()]);")
+        assert "Kept maps" not in got[0] and 'data-do="kept"' not in got[0] and got[1] == [], got
+
+
+def test_the_kept_maps_have_their_switches_on_a_node_that_sent_no_layers():
+    said = node(KEPT + "ANSWERS.layers = { layers: [] }; await boot(); await layers(); out(pane());")
+    assert "has not sent its layers" in said and 'data-do="kept"' in said, said
+
+
+def test_a_kept_map_turned_off_while_its_notes_are_on_their_way_stays_off():
+    got = node(KEPT + """let land; const had = ANSWERS['place/maps/2/marks']; ANSWERS['place/maps/2/marks'] = () => new Promise(r => { land = () => r(had); });
+      await boot(); await layers(); press('kept', '2'); await tick(); const a = [drawn(), on(2)]; press('kept', '2'); await tick(); land(); await tick(); out([a, drawn(), on(2)]);""")
+    assert got == [[[3], "true"], [3], "false"], got
+
+
+def test_a_kept_map_whose_notes_do_not_come_says_so_and_can_be_tried_again():
+    got = node(KEPT + """const had = ANSWERS['place/maps/2/marks']; ANSWERS['place/maps/2/marks'] = 'down'; await boot(); await layers(); press('kept', '2'); await tick();
+      const a = [drawn(), shown().includes('did not send the notes')]; ANSWERS['place/maps/2/marks'] = had; press('kept', '2'); await tick(); press('kept', '2'); await tick();
+      out([a, drawn(), shown().includes('did not send the notes')]);""")
+    assert got == [[[3], True], [3, 7, 8], False], got
+
+
+def test_a_kept_map_refused_when_it_is_turned_on_takes_every_kept_map_away():
+    got = node(KEPT + "await boot(); await layers(); ANSWERS['place/maps/2/marks'] = 403; ANSWERS['place/maps'] = 403; press('kept', '2'); await tick(); out([drawn(), pane()]);")
+    assert got[0] == [] and 'data-do="kept"' not in got[1], got
+
+
+def test_the_size_of_the_cells_is_a_choice_only_where_there_is_one():
+    two, one, meta, street = node("""await boot(); const keys = () => $('nx-map-keys').innerHTML, a = keys();
+      const both = $('nx-map-meta').innerHTML + $('nx-map-meta').textContent; press('size', 'street'); await tick(); const st = $('nx-map-meta').innerHTML + $('nx-map-meta').textContent;
+      ANSWERS['place/kilometre'] = o => (o.url.includes('street') ? {cells: 'street', list: []} : KM(o.url)); await NX.map.reload(); await tick(); out([a, keys(), both, st]);""")
+    assert "Cell size" in two and "Cell size" not in one and 'data-do="size"' not in one, one
+    assert "188 m cells" in meta and "497" not in meta and "71 m cells" in street, (meta, street)
+
+
 for name, fn in list(globals().items()):
     if name.startswith("test_"):
         fn()
