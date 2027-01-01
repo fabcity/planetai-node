@@ -66,8 +66,10 @@ bare = sorted(c for c in worn if not re.search(rf"\.{c}(?![\w-])", CSS))
 assert not bare, f"printed with no rule of their own: {bare}"
 told = set(re.findall(r'data-distance="(\w+)"', CSS))
 assert told and told <= set(DISTANCES), f"next.css draws a distance the node does not send: {sorted(told - set(DISTANCES))}"
-early = [s for s in re.findall(r"<script[^>]*>", HTML[:HTML.index("<body")]) if " defer" not in s]
+early = [s for s in re.findall(r"<script[^>]*>", HTML[:HTML.index("<body")]) if " defer" not in s and " async" not in s]
 assert not early, f"read before the page is there, and it asks for elements as it is read: {early}"
+FIRST = (STATIC / "next-first.js").read_text()
+assert HTML.index("next-first.js") < HTML.index('rel="stylesheet"') and not re.search(r"querySelector|getElement|NX\b|fetch", FIRST) and len(FIRST) < 500, "the one script that may run before the page is there does more than set paper or dark"
 assert "planetai_layout" not in HTML + "".join(f.read_text() for f in STATIC.glob("next-*.js")), "the new page rewrites which page this browser opens"
 print("  · the frame carries no figure, and the page leaves the browser's own choice of page alone")
 

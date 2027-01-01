@@ -13,7 +13,12 @@ function watch() {
     seen.shown ||= now;
     if (root.getAttribute('aria-hidden') !== 'true') note('the drawing is read aloud');
     if (document.activeElement && document.activeElement !== document.body && document.activeElement.id !== 'nx-again') note('the drawing moved the focus');
-    if (document.documentElement.scrollWidth > innerWidth) note('the drawing runs off the side');
+    // from the first paint on: before it the styles are still arriving and the screen is empty
+    if (performance.getEntriesByType('paint').length && document.documentElement.scrollWidth > innerWidth) note('the drawing runs off the side');
+    const back = root.querySelector('.nx-load-back');
+    if (root.style.clipPath || back?.style.clipPath.startsWith('inset')) note('an edge cuts through the page under the drawing');
+    /* the page is seen through the drawing only once the box is gone or has found its place on the page */
+    if (root.style.opacity && +root.style.opacity < 1 && +root.querySelector('.nx-load-scr').style.opacity !== 0) note('the closing box covers the page');
     const names = [...root.querySelectorAll('.nx-load-n')];
     seen.names = Math.max(seen.names, names.length);
     /* the list stands still while the pile opens; on their way to the page the names pass where they like */
@@ -32,6 +37,7 @@ const WRONG = {
   moved: () => setTimeout(() => { const say = document.querySelector('.nx-load-say'); if (say) say.style.marginTop = '120px'; }, 1500),
 };
 export const spoils = {
+  'nothing drawn before the scripts': ["sessionStorage.setItem('wrong', 'late')", 'nothing is drawn'],
   'a drawing left behind': ["sessionStorage.setItem('wrong', 'left')", 'left behind'],
   'a drawing that takes the focus': ["sessionStorage.setItem('wrong', 'focus')", 'moved the focus'],
   'a drawing that moves what is on the screen': ["sessionStorage.setItem('wrong', 'moved')", 'moved things'],
@@ -41,17 +47,41 @@ export async function run(page) {
   const said = [], size = page.viewportSize(), base = new URL(page.url()).origin;
   const { theme, wrong } = await page.evaluate(() => ({ theme: localStorage.getItem('planetai_theme'), wrong: sessionStorage.getItem('wrong') }));
   const layers = (await (await fetch(`${base}/layers`)).json()).layers.length;
-  const fresh = async (more = {}) => {
+  const fresh = async (more = {}, hash = '') => {
     const context = await page.context().browser().newContext({ viewport: size, ...more });
     await context.addInitScript(t => { localStorage.setItem('planetai_theme', t); localStorage.setItem('planetai_act', 'a-made-up-word'); }, theme);
     await context.addInitScript(watch);
-    if (wrong) await context.addInitScript(WRONG[wrong]);
+    if (WRONG[wrong]) await context.addInitScript(WRONG[wrong]);
     const p = await context.newPage();
     p.on('pageerror', e => said.push(`threw ${e.message}`));
-    await p.goto(`${base}/?layout=next`);
+    await p.goto(`${base}/?layout=next${hash}`);
     return p;
   };
   const there = p => p.evaluate(() => !!document.querySelector('.nx-load'));
+
+  /* before any script: the page's own html and css draw it, and it moves, or stands still with less motion */
+  const early = async (more = {}) => {
+    const context = await page.context().browser().newContext({ viewport: size, ...more }), p = await context.newPage();
+    await p.route(/\.js(\?|$)/, r => wrong === 'late' ? r.fulfill({ contentType: 'text/javascript', body: "document.getElementById('nx-load')?.remove()" }) : r.abort());
+    await p.goto(`${base}/?layout=next`);
+    const poses = [];
+    for (let i = 0; i < 8; i++) {
+      poses.push(await p.evaluate(() => JSON.stringify([...document.querySelectorAll('#nx-load .nx-load-s')].filter(e => e.checkVisibility() && e.getBoundingClientRect().width > 40).map(e => Math.round(e.getBoundingClientRect().top)))));
+      await p.waitForTimeout(250);
+    }
+    const loose = await p.evaluate(() => [...document.querySelectorAll('#nx-back,.nx-note')].filter(e => e.checkVisibility({ visibilityProperty: true })).length);
+    const wide = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    await context.close();
+    return { sheets: JSON.parse(poses[0]).length, poses: new Set(poses).size, loose, wide };
+  };
+  const [moving, pose] = [await early(), await early({ reducedMotion: 'reduce' })];
+  if (!moving.sheets || !pose.sheets) said.push('nothing is drawn before the scripts are in');
+  else {
+    if (moving.poses < 3) said.push('the first drawing does not move');
+    if (pose.poses > 1) said.push('with less motion the first drawing moves');
+  }
+  if (moving.loose) said.push('loose links show before the page is there');
+  if (moving.wide > 0) said.push(`before the scripts are in the page runs ${moving.wide} px off the side`);
 
   /* played to the end */
   const whole = await fresh();
@@ -66,6 +96,12 @@ export async function run(page) {
   if (seen.left) said.push(`${seen.left} pieces of the drawing were left behind`);
   if (seen.shift > 0.001) said.push(`the drawing moved things on the screen: ${seen.shift.toFixed(3)}`);
   await whole.context().close();
+
+  /* on a tab with no pile of its own the drawing leaves before the page comes */
+  const other = await fresh({}, '#node');
+  await other.waitForFunction(() => window.seen.gone, null, { timeout: 15000 }).catch(() => said.push('the drawing never leaves the Node tab'));
+  said.push(...await other.evaluate(() => window.seen.faults));
+  await other.context().close();
 
   /* a key, and a press on it, show the page at once */
   for (const [how, press] of [['a key', p => p.keyboard.press('Tab')], ['a press', p => p.mouse.click(size.width / 2, size.height / 2)]]) {

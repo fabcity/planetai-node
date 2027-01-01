@@ -418,11 +418,16 @@ earlier page.
 The bar has all six doors: Now, Place, Map, Node, Data and Wall. Each opens inside the page and its name goes in the
 address, as in `/?layout=next#now`, so you can keep the link and the back key works.
 
-While the page asks your node for the first time, it shows a pile of sheets beside the names of your node's layers. A
-sheet is drawn when the node has answered for it, from the ground up, and then each one moves to its place on Now. It
-stays for about three seconds. A click, a tap, a key or a scroll shows the page at once, and with less motion switched on
-in your system there is no wait. After five seconds without an answer it says it is still asking, and after eight that
-the node did not answer. It does not come back when the page checks for new readings.
+The first thing you see is a small pile of plain sheets, rising and settling. It is part of the page itself, so it is
+there before the node has answered anything, and if the page takes long to arrive it says so. Under it three squares
+fill as the answers come in, one for the node, one for its layers and one for its readings.
+
+The plain sheets then become your node's layers, each with its name beside it. A sheet is drawn when the node has
+answered for it, from the ground up, and then each one moves to its place on Now. On the other tabs the pile leaves and
+the page comes up after it. It stays for about three seconds. A click, a tap, a key or a scroll shows the page at once.
+With less motion switched on in your system the pile stands still and there is no wait. After five seconds without an
+answer it says it is still asking, and after eight that the node is slow, and it goes on asking. It does not come back
+when the page checks for new readings.
 
 When the node has stopped answering, the page says so and has an **Ask the node again** button. Press it and your layers
 step out of the page to the middle, empty, and are read again. The same happens when your network comes back. If the node

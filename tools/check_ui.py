@@ -23,7 +23,7 @@ STATIC = pathlib.Path("app/static")
 NEXT_TABS = ("ahead", "place", "map", "notes", "node", "cells", "data", "wall", "pages")
 PAGES = [
     {"html": "index.html", "js": ["dashboard.js"], "css": ["dashboard.css"]},
-    {"html": "next.html", "js": ["next-core.js", "next-pile.js", "next-stack.js", "next-now.js", *(f"next-{t}.js" for t in NEXT_TABS), "next-loading.js"],
+    {"html": "next.html", "js": ["next-core.js", "next-pile.js", "next-stack.js", "next-now.js", *(f"next-{t}.js" for t in NEXT_TABS), "next-loading.js", "next-first.js"],
      "css": ["next.css", *(f"next-{t}.css" for t in NEXT_TABS), "next-loading.css"]},
     # Set up, moved out of the older page as it was. It keeps that page's words, links and capitals, so the three
     # rules about those are not read on it ("moved" below); every other rule of the new page is.
