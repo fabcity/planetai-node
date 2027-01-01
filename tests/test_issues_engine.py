@@ -1058,6 +1058,19 @@ check(_win["yard"] is None and _win["room"] is None and set(_win) == set(engine.
       f"window: null where nothing was heard: {_win}")
 check(engine.days(_hand(_HOT), _S(), DECL, 1, _N, shows_private=True)["issues"]["air"]["window"]["ring"]["high"] == 99.0,
       "window: a caller who may read private gets the private hour")
+# The day scrubbed back is counted where the sentence is: in the house on a private node, on the street on a community one.
+_room = dict(indoor=True, local=True, kind="sensor")
+_BOTH = [(k, "in1", 90.0, _room) for k in range(4)] + [(k, "r1", 10.0, _ring) for k in range(4)]
+_home = engine.days(_hand(_BOTH), _S(), DECL, 1, _N)["issues"]["air"]
+os.environ["NODE_KIND"] = "community"
+_town = engine.days(_hand(_BOTH), _S(), I.load(), 1, _N)["issues"]["air"]
+_street = engine.days(_hand([r for r in _BOTH if r[1] == "r1"]), _S(), I.load(), 1, _N)["issues"]["air"]
+os.environ.pop("NODE_KIND")
+check(_home["distance"] == "room" and _town["distance"] == "ring", f"days: counted in the house, and on the street ({_home['distance']}, {_town['distance']})")
+_diff = [k for k in _town if k not in ("series", "window", "provenance") and json.dumps(_town[k], default=str) != json.dumps(_street[k], default=str)]
+check(not _diff, f"days: on a community node the hours say the same with the indoor sensors and without them (differs: {_diff})")
+check(_town["series"]["room"] and _town["window"]["room"], "days: the key still reads the indoor hours of a community node")
+
 _noline = {**DECL, "air": {**DECL["air"], "line": None}}
 check(engine.days(_hand(_HOT), _S(), _noline, 1, _N)["issues"]["air"]["window"]["ring"]["past"] is None,
       "window: with no line the node counts no hours past it")
@@ -1089,6 +1102,20 @@ _DECL0, DECL = DECL, I.load()          # the app loads its declarations on every
 _left = sorted({s for s in _strings(json.loads(json.dumps(run(), default=str))) if _HOUSE.search(s)})
 DECL = _DECL0
 check(not _left, f"NODE_KIND=community: no house word in the replay ({len(_left)} left: {_left[:3]})")
+# A community node speaks of the street with its key too: who looks after it reads the sentence a visitor reads. The
+# indoor figures stay in the stack and the series for the key, and no sentence is made from them.
+from issues.api import _NoIndoor                                                  # noqa: E402
+_INSIDE = re.compile(r"\bindoors?\b|\binside\b|\bdentro\b|\bdi dalam\b", re.IGNORECASE)
+_SAID = ("headline", "attribution", "trend", "moved", "title", "tagline", "sentence", "hero")
+_keyed = run()["issues"]
+_visit = engine.compute(_NoIndoor(Cur(FIX), set()), Settings(NODE_ISSUES="air,heat,land,coast"), DECL, earth=None, now=NOW)["issues"]
+check(_keyed["air"]["stack"]["room"] and _keyed["air"]["series"]["room"] and not _visit["air"]["stack"]["room"],
+      "NODE_KIND=community: the key still reads the indoor figures, a visitor does not")
+for _k in ("air", "heat"):
+    _diff = [f for f in _SAID if json.dumps(_keyed[_k][f], default=str) != json.dumps(_visit[_k][f], default=str)]
+    check(not _diff, f"NODE_KIND=community: {_k} says the same with the key and without it (differs: {_diff})")
+    _in = [s for f in ("title", "tagline", "sentence", "reason_text") for s in _strings(_keyed[_k][f]) if _INSIDE.search(s)]
+    check(not _in, f"NODE_KIND=community: {_k} says nothing of indoors with the key ({_in[:2]})")
 os.environ.pop("NODE_KIND", None)
 if _kind0 is not None:
     os.environ["NODE_KIND"] = _kind0
@@ -1130,6 +1157,12 @@ for _unit in (["m"], {"en": "m"}, 7, ""):
     _got = I.worded(_rows, "en", _decl, [], [{"metric": "fc_try_tide_m", "unit": _unit}])
     assert _got[0]["shown"] == "91" and _got[2] == _rows[2], (_unit, _got)
 print("  words: a malformed readout or section loses its own words and nothing else")
+
+# who should take care: a pack may say it, and the engine passes the words on without reading them
+_care = {k: v.get("care") for k, v in run()["issues"].items()}
+check(all((_care.get(k) or {}).get("en") for k in ("air", "heat")), f"the words for who should take care are not in the answer: {_care}")
+check("care" in run()["issues"]["land"] and _care["land"] is None, f"an issue that says nobody should take care is given words: {_care.get('land')}")
+print("  care: the pack's words for who should take care, and nothing where it has none")
 
 print("kinds: a house replays as it did; a community node's replay has no house word"
       if not [f for f in fails if "NODE_KIND" in f] else "\n".join(f for f in fails if "NODE_KIND" in f))

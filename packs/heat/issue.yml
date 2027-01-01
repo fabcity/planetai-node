@@ -230,6 +230,13 @@ about:
   id: "'Terasa seperti' menghitung kelembapan bersama suhu, karena udara lembap memperlambat keringat yang mendinginkan tubuh. Batasnya — 35 °C — adalah milik tempat ini, diukur di sini, bukan global."
   es: "La 'sensación' cuenta la humedad junto con la temperatura, porque el aire húmedo frena el sudor que te enfría. El límite — 35 °C — es propio de este lugar, medido aquí, no uno global."
 
+# Who feels heat first, for a community node's page. It says who, and gives no advice. The id and es lines
+# were written by the assistant and have not been read by a native speaker.
+care:
+  en: "Older people, small children, pregnant people and anyone working outside feel the heat first."
+  id: "Lansia, anak kecil, orang hamil, dan siapa pun yang bekerja di luar lebih dulu merasakan panas."
+  es: "Las personas mayores, los niños pequeños, las embarazadas y quienes trabajan al aire libre son quienes primero sienten el calor."
+
 hero:
   sign: sign-heat
   pictogram: pix-heat

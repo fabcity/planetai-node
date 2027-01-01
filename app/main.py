@@ -1953,10 +1953,10 @@ def observations(request: Request, authorization: str = Header("")):
 def alerts(limit: int = Query(50, ge=0, le=1000), since_hours: int = Query(0, ge=0, le=2160)):
     """Alerts newest first, each with its id (what `planetai act <id>` and the GUI's Act button need) and whether
     anyone has already acted on it. `since_hours` keeps only those of the last that many hours; 0 is no bound."""
-    return learn.named(q("""SELECT a.id, a.ts, a.rule_id, a.sensor_id, a.level, a.text, a.buttons,
+    return packs.ahead_alerts(learn.named(q("""SELECT a.id, a.ts, a.rule_id, a.sensor_id, a.level, a.text, a.buttons,
                        (SELECT min(x.ts) FROM actions x WHERE x.alert_id = a.id AND x.stage IN ('acknowledged','acted')) AS acted_at
                 FROM alerts a WHERE %s = 0 OR a.ts > now() - make_interval(hours => %s)
-                ORDER BY a.ts DESC LIMIT %s""", since_hours, since_hours, limit))
+                ORDER BY a.ts DESC LIMIT %s""", since_hours, since_hours, limit)))
 
 
 @app.get("/actions")
@@ -2687,6 +2687,7 @@ COMPANIONS = {
     "next.css": (STATIC / "next.css", "text/css"),
     "next-core.js": (STATIC / "next-core.js", "application/javascript"),
     "next-stack.js": (STATIC / "next-stack.js", "application/javascript"),
+    "next-packs.js": (STATIC / "next-packs.js", "application/javascript"),
     "next-now.js": (STATIC / "next-now.js", "application/javascript"),
     "next-ahead.js": (STATIC / "next-ahead.js", "application/javascript"), "next-ahead.css": (STATIC / "next-ahead.css", "text/css"),
     "next-place.js": (STATIC / "next-place.js", "application/javascript"), "next-place.css": (STATIC / "next-place.css", "text/css"),

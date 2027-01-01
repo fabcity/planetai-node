@@ -242,6 +242,13 @@ about:
   id: "PM2.5 adalah partikel yang cukup halus untuk mencapai jauh ke dalam paru-paru. Batasnya — 15 µg/m³ dalam sehari — adalah milik WHO."
   es: "PM2.5 son partículas tan finas que llegan al fondo de los pulmones. El límite — 15 µg/m³ en un día — es el de la OMS."
 
+# Who feels bad air first, for a community node's page. It says who, and gives no advice. The id and es lines
+# were written by the assistant and have not been read by a native speaker.
+care:
+  en: "People with asthma, heart or lung illness, children and older people feel fine particles first."
+  id: "Orang dengan asma, penyakit jantung atau paru-paru, anak-anak, dan lansia lebih dulu merasakan partikel halus."
+  es: "Las personas con asma o enfermedades del corazón o del pulmón, los niños y las personas mayores son quienes primero sienten las partículas finas."
+
 # The hero: what this issue draws when it leads the page. The page draws it blind, so everything it
 # needs to know about air is here: the sign and the hero-size pictogram (ids in signs.svg), which
 # figure is the numeral, and the rule under it. `rule.dots` names the distances that may appear on

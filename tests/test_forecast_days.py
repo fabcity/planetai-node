@@ -475,6 +475,20 @@ BAD = [{"id": "Surf!", "title": MANS["ahead"]["title"], "sensor": "surf", "days"
        {**MANS["ahead"], "days": ["ahead_d1", 2]},
        {**MANS["ahead"], "days": ["d1", "d2"]},
        "surf"]
+# The pack's own alert on that sensor is its daily forecast too: /alerts says so on the row, and Now does not list it as
+# something waiting for an answer.
+def forecasts(mans, *rows):
+    packs.manifests = lambda: mans
+    return [r["forecast"] for r in packs.ahead_alerts([{"id": n, "rule_id": r, "sensor_id": s} for n, (r, s) in enumerate(rows)])]
+
+
+DAILY = ("surf/surf_tomorrow", "surf")
+assert forecasts([MANS], DAILY, ("surf/flat", "buoy"), ("fire/smoke_local", "surf"), ("fire/smoke_local", "fire"), (None, "surf"), ("surf/x", None)) == [True] + [False] * 5, (
+    "only the pack's own alert on the sensor of its ahead line is its forecast")
+assert forecasts([], DAILY) == [False] and forecasts([{"id": "surf"}], DAILY) == [False], "no ahead line, no forecast"
+assert all(forecasts([{"id": "surf", "ahead": b}], DAILY) == [False] for b in BAD), "a block the node leaves out says nothing of an alert either"
+print("  the alert of a pack's own ahead sensor is its daily forecast, and no other alert is")
+
 log = logging.getLogger("planetai.packs")
 seen: list = []
 

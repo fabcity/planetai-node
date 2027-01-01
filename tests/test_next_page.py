@@ -533,7 +533,7 @@ print("  · a press names the layer once, and a key says when an ask waits")
 
 # --- Now: one sentence, one layer opened ------------------------------------------------------------------------------
 NOWS = """const E = id => document.getElementById(id), text = h => String(h).replace(/<svg[\\s\\S]*?<\\/svg>/g, '').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ');
-const at = (id, d) => E(id).on.click[0]({target: {closest: () => (d ? {dataset: d} : null)}}), press = d => at('nx-open', d), out = () => E('nx-open').innerHTML;
+const at = (id, d) => E(id).on.click[0]({target: {closest: () => (d ? {dataset: d} : null)}}), press = d => at('nx-open', d), out = () => E('nx-first').innerHTML + E('nx-open').innerHTML;
 const send = (name, value) => E('nx-open').on.submit[0]({preventDefault() {}, target: {dataset: {form: name}, elements: {words: {value}}}});
 const wait = async () => { for (let i = 0; i < 40; i++) await null; }, posts = () => CALLS.filter(c => c[1] && c[1].method === 'POST').map(c => [c[0], JSON.parse(c[1].body)]);
 const show = d => { Object.assign(NX.data, {health: {locale: 'en', tz: 'Asia/Makassar', city: 'Somewhere'}, alerts: null, actions: null}, d); NX.emit('data', NX.data); };
@@ -541,7 +541,7 @@ const show = d => { Object.assign(NX.data, {health: {locale: 'en', tz: 'Asia/Mak
 
 
 def now(steps, tz=None):
-    return node(NOWS + steps, "next-core.js", "next-stack.js", "next-now.js", tz=tz)
+    return node(NOWS + steps, "next-core.js", "next-stack.js", "next-packs.js", "next-now.js", tz=tz)
 
 
 HOURS = [f"2026-10-05T{h:02d}:00:00+08:00" for h in range(20, 24)] + [f"2026-10-06T{h:02d}:00:00+08:00" for h in range(20)]
@@ -697,11 +697,11 @@ assert "500" in r and "lowest" not in r and "highest" not in r, ("a scale that r
 r = now("""const d = """ + D() + """; d.issues.sections = [
  {id: 's1', pack: 'council', stage: 'observe', title: {en: 'Open motions'}, note: {en: 'Counted on Mondays.'}, expected: 1, readouts: [{value: 4, dp: 0, unit: 'motions', label: {en: 'open motions'}, provenance: 'live'}]},
  {id: 's2', pack: 'council', stage: 'observe', title: {en: '<b>Minutes</b>'}, expected: 1, readouts: []}, {id: 's3', pack: 'council', stage: 'measure', title: {en: 'Elsewhere'}, expected: 1, readouts: []}];
-ANSWERS = {packs: [{id: 'council', name: 'Banyan council'}]}; show(d); const a = text(E('nx-packs').innerHTML); await wait(); const b = E('nx-packs').innerHTML; show(d); await wait();
+ANSWERS = {packs: [{id: 'council', name: 'Banyan council'}]}; show(d); const a = text(NXPacks.tiles()); await wait(); const b = NXPacks.tiles(); show(d); await wait();
 const n = CALLS.filter(c => c[0] === 'packs').length; ANSWERS = {packs: 403}; console.log(JSON.stringify([a, text(b), n, b.includes('<b>Min')]))""")
 assert "council" in r[0] and r[1].count("Banyan council") == 1 and all(w in r[1] for w in ("Open motions", "4", "motions", "Counted on Mondays.", "Minutes", "No reading yet")) and "Elsewhere" not in r[1], r
 assert r[2] == 1 and not r[3], ("the names of the packs are asked for more than once, or markup in a title is markup", r)
-r = now("const d = " + D() + """; d.issues.sections = [{id: 's1', pack: 'council', stage: 'observe', title: {en: 'Open motions'}, expected: 1, readouts: []}]; ANSWERS = {packs: [{id: 'council', name: 'Banyan council'}]}; const n = [];
+r = now("const d = " + D() + """; d.issues.sections = [{id: 's1', pack: 'council', stage: 'observe', title: {en: 'Open motions'}, expected: 1, readouts: [{value: 4, dp: 0, unit: 'motions', label: {en: 'open motions'}, provenance: 'live'}]}]; ANSWERS = {packs: [{id: 'council', name: 'Banyan council'}]}; const n = [];
 for (const [search, phase] of [['?layout=next&fixture=a-day', 'recording'], ['?layout=next&fixture=a-day', 'silent'], ['?layout=next', 'ready']]) { location.search = search; NX.state.phase = phase; show(d); await wait(); n.push(CALLS.filter(c => c[0] === 'packs').length); }
 console.log(JSON.stringify(n))""")
 assert r == [0, 0, 1], ("a recording asks the node for the names of its packs, once it is up or after the node went silent", r)
@@ -711,7 +711,7 @@ h, t = now("const d = " + D() + """; d.issues.sections = [{id: 's', pack: 'beds'
  {value: 57, dp: 0, unit: 'dB', label: {en: 'noise'}, hours: [48, 66, 57], low: 48, high: 66, status: 'history', at: '2026-10-03T09:00:00+08:00', provenance: 'model'},
  {value: 135, dp: 0, unit: '° from north', label: {en: 'wind from'}, bearing: true, status: 'on_time', at: '2026-10-06T19:00:00+08:00'},
  {value: 'calm', unit: '', label: {en: 'sea'}, status: 'on_time'},
- {value: 118, dp: 0, unit: 'pages', label: {en: 'minutes'}, sign: 10, status: 'on_time'}]}]; show(d); const h = E('nx-packs').innerHTML; console.log(JSON.stringify([h, text(h)]))""")
+ {value: 118, dp: 0, unit: 'pages', label: {en: 'minutes'}, sign: 10, status: 'on_time'}]}]; show(d); const h = NXPacks.tiles(); console.log(JSON.stringify([h, text(h)]))""")
 assert (h.count('class="nx-signrow"'), h.count('class="nx-daystrip"'), h.count('class="nx-compass"')) == (3, 2, 1), h
 assert h.count('class="nx-limit"') == 2 and h.count('class="nx-pk old"') == 1 and 'nx-slot none' in h, h
 assert h.count('class="nx-ticks"') == 2 and 'class="nx-hours"' not in h, ("a pack's hour marks take the day chart's class, and its box styles the chart", h)
@@ -721,7 +721,7 @@ assert t.index("soil moisture") < t.index("beds covered") < t.index("noise"), ("
 h, t = now("const d = " + D() + """; d.issues.sections = [{id: 's', pack: 'tiny', stage: 'observe', title: {en: 'Traces'}, expected: 3, missing: [], readouts: [
  {value: 1e-12, dp: 12, unit: 'g', label: {en: 'trace'}, sign: 1e-12, status: 'on_time'},
  {value: 0.0025, dp: 4, unit: 'm', label: {en: 'gap'}, range: [0, 0.005], line: 0.004, status: 'on_time'},
- {value: 0, dp: 0, unit: 'g', label: {en: 'speck'}, range: [0, 2e-21], line: 1e-21, status: 'on_time'}]}]; show(d); const h = E('nx-packs').innerHTML; console.log(JSON.stringify([h, text(h)]))""")
+ {value: 0, dp: 0, unit: 'g', label: {en: 'speck'}, range: [0, 2e-21], line: 1e-21, status: 'on_time'}]}]; show(d); const h = NXPacks.tiles(); console.log(JSON.stringify([h, text(h)]))""")
 assert "each sign is 0.000000000001" in t and "scale 0 to 0.005, line at 0.004" in t and "scale 0 to 2e-21, line at 1e-21" in t, ("a small number is rounded away", t)
 print("  · a pack's reading is drawn: signs on its scale with its line, its last day, a bearing, words, or a place kept for it")
 
@@ -799,6 +799,76 @@ assert r == ["sea", 1], ("a new answer closed the layer the reader had open, or 
 r = now(asked(actor=None) + "press({answer: 'done', event: '7'}); E('nx-open').on.input[0]({target: {id: 'nx-words1', name: 'words', value: 'An', dataset: {}}}); show(d); console.log(JSON.stringify(out().includes('value=\"An\"')))")
 assert r is True, "a new answer from the node took the words somebody was typing"
 print("  · a new answer keeps the opened layer and the words somebody is typing")
+
+# --- Now in its order: what the numbers of this place say, for the three people who read it ------------------------------
+page = (STATIC / "next.html").read_text()
+now_part = page[page.index('<section class="nx-door" id="nx-now"'):page.index('<section class="nx-door" id="nx-map"')]
+spots = [now_part.index(f'id="{i}"') for i in ("nx-head", "nx-lead", "nx-by", "nx-first", "nx-care", "nx-beside", "nx-tabs", "nx-two", "nx-who", "nx-next", "nx-numbers", "nx-packs", "nx-foot")]
+assert spots == sorted(spots), "Now is not in its order: the answer first, what comes next after the layers, the packs last"
+r = now("const d = " + D() + """; show(d); const home = [E('nx-two').ahead === undefined, E('nx-place-tab').ahead === undefined]; show(d); d.layers.kind = 'community'; show(d); show(d);
+const two = E('nx-two').ahead, tab = E('nx-place-tab').ahead; console.log(JSON.stringify([home, two[0] === E('nx-who') && two[1] === E('nx-next'), tab[0] === E('nx-next-tab')]))""")
+assert r == [[True, True], True, True], ("a community node does not put what comes next before its layers, or a home does", r)
+print("  · the parts of Now stand in their order, and a community node says what comes next before its layers")
+
+r = now(asked() + """const a = [E('nx-first').innerHTML, E('nx-open').innerHTML]; NX.emit('layer', 'other'); console.log(JSON.stringify([a, E('nx-first').innerHTML, E('nx-first').dataset.colour, E('nx-open').dataset.colour]))""")
+assert "Close the lid" in r[0][0] and "Close the lid" not in r[0][1], ("the one thing to do does not stand under the sentence on a wide screen", r[0][0][:200])
+assert "Close the lid" in r[1] and r[2] == "heat" and r[3] == "sea", ("another layer opened takes the one thing to do away", r[1][:200], r[2:])
+print("  · the one thing to do stands under the sentence at every width, whichever layer is open")
+
+r = now("const d = " + D() + """; show(d); const a = E('nx-beside').innerHTML; d.issues.issues.hum.stack.room = null; show(d); const b = E('nx-beside').innerHTML + E('nx-beside').hidden;
+const c = """ + D() + """; c.layers.kind = 'community'; show(c); console.log(JSON.stringify([text(a), a, b, E('nx-beside').innerHTML, E('nx-beside').hidden]))""")
+assert all(w in r[0] for w in ("31.2", "36.0", "inside", "outside", "2 sensors", "1 sensor", "line at 40", "hu")), ("inside and outside are not said side by side with the line", r[0])
+assert r[1].count('class="nx-bs-at') == 2 and r[1].count('class="nx-bs-line') == 1, ("inside, outside and the line are not drawn on one scale", r[1][:400])
+assert r[2] == "true" and r[3] == "" and r[4] is True, ("a house with no reading inside, or a community node, still draws inside beside outside", r[2:])
+print("  · a home sees inside and outside on one scale with the line; a community node never does")
+
+CARE = "{en: 'Invented people feel it first.'}"
+r = now("const d = " + D() + f"""; d.layers.kind = 'community'; d.issues.issues.hum.headline = 'yard'; d.issues.issues.hum.care = {CARE}; show(d); const a = text(E('nx-who').innerHTML), by = text(E('nx-by').innerHTML);
+d.issues.issues.hum.headline = 'room'; show(d); const b = text(E('nx-who').innerHTML); d.issues.issues.hum.headline = 'yard'; d.issues.issues.hum.care = null; show(d); const c = E('nx-who').hidden;
+d.layers.kind = 'home'; d.issues.issues.hum.care = {CARE}; show(d); console.log(JSON.stringify([a, by, b, c, E('nx-who').hidden, E('nx-by').hidden]))""")
+assert all(w in r[0] for w in ("Invented people feel it first.", "36.0", "hu", "40")), ("who should take care is not said with the figure and its line", r[0])
+assert "1 sensor" in r[1] and "31" not in r[2] and r[3:] == [True, True, True], ("the sentence does not say how many sensors say it, or the block shows a room, or nothing", r[1:])
+print("  · a community node says how many sensors say it and who should take care, and never from a room")
+
+OPEN = "Object.assign(d.issues, {stations_silent: {read: true, within_days: 7, stations: [{sensor_id: 'inv-9', name: 'Ninth <b>box</b>', last_heard: '2026-10-04T09:00:00Z'}]}});"
+LATE = "[{id: 4, ts: new Date(Date.now() - 36e5).toISOString(), rule_id: 'pack-q/loud', level: 'warn', text: 'It is loud by the river.', buttons: [], acted_at: null}, {id: 3, ts: new Date(Date.now() - 36e5).toISOString(), rule_id: 'pack-q/fine', level: 'info', text: 'All well.', buttons: [], acted_at: null}, {id: 2, ts: new Date(Date.now() - 90 * 36e5).toISOString(), rule_id: 'pack-q/old', level: 'act', text: 'Long ago.', buttons: [], acted_at: null}]"
+r = now("const d = " + D() + f"""; d.layers.kind = 'community'; {OPEN} const health = {{locale: 'en', tz: 'Asia/Makassar', city: 'Somewhere', errors: {{tides: 'timed out'}}}}; NX.state.viewOnly = false; show({{...d, health, alerts: {LATE}}}); const a = E('nx-care').innerHTML, f = E('nx-foot').innerHTML;
+NX.state.viewOnly = true; show({{...d, health, alerts: null}}); const b = [E('nx-care').innerHTML, E('nx-care').hidden, E('nx-foot').innerHTML];
+NX.state.viewOnly = false; d.issues.stations_silent.stations = []; show({{...d, alerts: []}}); const c = [text(E('nx-care').innerHTML), E('nx-foot').innerHTML]; d.issues.stations_silent = {{read: false, stations: []}}; show({{...d, alerts: null}}); const u = E('nx-care').innerHTML;
+d.layers.kind = 'home'; show({{...d, health, alerts: {LATE}}}); console.log(JSON.stringify([text(a), a, f, b, c, E('nx-care').hidden, E('nx-foot').innerHTML, u]))""")
+assert all(w in r[0] for w in ("Ninth <b>box</b>".replace("<", "&lt;").replace(">", "&gt;"), "tides", "timed out", "It is loud by the river.")) and "All well." not in r[0] and "Long ago." not in r[0], ("what needs care is not all there, or too much is", r[0])
+assert all(w in r[1] for w in ('href="?layout=next#data/inv-9"', 'href="?layout=next#node"', 'href="?layout=next#data/ledger"')), ("a line of what needs care does not lead to its place", r[1])
+assert "Open the first one" in r[2] and "#data/inv-9" in r[2], r[2]
+assert r[3][0] == "" and r[3][1] is True and "Where is it?" in r[3][2] and "#map" in r[3][2], ("a visitor is told what the people who look after the node should do", r[3])
+assert "Nothing needs care" in r[4][0] and "Where is it?" in r[4][1], r[4]
+assert r[5] is True and "See where it comes from" in r[6] and "#map" in r[6], r[5:7]
+assert "Nothing needs care" not in r[7], ("the page says nothing needs care without having read it", r[7])
+print("  · who looks after a community node reads what needs care first, each line with its way there; a visitor reads none of it")
+# An alert is written for a message: several lines, signs and links. Its line here is its first sentence, and the ledger
+# has the rest. A pack's daily forecast is an alert too, and nobody has to answer it.
+LONG = "\U0001F30A Invented swell tomorrow, 1.2 m at 14 s. Go early.\\n\\n\U0001F7E2 First beach 6:00 https://example.org/a?b=1\\nSecond beach 7:00 www.example.org/b\\nhttps://example.org/c"
+ROWS = "[" + ", ".join("{id: %d, ts: new Date(Date.now() - 36e5).toISOString(), rule_id: 'pack-q/r%d', level: 'warn', text: `%s`, buttons: [], acted_at: null, forecast: %s}" % (i, i, t, f) for i, (t, f) in enumerate([
+    (LONG, "false"), ("A forecast for tomorrow.", "true"), ("\u26A0\uFE0F Smoke nearby, direction not clear. Shut the windows.", "false"),
+    ("Look at https://example.org/d before you go\\nMore.", "false"), ("word " * 60, "false")])) + "]"
+r = now("const d = " + D() + f"""; d.layers.kind = 'community'; NX.state.viewOnly = false; show({{...d, alerts: {ROWS}}}); const a = E('nx-care').innerHTML;
+console.log(JSON.stringify([...a.matchAll(/<li><a href="([^"]*)"[^>]*><b>(.*?)<\\/b> <span>(.*?)<\\/span>/g)].map(m => m.slice(1))))""")
+assert [x[1] for x in r[:3]] == ["Invented swell tomorrow, 1.2 m at 14 s.", "Smoke nearby, direction not clear.", "Look at before you go"], ("a line of what needs care is not the alert's first sentence, or a forecast is in it", r)
+assert len(r) == 4 and len(r[3][1]) <= 120 and r[3][1].endswith("word\u2026"), ("a long sentence is not cut at a word", r[3:])
+assert all(x[0] == "?layout=next#data/ledger" and x[2].startswith("said ") and "answered" not in x[2] for x in r), ("the line does not open the ledger, or asks for an answer this node does not take", r)
+print("  · an alert is one short sentence in what needs care, with no address or sign, and a daily forecast is not in it")
+
+h, t, empty = now("const d = " + D() + """; ANSWERS = {packs: [{id: 'council', name: 'Banyan council'}]}; d.issues.sections = [{id: 's', pack: 'council', stage: 'observe', title: {en: 'Open motions'}, expected: 3, missing: [{label: {en: 'votes'}, unit: '', place: 2}], readouts: [{value: 4, dp: 0, unit: 'motions', label: {en: 'open motions'}, sign: 1}, {value: 5, dp: 0, unit: 'pages', label: {en: 'pages'}}]},
+ {id: 'n', pack: 'nobody', stage: 'observe', title: {en: 'Nobody yet'}, expected: 1, readouts: []}]; d.layers.layers.push({...d.layers.layers[0], key: 'void', pack: 'nobody', state: 'absent', figure: null}); show(d); await wait(); const h = E('nx-packs').innerHTML; console.log(JSON.stringify([h, text(h), h.includes('nobody') || h.includes('Nobody') || h.includes('data-idle')]))""")
+assert "Banyan council" in t and "2 readings" in t and 'href="?layout=next#data/packs"' in h and "motions" not in t and "nx-pk" not in h and "nx-signrow" not in h and not empty, ("a pack is more than one closed line on Now", t, h[:300])
+print("  · a pack is one closed line on Now, with its name and how many readings it holds, and it leads to Data")
+
+# the sheets share one page: a name Now draws with is styled in one of them, so no other sheet can hide or move it
+sheets = {f: re.sub(r"/\*.*?\*/", "", (STATIC / f).read_text(), flags=re.S) for f in re.findall(r'href="static/(next[\w-]*\.css)"', HTML)}
+block = (STATIC / "next.css").read_text().split("/* Now, above and below its layers")[1].split("/* what a pack measures")[0]
+for name in sorted(set(re.findall(r"^\.(nx-[\w-]+)", block, re.M))):
+    homes = [f for f, css in sheets.items() if re.search(rf"(?:^|[}},])\s*\.{name}(?:,[^{{}}]*)?\s*\{{", css)]
+    assert homes == ["next.css"], (name, "is styled in more than one sheet", homes)
+print("  · what Now draws with is styled in one sheet only")
 
 # the way in: Set up, This screen, says which page opens first and links both; a locked screen shows neither
 setup = (STATIC / "doors-setup.js").read_text()

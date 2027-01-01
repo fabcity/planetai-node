@@ -189,7 +189,7 @@ const seen = []; const read = () => document.getElementById('nx-data-in-read').i
 def data(address, before=""):
     return node(DATA_NODE + before + f"""const at = []; for (const k of ['read', 'age']) document.getElementById('nx-data-' + k).scrollIntoView = () => at.push(k);
       HISTORY[0] = '{address}'; await fire('DOMContentLoaded'); await settle(); await new Promise(r => setTimeout(r, 20)); out([read(), at]);""",
-                scripts=("next-core.js", "next-stack.js", "next-data.js"))
+                scripts=("next-core.js", "next-stack.js", "next-packs.js", "next-data.js"))
 
 
 def test_a_sensor_that_is_gone_opens_data_and_says_so():

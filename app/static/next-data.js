@@ -3,7 +3,8 @@ const NXData = (() => {
   const $ = id => document.getElementById(id), { esc, say, num, when, time, day } = NX;
   const drawnBy = name => $(`nx-data-${name}`);
   const PARTS = [['read', 'What this node reads', 'what it reads'], ['week', 'Its week', 'the week'], ['who', 'Who reads what', 'who reads'],
-    ['age', 'Models and pictures', 'models'], ['ledger', 'The ledger', 'ledger'], ['use', 'What can be used', 'what can be used'], ['now', 'What counts as now', 'what counts as now']];
+    ['age', 'Models and pictures', 'models'], ['ledger', 'The ledger', 'ledger'], ['use', 'What can be used', 'what can be used'], ['now', 'What counts as now', 'what counts as now'],
+    ['packs', 'What each pack reads', 'what each pack reads']];
   const DIST = ['ring', 'yard', 'room'];
   const BEAT = { PT1H: 'every hour', PT3H: 'every 3 hours', PT6H: 'every 6 hours', PT12H: 'twice a day', P1D: 'every day', P7D: 'every week', P1W: 'every week', P30D: 'every month', P1M: 'every month', P90D: 'every three months', P1Y: 'every year', P365D: 'every year' };
   const COVER = { PT1H: 'the last hour', PT3H: 'three hours', P1D: 'a day', P7D: 'a week', P30D: '30 days', P1M: 'a month', P1Y: 'a year', P365D: 'a year' };
@@ -502,9 +503,17 @@ const NXData = (() => {
       + `<p class="nx-d-note">${stamp(NX.silent() ? 'held' : 'live', NX.caps('as of ' + when(body.as_of)))} </p>${howTo('now')}`;
   }
 
+  /* what each pack shows, in full: Now has only a line for each and leads here */
+  function drawPacks() {
+    NXPacks.learn();
+    const all = NXPacks.groups();
+    if (!all.length) return '<p class="nx-d-say">No pack on this node has a reading to show here.</p>';
+    return `<p class="nx-d-say">${all.length === 1 ? 'One pack shows its own readings.' : `${num(all.length, 0)} packs show their own readings.`}</p><div class="nx-d-packs">${NXPacks.tiles()}</div>`;
+  }
+
   /* ---- the page ---- */
-  const DRAWS = { read: drawRead, week: drawWeek, who: drawWho, age: drawAge, ledger: drawLedger, use: drawUse, now: drawNow };
-  const FOLD = ['who', 'age', 'ledger', 'use', 'now'];
+  const DRAWS = { read: drawRead, week: drawWeek, who: drawWho, age: drawAge, ledger: drawLedger, use: drawUse, now: drawNow, packs: drawPacks };
+  const FOLD = ['who', 'age', 'ledger', 'use', 'now', 'packs'];
   function shell() {
     const kind = (NX.data.layers || {}).kind;
     const yesterday = local(new Date(Date.parse((NX.data.layers || {}).as_of) - 864e5).toISOString());
@@ -635,6 +644,7 @@ const NXData = (() => {
     named = gone = null;
     if (sensor) { try { named = decodeURIComponent(sensor); } catch (e) { named = sensor; } }
   }
+  NX.on('names', () => { if (drawn.packs) part('packs'); });
   NX.door('data', { title: 'data', open, draw, close() {} });
   return { draw };
 })();

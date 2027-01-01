@@ -18,6 +18,13 @@ board.
   paper and dark. Point at one and it tells you its name. On a phone the less used ones are under **more**. A visitor of a
   community node sees **join** where the household sees node. The links you kept still open. See
   [the bar](docs/site/dashboard.md#its-bar).
+- **1 Jan: Now reads in a new order.** It opens with its sentence, and at home the room and the outside come next, on one
+  scale. What comes next follows the layers, and what your node's own model expects is one line in each day, where there
+  was a list of every sensor. The readings of the packs moved to Data, and Now keeps a line for each pack that takes you
+  there. A visitor of a community node reads who should take care and what comes next before the layers. If you look after
+  one, Now opens with what needs care: sensors gone silent, a pack that failed, and the alerts of the last day in one
+  short sentence each. The sentence of a community node is about the street for you too, as it is for a visitor. The
+  hours of dust in the day ahead are bars, from 00 to 23. See [Now](docs/site/dashboard.md#the-new-page).
 - **1 Jan: the reports open on the new page's own layout.** The place's report and the weekly one are now beside the long
   one, under the same bar, at `/?layout=report#place` and `/?layout=report#week`. The links on the new page go there. If
   you print a house's week, the rooms stay out of the paper. In the long report a figure that stands for a whole year

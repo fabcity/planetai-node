@@ -46,6 +46,7 @@ import settings  # noqa: E402
 settings._cache = {"at": time.time() + 1e9, "rows": {}}
 import cells  # noqa: E402
 import hours  # noqa: E402
+import layers  # noqa: E402
 import main  # noqa: E402
 
 con = psycopg.connect(url, row_factory=dict_row)
@@ -146,8 +147,16 @@ for kind in ("community", ""):
     assert status == 200 and a["line"] == 15 and a["model"] is False and a["heard"] == 24, a
     over = {h["at"]: h["over"] for h in a["hours"]}
     assert over[at(3)] is False and over[at(4)] is True and sum(over.values()) == 1, over
-    status, a = ask("air", True)
-    assert [h["value"] for h in a["hours"]] == [43.21] * 24, "a token reads the hours of the figure it is shown"
+    # With a token a home gets the room. A community node shows the street to everybody, so its hours are the street's.
+    street, (status, a) = a, ask("air", True)
+    if kind == "community":
+        assert (status, a) == (200, street), "a community node's hours are the street's, with a token too"
+    else:
+        assert [h["value"] for h in a["hours"]] == [43.21] * 24, "a token reads the hours of the figure it is shown"
+    main._INDOOR["at"] = 0.0
+    shown = layers.layers(SimpleNamespace(state=SimpleNamespace(share_trusted=True)))["layers"]
+    figure = next(x for x in shown if x["key"] == "air")["figure"]["value"]
+    assert figure == a["hours"][-1]["value"], (kind, figure, a["hours"][-1])
 
     # inside the house: the same answer as a key nobody has, whatever the layer's beat
     nothing = ask("no-such-layer", False)

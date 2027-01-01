@@ -18,7 +18,7 @@ class El {
     this.classList = { set: new Set(), toggle(c, f) { (f === undefined ? !this.set.has(c) : f) ? this.set.add(c) : this.set.delete(c); }, add(c) { this.set.add(c); }, remove(c) { this.set.delete(c); }, contains(c) { return this.set.has(c); } }; }
   addEventListener(n, f) { (this.on[n] = this.on[n] || []).push(f); }
   setAttribute(k, v) { this.attrs[k] = String(v); } getAttribute(k) { return this.attrs[k] ?? null; }
-  querySelector() { return null; } prepend() {} remove() {} querySelectorAll() { return []; } contains() { return false; } closest() { return null; } removeAttribute(k) { delete this.attrs[k]; } focus() { this.focused = (this.focused || 0) + 1; } scrollIntoView() {} showModal() { this.open = true; } close() { this.open = false; }
+  querySelector() { return null; } prepend() {} before(...els) { this.ahead = els; } remove() {} querySelectorAll() { return []; } contains() { return false; } closest() { return null; } removeAttribute(k) { delete this.attrs[k]; } focus() { this.focused = (this.focused || 0) + 1; } scrollIntoView() {} showModal() { this.open = true; } close() { this.open = false; }
 }
 const ELS = {}, LISTS = {};            /* LISTS: what a selector finds, for the few a test needs */
 globalThis.document = { hidden: false, title: '', activeElement: null, documentElement: Object.assign(new El(), { lang: 'en' }),

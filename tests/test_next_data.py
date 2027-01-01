@@ -37,7 +37,7 @@ const out = v => console.log(JSON.stringify(v));
 
 
 def node(steps):
-    prog = STUB + "\nuse('next-core.js', 'next-stack.js', 'next-data.js');\n(async () => {" + SETUP + steps + "})().catch(e => { console.error(e); process.exit(1); });"
+    prog = STUB + "\nuse('next-core.js', 'next-stack.js', 'next-packs.js', 'next-data.js');\n(async () => {" + SETUP + steps + "})().catch(e => { console.error(e); process.exit(1); });"
     r = subprocess.run(["node", "-"], input=prog, capture_output=True, text=True, check=False, timeout=60)
     assert r.returncode == 0, r.stderr[-1500:]
     return json.loads(r.stdout.strip().splitlines()[-1])
@@ -437,6 +437,17 @@ def test_an_early_answer_to_went_quiet_never_lands_on_a_later_press():
       waits[0][1](new Error('late')); await settle(); const now = html('now');
       waits[1][1](new Error('this one')); await settle(); out([waits.length, now, html('now')]);""")
     assert got[0] == 2 and "did not answer that question" not in got[1] and "did not answer that question" in got[2], got[0]
+
+
+def test_what_each_pack_reads_is_drawn_here_with_the_packs_that_read_nothing_yet():
+    page, folded = node("""ANSWERS.issues.sections = [
+        {id: 's1', pack: 'council', stage: 'observe', title: {en: 'Open motions'}, expected: 2, missing: [{label: {en: 'votes'}, unit: '', place: 1}], readouts: [{value: 4, dp: 0, unit: 'motions', label: {en: 'open motions'}, sign: 1}]},
+        {id: 's2', pack: 'nobody', stage: 'observe', title: {en: 'Nobody yet'}, expected: 1, readouts: []}, {id: 's3', pack: 'council', stage: 'measure', title: {en: 'Elsewhere'}, expected: 1, readouts: []}];
+      ANSWERS.packs = [{id: 'council', name: 'Banyan council'}]; await wake(); const all = html('packs');
+      out([all, document.getElementById('nx-data').innerHTML.includes('#nx-data-packs')]);""")
+    words = re.sub(r"<[^>]+>", " ", page)
+    assert all(w in words for w in ("Banyan council", "Open motions", "votes", "No reading yet")) and "nx-signrow" in page and "Elsewhere" not in words, words[:600]
+    assert "Nobody yet" in words and folded, "a pack with nothing read has no place in Data, or the part has no way there"
 
 
 if __name__ == "__main__":

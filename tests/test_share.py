@@ -537,9 +537,9 @@ print("open: /observations cuts meta to what /sensors keeps for a reader without
 ALERTS = [{"id": 7, "ts": "2026-11-28T00:00:00+00:00", "rule_id": "fire/fire_near", "sensor_id": "firms-fires", "level": "info",
            "text": "Satellites saw fire 76 km north-west of the house", "buttons": None, "acted_at": None}]
 main.q = lambda sql, *a: [dict(r) for r in ALERTS] if "FROM alerts" in sql else []
-_a = lan.get("/alerts").json()
-assert _a == [dict(ALERTS[0], text=None)], f"a reader without a token gets no alert text: {_a}"
-assert local.get("/alerts").json() == ALERTS and lan.get("/alerts", headers=ADMIN).json() == ALERTS, "the household reads its texts"
+_a, _whole = lan.get("/alerts").json(), [dict(ALERTS[0], forecast=False)]     # /alerts says of each whether it is a daily forecast
+assert _a == [dict(_whole[0], text=None)], f"a reader without a token gets no alert text: {_a}"
+assert local.get("/alerts").json() == _whole and lan.get("/alerts", headers=ADMIN).json() == _whole, "the household reads its texts"
 print("open: /alerts gives a reader without a token every alert and no text")
 
 # /report/latest: a reader without a token gets no text from a report written before the cut (main.cut_at), or from

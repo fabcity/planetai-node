@@ -138,7 +138,7 @@ The old address of the sensor bench. It redirects to `/workbench` (308).
 ### GET /static/{name}
 Access: public
 
-The files the dashboard cannot inline, by name only; any other name is 404 `no such asset`. The names are `node-ground.svg`, `jetbrains-mono-latin.woff2`, `FunnelSans-VariableFont_wght.ttf`, `Figtree-VariableFont_wght.ttf`, `Figtree-Italic-VariableFont_wght.ttf`, `dashboard.js`, `dashboard.css`, `next-bar.js`, `next-bar.css`, `next.css`, `report.js`, `report-place.js`, `report-week.js`, `report.css`, `setup-core.js`, `setup.css`, `d3.min.js`, `plot.umd.min.js`, `planetai-theme.css`, `tokens.css`, `signs.svg`, `kilometre-cells.json`, `learn.json`, `maplibre-gl.js`, `maplibre-gl.css`, `deck.gl.min.js`, `qrcode.js`, `mobile.html`, `mobile.js`, `walk.js`, `world-land-110m.json`, `docs_site.json`, and `board-catalog.json`, and `doors-<name>.js` for `load`, `nodegeo`, `core`, `fig`, `now`, `cake`, `draw`, `sheet`, `placemap`, `place`, `data`, `flow`, `wallmap`, `wall`, `node` and `setup`. The new page adds `next-<name>.js` for `first`, `core`, `stack`, `now`, `ahead`, `place`, `map`, `notes`, `node`, `cells`, `data`, `wall`, `pages`, `pile` and `loading`, and `next-<name>.css` for `ahead`, `place`, `map`, `notes`, `node`, `cells`, `data`, `wall`, `pages` and `loading`. `node-ground.svg` is drawn from `NODE_LAT` and `NODE_LON` when they are set, and `?variant=paper` draws it in the paper register.
+The files the dashboard cannot inline, by name only; any other name is 404 `no such asset`. The names are `node-ground.svg`, `jetbrains-mono-latin.woff2`, `FunnelSans-VariableFont_wght.ttf`, `Figtree-VariableFont_wght.ttf`, `Figtree-Italic-VariableFont_wght.ttf`, `dashboard.js`, `dashboard.css`, `next-bar.js`, `next-bar.css`, `next.css`, `report.js`, `report-place.js`, `report-week.js`, `report.css`, `setup-core.js`, `setup.css`, `d3.min.js`, `plot.umd.min.js`, `planetai-theme.css`, `tokens.css`, `signs.svg`, `kilometre-cells.json`, `learn.json`, `maplibre-gl.js`, `maplibre-gl.css`, `deck.gl.min.js`, `qrcode.js`, `mobile.html`, `mobile.js`, `walk.js`, `world-land-110m.json`, `docs_site.json`, and `board-catalog.json`, and `doors-<name>.js` for `load`, `nodegeo`, `core`, `fig`, `now`, `cake`, `draw`, `sheet`, `placemap`, `place`, `data`, `flow`, `wallmap`, `wall`, `node` and `setup`. The new page adds `next-<name>.js` for `first`, `core`, `stack`, `packs`, `now`, `ahead`, `place`, `map`, `notes`, `node`, `cells`, `data`, `wall`, `pages`, `pile` and `loading`, and `next-<name>.css` for `ahead`, `place`, `map`, `notes`, `node`, `cells`, `data`, `wall`, `pages` and `loading`. `node-ground.svg` is drawn from `NODE_LAT` and `NODE_LON` when they are set, and `?variant=paper` draws it in the paper register.
 
 ### GET /static/vendor/esp-web-tools/{name}
 Access: public
@@ -262,7 +262,7 @@ Each entry of `metrics` carries `unit`, `dp` (decimals to show), `issue`, `label
 as `PM2.5` or `RH`) and `words` (the same in plain words, such as `fine dust`).
 
 - `headline` is the issue of an open alert event, or else the one with the highest state; `lead.by` says which step picked it (`event`, `state`, `moved` or `order`).
-- Each issue carries `state`, `reason`, `name`, `metric`, `unit`, `line`, `stack`, `series`, `buckets`, `readouts`, `provenance`, `trend`, `open_asks`, `sentence`, `title` and `tagline` (by locale), `asking` (what the house is asked about it now), `hero` (what the page draws when it leads), `about`, and `usual` with `usual_absent`.
+- Each issue carries `state`, `reason`, `name`, `metric`, `unit`, `line`, `stack`, `series`, `buckets`, `readouts`, `provenance`, `trend`, `open_asks`, `sentence`, `title` and `tagline` (by locale), `asking` (what the house is asked about it now), `hero` (what the page draws when it leads), `about`, `care` (who feels it first, by locale, or null), and `usual` with `usual_absent`.
 - `stations` is every station with a position: its `read` (the 15-minute mean per metric) and its hourly `series`, both only for the metrics in `metrics`, at two decimals.
 - `asks` is the act ledger: `acts` (every act-level alert, first line, with its `level`), `actions`, `levels` and `where`.
 - `digest` holds a sentence per stage and locale, the ask pane's `prompts` and the `simple` paragraph.
@@ -375,7 +375,7 @@ Returns `{schema: "insights-v0", as_of, insights}`. One of them, with its series
 ### GET /issues/days
 Access: open
 
-Each issue hour by hour over several local days, by the same engine. `?days=` 1 to 90 (default 7) and `?locale=` `en`, `id` or `es`. For each issue: `distance`, `series` (room, yard, ring and region), `hours` (a title and tagline per hour), `provenance`, `per_day` (`date`, `over`, `read`, `of`), `window` and `line`, plus the `events` of the window. Wire format `days-v0`.
+Each issue hour by hour over several local days, by the same engine. `?days=` 1 to 90 (default 7) and `?locale=` `en`, `id` or `es`. For each issue: `distance`, `series` (room, yard, ring and region), `hours` (a title and tagline per hour), `provenance`, `per_day` (`date`, `over`, `read`, `of`), `window` and `line`, plus the `events` of the window. Wire format `days-v0`. On a community node `distance`, the counts and the words are always about outside, also with the key.
 
 `window` sums up the whole span at each distance, from the same hourly values as `series`: `past`, the hours strictly over
 the line (null when the issue has no line); `high`, the highest hourly value; and `at`, the first hour it fell in. A
@@ -399,7 +399,7 @@ The node asks and a person answers. Every client uses the same two routes, `GET 
 ### GET /alerts
 Access: open
 
-Alerts newest first, with the id `planetai act <id>` needs: `[{id, ts, rule_id, sensor_id, level, text, buttons, acted_at}]`. `buttons` is null, or the rows of buttons the rule asked with (`{text, value, stage, ask}` each, `text` and `ask` by locale). `?limit=` 0 to 1000 (default 50) and `?since_hours=` up to 2160 (0 is no bound). `acted_at` is the time of the first `acknowledged` or `acted` answer. A row has a `name` when its rule declares one. A reader without a token gets every alert with `text` and `buttons` null.
+Alerts newest first, with the id `planetai act <id>` needs: `[{id, ts, rule_id, sensor_id, level, text, buttons, acted_at, forecast}]`. `buttons` is null, or the rows of buttons the rule asked with (`{text, value, stage, ask}` each, `text` and `ask` by locale). `?limit=` 0 to 1000 (default 50) and `?since_hours=` up to 2160 (0 is no bound). `acted_at` is the time of the first `acknowledged` or `acted` answer. `forecast` is true when the alert is its pack's own daily forecast, the one the pack also shows in Next days (`ahead:` in its `pack.yaml`), so nobody has to answer it. A row has a `name` when its rule declares one. A reader without a token gets every alert with `text` and `buttons` null.
 
 ### GET /actions
 Access: token

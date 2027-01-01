@@ -290,6 +290,7 @@ OLD_WATCHED = {"state", "watched", "reason", "reason_text", "name", "kind", "met
                "buckets", "readouts", "provenance", "sentence", "title", "tagline", "hero", "usual", "usual_absent"}
 OLD_UNWATCHED = (OLD_WATCHED - {"metric", "about", "headline", "trend", "moved", "buckets"})
 NEW = {"pack", "time", "usable"}
+WATCHED = {"care"}                            # who should take care, from the pack's own issue.yml
 CELL = {"value", "n", "source", "provenance", "age_minutes", "sensors", "outliers"}
 TIME = {"at", "from", "to", "grain", "beat", "status", "due", "this_hour", "word"}
 
@@ -304,7 +305,7 @@ for f in FIXTURES:
             where = f"{f.stem} {key} (NODE_ISSUES={declared!r})"
             seen += 1
             assert it["pack"] == OWNER[key], (where, it.get("pack"))
-            assert set(it) == (OLD_WATCHED if it["watched"] else OLD_UNWATCHED) | NEW, (where, sorted(it))
+            assert set(it) == (OLD_WATCHED | WATCHED if it["watched"] else OLD_UNWATCHED) | NEW, (where, sorted(it))
             for c in it["stack"].values():
                 assert c is None or set(c) - {"extra"} == CELL, (where, sorted(c))
             t, u = it["time"], it["usable"]

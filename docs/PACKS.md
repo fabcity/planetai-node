@@ -11,7 +11,7 @@ packs/<id>/
   warn.py       day_values and outcome for the hazards `warn:` names; code packs only
   rules.yml     alerts: SQL that returns rows, one message per row
   cells.yml     Index cells: SQL that returns one `value`
-  issue.yml     the issue this pack watches, its `key:`, name, metric, line, `alert:`, sentences (air-quality, heat, coast, earth)
+  issue.yml     the issue this pack watches, its `key:`, name, metric, line, `alert:`, `care:`, sentences (air-quality, heat, coast, earth)
   adapter.py    a new source; code packs only
   hooks.py      on_readings, on_alert: what the pack does with what the node stores and sends; code packs only
   routes.py     a FastAPI `router`: the pack's own HTTP routes (GET /forecast, /nearby, /earth); official packs only
@@ -599,7 +599,9 @@ today in the node's own timezone. `fetched` can be a time with its zone or a pla
 is taken as the date where the node is, and a time with no zone is read as UTC. That is what keeps `_d1` meaning tomorrow: a fetch from yesterday would have it
 meaning today, so the line goes quiet until the pack fetches again. One that is not well formed (an id with capitals,
 a title missing a locale, `days` with anything but two keys) is left out with one line in the log, and the rest of
-the pack loads as before. `tests/test_forecast_days.py` holds this, on both sides.
+the pack loads as before. An alert your pack sends about that same sensor is its daily forecast: `GET /alerts` marks it
+`forecast`, and Now does not count it as something that needs care. Give a real warning a sensor of its own.
+`tests/test_forecast_days.py` holds this, on both sides.
 
 ### A hazard to warn about ahead
 
@@ -666,6 +668,10 @@ issue's id, as `NODE_ISSUES` names it), and its hero the same way. The node read
 that does not watch the coast has no coast issue. Since 23 October 2026 the four that shipped in `app/issues/` live
 in their packs: air in `air-quality`, heat in `heat`, coast in `coast`, land in `earth`. A new issue is a pack with an
 `issue.yml`, and `app/issues/` keeps only the engine.
+
+An issue can also say who feels it first, in `care:`, one sentence in `en`, `id` and `es`. A community node shows it on
+Now under **Who should take care**, beside the figure outside. Write who they are and stop there: no advice, no
+instruction, and never that anybody is safe. An issue with no `care:` is left out of that part.
 
 ## What ships
 
