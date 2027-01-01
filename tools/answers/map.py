@@ -123,11 +123,12 @@ def _measure(q: dict) -> dict:
 
 PALETTE = {"1": "#FFFFFF", "2": "#FFE600", "3": "#9BFF2E", "4": "#00E5FF", "5": "#FF3DCB", "6": "#FF3B30"}
 WHEN = "2026-09-07T03:00:00+00:00"
-MAPS = [{"id": 1, "name": "Made-up notes", "owner": "Made-up", "agent": False, "from_node": None, "shared": False}]
+MAPS = [{"id": 1, "name": "Made-up notes", "owner": "Made-up", "agent": False, "from_node": None, "shared": False},
+        {"id": 2, "name": "Made-up bus stops", "owner": "made-up pack", "agent": True, "from_node": None, "shared": False}]
 
 
 def _made() -> list:
-    """Two hundred notes to move a full map, as the node lists them."""
+    """Two hundred notes to move a full map, as the node lists them, and a map a pack drew."""
     rng = random.Random(200)
     out = []
     for i in range(200):
@@ -136,6 +137,11 @@ def _made() -> list:
                          ("Polygon", _box(x, y, 14)))[i % 3]
         out.append(_mark(i + 1, ("note", "line", "area")[i % 3], {"type": type_, "coordinates": coords},
                          note=f"made-up note {i + 1}", drawn_by="Made-up", colour=(2, 4, 5)[i % 3]))
+    for i in range(24):                                               # what a pack draws, on a map of its own and in other colours
+        x, y = 90 * (i % 6) - 225, 90 * (i // 6) - 135
+        type_, coords = (("Point", _lonlat(x, y)), ("LineString", [_lonlat(x, y), _lonlat(x + 60, y + 10)]))[i % 2]
+        out.append(_mark(201 + i, ("note", "line")[i % 2], {"type": type_, "coordinates": coords}, map_id=2,
+                         note=f"made-up stop {i + 1}", drawn_by="made-up pack", colour=(3, 6)[i % 2]))
     return out
 
 
@@ -149,11 +155,12 @@ MARKS = _made()
 
 
 def _maps(q: dict) -> dict:
-    return {"maps": [{**m, "marks": len(MARKS)} for m in MAPS], "palette": PALETTE}
+    return {"maps": [{**m, "marks": len(_on(m["id"])), "colours": sorted({k["colour"] for k in _on(m["id"])})} for m in MAPS],
+            "palette": PALETTE}
 
 
-def _marks(q: dict) -> dict:
-    return {"marks": MARKS}
+def _on(map_id: int) -> list:
+    return [m for m in MARKS if m["map_id"] == map_id]
 
 
 CAPTURES = [{"id": 7, "kind": "phone", "note": "a made-up gate", "ts": WHEN}]
@@ -170,7 +177,7 @@ def _new_capture(found, q: dict, body: dict) -> tuple:
 
 def _new_mark(found, q: dict, body: dict) -> tuple:
     props = body.get("properties") or {}
-    mark = _mark(max((m["id"] for m in MARKS), default=0) + 1, props.get("kind") or "note", body["geometry"],
+    mark = _mark(max((m["id"] for m in MARKS), default=0) + 1, props.get("kind") or "note", body["geometry"], map_id=int(found[1]),
                  note=props.get("note"), capture_id=props.get("image"), drawn_by=body.get("actor") or "")
     MARKS.append(mark)
     return 200, {"mark": mark}
@@ -250,7 +257,8 @@ def _year(q: dict) -> tuple:
 
 
 ROUTES = {"/ground/meta": _meta, "/place/geojson": _plan, "/geo/grid": _grid, "/geo/rings": _rings, "/geo/measure": _measure,
-          "/captures": _captures, "/place/maps": _maps, "/place/maps/1/marks": _marks, "/questions": _questions,
+          "/captures": _captures, "/place/maps": _maps, "/place/maps/1/marks": lambda q: {"marks": _on(1)},
+          "/place/maps/2/marks": lambda q: {"marks": _on(2)}, "/questions": _questions,
           "/place/redraw": _redraw, "/frame/cell.svg": _drawing, "/frame/cell.png": lambda q: TILE, "/place/maps/1/notes.csv": _notes_file,
           "/ground/imagery/tile": lambda q: TILE}                     # tools/next_serve.py gives every tile address this one
 if not (Path(__file__).parent / "place.py").exists():                 # the Place door answers these three where it is built

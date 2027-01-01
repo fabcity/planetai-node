@@ -409,7 +409,8 @@ def tie(cur, mark_id: int, issue: dict | None, words: str, actor: str) -> None:
 # ---------------------------------------------------------------- reads and guards
 
 _MAP = """SELECT p.id, p.name, p.owner, p.agent, p.shared, p.held, p.share_error, p.from_node, p.updated_at,
-                 (SELECT count(*) FROM place_marks k WHERE k.map_id = p.id)::int AS marks
+                 (SELECT count(*) FROM place_marks k WHERE k.map_id = p.id)::int AS marks,
+                 ARRAY(SELECT DISTINCT k.colour FROM place_marks k WHERE k.map_id = p.id ORDER BY 1) AS colours
             FROM place_maps p"""
 _MARK = """SELECT id, map_id, kind, colour, label, note, capture_id, photo, length_m, area_m2, drawn_by, alert_id, event_id,
                   created_at, updated_at, ST_AsGeoJSON(geom)::json AS geometry FROM place_marks"""

@@ -18,7 +18,7 @@
   const collection = features => ({ type: 'FeatureCollection', features });
   const feature = (geometry, properties = {}) => ({ type: 'Feature', properties, geometry });
 
-  const got = { meta: null, plan: null, km: {}, node: null, edge: 0, rings: {}, questions: null, marks: [], maps: [], palette: {}, earth: null };
+  const got = { meta: null, plan: null, km: {}, node: null, rings: {}, questions: null, marks: [], maps: [], palette: {}, earth: null };
   const state = { base: '', size: 'small', cell: 0, tool: 'read', year: '', seam: 0, panel: false, pane: 'read', ask: '', waits: false, off: new Set(), full: false, failed: [], shut: '' };
   const points = [];                       /* what measure was pressed at: sent to the node, printed nowhere */
   const parts = [];                        /* what other parts of the tab add */
@@ -57,7 +57,7 @@
 
   /* ---- asking. What was held stays when a read fails, and the page says which one failed. ---- */
   /* What a token gave goes when the node refuses it, and an answer asked for before the refusal is not kept. */
-  const LENT = { 'the cells': () => { got.km = {}; putDown(); }, 'the questions': () => { got.questions = null; }, 'the notes': () => { got.marks = []; got.maps = []; },
+  const LENT = { 'the cells': () => { got.km = {}; putDown(); }, 'the questions': () => { got.questions = null; }, 'the notes': () => { got.marks = []; got.maps = []; held.clear(); },
     'the plan': () => { got.plan = null; }, 'its own cell': () => { got.node = null; }, 'the rings': () => { got.rings = {}; }, 'the wide ring': () => { delete got.rings.wide; } };
   const GROUND = ['the plan', 'its own cell', 'the rings', 'the wide ring'];
   const refused = {};
@@ -87,12 +87,52 @@
     for (const lent of Object.values(LENT)) lent();
     if (loading) loading = loading.then(read);       /* what is on its way was asked for with that key, so it is asked for again */
   }
+  /* ---- the maps kept on this node. One a pack drew starts off, one a person drew starts on, and this browser keeps what was chosen.
+     Only the notes of a map that is on are asked for and held, so a map that is off is in no drawing, no key and no list. ---- */
+  const KEPT_IN = 'planetai_map_kept';
+  const stored = () => {
+    try { const v = JSON.parse(localStorage.getItem(KEPT_IN)); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; }
+  };
+  let choice = null;                       /* read once, when it is first needed. A browser that keeps nothing has it until the page is loaded again */
+  const keptChoice = () => choice || (choice = stored());
+  const isOn = m => (typeof keptChoice()[m.id] === 'boolean' ? choice[m.id] : !m.agent);
+  const held = new Set(), coming = new Map();       /* the maps whose notes are here, and those on their way */
+  function remember(id, on) {
+    keptChoice()[id] = on;
+    try { localStorage.setItem(KEPT_IN, JSON.stringify({ ...stored(), [id]: on })); } catch (e) { /* this browser keeps nothing */ }
+  }
+  const marksOf = m => NX.get(`place/maps/${encodeURIComponent(m.id)}/marks`)
+    .then(r => r.marks, e => { if (e.status === 404) return []; throw e; });         /* a map deleted since the list was sent has no notes */
   async function marks() {
-    const all = [];
     const { maps, palette } = await NX.get('place/maps');
-    const gone = e => { if (e.status === 404) return { marks: [] }; throw e; };     /* a map deleted since the list was sent has no notes */
-    for (const m of maps) all.push(...(await NX.get(`place/maps/${encodeURIComponent(m.id)}/marks`).catch(gone)).marks);
-    return { marks: all, maps, palette: palette || {} };
+    const all = [], from = maps.filter(isOn);
+    for (const m of from) all.push(...await marksOf(m));
+    return { marks: all, maps, palette: palette || {}, from };
+  }
+  /* A switch can be pressed while the answer is on its way, so the answer is held against the switches as they are now. */
+  function hold({ maps, marks: all, from, palette = got.palette }) {
+    const on = new Set(maps.filter(isOn).map(m => m.id));
+    Object.assign(got, { maps, palette, marks: all.filter(k => on.has(k.map_id)) });
+    held.clear();
+    for (const m of from) if (on.has(m.id)) held.add(m.id);
+    return bring();
+  }
+  function bring() {
+    for (const m of got.maps.filter(k => isOn(k) && !held.has(k.id) && !coming.has(k.id))) {
+      coming.set(m.id, fetched('the notes', () => marksOf(m), v => {
+        if (!isOn(m)) return;
+        got.marks = [...got.marks.filter(k => k.map_id !== m.id), ...v];
+        held.add(m.id);
+      }).then(() => { coming.delete(m.id); redraw(); render(); }));
+    }
+    return Promise.all(coming.values());
+  }
+  function turn(m, on) {
+    remember(m.id, on);
+    state.failed = state.failed.filter(w => w !== 'the notes');
+    if (!on) { got.marks = got.marks.filter(k => k.map_id !== m.id); held.delete(m.id); }
+    redraw();
+    return bring();
   }
   /* The node works the cells out from its whole map the first time, so nothing else waits for them. */
   const waits = new Set();
@@ -126,11 +166,11 @@
     loading = Promise.all([
       fetched("the list of what it holds of the map", 'ground/meta', v => { got.meta = v; }),
       fetched('the plan', `place/geojson?kinds=${KINDS}`, v => { got.plan = v; }),
-      fetched('its own cell', 'geo/grid?bbox=0,0,0.001,0.001&res=8', v => { got.node = v.node.slice(1); got.edge = v.edge_m; }),
+      fetched('its own cell', 'geo/grid?bbox=0,0,0.001,0.001&res=8', v => { got.node = v.node.slice(1); }),
       fetched('the rings', 'geo/rings?km=1,10', v => { for (const r of v.rings) got.rings[r.km] = r.ring; }),
       fetched('the questions', 'questions', v => { got.questions = v.questions; }),
       fetched('the yearly pictures', 'earth', v => { got.earth = v; }),
-      fetched('the notes', marks, v => { Object.assign(got, v); }),
+      fetched('the notes', marks, hold),
     ]).then(async () => {
       const wide = (meta().wide || {}).reach_km;
       if (wide && onDisk('wide')) await fetched('the wide ring', `geo/rings?km=${encodeURIComponent(wide)}`, v => { got.rings.wide = v.rings[0].ring; });
@@ -365,7 +405,7 @@
   /* ---- the words around the drawing ---- */
   const note = () => {
     const km = got.km[state.size], out = [];
-    if (got.edge) out.push(`${num(Math.round(got.edge))} m cells`);
+    if (km && km.edge_m) out.push(`${num(Math.round(km.edge_m))} m cells`);
     if (km && km.map_at) out.push(`read from the plan of ${date(km.map_at)}`);
     return out.join(' · ');
   };
@@ -399,6 +439,7 @@
   const hidden = (sign, words) => `<span aria-hidden="true">${sign}</span><span class="nx-map-hid">${words}</span>`;
   function keys() {
     const years = state.base === 'satellite' ? (((got.earth || {}).imagery || {}).sentinel || []) : [];
+    const sizes = SIZES.filter(s => (got.km[s] || {}).edge_m);
     const wide = got.rings.wide ? (meta().wide || {}).name : '', third = wide ? ' nx-map-third' : '';
     return [
       group('Move the map', key('zoom', '1', hidden('+', 'closer'), null) + key('zoom', '-1', hidden('−', 'further'), null)
@@ -406,7 +447,7 @@
       group('Underneath', bases().map(([b, words]) => key('base', b, words, state.base === b && !state.seam)).join('')
         + (under() && holds('satellite') ? key('seam', '', 'split view', !!state.seam, ' nx-map-wide') : '')),
       group('The satellite, by year', years.length ? key('year', '', 'last 12 months', !state.year, ' nx-map-wide') + years.map(y => key('year', String(y), esc(y), state.year === String(y), years.length > 4 ? ' nx-map-third' : '')).join('') : ''),
-      group('Cell size', SIZES.filter(s => (got.km[s] || {}).edge_m).map(s => key('size', s, `${num(got.km[s].edge_m)} m`, state.size === s)).join('')),
+      group('Cell size', sizes.length > 1 ? sizes.map(s => key('size', s, `${num(Math.round(got.km[s].edge_m))} m`, state.size === s)).join('') : ''),
     ].join('');
   }
   function legend() {
@@ -488,13 +529,27 @@
       + (waiting.length ? `<button type="button" class="nx-tool nx-map-waits" data-do="waits" aria-expanded="${state.waits}">waits for data <b>${num(waiting.length)}</b></button>${state.waits ? grid(waiting) : ''}` : '')
       + (open ? answer(open) : '');
   }
+  /* a switch for each kept map, with its colours side by side in the square */
+  function keptSwitches() {
+    const square = m => {
+      const bands = (m.colours || []).map(c => `<span style="--h:${esc(got.palette[c] || 'var(--nx-ink)')}"></span>`).join('');
+      return bands ? `<i data-held="kept">${bands}</i>` : '<i></i>';
+    };
+    const words = m => {
+      const n = held.has(m.id) ? kept().filter(k => k.map_id === m.id).length : m.marks || 0;
+      return `<span><b>${esc(m.name || `map ${m.id}`)}</b><small>${num(n)} note${n === 1 ? '' : 's'}${m.agent ? ', drawn by an agent' : m.from_node ? ', from another node' : ''}</small></span>`;
+    };
+    return got.maps.length ? `<p class="nx-kick">Kept maps</p><ul class="nx-map-layers">${got.maps.map(m =>
+      `<li><button type="button" class="nx-map-layer" data-do="kept" data-v="${esc(String(m.id))}" aria-pressed="${isOn(m)}">${square(m)}${words(m)}</button></li>`).join('')}</ul>` : '';
+  }
   function layersPane() {
     const all = layersSent();
-    if (!all.length) return '<p class="nx-small">The node has not sent its layers.</p>';
+    if (!all.length) return `<p class="nx-small">The node has not sent its layers.</p>${keptSwitches()}`;
     const said = l => [dated(l), (l.licence || {}).credit].filter(Boolean).map(esc).join(' · ');
     const words = l => `<span><b>${esc(say(l.name))}</b><small>${said(l)}</small></span>`;
     const on = all.filter(drawn), not = all.filter(l => !drawn(l));
     return (on.length ? `<p class="nx-kick">On the map</p><ul class="nx-map-layers">${on.map(l => `<li><button type="button" class="nx-map-layer" data-do="layer" data-v="${esc(l.key)}" aria-pressed="${switchedOn(l)}"><i ${marked(l)}></i>${words(l)}</button></li>`).join('')}</ul>` : '')
+      + keptSwitches()
       + (not.length ? `<p class="nx-kick">No drawing on this map</p><ul class="nx-map-layers">${not.map(l => `<li><div class="nx-map-layer"><i ${marked(l)}></i>${words(l)}</div></li>`).join('')}</ul>` : '');
   }
   const panes = () => Object.assign({ read: () => card() + measuring() + questions(), layers: layersPane }, ...parts.map(p => p.panes || {}));
@@ -592,6 +647,7 @@
         if (to) DOES.base(to);
       } else if (shape) { state.off[state.off.has(shape) ? 'delete' : 'add'](shape); show(); }
     },
+    kept: v => { const m = got.maps.find(k => String(k.id) === v); if (m) turn(m, !isOn(m)); },
     full: () => NX.go(state.full ? address() : 'map/full'),
   };
   const action = name => DOES[name] || (parts.find(p => p.does && p.does[name]) || { does: {} }).does[name];
@@ -675,6 +731,9 @@
   NX.map = {
     add: part => { parts.push(part); render(); }, draw: render, redraw, address, got, since,
     reload: async () => { if (loading) await loading; await read(); redraw(); render(); },
+    hold, isOn,
+    /* a note is kept on this map, so it is shown. The id can be of a map made a moment ago, which the list does not have yet */
+    turnOn: async id => { const m = got.maps.find(k => k.id === id) || { id }; if (!isOn(m)) await turn(m, true); },
     tool: () => state.tool, take: v => { DOES.tool(v); },
     pane: () => (state.panel ? state.pane : ''),
     show: name => { state.panel = true; state.pane = name; },

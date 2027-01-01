@@ -165,11 +165,12 @@
     const bad = each.find(r => !r.ok);
     if (bad) return bad;
     if (old()) return { ok: false, status: 401 };          /* the key was refused meanwhile, and what it gave stays away */
-    Object.assign(the.got, { maps: maps.body.maps, marks: each.flatMap(r => r.body.marks) });
+    const all = each.flatMap(r => r.body.marks);
+    the.hold({ maps: maps.body.maps, marks: all, from: maps.body.maps });
     const t = mine.unsure;
-    const took = the.got.marks.find(m => (t.id === null ? !t.known.has(m.id) && TOOL[m.kind] === mine.kind && (m.drawn_by || '') === t.as.who : m.id === t.id && m.updated_at !== t.seen) && holds(m, t.as));
+    const took = all.find(m => (t.id === null ? (!t.on || m.map_id === t.on) && !t.known.has(m.id) && TOOL[m.kind] === mine.kind && (m.drawn_by || '') === t.as.who : m.id === t.id && m.updated_at !== t.seen) && holds(m, t.as));
     mine.unsure = null;
-    if (took) { mine.id = took.id; mine.seen = took.updated_at; }
+    if (took) { mine.id = took.id; mine.map = took.map_id; mine.seen = took.updated_at; }
     return { ok: true, took, all: !!took && alike(t.as, asOf(mine)) };
   }
   async function keep(seen) {
@@ -197,12 +198,14 @@
       if (no) { failed = no.lost ? 'The node did not answer. The photo may already be in the node, and the note was not sent. Press keep again to send both.' : `The photo is not saved, and the note was not sent. ${refused(no)}`; return; }
     }
     const as = asOf(mine), body = { geometry: shape(mine), actor: as.who };
-    const sent = { as, id: mine.id, seen: seen || mine.seen, known: new Set(the.got.marks.map(m => m.id)) };   /* what the page knew before it sent this */
+    const on = mine.id === null ? await mapToDrawOn(as.who) : { id: mine.map };
+    if (hand !== mine) return;
+    if (!on.no) await the.turnOn(on.id);                   /* a note is seen on the map once it is kept */
+    if (hand !== mine) return;
+    const sent = { as, id: mine.id, on: on.id, seen: seen || mine.seen, known: new Set(the.got.marks.map(m => m.id)) };   /* what the page knew before it sent this */
     const doubt = r => { mine.unsure = sent; unknown(r); };
     let r;
     if (mine.id === null) {
-      const on = await mapToDrawOn(as.who);
-      if (hand !== mine) return;
       if (on.no) return on.no.lost ? doubt(on.no) : lost(on.no);
       r = await send('POST', `place/maps/${encodeURIComponent(on.id)}/marks`, { type: 'Feature', ...body,
         properties: { kind: mine.kind === 'point' ? 'note' : mine.kind, note: as.words, ...(as.image ? { image: as.image } : {}) } });
@@ -216,7 +219,7 @@
     }
     const m = r.body.mark;
     if (hand === mine && !alike(as, asOf(mine))) {         /* written on while the node was answering: the rest is a change to that note */
-      Object.assign(mine, { id: m.id, seen: m.updated_at });
+      Object.assign(mine, { id: m.id, map: m.map_id, seen: m.updated_at });
       told = `Note ${m.id} is kept. What you changed since is still in hand.`;
       return the.reload();
     }
@@ -233,7 +236,7 @@
     drop(); told = '';
     const kind = TOOL[m.kind];
     the.take(kind);
-    hand = { kind, pts: copy(corners(m)), done: true, held: null, words: m.note || '', who: who() || m.drawn_by || '', image: m.capture_id || null, file: null, id: m.id, seen: m.updated_at, unsure: null };
+    hand = { kind, pts: copy(corners(m)), done: true, held: null, words: m.note || '', who: who() || m.drawn_by || '', image: m.capture_id || null, file: null, id: m.id, map: m.map_id, seen: m.updated_at, unsure: null };
     the.show('notes'); picturesAsked();
   }
 
@@ -333,9 +336,10 @@
   const EMPTY = 'No note yet. Under the map, press point, line or area, then press the map: once for a point, once for each corner of a line or an area. Write what is there and who you are, and keep it.';
   const undoing = id => `Note ${esc(String(id))} is away. ${key('undoremove', String(id), `Undo<span class="nx-map-hid"> note ${esc(String(id))}</span>`)}`;
   function notes() {
-    const list = the.got.marks.filter(m => !away.has(m.id));
+    const list = the.got.marks.filter(m => !away.has(m.id)), off = the.got.maps.filter(m => m.marks && !the.isOn(m));
+    const shut = off.length ? `<p class="nx-small">Turned off: ${off.map(m => esc(m.name || `map ${m.id}`)).join(', ')}. Turn a map on in "layers" to read its notes.</p>` : '';
     return (hand ? form() : '') + (told ? `<p class="nx-small" role="status">${esc(told)}</p>` : '') + [...away.keys()].map(id => `<p class="nx-small">${undoing(id)}</p>`).join('')
-      + (list.length ? `<ol class="nx-notes-list">${list.map(row).join('')}</ol>` : `<p class="nx-small">${EMPTY}</p>`);
+      + (list.length ? `<ol class="nx-notes-list">${list.map(row).join('')}</ol>` : shut ? '' : `<p class="nx-small">${EMPTY}</p>`) + shut;
   }
   function said() {
     if (away.size) return undoing([...away.keys()].pop());     /* the last one here, and every one in the list */

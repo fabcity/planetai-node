@@ -79,7 +79,7 @@ def test_the_list_says_who_and_when_and_takes_the_words_as_text():
 
 
 def test_an_agents_drawing_is_read_and_not_changed():
-    said = node("MAPS[0].agent = true; await boot(); out(panel());")
+    said = node("MAPS[0].agent = true; STORE.planetai_map_kept = '{\"1\":true}'; await boot(); out(panel());")
     assert "Drawn by an agent." in said and 'data-do="change"' not in said and 'data-do="remove"' not in said, said
 
 
@@ -457,6 +457,27 @@ def test_a_refusal_takes_the_maps_with_their_notes():
     got = node("""await boot(); const n = () => [NX.map.got.maps.length, NX.map.got.marks.length]; const a = n(); ANSWERS['place/maps'] = 403;
       for (const t of [...TIMERS.values()]) await t.f(); await tick(); out([a, n()]);""")
     assert got[0][0] and got[0][1] and got[1] == [0, 0], got
+
+
+def test_a_list_with_a_map_turned_off_says_which_one_and_does_not_say_there_is_no_note():
+    said = node("MAPS = [{ id: 1, name: 'Roads <i>', agent: true, marks: 2, from_node: null }]; await boot(); out(panel());")
+    assert "No note yet" not in said and "Roads &lt;i&gt;" in said and "layers" in said and 'data-v="3"' not in said, said
+    assert "No note yet" in node("MAPS = [{ id: 1, name: 'Roads', agent: true, marks: 0, from_node: null }]; MARKS = []; await boot(); out(panel());")
+
+
+def test_a_note_kept_on_a_map_that_was_off_turns_the_map_on():
+    posts, said, choice, marks = node("""STORE.planetai_map_kept = '{"1":false}'; await boot(); const before = NX.map.got.marks.length; await press('tool', 'point'); await tap(5, 5);
+      type('nx-notes-words', 'seen at once'); await press('keep'); out([[before, sent('POST').length], panel(), STORE.planetai_map_kept, NX.map.got.marks.map(m => m.id)]);""")
+    assert posts == [0, 1] and "Note 4 is kept." in said and json.loads(choice) == {"1": True} and 3 in marks, (posts, said, choice, marks)
+
+
+def test_looking_for_a_lost_note_does_not_put_the_notes_of_an_off_map_on_the_map():
+    """The page reads every map to find the note, and then shows only the maps that are on."""
+    posts, said, marks = node(LOST + """MAPS = [...MAPS, { id: 2, name: 'Roads', agent: true, from_node: null }]; ANSWERS['place/maps/2/marks'] = { marks: [mark(9, { map_id: 2 })] };
+      await boot(); await drawn('only once');
+      lose(posted, o => { MARKS = [...MARKS, mark(4, { note: 'only once', drawn_by: 'Made', geometry: JSON.parse(o.body).geometry })]; });
+      await press('keep'); type('nx-notes-words', 'only once, and more'); await press('keep'); out([sent('POST').length, panel(), NX.map.got.marks.map(m => m.id)]);""")
+    assert posts == 1 and 9 not in marks and 4 in marks, (posts, marks)
 
 
 for name, fn in list(globals().items()):

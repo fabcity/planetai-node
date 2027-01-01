@@ -601,8 +601,9 @@ underneath. A base your node has not fetched has no key, and one line above the 
 keys. The row of years changes the satellite picture, which covers the ground around the node only, so nothing is drawn
 over it.
 
-Press a cell to read what it holds, or step through the cells with the two keys in the panel. There are two sizes of cell,
-and each cell has its own address, such as `/?layout=next#map/cell/small/12`. **Measure** takes the points you press and
+Press a cell to read what it holds, or step through the cells with the two keys in the panel. Each cell has its own
+address, such as `/?layout=next#map/cell/small/12`. The line above the map says how wide the cells are, and when your node
+has them in two sizes you choose under **Cell size**. **Measure** takes the points you press and
 the node tells you how long the line is.
 
 The panel also has [the questions](api.md#get-questions) the node can answer about your ground, as tiles. The small pile
@@ -613,6 +614,12 @@ questions still waiting for data are folded behind one key, with their number.
 **Layers**, at the top of the panel, lists the layers your node names, each with its date and credit. The ones the map
 draws can be switched off and on, and switching the satellite on puts its picture underneath. The others are listed as
 having no drawing on this map.
+
+**Kept maps**, in the same list, are the maps with notes on them, each with its name, its colours and how many notes it
+holds. Press one to turn it on or off. A map drawn by an agent, such as the ones a pack makes, starts off, and a map a
+person drew starts on. When a map is off its notes are nowhere on the Map, and under **Notes** a line says which maps are
+turned off. Your browser remembers what you chose, on that screen only. If you keep a new note on a map that is off, the
+map comes on. Kept maps need the household's token, so a visitor does not see them.
 
 **Notes** are yours to write on the map. Under the drawing, press **point**, **line** or **area**, then press the map:
 once for a point, once for each corner of a line or an area. Write what is there and who you are, add a photo if you

@@ -287,8 +287,10 @@ assert r.status_code == 200 and r.json()["map"]["name"] == "Garden"
 g = c.get("/place/maps", headers=H).json()
 assert set(g["palette"]) == {"1", "2", "3", "4", "5", "6"} and g["palette"]["3"].startswith("#"), g["palette"]
 m = next(x for x in g["maps"] if x["id"] == mid)
-assert set(m) == {"id", "name", "owner", "agent", "shared", "held", "share_error", "from_node", "marks", "updated_at"}, m
+assert set(m) == {"id", "name", "owner", "agent", "shared", "held", "share_error", "from_node", "marks", "colours", "updated_at"}, m
 assert m["marks"] == 2 and m["owner"] == "Tomas", m
+held = [k["colour"] for k in c.get(f"/place/maps/{mid}/marks", headers=H).json()["marks"]]
+assert m["colours"] == sorted(set(held)) and held, (m["colours"], held)     # what its switch is drawn in
 r = c.delete(f"/place/maps/{mid}?confirm=garden", headers=H)
 assert r.status_code == 409 and r.json()["detail"] == "Deleting needs the map's name.", r.text
 assert c.delete(f"/place/maps/{mid}?confirm=Garden&actor=Tomas", headers=H).status_code == 200

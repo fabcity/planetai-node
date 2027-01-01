@@ -104,7 +104,12 @@ button.nx-map-layer:hover { background: var(--nx-key-on); }
 .nx-map-answer li i, .nx-map-layer i { width: 12px; height: 12px; border: 1.5px dashed var(--nx-mute); }
 .nx-map-answer i[data-held="live"], .nx-map-layer i[data-held="live"] { border: 1.5px solid var(--h); background: var(--h); }
 .nx-map-answer i[data-held="partial"], .nx-map-layer i[data-held="partial"] { border: 1.5px solid var(--h); }
-.nx-map-layer[aria-pressed="false"] i { background: none; }
+/* a kept map can use several colours: the square is cut in one band for each */
+.nx-map-layer i[data-held="kept"] { display: flex; border: 0; }
+.nx-map-layer i > span { flex: 1; border: solid var(--h); border-width: 1.5px 0; background: var(--h); }
+.nx-map-layer i > span:first-child { border-left-width: 1.5px; }
+.nx-map-layer i > span:last-child { border-right-width: 1.5px; }
+.nx-map-layer[aria-pressed="false"] i, .nx-map-layer[aria-pressed="false"] i > span { background: none; }
 .nx-map-layer[aria-pressed="false"] b { color: var(--nx-mute); }
 
 /* One row of tools at the foot of the map, and the line that says what to do next. */
