@@ -375,7 +375,7 @@ Returns `{schema: "insights-v0", as_of, insights}`. One of them, with its series
 ### GET /issues/days
 Access: open
 
-Each issue hour by hour over several local days, by the same engine. `?days=` 1 to 90 (default 7) and `?locale=` `en`, `id` or `es`. For each issue: `distance`, `series` (room, yard, ring and region), `hours` (a title and tagline per hour), `provenance`, `per_day` (`date`, `over`, `read`, `of`), `window` and `line`, plus the `events` of the window. Wire format `days-v0`.
+Each issue hour by hour over several local days, by the same engine. `?days=` 1 to 90 (default 7) and `?locale=` `en`, `id` or `es`. For each issue: `distance`, `series` (room, yard, ring and region), `hours` (a title and tagline per hour), `provenance`, `per_day` (`date`, `over`, `read`, `of`), `window` and `line`, plus the `events` of the window. Wire format `days-v0`. On a community node `distance`, the counts and the words are always about outside, also with the key.
 
 `window` sums up the whole span at each distance, from the same hourly values as `series`: `past`, the hours strictly over
 the line (null when the issue has no line); `high`, the highest hourly value; and `at`, the first hour it fell in. A
@@ -399,7 +399,7 @@ The node asks and a person answers. Every client uses the same two routes, `GET 
 ### GET /alerts
 Access: open
 
-Alerts newest first, with the id `planetai act <id>` needs: `[{id, ts, rule_id, sensor_id, level, text, buttons, acted_at}]`. `buttons` is null, or the rows of buttons the rule asked with (`{text, value, stage, ask}` each, `text` and `ask` by locale). `?limit=` 0 to 1000 (default 50) and `?since_hours=` up to 2160 (0 is no bound). `acted_at` is the time of the first `acknowledged` or `acted` answer. A row has a `name` when its rule declares one. A reader without a token gets every alert with `text` and `buttons` null.
+Alerts newest first, with the id `planetai act <id>` needs: `[{id, ts, rule_id, sensor_id, level, text, buttons, acted_at, forecast}]`. `buttons` is null, or the rows of buttons the rule asked with (`{text, value, stage, ask}` each, `text` and `ask` by locale). `?limit=` 0 to 1000 (default 50) and `?since_hours=` up to 2160 (0 is no bound). `acted_at` is the time of the first `acknowledged` or `acted` answer. `forecast` is true when the alert is its pack's own daily forecast, the one the pack also shows in Next days (`ahead:` in its `pack.yaml`), so nobody has to answer it. A row has a `name` when its rule declares one. A reader without a token gets every alert with `text` and `buttons` null.
 
 ### GET /actions
 Access: token

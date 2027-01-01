@@ -471,6 +471,15 @@ def ahead_lines(now, tz: str) -> list[dict]:
     return out
 
 
+def ahead_alerts(rows: list[dict]) -> list[dict]:
+    """Each alert with `forecast`: whether it is its own pack's daily forecast. It is when the pack that wrote it has a
+    line in Next days and the alert is about that line's sensor: the same words, sent once a day, and nobody has to
+    answer them. A block the node leaves out says nothing here; `ahead_lines` has already logged it."""
+    own = {m["id"]: m["ahead"]["sensor"] for m in manifests() if m.get("ahead") and not _ahead_problems(m["ahead"])}
+    return [{**r, "forecast": bool(r.get("sensor_id")) and own.get(str(r.get("rule_id") or "").split("/", 1)[0]) == r["sensor_id"]}
+            for r in rows]
+
+
 # Hooks: a code pack's `hooks.py` hears what the node does. `on_readings(sensors, readings)` after every batch the node
 # stores (a poll, an MQTT message), and `on_alert(level, text, alert_id)` with every alert it sends. A pack that reads
 # its own devices off the node's broker names their topics in MQTT_TOPICS, [(topic, qos)]; the node subscribes to them

@@ -599,7 +599,9 @@ today in the node's own timezone. `fetched` can be a time with its zone or a pla
 is taken as the date where the node is, and a time with no zone is read as UTC. That is what keeps `_d1` meaning tomorrow: a fetch from yesterday would have it
 meaning today, so the line goes quiet until the pack fetches again. One that is not well formed (an id with capitals,
 a title missing a locale, `days` with anything but two keys) is left out with one line in the log, and the rest of
-the pack loads as before. `tests/test_forecast_days.py` holds this, on both sides.
+the pack loads as before. An alert your pack sends about that same sensor is its daily forecast: `GET /alerts` marks it
+`forecast`, and Now does not count it as something that needs care. Give a real warning a sensor of its own.
+`tests/test_forecast_days.py` holds this, on both sides.
 
 ### A hazard to warn about ahead
 

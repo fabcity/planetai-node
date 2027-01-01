@@ -472,9 +472,10 @@ Now begins with one sentence about how the place is at this moment, and what com
   with the figure outside beside each line, the next three days, and the layers of the place. There are no rooms here and
   nothing tells you what to do.
 - **Looking after a community node**, with its key. **What needs care** comes first, with the sensors that have gone
-  silent, a pack that failed, and alerts nobody has answered in the last day. A line takes you to that sensor in Data,
-  to Node for a pack, or to the ledger for an alert. It shows four of each and says how many more there are. After
-  that it is the same page a visitor sees.
+  silent, a pack that failed, and the alerts of the last day. An alert is its first sentence here, and a pack's daily
+  forecast is left out because it is already in the next days. A line takes you to that sensor in Data, to Node for a
+  pack, or to the ledger for an alert, where you read all of it. It shows four of each and says how many more there are.
+  After that it is the same page a visitor sees, and its sentence speaks of the street, as it does for a visitor.
 
 At the foot of Now there is one link to go on with. At home and for a visitor it opens the map, and when something needs
 care it opens the first thing on that list. A community node also has a link there to the weekly report.

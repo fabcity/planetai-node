@@ -784,6 +784,12 @@ def _asking(event: dict | None, open_asks: list[dict]) -> list[dict]:
 
 
 # ------------------------------------------------------------------------------------------ the state
+def _spoken(by: dict) -> dict:
+    """A stack or a set of series as the words read it. A home speaks of its rooms. A community node speaks of the
+    street, and says the same to whoever looks after it as to a visitor: its indoor figures stay in what is sent."""
+    return by if placewords.is_house() else {**by, "room": None}
+
+
 def _state(d, stack, open_asks, recent, line, ev=None) -> tuple[str, dict]:
     """One of act · notable · quiet · context · none, and the reason, as a code plus its parts."""
     if not any(stack.values()):
@@ -1917,26 +1923,28 @@ def compute(cur, settings, decl: dict, earth: dict | None = None, now: datetime 
         compare = d.get("compare") or {"mode": "ratio", "margin": 1.5}
         line = d.get("line")
         stack = _stack(d, data["stats"], data["obs"], earth, names, now)
+        seen = _spoken(stack)  # what the words are made of; the page is still sent the whole stack
         d["_readouts"] = _readouts(d, fed)
         open_asks, recent = _asks(d, data["alerts"], data["actions"], stack, line, domain_of, now, owned,
                                   watches, data["stats"])
-        state, reason = _state(d, stack, open_asks, recent, line,
+        state, reason = _state(d, seen, open_asks, recent, line,
                                {"open": ev_open.get(key), "cleared": ev_cleared.get(key)})
         series = _series(d, hourly, buckets, names)
+        told = _spoken(series)
         # the headline number is the nearest distance that has one: the room if there is one, else
         # the yard, else the ring, else the model. Same order as every other answer in this repo.
-        headline = next((x for x in DISTANCES if stack.get(x)), DISTANCES[0])
-        attribution = _classify(stack, line, compare) if d["kind"] == "sensed" else None
-        verb_key = _trend(series.get("room") or series.get(headline), compare)
+        headline = next((x for x in DISTANCES if seen.get(x)), DISTANCES[0])
+        attribution = _classify(seen, line, compare) if d["kind"] == "sensed" else None
+        verb_key = _trend(told.get("room") or told.get(headline), compare)
         if reason.get("code") in ("no_alert", "over_line"):
-            reason = {**reason, **_peak(series.get("room") or series.get(headline), buckets, d["dp"], d["unit"], clock)}
+            reason = {**reason, **_peak(told.get("room") or told.get(headline), buckets, d["dp"], d["unit"], clock)}
         # today's hours over the line, at the distance /issues/days counts them (its first with a series), so the title
         # and the Now door's "N h over the line today" are one count
-        day_dist = next((x for x in DISTANCES if series.get(x)), None)
-        day = _day(series.get(day_dist), buckets, line, now, clock) if d["kind"] == "sensed" and day_dist else None
+        day_dist = next((x for x in DISTANCES if told.get(x)), None)
+        day = _day(told.get(day_dist), buckets, line, now, clock) if d["kind"] == "sensed" and day_dist else None
         if day:
             day["distance"] = day_dist
-        _parts = {loc: _sentence_parts(d, stack, state, headline, verb_key, loc, compare,
+        _parts = {loc: _sentence_parts(d, seen, state, headline, verb_key, loc, compare,
                                        attribution, line, reason, day)
                   for loc in LOCALES}
         out[key] = {
@@ -1948,7 +1956,7 @@ def compute(cur, settings, decl: dict, earth: dict | None = None, now: datetime 
             "headline": headline, "stack": stack, "line": line, "attribution": attribution,
             "trend": verb_key,
             # How far it moved, beside which way it went. The page shows it; _headline ranks on it (_lead).
-            "moved": round(_moved(series.get("room") or series.get(headline)), 4),
+            "moved": round(_moved(told.get("room") or told.get(headline)), 4),
             "open_asks": open_asks,
             # what is asked of the house about this issue now; every page reads this and nothing else (_asking)
             "asking": _asking(ev_open.get(key), open_asks),
@@ -1961,10 +1969,10 @@ def compute(cur, settings, decl: dict, earth: dict | None = None, now: datetime 
             "title": {loc: _parts[loc][1] for loc in LOCALES},
             "tagline": {loc: _parts[loc][2] for loc in LOCALES},
         }
-        out[key]["hero"] = _hero(d, stack, headline, out[key]["sentence"], now, clock)
+        out[key]["hero"] = _hero(d, seen, headline, out[key]["sentence"], now, clock)
         out[key]["usual"], out[key]["usual_absent"] = (usual[key] if usual is not None and key in usual
-                                                       else _usual(d, headline, stack.get(headline), usual_rows))
-        out[key].update(pack=d.get("pack"), **_facts(d, stack, headline, data, week, pairs, now, tz))
+                                                       else _usual(d, headline, seen.get(headline), usual_rows))
+        out[key].update(pack=d.get("pack"), **_facts(d, seen, headline, data, week, pairs, now, tz))
 
     lead = _lead(out, declared, events)
     if events is not None:
@@ -2091,12 +2099,13 @@ def days(cur, settings, decl: dict, n: int, now: datetime | None = None, loc: st
     for key in declared:
         d = decl[key]
         series = _series(d, hourly, buckets, {})
-        dist = next((x for x in DISTANCES if series.get(x)), None)
+        told = _spoken(series)
+        dist = next((x for x in DISTANCES if told.get(x)), None)
         line = d.get("line")
         lv = float(line["value"]) if line and line.get("value") is not None else None
         per_day = []
         for day, idx in (groups if dist else []):
-            got = [series[dist][i] for i in idx if series[dist][i] is not None]
+            got = [told[dist][i] for i in idx if told[dist][i] is not None]
             per_day.append({"date": day.isoformat(), "over": None if lv is None else sum(1 for v in got if v > lv),
                             "read": len(got), "of": len(idx)})
         compare = d.get("compare") or {"mode": "ratio", "margin": 1.5}
@@ -2107,7 +2116,7 @@ def days(cur, settings, decl: dict, n: int, now: datetime | None = None, loc: st
                        # One [title, tagline] per bucket, for the hours the page scrubs back to: the past hour
                        # speaks the engine's words too, and the page writes none. One locale, the one asked for —
                        # seven days in all three would be a thousand strings nobody reads.
-                       "hours": ({loc: [_hour_parts(d, series, buckets, i, dist, loc, compare, line, tz)
+                       "hours": ({loc: [_hour_parts(d, told, buckets, i, dist, loc, compare, line, tz)
                                         for i in range(len(buckets))]}
                                  if words and d["kind"] == "sensed" and dist else None)}
     # rooms and places are read so a stranger's cursor (issues.api._NoIndoor) can leave out an indoor event; not sent

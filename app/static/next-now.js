@@ -370,13 +370,21 @@ const NXNow = (() => {
 
   /* ---- a community node, for who looks after it: what is silent, what failed and what was said and not acted on ---- */
   const MANY = 4;
+  // An alert is written for a message, in several lines with signs and links. Here it is its first sentence, cut at a word
+  // when that is long, and the ledger has the rest.
+  const LONG = 110;
+  function brief(words) {
+    const line = String(words).replace(/(?:https?:\/\/|www\.)\S+/g, ' ').replace(/[\p{Extended_Pictographic}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, ' ').split(/\n+/).map(x => x.replace(/\s+/g, ' ').trim()).find(x => /[\p{L}\p{N}]/u.test(x)) || '';
+    const first = (line.match(/^.*?[.!?\u3002](?=\s|$)/) || [line])[0];
+    return first.length > LONG ? `${first.slice(0, LONG).replace(/\s+\S*$/, '')}\u2026` : first;
+  }
   function needs() {
     const silent = body().stations_silent || {}, health = NX.data.health, alerts = NX.data.alerts, of = (list, to, more) => [...list.slice(0, MANY), ...(list.length > MANY ? [{ what: `${list.length - MANY} more ${more}`, why: '', to }] : [])];
     const unread = [silent.read === true ? '' : 'its sensors', health ? '' : 'its packs', Array.isArray(alerts) ? '' : 'its alerts'].filter(Boolean);
     return { unread, items: [
       ...of((silent.stations || []).map(x => ({ what: x.name || x.sensor_id, why: x.last_heard ? `silent since ${when(x.last_heard)}` : 'never heard', to: `data/${x.sensor_id}` })), 'data', 'silent'),
       ...of(Object.entries((health || {}).errors || {}).map(([id, words]) => ({ what: called(id), why: `did not read: ${words}`, to: 'node' })), 'node', 'did not read'),
-      ...of((alerts || []).filter(a => ['warn', 'act'].includes(a.level) && !a.acted_at && Date.now() - Date.parse(a.ts) < 864e5).map(a => ({ what: say(a.text), why: `said ${when(a.ts)}, nobody has answered`, to: 'data/ledger' })), 'data/ledger', 'to pass on')] };
+      ...of((alerts || []).filter(a => ['warn', 'act'].includes(a.level) && !a.acted_at && !a.forecast && Date.now() - Date.parse(a.ts) < 864e5).map(a => ({ what: brief(say(a.text)) || called(String(a.rule_id).split('/')[0]), why: `said ${when(a.ts)}`, to: 'data/ledger' })), 'data/ledger', 'to pass on')] };
   }
   const tends = () => community() && !NX.state.viewOnly;
   function care({ items, unread }) {

@@ -844,6 +844,18 @@ assert "Nothing needs care" in r[4][0] and "Where is it?" in r[4][1], r[4]
 assert r[5] is True and "See where it comes from" in r[6] and "#map" in r[6], r[5:7]
 assert "Nothing needs care" not in r[7], ("the page says nothing needs care without having read it", r[7])
 print("  · who looks after a community node reads what needs care first, each line with its way there; a visitor reads none of it")
+# An alert is written for a message: several lines, signs and links. Its line here is its first sentence, and the ledger
+# has the rest. A pack's daily forecast is an alert too, and nobody has to answer it.
+LONG = "\U0001F30A Invented swell tomorrow, 1.2 m at 14 s. Go early.\\n\\n\U0001F7E2 First beach 6:00 https://example.org/a?b=1\\nSecond beach 7:00 www.example.org/b\\nhttps://example.org/c"
+ROWS = "[" + ", ".join("{id: %d, ts: new Date(Date.now() - 36e5).toISOString(), rule_id: 'pack-q/r%d', level: 'warn', text: `%s`, buttons: [], acted_at: null, forecast: %s}" % (i, i, t, f) for i, (t, f) in enumerate([
+    (LONG, "false"), ("A forecast for tomorrow.", "true"), ("\u26A0\uFE0F Smoke nearby, direction not clear. Shut the windows.", "false"),
+    ("Look at https://example.org/d before you go\\nMore.", "false"), ("word " * 60, "false")])) + "]"
+r = now("const d = " + D() + f"""; d.layers.kind = 'community'; NX.state.viewOnly = false; show({{...d, alerts: {ROWS}}}); const a = E('nx-care').innerHTML;
+console.log(JSON.stringify([...a.matchAll(/<li><a href="([^"]*)"[^>]*><b>(.*?)<\\/b> <span>(.*?)<\\/span>/g)].map(m => m.slice(1))))""")
+assert [x[1] for x in r[:3]] == ["Invented swell tomorrow, 1.2 m at 14 s.", "Smoke nearby, direction not clear.", "Look at before you go"], ("a line of what needs care is not the alert's first sentence, or a forecast is in it", r)
+assert len(r) == 4 and len(r[3][1]) <= 120 and r[3][1].endswith("word\u2026"), ("a long sentence is not cut at a word", r[3:])
+assert all(x[0] == "?layout=next#data/ledger" and x[2].startswith("said ") and "answered" not in x[2] for x in r), ("the line does not open the ledger, or asks for an answer this node does not take", r)
+print("  · an alert is one short sentence in what needs care, with no address or sign, and a daily forecast is not in it")
 
 h, t, empty = now("const d = " + D() + """; ANSWERS = {packs: [{id: 'council', name: 'Banyan council'}]}; d.issues.sections = [{id: 's', pack: 'council', stage: 'observe', title: {en: 'Open motions'}, expected: 3, missing: [{label: {en: 'votes'}, unit: '', place: 2}], readouts: [{value: 4, dp: 0, unit: 'motions', label: {en: 'open motions'}, sign: 1}, {value: 5, dp: 0, unit: 'pages', label: {en: 'pages'}}]},
  {id: 'n', pack: 'nobody', stage: 'observe', title: {en: 'Nobody yet'}, expected: 1, readouts: []}]; d.layers.layers.push({...d.layers.layers[0], key: 'void', pack: 'nobody', state: 'absent', figure: null}); show(d); await wait(); const h = E('nx-packs').innerHTML; console.log(JSON.stringify([h, text(h), h.includes('nobody') || h.includes('Nobody') || h.includes('data-idle')]))""")

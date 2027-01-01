@@ -22,8 +22,9 @@ board.
   scale. What comes next follows the layers, and what your node's own model expects is one line in each day, where there
   was a list of every sensor. The readings of the packs moved to Data, and Now keeps a line for each pack that takes you
   there. A visitor of a community node reads who should take care and what comes next before the layers. If you look after
-  one, Now opens with what needs care: sensors gone silent, a pack that failed, an alert nobody answered. The hours of
-  dust in the day ahead are bars, from 00 to 23. See [Now](docs/site/dashboard.md#the-new-page).
+  one, Now opens with what needs care: sensors gone silent, a pack that failed, and the alerts of the last day in one
+  short sentence each. The sentence of a community node is about the street for you too, as it is for a visitor. The
+  hours of dust in the day ahead are bars, from 00 to 23. See [Now](docs/site/dashboard.md#the-new-page).
 - **1 Jan: the reports open on the new page's own layout.** The place's report and the weekly one are now beside the long
   one, under the same bar, at `/?layout=report#place` and `/?layout=report#week`. The links on the new page go there. If
   you print a house's week, the rooms stay out of the paper. In the long report a figure that stands for a whole year
