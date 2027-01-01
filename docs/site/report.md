@@ -33,7 +33,26 @@ prints on two pages. Writing it sends nothing to anybody, so if somebody should 
 yourself. Somebody who knows your streets can still recognise the place from the drawings, so think about who you
 give it to.
 
-If you change the page, this prints the report from a made-up place and reads the paper for what should not be on it:
+### The page of the reports
+
+Two shorter reports open on the same page, and the links at its top change from one to the other. They have the same
+bar as the rest of the node, and both print.
+
+- **The place**, at `/?layout=report#place`: the reading the node made of its ground and ways to improve it, what it
+  cannot see yet, the forecast for the next days, the layers with their figures, the years the satellite has seen and who to
+  credit. Where the node prints its own PDF every day, **The PDF** opens the last one.
+- **The week**, at `/?layout=report#week`: how many days were bad, hour by hour, and the weeks before. You pick the
+  figure, the sensors and the two lines, and the address keeps what you picked, so you can send it to somebody. On a
+  community node the smoke days are under it.
+
+On a community node set to `SHARE_LEVEL=open` anybody can read these two with no token. In a house the page asks for
+the token, the week names the rooms on your screen, and the paper never does, because printing asks the node for the
+week again without them.
+
+The earlier page still has its own two, at `/?layout=doors#place/report` and `/?layout=doors#data/report`. A public link
+goes on using those, see [Sharing](sharing.md#a-public-link-for-the-report-and-the-wall).
+
+If you change the page, this prints the reports from a made-up place and reads the paper for what should not be on it:
 
 ```bash
 PLAYWRIGHT_ENTRY=file:///path/to/node_modules/playwright/index.mjs node tools/report_check.mjs
@@ -252,8 +271,8 @@ How to write one is on [Packs](packs.md).
 ## Where this leads
 
 This page is the household's report, to the keeper. The weekly report on the air, in the colours of Indonesia's air
-index, is [on Data and in Grafana](grafana.md#the-weekly-report), and the Place report, which a stranger may read on
-a community node, is on [Place](place.md).
+index, is [on its own page](#the-page-of-the-reports) and in [Grafana](grafana.md#the-weekly-report), and the Place report,
+which a stranger may read on a community node, is described on [Place](place.md).
 
 Between reports the node speaks only when a reading crosses a line: [alerts](alerts.md) is how it asks, and
 [channels](channels.md) is where the asking reaches people.

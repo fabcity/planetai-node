@@ -293,7 +293,7 @@ assert 'href="/?layout=setup"' in r and all(w in r for w in ("A_KEY", "off", "on
 assert "Now: off. Proposed: on." in r, ("a card does not say what the setting is and what it would be", r)
 r = streamed(*WORDS, ("proposal", {**SET, "current": None, "proposed": None}), ("done", WHO))
 assert "Now: blank. It can be on, off." in r and "Proposed" not in r, ("a value the node would refuse is shown as one to set", r)
-for tool, args, href in (("act", {"alert_id": 12}, "?layout=doors"), ("place_report", {"register": "paper"}, "?layout=doors#place/report"), ("run_<b>", {}, "/?layout=setup")):
+for tool, args, href in (("act", {"alert_id": 12}, "#now"), ("place_report", {"register": "paper"}, "?layout=report#place"), ("run_<b>", {}, "/?layout=setup")):
     r = streamed(*WORDS, ("proposal", {"tool": tool, "args": args, "setting": None}), ("done", WHO))
     assert f'href="{href}"' in r and "<b>" not in r.replace("<b>quiet", ""), ("a proposal has nothing to press", tool, r)
 r = streamed(("proposal", SET), ("done", WHO))
@@ -958,5 +958,84 @@ const [held] = await NX.kept('mine'); ANSWERS.mine = 'down';
 const [still, late] = await NX.kept('mine', held); console.log(JSON.stringify({held, still, late}));""")
 assert got == {"held": {"n": 1}, "still": {"n": 1}, "late": True}, ("what the second token read goes when the node is silent", got)
 print("  · an answer is kept for the token that got it, also after the first one was refused")
+
+# --- the place's report and the week's, on the same page ---------------------------------------------------------
+def other_page(where, answers, steps, key=True):
+    """The report's page opened at #place or #week, with its scripts in the order the page loads them."""
+    before = (f"ANSWERS = {json.dumps(answers)}; HISTORY[0] = {json.dumps(where)};"
+              + ("STORE.planetai_admin = 'the-word';" if key else "")
+              + "let PRINTED = 0; const SHOWN = []; globalThis.print = () => { PRINTED++; SHOWN.push(document.getElementById('rp-sheet').innerHTML); };"
+              "document.body = { toggleAttribute(k, on) { this[k] = on; } };"
+              "globalThis.history = { replaceState(a, b, to) { HISTORY[STEP] = to.slice(to.indexOf('#')); } };"
+              "const el = id => document.getElementById(id); el('rp-unlock').hidden = true; const settle = () => new Promise(r => setTimeout(r, 20));"
+              "const press = async id => { for (const f of el(id).on.click) await f({ preventDefault() {} }); await settle(); };"
+              "const calls = () => CALLS.map(([path, o, url]) => [path, o.method || 'GET', !!(o.headers || {}).authorization, url || '']);")
+    return node("await fire('DOMContentLoaded'); await settle();" + steps, "next-bar.js", "report.js", "report-place.js", "report-week.js", "next-stack.js", before=before)
+
+
+HOME = {"kind": "home", "node": "Our <b> node", "city": "Somewhere", "place": "Our <b> street", "tz": "UTC", "version": "0.95",
+        "cell": {"id": "8a65", "caption": "the 1.5 ha around the node"}}
+LINE = {"id": "needs", "heading": "What people <b> need", "lines": ["Shade <b> on the walk."]}
+AVENUE = {"id": "a", "title": "Plant <b>", "layer": "Streets", "action": "Build", "why": "It is hot <b>.", "first_step": "One tree <b>.", "with": "them <b>"}
+PLACE = {"health": HOME, "settings": {}, "layers": {"layers": [{**layer("sky", "sky"), "licence": {"credit": "Map makers"}}, layer("soil", "soil", figure=False)]},
+         "place/reading": {"rules": {"sections": [LINE], "avenues": [AVENUE], "blind": [{"what": "Noise <b>", "command": "listen"}]}, "written": None,
+                           "state": "none", "can_write": True, "credits": ["Somebody's map · Map makers", "© Map makers, ODbL"]},
+         "forecast": {"attribution": "The weather office · Somebody's map", "days": []},
+         "earth": {"changes": [{"year_a": 2024, "year_b": 2025, "hectares_over_threshold": 3.2, "radius_m": 1500},
+                               {"year_a": 2016, "year_b": 2025, "hectares_over_threshold": 99, "radius_m": 1500}]},
+         "place/report.pdf": {}}
+SEE = "console.log(JSON.stringify({ html: el('rp-sheet').innerHTML, form: el('rp-unlock').hidden, calls: calls(), ready: document.documentElement.dataset.preport || '', again: el('rp-again').hidden, note: el('rp-status').textContent }));"
+got = other_page("#place", PLACE, SEE)
+assert {c[0] for c in got["calls"]} == {"health", "settings", "layers", "place/reading", "forecast", "earth", "place/report.pdf"}, got["calls"]
+assert all(c[1] == ("HEAD" if c[0] == "place/report.pdf" else "GET") for c in got["calls"]), "the place's report asks the node to write something by itself"
+assert got["ready"] == "ready" and got["again"] is False, got["ready"]
+page = got["html"]
+assert "<b>" not in re.sub(r"<b>([\d.,]+|First step)</b>", "", page), "words from the node are not escaped"
+for want in ("Our &lt;b&gt; street", "What people &lt;b&gt; need", "Plant &lt;b&gt;", "One tree &lt;b&gt;.", "Noise &lt;b&gt;", "8a65", "2024 and 2025", "3.2"):
+    assert want in page, (want, page[:600])
+assert "2016 and 2025" not in page, "a change over several years stands in a table of single years"
+credits = page[page.index("<h2>Sources"):]
+assert credits.count("Map makers") == 1 and credits.count("s map") == 1 and credits.count("The weather office") == 1, credits
+got = other_page("#place", {**PLACE, "health": {**HOME, "kind": "community"}}, SEE, key=False)
+assert got["again"] is True and got["form"] is True, "a visitor is offered the model"
+got = other_page("#place", {**PLACE, "layers": 401}, SEE)
+assert got["html"] == "" and got["form"] is False and "place/reading" not in {c[0] for c in got["calls"]}, "a node that keeps its layers to its people is still asked for the rest"
+got = other_page("#place", {**PLACE, "health": "down"}, SEE)
+assert got["ready"] == "failed" and got["html"] == "" and "did not answer" in got["note"], got
+print("  · the place's report reads what the node already answers, says each source once, and asks for the key when the node does")
+
+WEEKS = json.loads((ROOT / "tests" / "visual" / "weekly-fixture.json").read_text())
+LOOK = ("const weekly = () => calls().filter(c => c[0] === 'weekly').map(c => [c[2], new URL('http://n/' + c[3]).searchParams.get('sensors'), new URL('http://n/' + c[3]).searchParams.get('bad')]);"
+        "const look = () => ({ html: el('rp-sheet').innerHTML, weekly: weekly(), hash: location.hash, rooms: el('rp-rooms').hidden, key: el('rp-rooms').textContent, held: document.body['data-rooms'],"
+        " print: el('rp-print').hidden, printed: PRINTED, form: el('rp-unlock').hidden, asked: calls().map(c => c[0]), note: el('rp-status').textContent });")
+# the node answers the bare week until a sensor is picked; here the picked one each time, which is what the second answer is
+week = {"health": HOME, "settings": {}, "weekly": {**WEEKS["picked"], "node": "Our <b> node"}, "smoke": {"days": [], "months": []}}
+first_ones = ",".join(s["id"] for s in WEEKS["picked"]["sensors"][:WEEKS["picked"]["max_sensors"]])
+got = other_page("#week", week, LOOK + "const a = look(); await press('rp-print'); console.log(JSON.stringify([a, look()]));")
+one, two = got
+assert one["weekly"] == [[True, "", ""], [True, first_ones, ""]], ("the week opens on a list and not on a week", one["weekly"])
+assert "smoke" not in one["asked"] and one["rooms"] is False and one["key"] == "Without the rooms" and one["held"] is True, one
+assert "Our &lt;b&gt; node" in one["html"] and "Our <b>" not in one["html"] and one["print"] is False
+assert f"s={first_ones.replace(',', '%2C')}" in one["hash"] and "wk=2026-11-16" in one["hash"], one["hash"]
+assert two["printed"] == 1 and two["weekly"][2:] == [[False, "", ""], [False, first_ones, ""]] and two["held"] is False, \
+    ("a printed week is asked for with the key, so it may name a room", two["weekly"])
+got = other_page("#week", {**week, "health": {**HOME, "kind": "community"}}, LOOK + "console.log(JSON.stringify(look()));")
+assert got["rooms"] is True and got["held"] is False and not any(c[0] for c in got["weekly"]) and "smoke" in got["asked"], ("a community's week is its visitors' week", got)
+got = other_page("#week?m=pm25&s=out-a&bad=35", week, LOOK + "console.log(JSON.stringify(look()));", key=False)
+assert got["weekly"] == [[False, "out-a", "35"]] and "m=pm25" in got["hash"] and "s=out-a" in got["hash"] and "bad=35" in got["hash"], got["hash"]
+assert got["rooms"] is True, "the rooms are offered to a reader with no key"
+got = other_page("#week", {**week, "weekly": 401}, LOOK + "console.log(JSON.stringify(look()));", key=False)
+assert got["form"] is False and got["html"] == "", "a week kept to the node's people does not say how to open it"
+got = other_page("#week", {**week, "weekly": "down"}, LOOK + "console.log(JSON.stringify(look()));")
+assert "did not answer" in got["note"], got["note"]
+print("  · the week opens on a week, keeps its choices in the address, and is printed from what a stranger may read")
+
+# --- the earlier page is one link away, and no other link of this page goes there ---------------------------------
+FILES = re.findall(r'src="static/([\w.-]+\.js)"', HTML)
+for name in FILES + ["report.js", "report-place.js", "report-week.js", "report.html", "setup.html"]:
+    found = [line.strip() for line in (STATIC / name).read_text().splitlines() if "layout=doors" in line]
+    assert len(found) == (1 if name == "next-core.js" else 0), (name, "leads to the earlier page", found)
+assert HTML.count("layout=doors") == 2, "the new page names the earlier one in its way back and in its foot, and nowhere else"
+print("  · no link of the new page leads to the earlier one, except the one that says so")
 
 print("next page: PASS")

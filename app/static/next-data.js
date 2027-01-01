@@ -34,6 +34,7 @@ const NXData = (() => {
   const stamp = (how, words) => `<span class="nx-stamp" data-p="${esc(how)}">${NXStack.badge(how)} ${esc(words || NX.caps(how))}</span>`;
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const value = (v, dp) => (dp != null ? num(v, dp) : num(v, Math.abs(v) >= 100 || Number.isInteger(Number(v)) ? 0 : Math.abs(v) >= 1 ? 1 : 3));
+  const grouped = v => (/^-?\d+(\.\d+)?$/.test(String(v)) ? num(v, (String(v).split('.')[1] || '').length) : v);   /* a figure already rounded keeps its decimals, and takes its commas */
   const fixed = v => v.toFixed(1);
 
   /* ---- hexagons ---- */
@@ -337,7 +338,7 @@ const NXData = (() => {
       const open = !!more['src-' + s.id], shown = open ? s.rows : s.rows.slice(0, 2);
       return `<li class="nx-d-card" data-colour="${esc(hue.get(s.id))}"><div class="nx-d-ch"><h3><svg class="nx-d-mini" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path class="nx-d-h" data-k="${s.kind === 'map' ? 'quiet' : 'here'}" d="${hex(8, 8, 7)}"/></svg> ${esc(s.name)}</h3>`
         + `<p class="nx-d-ksub nx-d-beat">${esc(BEAT[s.cadence] ? 'read ' + BEAT[s.cadence] : 'read now and then')}</p></div><p class="nx-d-ksub">${esc(dated(s.ts))} ${stamp(s.kind === 'model' ? 'model' : 'held', s.kind === 'map' ? 'CACHED' : NX.caps(s.kind || 'held'))}</p>`
-        + `<dl class="nx-outs">${shown.map(r => `<div><dt>${esc(r.label || kindName(r.metric))}</dt><dd><b>${esc(r.shown != null ? r.shown : value(r.value))}</b> ${esc(r.unit || (metrics()[r.metric] || {}).unit || '')}</dd></div>`).join('')}</dl>`
+        + `<dl class="nx-outs">${shown.map(r => `<div><dt>${esc(r.label || kindName(r.metric))}</dt><dd><b>${esc(r.shown != null ? grouped(r.shown) : value(r.value))}</b> ${esc(r.unit || (metrics()[r.metric] || {}).unit || '')}</dd></div>`).join('')}</dl>`
         + (s.rows.length > 2 ? `<button type="button" class="nx-chip" data-more="src-${esc(s.id)}" aria-expanded="${open}">${open ? 'Show fewer' : `Show ${s.rows.length - 2} more`}</button>` : '') + '</li>';
     };
     const credits = [...new Set(list.map(s => s.credit).filter(Boolean))];
@@ -511,7 +512,7 @@ const NXData = (() => {
       + `<p class="nx-small">One day of it is an open file: <a href="/export?day=${yesterday}">GET /export?day=${yesterday}</a></p><p class="nx-small" id="nx-data-late" role="status" hidden></p></header>`
       + `<nav class="nx-tabs nx-d-jump" aria-label="Parts of Data">${PARTS.map(([k, , short]) => `<a class="nx-tab" data-open="${k}" href="#nx-data-${k}">${short}</a>`).join('')}</nav>`
       + PARTS.map(([k, title], i) => `<section class="nx-mod nx-d-mod" id="nx-data-${k}"><h2 class="nx-mh"><span>${NX.caps(title)}</span><span class="nx-ix">// MOD-0${i + 1}</span>${FOLD.includes(k) ? `<button type="button" class="nx-chip nx-d-open" id="nx-data-open-${k}" data-open="${k}" aria-expanded="false" aria-label="Open ${title}" hidden>Open</button>` : ''}</h2><div class="nx-in" id="nx-data-in-${k}"></div></section>`).join('')
-      + `<ul class="nx-d-more"><li><a href="?layout=doors#data/report">The weekly report</a></li>${kind === 'community' ? '<li><a href="/workbench">The Workbench</a></li>' : ''}</ul>`;
+      + `<ul class="nx-d-more"><li><a href="?layout=report#week">The weekly report</a></li>${kind === 'community' ? '<li><a href="/workbench">The Workbench</a></li>' : ''}</ul>`;
   }
   function part(k) {
     let html = DRAWS[k]();

@@ -381,7 +381,7 @@ async function spoil(browser, node) {
     for (const w of want) if (!said.includes(w)) fail('the check itself', `${name} was not found`);
   }
   for (const [name, [style, want]] of Object.entries({
-    'a link too short for a finger': ['.nx-note a::after { content: none; }', '"Leave this one" gives a finger'],
+    'a link too short for a finger': ['.nx-note a::after { content: none; }', '"Open the earlier page" gives a finger'],
     'a link that covers another': ['.nx-note a::after { inset: -900px 0; }', 'partly under'],
   })) {
     await page.reload(); await page.waitForSelector('.nx-fig b'); await page.addStyleTag({ content: style });

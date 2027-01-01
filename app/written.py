@@ -352,6 +352,13 @@ def _parts(covered: float, ground: float) -> int:
     return min(100, max(0.1, round(100 * covered / ground, 1)))
 
 
+def once(credits: list[str]) -> list[str]:
+    """Each source named one time, in the words it asks for. A line may join several with " · ", and a short credit
+    that stands whole inside a longer one is already given by it."""
+    parts = list(dict.fromkeys(p.strip() for line in credits for p in line.split(" · ") if p.strip()))
+    return [p for p in parts if not any(p != q and re.search(rf"(?<!\w){re.escape(p)}(?!\w)", q) for q in parts)]
+
+
 class _Writer:
     def __init__(self, kind, lang, rooms, layers, issues, doc, cuts, kept, now):
         self.kind, self.lang = kind, lang if lang in ("en", "id") else "en"
@@ -816,7 +823,7 @@ class _Writer:
         with_figure = {x["key"] for x in layers if x["figure"]}
         out += [str((x.get("licence") or {}).get("credit") or "") for x in self.layers if x["key"] in with_figure]
         out += [str(c.get("credit") or "") for c in self.cuts.values()]
-        return list(dict.fromkeys(x for x in out if x))
+        return once(out)
 
     # ------------------------------------------------------------ the report
     def report(self) -> dict:

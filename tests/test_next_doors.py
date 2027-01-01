@@ -72,7 +72,7 @@ def test_unbuilt_door_goes_to_todays_page():
 def test_an_unbuilt_door_keeps_the_rest_of_the_address():
     typed, first, sent = node("""HISTORY[0] = '#place/report'; await wake(); const first = GONE.splice(0); location.hash = '#data/7';
       const typed = GONE.splice(0); NX.go('data/7'); NX.go('map/satellite'); out([typed, first, GONE]);""")
-    assert first == [["replace", "?layout=doors#place/report"]] and typed == [["replace", "?layout=doors#data/7"]], (first, typed)
+    assert first == [["replace", "?layout=report#place"]] and typed == [["replace", "?layout=doors#data/7"]], (first, typed)
     assert sent == [["assign", "?layout=doors#data/7"], ["assign", "?layout=doors#place"]], sent
 
 

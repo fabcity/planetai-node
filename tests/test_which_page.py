@@ -98,7 +98,7 @@ assert '"/ui?layout=doors#place/report"' in printer, "the printer asks for a pag
 setup = (STATIC / "doors-setup.js").read_text()
 assert "UI_PAGE" in setup, "Set up has no row for it"
 html = (STATIC / "next.html").read_text()
-assert 'href="?layout=doors">Leave this one' in html, "Leave this one does not lead to the earlier page"
+assert 'href="?layout=doors">Open the earlier page' in html, "the foot does not lead to the earlier page"
 assert 'id="nx-back"' in html and 'id="nx-backshut"' in html, "the new page does not say where the way back is"
 css = re.sub(r"/\*.*?\*/", "", (STATIC / "next.css").read_text(), flags=re.S)
 for cls in re.search(r'<p class="([^"]+)" id="nx-back"', html)[1].split():

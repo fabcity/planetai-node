@@ -55,7 +55,7 @@ def where(addresses):
 def opens(address, to, parts):
     """What is wrong with where `address` went, or nothing."""
     if to.startswith(("/", "?")):
-        return "" if re.match(r"(\?layout=doors(#|$)|/\?layout=setup(#|$)|/workbench(#|$))", to) else f"goes to {to}"
+        return "" if re.match(r"(\?layout=report#(week|place)(\?|$)|\?layout=doors(#|$)|/\?layout=setup(#|$)|/workbench(#|$))", to) else f"goes to {to}"
     door, *rest = to.split("/")
     if door not in parts:
         return f"opens no door: {to}"
@@ -82,7 +82,7 @@ def test_the_ones_the_page_promises():
     assert not wrong, wrong
     got = where(["#data/report?m=pm25&wk=2026-01-05", "#data/workbench/flash", "#place/report", "#data/d-things",
                  "#node/remember/day/2026-01-01", "#setup/sources", "#setup", "#data/ledger", "#p/abc", "#wall", ""])
-    assert got == ["?layout=doors#data/report?m=pm25&wk=2026-01-05", "/workbench#flash", "?layout=doors#place/report", "node/home",
+    assert got == ["?layout=report#week?m=pm25&wk=2026-01-05", "/workbench#flash", "?layout=report#place", "node/home",
                    "node", "/?layout=setup#sources", "/?layout=setup", "data/ledger", "p/abc", "wall", ""], got
 
 
@@ -96,7 +96,7 @@ def test_an_old_address_opens_its_door():
     log, gone = node(DOORS_BUILT + """HISTORY[0] = '#data/d-things'; await fire('DOMContentLoaded');
       for (const a of ['#garden', '#now/next', '#data/report', '#wall']) location.hash = a; out([LOG, GONE]);""")
     assert log == [["node", "home"], ["now", ""], ["now", "next"], ["wall", ""]], log
-    assert gone == [["replace", "?layout=doors#data/report"]], gone
+    assert gone == [["replace", "?layout=report#week"]], gone
 
 
 def test_a_door_that_did_not_load_opens_todays_page_and_never_this_one():
@@ -147,7 +147,7 @@ def test_an_old_address_leaves_once_and_takes_the_recordings_name_along():
     old = "{'issues/fixtures/a-day': {health: {node: 'Test node'}, issues: {issues: {}}}}"
     shut = "{health: {node: 'Test node'}, layers: 404, issues: {issues: {}}}"
     assert node(DOORS_BUILT + play % ("?fixture=a-day", old, "#data/report?m=pm25")) == [["replace", "?fixture=a-day&layout=doors#data/report?m=pm25"]]
-    assert node(DOORS_BUILT + play % ("", shut, "#place/report")) == [["replace", "?layout=doors#place/report"]]
+    assert node(DOORS_BUILT + play % ("", shut, "#place/report")) == [["replace", "?layout=report#place"]]
     gone = node(DOORS_BUILT + "location.search = '?layout=next&fixture=a-day'; ANSWERS = " + old.replace("issues: {issues", "layers: {layers: []}, issues: {issues")
                 + "; await fire('DOMContentLoaded'); NX.go('#data/report'); location.hash = '#place/report'; NX.go('#setup'); out(GONE);")
     assert gone == [["assign", "?fixture=a-day&layout=doors#data/report"], ["replace", "?fixture=a-day&layout=doors#place/report"], ["assign", "/?layout=setup"]], gone

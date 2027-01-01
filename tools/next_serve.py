@@ -325,6 +325,12 @@ class H(preview.H):
             return self.send(*said)
         return super().do_GET()
 
+    def do_HEAD(self):                            # noqa: N802
+        """Whether the day's PDF is there. This node prints none."""
+        self.send_response(404)
+        self.send_header("content-length", "0")
+        self.end_headers()
+
     def written(self, method):
         """Hand what was sent to the tab that takes it."""
         u = urlparse(self.path)

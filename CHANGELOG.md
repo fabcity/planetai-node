@@ -18,6 +18,11 @@ board.
   paper and dark. Point at one and it tells you its name. On a phone the less used ones are under **more**. A visitor of a
   community node sees **join** where the household sees node. The links you kept still open. See
   [the bar](docs/site/dashboard.md#its-bar).
+- **1 Jan: the reports open on the new page's own layout.** The place's report and the weekly one are now beside the long
+  one, under the same bar, at `/?layout=report#place` and `/?layout=report#week`. The links on the new page go there. If
+  you print a house's week, the rooms stay out of the paper. In the long report a figure that stands for a whole year
+  says the year, and each source is credited once. On Data, the large figures of a source have their commas. See
+  [the page of the reports](docs/site/report.md#the-page-of-the-reports).
 - **1 Jan: the new page draws something from the first moment.** Opening it, you see a small pile of sheets moving while
   the rest arrives, where there was an empty screen with a few loose links. The three squares under it now fill as your
   node answers, and a node that is only slow is called slow. When the page comes up nothing lies over its heading.

@@ -12,6 +12,7 @@ The address `/` opens the new page. The pages a node serves:
 |---|---|
 | `/` | the new page: Now, Map, Place, Data, Node and the Wall, see [The new page](#the-new-page). The default |
 | `/?layout=doors` | the earlier page, with its five doors, Now, Place, Node, Data and Wall. It stays for one more release |
+| `/?layout=report` | the report, with the place's at `#place` and the week's at `#week`, see [The report](report.md#the-page-of-the-reports) |
 | `/?layout=mobile` | the phone page, one column, see [The phone page](#the-phone-page) |
 | `/?layout=classic` | the classic dashboard, with its ladder, its three modes and its six views, see [The classic dashboard](#the-classic-dashboard) |
 
@@ -412,7 +413,7 @@ is more than five minutes old.
 ## The new page
 
 The new page is what `/` opens, with Now, Map, Place, Data, Node and the Wall. The first time, a line at the top says where
-the earlier page is; press **close** and this browser does not show it again. **Leave this one**, at the foot, opens the
+the earlier page is; press **close** and this browser does not show it again. **Open the earlier page**, at the foot, opens the
 earlier page.
 
 ### Its bar
@@ -581,8 +582,8 @@ what can be used and what counts as now, opens a few lines that explain the draw
   it would say if every sensor and source had been silent that long, and it writes nothing. On Now, fresh still means
   the last hour.
 
-The last lines lead to the weekly report, which is on the earlier page, and on a community node also to the Workbench,
-which has its own page at `/workbench`.
+The last lines lead to [the weekly report](report.md#the-page-of-the-reports), and on a community node also to the
+Workbench, which has its own page at `/workbench`.
 
 ### Map
 

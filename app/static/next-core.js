@@ -192,8 +192,11 @@ const NX = (() => {
   const today = (name, rest = []) => '?layout=doors#' + (name === 'map' ? 'place' : [name, ...rest].join('/'));   /* today's map is a part of its Place */
   /* That page knows its sections by the names an address was written with, so a door's address goes over as it is. */
   const earlier = (address, name, rest) => { const [word, ...part] = address.replace(/^#/, '').split('/'); return DOORS.includes(word) ? today(word, part) : today(name, rest); };
-  /* The earlier page goes on playing the recording this one was opened with. */
-  const played = at => (recording() && at.startsWith('?layout=doors') ? at.replace('?', `?fixture=${encodeURIComponent(recording())}&`) : at);
+  /* A recording goes on being played on the earlier page, its reports too: the report page only draws the node itself. */
+  const played = (at, from = '') => {
+    if (!recording() || !/^\?layout=(doors|report)/.test(at)) return at;
+    return (at.startsWith('?layout=report') ? earlier(from, 'now') : at).replace('?', `?fixture=${encodeURIComponent(recording())}&`);
+  };
   /* Set up is a document of its own; a section of it is named after the # */
   const setupAt = rest => '/?layout=setup' + (rest.length ? '#' + rest.join('/') : '');
   const section = name => $('#nx-' + name);
@@ -215,7 +218,7 @@ const NX = (() => {
   }
   /* Addresses that were written before the page had these doors, in a bookmark, a message or the node's own pages. Each
      opens what it opened before, or the nearest door. A target that starts with / is a page of its own. */
-  const WEEKLY = '?layout=doors#data/report', REPORT = '?layout=doors#place/report', BENCH = '/workbench';
+  const WEEKLY = '?layout=report#week', REPORT = '?layout=report#place', BENCH = '/workbench';
   const old = { 'now/next': 'now/next', 'place/figures': 'place', 'place/report': REPORT,
     'node/flow': 'node/flow', 'node/nodes': 'node/around', 'node/cells': 'node/cells', 'node/remember': 'node',
     'data/ledger': 'data/ledger', 'data/dnote': 'data/ledger', 'data/report': WEEKLY, 'data/d-smoke': WEEKLY,
@@ -238,7 +241,7 @@ const NX = (() => {
   function route(person) {
     const hash = location.hash, part = hash.startsWith('#nx-') ? document.getElementById(hash.slice(1)) : null, inside = part && part.closest('.nx-door');
     let at = where(hash);
-    if (/^[/?]/.test(at)) { leaving = true; location.replace(played(at)); if (here.rest) return; at = ''; }       /* replaced, so the back key does not bring a person here again */
+    if (/^[/?]/.test(at)) { leaving = true; location.replace(played(at, hash)); if (here.rest) return; at = ''; }       /* replaced, so the back key does not bring a person here again */
     const [word, ...rest] = at.split('/');
     const name = inside ? inside.id.slice(3) : hash.startsWith('#nx-') ? here.name : DOORS.includes(word) || Object.hasOwn(doors, word) ? word : 'now';   /* a door outside the bar's six: a household's page */
     if (!doors[name]) { leaving = true; location.replace(played(earlier(hash, name, rest))); if (here.rest) return; }
@@ -257,7 +260,7 @@ const NX = (() => {
   function go(address) {
     const to = where(address), [word, ...rest] = to.split('/');
     const away = /^[/?]/.test(to) ? to : DOORS.includes(word) && !doors[word] ? earlier(address, word, rest) : '';
-    if (away) { leaving = true; location.assign(played(away)); } else location.hash = '#' + to;
+    if (away) { leaving = true; location.assign(played(away, address)); } else location.hash = '#' + to;
   }
 
   /* What a tab lacks, and what would bring it, in the same words on every tab. Only what the node said it lacks counts. */
@@ -314,8 +317,8 @@ const NX = (() => {
   /* What the model proposed. The node ran none of it: the card says what it was and opens the place where a person does it. */
   function card(p) {
     const id = (p.args || {}).alert_id;
-    const [head, words, href, go] = p.tool === 'act' ? ['Say what you did' + (id == null ? '' : ` about alert ${id}`), 'The node keeps it in your own words.', '?layout=doors', 'Open the earlier page']
-      : p.tool === 'place_report' ? ['The place report', 'It opens on Place, to print or save as PDF.', '?layout=doors#place/report', 'Open the report']
+    const [head, words, href, go] = p.tool === 'act' ? ['Say what you did' + (id == null ? '' : ` about alert ${id}`), 'The node keeps it in your own words.', '#now', 'Say it on Now']
+      : p.tool === 'place_report' ? ['The place report', 'The place on paper, to print or save as PDF.', REPORT, 'Open the report']
       : p.setting ? [`Change ${p.setting}`, [`Now: ${p.current || 'blank'}.`, p.proposed != null ? `Proposed: ${p.proposed}.` : (p.choices || []).length ? `It can be ${p.choices.join(', ')}.` : '', say(p.leaves), say(p.undo)].filter(Boolean).join(' '), '/?layout=setup', 'Open Set up']
       : [p.tool, 'The model asked for this and the page did not run it.', '/?layout=setup', 'Open Set up'];
     return `<div class="nx-plan"><p><strong>${esc(head)}</strong></p><p>${esc(words)}</p><p><a href="${esc(href)}">${esc(go)}</a></p></div>`;

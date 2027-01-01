@@ -1,11 +1,11 @@
 /* The report's page: the title, the keys that act on it, and one sheet of paper with its parts in order.
    The variables are next-bar.css's and next.css's; on paper the report prints black on white whichever register the screen keeps. */
-.rp-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; max-width: 1080px; margin: 0 auto; padding: 14px 0; }
+.rp-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; max-width: 1080px; margin: 0 auto; padding: 14px 0; }
 .rp-keys { display: flex; flex-wrap: wrap; gap: 8px; }
 .rp-print { box-shadow: inset 0 -3px 0 0 var(--nx-lamp); border: 1px solid var(--nx-amber); }
 .rp-note, .rp-status, #rp-main .nx-unlock { max-width: 1080px; margin: 0 auto 12px; }
 .rp-note, .rp-status { font-size: 14px; color: var(--nx-mute); }
-#rp-rooms[hidden], #rp-again[hidden], #rp-download[hidden], #rp-print[hidden], #rp-note[hidden], #rp-status[hidden], #rp-unlock[hidden], #rp-sheet[hidden] { display: none; }
+#rp-rooms[hidden], #rp-again[hidden], #rp-download[hidden], #rp-print[hidden], #rp-note[hidden], #rp-status[hidden], #rp-unlock[hidden], #rp-sheet[hidden], #rp-pdf[hidden], #rp-whole[hidden] { display: none; }
 
 .rp-sheet { max-width: 1080px; margin: 0 auto; padding: clamp(18px, 4vw, 52px); border: 1px solid var(--nx-wire); background: var(--nx-card); }
 .rp-title h1 { margin-top: 8px; font-size: clamp(30px, 5vw, 52px); letter-spacing: -.02em; }
@@ -75,6 +75,84 @@
   .rp-face { max-width: 260px; }
 }
 
+/* ---- three reports, one page: which one is open ---- */
+.rp-which { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.rp-which a { min-height: 44px; display: inline-flex; align-items: center; color: var(--nx-mute); text-decoration: none; }
+.rp-which a:hover { color: var(--nx-ink); text-decoration: underline; }
+.rp-which a[aria-current] { color: var(--nx-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; }
+a.nx-tool { display: inline-flex; align-items: center; text-decoration: none; }
+
+/* ---- tables: a wide one scrolls inside its own box ---- */
+.rp-wide { position: relative; overflow-x: auto; margin: 10px 0; }
+.rp-table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.rp-table th, .rp-table td { text-align: left; vertical-align: top; padding: 9px 12px 9px 0; border-bottom: 1px solid var(--nx-hair); }
+.rp-table thead th { font: 400 12px/1.4 var(--mono); color: var(--nx-mute); vertical-align: bottom; }
+.rp-table tbody th { font-weight: 600; }
+.rp-table td, .rp-table td b { font-family: var(--mono); font-size: 14px; }
+.rp-table .rp-small { font-size: 12px; }
+.rp-table .n { text-align: right; }
+.rp-table .worse { font-weight: 700; }
+.rp-short { max-width: 520px; }
+.rp-many td, .rp-many th { white-space: nowrap; }
+.rp-many thead th { white-space: normal; vertical-align: bottom; }
+.rp-off { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* ---- the week ---- */
+.rp-sheet {
+  --aqi-0: #3DAE57; --aqi-0-ink: #111111; --aqi-1: #2563C9; --aqi-1-ink: #FFFFFF; --aqi-2: #F2C230; --aqi-2-ink: #111111;
+  --aqi-3: #C8331F; --aqi-3-ink: #FFFFFF; --aqi-4: #111111; --aqi-4-ink: #FFFFFF;
+}
+.aqi-0 { background: var(--aqi-0); color: var(--aqi-0-ink); } .aqi-1 { background: var(--aqi-1); color: var(--aqi-1-ink); }
+.aqi-2 { background: var(--aqi-2); color: var(--aqi-2-ink); } .aqi-3 { background: var(--aqi-3); color: var(--aqi-3-ink); }
+.aqi-4 { background: var(--aqi-4); color: var(--aqi-4-ink); }
+/* the fifth band is black, so on the dark page it needs an edge to be seen */
+[data-theme="dark"] .aqi-4 { box-shadow: inset 0 0 0 1px var(--nx-ink); }
+.rp-pick { padding: 14px 0 18px; border-bottom: 1px solid var(--nx-hair); }
+.rp-set { display: flex; flex-wrap: wrap; gap: 12px 16px; }
+.rp-set label, .rp-find { display: grid; gap: 4px; font-size: 13px; color: var(--nx-mute); }
+.rp-pick select, .rp-pick input:not([type=checkbox]) { min-height: 44px; min-width: 96px; max-width: 100%; padding: 0 10px; font: 400 16px/1.2 inherit; font-family: inherit; color: var(--nx-ink); background: var(--nx-card); border: 1px solid var(--nx-wire); border-radius: 0; }
+.rp-set input { width: 104px; }
+.rp-who { margin-top: 14px; }
+.rp-who summary, .rp-all summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.rp-find { max-width: 420px; margin-bottom: 8px; }
+.rp-who fieldset { border: 0; margin: 0; padding: 6px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 0 16px; }
+.rp-who legend { font: 400 12px/1.4 var(--mono); color: var(--nx-mute); padding: 0; }
+.rp-who fieldset label { min-height: 44px; display: flex; align-items: center; gap: 8px; }
+.rp-who fieldset label[hidden] { display: none; }
+.rp-who input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--nx-ink); }
+.rp-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 28px; padding: 22px 0; }
+.rp-tiles div { border-top: 2px solid var(--nx-ink); padding-top: 8px; }
+.rp-tiles b { display: block; font: 400 clamp(22px, 3.2vw, 34px)/1.15 var(--mono); overflow-wrap: anywhere; }
+.rp-tiles span { font-size: 14px; color: var(--nx-mute); }
+.rp-week { min-width: 560px; }
+.rp-week tbody th { min-width: 150px; }
+.rp-week td.rp-blk { text-align: center; border: 2px solid var(--nx-ground); padding: 9px 4px; }
+.rp-week td:last-child, .rp-week thead th:last-child { padding-left: 12px; }
+.rp-blk span { color: inherit; }
+.rp-blk.none { color: var(--nx-mute); }
+.rp-blk.plain { background: var(--nx-card); }
+.rp-blk.bad { font-weight: 700; text-decoration: underline; }
+.rp-blk.edge span::after { content: "\25AA"; font-size: 10px; vertical-align: super; margin-left: 2px; }
+.rp-key { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; margin: 10px 0 4px; }
+.rp-dot { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; border: 1px solid var(--nx-wire); }
+.rp-smalls { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 18px 28px; }
+.rp-small-one { margin: 0; break-inside: avoid; }
+.rp-small-one figcaption { font-size: 14px; font-weight: 600; }
+.rp-small-one svg { display: block; width: 100%; height: auto; }
+.rp-small-one text { font: 11px var(--mono); fill: var(--nx-mute); }
+.rp-small-one .under { fill: var(--nx-mute); } .rp-small-one .over { fill: var(--nx-ink); }
+.rp-small-one .thin { fill: none; stroke: var(--nx-mute); stroke-width: 1; stroke-dasharray: 2 2; }
+.rp-small-one .ln { stroke: var(--nx-ink); stroke-width: 1; stroke-dasharray: 4 3; } .rp-small-one .ax { stroke: var(--nx-wire); }
+.rp-small-one .hr { fill: none; stroke: var(--nx-ink); stroke-width: 1.5; }
+.rp-smoke { min-width: 520px; }
+.rp-smoke tbody th { white-space: nowrap; }
+.rp-days { display: grid; grid-template-columns: repeat(31, minmax(8px, 1fr)); gap: 2px; max-width: 620px; }
+.rp-days i { aspect-ratio: 1; border: 1px solid var(--nx-wire); }
+.rp-days i.no { border-color: transparent; }
+.rp-days i.smoke, .rp-dot.smoke { background: var(--nx-ink); border-color: var(--nx-ink); }
+.rp-days i.unheard, .rp-dot.unheard { border-style: dashed; }
+@media (max-width: 760px) { .rp-tiles { grid-template-columns: 1fr; gap: 14px; } .rp-keys { width: 100%; } }
+
 @page { margin: 9mm 11mm 13mm; }
 @media print {
   :root, [data-theme="dark"] {
@@ -86,7 +164,11 @@
   }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { padding: 0; font-size: 8.5pt; line-height: 1.35; }
-  .rp-top, .rp-note, .rp-status, #rp-unlock { display: none; }
+  .rp-top, .rp-note, .rp-status, #rp-unlock, .rp-pick, .rp-screen { display: none; }
+  .rp-wide { overflow: visible; }
+  .rp-many { font-size: 9px; } .rp-many td, .rp-many th { white-space: normal; padding-right: 6px; font-size: 9px; }
+  .rp-blk, .rp-dot, .rp-days i { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .rp-table tr { break-inside: avoid; }
   .rp-sheet { max-width: none; padding: 0; border: 0; }
   .rp-title h1 { margin-top: 2px; font-size: 20pt; }
   .rp-part { margin-top: 10px; padding-top: 6px; }

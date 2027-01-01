@@ -13,6 +13,8 @@
 <script defer src="static/next-pile.js"></script>
 <script defer src="static/next-bar.js"></script>
 <script defer src="static/report.js"></script>
+<script defer src="static/report-place.js"></script>
+<script defer src="static/report-week.js"></script>
 <script defer src="static/next-stack.js"></script>
 </head>
 <body>
@@ -50,12 +52,16 @@
   <div id="nx-list"></div>
 </dialog>
 <!-- /bar -->
-<div class="rp-top">
-  <div class="rp-keys">
-    <button type="button" class="nx-tool" id="rp-rooms" hidden>Without the rooms</button>
+<div class="rp-top"><nav class="rp-which" aria-label="Reports">
+  <a href="#place">The place</a>
+  <a href="#week">The week</a>
+  <a href="#" id="rp-whole">The whole report</a>
+</nav><div class="rp-keys">
+  <button type="button" class="nx-tool" id="rp-rooms" hidden>Without the rooms</button>
     <button type="button" class="nx-tool" id="rp-again" hidden>Write it again</button>
     <button type="button" class="nx-tool" id="rp-download" hidden>Download the text</button>
-    <button type="button" class="nx-tool rp-print" id="rp-print" hidden>Print, or save as PDF</button>
+    <a class="nx-tool" id="rp-pdf" href="place/report.pdf" hidden>The PDF</a>
+  <button type="button" class="nx-tool rp-print" id="rp-print" hidden>Print, or save as PDF</button>
   </div>
 </div>
 <main id="rp-main">
