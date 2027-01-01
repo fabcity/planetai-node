@@ -126,6 +126,15 @@ def test_eight_characters_on_every_sheet_before_any_script():
     assert re.search(r"(?m)^\.first \.nx-load-s i \{[^}]*animation: nx-load-fall", css), "the characters of the first drawing do not move"
 
 
+def test_a_sheet_is_down_before_the_next_character_starts_over_it():
+    css = (STATIC / "next-loading.css").read_text()
+    climbs = re.findall(r"(?m)^@keyframes nx-load-climb-[a-g] .*", css)
+    assert len(climbs) == 7
+    for line in climbs:                                                     # a sheet climbs in 1500 ms, a character starts at 1000
+        at = [float(p) * 15 for p in re.findall(r"([\d.]+)% \{", line)]
+        assert any(999.99 < ms <= 1000 for ms in at) and not any(1000 < ms < 1001 for ms in at), at
+
+
 def test_characters_come_to_a_layer_with_a_figure_and_go_when_its_drawing_is_there():
     seen, left = node("""
       LAYERS = [ONE('sky'), ONE('heat', { figure: null }), ONE('satellite', { drawing: { kind: 'outlines', href: '/layers/satellite/shape' } }), ONE('soil')]; node();

@@ -11,6 +11,9 @@ function watch() {
     const root = document.querySelector('.nx-load'), now = performance.now();
     if (!root) { if (seen.shown && !seen.gone) seen.gone = now; return; }
     seen.shown ||= now;
+    /* a page on its way arrives piece by piece: the drawing is read once its last piece is there, or the page is and it never came */
+    const say = root.querySelector('.nx-load-say');
+    if (!say) { if (document.readyState !== 'loading') note('the drawing has no words under its pile'); return; }
     if (root.getAttribute('aria-hidden') !== 'true') note('the drawing is read aloud');
     if (document.activeElement && document.activeElement !== document.body && document.activeElement.id !== 'nx-again') note('the drawing moved the focus');
     // from the first paint on: before it the styles are still arriving and the screen is empty
@@ -18,11 +21,11 @@ function watch() {
     const back = root.querySelector('.nx-load-back');
     if (root.style.clipPath || back?.style.clipPath.startsWith('inset')) note('an edge cuts through the page under the drawing');
     /* the page is seen through the drawing only once the box is gone or has found its place on the page */
-    if (root.style.opacity && +root.style.opacity < 1 && +root.querySelector('.nx-load-scr').style.opacity !== 0) note('the closing box covers the page');
+    if (root.style.opacity && +root.style.opacity < 1 && +root.querySelector('.nx-load-scr')?.style.opacity !== 0) note('the closing box covers the page');
     /* the characters: inside the dark screen, at rest only on a layer with an answer, and gone before the pile leaves */
     const scr = root.querySelector('.nx-load-scr')?.getBoundingClientRect(), named = root.querySelector('.nx-load-n'), pile = [...root.querySelectorAll('.nx-load-s')];
     seen.named ||= named ? now : 0;
-    const open = named && root.querySelector('.nx-load-say').style.visibility !== 'hidden';
+    const open = named && say.style.visibility !== 'hidden';
     const list = open ? [...NX.data.layers.layers].reverse() : [];
     // from the first paint on here too: a character without its style yet lies anywhere, and nobody sees it
     if (performance.getEntriesByType('paint').length) pile.forEach((sheet, i) => {
@@ -39,7 +42,7 @@ function watch() {
     const names = [...root.querySelectorAll('.nx-load-n')];
     seen.names = Math.max(seen.names, names.length);
     /* the list stands still while the pile opens; on their way to the page the names pass where they like */
-    if (!root.querySelector('.nx-load-back') || root.style.clipPath || root.querySelector('.nx-load-say').style.visibility === 'hidden') return;
+    if (!root.querySelector('.nx-load-back') || root.style.clipPath || say.style.visibility === 'hidden') return;
     if (names.length) seen.opened.push(root.querySelectorAll('.nx-load-s:not(.wait)').length);
     const boxes = names.map(n => n.getBoundingClientRect()).sort((a, b) => a.top - b.top);
     if (boxes.some(b => b.left < 0 || b.right > innerWidth || b.top < 0 || b.bottom > innerHeight)) note('a name is off the screen');
@@ -60,6 +63,7 @@ const CHANGED = {
   high: ['next-loading.js', '(c.h * (c.own === undefined ? gap : c.own))', '(c.h * 9)'],
   anywhere: ['next-loading.js', 'if (!l.figure || !drawing(l)) return read(i);', ''],
   none: ['next-loading.js', 'if (!l.figure || !drawing(l)) return read(i);', 'return read(i);'],
+  silent: ['', '<div class="nx-load-say">', '<div>'], // the page itself, at /
 };
 export const spoils = {
   'nothing drawn before the scripts': ["sessionStorage.setItem('wrong', 'late')", 'nothing is drawn'],
@@ -69,6 +73,7 @@ export const spoils = {
   'characters that fall from outside the screen': ["sessionStorage.setItem('wrong', 'high')", 'outside the dark screen'],
   'characters on a layer with no answer': ["sessionStorage.setItem('wrong', 'anywhere')", 'no answer for'],
   'layers that fill with no characters': ["sessionStorage.setItem('wrong', 'none')", 'no characters come down'],
+  'a drawing with no words': ["sessionStorage.setItem('wrong', 'silent')", 'no words under its pile'],
   'a drawing that takes the focus': ["sessionStorage.setItem('wrong', 'focus')", 'moved the focus'],
   'a drawing that moves what is on the screen': ["sessionStorage.setItem('wrong', 'moved')", 'moved things'],
 };
@@ -82,7 +87,7 @@ export async function run(page) {
     const [file, was, is] = CHANGED[wrong];
     await context.route(u => u.pathname.endsWith(`/${file}`), async route => {
       const res = await route.fetch(), body = await res.text();
-      if (!body.includes(was)) said.push(`${file} no longer holds what this check changes in it`);
+      if (!body.includes(was)) said.push(`${file || 'the page'} no longer holds what this check changes in it`);
       await route.fulfill({ response: res, body: body.replace(was, is) });
     });
   };
@@ -105,6 +110,9 @@ export async function run(page) {
     await change(context);
     await p.route(/\.js(\?|$)/, r => wrong === 'late' ? r.fulfill({ contentType: 'text/javascript', body: "document.getElementById('nx-load')?.remove()" }) : r.abort());
     await p.goto(`${base}/?layout=next`);
+    /* the whole page is in: a piece that is not there now was never sent, and the script cannot play the drawing without it */
+    const lacks = await p.evaluate(() => document.getElementById('nx-load') ? [['.nx-load-scr', 'dark screen'], ['.nx-load-say', 'words under its pile']].filter(([c]) => !document.querySelector(`#nx-load ${c}`)).map(([, name]) => name) : []);
+    if (lacks.length) { await context.close(); return { lacks }; }
     /* Eight readings in two seconds, and three of them have to differ. A machine that is held up can read the same moment of
        the climb each time, so a round that saw too little is read again, seven times at most, with other steps between. */
     let poses = [], chars = new Set(), first = null;
@@ -129,7 +137,9 @@ export async function run(page) {
     await context.close();
     return { sheets: JSON.parse(first).length, poses: new Set(poses).size, chars: chars.size, loose, wide };
   };
-  const [moving, pose] = [await early(), await early({ reducedMotion: 'reduce' })];
+  const moving = await early();
+  if (moving.lacks) return moving.lacks.map(name => `the drawing has no ${name}`);
+  const pose = await early({ reducedMotion: 'reduce' });
   if (!moving.sheets || !pose.sheets) said.push('nothing is drawn before the scripts are in');
   else {
     if (moving.poses < 3) said.push('the first drawing does not move');
