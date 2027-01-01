@@ -106,6 +106,7 @@ def test_a_retired_route_the_new_page_calls_fails():
     fails(node("fetch('/rho')", "NX.get('rho')", retired=line), "/rho", "still calls")
     fails(node("fetch('/rho')", "'days rho'.split(' ').map(ask)", retired=line), "/rho", "still calls")
     fails(node("fetch('/rho')", "", setup="get('rho')", retired=line), "/rho", "still calls")
+    fails(node("fetch('/rho')", "const rho = await read('rho');", retired=line), "/rho", "still calls")
 
 
 if __name__ == "__main__":

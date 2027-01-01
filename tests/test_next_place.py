@@ -338,7 +338,12 @@ def no_key_says_figures():
     for label in re.findall(r"<(?:button|a)\b[^>]*>(.*?)</(?:button|a)>", got, re.S):
         assert "figure" not in label.lower(), label
     assert "<b>Warung" not in got and "Buildings <b>" not in got, "the node's words are escaped"
-    assert 'href="?layout=doors#place/report"' in got
+    assert 'href="?layout=report#place"' in got
+
+
+def a_key_opens_the_whole_report_and_a_reader_gets_the_place():
+    for token, href in ((True, "?layout=report"), (False, "?layout=report#place")):
+        assert node("await wake(); out(el('nx-place-report').href);", token=token) == href
 
 
 def an_address_opens_the_same_thing():

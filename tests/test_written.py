@@ -180,6 +180,7 @@ for kind, lang, rooms in BOTH:
     before = copy.deepcopy((given, b))
     r = report(kind, lang, rooms, issues=b, layers=given)
     tag = f"{kind}/{lang}/{rooms}"
+    check(not [(a, c) for i, a in enumerate(r["credits"]) for j, c in enumerate(r["credits"]) if i != j and a in c], f"{tag}: a credit is given twice")
     check(list(r) == ORDER, f"{tag}: the parts in order: {list(r)}")
     check(r["schema"] == "report-v1" and r["kind"] == kind and r["lang"] == lang and r["tz"] == TZ, f"{tag}: what it says it is")
     check(r["rooms"] is (rooms and kind == "home"), f"{tag}: rooms counts only in a house")
@@ -236,6 +237,9 @@ def numbers(text):
         text = re.sub(pattern, " ", text)
     return [float(n.replace(",", "")) for n in re.findall(r"(?<![\w.])\d[\d,]*(?:\.\d+)?", text)]
 
+
+check(written.once(["A · B", "B", "© OSM contributors", "map: © OSM contributors, ODbL", "ESA · A"])
+      == ["A", "B", "map: © OSM contributors, ODbL", "ESA"], "each credit is given once, in its fullest words")
 
 for kind, lang, rooms in BOTH:
     b = body()

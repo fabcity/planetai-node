@@ -95,6 +95,9 @@ There is a second dashboard in the PLANETAI folder, "Weekly sensor report", and 
 sensor went over a high value on those days, and whether the place is stable or getting better. The report answers
 that for any metric and any sensors the node holds.
 
+The node draws the same week without Grafana, at `/?layout=report#week`, see
+[The page of the reports](report.md#the-page-of-the-reports).
+
 There are four pickers at the top: the metric, one or more sensors, and two lines.
 
 | picker | starts at | what it sets |

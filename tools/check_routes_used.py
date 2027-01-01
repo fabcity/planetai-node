@@ -13,7 +13,7 @@ COMMENT = re.compile(r"(?<![\w'\"/])/\*.*?\*/|(?m:^\s*//[^\n]*)|<!--.*?-->", re.
 PIECE = re.compile(r"\$\{(?:[^{}]|\{[^{}]*\})*\}")
 JOINED = re.compile(r"""(['"`])\s*\+\s*(?:[\w.$\[\]]|\((?:[^()]|\([^()]*\))*\))+\s*\+\s*\1""")
 PATH = re.compile(r"""(?<=['"`\0])/?[a-z][\w./\0-]*(?=['"`?#\0 ]|$)""", re.M)
-CALL = re.compile(r"""\b(?:fetch|doorsFetch|get|ask|soft|send|file)\(\s*(?:'[A-Z]+',\s*)?['"`]$""")
+CALL = re.compile(r"""\b(?:fetch|doorsFetch|get|ask|soft|send|file|read)\(\s*(?:'[A-Z]+',\s*)?['"`]$""")
 TABLE = re.compile(r"const \w*ROUTES\w* = \{.*?\n\};", re.S)
 EACH = re.compile(r"\[(?:\s*'[\w/.-]+'\s*,?)+\]\.map\(\s*\w+\s*=>\s*(?:\w+Fetch|fetch|get|ask|soft)\(")       # words handed to a fetch
 WORDS = r"""['"`]([a-z][\w./-]*(?: [a-z][\w./-]*)*)['"`]"""
@@ -69,7 +69,7 @@ def check(root=ROOT):
     static, known = root / "app" / "static", routes(root)
     today = [f for f in [*static.glob("doors*.js"), *static.glob("doors.html")] if f.name != "doors-setup.js"]
     new = [*static.glob("next*.js"), *static.glob("next.html"), *static.glob("setup*.js"), *static.glob("setup.html"),
-           *static.glob("doors-setup.js"), *static.glob("report.js")]
+           *static.glob("doors-setup.js"), *static.glob("report*.js")]
     gone, used = retired(root), calls(new, known)
     out = [f"{r} is called by today's page and by no file of the new page or Set up, and docs/retired.md has no line for it"
            for r in sorted(calls(today, known) - used - set(gone))]

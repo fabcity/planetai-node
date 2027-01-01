@@ -130,6 +130,14 @@ def test_the_nodes_own_words_name_a_reading_and_a_rule_and_colour_it():
     assert "<dt>built</dt><dd><b>91</b> %</dd>" in age and "<dt>crop frac</dt>" in age and "0.906" not in age, age
 
 
+def test_a_plain_count_in_a_source_card_has_its_commas():
+    age = node("""ANSWERS.observations = ['12345', '0.5', '1,234', '-4567.80'].map((shown, i) => (
+        {sensor_id: 'm' + i, name: 'Map ' + i, kind: 'map', metric: 'n' + i, value: 1, ts: AS_OF, label: 'n' + i, unit: '', shown}));
+      await wake(); out(html('age'));""")
+    got = dict(re.findall(r"<dt>(n\d)</dt><dd><b>([^<]*)</b>", age))
+    assert got == {"n0": "12,345", "n1": "0.5", "n2": "1,234", "n3": "-4,567.80"}, got
+
+
 def test_back_from_went_quiet_puts_the_page_as_it_was():
     before, during, after, asked_for = node("""const awake = ANSWERS.layers;
       const asleep = {as_of: '2026-10-07T11:00:00Z', kind: 'home', layers: [layer('air', {time: {at: AS_OF, status: 'due', this_hour: false, beat: 'PT1H'}})]};

@@ -2663,6 +2663,7 @@ What answers without a token depends on SHARE_LEVEL, which the household sets. A
 # household LAN, and a path parameter that reaches the filesystem is the usual way that ends badly.
 COMPANIONS = {
     "report.js": (STATIC / "report.js", "application/javascript"),
+    "report-place.js": (STATIC / "report-place.js", "application/javascript"), "report-week.js": (STATIC / "report-week.js", "application/javascript"),
     "report.css": (STATIC / "report.css", "text/css"),
     "node-ground.svg": (STATIC / "node-ground.svg", "image/svg+xml"),
     "jetbrains-mono-latin.woff2": (STATIC / "fonts" / "jetbrains-mono-latin.woff2", "font/woff2"),

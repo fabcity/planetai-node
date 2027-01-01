@@ -1,5 +1,6 @@
-/* The report's page. It asks the node for one thing, POST /report/write, and draws what that answer holds;
-   what its bar says comes from /health and /settings.
+/* The reports' page. The whole report asks the node for one thing, POST /report/write, and draws what that answer
+   holds; what its bar says comes from /health and /settings. The place and the week are in report-place.js and
+   report-week.js, and are made of readings the node already answers.
    Every word and figure on it is the node's; the script sets them out and draws the shapes it was sent.
    The first block is the little that next-stack.js, which draws the sheets, expects to find. */
 const NX = (() => {
@@ -41,8 +42,17 @@ const NX = (() => {
   const FULL = { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' };
   const SHORT = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
   const DAY = { day: 'numeric', month: 'long', year: 'numeric' };
+  /* Two moments in words. Whole days lose their hours and the end is the last day in it, and a span over more than one
+     year says which years: 1 Jan 2025 to 31 Dec 2025. */
+  const between = (from, to) => {
+    const clock = { hour: '2-digit', minute: '2-digit' }, whole = [from, to].every(x => ['', '00:00'].includes(at(x, clock)));
+    const last = whole && to.length > 10 && to !== from ? new Date(new Date(to).getTime() - 1).toISOString() : to;
+    const year = x => at(x, { year: 'numeric' }), asked = { ...(whole ? { day: 'numeric', month: 'short' } : SHORT), ...(year(from) === year(last) && !whole ? {} : { year: 'numeric' }) };
+    const [a, b] = [at(from, asked), at(last, asked)];
+    return a === b ? a : `${a} to ${b}`;
+  };
   const when = t => {
-    const span = t.from && t.to ? `${at(t.from, SHORT)} to ${at(t.to, SHORT)}` : at(t.at || t.due || t.from, SHORT);
+    const span = t.grain === 'year' && t.word ? '' : t.from && t.to ? between(t.from, t.to) : at(t.at || t.due || t.from, SHORT);
     return [t.word, span].filter(Boolean).join(' · ');
   };
 
@@ -163,9 +173,9 @@ const NX = (() => {
 
   /* The foot of every printed page: which report it is, when it was written and the page number. A browser that
      does not take words in the page margin prints without it. */
-  const foot = () => {
+  const foot = (title = `Report of ${KINDS[report.kind] || 'a node'}, written ${at(report.written_at, FULL)}`) => {
     if (typeof CSSStyleSheet !== 'function' || !document.adoptedStyleSheets) return;
-    const said = `Report of ${KINDS[report.kind] || 'a node'}, written ${at(report.written_at, FULL)}`.replace(/["\\]/g, '');
+    const said = title.replace(/["\\]/g, '');
     const css = new CSSStyleSheet();
     try {
       css.replaceSync(`@page { @bottom-left { content: "${said}"; font: 8pt sans-serif; } @bottom-right { content: counter(page) " of " counter(pages); font: 8pt sans-serif; } }`);
@@ -241,23 +251,44 @@ const NX = (() => {
     const asked = list(set.runtime).find(x => x.key === 'UI_ASK'), on = String((asked || {}).value || '').trim();
     NXBar.say({ name: h.node, city: h.city });
     NXBar.reader(h.kind, !token());
+    $('rp-whole').hidden = h.kind === 'community' && !token() && !!pages[which];   // a visitor cannot ask for it
     NXBar.asks(!!asked && !on.startsWith('\u2022') && on !== 'off');
   }
 
+  /* What the other two reports are drawn with. Each is a file of its own and gives NXReport.pages its name. */
+  const sheetOf = html => { $('rp-sheet').innerHTML = html; $('rp-sheet').hidden = false; };
+  const zone = (tz, kind) => { report = { ...(report || {}), tz, kind }; };
+  const ask = async (path, opt = {}) => {
+    const sent = opt.open ? '' : token(), head = { ...(opt.body ? { 'content-type': 'application/json' } : {}), ...(sent ? { authorization: 'Bearer ' + sent } : {}) };
+    const answer = await fetch(path, { method: opt.method || 'GET', headers: head, body: opt.body });
+    if (sent && (answer.status === 401 || answer.status === 403) && !refused.has(sent)) { refused.add(sent); return ask(path, opt); }
+    return answer;
+  };
+  const read = (path, opt) => ask(path, opt).then(r => (r.ok ? r.json() : null)).catch(() => null);
+  const locked = () => { $('rp-unlock').hidden = false; status('This report is for the people of this place. It needs one of the node\u2019s words.'); };
+  const pages = {};
+  window.NXReport = { $, list, at, between, when, esc, num, badge, lines, part, token, ask, read, status, sheet: sheetOf, locked, zone, foot, pages, DAY, FULL };
+
+  /* Three reports, one page. The address says which after its #: nothing is the whole report, written when it is asked
+     for; place and week are made of what the node already answers, so they need no key. */
+  const [, which = '', rest = ''] = /^#?([a-z]*)(?:\?(.*))?$/.exec(location.hash) || [];
+
   document.addEventListener('DOMContentLoaded', () => {
+    addEventListener('hashchange', () => location.reload());
     bar();
-    $('rp-again').addEventListener('click', () => write());
-    $('rp-rooms').addEventListener('click', () => write(!rooms));
+    for (const a of document.querySelectorAll('.rp-which a')) if ((a.hash || '#').slice(1) === (pages[which] ? which : '')) a.setAttribute('aria-current', 'page');
+    if (!pages[which]) $('rp-again').addEventListener('click', () => write());
+    if (!pages[which]) $('rp-rooms').addEventListener('click', () => write(!rooms));
     $('rp-download').addEventListener('click', download);
-    $('rp-print').addEventListener('click', () => print());
+    if (!pages[which]) $('rp-print').addEventListener('click', () => print());
     $('rp-unlock').addEventListener('submit', ev => {
       ev.preventDefault();
       const admin = $('rp-admin').value.trim(), act = $('rp-act').value.trim();
       if (admin) keep('planetai_admin', admin);
       if (act) keep('planetai_act', act);
       refused.clear();
-      return write();
+      return pages[which] ? location.reload() : write();
     });
-    return write();
+    return pages[which] ? pages[which](rest) : write();
   });
 })();

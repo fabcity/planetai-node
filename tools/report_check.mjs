@@ -6,7 +6,9 @@
    A house is printed twice, with its rooms and without them. The paper is opened with pdftotext and pdftocairo
    (poppler): no room name in a report that has none, no sensor id, no number near the made-up coordinates, no cell id,
    and every point of a drawing inside its frame. The page may ask the node for its own files and POST /report/write
-   and nothing else. Last, the report is spoiled on purpose, and every spoiling has to be found.
+   and nothing else. The place's report and the week are printed too, from a house and from a community: the week is
+   read with its rooms on the screen and printed without them, and each asks only for the reads it draws. Last, the
+   reports are spoiled on purpose, and every spoiling has to be found.
 
    PLAYWRIGHT_ENTRY names the browser, as in tools/next_check.mjs. Without it nothing is checked, and the last line says so. */
 import { execFileSync, spawn } from 'node:child_process';
@@ -113,19 +115,64 @@ function drawings(pdf, pages, found, names) {
   if (!names.length || !shapes) found.push(`the paper shows ${seen.size} of ${names.length} drawings and ${shapes} shapes, so the drawings were not looked at`);
 }
 
-function read(pdf, found, { packs, roomless, names }) {
+function words(pdf, found, { least, most, roomless, cell }) {
   const pages = Number(/^Pages:\s+(\d+)/m.exec(execFileSync('pdfinfo', [pdf], { encoding: 'utf8' }))[1]);
-  const [least, most] = PAGES[packs];
   if (pages < least || pages > most) found.push(`${pages} pages, where ${least} to ${most} were expected`);
   const text = execFileSync('pdftotext', [pdf, '-'], { encoding: 'utf8' });
   if (roomless) for (const r of ROOMS) if (text.includes(r)) found.push(`names the room ${r}`);
   for (const id of SENSORS) if (text.includes(id)) found.push(`shows the sensor id ${id}`);
-  if (/\b8[0-9a-f]{14}\b/i.test(text)) found.push('shows a cell id');
+  if (!cell && /\b8[0-9a-f]{14}\b/i.test(text)) found.push('shows a cell id');
   const near = (text.match(/\d+\.\d+/g) || []).filter(x => Math.abs(x - 21.5) < 0.6 || Math.abs(x - 80.3) < 0.6);
   if (near.some(x => x.split('.')[1].length > 1)) found.push(`shows a number near the made-up coordinates: ${near.join(' ')}`);
-  drawings(pdf, pages, found, names);
   return { pages, text };
 }
+
+function read(pdf, found, { packs, roomless, names }) {
+  const got = words(pdf, found, { least: PAGES[packs][0], most: PAGES[packs][1], roomless });
+  drawings(pdf, got.pages, found, names);
+  return got;
+}
+
+/* what the place's report and the week may ask the node for, besides the page's own files */
+const ASKS = { place: /^(GET (layers|place\/reading|forecast|earth)|HEAD place\/report\.pdf)$/, week: /^GET (weekly\?[^ ]*|smoke)$/ };
+
+/* The place's report or the week, with a key in the browser, printed as the print button leaves it. `tell` writes over
+   an answer of the node: it is given the address, whether a key was sent, and the answer. */
+async function other(browser, base, { name, which, kind, tell }) {
+  const found = Object.assign([], { name }), asked = [], sizes = [];
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  page.on('pageerror', e => found.push(`threw: ${e.message}`));
+  page.on('request', r => { if (!r.url().startsWith('data:') && !r.url().startsWith('blob:')) asked.push(`${r.method()} ${r.url().startsWith(base) ? r.url().slice(base.length) : r.url()}`); });
+  await page.addInitScript(() => { localStorage.setItem('planetai_admin', 'made-up'); window.print = () => { window.printed = true; }; });
+  await page.route(/\/(weekly|place\/reading)(\?|$)/, async route => {
+    const keyed = !!route.request().headers().authorization, answer = await route.fetch();
+    await route.fulfill({ response: answer, body: tell(new URL(route.request().url()).pathname, keyed, await answer.text()) });
+  });
+  await page.goto(`${base}?layout=report#${which}`);
+  await page.waitForSelector('#rp-sheet:not([hidden])', { timeout: 15000 });
+  if (which === 'week' && kind === 'home' && !(await page.innerText('#rp-sheet')).includes(ROOMS[0])) found.push('names no room on the screen, so the room check proves nothing');
+  await page.click('#rp-print');
+  await page.waitForFunction(() => window.printed, null, { timeout: 15000 });
+  const stray = asked.filter(a => !/^GET (\?layout=report|static\/[\w./-]+|health|settings)$/.test(a) && !ASKS[which].test(a));
+  if (stray.length) found.push(`asked for ${stray.join(', ')}`);
+  for (const format of PAPER) {
+    const pdf = join(OUT, `${name.replace(/\W+/g, '-')}-${format}.pdf`);
+    await page.pdf({ path: pdf, format, printBackground: true });
+    sizes.push(`${format} ${words(pdf, found, { least: 1, most: 5, roomless: true, cell: which === 'place' }).pages}`);   // the place's report gives the node's own cell
+  }
+  await page.close();
+  return { found, sizes };
+}
+
+/* the week of a house names a room to whoever holds the key, and to nobody else */
+const WEEK = JSON.parse(readFileSync(join(ROOT, 'tests/visual/weekly-fixture.json'), 'utf8')).picked;
+const SENSOR = WEEK.sensors.find(s => WEEK.picked.includes(s.id)).label;
+const named = body => body.replaceAll(JSON.stringify(SENSOR), JSON.stringify(ROOMS[0]));
+const asSent = kind => (path, keyed, body) => (path === '/weekly' && keyed && kind === 'home' ? named(body) : body);
+const SPOILED = {
+  'a room in the printed week': ['week', (path, keyed, body) => named(body), 'names the room'],
+  'a coordinate in the place\'s report': ['place', (path, keyed, body) => body.replace('Water here', 'At -21.50412, 80.30317, water here'), 'near the made-up coordinates'],
+};
 
 async function sheet(browser, base, { name, rooms, spoil, papers = PAPER, packs }) {
   const found = Object.assign([], { name }), asked = [], sizes = [];
@@ -189,12 +236,24 @@ try {
         console.log(`${name}: ${got.sizes.join(', ')} pages${got.found.length ? `, ${got.found.join('; ')}` : ''}`);
         failed.push(...got.found.map(f => `${name}: ${f}`));
       }
+      for (const which of packs === 'own' ? ['place', 'week'] : []) {
+        const name = `${kind}, the ${which}`, got = await other(browser, base, { name, which, kind, tell: asSent(kind) });
+        printed += got.sizes.length;
+        console.log(`${name}: ${got.sizes.join(', ')} pages${got.found.length ? `, ${got.found.join('; ')}` : ''}`);
+        failed.push(...got.found.map(f => `${name}: ${f}`));
+      }
     } finally { node.kill(); }
   })));
   const { node, base } = await serve('home', 'own');
   try {
     for (const [what, [spoil, sign]] of Object.entries(SPOILS)) {
       const got = await sheet(browser, base, { name: `spoiled with ${what}`, rooms: false, spoil, papers: ['A4'], packs: 'own' });
+      const seen = got.found.some(f => f.includes(sign));
+      console.log(`spoiled with ${what}: ${seen ? 'found' : 'NOT FOUND'}`);
+      if (!seen) failed.push(`spoiled with ${what}, and nothing noticed`);
+    }
+    for (const [what, [which, tell, sign]] of Object.entries(SPOILED)) {
+      const got = await other(browser, base, { name: `spoiled with ${what}`, which, kind: 'home', tell });
       const seen = got.found.some(f => f.includes(sign));
       console.log(`spoiled with ${what}: ${seen ? 'found' : 'NOT FOUND'}`);
       if (!seen) failed.push(`spoiled with ${what}, and nothing noticed`);
@@ -206,5 +265,5 @@ try {
   await browser.close();
   rmSync(OUT, { recursive: true, force: true });
 }
-console.log(failed.length ? `report check: FAIL\n  ${failed.join('\n  ')}` : `report check: PASS, ${printed} printed, ${Object.keys(SPOILS).length} spoilings found`);
+console.log(failed.length ? `report check: FAIL\n  ${failed.join('\n  ')}` : `report check: PASS, ${printed} printed, ${Object.keys(SPOILS).length + Object.keys(SPOILED).length} spoilings found`);
 process.exit(failed.length ? 1 : 0);

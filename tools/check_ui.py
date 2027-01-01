@@ -30,7 +30,7 @@ PAGES = [
     {"html": "setup.html", "js": ["next-first.js", "next-bar.js", "setup-core.js", "doors-setup.js"], "css": ["setup.css", "next-bar.css"], "moved": True},
     # The report's page: a document of its own, held to every rule of the new page. It draws its sheets with that
     # page's script and takes its variables, so both are read with it.
-    {"html": "report.html", "js": ["next-first.js", "next-bar.js", "next-pile.js", "report.js", "next-stack.js"], "css": ["next-bar.css", "next.css", "report.css"]},
+    {"html": "report.html", "js": ["next-first.js", "next-bar.js", "next-pile.js", "report.js", "report-place.js", "report-week.js", "next-stack.js"], "css": ["next-bar.css", "next.css", "report.css"]},
 ]
 OLDER = "index.html"
 errs = []
@@ -68,7 +68,8 @@ PACK_NAMES = {str(p.get("id")) for p in _packs if p.get("id")} - DOORS
 METRIC_NAMES = {str(m) for p in _packs for m in (p.get("metrics") or [])}
 # Words that are addresses here, a route, a drawing of the frame or a layer of the base map, and happen to be a pack's or a metric's too.
 ADDRESSES = {"next-place.js": {"earth", "buildings"}, "next-map.js": {"earth", "buildings"},
-             "next-bar.js": {"light"}}   # the kept name of paper, as against dark: the older pages read it too
+             "next-bar.js": {"light"},   # the kept name of paper, as against dark: the older pages read it too
+             "report-place.js": {"earth", "forecast", "heat"}}   # two routes, and a row of what GET /forecast answers
 
 
 def strip_comments(text):

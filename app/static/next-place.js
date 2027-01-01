@@ -679,7 +679,7 @@
   }
   function skeleton() {
     const root = $('nx-place-in');
-    root.innerHTML = `<div class="nx-pl-top"><div><h2 class="nx-pl-title" id="nx-place-title"></h2><p class="nx-pl-meta" id="nx-place-meta"></p></div><a class="nx-go nx-pl-report" id="nx-place-report" href="?layout=doors#place/report"><b>Write a report</b><small>the place on paper, to print or keep</small></a></div>
+    root.innerHTML = `<div class="nx-pl-top"><div><h2 class="nx-pl-title" id="nx-place-title"></h2><p class="nx-pl-meta" id="nx-place-meta"></p></div><a class="nx-go nx-pl-report" id="nx-place-report" href="?layout=report#place"><b>Write a report</b><small>the place on paper, to print or keep</small></a></div>
       <nav class="nx-pl-nav" aria-label="Parts of this page">${Object.entries(PART).map(([part, [, words]]) => `<a class="nx-tool" href="#place/${part}">${words}</a>`).join('')}</nav>
       <p class="nx-lead" id="nx-place-none" hidden></p>
       <div class="nx-pl-mods" id="nx-place-mods">
@@ -722,6 +722,7 @@
     drawnBy('report').hidden = shut;
     if (shut) { empty(); return; }
     const together = (NX.data.layers || {}).kind === 'community', own = (got.plan || {}).cell;
+    drawnBy('report').href = NX.state.viewOnly ? '?layout=report#place' : '?layout=report';            /* a key opens the whole report */
     drawnBy('title').textContent = together ? 'The ground around the node' : 'The ground around the house';
     drawnBy('meta').textContent = `${own ? `the node's own cell, ${num(own.edge_m)} m a side · ` : ''}map of ${NX.day(k.map_at)}`;
     drawnBy('small').setAttribute('aria-pressed', String(st.size === 'small'));
