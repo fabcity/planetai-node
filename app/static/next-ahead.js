@@ -228,12 +228,13 @@
   const warning = w => `<p class="nx-ah-warn">${esc((say(w.texts || {}) || w.state || '').split('\n')[0])} <span>${w.sent ? 'sent' : 'not sent'}</span></p>`;
   function column(d, i) {
     const all = facts(d), lead = all.find(x => x.over && x.hours) || all.find(x => x.value), name = named(d.date), full = NX.day(iso(midnight(d.date) + 12 * HOUR));
-    const warned = got.forecast.watches.filter(w => w.crosses.includes(d.date)), more = (got.forecast.lines || []).filter(l => l.days[d.date]);
+    const warned = got.forecast.watches.filter(w => w.crosses.includes(d.date)), more = (got.forecast.lines || []).filter(l => l.days[d.date]),
+      own = expects().filter(x => x.days[d.date] && !written(x, d.date, more.map(l => say(l.days[d.date]))));
     const big = !lead ? '' : lead.over && lead.hours ? `<p class="nx-ah-big"><b>${lead.hours}</b> <span>${lead.hours === 1 ? 'hour' : 'hours'} past ${num(lead.line)} ${esc(lead.unit)}</span></p>` : `<p class="nx-ah-big"><b>${lead.value}</b> <span>${esc(lead.unit)} ${esc(lead.how)}</span></p>`;
     return `<section class="nx-ah-day${name === 'tomorrow' ? ' lead' : ''}" data-date="${d.date}" aria-label="${esc(full)}">
       <h3 class="nx-ah-name">${esc(cap(name))} ${name === full ? '' : `<span>${esc(full)}</span>`}</h3>${big}
       ${warned.map(w => `<p class="nx-ah-warn">${esc(say(w.label))} passes ${num(w.line)} ${esc(w.unit)}</p>`).join('')}${(d.warnings || []).map(warning).join('')}
-      <ul class="nx-ah-facts">${all.map(x => `<li>${esc(x.none ? 'No rain expected' : `${x.label} ${x.value} ${x.unit} ${x.how}${x.peak}`)}</li>`).join('')}${more.map(l => `<li>${l.title ? `<b>${esc(say(l.title))}</b> ` : ''}${esc(say(l.days[d.date]))}</li>`).join('')}</ul>
+      <ul class="nx-ah-facts">${all.map(x => `<li>${esc(x.none ? 'No rain expected' : `${x.label} ${x.value} ${x.unit} ${x.how}${x.peak}`)}</li>`).join('')}${more.map(l => `<li>${l.title ? `<b>${esc(say(l.title))}</b> ` : ''}${esc(say(l.days[d.date]))}</li>`).join('')}${own.map(x => expected(x, d.date, '')).join('')}</ul>
       ${stamp('model')}</section>`;
   }
   function headline(f) {
@@ -255,19 +256,36 @@
   }
   const sources = f => `<details class="nx-how"><summary>Where this comes from</summary>${f.sources.map(s => s.absent ? `<p><b>${esc(s['name'] || s.sensor_id)}</b>: nothing has arrived from it yet.</p>` : `<p><b>${esc(s['name'])}</b> ${[s.issued && `issued ${NX.when(s.issued)}`, s.fetched && `read ${NX.when(s.fetched)}`, real(s.km_from_node) && s.km_from_node >= .1 && `for a point ${num(s.km_from_node, 1)} km from here`].filter(Boolean).map(esc).join(', ')}</p>`).join('')}${f.far_from_node ? '<p>The nearest point it is made for is far from here, so read it as the region.</p>' : ''}${f.attribution.map(a => `<p>${esc(a)}</p>`).join('')}</details>`;
 
-  /* the node's own model of its rooms, only when it is ready and only the days it stands behind */
-  function rooms(m) {
-    if (!m || m.state !== 'ok') return '';
-    const today = dated(now()), run = m.origin || today;             // its "today" is the day it was run for
-    const said = m.rows.flatMap(r => [[run, r.today], [after(run), r.tomorrow]].filter(([d, x]) => x && x.shown && d >= today).map(([d, x]) => `<li><b>${esc(r.sensor)}</b> ${num(x.low, 0)} to ${num(x.high, 0)} ${esc(r.unit)} ${named(d)}</li>`));
-    return said.length ? `<h3 class="nx-ah-h">What its own model expects</h3><ul class="nx-ah-rooms">${said.join('')}</ul>` : '';
+  /* What the node's own model expects, one line a subject, on the days the model stands behind. It speaks of outside when it
+     has a sensor there, and of inside when it has not. A community node speaks of outside only. Each sensor by itself is in Data. */
+  function expects() {
+    const m = got.predict, about = NX.data.issues || {}, all = [], today = dated(now());
+    if (!m || m.state !== 'ok') return all;
+    const run = m.origin || today, kin = (NX.data.layers || {}).kind === 'community';             // its "today" is the day it was run for
+    for (const [key, issue] of Object.entries(about.issues || {})) {
+      const own = m.rows.filter(r => r.metric === issue.metric), near = own.length ? own : m.rows.filter(r => ((about.metrics || {})[r.metric] || {}).issue === key && r.unit === issue.unit);
+      const out = near.filter(r => !r.indoor), rows = out.length ? out : kin ? [] : near, days = {};
+      for (const [d, k] of [[run, 'today'], [after(run), 'tomorrow']]) {
+        const said = rows.map(r => r[k]).filter(x => x && x.shown);
+        if (said.length && d >= today) days[d] = [Math.min(...said.map(x => x.low)), Math.max(...said.map(x => x.high))].map(v => num(v, 0));
+      }
+      if (Object.keys(days).length) all.push({ name: say(issue.name || issue.title), unit: issue.unit || '', where: out.length ? 'outside' : 'inside', days });
+    }
+    return all;
+  }
+  const expected = (x, d, when) => `<li><b>${esc(x.name)}</b> ${x.where}${when}, by this node's own model: ${esc(x.days[d].join(' to '))} ${esc(x.unit)}</li>`;
+  /* a pack may have written the same figure into the day already, and then it is not said twice */
+  const written = (x, d, texts) => texts.some(t => { const i = t.indexOf(`${x.days[d][1]} ${x.unit}`); return i >= 0 && !/[\d.,]/.test(t[i - 1] || '') && !/[\p{L}\d]/u.test(t[i + x.days[d][1].length + 1 + x.unit.length] || ''); });
+  function alone() {
+    const all = expects().flatMap(x => Object.keys(x.days).map(d => expected(x, d, ` ${named(d)}`)));
+    return all.length ? `<ul class="nx-ah-facts">${all.join('')}</ul>${stamp('model')}` : '';
   }
 
   const why = text => `<p class="nx-ah-none">${esc(text)}</p>`;
   function ahead() {
     const f = got.forecast;
-    if (typeof f === 'string') return why(f) + rooms(got.predict);
-    if (!f.days.length || !f.figures.length) return why('The forecast has not arrived yet.') + sources(f) + rooms(got.predict);
+    if (typeof f === 'string') return why(f) + alone();
+    if (!f.days.length || !f.figures.length) return why('The forecast has not arrived yet.') + alone() + sources(f);
     view = lay(f);
     const n = Math.floor((now() - view.first) / HOUR);
     const kept = picked === null ? -1 : Math.floor((picked - view.first) / HOUR);
@@ -275,7 +293,7 @@
     at = picked === null ? onward(Math.max(0, n + 1), view.count) : kept;
     shown = Math.max(0, view.days.findIndex(d => at >= d.from && at < d.to));
     const cols = f.days.map(column);
-    return `${got.late ? why(got.late) : ''}<p class="nx-ah-answer">${esc(headline(f))}</p>${screen()}<div class="nx-ah-cols">${phone() ? cols[shown] || '' : cols.join('')}</div>${watching(f)}${rooms(got.predict)}${sources(f)}`;
+    return `${got.late ? why(got.late) : ''}<p class="nx-ah-answer">${esc(headline(f))}</p>${screen()}<div class="nx-ah-cols">${phone() ? cols[shown] || '' : cols.join('')}</div>${watching(f)}${sources(f)}`;
   }
 
   /* ---- read together ---- */
@@ -315,14 +333,16 @@
     acts: d => pair(d.series, (a, b) => [236, 180, tally(LAST(a), LAST(b), 236, 180, ['asks', 'filled when answered'], 'nx-ah-open')]),
     air: d => pair(d.series, (a, b) => [236, 180, tally(LAST(a), LAST(b), 236, 180, ['times', 'filled when it stayed quiet'], 'nx-ah-open')]),
     roofs: d => pair(d.series, (a, b) => [236, 200, tally(LAST(a), LAST(b), 236, 200, ['roofs', 'dashed is not on the map'], 'nx-ah-rest')]),
+    /* the hours of a day side by side, on the hour axis of the week above it */
     dust: d => {
-      const v = only(d.series), [, hi] = bounds(v, [d.line || 0]), R = x => 24 + x / (hi || 1) * 68, C = 118;
-      return [236, 250, `${real(d.line) ? `<circle class="nx-limit" cx="${C}" cy="${C}" r="${p1(R(d.line))}"/><text class="nx-at" text-anchor="middle" x="${C}" y="244">line ${num(d.line)}</text>` : ''}
-        ${v.map((x, h) => (real(x) ? `<path class="${x === hi ? 'nx-ah-worst' : 'nx-ah-spoke'}" d="M${turn(C, C, 20, h * 15)}L${turn(C, C, R(x), h * 15)}"/>` : '')).join('')}
-        ${[0, 6, 12, 18].map(h => { const [x, y] = turn(C, C, 107, h * 15).split(' '); return `<text text-anchor="middle" x="${x}" y="${+y + 4}">${String(h).padStart(2, '0')}</text>`; }).join('')}`];
+      const v = only(d.series), [, hi] = bounds(v, [d.line || 0]), worst = Math.max(...v.filter(real)), W = phone() ? 340 : 640, X = 36, sx = (W - X - 8) / 24, H = 132, y = x => H - x / (hi || 1) * 112;
+      return [W, H + 26, v.map((x, h) => (real(x) ? `<path class="nx-ah-bar${x === worst ? ' nx-ah-worst' : ''}" d="M${p1(X + (h + .5) * sx)} ${H}V${p1(y(x))}"/>` : '')).join('')
+        + `<path class="nx-ah-rule" d="M${X} ${H}H${W - 8}"/>` + (real(d.line) ? `<path class="nx-limit" d="M${X} ${p1(y(d.line))}H${W - 8}"/><text class="nx-at" text-anchor="end" x="${W - 8}" y="${p1(y(d.line) - 5)}">line ${num(d.line)}</text>` : '')
+        + [0, 6, 12, 18].map(h => `<text x="${p1(X + h * sx)}" y="${H + 18}">${String(h).padStart(2, '0')}</text>`).join('')];
     },
   };
   const CARD = { over: 'the line', lag: 'the delay', cool: 'indoors', acts: 'asks', air: 'windows', roofs: 'roofs', dust: 'the hour' };
+  const UNDER = { over: 1, dust: 2 };
   function saying(x, i) {
     const d = x.draw, make = d && PICTURE[d.shape], art = make && make(d), f = x.figure, from = x.from || {}, unit = f.unit === ':00' ? '' : f.unit;
     const shownFigure = f.unit === ':00' ? `${String(f.value).padStart(2, '0')}:00` : num(f.value, f.dp);
@@ -334,11 +354,14 @@
     </article>`;
   }
   function together() {
-    const all = (got.insights && got.insights.insights) || [], none = !all.length;
+    const sent = (got.insights && got.insights.insights) || [], none = !sent.length, stands = x => (x.draw && UNDER[x.draw.shape]) || 0;
+    /* the hours of a day stand right under the week they come from, on the same hours */
+    const hours = !none && stands(sent[0]) === 1 && sent.find(x => stands(x) === 2), all = hours ? [sent[0], hours, ...sent.filter(x => x !== sent[0] && x !== hours)] : sent;
     $('nx-numbers').hidden = none; $('nx-numbers-tab').hidden = none;
     if (none) return '';
     if (card >= all.length) card = 0;
-    if (!phone()) return `<div class="nx-says" data-n="${Math.min(all.length, 3)}" data-rest="${all.length > 6 ? (all.length - 3) % 4 || 4 : Math.max(0, all.length - 3)}">${all.map(saying).join('')}</div>`;
+    const top = hours ? 4 : 3, rest = all.length - top;
+    if (!phone()) return `<div class="nx-says"${hours ? ' data-hours' : ''} data-n="${Math.min(all.length, top)}" data-rest="${rest > 3 ? rest % 4 || 4 : Math.max(0, rest)}">${all.map(saying).join('')}</div>`;
     return `<div class="nx-say-keys">${all.map((x, i) => `<button type="button" class="nx-tool" data-say="${i}" aria-pressed="${i === card}">${esc((x.draw && CARD[x.draw.shape]) || x.pack || String(i + 1))}</button>`).join('')}</div><div class="nx-says">${saying(all[card], 0)}</div>`;
   }
 

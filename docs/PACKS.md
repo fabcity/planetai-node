@@ -11,7 +11,7 @@ packs/<id>/
   warn.py       day_values and outcome for the hazards `warn:` names; code packs only
   rules.yml     alerts: SQL that returns rows, one message per row
   cells.yml     Index cells: SQL that returns one `value`
-  issue.yml     the issue this pack watches, its `key:`, name, metric, line, `alert:`, sentences (air-quality, heat, coast, earth)
+  issue.yml     the issue this pack watches, its `key:`, name, metric, line, `alert:`, `care:`, sentences (air-quality, heat, coast, earth)
   adapter.py    a new source; code packs only
   hooks.py      on_readings, on_alert: what the pack does with what the node stores and sends; code packs only
   routes.py     a FastAPI `router`: the pack's own HTTP routes (GET /forecast, /nearby, /earth); official packs only
@@ -666,6 +666,10 @@ issue's id, as `NODE_ISSUES` names it), and its hero the same way. The node read
 that does not watch the coast has no coast issue. Since 23 October 2026 the four that shipped in `app/issues/` live
 in their packs: air in `air-quality`, heat in `heat`, coast in `coast`, land in `earth`. A new issue is a pack with an
 `issue.yml`, and `app/issues/` keeps only the engine.
+
+An issue can also say who feels it first, in `care:`, one sentence in `en`, `id` and `es`. A community node shows it on
+Now under **Who should take care**, beside the figure outside. Write who they are and stop there: no advice, no
+instruction, and never that anybody is safe. An issue with no `care:` is left out of that part.
 
 ## What ships
 

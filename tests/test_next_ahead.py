@@ -150,10 +150,10 @@ def insights():
 
 def model_only_when_ready():
     row = "{sensor:'Bedroom', indoor:true, metric:'t', unit:'°C', today:{low:26,high:31,shown:true}, tomorrow:{low:25,high:32,shown:false}, why:null}"
-    off = node(f"ANSWERS.predict = {{state:'young', model:null, rows:[{row}]}}; await wake(); out(next());")
-    assert "Bedroom" not in off
-    ok = node(f"ANSWERS.predict = {{state:'ok', model:{{name:'M'}}, rows:[{row}]}}; await wake(); out(plain(next()));")
-    assert "Bedroom" in ok and "26 to 31 °C today" in ok and "25 to 32" not in ok
+    off = node(f"{OWN} ANSWERS.predict = {{state:'young', model:null, rows:[{row}]}}; await wake(); out(next());")
+    assert "26 to 31" not in off
+    ok = node(f"{OWN} ANSWERS.predict = {{state:'ok', model:{{name:'M'}}, rows:[{row}]}}; await wake(); out(plain(next()));")
+    assert "26 to 31 °C" in ok and "25 to 32" not in ok and "Bedroom" not in ok
 
 
 def recording_and_reload():
@@ -167,13 +167,15 @@ def the_tabs_leave_out_a_hidden_part():
       const link = id => { const e = new El(); e.attrs.href = '#' + id; return e; };
       const links = ['nx-now', 'nx-layers', 'nx-next', 'nx-numbers'].map(link); nav.querySelectorAll = () => links;
       for (const [i, id] of ['nx-now', 'nx-layers', 'nx-next', 'nx-numbers'].entries()) E(id).getBoundingClientRect = () => ({top: i * 500 - 1600});
-      use('next-now.js'); await wake(); E('nx-now').hidden = false; globalThis.innerHeight = 800; document.documentElement.scrollHeight = 2400; globalThis.scrollY = 1600;
+      use('next-packs.js', 'next-now.js'); await wake(); E('nx-now').hidden = false; globalThis.innerHeight = 800; document.documentElement.scrollHeight = 2400; globalThis.scrollY = 1600;
       const marked = () => links.filter(l => l.attrs['aria-current']).map(l => l.attrs.href);
       E('nx-numbers').hidden = true; await fire('scroll'); const without = marked();
       E('nx-numbers').hidden = false; await fire('scroll'); const there = marked();
       globalThis.getComputedStyle = () => ({}); const hit = links[3]; press('nx-tabs', s => (s === 'a' ? hit : null));   // pressed, and then the part goes
-      E('nx-numbers').hidden = true; await fire('scroll'); out([without, there, marked()]);""")
-    assert got == [["#nx-next"], ["#nx-numbers"], ["#nx-next"]], got
+      E('nx-numbers').hidden = true; await fire('scroll'); const gone = marked();
+      for (const [i, id] of ['nx-now', 'nx-next', 'nx-layers', 'nx-numbers'].entries()) E(id).getBoundingClientRect = () => ({top: i * 500 - 900});   // a community node, where what comes next stands first
+      globalThis.scrollY = 700; await fire('scroll'); out([without, there, gone, marked()]);""")
+    assert got == [["#nx-next"], ["#nx-numbers"], ["#nx-next"], ["#nx-next"]], got
 
 
 def the_clock_moves_and_a_chosen_hour_stays():
@@ -292,31 +294,86 @@ def a_node_that_answers_badly_is_asked_again():
     assert "data-heard=" in got[0] and got[1] == 3, "a 503 is a bad moment: the hours stay and it is asked again"
 
 
+# a node's own model, on a reading that is not the one the issue is told in, as heat is: felt, and the sensors read temperature
+OWN = """NX.data.issues = ANSWERS.issues = {order: ['warm', 'dust'], issues: {warm: {name: {en: 'Warmth'}, metric: 'felt', unit: '°C', dp: 0}, dust: {name: {en: 'Dust'}, metric: 'd', unit: 'u', dp: 0}},
+  metrics: {t: {unit: '°C', issue: 'warm'}, wet: {unit: '%', issue: 'warm'}, d: {unit: 'u', issue: 'dust'}, gas: {unit: 'ohm', issue: null}}};"""
+
+
+def row(sensor, metric, unit, today, tomorrow=None, indoor=True):
+    span = lambda d: json.dumps({"low": d[0], "high": d[1], "shown": True}) if d else "null"
+    return f"{{sensor: '{sensor}', indoor: {str(indoor).lower()}, metric: '{metric}', unit: '{unit}', today: {span(today)}, tomorrow: {span(tomorrow)}, why: null}}"
+
+
+def days(rows, origin="2026-11-03", more=""):
+    """Each day's card by its date, as words, and the whole part as it was written."""
+    html = node(f"{OWN} {more} ANSWERS.predict = {{state:'ok', model:{{name:'M'}}, origin:'{origin}', rows:[{rows}]}}; await wake(); out(next());")
+    cards = {c[:10]: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)) for c in html.split('data-date="')[1:]}
+    return cards, html
+
+
 def what_a_trusted_reader_saw_goes_at_once():
-    row = "{sensor:'Bedroom', indoor:true, metric:'t', unit:'°C', today:{low:26,high:31,shown:true}, tomorrow:null, why:null}"
     # nothing of it waits for the new answers, which here never come
-    trusted = "NX.state.viewOnly = false; ANSWERS.insights = {insights: [%s]}; ANSWERS.predict = {state:'ok', model:{name:'M'}, rows:[%s]};" % (ONE % "null", row)
+    trusted = OWN + " NX.state.viewOnly = false; ANSWERS.insights = {insights: [%s]}; ANSWERS.predict = {state:'ok', model:{name:'M'}, origin:'2026-11-03', rows:[%s]};" % (ONE % "null", row("Bedroom", "t", "°C", (26, 31)))
     never = "const get = NX.get; NX.get = () => new Promise(() => {});"
-    got = node(f"""await wake(); {trusted} NX.emit('data', NX.data); await settle(); const saw = next().includes('Bedroom') && numbers().length > 0;
-      {never} NX.state.viewOnly = true; NX.emit('data', NX.data); await settle(); out([saw, next().includes('Bedroom'), numbers().length > 0, next().includes('data-heard')]);""")
+    got = node(f"""await wake(); {trusted} NX.emit('data', NX.data); await settle(); const saw = next().includes('26 to 31') && numbers().length > 0;
+      {never} NX.state.viewOnly = true; NX.emit('data', NX.data); await settle(); out([saw, next().includes('26 to 31'), numbers().length > 0, next().includes('data-heard')]);""")
     assert got == [True, False, False, False], got
     # an answer asked for as a trusted reader that comes after the token went is not shown, and the page asks again
     got = node(f"""await wake(); {trusted} NX.emit('data', NX.data); await settle(); const real = Date.now; Date.now = () => real() + 11 * 60e3; const get = NX.get, held = []; NX.get = p => new Promise(r => held.push(() => r(get(p)))); NX.emit('data', NX.data); await settle();
       const answers = held.splice(0); NX.state.viewOnly = true; NX.emit('data', NX.data); await settle();
-      answers.forEach(f => f()); await settle(); const late = [next().includes('Bedroom'), numbers().length > 0], again = held.length;
+      answers.forEach(f => f()); await settle(); const late = [next().includes('26 to 31'), numbers().length > 0], again = held.length;
       NX.get = get; Object.assign(ANSWERS, {{insights: {{insights: []}}, predict: 404}}); held.splice(0).forEach(f => f()); await settle();
-      out([answers.length, late, again, next().includes('<svg'), next().includes('Bedroom')]);""")
+      out([answers.length, late, again, next().includes('<svg'), next().includes('26 to 31')]);""")
     assert got == [3, [False, False], 3, True, False], got
 
 
-def the_rooms_say_the_day_the_model_was_run_for():
-    row = "{sensor:'Bedroom', indoor:true, metric:'t', unit:'°C', today:{low:26,high:31,shown:true}, tomorrow:{low:25,high:32,shown:true}, why:null}"
-    said = lambda origin: node(f"ANSWERS.predict = {{state:'ok', model:{{name:'M'}}, origin:'{origin}', rows:[{row}]}}; await wake(); out(plain(next()));")
-    now = said("2026-11-03")
-    assert "26 to 31 °C today" in now and "25 to 32 °C tomorrow" in now
-    old = said("2026-11-02")
-    assert "25 to 32 °C today" in old and "26 to 31" not in old, "yesterday's run read as today's"
-    assert "Bedroom" not in said("2026-10-30")
+def the_nodes_own_model_says_the_day_it_was_run_for():
+    both = row("Bedroom", "t", "°C", (26, 31), (25, 32))
+    now, _ = days(both)
+    assert "26 to 31 °C" in now["2026-11-03"] and "25 to 32 °C" in now["2026-11-04"] and "25 to 32" not in now["2026-11-03"], now
+    old, html = days(both, "2026-11-02")
+    assert "25 to 32 °C" in old["2026-11-03"] and "26 to 31" not in html, "yesterday's run read as today's"
+    assert "26 to 31" not in days(both, "2026-10-30")[1]
+
+
+def the_nodes_own_model_is_one_line_a_subject_and_names_no_sensor():
+    rows = ", ".join([row("Bedroom", "t", "°C", (26, 31)), row("Kitchen", "t", "°C", (24, 29)), row("Kitchen", "wet", "%", (60, 90)), row("Kitchen", "gas", "ohm", (1000, 2000)), row("Kitchen", "d", "u", (1, 3)), row("Gate", "d", "u", (4, 9), indoor=False)])
+    cards, html = days(rows)
+    today = cards["2026-11-03"]
+    assert "Warmth" in today and "24 to 31 °C" in today and "inside" in today and "model" in today, today
+    assert "Dust" in today and "4 to 9 u" in today and "outside" in today and "1 to 3" not in today, ("the room stands in for the street", today)
+    assert not any(w in html for w in ("Bedroom", "Kitchen", "Gate", "ohm", "60 to 90", "2,000", "What its own model expects")), "the list of sensors is on Now"
+    # a community node never says a room, and a subject the forecast has already said is not said twice
+    public, html = days(rows, more="ANSWERS.layers.kind = 'community';")
+    assert "24 to 31" not in html and "4 to 9 u" in public["2026-11-03"] and "inside" not in public["2026-11-03"], public
+    told, _ = days(rows, more="ANSWERS.forecast = {...FULL, lines: [{pack: 'p', id: 'p', title: {en: 'Modelled here'}, days: {'2026-11-03': {en: 'dust 4 to 9 u'}}}]};")
+    assert told["2026-11-03"].count("4 to 9 u") == 1 and "24 to 31 °C" in told["2026-11-03"], told
+
+
+def without_a_forecast_the_nodes_own_model_still_says_its_days():
+    got = node(f"{OWN} ANSWERS.forecast = 503; ANSWERS.predict = {{state:'ok', model:{{name:'M'}}, origin:'2026-11-03', rows:[{row('Bedroom', 't', '°C', (26, 31), (25, 32))}]}}; await wake(); out(plain(next()));")
+    assert "26 to 31 °C" in got and "25 to 32 °C" in got and "today" in got.lower() and "tomorrow" in got.lower() and "Bedroom" not in got, got
+
+
+def the_hours_of_a_day_are_upright_bars_on_the_week_grids_hours():
+    series = [6.0 + (h % 12) for h in range(24)]; series[7] = 21.0; series[3] = None
+    draw = lambda shape, vals, more="": "{shape:'%s', series:{dust:%s}, line:15, unit:'u'%s}" % (shape, json.dumps(vals), more)
+    html = node(f"ANSWERS.insights = {{insights: [{ONE % 'null'}]}}; ANSWERS.insights.insights[0].draw = {draw('dust', series)}; await wake(); out(numbers());")
+    svg = html[html.index("<svg"):html.index("</svg>")]
+    assert svg.count('class="nx-ah-bar') == 23 and svg.count("nx-ah-worst") == 1, svg[:400]
+    assert "nx-ah-spoke" not in svg and svg.count("nx-limit") == 1 and "line 15" in svg, svg[:400]
+    width = re.search(r'viewBox="0 0 (\d+) (\d+)"', svg)
+    assert width and int(width[1]) == 640 and int(width[2]) <= 200, ("the hours of a day take more than a quarter of a screen", width and width[0])
+    assert all(f">{h}</text>" in svg for h in ("00", "06", "12", "18")), svg[-600:]
+
+
+def the_hours_of_a_day_come_right_after_the_week():
+    def page(shapes):
+        return node(f"const one = {ONE % 'null'}; ANSWERS.insights = {{insights: {json.dumps(shapes)}.map(shape => ({{...one, draw: {{shape, start: '2026-11-01T00:00:00Z', line: 5, series: ['over', 'dust'].includes(shape) ? {{a: [3, 6]}} : {{a: [3, 6], b: [2, 5]}}}}}}))}}; await wake(); out(numbers());")
+    html = page(["over", "acts", "roofs", "dust"])
+    assert re.findall(r'data-draw="(\w+)"', html) == ["over", "dust", "acts", "roofs"] and "data-hours" in html, html[:400]
+    html = page(["lag", "acts", "dust"])
+    assert re.findall(r'data-draw="(\w+)"', html) == ["lag", "acts", "dust"] and "data-hours" not in html, ("without the week there is nothing to stand under", html[:400])
 
 
 def a_zero_is_a_reading():
@@ -330,7 +387,8 @@ def main():
     for check in (the_clock_moves_and_a_chosen_hour_stays, a_forecast_every_three_hours, a_route_that_fails_keeps_what_was_read,
                   a_warning_for_a_day_ahead, a_warning_day_still_running, a_source_with_nothing_yet, the_tabs_leave_out_a_hidden_part, no_forecast, dotted_after_the_last_measured, one_hour_one_reading, warnings_and_days, insights,
                   model_only_when_ready, recording_and_reload, the_day_the_clocks_change, a_scale_of_any_size, a_node_that_answers_badly_is_asked_again,
-                  what_a_trusted_reader_saw_goes_at_once, the_rooms_say_the_day_the_model_was_run_for, a_zero_is_a_reading):
+                  what_a_trusted_reader_saw_goes_at_once, the_nodes_own_model_says_the_day_it_was_run_for, the_nodes_own_model_is_one_line_a_subject_and_names_no_sensor,
+                  without_a_forecast_the_nodes_own_model_still_says_its_days, the_hours_of_a_day_are_upright_bars_on_the_week_grids_hours, the_hours_of_a_day_come_right_after_the_week, a_zero_is_a_reading):
         check()
         print(f"  {check.__name__.replace('_', ' '):50s} ok")
     print("PASS: the foot of Now")

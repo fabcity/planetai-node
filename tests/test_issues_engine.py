@@ -1131,6 +1131,12 @@ for _unit in (["m"], {"en": "m"}, 7, ""):
     assert _got[0]["shown"] == "91" and _got[2] == _rows[2], (_unit, _got)
 print("  words: a malformed readout or section loses its own words and nothing else")
 
+# who should take care: a pack may say it, and the engine passes the words on without reading them
+_care = {k: v.get("care") for k, v in run()["issues"].items()}
+check(all((_care.get(k) or {}).get("en") for k in ("air", "heat")), f"the words for who should take care are not in the answer: {_care}")
+check("care" in run()["issues"]["land"] and _care["land"] is None, f"an issue that says nobody should take care is given words: {_care.get('land')}")
+print("  care: the pack's words for who should take care, and nothing where it has none")
+
 print("kinds: a house replays as it did; a community node's replay has no house word"
       if not [f for f in fails if "NODE_KIND" in f] else "\n".join(f for f in fails if "NODE_KIND" in f))
 sys.exit(1 if [f for f in fails if f] else 0)

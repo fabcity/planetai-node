@@ -1944,7 +1944,7 @@ def compute(cur, settings, decl: dict, earth: dict | None = None, now: datetime 
             "reason": reason,
             "reason_text": {loc: _reason_text({**reason, "today": _today(now, clock)}, loc) for loc in LOCALES},
             "name": d["name"], "kind": d["kind"], "metric": d["metric"], "unit": d["unit"], "dp": d["dp"],
-            "about": d.get("about"),
+            "about": d.get("about"), "care": d.get("care"),
             "headline": headline, "stack": stack, "line": line, "attribution": attribution,
             "trend": verb_key,
             # How far it moved, beside which way it went. The page shows it; _headline ranks on it (_lead).

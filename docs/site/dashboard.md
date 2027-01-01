@@ -463,11 +463,26 @@ still does not answer, the page goes back to the figures it had.
 A smaller pile of sheets shows beside some other waits, such as the map being fetched or the report being written. It
 appears only when the wait is longer than a moment.
 
-Now begins with one sentence about how the place is at this moment. Under it every layer your node can hold is a sheet
-in a stack, and beside the stack each layer has a key with its name, its figure, when that figure is from and how it
-stands: live, a model, partial or not read. A layer with nothing to show says why. When a drawing has shapes for some of
-your cells only, the key says for how many. A figure for the whole area covers every cell, and one read in the house sits
-on the small cell in the middle.
+Now begins with one sentence about how the place is at this moment, and what comes after it depends on who is reading:
+
+- **At home.** If something asks for an answer, it is right under the sentence. Then, when a room and the outside both
+  have a figure, the two stand on one scale with the line across it. The layers follow, then the next three days, what
+  the numbers say, and the packs.
+- **Visiting a community node.** Under the sentence you read which sensors it comes from. Then who should take care,
+  with the figure outside beside each line, the next three days, and the layers of the place. There are no rooms here and
+  nothing tells you what to do.
+- **Looking after a community node**, with its key. **What needs care** comes first, with the sensors that have gone
+  silent, a pack that failed, and alerts nobody has answered in the last day. A line takes you to that sensor in Data,
+  to Node for a pack, or to the ledger for an alert. It shows four of each and says how many more there are. After
+  that it is the same page a visitor sees.
+
+At the foot of Now there is one link to go on with. At home and for a visitor it opens the map, and when something needs
+care it opens the first thing on that list. A community node also has a link there to the weekly report.
+
+Every layer your node can hold is a sheet in a stack, and beside the stack each layer has a key with its name, its
+figure, when that figure is from and how it stands: live, a model, partial or not read. A layer with nothing to show
+says why. When a drawing has shapes for some of your cells only, the key says for how many. A figure for the whole
+area covers every cell, and one read in the house sits on the small cell in the middle.
 
 Press a sheet or its key and the layer opens:
 
@@ -483,16 +498,17 @@ Press a sheet or its key and the layer opens:
   If one hour is far above the rest, the chart cuts it at the top and writes its figure there.
 - **Where it comes from.** The source, its licence and when the figure is from.
 
-Under the stack, each pack that declares a section of readings has its own box. Each reading is drawn first and then
-written: on its scale when it has one, over its last day, as a compass for a bearing, or counted in signs. One that has
-not arrived keeps its place, dashed, and one that is late says when it was last read.
+Each pack that shows readings of its own has one line near the foot, with its name and how many it has read. Press it
+and [Data](#data) opens where those readings are drawn.
 
-Further down is **the next three days**. One chart goes hour by hour from this morning to the end of the last day, with
-the hours the node measured in a full line and the forecast in dots. Move the slider with a finger or the arrow keys and
-it reads that hour, and says whether it was measured or who expects it. On a phone you see one day at a time. Under the
-chart each day has its own column, with the hours it goes over a line and any warning in force, and these go by the
-forecast. After that comes what the
-node watches for: each thing with its line, lit when one of the three days crosses it.
+After the layers, or before them on a community node, is **the next three days**. One chart goes hour by hour from
+this morning to the end of the last day, with the hours the node measured in a full line and the forecast in dots.
+Move the slider with a finger or the arrow keys and it reads that hour, and says whether it was measured or who
+expects it. On a phone you see one day at a time. Under the chart each day has its own column, with the hours it goes
+over a line and any warning in force, and these go by the forecast. When the node has learnt to forecast its own air
+or heat, the day has one line for each with the lowest and the highest it expects, and it says that it comes from the
+node's own model. The dust ahead is a bar for each hour of the day, 00 to 23, with the line drawn across them. After
+that comes what the node watches for: each thing with its line, lit when one of the three days crosses it.
 
 This part needs the forecast pack. A node without it says "No forecast is read here." The heat and the dust ahead come
 from the model packs, so a node with no model leaves those two out.
@@ -567,7 +583,7 @@ refresh`, and without a satellite count it says so and draws no comparison.
 
 ### Data
 
-`/?layout=next#data` draws what the node has read, in seven parts, with a row of links to them at the top. On a phone the
+`/?layout=next#data` draws what the node has read, in eight parts, with a row of links to them at the top. On a phone the
 parts from the third one on open when you press **Open** in their header. **how to read this**, at the foot of the week,
 what can be used and what counts as now, opens a few lines that explain the drawing.
 
@@ -585,6 +601,9 @@ what can be used and what counts as now, opens a few lines that explain the draw
   out. Each layer is a petal that runs to the moment its next reading is due, with a hexagon at its last reading. Under **If they all went quiet for** the node answers what
   it would say if every sensor and source had been silent that long, and it writes nothing. On Now, fresh still means
   the last hour.
+- **What each pack reads.** Every reading of each pack that shows its own, drawn first and then written: on its scale
+  when it has one, over its last day, as a compass for a bearing, or counted in signs. One that has not arrived keeps its
+  place, dashed, and one that is late says when it was last read.
 
 The last lines lead to [the weekly report](report.md#the-page-of-the-reports), and on a community node also to the
 Workbench, which has its own page at `/workbench`.

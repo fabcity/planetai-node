@@ -97,10 +97,14 @@ const look = async () => {
   const keep = () => seen('#nx-numbers') || all('.nx-say').forEach(c => cards.push({ text: text(c), n: text(c.querySelector('.nx-say-n')), go: c.querySelector('.nx-say-go')?.getAttribute('href') || null }));
   if (small) for (let i = 0; i < all('[data-say]').length; i += 1) { document.querySelector(`[data-say="${i}"]`).click(); keep(); } else keep();
   if (cards.length !== sent.length) said.push(`${cards.length} readings together, and the node sent ${sent.length}`);
+  /* The page sets the hours of a day under the week they come from, so a reading is found by its sentence. The first one sent stays first. */
+  const left = [...cards];
   sent.forEach((x, i) => {
-    const c = cards[i]; if (!c) return;
+    const at = left.findIndex(c => c.text.includes(x.says.en || x.says));
+    if (at < 0) return void said.push(`no reading says sentence ${i}`);
+    if (!i && at) said.push(`reading ${i} is not the first`);
+    const [c] = left.splice(at, 1);
     if (!holds(c.n, x.figure.value, x.figure.dp ?? 0)) said.push(`"${c.n}" stands where the node sent ${x.figure.value}`);
-    if (!c.text.includes(x.says.en || x.says)) said.push(`reading ${i} does not say its sentence`);
     if (c.go !== (x.opens ? `#${x.opens.door}/${x.opens.at}` : null)) said.push(`reading ${i} leads to ${c.go}`);
   });
   return { said, links: [...new Set(cards.map(c => c.go).filter(Boolean))] };

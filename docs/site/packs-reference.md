@@ -81,6 +81,9 @@ against a Smart Citizen kit and the public stations from Bali Air Dispatch.
 | Scripts | none |
 | Settings | `OPENMETEO_ENABLED` runs its adapter, the CAMS model at the node's point each poll; the SQL reads `planetai.lat` and `planetai.lon` and whatever sources the node polls |
 
+Its `issue.yml` also has a `care:` line, which a community node shows on Now under **Who should take care**. It names
+people with asthma, heart or lung illness, children and older people, and gives no advice.
+
 ### Rules
 
 Thresholds are US EPA and WHO 2021 (`thresholds:` in `pack.yaml`): 35.5 µg/m³ is unhealthy for sensitive
@@ -154,6 +157,9 @@ place's.
 | Needs | a local indoor sensor reporting both `temp` and `humidity` (Smart Citizen, AirGradient and a BME680 on a Tracker all do) |
 | Scripts | none |
 | Settings | none |
+
+Its `issue.yml` also has a `care:` line, which a community node shows on Now under **Who should take care**. It names
+older people, small children, pregnant people and anyone working outside, and gives no advice.
 
 ### Rules
 

@@ -2687,6 +2687,7 @@ COMPANIONS = {
     "next.css": (STATIC / "next.css", "text/css"),
     "next-core.js": (STATIC / "next-core.js", "application/javascript"),
     "next-stack.js": (STATIC / "next-stack.js", "application/javascript"),
+    "next-packs.js": (STATIC / "next-packs.js", "application/javascript"),
     "next-now.js": (STATIC / "next-now.js", "application/javascript"),
     "next-ahead.js": (STATIC / "next-ahead.js", "application/javascript"), "next-ahead.css": (STATIC / "next-ahead.css", "text/css"),
     "next-place.js": (STATIC / "next-place.js", "application/javascript"), "next-place.css": (STATIC / "next-place.css", "text/css"),

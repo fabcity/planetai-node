@@ -1,6 +1,7 @@
-/* Now: the sentence on top, the layer that stands open with its ask, its dials and its day, and what packs show below. */
+/* Now: the sentence on top with the one thing to do, inside beside outside, the layer that stands open with its dials and
+   its day, and one line for each pack. A community node says who should take care, and what needs care to who looks after it. */
 const NXNow = (() => {
-  const $ = id => document.getElementById(id), { esc, say, num, when, time } = NX;
+  const $ = id => document.getElementById(id), { esc, say, num, when, time } = NX, { turn, hexa, stamp, day, called } = NXPacks;
   const STATE = { act: 'act now', notable: 'worth a look', quiet: 'no alert', context: 'for context', none: 'not read' };
   const KIND = { spike: 'a sudden rise', unusual: 'higher than usual for this hour', sustained: 'high for an hour', danger: 'dangerous' };
   const STAGE = { done: 'acted', not_now: 'acknowledged', doesnt_fit: 'dismissed' };
@@ -10,7 +11,6 @@ const NXNow = (() => {
 
   let chosen = null, lit = null, hour = null;               /* the layer that stands open, the distance pressed, the hour read */
   let sending = false, fault = null, asked = null, noting = null, typed = '';   /* an answer on its way, and the words being typed */
-  let names = null, naming = false;                         /* what the packs call themselves */
   let howOpen = false;                                      /* "How to read this" stays as the reader left it */
   const taken = {}, mine = new Set();                       /* answers the node took from this page */
   const stood = id => { const e = ((body().events || {}).open || []).find(x => x.id === Number(id)); return e && e.answer ? e.answer.ts : null; };   /* the hour of the answer an event has */
@@ -19,11 +19,12 @@ const NXNow = (() => {
   const body = () => NX.data.issues || {};
   const layers = () => (NX.data.layers || {}).layers || [];
   const layer = () => layers().find(l => l.key === chosen);
+  const community = () => (NX.data.layers || {}).kind === 'community';
   const issueOf = l => (l && l.issue && (body().issues || {})[l.issue]) || null;
   const lead = () => { const key = (body().lead || {}).issue || body().headline; return { key, issue: (body().issues || {})[key] || null }; };
   const label = d => say(Object.fromEntries(Object.entries(body().labels || {}).map(([tongue, words]) => [tongue, words[d]]))) || d;
   const some = list => Array.isArray(list) && list.some(v => v != null);
-  const distances = issue => (body().distances || []).filter(d => d !== 'room' || (NX.data.layers || {}).kind !== 'community' || (issue.stack || {})[d]);
+  const distances = issue => (body().distances || []).filter(d => d !== 'room' || !community() || (issue.stack || {})[d]);
   const read = issue => distances(issue).some(d => (issue.stack || {})[d] || some((issue.series || {})[d]));
 
   function first() {
@@ -43,15 +44,11 @@ const NXNow = (() => {
     const near = all.filter(v => v <= low + 3 * (usual - low)).pop(), high = near > low ? near : all[all.length - 1];
     return { low, high, flat: !(high > low), at: v => (high > low ? Math.min(1, (v - low) / (high - low)) : .5) };
   }
-  const turn = (cx, cy, r, deg) => { const a = deg * Math.PI / 180; return `${(cx + r * Math.sin(a)).toFixed(1)} ${(cy - r * Math.cos(a)).toFixed(1)}`; };
   const arc = (from, to) => `M${turn(36, 36, 30, from)}A30 30 0 ${to - from > 180 ? 1 : 0} 1 ${turn(36, 36, 30, to)}`;
   const spot = (cls, at, r, more = '') => { const [x, y] = at.split(' '); return `<circle class="${cls}"${more} cx="${x}" cy="${y}" r="${r}"/>`; };
 
   /* ---- marks ---- */
   const caps = NX.caps;
-  const hexa = (x, y, r) => 'M' + [0, 1, 2, 3, 4, 5].map(i => turn(x, y, r, i * 60)).join('L') + 'Z';
-  /* how a figure was had: the node's own word, with its own sign. A node that went silent says no more than "last read". */
-  const stamp = how => (how ? `<span class="nx-stamp" data-p="${esc(how)}">${NXStack.badge(how)} ${esc(caps(NX.silent() && how === 'live' ? 'last read' : how))}</span>` : '');
   const from = f => (f.provenance === 'model' ? 'a model' : f.source || ((f.sensors || []).length ? `${f.sensors.length} sensor${f.sensors.length === 1 ? '' : 's'}` : ''));
   const amount = (issue, v) => `${num(v, issue.dp)} ${issue.unit || ''}`.trim();
 
@@ -307,10 +304,12 @@ const NXNow = (() => {
     a.hours.forEach(h => { const i = a.of - 1 - end + hour(h.at); if (i in list) list[i] = h.value; });
     return list;
   }
-  /* what stands in the module, and the ask apart from it: a narrow screen shows the ask above the tabs */
-  function opened(l) {
+  /* what a layer asks of a person: its open event, and what its pack asks */
+  const askOf = l => { const issue = issueOf(l), event = issue ? eventAsk(issue, l.issue, say(l.name)) : ''; return { event, ask: event + packAsks(l.pack, say(l.name)) }; };
+  /* what stands in the module. `above` is true when its ask already stands under the sentence. */
+  function opened(l, above) {
     const issue = issueOf(l), top = lead().issue === issue && issue ? [issue.title, issue.tagline || issue.sentence].map(say) : [];
-    const event = issue ? eventAsk(issue, l.issue, say(l.name)) : '', ask = event + packAsks(l.pack, say(l.name)), at = NX.readAt(l), credit = l.licence || {};
+    const { event, ask } = above ? { event: '', ask: '' } : askOf(l), at = NX.readAt(l), credit = l.licence || {};
     const lines = (l.lines || []).map(say).filter(x => x && !top.includes(x)), has = !!issue && read(issue);
     const open = issue && (((body().events || {}).open) || []).find(e => e.issue === l.issue);
     const why = issue && l.state !== 'absent' && issue.reason_text ? say(issue.reason_text) : '';
@@ -325,123 +324,83 @@ const NXNow = (() => {
     return { ask, rest };
   }
 
-  /* ---- what packs show on Now, under the name each gives itself ---- */
-  const called = id => ((names || []).find(p => p.id === id) || {}).name || id;
-  function learnNames() {
-    if (names || naming || NX.recording()) return;
-    naming = true;
-    NX.get('packs').then(list => { names = Array.isArray(list) ? list : []; packs(); }).catch(() => {}).finally(() => { naming = false; });
+  /* ---- the parts around the layers ---- */
+  const real = v => v != null && Number.isFinite(Number(v));
+  /* a link to another part of the page keeps the rest of the address, and the key a screen was opened with */
+  const way = (to, words, cls) => `<a class="${cls}" href="?layout=next#${esc(to)}" data-to="${esc(to)}">${words}</a>`;
+  const go = ev => { const a = ev.target.closest('[data-to]'); if (!a || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return; ev.preventDefault(); location.hash = a.dataset.to; };
+  const part = (id, html) => { const el = $(id), back = keep(el); el.hidden = !html; el.innerHTML = html; back(); };
+  /* A community node says what comes next before its layers. The parts move in the page itself, so the order is the same read aloud. */
+  let moved = false;
+  function order() {
+    if (moved || !community()) return;
+    moved = true;
+    $('nx-two').before($('nx-who'), $('nx-next')); $('nx-place-tab').before($('nx-next-tab'));
   }
-  /* ---- a pack's reading, drawn: signs on the scale the node sent, a bearing, its own last day, or signs counted out ---- */
-  const R = 8.5, finite = v => typeof v === 'number' && Number.isFinite(v);
-  const svg = (cls, w, h, inner, said) => `<svg class="${cls}" viewBox="0 0 ${w} ${h}" ${said ? `role="img" aria-label="${esc(said)}"` : 'aria-hidden="true"'} focusable="false">${inner}</svg>`;
-  /* the left part of a hexagon, for a sign that is only partly full */
-  function part(cx, cy, f) {
-    if (f >= 1) return hexa(cx, cy, R);
-    const edge = cx + R * Math.sqrt(3) * (f - .5), pts = [0, 1, 2, 3, 4, 5].map(i => turn(cx, cy, R, i * 60).split(' ').map(Number)), out = [];
-    pts.forEach((a, i) => {
-      const b = pts[(i + 1) % 6];
-      if (a[0] <= edge) out.push(a);
-      if (a[0] <= edge !== b[0] <= edge) out.push([edge, a[1] + (b[1] - a[1]) * (edge - a[0]) / (b[0] - a[0])]);
-    });
-    return 'M' + out.map(q => `${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join('L') + 'Z';
+  /* the figure a community node speaks with: the distance the node chose, and never a room */
+  function outside(issue) {
+    const held = d => d !== 'room' && real(((issue.stack || {})[d] || {}).value), d = held(issue.headline) ? issue.headline : (body().distances || []).find(held);
+    return d ? issue.stack[d] : null;
   }
-  /* ten signs to a row. `n` signs' worth are filled, at least `slots` are drawn, and `at` is where the line falls */
-  function signs(n, slots, at, hollow) {
-    const size = Math.abs(n), total = Math.max(Math.ceil(size - 1e-9), slots, at == null ? 0 : Math.ceil(at), 1), rows = Math.ceil(total / 10);
-    let inner = '';
-    for (let i = 0; i < total; i++) {
-      const x = 9 + (i % 10) * 17, y = 12 + Math.floor(i / 10) * 21, full = Math.max(0, Math.min(1, size - i));
-      inner += `<path class="nx-slot${hollow === 'missing' ? ' none' : ''}" d="${hexa(x, y, R)}"/>`;
-      if (!hollow && full > .02) inner += `<path class="nx-full" d="${part(x, y, full)}"/>`;
-    }
-    if (at != null && at >= 0) {
-      const row = Math.max(0, Math.ceil(at / 10) - 1), in_row = at - row * 10, i = Math.min(9, Math.floor(in_row));
-      const x = 9 - R * Math.sqrt(3) / 2 + i * 17 + (in_row - i) * R * Math.sqrt(3);
-      inner += `<path class="nx-limit" d="M${x.toFixed(1)} ${row * 21 + 1}v22"/>`;
-    }
-    return svg('nx-signrow', 171, rows * 21 + 3, inner);
+  function by() {
+    const issue = lead().issue, f = community() && issue ? outside(issue) : null, who = f ? from(f) : '';
+    part('nx-by', who ? `This comes from ${esc(who)}. ${stamp(f.provenance)}` : '');
   }
-  const compass = v => svg('nx-compass', 76, 82, `<path class="nx-track" d="${hexa(38, 48, 31)}"/><text x="38" y="11" text-anchor="middle">N</text>`
-    + `<path class="nx-needle" d="M38 48L${turn(38, 48, 22, v)}"/><path class="nx-full" d="${hexa(...turn(38, 48, 22, v).split(' ').map(Number), 5.5)}"/><circle cx="38" cy="48" r="2.5"/>`);
-  /* a number as it was declared, with its own decimals */
-  const asSaid = x => {
-    const [m, e] = String(x).split('e'), dp = (m.split('.')[1] || '').length - (+e || 0);
-    return dp > 20 ? String(x) : num(x, Math.max(0, dp));     // past 20 decimals it stays as 1e-21
-  };
-  /* the reading's own last day: the line breaks where an hour is missing, and nothing is drawn across the gap */
-  function day(r, name, tall) {
-    /* the frame holds the day and the line */
-    const lo = r.line == null ? r.low : Math.min(r.low, r.line), hi = r.line == null ? r.high : Math.max(r.high, r.line);
-    const W = 168, H = tall ? 56 : 30, x = i => 4 + i * (W - 8) / Math.max(1, r.hours.length - 1), y = v => (hi > lo ? H - 5 - (v - lo) / (hi - lo) * (H - 10) : H / 2);
-    let path = '', pen = false, end = 0;
-    r.hours.forEach((v, i) => {
-      if (v == null) { pen = false; return; }
-      path += `${pen ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}${pen ? '' : 'h0'}`; pen = true; end = i;
-    });
-    const from = num(r.low, r.dp), to = num(r.high, r.dp), words = `last day: ${from === to ? `${from} throughout` : `${from} to ${to}`}`;
-    return svg('nx-daystrip', W, H + 5, `<path class="nx-ticks" d="${r.hours.map((_, i) => `M${x(i).toFixed(1)} ${H + 1}v3`).join('')}"/>`
-      + (r.line == null ? '' : `<path class="nx-limit" d="M2 ${y(r.line).toFixed(1)}H${W - 2}"/>`)
-      + `<path class="nx-trace" d="${path}"/><path class="nx-full" d="${hexa(+x(end).toFixed(1), +y(r.hours[end]).toFixed(1), 3.6)}"/>`, `${name}, ${words}`)
-      + small(esc(words + (tall && r.line != null ? `, line at ${asSaid(r.line)}` : '')));
+
+  /* ---- inside and outside on one line, where the limit is a tick across it ---- */
+  function beside() {
+    const pair = issue => issue && ['room', 'yard'].map(d => (issue.stack || {})[d]), both = issue => !!issue && pair(issue).every(f => f && real(f.value));
+    const issue = community() ? null : [lead().issue, ...layers().map(issueOf)].find(both), s = issue && scale(issue);
+    if (!issue) return part('nx-beside', '');
+    const at = v => (s.at(v) * 100).toFixed(1), put = v => `style="left:${at(v)}%;transform:translateX(-${at(v)}%)"`, [room, yard] = pair(issue), line = issue.line && real(issue.line.value) ? issue.line : null;
+    const said = (word, f, name) => `<p class="nx-bs-say" ${put(f.value)} data-side="${word}"><span class="nx-bs-w">${esc(name)}</span> <b>${esc(num(f.value, issue.dp))}</b> ${esc(issue.unit || '')} <span class="nx-bs-by">${esc([word, from(f)].filter(Boolean).join(', '))}</span> ${stamp(f.provenance)}</p>`;
+    const mark = (word, f) => `<svg class="nx-bs-at" data-side="${word}" style="left:${at(f.value)}%" viewBox="-12 -12 24 24" aria-hidden="true"><path d="${hexa(0, 0, 10)}"/></svg>`;
+    part('nx-beside', `<h2 class="nx-mh"><span>${esc(caps(`${say(issue.name || issue.title)}, inside and outside on one scale`))}</span></h2><div class="nx-in"><div class="nx-bs"${line ? ' data-line' : ''}>${said('inside', room, label('room'))}`
+      + `<div class="nx-bs-track">${mark('outside', yard)}${mark('inside', room)}${line ? `<i class="nx-bs-line" style="left:${at(line.value)}%"></i>` : ''}</div>${said('outside', yard, label('yard'))}`
+      + (line ? `<p class="nx-bs-lim" ${put(line.value)}>line at ${esc(num(line.value, issue.dp))}</p>` : '') + '</div></div>');
   }
-  const small = words => `<p class="nx-cap2">${words}</p>`;
-  function drawn(r, name) {
-    const v = r.value, line = finite(r.line) ? r.line : null, at = line == null ? '' : `, line at ${asSaid(line)}`;
-    if (r.bearing) return compass(v);
-    if (r.range) {
-      const [lo, hi] = r.range, on = x => (x - lo) / (hi - lo) * 10;
-      return signs(Math.max(0, Math.min(10, on(v))), 10, line == null || line < lo || line > hi ? null : on(line))
-        + small(esc(`scale ${asSaid(lo)} to ${asSaid(hi)}${v > hi ? ', above it' : v < lo ? ', below it' : ''}${at}`))
-        + (r.hours ? day(r, name, false) : '');
-    }
-    if (r.hours) return day(r, name, true);
-    /* the node says what one sign stands for */
-    const one = r.sign;
-    if (!one) return '';
-    const said = [v < 0 ? 'below zero' : '', one === 1 ? '' : `each sign is ${asSaid(one)}`, at.slice(2)].filter(Boolean).join(', ');
-    return signs(v / one, 0, line == null ? null : line / one, v < 0) + (said ? small(esc(said)) : '');
+
+  /* ---- a community node: who feels it first, in the words of the pack that reads it ---- */
+  function who() {
+    const seen = new Set(), rows = (community() ? layers() : []).filter(l => l.issue && !seen.has(l.issue) && seen.add(l.issue)).map(l => [l, issueOf(l)]).filter(([, i]) => i && say(i.care) && outside(i));
+    part('nx-who', rows.length ? `<h2 class="nx-mh" id="nx-who-h"><span>WHO SHOULD TAKE CARE</span></h2><div class="nx-in">${rows.map(([l, i]) => { const f = outside(i); return `<div class="nx-who-l" data-colour="${esc(l.colour)}">`
+      + `<p class="nx-who-f"><span>${esc(say(i.name || l.name))}</span> <b>${esc(num(f.value, i.dp))}</b> ${esc(i.unit || '')}${i.line && real(i.line.value) ? ` <span>line at ${esc(num(i.line.value, i.dp))}</span>` : ''} <span class="nx-ostate" data-state="${esc(i.state)}">${esc(STATE[i.state] || i.state)}</span></p>`
+      + `<p>${esc(say(i.care))}</p></div>`; }).join('')}</div>` : '');
   }
-  const blank = m => `<article class="nx-pk none"><h4>${esc(say(m.label))}</h4>${signs(0, 0, null, 'missing')}<p class="nx-pkfoot">no reading yet</p></article>`;
-  const figure = (text, unit) => `<p class="nx-pkfig"><b${text.length > 8 ? ' class="long"' : ''}>${esc(text)}</b>${unit ? ` <span>${esc(unit)}</span>` : ''}</p>`;
-  function tile(r) {
-    const name = say(r.label), old = r.status === 'history', words = !finite(r.value) && r.value != null && r.value !== '';
-    if (!finite(r.value) && !words) return blank(r);
-    /* a reading that is on time needs no date of its own: any other says when it was read */
-    const read = r.at && r.status !== 'on_time' ? `${old ? 'last read' : 'read'} ${when(r.at)}` : '';
-    const foot = esc(read) + (r.provenance === 'model' ? ` ${stamp('model')}` : '');
-    const text = words ? String(say(r.value)) : num(r.value, r.dp);
-    /* a figure or a unit too long for half a phone takes the whole row */
-    const wide = `${text} ${r.unit || ''}`.split(' ').some(w => w.length > 12);
-    return `<article class="nx-pk${old ? ' old' : ''}${wide ? ' wide' : ''}"><h4>${esc(name)}</h4>`
-      + (words ? figure(text) : drawn(r, name) + figure(text, r.unit))
-      + (foot ? `<p class="nx-pkfoot">${foot}</p>` : '') + '</article>';
+
+  /* ---- a community node, for who looks after it: what is silent, what failed and what was said and not acted on ---- */
+  const MANY = 4;
+  function needs() {
+    const silent = body().stations_silent || {}, health = NX.data.health, alerts = NX.data.alerts, of = (list, to, more) => [...list.slice(0, MANY), ...(list.length > MANY ? [{ what: `${list.length - MANY} more ${more}`, why: '', to }] : [])];
+    const unread = [silent.read === true ? '' : 'its sensors', health ? '' : 'its packs', Array.isArray(alerts) ? '' : 'its alerts'].filter(Boolean);
+    return { unread, items: [
+      ...of((silent.stations || []).map(x => ({ what: x.name || x.sensor_id, why: x.last_heard ? `silent since ${when(x.last_heard)}` : 'never heard', to: `data/${x.sensor_id}` })), 'data', 'silent'),
+      ...of(Object.entries((health || {}).errors || {}).map(([id, words]) => ({ what: called(id), why: `did not read: ${words}`, to: 'node' })), 'node', 'did not read'),
+      ...of((alerts || []).filter(a => ['warn', 'act'].includes(a.level) && !a.acted_at && Date.now() - Date.parse(a.ts) < 864e5).map(a => ({ what: say(a.text), why: `said ${when(a.ts)}, nobody has answered`, to: 'data/ledger' })), 'data/ledger', 'to pass on')] };
   }
-  const many = s => Math.max(1, (s.readouts || []).length + (s.missing || []).length);
-  function feed(s) {
-    const rows = s.readouts || [], missing = s.missing || [], total = s.expected || rows.length + missing.length;
-    const tiles = rows.map(tile);
-    for (const m of missing) tiles.splice(m.place ?? tiles.length, 0, blank(m));     // in the order the pack declares them
-    return `<article class="nx-mod nx-feed" style="--n:${Math.min(many(s), 4)}"><h3 class="nx-mh"><span>${esc(say(s.title))}</span>`
-      + (total > rows.length ? `<span class="nx-of">${rows.length} of ${total} readings</span>` : '') + '</h3>'
-      + (rows.length || missing.length ? `<div class="nx-pks">${tiles.join('')}</div>` : '<p class="nx-none">No reading yet.</p>')
-      + (s.note ? `<p class="nx-small">${esc(say(s.note))}</p>` : '') + '</article>';
+  const tends = () => community() && !NX.state.viewOnly;
+  function care({ items, unread }) {
+    const missing = unread.length ? `<p class="nx-small">The page could not read ${esc(unread.join(' and '))}, so something may be missing here.</p>` : '';
+    part('nx-care', tends() ? `<h2 class="nx-mh"><span>WHAT NEEDS CARE</span></h2><div class="nx-in">${items.length ? `<ul class="nx-cr">${items.map((x, i) => `<li><a href="?layout=next#${esc(x.to)}" data-to="${esc(x.to)}" data-key="care-${i}"><b>${esc(x.what)}</b>${x.why ? ` <span>${esc(x.why)}</span>` : ''}</a></li>`).join('')}</ul>`
+      : unread.length ? '' : '<p>Nothing needs care right now. Every sensor has been heard, every pack has read and no alert is waiting.</p>'}${missing}</div>` : '');
   }
-  /* a pack whose every layer here is empty, with nothing else to show */
-  const idle = busy => layers().filter((l, i, all) => l.pack && !busy.includes(l.pack) && all.findIndex(x => x.pack === l.pack) === i && all.every(x => x.pack !== l.pack || x.state === 'absent'));
+
+  /* ---- one closed line for each pack that reads something; its readings are in Data ---- */
   function packs() {
-    const sections = (body().sections || []).filter(s => s.stage === 'observe'), held = new Set(layers().map(l => l.pack));
-    const loose = NX.asks().map(x => String(x.alert.rule_id).split('/')[0]).filter(p => !held.has(p)), all = [...new Set([...sections.map(s => s.pack), ...loose])];
-    const empty = idle(all);
-    if (all.length || empty.length) learnNames();
+    const held = new Set(layers().map(l => l.pack)), loose = [...new Set(NX.asks().map(x => String(x.alert.rule_id).split('/')[0]))].filter(p => !held.has(p));
+    const asks = loose.map(p => packAsks(p, called(p))).join(''), rows = NXPacks.groups().filter(g => g.read > 0);
+    if (rows.length || loose.length) NXPacks.learn();
+    const comb = '<svg viewBox="0 0 10 12" aria-hidden="true"><path d="M5 .8L9.3 3.3V8.7L5 11.2L.7 8.7V3.3Z"/></svg>';
+    const lines = rows.length ? `<h2 class="nx-mh"><span>WHAT EACH PACK READS</span></h2><ul class="nx-pls">${rows.map(g => `<li>${way('data/packs', `${comb} <b>${esc(called(g.id))}</b> <span>${esc(num(g.read, 0))} reading${g.read === 1 ? '' : 's'}</span> <i aria-hidden="true">→</i>`, 'nx-pl')}</li>`).join('')}</ul>` : '';
     const back = keep($('nx-packs'));
-    $('nx-packs').innerHTML = all.map(p => {
-      const feeds = sections.filter(s => s.pack === p), asks = held.has(p) ? '' : packAsks(p, called(p)), colour = (layers().find(l => l.pack === p) || {}).colour;
-      return feeds.length || asks ? `<section class="nx-pack"${colour ? ` data-colour="${esc(colour)}"` : ''} style="--n:${Math.min(4, feeds.reduce((n, s) => n + many(s), 0) || 2)}">`
-        + `<h2>${esc(called(p))}</h2>${asks}<div class="nx-feeds">${feeds.map(feed).join('')}</div></section>` : '';
-    }).join('') + (empty.length ? '<div class="nx-idle"><p>Packs with a place here and nothing in it yet:</p>' + empty.map(l => `<button type="button" class="nx-chip" data-idle="${esc(l.key)}" data-key="idle-${esc(l.key)}">`
-      + `<svg viewBox="0 0 10 12" aria-hidden="true" focusable="false"><path d="M5 .8L9.3 3.3V8.7L5 11.2L.7 8.7V3.3Z"/></svg> <span>${esc(called(l.pack))}</span> <small>nothing from it yet</small></button>`).join('') + '</div>' : '');
-    back();
+    $('nx-packs').innerHTML = asks + (lines ? `<div class="nx-mod nx-packs-l">${lines}</div>` : ''); back();
+  }
+
+  /* ---- the next step, one at the foot ---- */
+  function foot(items) {
+    const first = tends() && items[0], arrow = ' <span aria-hidden="true">→</span>';
+    part('nx-foot', (community() ? '<p><a class="nx-go" data-week href="?layout=report#week">The weekly report</a></p>' : '')
+      + `<p>${first ? way(first.to, 'Open the first one' + arrow, 'nx-go') : way('map', (community() ? 'Where is it?' : 'See where it comes from') + arrow, 'nx-go')}</p>`);
   }
 
   /* ---- drawing: the reader keeps the key they are on, and the place in the words they are typing ---- */
@@ -463,15 +422,18 @@ const NXNow = (() => {
     $('nx-head').textContent = (top && say(top.title || top.name)) || 'Now';
     $('nx-lead').textContent = line; $('nx-lead').hidden = !line;
     NXStack.draw($('nx-stack'), layers(), chosen, lit);
-    const back = keep($('nx-open')), above = keep($('nx-first')), narrow = matchMedia(NARROW).matches;
+    order(); by(); beside(); who();
+    /* The one thing to do stands under the sentence, whichever layer is open. A community node has nobody to ask it of there. */
+    const back = keep($('nx-open')), above = keep($('nx-first')), head = community() ? null : layers().find(x => x.issue && x.issue === lead().key), { ask } = head ? askOf(head) : { ask: '' };
+    $('nx-first').innerHTML = ask; $('nx-first').dataset.colour = (head || l || {}).colour || '';
     $('nx-open').hidden = !l;
     if (l) {
-      const { ask, rest } = opened(l);
-      $('nx-first').dataset.colour = $('nx-open').dataset.colour = l.colour;
-      $('nx-first').innerHTML = narrow ? ask : '';
-      $('nx-open').innerHTML = `<h2 class="nx-mh"><span>${esc(caps(say(l.name)))}</span> <span class="nx-ix" aria-hidden="true">// MOD-02</span></h2><div class="nx-in">${narrow ? '' : ask}${rest}</div>`;
-    } else $('nx-first').innerHTML = '';
-    back(); above(); packs();
+      const it = opened(l, l === head);
+      $('nx-open').dataset.colour = l.colour;
+      $('nx-open').innerHTML = `<h2 class="nx-mh"><span>${esc(caps(say(l.name)))}</span> <span class="nx-ix" aria-hidden="true">// MOD-02</span></h2><div class="nx-in">${it.ask}${it.rest}</div>`;
+    }
+    const need = needs();
+    back(); above(); care(need); packs(); foot(need.items);
     if (next) { next = false; requestAnimationFrame(() => $('nx-next').scrollIntoView()); }
   }
   let next = false;             /* the address asked for what comes next */
@@ -492,10 +454,10 @@ const NXNow = (() => {
         if (there || (!held.there && Date.now() - held.at < 1200)) return mark(held.id);
         held = null;
       }
-      const shown = parts.filter(id => !$(id).hidden);
+      const top = id => $(id).getBoundingClientRect().top, shown = parts.filter(id => !$(id).hidden).sort((a, b) => (a === parts[0] ? -1 : b === parts[0] ? 1 : top(a) - top(b)));
       if (scrollY < 4) return mark(shown[0]);
       if (scrollY > end() - 4) return mark(shown[shown.length - 1]);
-      mark(shown.filter(id => $(id).getBoundingClientRect().top <= 90).pop() || parts[0]);
+      mark(shown.filter(id => top(id) <= 90).pop() || parts[0]);
     }
     nav.addEventListener('click', ev => {
       const a = ev.target.closest('a'); if (!a) return;
@@ -509,10 +471,9 @@ const NXNow = (() => {
 
   /* ---- presses ---- */
   function press(ev) {
-    const hit = ev.target.closest('[data-dial], [data-hour], [data-answer], [data-choice], [data-back], [data-idle], [data-how]'), d = hit && hit.dataset;
+    const hit = ev.target.closest('[data-dial], [data-hour], [data-answer], [data-choice], [data-back], [data-how]'), d = hit && hit.dataset;
     if (!d) return;
     if ('how' in d) howOpen = !howOpen;
-    else if ('idle' in d) NX.emit('layer', d.idle);
     else if ('dial' in d) { lit = lit === d.dial ? null : d.dial; draw(); }
     else if ('hour' in d) readHour(Number(d.hour));
     else if ('answer' in d) answer({ key: 'event-' + d.event, body: { event_id: Number(d.event), stage: STAGE[d.answer], note: '' }, done: (who, was) => { taken[d.event] = { stage: STAGE[d.answer], actor: who, after: was }; } });
@@ -539,9 +500,11 @@ const NXNow = (() => {
   for (const id of ['nx-first', 'nx-open', 'nx-packs']) {
     $(id).addEventListener('click', press); $(id).addEventListener('submit', submit); $(id).addEventListener('input', input);
   }
+  for (const id of ['nx-care', 'nx-packs', 'nx-foot']) $(id).addEventListener('click', go);
   tabs();
   for (const query of [NARROW, PHONE]) { const width = matchMedia(query); if (width.addEventListener) width.addEventListener('change', draw); }
   NX.door('now', { title: 'now', draw, open: (section, rest) => { next = (rest || [])[0] === 'next'; } });
+  NX.on('names', () => { if (NX.data.layers) { packs(); if (tends()) care(needs()); } });
   NX.on('layer', key => {
     if (key !== chosen) { chosen = key; lit = null; asked = null; fault = null; }
     draw();
