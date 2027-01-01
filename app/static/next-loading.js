@@ -210,6 +210,7 @@ const NXLoad = (() => {
         return draw();
       }
       if (NX.state.phase !== 'ready' || !NX.data.layers) return end();
+      r.p.textContent = '';                           /* the wait is over; what the page itself says is written already */
       begin(now);
       if (run !== r) return;
     } else if (NX.state.phase !== 'ready' || !NX.data.layers) return end();

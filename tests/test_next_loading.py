@@ -199,6 +199,19 @@ def test_slow_node_is_said_at_five_and_eight_seconds():
     assert eight == "The node is slow to answer. This page goes on asking." and said == eight and ticks, (eight, said)
 
 
+def test_the_waiting_line_goes_once_the_node_has_answered():
+    for late, line in ((5100, "Still asking the node."), (8100, "The node is slow to answer. This page goes on asking.")):
+        before, named, after, said = node(f"""const held = {{ ...ANSWERS }}, go = []; for (const k of ['health', 'layers', 'issues']) ANSWERS[k] = () => new Promise(r => go.push(() => r(held[k])));
+          stack(); use('next-loading.js'); fire('DOMContentLoaded'); await run(1, {late}); const before = text('nx-load-p');
+          go.forEach(f => f()); for (let i = 0; i < 6; i++) await settle(); await run(1);
+          const said = document.getElementById('nx-say').textContent, after = []; let named = 0;
+          for (let i = 0; i < 150 && loader(); i++) {{ named = Math.max(named, some('nx-load-n').length); after.push(text('nx-load-p')); await run(1); }}
+          out([before, named, [...new Set(after)], said]);""")
+        assert before == line and named == 12, (before, named)
+        assert after == [""], after
+        assert said and said != line, said      # the page's own sentence, which the drawing leaves alone
+
+
 def test_one_layer_and_none():
     for layers, count in (("[ONE('soil')]", 1), ("[]", 0)):
         n, gone = node(f"""LAYERS = {layers}; node(); stack(); await boot(); await run(2); const n = some('nx-load-s').length; await run(80); out([n, !loader()]);""")
