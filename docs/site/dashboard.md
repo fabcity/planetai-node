@@ -10,7 +10,7 @@ The address `/` opens the new page. The pages a node serves:
 
 | address | what it opens |
 |---|---|
-| `/` | the new page: Now, Place, Map, Node, Data and Wall, see [The new page](#the-new-page). The default |
+| `/` | the new page: Now, Map, Place, Data, Node and the Wall, see [The new page](#the-new-page). The default |
 | `/?layout=doors` | the earlier page, with its five doors, Now, Place, Node, Data and Wall. It stays for one more release |
 | `/?layout=mobile` | the phone page, one column, see [The phone page](#the-phone-page) |
 | `/?layout=classic` | the classic dashboard, with its ladder, its three modes and its six views, see [The classic dashboard](#the-classic-dashboard) |
@@ -280,7 +280,7 @@ button to answer it.
 The gear opens Set up, a page of its own with a sticky list of its sections under five headings: This place
 (Basics, and on a private node Rooms), What it reads (Sources, Packs), How it speaks (Alerts, Model, Suggestions, and on a community node Subscribers), Who can see it (Sharing, Keys, This
 screen) and The machine (System, Machine, Updates). Point at a section, or tab to it, and it says what it is for and
-which settings it holds.
+which settings it holds. The bar at the top is [the one the new page has](#its-bar).
 
 Set up is at `/?layout=setup`, and each section has its own address, such as `/?layout=setup#alerts`. An older link or
 bookmark to `#setup/alerts` still takes you there. A screen without a token gets the two token fields and nothing else.
@@ -411,12 +411,34 @@ is more than five minutes old.
 
 ## The new page
 
-The new page is what `/` opens, with Now, Place, Map, Node, Data and Wall. The first time, a line at the top says where
+The new page is what `/` opens, with Now, Map, Place, Data, Node and the Wall. The first time, a line at the top says where
 the earlier page is; press **close** and this browser does not show it again. **Leave this one**, at the foot, opens the
 earlier page.
 
-The bar has all six doors: Now, Place, Map, Node, Data and Wall. Each opens inside the page and its name goes in the
-address, as in `/?layout=next#now`, so you can keep the link and the back key works.
+### Its bar
+
+The bar at the top is the same on this page, on [Set up](#set-up) and on [the report](report.md). On the left is the
+name of the node, and then five tabs, always in this order: **now**, **map**, **place**, **data** and **node**. Each
+opens inside the page and its name goes in the address, as in `/?layout=next#now`, so you can keep the link and the back
+key works. If you are visiting a community node and have no key for it, the last tab says **join**. It is the same
+section, `#node`, and it tells you how to take part.
+
+Everything else is an icon on the right. Point at one, or tab to it, and its name comes up. A screen reader says the
+same name.
+
+| icon | what it does |
+|---|---|
+| **unlock** | takes the household's key. Only on this page, on a screen that has none |
+| **ask** | opens [Ask the node](ask.md), when the node has it on. From Set up or the report it takes you to this page with the question box open |
+| **write a report** | opens [the report](report.md) |
+| **set up** | opens [Set up](#set-up) |
+| **wall** | opens [the Wall](#its-wall) |
+| **what the words mean** | lists the words these pages use, each with what this documentation says about it, and a box to look for one |
+| **to paper**, **to dark** | changes between the two, on this screen only. The icon names the one you would go to |
+
+A visitor of a community node does not get **write a report** or **set up**, because both need a key. On a phone the
+tabs have a row of their own, the words and paper or dark stay beside the name, and **more** opens the other icons.
+Escape closes what you opened.
 
 The first thing you see is a small pile of plain sheets, rising and settling. It is part of the page itself, so it is
 there before the node has answered anything, and if the page takes long to arrive it says so. Under it three squares
@@ -617,7 +639,7 @@ node's tokens, and so does writing one.
 
 ### Its Wall
 
-The Wall, at `/?layout=next#wall`, is made for a screen that stays on. It takes the whole screen, without the bar. The
+The Wall, at `/?layout=next#wall` or from its icon in the bar, is made for a screen that stays on. It takes the whole screen, without the bar. The
 layers of your place land one at a time and stay in a pile, each with its figure, how it stands and its name, and then
 the scenes the node puts together follow, one at a time, each with one figure, one sentence and where it comes from. If
 a pack is asking for something, the question stays at the foot. Move, touch or press a key and the keys show for three

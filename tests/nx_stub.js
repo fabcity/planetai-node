@@ -27,6 +27,8 @@ globalThis.document = { hidden: false, title: '', activeElement: null, documentE
 globalThis.addEventListener = (n, f) => { (EV[n] = EV[n] || []).push(f); };
 let NARROW = false; globalThis.matchMedia = () => ({ matches: NARROW, addEventListener() {} });
 globalThis.scrollY = 0; globalThis.scrollTo = () => {};
+/* a wait of seconds does not keep this small browser open after the steps of a test are done */
+const WAIT = globalThis.setTimeout; globalThis.setTimeout = (f, ms, ...x) => { const t = WAIT(f, ms, ...x); if (ms >= 5000) t.unref?.(); return t; };
 globalThis.setInterval = (f, ms) => { TIMERS.set(++TID, { f, ms }); return TID; };
 globalThis.clearInterval = id => { TIMERS.delete(id); };
 const fire = async (n, x = {}) => { for (const f of EV[n] || []) await f(x); };
@@ -44,4 +46,5 @@ globalThis.fetch = async (url, opt = {}) => {
     blob: async () => a, headers: { get: () => null } };
 };
 const asked = p => CALLS.filter(c => c[0] === p).length;
-const use = (...names) => { for (const n of names) vm.runInThisContext(fs.readFileSync('app/static/' + n, 'utf8'), { filename: n }); };
+/* every page with the bar loads next-bar.js before its own core */
+const use = (...names) => { for (const n of names.flatMap(n => (n === 'next-core.js' ? ['next-bar.js', n] : [n]))) vm.runInThisContext(fs.readFileSync('app/static/' + n, 'utf8'), { filename: n }); };

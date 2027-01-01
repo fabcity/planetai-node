@@ -2695,6 +2695,7 @@ COMPANIONS = {
     "next-cells.js": (STATIC / "next-cells.js", "application/javascript"), "next-cells.css": (STATIC / "next-cells.css", "text/css"),
     "next-data.js": (STATIC / "next-data.js", "application/javascript"), "next-data.css": (STATIC / "next-data.css", "text/css"),
     "next-wall.js": (STATIC / "next-wall.js", "application/javascript"), "next-wall.css": (STATIC / "next-wall.css", "text/css"),
+    "next-bar.js": (STATIC / "next-bar.js", "application/javascript"), "next-bar.css": (STATIC / "next-bar.css", "text/css"),
     "next-pages.js": (STATIC / "next-pages.js", "application/javascript"), "next-pages.css": (STATIC / "next-pages.css", "text/css"),
     "next-pile.js": (STATIC / "next-pile.js", "application/javascript"),
     "next-first.js": (STATIC / "next-first.js", "application/javascript"),

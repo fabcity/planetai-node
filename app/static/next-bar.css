@@ -1,0 +1,97 @@
+/* The bar of the new page, Set up and the report: the same markup in the three, this sheet and next-bar.js.
+   It also holds what the three share: the variables, paper and then dark, the keys, and the panel the words open in. */
+:root {
+  --nx-ground: #F9F5F2; --nx-card: #FFFFFF; --nx-ink: #171717; --nx-mute: #5F5A54; --nx-hair: #E6E1DB; --nx-wire: #D9D4CE; --nx-wire-on: #8A8580; --nx-raise: #F1ECE6;
+  --nx-key: #EFE9E2; --nx-key-on: #E3DBD1; --nx-key-edge: #8A8580;
+  --nx-amber: #B45309; --nx-cyan: #0369A1; --nx-red: #C8102E; --nx-lamp: #B45309;
+  --nx-display: var(--fc-font-display); --nx-text: var(--fc-font-body); --nx-t: .15s cubic-bezier(.2, .7, .2, 1);
+  --nx-side: clamp(16px, 3vw, 40px);
+}
+[data-theme="dark"], .nx-screen {
+  --nx-ground: #0E0E10; --nx-card: #141416; --nx-ink: #F4F4F5; --nx-mute: #A1A1AA; --nx-hair: #232326; --nx-wire: #323236; --nx-wire-on: #52525B; --nx-raise: #1A1A1E;
+  --nx-key: #1D1D22; --nx-key-on: #2C2C34; --nx-key-edge: #6B6B75;
+  --nx-amber: #F59E0B; --nx-cyan: #38BDF8; --nx-red: #F0445A; --nx-lamp: #F59E0B;
+}
+#nx-unlocker[hidden], #nx-asker[hidden] { display: none; }
+.nx-skip { position: absolute; left: 16px; top: -60px; z-index: 5; padding: 10px 14px; background: var(--nx-ink); color: var(--nx-ground); }
+.nx-skip:focus { top: 8px; }
+
+/* ---- the bar ---- */
+.nx-bar { position: relative; z-index: 4; display: flex; align-items: center; gap: 12px 18px; padding: 10px var(--nx-side); border-bottom: 1px solid var(--nx-hair); background: var(--nx-ground); color: var(--nx-ink); font: 400 15px/1.5 var(--nx-text); -webkit-font-smoothing: auto; }
+.nx-bar :focus-visible, #nx-words :focus-visible { outline: 2px solid var(--nx-amber); outline-offset: 2px; }
+.nx-name { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 19px/1.25 var(--nx-display); letter-spacing: -.38px; }
+.nx-name span { margin-left: 6px; font: 400 14px/1 var(--nx-text); letter-spacing: 0; color: var(--nx-mute); }
+.nx-doors { display: flex; flex: none; border: 1px solid var(--nx-key-edge); }
+.nx-age { display: flex; flex: none; align-items: center; gap: 8px; margin: 0 0 0 auto; font: 500 12px/1.2 var(--mono); letter-spacing: 1.2px; color: var(--nx-mute); }
+.nx-age:not(:empty)::before { content: ""; width: 7px; height: 8px; background: var(--nx-lamp); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+.nx-tools, .nx-more { display: flex; flex: none; align-items: center; gap: 6px; }
+.nx-go, .nx-tool { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 13px; border: 0; background: var(--nx-key); box-shadow: inset 0 -2px 0 0 var(--nx-key-edge); color: var(--nx-ink); font: 600 13px/1 var(--mono); letter-spacing: .26px; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.nx-go:hover, .nx-tool:hover { background: var(--nx-key-on); }
+.nx-go:active, .nx-tool:active { transform: translateY(1px); }
+.nx-tool:disabled { opacity: .5; cursor: default; }
+.nx-go { padding: 0 15px; border-right: 1px solid var(--nx-key-edge); font-size: 14px; letter-spacing: 0; }
+.nx-doors .nx-go:last-child { border-right: 0; }
+.nx-go[aria-current], .nx-tool[aria-current] { background: var(--nx-ink); box-shadow: inset 0 -4px 0 0 var(--nx-lamp); color: var(--nx-ground); }
+.nx-go[aria-current]::before { content: ""; width: 7px; height: 7px; background: var(--nx-lamp); }
+.nx-tool[aria-pressed="true"] { background: var(--nx-ink); box-shadow: inset 0 -4px 0 0 var(--nx-lamp); color: var(--nx-ground); }
+
+/* A key with a sign has its name in it for who listens, and shows it under the key for a pointer or the keyboard. */
+.nx-sign { position: relative; min-width: 44px; padding: 0; }
+.nx-sign svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; }
+.nx-sign .nx-shade { fill: currentColor; stroke: none; }
+.nx-hint { position: absolute; top: 100%; right: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); font: 600 13px/1 var(--mono); letter-spacing: .26px; white-space: nowrap; }
+.nx-sign:focus-visible .nx-hint { width: auto; height: auto; margin-top: 6px; padding: 9px 11px; clip-path: none; background: var(--nx-ink); color: var(--nx-ground); }
+@media (hover: hover) {
+  .nx-sign:hover .nx-hint { width: auto; height: auto; margin-top: 6px; padding: 9px 11px; clip-path: none; background: var(--nx-ink); color: var(--nx-ground); }
+}
+/* a hint or the phone's open list goes over the tabs inside a page, which stay at the top as it scrolls */
+.nx-bar:has(.nx-more[data-open], .nx-sign:hover, .nx-sign:focus-visible) { z-index: 31; }
+.nx-bar[data-quiet] .nx-sign .nx-hint { width: 1px; height: 1px; margin: 0; padding: 0; clip-path: inset(50%); }
+
+/* Set up and the report are for who runs the node. Their keys wait until the bar knows who reads, and a visitor of a
+   community node has neither, except on the page itself. */
+.nx-bar:not([data-reader]) [data-keeper]:not([aria-current]) { visibility: hidden; }
+.nx-bar[data-reader="visitor"] [data-keeper]:not([aria-current]) { display: none; }
+#nx-opener, .nx-pages:empty { display: none; }
+
+@media (max-width: 1100px) {                                  /* two rows: the name and the keys, then the doors */
+  .nx-bar { flex-wrap: wrap; }
+  .nx-name { flex: 1 1 0; }
+  .nx-doors { order: 3; flex: 1 1 100%; }
+  .nx-go { flex: 1 1 auto; }
+}
+@media (max-width: 720px) {                                   /* the same two rows, and one key opens the rest by name */
+  .nx-bar { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto; gap: 0 12px; padding-block: 8px; }
+  .nx-name { grid-area: 1 / 1; }
+  .nx-age { grid-area: 2 / 1; margin: 3px 0 0; }
+  .nx-age:empty { display: none; }
+  .nx-tools { position: relative; grid-area: 1 / 2 / span 2 / auto; }
+  .nx-doors { grid-row: 3; grid-column: 1 / -1; margin-top: 8px; }
+  .nx-go { min-width: 0; padding: 0 6px; }
+  .nx-tool { padding: 0 10px; }
+  .nx-sign { padding: 0; }
+  #nx-opener { display: inline-flex; }
+  .nx-more { position: absolute; top: calc(100% + 6px); right: 0; z-index: 1; display: none; flex-direction: column; align-items: stretch; gap: 0; width: max-content; min-width: 216px; border: 1px solid var(--nx-key-edge); background: var(--nx-card); }
+  .nx-more[data-open] { display: flex; }
+  .nx-more .nx-sign { justify-content: flex-start; gap: 12px; min-height: 48px; padding: 0 14px; border-bottom: 1px solid var(--nx-hair); background: var(--nx-card); box-shadow: none; }
+  .nx-more .nx-sign:last-child { border-bottom: 0; }
+  .nx-more .nx-sign:hover { background: var(--nx-key-on); }
+  .nx-more .nx-sign[aria-current] { background: var(--nx-ink); color: var(--nx-ground); }
+  .nx-bar .nx-more .nx-sign .nx-hint { position: static; width: auto; height: auto; margin: 0; padding: 0; overflow: visible; clip-path: none; background: none; color: inherit; }
+}
+
+/* ---- a panel, and the words in one ---- */
+.nx-panel { width: min(640px, calc(100vw - 24px)); max-height: 86dvh; padding: 20px; border: 1px solid var(--nx-wire); background: var(--nx-card); color: var(--nx-ink); overflow: auto; }
+.nx-panel::backdrop { background: var(--nx-ground); opacity: .78; }
+.nx-panel h2 { margin: 0; font: 600 24px/1.12 var(--nx-display); letter-spacing: 0; }
+.nx-panel label { display: block; margin: 14px 0 6px; font-size: 14px; }
+.nx-shut { float: right; }
+#nx-find { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid var(--nx-wire-on); background: var(--nx-card); color: inherit; font: inherit; }
+#nx-list { margin-top: 12px; }
+#nx-list p { margin: 0; font-size: 15px; color: var(--nx-mute); }
+#nx-list a { color: var(--nx-cyan); text-underline-offset: 3px; }
+#nx-list details { border-top: 1px solid var(--nx-hair); }
+#nx-list summary { padding: 11px 0; font-weight: 500; cursor: pointer; }
+#nx-list details p { padding-bottom: 10px; }
+@media (prefers-reduced-motion: reduce) { .nx-go:active, .nx-tool:active { transform: none; } }
+@media print { .nx-bar, .nx-skip { display: none; } }

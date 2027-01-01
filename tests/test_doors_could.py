@@ -47,7 +47,7 @@ globalThis.history = { replaceState() {} }; globalThis.confirm = () => true;
 location.search = '?layout=setup';
 STORE.planetai_admin = 'made-up-token';
 ANSWERS = """ + json.dumps(answers or ANSWERS) + """;
-use('setup-core.js', 'doors-setup.js');
+use('next-bar.js', 'setup-core.js', 'doors-setup.js');
 const settle = () => new Promise(r => setTimeout(r, 30));
 const pane = () => (SUB['#setupv2 .spane'] || {}).innerHTML || '';
 const type = (id, v) => { document.querySelector('#setupv2 #' + id).value = v; };

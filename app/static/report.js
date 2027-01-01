@@ -1,4 +1,5 @@
-/* The report's page. It asks the node for one thing, POST /report/write, and draws what that answer holds.
+/* The report's page. It asks the node for one thing, POST /report/write, and draws what that answer holds;
+   what its bar says comes from /health and /settings.
    Every word and figure on it is the node's; the script sets them out and draws the shapes it was sent.
    The first block is the little that next-stack.js, which draws the sheets, expects to find. */
 const NX = (() => {
@@ -233,8 +234,18 @@ const NX = (() => {
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 
+  /* The bar says whose node this is. A read that fails leaves it as it is written, and the report does not wait for it. */
+  async function bar() {
+    const read = p => fetch(p, { headers: token() ? { authorization: 'Bearer ' + token() } : {} }).then(r => (r.ok ? r.json() : {})).catch(() => ({}));
+    const [h, set] = await Promise.all([read('health'), read('settings')]);
+    const asked = list(set.runtime).find(x => x.key === 'UI_ASK'), on = String((asked || {}).value || '').trim();
+    NXBar.say({ name: h.node, city: h.city });
+    NXBar.reader(h.kind, !token());
+    NXBar.asks(!!asked && !on.startsWith('\u2022') && on !== 'off');
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
-    document.documentElement.dataset.theme = held('planetai_theme') || 'dark';
+    bar();
     $('rp-again').addEventListener('click', () => write());
     $('rp-rooms').addEventListener('click', () => write(!rooms));
     $('rp-download').addEventListener('click', download);

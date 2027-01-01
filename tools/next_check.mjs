@@ -293,7 +293,7 @@ async function trouble(browser, node) {
     if (name !== 'a silent node') {
       if (now.buttons) fail(name, 'the page still offers an answer it cannot send');
       /* A screen that can only read has the key in the bar; a node that shuts its readings has the form open already. */
-      if (await page.isVisible('#nx-unlocker')) await page.click('#nx-unlocker');
+      if (await page.evaluate(() => !document.querySelector('#nx-unlocker').hidden)) await press(page, '#nx-unlocker');
       await page.waitForSelector('#nx-act', { state: 'visible', timeout: 5000 }).catch(() => fail(name, `there is no way to unlock: ${now.text.slice(0, 40)}`));
     }
     await close();
@@ -315,6 +315,11 @@ const atDoor = name => {
   if (now !== name) said.push(`the bar marks ${now || 'nothing'} while ${name} is open`);
   return said;
 };
+/* On a phone part of the bar waits behind "more": a key that is not on the screen is opened first, as a hand would. */
+async function press(page, key) {
+  if (!(await page.isVisible(key)) && await page.isVisible('#nx-opener')) await page.click('#nx-opener');
+  await page.click(key);
+}
 async function doors(browser, node, size) {
   const { page, where, close } = await open(browser, node, size, 'dark');
   const all = await page.evaluate(() => [...document.querySelectorAll('[data-door]')].map(a => [a.dataset.door, a.getAttribute('href')]));
@@ -323,7 +328,7 @@ async function doors(browser, node, size) {
   for (const [name] of all) if (told.includes(name) === built.includes(name)) fail(where, `the line about today's page is wrong about ${name}`);
   for (const name of [...built.filter(n => n !== 'now'), 'now']) {
     if (await page.evaluate(() => location.hash === '#wall')) await page.keyboard.press('Escape');     // the Wall covers the bar
-    await page.click(`[data-door="${name}"]`);
+    await press(page, `[data-door="${name}"]`);
     /* the address changes first and the page follows it a moment later; a door that never shows is found below */
     await page.waitForFunction(n => location.hash === `#${n}` && document.querySelector(`#nx-${n}`).getClientRects().length, name, { timeout: 5000 }).catch(() => {});
     (await page.evaluate(atDoor, name)).forEach(x => fail(where, x));
@@ -337,7 +342,7 @@ async function doors(browser, node, size) {
 const TABS = readdirSync(new URL('checks/', import.meta.url)).filter(f => f.endsWith('.mjs')).map(f => f.slice(0, -4));
 async function tab(browser, node, size, name, theme = 'dark') {
   const { run, door = name } = await import(new URL(`checks/${name}.mjs`, import.meta.url)), { page, where, close } = await open(browser, node, size, theme);
-  await page.click(`[data-door="${door}"]`);
+  await press(page, `[data-door="${door}"]`);
   (await run(page, node.kind).catch(e => [e.message.split('\n')[0]])).forEach(x => fail(`${where}, ${name}`, x));
   await close();
 }
@@ -346,7 +351,7 @@ async function spoilTab(browser, node, name) {
   const { run, door = name, spoils = {} } = await import(new URL(`checks/${name}.mjs`, import.meta.url));
   for (const [fault, [change, want]] of Object.entries(spoils)) {
     const { page, close } = await open(browser, node, 'laptop', 'dark');
-    await page.click(`[data-door="${door}"]`); await page.waitForLoadState('networkidle');
+    await press(page, `[data-door="${door}"]`); await page.waitForLoadState('networkidle');
     await page.evaluate(change);
     if (!(await run(page, node.kind)).join(' ').includes(want)) fail(`the ${name} check itself`, `${fault} was not found`);
     await close();

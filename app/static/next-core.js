@@ -172,9 +172,9 @@ const NX = (() => {
 
   function draw() {
     const h = data.health || {}, at = newest(), line = sentence();
-    if (h.node) { $('#nx-nodename').textContent = h.node; entitle(); }
-    $('#nx-city').textContent = h.city || '';
-    $('#nx-age').textContent = at ? caps('as of ' + when(at)) : '';
+    if (h.node) entitle();
+    NXBar.say({ name: h.node, city: h.city, age: at ? caps('as of ' + when(at)) : '' });
+    if (state.phase !== 'loading') NXBar.reader((data.layers || {}).kind || h.kind, state.viewOnly);
     $('#nx-say').textContent = line; $('#nx-state').dataset.phase = state.phase;
     $('#nx-again').hidden = state.phase !== 'silent' || starting || !!recording();
     $('#nx-why').textContent = state.why; $('#nx-why').hidden = !state.why;
@@ -187,7 +187,7 @@ const NX = (() => {
 
   /* ---- the doors: one section each, and the address says which is open. A tab puts its own name here. A door nobody
      put here is not built yet, and its address leads to today's page. ---- */
-  const DOORS = ['now', 'place', 'map', 'node', 'data', 'wall'], TITLE = { now: 'Now', place: 'Place', map: 'Map', node: 'Node', data: 'Data', wall: 'Wall' };
+  const DOORS = ['now', 'map', 'place', 'data', 'node', 'wall'], TITLE = { now: 'Now', map: 'Map', place: 'Place', data: 'Data', node: 'Node', wall: 'Wall' };
   const doors = { now: { title: 'now' } }, here = { name: 'now', rest: null };
   const today = (name, rest = []) => '?layout=doors#' + (name === 'map' ? 'place' : [name, ...rest].join('/'));   /* today's map is a part of its Place */
   /* That page knows its sections by the names an address was written with, so a door's address goes over as it is. */
@@ -203,7 +203,7 @@ const NX = (() => {
   function paint() { if (data.layers) tell(here.name, 'draw'); }
   function show() { for (const name of new Set([...DOORS, ...Object.keys(doors)])) section(name).hidden = name !== here.name || !data.layers; }
   function entitle() { const h = data.health || {}; if (h.node) document.title = h.node + ' · ' + doors[here.name].title; }
-  /* The links of the bar lead to today's page as they are written, so they still lead somewhere when a script fails. */
+  /* The bar is the same on three pages, so its links are written with the page's whole address. Here they become the short one. */
   function bar() {
     for (const a of document.querySelectorAll('[data-door]')) {
       if (doors[a.dataset.door]) a.setAttribute('href', '#' + a.dataset.door);
@@ -279,14 +279,6 @@ const NX = (() => {
   }
   function unlock(open) { $('#nx-unlock').hidden = !open; $('#nx-unlocker').setAttribute('aria-expanded', open); strip(); }
 
-  /* ---- paper or dark ---- */
-  function theme(name) {
-    keep('planetai_theme', name);
-    document.documentElement.dataset.theme = name;
-    for (const b of document.querySelectorAll('[data-register]')) b.setAttribute('aria-pressed', b.dataset.register === name);
-  }
-  document.documentElement.dataset.theme = held('planetai_theme') || 'dark';
-
   /* ---- a question: the model set up for this node, or its docs ---- */
   /* A stream arrives in pieces, so a block still open at the end waits for the next piece. */
   const events = text => {
@@ -307,9 +299,10 @@ const NX = (() => {
     const set = await get('settings').catch(() => null), row = set && (set.runtime || []).find(x => x.key === 'UI_ASK');
     const is = row ? String(row.value).trim() : '';
     if (!set || is.startsWith('•')) return;
-    $('#nx-asker').hidden = is === 'off';
+    NXBar.asks(is !== 'off');
     if (is === 'off') $('#nx-ask').close();
   }
+  const questions = () => { $('#nx-ask').showModal(); $('#nx-q').focus(); mode(); };
   let model = null;   /* 404 is the node's word for no model; after any other failure it is asked again */
   async function mode() {
     if (model === null) model = await get('ask/status').then(() => true, e => e.status === 404 ? false : null);
@@ -362,20 +355,6 @@ const NX = (() => {
     try { await answer(q, out); } finally { send.disabled = false; out.scrollIntoView({ block: 'nearest' }); $('#nx-q').focus(); }
   }
 
-  /* ---- the words of the page, from the docs ---- */
-  let marks = null;
-  const plain = t => String(t || '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[`*]/g, '');
-  async function words() {
-    if (!marks) {
-      try { const book = await get('static/learn.json'); marks = book.order.map(k => book.marks[k]).filter(Boolean); }
-      catch (e) { $('#nx-list').innerHTML = '<p>The node did not answer. Try again in a moment.</p>'; return; }
-    }
-    const find = $('#nx-find').value.trim().toLowerCase();
-    const some = marks.filter(m => !find || (m.title + ' ' + m.quote).toLowerCase().includes(find));
-    $('#nx-list').innerHTML = some.length ? some.map(m => `<details><summary>${esc(m.title)}</summary><p>${esc(plain(m.quote))}</p>${m.more ? `<p>${esc(plain(m.more))}</p>` : ''}<p><a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.page_title)}</a></p></details>`).join('')
-      : '<p>No word here has those letters.</p>';
-  }
-
   /* ---- when it asks, and what the bar does ---- */
   let beat = 0;
   /* whether a model is set up here is known without anybody asking it, so a tab that needs one can say it has none */
@@ -401,19 +380,11 @@ const NX = (() => {
   addEventListener('pageshow', e => { if (e.persisted) { leaving = false; round(); } });       /* the back key brought this page back as it was left */
   addEventListener('online', () => { if (state.phase === 'silent' && !recording()) askNow(); });
   document.addEventListener('DOMContentLoaded', () => {
-    theme(document.documentElement.dataset.theme);
     if (typeof NXLoad === 'undefined') $('#nx-load').remove();       /* without its script the drawing would stay over the page */
-    for (const b of document.querySelectorAll('[data-register]')) b.addEventListener('click', () => theme(b.dataset.register));
-    $('#nx-asker').addEventListener('click', () => { $('#nx-ask').showModal(); $('#nx-q').focus(); mode(); });
+    $('#nx-asker').addEventListener('click', questions);
     $('#nx-qform').addEventListener('submit', question);
     $('#nx-q').addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229) question(ev); });
-    $('#nx-worder').addEventListener('click', () => { $('#nx-words').showModal(); words(); });
-    $('#nx-find').addEventListener('input', words);
     $('#nx-again').addEventListener('click', ev => { ev.stopPropagation(); askNow(); });   /* the drawing it starts must not take this press for one that ends it */
-    /* A bar with no room for all keeps the name, the doors, the words and the two registers; the other keys stand at the foot. */
-    const narrow = matchMedia('(max-width: 1180px)');
-    const place = () => (narrow.matches ? $('#nx-foot') : $('#nx-tools')).prepend($('#nx-more'));
-    narrow.addEventListener('change', place); place();
     $('#nx-unlocker').addEventListener('click', () => { unlock($('#nx-unlock').hidden); if (!$('#nx-unlock').hidden) $('#nx-admin').focus(); });
     $('#nx-unlock').addEventListener('submit', ev => {
       ev.preventDefault();
@@ -428,8 +399,12 @@ const NX = (() => {
     $('#nx-backshut').addEventListener('click', () => { keep('planetai_nx_back', '1'); way.hidden = true; $('#nx-main').focus(); });
     addEventListener('hashchange', () => route(true));
     route(false);
-    return wake();
+    /* Set up and the report have the ask key too, and it leads here. The address is made short again, so a reload opens no box. */
+    const sent = new URLSearchParams(location.search);
+    if (sent.get('open') !== 'ask') return wake();
+    sent.delete('open'); history.replaceState(history.state, '', '?' + sent + location.hash);
+    return wake().then(() => { if (!$('#nx-asker').hidden) questions(); });
   });
 
-  return { data, state, answers, asks, get, kept, LATE, load, recording, on, emit, say, caps, time, day, when, recent, readAt, labelOf, silent, num, esc, newest, sentence, theme, auth, events, docs, door, go, need, old, where };
+  return { data, state, answers, asks, get, kept, LATE, load, recording, on, emit, say, caps, time, day, when, recent, readAt, labelOf, silent, num, esc, newest, sentence, theme: NXBar.theme, auth, events, docs, door, go, need, old, where };
 })();

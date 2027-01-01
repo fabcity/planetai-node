@@ -11,7 +11,7 @@ const wide = page => page.evaluate(() => document.documentElement.scrollWidth - 
 
 export async function run(page, kind) {
   const said = [], base = new URL(page.url()).origin;
-  if (!(await page.$('a[href="/?layout=setup"]'))) said.push('the new page has no link to Set up');
+  if (!(await page.$('#nx-gear[href="?layout=setup"]'))) said.push('the new page has no link to Set up');
   let settings = SHUT;
   await page.route(u => u.pathname === '/settings' || u.pathname in NONE, r => {
     const at = new URL(r.request().url()).pathname;
@@ -23,7 +23,7 @@ export async function run(page, kind) {
   if (await page.$('.snav')) said.push('a screen without the key is shown the other sections');
   if ((await page.$$('#setupv2 input:not([type="password"])')).length) said.push('a screen without the key is asked for more than the key');
   if (await wide(page) > 0) said.push(`locked, it runs ${await wide(page)} px off the side`);
-  if (!(await page.$('#gear[aria-current="page"]'))) said.push('the bar does not mark Set up');
+  if (!(await page.$('#nx-gear[aria-current="page"]'))) said.push('the bar does not mark Set up');
 
   settings = OPEN;
   await page.reload();

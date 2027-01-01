@@ -23,14 +23,14 @@ STATIC = pathlib.Path("app/static")
 NEXT_TABS = ("ahead", "place", "map", "notes", "node", "cells", "data", "wall", "pages")
 PAGES = [
     {"html": "index.html", "js": ["dashboard.js"], "css": ["dashboard.css"]},
-    {"html": "next.html", "js": ["next-core.js", "next-pile.js", "next-stack.js", "next-now.js", *(f"next-{t}.js" for t in NEXT_TABS), "next-loading.js", "next-first.js"],
-     "css": ["next.css", *(f"next-{t}.css" for t in NEXT_TABS), "next-loading.css"]},
+    {"html": "next.html", "js": ["next-bar.js", "next-core.js", "next-pile.js", "next-stack.js", "next-now.js", *(f"next-{t}.js" for t in NEXT_TABS), "next-loading.js", "next-first.js"],
+     "css": ["next-bar.css", "next.css", *(f"next-{t}.css" for t in NEXT_TABS), "next-loading.css"]},
     # Set up, moved out of the older page as it was. It keeps that page's words, links and capitals, so the three
     # rules about those are not read on it ("moved" below); every other rule of the new page is.
-    {"html": "setup.html", "js": ["setup-core.js", "doors-setup.js"], "css": ["setup.css"], "moved": True},
+    {"html": "setup.html", "js": ["next-first.js", "next-bar.js", "setup-core.js", "doors-setup.js"], "css": ["setup.css", "next-bar.css"], "moved": True},
     # The report's page: a document of its own, held to every rule of the new page. It draws its sheets with that
     # page's script and takes its variables, so both are read with it.
-    {"html": "report.html", "js": ["next-pile.js", "report.js", "next-stack.js"], "css": ["next.css", "report.css"]},
+    {"html": "report.html", "js": ["next-first.js", "next-bar.js", "next-pile.js", "report.js", "next-stack.js"], "css": ["next-bar.css", "next.css", "report.css"]},
 ]
 OLDER = "index.html"
 errs = []
@@ -67,7 +67,8 @@ _packs = [yaml.safe_load(open(f)) or {} for f in sorted(glob.glob("packs/*/pack.
 PACK_NAMES = {str(p.get("id")) for p in _packs if p.get("id")} - DOORS
 METRIC_NAMES = {str(m) for p in _packs for m in (p.get("metrics") or [])}
 # Words that are addresses here, a route, a drawing of the frame or a layer of the base map, and happen to be a pack's or a metric's too.
-ADDRESSES = {"next-place.js": {"earth", "buildings"}, "next-map.js": {"earth", "buildings"}}
+ADDRESSES = {"next-place.js": {"earth", "buildings"}, "next-map.js": {"earth", "buildings"},
+             "next-bar.js": {"light"}}   # the kept name of paper, as against dark: the older pages read it too
 
 
 def strip_comments(text):
@@ -314,6 +315,7 @@ def check(page):
     # the new page's own helper adds the slash: `get('layers')`, `NX.get('actions', …)`
     _bare = set(re.findall(r"(?<![\w.])(?:NX\.)?get\('([a-z_][a-z_/.-]*)", js))
     _called |= {"/" + p for p in _bare if not p.startswith("static/")}
+    _bare |= set(re.findall(r"fetch\('(static/[a-z_/.-]+)'", js))     # the bar asks for its words with no helper
     for p in sorted(x for x in _bare if x.startswith("static/") and x[len("static/"):] not in served):
         fault(f"page asks for {p}, which app/main.py's COMPANIONS allowlist does not serve")
     _called |= set(re.findall(r"[\"'`](/(?:earth|layers|issues|actions|settings|packs|health|alerts|rho|report|ask|docs)[a-z_/.-]*)", js))
@@ -368,8 +370,9 @@ def check(page):
         guarded = re.search(rf"(^|[,}}\s])#{re.escape(i)}\[hidden\]", CSS, re.M) or any(
             re.search(rf"(^|[,}}\s])\.{re.escape(c)}\[hidden\]", CSS, re.M) for c in classes)
         if setters and not guarded:
+            where = next((f for f, t in STYLES for sel in setters if re.search(rf"(^|[,}}\s]){re.escape(sel)}\s*[,{{]", t, re.M)), page["css"][0])
             fault(f"script hides #{i}, but {' and '.join(setters)} sets display: and nothing "
-                  f"cancels it — add #{i}[hidden]{{display:none}}", page["css"][0])
+                  f"cancels it — add #{i}[hidden]{{display:none}}", where)
 
     if older:
         did.append("stats view")
@@ -649,7 +652,8 @@ def check(page):
         if "label:" not in _m.group(2):
             fault(f"the note '{_m.group(1)}' has no `label:`, so the notes band prints its section's "
                   f"title beside it \u2014 the same words every other note in that fold prints. Give it a "
-                  f"few words naming what THIS note is about.", page["js"][0])
+                  f"few words naming what THIS note is about.",
+                  next((f for f, t in JS if _m.group(0) in t), page["js"][0]))
 
     # --- SMIL: the one kind of motion this page may not use: SMIL, above
     did.append("no SMIL")

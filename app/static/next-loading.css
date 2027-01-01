@@ -77,5 +77,3 @@
 :where(.nx-load-s) { --h: var(--nx-ink); }
 /* the page's loose lines wait for the page */
 body:has(#nx-state[data-phase="loading"]) :is(#nx-back, .nx-note) { visibility: hidden; }
-/* on a narrow screen the scripts carry these tools to the foot; until then they would push the page wider than a phone */
-@media (max-width: 1180px) { body:has(#nx-state[data-phase="loading"]) .nx-bar .nx-more { display: none; } }

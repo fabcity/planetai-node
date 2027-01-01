@@ -1,6 +1,6 @@
 /* The report's page: the title, the keys that act on it, and one sheet of paper with its parts in order.
-   The variables are next.css's; on paper the report prints black on white whichever register the screen keeps. */
-.rp-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; max-width: 1080px; margin: 0 auto; padding: 14px 0; }
+   The variables are next-bar.css's and next.css's; on paper the report prints black on white whichever register the screen keeps. */
+.rp-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; max-width: 1080px; margin: 0 auto; padding: 14px 0; }
 .rp-keys { display: flex; flex-wrap: wrap; gap: 8px; }
 .rp-print { box-shadow: inset 0 -3px 0 0 var(--nx-lamp); border: 1px solid var(--nx-amber); }
 .rp-note, .rp-status, #rp-main .nx-unlock { max-width: 1080px; margin: 0 auto 12px; }

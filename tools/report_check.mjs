@@ -143,7 +143,8 @@ async function sheet(browser, base, { name, rooms, spoil, papers = PAPER, packs 
     await page.click('#rp-rooms');
     await page.waitForFunction(() => document.getElementById('rp-rooms').textContent === 'With the rooms', null, { timeout: 15000 });
   }
-  const stray = asked.filter(a => !/^(GET (\?layout=report|static\/[\w./-]+)|POST report\/write)$/.test(a));
+  // its own files, the report, and the two reads its bar takes the node's name and its reader from
+  const stray = asked.filter(a => !/^(GET (\?layout=report|static\/[\w./-]+|health|settings)|POST report\/write)$/.test(a));
   if (stray.length) found.push(`asked for ${stray.join(', ')}`);
   const writes = asked.filter(a => a.startsWith('POST')).length;
   if (writes !== (rooms ? 1 : 2)) found.push(`asked for the report ${writes} times`);

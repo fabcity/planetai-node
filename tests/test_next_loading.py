@@ -80,7 +80,7 @@ const settle = () => new Promise(r => setImmediate(r));
 const run = async (n = 1, ms = 1000 / 12) => { for (let i = 0; i < n; i++) { NOW += ms; for (const t of [...TIMERS.values()]) if (t.ms < 200) t.f(); await settle(); } };
 const beats = () => [...TIMERS.values()].filter(t => t.ms < 200).length;
 const listening = () => ['click', 'keydown', 'wheel', 'touchmove', 'scroll', 'resize'].reduce((n, k) => n + (EV[k] || []).length, 0);
-const boot = async () => { const before = listening(); use('next-loading.js'); await fire('DOMContentLoaded'); for (let i = 0; i < 6; i++) await settle(); return before; };
+const boot = async () => { use('next-loading.js'); await fire('DOMContentLoaded'); for (let i = 0; i < 6; i++) await settle(); };
 const out = v => process.stdout.write(JSON.stringify(v) + String.fromCharCode(10), () => process.exit(0));
 """
 
@@ -111,10 +111,11 @@ def test_opens_from_the_ground_up_and_only_what_arrived():
 
 
 def test_holds_for_the_token_then_leaves_nothing():
-    here_2900, here_late, ticks, listeners, before, marks = node("""stack(); const before = await boot(); await run(34, 1000 / 12);
-      const a = !!loader(); await run(60); out([a, !!loader(), beats(), listening(), before, document.getElementById('nx-stack').kids || []]);""")
+    own = node("document.hidden = true; await boot(); out(listening());")      # what the bar listens to, with no drawing
+    here_2900, here_late, ticks, listeners, marks = node("""stack(); await boot(); await run(34, 1000 / 12);
+      const a = !!loader(); await run(60); out([a, !!loader(), beats(), listening(), document.getElementById('nx-stack').kids || []]);""")
     assert here_2900 and not here_late, (here_2900, here_late)
-    assert ticks == 0 and listeners == before and marks == [], (ticks, listeners, before, marks)
+    assert ticks == 0 and listeners == own and marks == [], (ticks, listeners, own, marks)
 
 
 def test_reduced_motion_has_no_hold():

@@ -1,26 +1,26 @@
 /* The pages a household made: their links in the bar, and a page's own part. The sheets are Now's (next.css). */
 .nx-pages { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
-.nx-pages:empty { display: none; }
-@media (max-width: 1010px) { .nx-pages { order: 3; flex-basis: 100%; } }     /* a row of their own, under the doors */
-@media (max-width: 720px) { .nx-pages { grid-column: 1 / -1; margin-top: 8px; } }
+/* With a page made, the pages have a row of their own until the bar has room for everything on one. */
+@media (min-width: 721px) and (max-width: 1439px) {
+  .nx-bar:has(.nx-pages :is(a, input)) { flex-wrap: wrap; }
+  .nx-bar:has(.nx-pages :is(a, input)) .nx-name { flex: 1 1 0; max-width: max-content; }
+  .nx-bar:has(.nx-pages :is(a, input)) .nx-age { margin-left: auto; }
+  .nx-bar:has(.nx-pages :is(a, input)) .nx-pages { order: 4; flex: 1 1 100%; }
+}
+@media (min-width: 1440px) { .nx-bar:has(.nx-pages :is(a, input)) .nx-pages { flex: 1 1 0; } }
 /* With no page yet there is one key, and it stands beside the doors. A browser without :has() gives it its own row. */
-@media (min-width: 721px) and (max-width: 1010px) {
+@media (max-width: 1100px) { .nx-pages { order: 4; flex: 1 1 100%; } }
+@media (min-width: 721px) and (max-width: 1100px) {
   .nx-bar:not(:has(.nx-pages :is(a, input))) .nx-doors { flex: 1 1 0; }
   .nx-bar:not(:has(.nx-pages :is(a, input))) .nx-pages { flex: 0 0 auto; }
 }
+@media (max-width: 720px) { .nx-pages { grid-column: 1 / -1; margin-top: 8px; } }
 @media (min-width: 360px) and (max-width: 720px) {
-  .nx-bar:not(:has(.nx-pages :is(a, input))) { grid-template-columns: minmax(0, 1fr) auto 44px; }
-  .nx-bar:not(:has(.nx-pages :is(a, input))) .nx-tools { grid-column: 2 / -1; }
-  .nx-bar:not(:has(.nx-pages :is(a, input))) .nx-doors { grid-column: 1 / 3; }
-  .nx-bar:not(:has(.nx-pages :is(a, input))) .nx-pages { grid-column: 3; }
-  .nx-bar:not(:has(.nx-pages :is(a, input))) .nx-go { padding: 0 4px; }
-}
-@media (min-width: 1181px) and (max-width: 1400px) {   /* room for the unlock key: the name gives way, and the row holds */
-  .nx-bar { column-gap: 12px; }
-  .nx-doors .nx-go { padding: 0 12px; }
-  .nx-bar:not(:has(.nx-pages :is(a, input))) { flex-wrap: nowrap; }
-  .nx-bar:not(:has(.nx-pages :is(a, input))) > * { flex: none; }
-  .nx-bar:not(:has(.nx-pages :is(a, input))) > .nx-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nx-bar:not(:has(.nx-pages :is(a, input))):has(.nx-pages *) { grid-template-columns: minmax(0, 1fr) auto 44px; }
+  .nx-bar:not(:has(.nx-pages :is(a, input))):has(.nx-pages *) .nx-tools { grid-column: 2 / -1; }
+  .nx-bar:not(:has(.nx-pages :is(a, input))):has(.nx-pages *) .nx-doors { grid-column: 1 / 3; }
+  .nx-bar:not(:has(.nx-pages :is(a, input))):has(.nx-pages *) .nx-pages { grid-column: 3; }
+  .nx-bar:not(:has(.nx-pages :is(a, input))):has(.nx-pages *) .nx-go { padding: 0 4px; }
 }
 .nx-pages .nx-go { border: 1px solid var(--nx-key-edge); }
 .nx-pages .nx-go { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
