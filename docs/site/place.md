@@ -185,7 +185,7 @@ days the tap is dry": keep a tally on one street for a month, with each dry day,
 
 Distances in the reading are whole kilometres, and what comes from the public map covers a kilometre round the node,
 so nothing in it is closer than the res-8 cell. A report opened without the token has no reading. The sources page
-credits each pack the reading rests on.
+credits the sources behind the figures in it.
 
 **Paper** draws the map in the light palette, and the sheet starts there. **Screen** draws it black, as Place does.
 Changing it goes back to the map for a moment to draw it again. **Print or save as PDF** opens the browser's print with
