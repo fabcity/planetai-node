@@ -251,7 +251,7 @@ print("  /wall: 403 without a token at SHARE_LEVEL=off, 200 at open")
 
 # ---- shape
 assert set(W) == {"home", "centre", "scales", "hours", "stations", "island", "roofs", "lab", "rivers", "basin", "river",
-                  "grid", "change", "house", "own", "smoke", "scenes"}, sorted(W)
+                  "grid", "change", "house", "own", "smoke", "fires", "scenes"}, sorted(W)
 assert W["smoke"] is None, W["smoke"]            # no look for smoke yet
 _look = [{"metric": "smoke_local", "value": 1.0}, {"metric": "smoke_local_sector", "value": 7.0},
          {"metric": "smoke_local_km_from", "value": 2.0}, {"metric": "smoke_local_km_to", "value": 5.0},
@@ -263,6 +263,17 @@ for _bad in ([{**r, "value": 0.0} if r["metric"] == "smoke_local" else r for r i
              [r for r in _look if r["metric"] != "smoke_local_km_to"], []):
     assert wall_mod.smoke(_bad) is None, _bad
 ANSWERS["sensor_id = 'smoke-local'"] = []
+assert W["fires"] is None, W["fires"]            # no look for fires yet
+_burn = [{"metric": "fires_region_upwind", "value": 2.0}, {"metric": "fires_upwind_km", "value": 31.0},
+         {"metric": "fires_upwind_bearing", "value": 50.0}, {"metric": "fires_region_24h", "value": 5.0}]
+ANSWERS["sensor_id = 'firms-fires'"] = _burn
+assert c.get("/wall").json()["fires"] == {"n": 2, "km": 31, "to": 50}, "how many upwind, and the nearest of them"
+_ask = next(q for q, a in reversed(SEEN) if "'firms-fires'" in q)
+assert "interval '24 hours'" in _ask and "'private'" in _ask, ("a day old at most, and never a private reading", _ask)
+assert wall_mod.fires([{"metric": "fires_region_upwind", "value": 0.0}]) == {"n": 0, "km": None, "to": None}, "none is an answer"
+assert wall_mod.fires(_burn[:2]) == {"n": 2, "km": None, "to": None}, "a distance with no direction is not a place"
+assert wall_mod.fires(_burn[1:]) is None and wall_mod.fires([]) is None, "no wind in the look, so nothing is upwind"
+ANSWERS["sensor_id = 'firms-fires'"] = []
 assert W["house"] is True and W["own"] == "base", (W["house"], W["own"])   # NODE_KIND unset: a house, at the base size
 assert W["home"] == HOME and W["centre"] == [round(clon, 5), round(clat, 5)], (W["home"], W["centre"])
 assert W["scales"] == json.loads(json.dumps(wall.scales(HOME)))
@@ -280,6 +291,9 @@ assert "bad-far" not in ids and "bad-near" not in ids and "bad-1" in ids, "dropp
 assert "msh-64e0bfd1" not in ids and "sc-19898" not in ids, "only the station packs' sources are stations"
 assert (-8.79, 115.15) not in [(s["lat"], s["lon"]) for s in W["stations"]] and len(W["stations"]) == 2
 assert W["stations"][0]["pm25"][0] == 10.0 and W["stations"][0]["pm25"][1] is None and len(W["stations"][0]["pm25"]) == 24
+# DAY[22] is the newest hour with a value, one hour back: that is what the station reads now
+assert W["stations"][0]["now"] == 32.0 and W["stations"][1]["now"] is None, W["stations"]
+assert wall_mod.newest([5.0, None], [NOW - timedelta(hours=4), NOW], NOW) is None, "an hour from before a gap is not now"
 assert W["stations"][1]["pm25"] == [None] * 24, "a station with no hour still stands; it is drawn grey"
 assert not any("sensor_id" in s for s in W["stations"]), "a station's id is its network's, and says nothing on a wall"
 assert W["island"]["at"] == iso(NOW) and len(W["island"]["items"]) == 1, "the stale one, and the one 160 m off"

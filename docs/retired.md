@@ -15,7 +15,6 @@ what stands in its place.
 - `/energy`: the plants around the node and the home's own power. The Wall names the nearest large plants from `/wall`; the rest is not shown.
 - `/geo/cell`: the facts of one H3 cell. The new page draws the node's cells from `/place/cells` and `/geo/grid`.
 - `/geo/planet`: the world grid under the map of nodes. The new page does not draw a world map.
-- `/ground/wind`: the wind moving over the map. The new page's map does not draw wind.
 - `/history`: every reading of one metric, for the yearly count of buildings. The new page does not show the yearly count.
 - `/hydro`: the rivers and basins around the node. The Wall tells of the basin with what `/wall` sends; the rivers are not listed.
 - `/learned`: what the node has learned, with its cases. The new page does not list it.

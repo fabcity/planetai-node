@@ -1,9 +1,13 @@
 """GET /wall for tools/next_serve.py: made-up scenes, one of every kind the node sends, and one the page has no drawing
-for. No figure here was measured anywhere. The <b> in one sentence is there to show that the page escapes it."""
+for, with the cell, the wind by the hour and the air stations the Map draws. No figure here was measured anywhere. The <b> in one sentence is there to show that the page escapes it."""
 from __future__ import annotations
 
 import math
+from datetime import datetime, timedelta, timezone
 
+import h3
+
+SEA = (-21.5, 80.3)                               # where tools/answers/map.py puts its map
 AT = "2026-10-06T08:55:00+08:00"
 
 
@@ -110,4 +114,23 @@ def _scenes() -> list[dict]:
     return scenes
 
 
-ROUTES = {"/wall": lambda q: {"scenes": _scenes()}}
+def _place() -> dict:
+    """The node's cell with the six around it, the last 24 hours of wind, three air stations, one of them upwind,
+    and two fires upwind."""
+    own = h3.latlng_to_cell(*SEA, 8)
+    lat, lon = h3.cell_to_latlng(own)
+    now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    hours = range(24)
+    return {"centre": [lon, lat],
+            "scales": [{"k": "home", "res": 8, "km2": 5.2, "cells": [
+                {"id": c, "own": c == own, "ring": [[x, y] for y, x in h3.cell_to_boundary(c)]}
+                for c in [own, *sorted(set(h3.grid_disk(own, 1)) - {own})]]}],
+            "hours": {"buckets": [(now - timedelta(hours=23 - i)).isoformat() for i in hours],
+                      "wind_kmh": [round(12 + 4 * math.sin(i / 4), 1) for i in hours],
+                      "wind_from": [round(110 + 15 * math.sin(i / 5)) for i in hours]},
+            "stations": [{"lat": lat + y, "lon": lon + x, "pm25": [pm] * 24, "now": pm}
+                         for x, y, pm in ((.035, -.012, 21.0), (-.02, .03, 9.0), (.01, .05, 12.0))],
+            "fires": {"n": 2, "km": 18, "to": 105}}
+
+
+ROUTES = {"/wall": lambda q: {**_place(), "scenes": _scenes()}}

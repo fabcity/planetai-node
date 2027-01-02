@@ -18,7 +18,7 @@
   const collection = features => ({ type: 'FeatureCollection', features });
   const feature = (geometry, properties = {}) => ({ type: 'Feature', properties, geometry });
 
-  const got = { meta: null, plan: null, km: {}, node: null, rings: {}, questions: null, marks: [], maps: [], palette: {}, earth: null, wall: undefined };     /* no answer yet about the wall is undefined, and a node with no place is null */
+  const got = { meta: null, plan: null, km: {}, node: null, rings: {}, questions: null, marks: [], maps: [], palette: {}, earth: null, wall: undefined, wind: undefined, stats: null };     /* no answer yet about the wall is undefined, and a node with no place is null */
   const state = { base: '', size: 'small', cell: 0, tool: 'read', year: '', seam: 0, panel: false, pane: 'read', ask: '', waits: false, off: new Set(), full: false, picked: false, failed: new Map(), shut: '' };
   const points = [];                       /* what measure was pressed at: sent to the node, printed nowhere */
   const parts = [];                        /* what other parts of the tab add */
@@ -58,9 +58,9 @@
   /* ---- asking. What was held stays when a read fails, and the page says which one failed. ---- */
   /* What a token gave goes when the node refuses it, and an answer asked for before the refusal is not kept. */
   const LENT = { 'the cells': () => { got.km = {}; putDown(); }, 'the questions': () => { got.questions = null; }, 'the notes': () => { got.marks = []; got.maps = []; held.clear(); },
-    'the plan': () => { got.plan = null; }, 'its own cell': () => { got.node = null; }, 'the rings': () => { got.rings = {}; }, 'the wide ring': () => { delete got.rings.wide; } };
+    'the plan': () => { got.plan = null; }, 'its own cell': () => { got.node = null; }, 'the rings': () => { got.rings = {}; }, 'the wide ring': () => { delete got.rings.wide; }, 'its sensors': () => { got.stats = null; } };
   const refused = {};
-  const LIST = 'the list of what it holds of the map', PLACE = 'its place and its wind';
+  const LIST = 'the list of what it holds of the map', PLACE = 'its place and its wind', WINDS = 'the wind field';
   const closed = new Set();                /* what a reader with no key was refused */
   let lentNow = false;                     /* a token was sent for something held here */
   let emptied = 0;                         /* how many times all of it was put away */
@@ -185,11 +185,15 @@
     const mine = loading = Promise.all([
       part(LIST, 'ground/meta', v => { got.meta = v; }).then(() => {
         const wide = (meta().wide || {}).reach_km;
-        return withKey && wide && onDisk('wide') ? part('the wide ring', `geo/rings?km=${encodeURIComponent(wide)}`, v => { got.rings.wide = v.rings[0].ring; }) : null;
+        return Promise.all([
+          withKey && wide && onDisk('wide') ? part('the wide ring', `geo/rings?km=${encodeURIComponent(wide)}`, v => { got.rings.wide = v.rings[0].ring; }) : null,
+          onDisk('wind') ? part(WINDS, () => NX.get('ground/wind').catch(e => { if (e.status === 404) return null; throw e; }), v => { got.wind = v || null; }) : null,
+        ]);
       }),
       part(PLACE, () => NX.get('wall').catch(e => { if (e.status === 409) return null; throw e; }), v => { got.wall = v; }),
       part('the yearly pictures', 'earth', v => { got.earth = v; }),
     ].concat(withKey ? [
+      together() ? part('its sensors', 'stats', v => { got.stats = v; }) : null,
       part('the plan', `place/geojson?kinds=${KINDS}`, v => { got.plan = v; }),
       part('its own cell', 'geo/grid?bbox=0,0,0.001,0.001&res=8', v => { got.node = v.node.slice(1); }),
       part('the rings', 'geo/rings?km=1,10', v => { for (const r of v.rings) got.rings[r.km] = r.ring; }),
@@ -225,10 +229,150 @@
     for (const [x, y] of pairs) { w = x < w ? x : w; e = x > e ? x : e; s = y < s ? y : s; n = y > n ? y : n; }
     return [[w, s], [e, n]];
   };
-  const fit = pairs => { if (map && pairs.length) map.fitBounds(boundsOf(pairs), { padding: 24, animate: false }); };
+  const fit = (pairs, padding = 24) => { if (map && pairs.length) map.fitBounds(boundsOf(pairs), { padding, animate: false }); };
+  /* the room left by what lies over the map: the legend above, the keys on the left, the credit and the tools below. On a phone they are all under the map */
+  const clear = () => {
+    const box = n => drawnBy(n).getBoundingClientRect(), gl = box('gl'), pad = { top: 24, left: 24, bottom: 24, right: 24 };
+    const over = n => { const b = box(n); return b.height && b.top < gl.bottom && b.bottom > gl.top && b.left < gl.right && b.right > gl.left ? b : null; };
+    const legend = over('legend'), keys = over('keys');
+    if (legend) pad.top += legend.bottom - gl.top;
+    if (keys) pad.left += keys.right - gl.left;
+    pad.bottom += Math.max(0, ...['credit', 'dock'].map(over).map(b => (b ? gl.bottom - b.top : 0)));
+    return pad;
+  };
   const fitRing = ring => fit((ring || []).map(([lat, lon]) => [lon, lat]));
   const fitAround = () => fit(around().flatMap(c => c.ring));
   const fitNode = () => { const at = middle(); if (map && at) map.fitBounds(boundsOf(at.ring), { padding: 60, animate: false }); };
+
+  /* the air: the wind, and what it brings here. Directions are where the wind comes from */
+  const HOUR = 3600e3, CREDIT = 'wind: Open-Meteo, CC BY 4.0', CALM = 2, WEDGE = 45, REACH = 30;
+  const COMPASS = 'N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW'.split(' ');
+  const known = v => typeof v === 'number' && Number.isFinite(v);
+  const compass = deg => COMPASS[Math.round(deg / 22.5) % 16];
+  const apart = (a, b) => Math.abs((((a - b) % 360) + 540) % 360 - 180);
+  const RAD = Math.PI / 180, KM = 111.32;
+  const shift = (from, to) => [(to[0] - from[0]) * KM * Math.cos(from[1] * RAD), (to[1] - from[1]) * KM];
+  const far = (from, to) => Math.hypot(...shift(from, to));
+  const bearing = (from, to) => (Math.atan2(...shift(from, to)) / RAD + 360) % 360;
+  const placeAt = ([lon, lat], deg, km) => [lon + km * Math.sin(deg * RAD) / (KM * Math.cos(lat * RAD)), lat + km * Math.cos(deg * RAD) / KM];
+
+  const together = () => (NX.data.layers || {}).kind === 'community';
+  const reader = () => (NX.state.viewOnly ? 'visitor' : together() ? 'admin' : 'home');
+  const FOOT = { home: 'What is this land like?', admin: 'What do we know here?', visitor: 'What is this land?' };
+
+  /* a part that was asked for and has not answered */
+  const due = (word, held) => !!loading && held === undefined && !state.failed.has(word) && !closed.has(word);
+  const fieldNow = () => {
+    const w = got.wind, at = w && w.at_node;
+    if (!at || !w.times) return null;
+    const off = i => Math.abs(Date.parse(w.times[i]) - Date.now());
+    const hour = w.times.map((_, i) => i).filter(i => off(i) <= 1.5 * HOUR && known(at.speed_kmh[i]) && known(at.from_deg[i])).sort((a, b) => off(a) - off(b))[0];
+    return hour === undefined ? null : { kmh: at.speed_kmh[hour], from: at.from_deg[hour], at: w.times[hour], hour };
+  };
+  const cellNow = () => {
+    const h = got.wall && got.wall.hours;
+    if (!h || !h.buckets) return null;
+    const age = i => Date.now() - Date.parse(h.buckets[i]);
+    const i = h.buckets.map((_, n) => n).reverse().find(n => age(n) <= 3 * HOUR && age(n) >= -1.5 * HOUR && known(h.wind_kmh[n]) && known(h.wind_from[n]));
+    return i === undefined ? null : { kmh: h.wind_kmh[i], from: h.wind_from[i], at: h.buckets[i] };
+  };
+  /* undefined while it is on its way, null when there is none: the cell's hour never stands in for a field that is still coming */
+  const wind = () => fieldNow() || (due(PLACE, got.wall) || due(LIST, got.meta || undefined) || (onDisk('wind') && due(WINDS, got.wind)) ? undefined : cellNow());
+  const blows = w => !!w && w.kmh >= CALM;
+
+  const fires = () => (got.wall && got.wall.fires) || null;
+  const stations = w => {
+    const at = got.wall && got.wall.centre;
+    return at ? (got.wall.stations || []).map(s => [s.lon, s.lat]).map((place, i) => ({
+      place, up: blows(w) && apart(bearing(at, place), w.from) <= WEDGE, pm: got.wall.stations[i].now,
+    })).filter(s => far(at, s.place) >= 0.2) : [];
+  };
+
+  /* the node's own outdoor sensors that stopped, by the rule the node itself uses: more than 90 minutes */
+  const own = () => {
+    const by = new Map();
+    (!NX.state.viewOnly && together() && got.stats || []).filter(r => r.local && !r.indoor).forEach(r => {
+      const s = by.get(r.sensor_id) || { name: r.name || r.sensor_id, minutes: 0, place: known(r.lon) && known(r.lat) ? [r.lon, r.lat] : null };
+      if (r.silent_minutes > 90) s.minutes = s.minutes ? Math.min(s.minutes, r.silent_minutes) : r.silent_minutes;
+      by.set(r.sensor_id, s);
+    });
+    return [...by.values()];
+  };
+  const quiet = () => own().filter(s => s.minutes).sort((a, b) => b.minutes - a.minutes);
+  const many = (n, one, more = `${one}s`) => `${num(n)} ${n === 1 ? one : more}`;
+  const quietSaid = () => {
+    if (!own().length) return '';
+    const gone = quiet(), lost = gone.filter(s => !s.place).length;
+    if (!gone.length) return 'None of its own sensors is silent.';
+    const since = m => (m < 2880 ? many(Math.floor(m / 60), 'hour') : many(Math.floor(m / 1440), 'day'));
+    return `${num(gone.length)} of its own sensors ${gone.length === 1 ? 'is' : 'are'} silent: ${gone.slice(0, 5).map(s => `${esc(s.name)}, for ${since(s.minutes)}`).join('; ')}${gone.length > 5 ? `; and ${num(gone.length - 5)} more` : ''}.`
+      + (lost ? ` ${lost === 1 ? 'One of them has' : `${num(lost)} of them have`} no place on the map.` : '');
+  };
+
+  const airSaid = () => {
+    const out = [quietSaid()], w = wind();
+    if (got.wall === null || closed.has(PLACE)) return out[0] ? `<p>${out[0]}</p>` : '';
+    if (w === undefined) out.push('Looking for the wind.');
+    else if (!w) out.push(state.failed.has(PLACE) ? '' : 'No wind for this hour.');
+    else if (!blows(w)) out.push(`There is hardly any wind, ${num(Math.round(w.kmh))} km/h at ${NX.time(w.at)}.`);
+    else out.push(`<b>The wind comes from the ${compass(w.from)} at ${num(Math.round(w.kmh))} km/h, ${NX.time(w.at)}.</b>`);
+    const f = blows(w) && fires(), smoke = got.wall && got.wall.smoke, near = blows(w) ? stations(w) : [];
+    if (f) {
+      const where = known(f.km) ? `${f.n > 1 ? ', the nearest' : ','} ${num(Math.round(f.km))} km to the ${compass(f.to)}` : '';
+      out.push(f.n > 0 ? `${num(f.n)} ${f.n > 1 ? 'fires upwind' : 'fire upwind'} in the last 24 hours${where}.` : 'No fire seen upwind in the last 24 hours.');
+    }
+    if (smoke) out.push(`Smoke is arriving from the ${compass(smoke.sector * 45)}, ${num(smoke.from)} to ${num(smoke.to)} km away.`);
+    if (near.length) {
+      const up = near.filter(s => s.up), pm = up.map(s => s.pm).filter(known).map(Math.round), low = Math.min(...pm), high = Math.max(...pm);
+      out.push(!up.length ? `None of ${many(near.length, 'station')} is upwind.`
+        : `${num(up.length)} of ${many(near.length, 'station')} upwind.${pm.length ? ` PM2.5 there is <span class="said">${num(low)}${high > low ? ` to ${num(high)}` : ''} µg/m³</span>.` : ''}`);
+    }
+    return out.filter(Boolean).map(words => `<p>${words}</p>`).join('') + (w ? `<p class="nx-map-wind-by">${CREDIT}</p>` : '');
+  };
+
+  const arrow = (at, from, long_) => {
+    const tail = placeAt(at, from, long_ / 2), tip = placeAt(at, from + 180, long_ / 2);
+    return [[tail, tip], [placeAt(tip, from - 28, long_ * 0.32), tip, placeAt(tip, from + 28, long_ * 0.32)]];
+  };
+  const airDrawn = () => {
+    const at = got.wall && got.wall.centre, w = wind(), out = [];
+    const add = (kind, type, coordinates, more = {}) => out.push(feature({ type, coordinates }, { kind, ...more }));
+    if (at && got.wall.smoke) {
+      const s = got.wall.smoke, turns = [-22.5, -15, -7.5, 0, 7.5, 15, 22.5].map(d => s.sector * 45 + d);
+      const ring = [...turns.map(d => placeAt(at, d, s.from)), ...turns.reverse().map(d => placeAt(at, d, s.to))];
+      add('smoke', 'Polygon', [[...ring, ring[0]]]);
+    }
+    if (at && blows(w)) {
+      [-WEDGE, WEDGE].forEach(d => add('edge', 'LineString', [at, placeAt(at, w.from + d, REACH)]));
+      add('now', 'MultiLineString', arrow(at, w.from, 0.6));
+      const f = fires();
+      if (f && known(f.km)) add('burning', 'Point', placeAt(at, f.to, f.km));
+    }
+    if (blows(w) && w.hour !== undefined) {
+      const { lats, lons, speed_kmh: speed, from_deg: from } = got.wind, long_ = Math.abs(lats[1] - lats[0]) * KM * 0.35;
+      lats.forEach((lat, i) => lons.forEach((lon, j) => {
+        const kmh = ((speed[w.hour] || [])[i] || [])[j], deg = ((from[w.hour] || [])[i] || [])[j];
+        if (known(kmh) && known(deg) && kmh >= 1 && long_) add('field', 'MultiLineString', arrow([lon, lat], deg, long_));
+      }));
+    }
+    stations(w).forEach(s => add('station', 'Point', s.place, { up: s.up ? 1 : 0 }));
+    quiet().filter(s => s.place).forEach(s => add('silent', 'Point', s.place));
+    return collection(out);
+  };
+  const airRows = () => {
+    const kinds = airDrawn().features.map(f => f.properties), has = k => kinds.some(p => p.kind === k), near = up => kinds.some(p => p.kind === 'station' && p.up === up);
+    return [
+      (has('now') || has('field')) && ['line', 'ink', 'the wind'],
+      has('edge') && ['dash', 'ink', 'upwind of here'],
+      has('burning') && ['target', 'ink', 'a fire upwind'],
+      near(1) && ['disc', 'ink', 'a station upwind'],
+      near(0) && ['speck', 'ink', near(1) ? 'another station' : 'a station'],
+      has('smoke') && ['band', 'ink', 'smoke'],
+      has('silent') && ['bigring', 'ink', 'a sensor that is silent'],
+    ];
+  };
+  const flat = c => (typeof c[0] === 'number' ? [c] : c.flatMap(flat));
+  const fitAir = () => fit(airDrawn().features.filter(f => !['now', 'silent'].includes(f.properties.kind)).flatMap(f => flat(f.geometry.coordinates)), clear());
   /* a drawing keeps the number of its colour, and the node sends what each number looks like */
   const kept = () => { const away = new Set(parts.flatMap(p => (p.hidden ? p.hidden() : []))); return got.marks.filter(m => !away.has(m.id)); };
   const marksDrawn = () => collection(kept().map(m => feature(m.geometry, { colour: got.palette[m.colour] || css('--nx-ink'), kind: m.kind, id: m.id })));
@@ -245,6 +389,7 @@
       plan: { type: 'geojson', data: got.plan || NOTHING }, cells: { type: 'geojson', data: cells() }, chosen: { type: 'geojson', data: chosenDrawn() },
       node: { type: 'geojson', data: nodeCell() }, ring: { type: 'geojson', data: ringLine(got.rings[1]) },
       marks: { type: 'geojson', data: marksDrawn() }, measure: { type: 'geojson', data: measureDrawn() }, hand: { type: 'geojson', data: handDrawn() },
+      air: { type: 'geojson', data: airDrawn() },
     };
     if (onDisk('vector')) out.v = { type: 'vector', tiles: [at + 'vector/{z}/{x}/{y}.pbf'], maxzoom: 15 };
     if (onDisk('imagery')) out.imagery = raster('imagery', 8, 15);
@@ -284,6 +429,16 @@
       line('ring', 'ring', ink, 1, {}, [1, 3]),
       line('node', 'node', cyan, 2),
       line('chosen', 'chosen', amber, 2.5),
+      fill('air-smoke', 'air', { 'fill-color': ink, 'fill-opacity': 0.12 }, { filter: kind('smoke') }),
+      line('air-smoke-edge', 'air', ink, 1, { filter: kind('smoke') }, [2, 2]),
+      line('air-field', 'air', ink, 1.2, { filter: kind('field') }),
+      line('air-edge', 'air', ink, 1.5, { filter: kind('edge') }, [4, 3]),
+      line('air-now-under', 'air', ground, 8, { filter: kind('now') }),
+      line('air-now', 'air', ink, 3, { filter: kind('now') }),
+      dot('air-station', 'air', { 'circle-radius': 4.5, 'circle-color': ['case', ['==', ['get', 'up'], 1], ink, ground], 'circle-stroke-color': ink, 'circle-stroke-width': 1.5 }, kind('station')),
+      dot('air-fire-ring', 'air', { 'circle-radius': 9, 'circle-opacity': 0, 'circle-stroke-color': ink, 'circle-stroke-width': 2 }, kind('burning')),
+      dot('air-fire', 'air', { 'circle-radius': 4, 'circle-color': ink }, kind('burning')),
+      dot('air-silent', 'air', { 'circle-radius': 10, 'circle-opacity': 0, 'circle-stroke-color': ink, 'circle-stroke-width': 2.5 }, kind('silent')),
       dot('poi', 'plan', { 'circle-radius': 3.5, 'circle-color': ground, 'circle-stroke-color': cyan, 'circle-stroke-width': 1.5 }, kind(NAMED)),
       fill('mark-area', 'marks', { 'fill-color': ['get', 'colour'], 'fill-opacity': .25 }, { filter: shape('Polygon') }),
       line('mark-line', 'marks', ['get', 'colour'], 2.5, { filter: ['!=', ['geometry-type'], 'Point'] }),
@@ -343,7 +498,7 @@
     arrived();
     const put = (name, data) => { for (const m of [map, over]) { const s = m && m.getSource(name); if (s) s.setData(data); } };
     put('cells', cells()); put('chosen', chosenDrawn()); put('node', nodeCell()); put('ring', ringLine(got.rings[1]));
-    put('marks', marksDrawn()); put('measure', measureDrawn()); put('hand', handDrawn()); put('plan', got.plan || NOTHING);
+    put('marks', marksDrawn()); put('measure', measureDrawn()); put('hand', handDrawn()); put('air', airDrawn()); put('plan', got.plan || NOTHING);
     show();
   }
 
@@ -470,8 +625,8 @@
       satellite: () => { const s = m.imagery || {}; return `${s.attribution || ''}${s.from ? `, ${date(s.from)} to ${date(s.to)}` : ''}${s.metres_per_pixel ? ` · ${num(s.metres_per_pixel)} m a pixel` : ''}`; },
       drone: () => ((m.drone || {}).mosaics || []).map(d => `${d.provider}, ${d.title}, ${date(d.date)}`).join(' · '),
     };
-    if (state.seam) return `${by[under()]()} | ${by.satellite()}`;
-    return state.base ? by[state.base]() : '';
+    const base = state.seam ? `${by[under()]()} | ${by.satellite()}` : state.base ? by[state.base]() : '';
+    return [base, wind() && CREDIT].filter(Boolean).join(' · ');
   }
   const group = (label, inside, mark) => (inside ? `<div class="nx-map-group"${mark ? ` data-group="${mark}"` : ''} role="group" aria-label="${label}"><p class="nx-kick">${label}</p><div>${inside}</div></div>` : '');
   const hidden = (sign, words) => `<span aria-hidden="true">${sign}</span><span class="nx-map-hid">${words}</span>`;
@@ -481,7 +636,7 @@
     const wide = got.rings.wide ? (meta().wide || {}).name : '', third = wide ? ' nx-map-third' : '';
     return [
       group('Move the map', key('zoom', '1', hidden('+', 'closer'), null) + key('zoom', '-1', hidden('−', 'further'), null)
-        + key('ring', 'node', 'back to the node', null, ' nx-map-wide') + (NX.state.viewOnly && around().length ? key('ring', 'around', 'around it', null, ' nx-map-wide') : '') + (got.rings[1] ? key('ring', '1', '1 km', null, third) : '') + (got.rings[10] ? key('ring', '10', '10 km', null, third) : '') + (wide ? key('ring', 'wide', esc(wide), null, third) : ''), 'move'),
+        + key('ring', 'node', 'back to the node', null, ' nx-map-wide') + (blows(wind()) ? key('ring', 'wind', 'the wind', null, ' nx-map-wide') : '') + (NX.state.viewOnly && around().length ? key('ring', 'around', 'around it', null, ' nx-map-wide') : '') + (got.rings[1] ? key('ring', '1', '1 km', null, third) : '') + (got.rings[10] ? key('ring', '10', '10 km', null, third) : '') + (wide ? key('ring', 'wide', esc(wide), null, third) : ''), 'move'),
       group('Underneath', bases().map(([b, words]) => key('base', b, words, state.base === b && !state.seam)).join('')
         + (under() && holds('satellite') ? key('seam', '', 'split view', !!state.seam, ' nx-map-wide') : '')),
       group('The satellite, by year', years.length ? key('year', '', 'last 12 months', !state.year, ' nx-map-wide') + years.map(y => key('year', String(y), esc(y), state.year === String(y), years.length > 4 ? ' nx-map-third' : '')).join('') : ''),
@@ -496,6 +651,7 @@
       middle() && ['hexline', 'home', "the node's cell"], state.cell && ['hexline', 'hand', 'the cell in hand'],
       got.rings[1] && ['dots', 'ink', '1 km from the node'], kept().length && ['ring', 'ink', "notes, each in the colour its map gave it"],
       points.length && ['dash', 'hand', 'what you are measuring'],
+      ...airRows(),
     ];
     return state.year ? '' : rows.filter(Boolean).map(([shape, hue, words]) => `<li><i data-shape="${shape}" data-hue="${hue}"></i>${words}</li>`).join('');
   }
@@ -619,7 +775,7 @@
     const none = !locked && got.meta && (got.plan || open_) && !bases().length;
     const empty = locked ? `<p>${esc(NX.need(['token']))}</p>`
       : none ? `<p>${open_ ? 'This node has no street map or satellite picture to show yet.' : 'This node holds nothing to draw the map with yet.'}</p>`
-      : got.wall === null && !middle() && (open_ || !loading) ? '<p>This node has not said where it is yet, so there is no map.</p>'
+      : got.wall !== undefined && !middle() && (open_ || !loading) ? '<p>This node has not said where it is yet, so there is no map.</p>'
       : (loading || !known) && !there ? '<div class="nx-map-wait"><nx-pile data-v="box"></nx-pile><p class="nx-small">Asking the node for its map.</p></div>' : '';
     drawnBy('meta').textContent = note();
     set('empty', empty); set('missing', locked ? '' : missing());
@@ -633,6 +789,9 @@
     set('keys', keys()); set('legend', legend()); set('panel', panel()); set('dock', dock());
     drawnBy('dock').hidden = open_;
     set('head', open_ ? '' : parts.map(p => (p.head ? p.head() : '')).join(''));
+    const air = locked ? '' : airSaid();
+    set('wind', air); drawnBy('wind').hidden = !air;
+    set('foot', `<b>${FOOT[reader()]}</b><small>Place: what covers the ground, what is built and how it changed.</small>`);
     drawnBy('credit').textContent = credit();
     drawnBy('over').hidden = drawnBy('seam').hidden = !state.seam;
     drawnBy('seam').setAttribute('aria-valuetext', `${under() === 'plan' ? 'Plan' : 'Streets'} to the left, satellite to the right, line at ${num(state.seam)} %`);
@@ -673,7 +832,7 @@
     reopen: openMap,
     base: v => { state.picked = true; state.base = v; noYear(); if (state.seam) seam(0); show(); },
     zoom: v => { moved = true; if (map) (v === '1' ? map.zoomIn() : map.zoomOut()); },
-    ring: v => { moved = true; (v === 'node' ? fitNode() : v === 'around' ? fitAround() : fitRing(got.rings[v])); },
+    ring: v => { moved = true; (v === 'node' ? fitNode() : v === 'around' ? fitAround() : v === 'wind' ? fitAir() : fitRing(got.rings[v])); },
     tool: v => {
       state.tool = v;
       for (const p of parts) if (p.tool) p.tool(v);
@@ -737,7 +896,7 @@
   function build(el) {
     section = el;
     el.innerHTML = '<div class="nx-map-top"><div><p class="nx-kick" id="nx-map-kick">MAP</p><h1 id="nx-map-h" tabindex="-1">The map</h1></div>'
-      + '<div id="nx-map-head" class="nx-map-head"></div><div class="nx-map-said"><p class="nx-small" id="nx-map-meta"></p><div id="nx-map-missing"></div></div></div><div id="nx-map-empty"></div>'
+      + '<div id="nx-map-head" class="nx-map-head"></div><div class="nx-map-said"><p class="nx-small" id="nx-map-meta"></p><div id="nx-map-missing"></div></div></div><section class="nx-map-wind" id="nx-map-wind" aria-label="The wind and what is upwind"></section><div id="nx-map-empty"></div>'
       + '<div class="nx-map-frame nx-screen" id="nx-map-frame">'
       + '<div class="nx-map-stage"><div class="nx-map-gl" id="nx-map-gl" role="region" aria-label="The map. Drag or use the arrow keys to move it, plus and minus to zoom."></div>'
       + '<div class="nx-map-gl nx-map-over" id="nx-map-over" hidden></div><img class="nx-map-year" id="nx-map-year" alt="" hidden>'
@@ -746,7 +905,7 @@
       + `<button type="button" class="nx-tool nx-map-fullkey" id="nx-map-fullkey" data-do="full" aria-pressed="false">${hidden('⛶', 'full screen')}</button></div>`
       + '<div class="nx-map-dock" id="nx-map-dock"></div>'
       + '<p class="nx-map-credit" id="nx-map-credit"></p>'
-      + '<div class="nx-map-keys" id="nx-map-keys"></div><ul class="nx-map-legend" id="nx-map-legend"></ul><aside class="nx-map-panel" id="nx-map-panel" aria-label="What the node says about the place"></aside></div>';
+      + '<div class="nx-map-keys" id="nx-map-keys"></div><ul class="nx-map-legend" id="nx-map-legend"></ul><aside class="nx-map-panel" id="nx-map-panel" aria-label="What the node says about the place"></aside></div><a class="nx-go nx-map-foot" id="nx-map-foot" href="#place"></a>';
     el.addEventListener('click', pressed);
     el.addEventListener('input', ev => {
       if (ev.target.id === 'nx-map-seam') { seam(Number(ev.target.value)); render(); return; }

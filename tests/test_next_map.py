@@ -28,12 +28,13 @@ class FakeMap {
   addLayer(l, before) { const all = Object.entries(this.layers), at = before ? all.findIndex(([id]) => id === before) : all.length; all.splice(at, 0, [l.id, l]); this.layers = Object.fromEntries(all); } getLayer(id) { return this.layers[id]; }
   setLayoutProperty(id, k, v) { this.layers[id].layout = {...this.layers[id].layout, [k]: v}; }
   setPaintProperty(id, k, v) { this.layers[id].paint = {...this.layers[id].paint, [k]: v}; }
-  zoomIn() { this.did.push('in'); } zoomOut() { this.did.push('out'); } fitBounds(b) { this.did.push(['fit', b]); }
+  zoomIn() { this.did.push('in'); } zoomOut() { this.did.push('out'); } fitBounds(b, o) { this.did.push(['fit', b, o]); }
   jumpTo() {} getCenter() { return {lng: 0, lat: 0}; } getZoom() { return this.zoom; }
   unproject([x]) { return {lng: x / 1e5, lat: -21.5}; } queryRenderedFeatures() { return this.hit || []; }
   getCanvas() { return new El(); } resize() { this.did.push('resize'); } remove() { this.gone = true; }
 }
 globalThis.maplibregl = {Map: FakeMap};
+El.prototype.getBoundingClientRect = () => ({left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0});
 const sent = globalThis.fetch;   /* the stub answers by path alone, so the address goes with the call */
 globalThis.fetch = (url, opt = {}) => sent(url, {...opt, url: String(url)});
 const cell = n => ({n, kind: {key: 'houses', en: 'Houses among green'}, inside: 100, outline: [[n * 10, 0], [n * 10 + 100, 0], [n * 10 + 100, 100], [n * 10, 0]],
@@ -56,26 +57,24 @@ ANSWERS = {health: {node: 'Test node', city: 'Bali', locale: 'en'}, layers: {lay
   'place/maps': {maps: [{id: 1, name: 'ours'}], palette: {'2': '#ff0000'}}, 'place/maps/1/marks': {marks: [{id: 3, map_id: 1, kind: 'marker', colour: 2, geometry: {type: 'Point', coordinates: [80.3, -21.5]}}]},
   questions: {questions: [{key: 'walk-to', ask: {en: 'What can we walk to?'}, state: 'works', reads: ['green'], lacks: null, answer: {en: 'Three places <b>here</b>.'}},
     {key: 'trees', ask: {en: 'Trees near homes?'}, state: 'waits', reads: ['green'], lacks: 'green', answer: null}]},
-  wall: () => WALL, 'ground/wind': () => WIND, observations: () => SEEN, stats: () => STATS, earth: {imagery: {years: []}}};
+  wall: () => WALL, 'ground/wind': () => WIND, stats: () => STATS, earth: {imagery: {years: []}}};
 const HOUR = 3600e3, ago = h => new Date(Date.now() - h * HOUR).toISOString();
 const RING = [[80.3, -21.5], [80.3, -21.501], [80.301, -21.501], [80.3, -21.5]];
-const WALL = {home: 'SECRETCELL', centre: [80.3005, -21.5005], smoke: {sector: 2, from: 40, to: 80},
+const WALL = {home: 'SECRETCELL', centre: [80.3005, -21.5005], smoke: {sector: 2, from: 40, to: 80}, fires: {n: 2, km: 31, to: 50},
   scales: [{k: 0, res: 8, km2: .7, cells: [{id: 'SECRETCELL', own: true, ring: RING}, {id: 'OTHERCELL', own: false, ring: RING.map(([x, y]) => [x + .01, y])}]}],
   hours: {buckets: Array.from({length: 24}, (_, i) => ago(23 - i)), wind_kmh: Array.from({length: 24}, (_, i) => (i < 23 ? 14 : null)), wind_from: Array.from({length: 24}, (_, i) => (i < 23 ? 90 : null))},
-  stations: [{lat: -21.5, lon: 80.5, pm25: [null, 12]}, {lat: -21.5, lon: 80.1, pm25: [9]}, {lat: -21.3, lon: 80.3, pm25: [null]}]};
+  stations: [{lat: -21.5, lon: 80.5, now: 12}, {lat: -21.5, lon: 80.1, now: 9}, {lat: -21.3, lon: 80.3, now: null}]};
 const field = v => Array.from({length: 48}, () => Array.from({length: 2}, () => [v, v]));
 const WIND = {source: 'open-meteo', attribution: 'Open-Meteo, open-meteo.com', n: 2, km: 30, lats: [-21.7, -21.3], lons: [80.1, 80.5],
   times: Array.from({length: 48}, (_, i) => ago(24 - i)), speed_kmh: field(18), from_deg: field(45),
   at_node: {speed_kmh: Array(48).fill(18), from_deg: Array(48).fill(45)}};
-const fireRow = (metric, value, h = 1) => ({sensor_id: 'firms-fires', metric, value, ts: ago(h)});
-const SEEN = [fireRow('fires_region_24h', 5), fireRow('fires_region_upwind', 2), fireRow('fires_upwind_km', 31), fireRow('fires_upwind_bearing', 50)];
 const STATS = [];
 const $ = id => document.getElementById(id);
 const press = (act, v) => { const t = new El(); t.dataset.do = act; if (v !== undefined) t.dataset.v = v; t.closest = () => t;
   for (const f of $('nx-map').on.click || []) f({target: t, preventDefault() {}}); };
 const tick = async () => { for (let i = 0; i < 30; i++) await new Promise(r => setImmediate(r)); };
 const unlock = async () => { $('nx-admin').value = 'another word'; for (const f of $('nx-unlock').on.submit) f({preventDefault() {}}); await tick(); };
-const shown = () => ['meta', 'empty', 'missing', 'keys', 'legend', 'panel', 'credit', 'scale'].map(n => $('nx-map-' + n).innerHTML + $('nx-map-' + n).textContent).join('\n');
+const shown = () => ['wind', 'foot', 'meta', 'empty', 'missing', 'keys', 'legend', 'panel', 'credit', 'scale'].map(n => $('nx-map-' + n).innerHTML + $('nx-map-' + n).textContent).join('\n');
 const boot = async (hash = '#map') => { HISTORY[0] = hash; await fire('DOMContentLoaded'); await tick(); };
 """
 
@@ -704,7 +703,7 @@ NEVER = "const never = () => new Promise(() => {}); "
 
 
 def test_the_map_opens_while_the_slower_answers_are_still_coming():
-    for slow in ("questions", "earth", "place/maps", "wall", "observations", "geo/rings"):
+    for slow in ("questions", "earth", "place/maps", "wall", "geo/rings"):
         n = node(NEVER + f"ANSWERS['{slow}'] = never; await boot(); out([MADE.length, $('nx-map-empty').innerHTML, $('nx-map-frame').hidden]);")
         assert n == [1, "", False], (slow, n)
 
@@ -738,7 +737,7 @@ def test_what_did_not_come_is_named_and_the_map_is_drawn():
     assert got[0] == 1 and "The node did not send the questions just now." in got[1], got
 
 
-OPEN = ("health", "settings", "ask/status", "layers", "alerts", "issues", "ground/", "wall", "observations", "earth", "static/", "stats")
+OPEN = ("health", "settings", "ask/status", "layers", "alerts", "issues", "ground/", "wall", "earth", "static/", "stats")
 
 
 def test_a_visitor_gets_a_map_and_asks_for_nothing_closed():
@@ -765,6 +764,11 @@ def test_a_node_with_no_place_says_so_to_a_visitor():
     assert "has not said where it is" in said and frame is True, said
 
 
+def test_an_answer_without_a_cell_says_the_same():
+    said, frame = node("ANSWERS.wall = {scenes: []}; await boot(); out([$('nx-map-empty').innerHTML, $('nx-map-frame').hidden]);", token=False)
+    assert "has not said where it is" in said and frame is True, said
+
+
 def test_the_visitors_map_needs_a_key_only_where_sharing_is_shut():
     said = node("ANSWERS.wall = 401; ANSWERS['ground/meta'] = 401; await boot(); out($('nx-map-empty').innerHTML + MADE.length);", token=False)
     assert "Press unlock" in said and said.endswith("0"), said
@@ -773,7 +777,7 @@ def test_the_visitors_map_needs_a_key_only_where_sharing_is_shut():
 def test_a_reader_with_a_key_is_never_read_as_a_visitor_first():
     """Nothing of the map is asked for until the node has answered who is reading."""
     early, later = node(LATER + """const load = boot(); const a = CALLS.map(c => c[0]); await load; out([a, CALLS.filter(c => c[0] === 'wall').length]);""")
-    assert not [a for a in early if a.startswith(("wall", "ground", "place", "geo", "observations", "earth"))], early
+    assert not [a for a in early if a.startswith(("wall", "ground", "place", "geo", "earth"))], early
     assert later == 1, later
 
 
@@ -794,6 +798,138 @@ def test_the_map_measures_itself_again_when_it_comes_back_into_view():
     a, b, hidden = node(LATER + """await boot(); const m = MADE[0], n = () => m.did.filter(d => d === 'resize').length, had = ['wall', 'ground/meta'].map(p => ANSWERS[p]);
       ANSWERS.wall = ANSWERS['ground/meta'] = 401; await again(); const a = n(), h = $('nx-map-frame').hidden; ANSWERS.wall = had[0]; ANSWERS['ground/meta'] = had[1]; await again(); out([a, n(), h]);""", token=False)
     assert hidden is True and b > a, (a, b, hidden)
+
+
+AIR = """const air = kind => (((MADE[0].src.air || {}).data || {}).features || []).filter(f => f.properties.kind === kind); const wind = () => ($('nx-map-wind').innerHTML || '');"""
+FIELD = AIR + "META.on_disk.wind = true;"
+
+
+def test_the_map_starts_with_the_wind_and_what_is_upwind():
+    said, hour, kinds, credit, legend = node(FIELD + """await boot(); out([wind(), NX.time(WIND.times[24]), ['edge', 'field', 'now', 'burning', 'station', 'smoke'].map(k => air(k).length), $('nx-map-credit').textContent, $('nx-map-legend').innerHTML]);""", token=False)
+    assert f"The wind comes from the NE at 18 km/h, {hour}." in said, said
+    assert "2 fires upwind in the last 24 hours, the nearest 31 km to the NE." in said, said
+    assert "Smoke is arriving from the E, 40 to 80 km away." in said, said
+    assert all(kinds), kinds
+    assert "wind: Open-Meteo, CC BY 4.0" in said and "wind: Open-Meteo, CC BY 4.0" in credit, (said, credit)
+    for words in (">the wind<", "upwind of here", "a fire upwind", "a station upwind", "smoke"):
+        assert words in legend, (words, legend)
+
+
+def test_without_the_wind_field_the_cells_own_direction_is_used():
+    said, hour, asked, field_, now = node(AIR + """await boot(); out([wind(), NX.time(WALL.hours.buckets[22]), CALLS.map(c => c[0]), air('field').length, air('now').length]);""", token=False)
+    assert f"The wind comes from the E at 14 km/h, {hour}." in said, said
+    assert "ground/wind" not in asked and field_ == 0 and now == 1, (asked, field_, now)
+    assert "wind: Open-Meteo, CC BY 4.0" in said, said
+
+
+def test_stations_are_counted_by_where_the_wind_comes_from():
+    said, got_ = node(AIR + "await boot(); out([wind(), air('station').map(f => f.properties.up)]);", token=False)
+    assert '1 of 3 stations upwind. PM2.5 there is <span class="said">12 µg/m³</span>.' in said, said
+    assert sorted(got_) == [0, 0, 1], got_
+
+
+def test_hardly_any_wind_claims_nothing_upwind():
+    said, kinds, ups = node(AIR + "WALL.hours.wind_kmh = WALL.hours.wind_kmh.map(v => v && 1); await boot(); out([wind(), ['edge', 'now', 'burning'].map(k => air(k).length), air('station').map(f => f.properties.up)]);", token=False)
+    assert "There is hardly any wind" in said and "upwind" not in said, said
+    assert kinds == [0, 0, 0] and ups == [0, 0, 0], (kinds, ups)
+
+
+def test_a_wind_hour_that_is_old_or_missing_is_not_the_wind_now():
+    for how in ("WALL.hours.wind_from = WALL.hours.wind_from.map(() => null);", "WALL.hours.buckets = WALL.hours.buckets.map((_, i) => ago(40 - i));"):
+        said, kinds, credit = node(AIR + how + "await boot(); out([wind(), ['edge', 'now', 'burning'].map(k => air(k).length), $('nx-map-credit').textContent]);", token=False)
+        assert "No wind for this hour" in said and "upwind" not in said and kinds == [0, 0, 0], (how, said, kinds)
+        assert "Open-Meteo" not in said + credit, (said, credit)
+
+
+def test_no_fire_and_no_smoke_are_different_things_to_say():
+    """A count of nought is an answer. No smoke figure is not, so nothing is said of it."""
+    none, kinds = node(AIR + "WALL.smoke = null; WALL.fires = {n: 0, km: null, to: null}; await boot(); out([wind(), ['burning', 'smoke'].map(k => air(k).length)]);", token=False)
+    assert "No fire seen upwind in the last 24 hours." in none and "moke" not in none and kinds == [0, 0], (none, kinds)
+    old = node(AIR + "WALL.fires = null; await boot(); out(wind());", token=False)
+    assert "fire" not in old, old
+    far = node(AIR + "WALL.fires = {n: 1, km: null, to: null}; await boot(); out([wind(), air('burning').length]);", token=False)
+    assert "1 fire upwind in the last 24 hours." in far[0] and "31 km" not in far[0] and far[1] == 0, far
+
+
+def test_a_node_that_does_not_send_its_fires_says_nothing_of_them():
+    said = node(AIR + "delete WALL.fires; WALL.stations.forEach(s => delete s.now); await boot(); out(wind());", token=False)
+    assert "fire" not in said and "1 of 3 stations upwind." in said and "PM2.5" not in said, said
+
+
+def test_each_part_of_the_wind_waits_by_itself():
+    first, then = node(LATER + AIR + """const wall = ANSWERS.wall(), [q, ask] = held(); ANSWERS.wall = ask; await boot(); const a = wind(); q.forEach(f => f.yes(wall)); await tick(); out([a, wind()]);""", token=False)
+    assert "Looking for the wind" in first and "fire" not in first and "2 fires upwind" in then, (first, then)
+    early = node(LATER + AIR + """const [q, ask] = held(); ANSWERS.wall = ask; await boot(); out(wind());""")
+    assert "Looking for the wind" in early and "No wind" not in early, early
+
+
+def test_the_wind_says_no_place():
+    said = node(FIELD + "await boot(); out(wind() + shown());")
+    for no in ("SECRETCELL", "OTHERCELL", "80.3", "21.5"):
+        assert no not in said, (no, said)
+
+
+def test_the_wind_can_be_brought_into_view():
+    keys, before, fits = node(AIR + "await boot(); const a = MADE[0].did.filter(d => d[0] === 'fit').length; press('ring', 'wind'); out([$('nx-map-keys').innerHTML, a, MADE[0].did.filter(d => d[0] === 'fit').map(d => d[1])]);", token=False)
+    assert 'data-v="wind"' in keys and "the wind" in keys and len(fits) == before + 1, (keys, before, len(fits))
+    still = node(AIR + "WALL.hours.wind_from = WALL.hours.wind_from.map(() => null); await boot(); out($('nx-map-keys').innerHTML);", token=False)
+    assert 'data-v="wind"' not in still, still
+
+
+SENSORS = """const sensor = (id, silent, more = {}) => ({sensor_id: id, metric: 'pm25', name: id + ' name', indoor: false, local: true, silent_minutes: silent, lat: -21.51, lon: 80.31, ...more});
+  ANSWERS.stats = () => [sensor('gate', 200), sensor('gate', 200, {metric: 'temp'}), sensor('roof', 90), sensor('bedroom', 900, {indoor: true}), sensor('far', 900, {local: false}), sensor('lost', 3000, {lat: null, lon: null})];"""
+
+
+def test_a_community_node_with_its_key_marks_its_silent_sensors():
+    said, dots, legend, text = node(AIR + SENSORS + "await boot(); out([wind(), air('silent').length, $('nx-map-legend').innerHTML, shown()]);", community=True)
+    assert "2 of its own sensors are silent: lost name, for 2 days; gate name, for 3 hours." in said, said
+    assert "One of them has no place on the map." in said and dots == 1, (said, dots)
+    assert "a sensor that is silent" in legend, legend
+    assert "bedroom" not in said + text and "roof" not in said and "far name" not in said, (said, text)
+    assert said.index("silent") < said.index("The wind comes"), said
+
+
+def test_a_community_node_whose_sensors_all_answer_says_so():
+    said = node(AIR + SENSORS + "ANSWERS.stats = () => [sensor('gate', 5), sensor('bedroom', 900, {indoor: true})]; await boot(); out(wind());", community=True)
+    assert "None of its own sensors is silent." in said, said
+    nothing = node(AIR + SENSORS + "ANSWERS.stats = () => [sensor('bedroom', 900, {indoor: true})]; await boot(); out(wind());", community=True)
+    assert "silent" not in nothing and "sensor" not in nothing, nothing
+
+
+def test_only_a_community_node_with_its_key_marks_silent_sensors():
+    for token, community in ((False, True), (True, False), (False, False)):
+        said, dots, asked = node(AIR + SENSORS + "await boot(); out([wind() + shown(), air('silent').length, CALLS.map(c => c[0]).filter(p => p === 'stats').length]);", token=token, community=community)
+        assert "silent" not in said and dots == 0 and asked == 0, (token, community, said, dots, asked)
+
+
+def test_a_refused_key_takes_the_silent_sensors_with_it():
+    said, dots = node(LATER + AIR + SENSORS + """await boot(); for (const p of ['place/geojson', 'questions', 'geo/grid', 'geo/rings', 'place/maps']) ANSWERS[p] = 403;
+      await again(); out([wind() + shown(), air('silent').length]);""", community=True)
+    assert "silent" not in said and dots == 0, (said, dots)
+
+
+def test_the_arrow_of_the_wind_stays_in_sight_beside_the_node():
+    # the map opens on the kilometre around the node, and its foot is under the tools
+    far, under = node(FIELD + """await boot(); const at = WALL.centre, far = air('now').flatMap(f => f.geometry.coordinates.flat()).map(p => Math.hypot((p[0] - at[0]) * 111 * Math.cos(at[1] * Math.PI / 180), (p[1] - at[1]) * 111));
+      const ids = Object.keys(MADE[0].layers); out([Math.max(...far), ids.indexOf('air-now-under') > -1 && ids.indexOf('air-now-under') < ids.indexOf('air-now')]);""", token=False)
+    assert 0 < far < 0.4 and under, (far, under)
+
+
+def test_the_wind_is_framed_clear_of_what_lies_over_the_map():
+    """The legend, the keys and the credit lie over the map on a wide screen, and under it on a phone."""
+    at = "const box = (n, x, y, w, h) => { $('nx-map-' + n).getBoundingClientRect = () => ({left: x, top: y, right: x + w, bottom: y + h, width: w, height: h}); };"
+    pads = "press('ring', 'wind'); return MADE[0].did.filter(d => d[0] === 'fit').pop()[2].padding; };"
+    wide, phone = node(AIR + at + "await boot(); const pad = () => {" + pads
+        + "box('gl', 0, 0, 1200, 560); box('legend', 200, 12, 700, 120); box('keys', 12, 12, 184, 440); box('credit', 400, 500, 790, 40); box('dock', 200, 600, 900, 80); const a = pad();"
+        + "box('gl', 0, 0, 360, 360); box('legend', 0, 700, 360, 100); box('keys', 0, 420, 360, 270); box('credit', 0, 360, 360, 60); box('dock', 0, 800, 360, 80); out([a, pad()]);", token=False)
+    assert wide == {"top": 156, "left": 220, "bottom": 84, "right": 24}, wide
+    assert phone == {"top": 24, "left": 24, "bottom": 24, "right": 24}, phone
+
+
+def test_the_way_to_place_says_what_this_reader_comes_for():
+    for words, token, community in (("What is this land like?", True, False), ("What is this land?", False, False), ("What is this land?", False, True), ("What do we know here?", True, True)):
+        foot = node("await boot(); out($('nx-map-foot').innerHTML);", token=token, community=community)
+        assert f"<b>{words}</b>" in foot, (words, foot)
 
 
 for name, fn in list(globals().items()):

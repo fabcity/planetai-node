@@ -644,7 +644,20 @@ Workbench, which has its own page at `/workbench`.
 
 Your ground on one screen, at `/?layout=next#map`. Drag it with a finger or the mouse, pinch or use `+` and `-` to zoom,
 and with the keyboard the arrow keys move it. **Back to the node**, **1 km** and **10 km** bring it back, and so does a
-wider view if you set one up. The corner key fills the screen, `#map/full`, and Escape leaves it.
+wider view if you set one up. The corner key fills the screen, `#map/full`, and Escape leaves it. The ground shows first
+and each other part lands when your node has answered for it.
+
+Above the map you read where the wind comes from, how strong it is and at what hour, and then what is upwind of you: the
+fires of the last 24 hours, with the nearest one when your node knows it, the air stations on that side with their
+PM2.5, and the smoke if some is arriving. Upwind means within 45 degrees of where the wind comes from. The direction is
+read from the wind field your node fetched if it is at most 90 minutes old, and otherwise from the wind over your cell,
+which can be up to three hours old. Under 2 km/h there is hardly any wind, so nothing is called upwind. Press **the
+wind** and the map steps back to show all of it, with its own lines in the legend. The wind is from Open-Meteo, CC BY
+4.0, and its credit is under the words and under the map.
+
+If you look after a community node and open it with its key, the first line says which of its own sensors are silent and
+for how long, and each one has a ring on the map if the node knows where it is. Silent is more than 90 minutes without a
+reading.
 
 Under the drawing you can have the plan, the streets, the satellite or a drone picture, each with its date and its credit
 underneath. A base your node has not fetched has no key, and one line above the map gives the command that fetches it.
@@ -670,7 +683,7 @@ having no drawing on this map.
 holds. Press one to turn it on or off. A map that a pack or an agent made starts off, and the line under its name says
 who drew it. A map a person drew starts on. When a map is off its notes are nowhere on the Map, and under **Notes** a line says which maps are
 turned off. Your browser remembers what you chose, on that screen only. If you keep a new note on a map that is off, the
-map comes on. Kept maps need the household's token, so a visitor does not see them.
+map comes on. Kept maps need one of your node's tokens, so a visitor does not see them.
 
 **Notes** are yours to write on the map. Under the drawing, press **point**, **line** or **area**, then press the map:
 once for a point, once for each corner of a line or an area. Write what is there and who you are, add a photo if you
@@ -693,12 +706,18 @@ open its editor, which starts at the middle of your node's cell. What you add ca
 spreadsheet (CSV). The drawing and the picture stop at the edge of your cells. The spreadsheet gives each note in metres
 from the middle of your cell, with no coordinates. A note that touches the cell your house stands in keeps its words, and
 its place and size are left blank. GeoJSON, KML and GPX are off on this page because they would carry where the house is.
-All of these need the household's token.
+All of these need one of your node's tokens.
 
 It all works from the keyboard too: `p`, `l` and `a` start a point, a line or an area, Enter adds the middle of the map
 and Enter again finishes, `.` picks the next corner, the arrow keys move it, `+` adds a corner after it, Backspace takes
 it away and Escape steps back. `v` returns to looking and `m` measures. Reading the cells and the notes needs one of your
 node's tokens, and so does writing one.
+
+A visitor to a node that shares its page has the same ground, with the wind and what is upwind, and the layers the node
+shows to anybody, each with its date and credit. The cells, the questions, the notes, the kept maps, measuring and the
+files are not there, and the page does not ask the node for them.
+
+The line at the foot takes you to [Place](#place-on-the-new-page), for what covers the ground and how it changed.
 
 ### Its Wall
 

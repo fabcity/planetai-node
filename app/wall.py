@@ -511,11 +511,34 @@ def smoke(rows: list[dict]) -> dict | None:
     return {"sector": int(sec), "from": int(lo), "to": int(hi)}
 
 
+# The newest look for fires (packs/fire) in the last day: every row of that one instant.
+_FIRES = ("SELECT r.metric, r.value FROM readings r WHERE r.sensor_id = 'firms-fires' AND r.ts = "
+          "(SELECT max(ts) FROM readings WHERE sensor_id = 'firms-fires' AND metric = 'fires_region_upwind' "
+          "AND ts > now() - interval '24 hours') AND " + packs.public_sql("r"))
+
+
+def fires(rows: list[dict]) -> dict | None:
+    """How many fires the newest look saw upwind, and the distance (km) and direction (degrees) of the nearest from the
+    middle of the cell. None when there was no look, or no wind to say what is upwind."""
+    m = {r["metric"]: r["value"] for r in rows}
+    n, km, to = m.get("fires_region_upwind"), m.get("fires_upwind_km"), m.get("fires_upwind_bearing")
+    if n is None:
+        return None
+    where = n > 0 and km is not None and to is not None
+    return {"n": int(n), "km": round(km) if where else None, "to": round(to) % 360 if where else None}
+
+
+def newest(values: list, buckets: list, now: datetime) -> float | None:
+    """The newest hour that has a value, when that hour is at most three hours old."""
+    return next((v for v, b in zip(reversed(values), reversed(buckets))
+                 if v is not None and b >= now - timedelta(hours=3)), None)
+
+
 @router.get("/wall")
 def wall(request: Request = None):
     """What the Wall's map draws (docs/site/wall.md): the three sizes, the 24 hours /issues draws, the air stations
-    around and across the island, the roofs, the lab, the water, the grid, the land that changed and the side smoke is arriving from; and the
-    scenes the Wall tells them in (app/scenes.py)."""
+    around and across the island, the roofs, the lab, the water, the grid, the land that changed, the side smoke is arriving from and the
+    fires upwind; and the scenes the Wall tells them in (app/scenes.py)."""
     lat, lon = float(os.getenv("NODE_LAT", 0) or 0), float(os.getenv("NODE_LON", 0) or 0)
     if not (lat or lon):
         raise HTTPException(409, "this node has no NODE_LAT and NODE_LON yet, so there is no place to draw")
@@ -543,6 +566,8 @@ def wall(request: Request = None):
     with db() as con, con.cursor() as cur:
         cur.execute(_SMOKE)
         arriving = smoke(cur.fetchall())
+        cur.execute(_FIRES)
+        burning = fires(cur.fetchall())
         cur.execute(_BUCKETS)
         buckets = day_buckets([r["bucket"] for r in cur.fetchall()], now)
         cur.execute(_STATIONS)
@@ -587,14 +612,14 @@ def wall(request: Request = None):
         "house": placewords.is_house(), "own": placewords.own_scale(),
         "hours": {"buckets": [b.isoformat() if hasattr(b, "isoformat") else b for b in buckets],
                   **{k: hourly(rows, buckets, sid, m) for k, (sid, m) in HOURS.items()}},
-        "stations": [{"lat": round(s["lat"], 3), "lon": round(s["lon"], 3), "pm25": hourly(rows, buckets, s["sensor_id"], "pm25")}
-                     for s in found],
+        "stations": [{"lat": round(s["lat"], 3), "lon": round(s["lon"], 3), "pm25": pm, "now": newest(pm, buckets, now)}
+                     for s in found for pm in [hourly(rows, buckets, s["sensor_id"], "pm25")]],
         # the island is island-wide: no far edge, only the near one
         "island": _safe(island, isl, now, lambda la, lo: kept(la, lo, centre, None, near_m)), "roofs": roofs, "lab": lab,
         "rivers": rivers, "basin": basin, "river": river,
         "grid": _safe(lambda: grid(energy.result(), centre, energy.LARGE_MW)) if energy else None,
         "change": _safe(change, earth, (clat, clon)),
-        "smoke": arriving,
+        "smoke": arriving, "fires": burning,
     }
     out["scenes"] = _scenes(request, out, now)
     return out
