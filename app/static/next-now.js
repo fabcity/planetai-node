@@ -17,14 +17,17 @@ const NXNow = (() => {
 
   /* ---- what the node says ---- */
   const body = () => NX.data.issues || {};
-  const layers = () => (NX.data.layers || {}).layers || [];
+  /* A community node leaves its own rooms out of Now, for whoever looks after it as for a visitor: a layer read only
+     there has no figure here. */
+  const inside = issue => community() && !!issue && issue.headline === 'room';
+  const layers = () => ((NX.data.layers || {}).layers || []).map(l => { const issue = issueOf(l); return inside(issue) ? { ...l, figure: null, lines: [], state: 'absent', reason: issue.sentence } : l; });
   const layer = () => layers().find(l => l.key === chosen);
   const community = () => (NX.data.layers || {}).kind === 'community';
   const issueOf = l => (l && l.issue && (body().issues || {})[l.issue]) || null;
   const lead = () => { const key = (body().lead || {}).issue || body().headline; return { key, issue: (body().issues || {})[key] || null }; };
   const label = d => say(Object.fromEntries(Object.entries(body().labels || {}).map(([tongue, words]) => [tongue, words[d]]))) || d;
   const some = list => Array.isArray(list) && list.some(v => v != null);
-  const distances = issue => (body().distances || []).filter(d => d !== 'room' || !community() || (issue.stack || {})[d]);
+  const distances = issue => (body().distances || []).filter(d => d !== 'room' || !community());
   const read = issue => distances(issue).some(d => (issue.stack || {})[d] || some((issue.series || {})[d]));
 
   function first() {
@@ -228,7 +231,7 @@ const NXNow = (() => {
     const answer = t ? `${word(t.stage)}, by ${t.actor}. ${t.stage === 'acknowledged' ? 'The node holds this for three hours, unless it reaches danger.' : 'The node has it.'}`
       : a ? `${word(a.stage)}, by ${a.actor || 'somebody'} at ${when(a.ts)}${a.held_until ? `, held until ${when(a.held_until)}` : ''}.` : '';
     const buttons = Object.keys(STAGE).filter(k => (events.buttons || {})[k]).map(k => button(say(events.buttons[k]), `data-answer="${k}" data-event="${esc(e.id)}"`, 'answer-' + k)).join('');
-    const small = [done ? 'Watching until it clears.' : '', e.peak == null || read(issue) ? '' : `Peak ${amount(issue, e.peak)}.`].filter(Boolean).join(' ');
+    const small = [done ? 'Watching until it clears.' : '', e.peak == null || read(issue) || inside(issue) ? '' : `Peak ${amount(issue, e.peak)}.`].filter(Boolean).join(' ');
     const cleared = events.cleared_today == null ? '' : `<p class="nx-after">${esc(events.cleared_today)} cleared today. How often an ask is answered is on <a href="/#data">Data</a>.</p>`;
     return card({ subject: name, kind: KIND[e.kind] || e.kind, since: `since ${when(e.opened_at)}`, state, mark: done ? 'answered' : e.cleared_at ? 'cleared' : 'open',
       q: e.action ? say(e.action.text) : 'The node asked for nothing specific.', small, date: NX.day(e.opened_at), how: distances(issue).map(d => (issue.stack || {})[d]).filter(f => f && f.value != null).map(f => f.provenance)[0],
@@ -429,7 +432,7 @@ const NXNow = (() => {
     $('nx-kick').textContent = NX.caps(['Now', health.city, `${NX.day(as_of)}, ${time(as_of)}`].filter(Boolean).join(' · '));
     $('nx-head').textContent = (top && say(top.title || top.name)) || 'Now';
     $('nx-lead').textContent = line; $('nx-lead').hidden = !line;
-    NXStack.draw($('nx-stack'), layers(), chosen, lit);
+    NXStack.draw($('nx-stack'), layers(), chosen, lit, community());
     order(); by(); beside(); who();
     /* The one thing to do stands under the sentence, whichever layer is open. A community node has nobody to ask it of there. */
     const back = keep($('nx-open')), above = keep($('nx-first')), head = community() ? null : layers().find(x => x.issue && x.issue === lead().key), { ask } = head ? askOf(head) : { ask: '' };

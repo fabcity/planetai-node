@@ -271,8 +271,8 @@ os.environ["NODE_KIND"] = "home"
 assert "house" not in N.facts(cur, False, NOW), "a stranger's facts do not hold it either"
 for trusted in (True, False):
     keys = [x["key"] for x in answer(trusted, "community")["insights"]]
-    assert keys == ["over-the-line"] + (["windows-worked"] if trusted else []) + \
-        ["roofs-missing", "dust-by-hour", "zz-heard", "zz-top", "zz-warm", "zz-ahead", "zz-rooms", "zz-sensors"], (trusted, keys)
+    assert keys == ["over-the-line", "roofs-missing", "dust-by-hour", "zz-heard", "zz-top", "zz-warm", "zz-ahead",
+                    "zz-rooms", "zz-sensors"], (trusted, keys)
 print("  a stranger, and a community node                      ok")
 
 # ── what no answer holds ────────────────────────────────────────────────────────

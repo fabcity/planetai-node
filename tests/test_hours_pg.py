@@ -334,6 +334,16 @@ status, a = ask("air", True)
 assert a["model"] is False and {h["value"] for h in a["hours"]} == {43.21}, a
 cur.execute("DELETE FROM readings WHERE sensor_id = 'cams-point'")
 assert ask("air", False) == nothing, ask("air", False)
+# what only the inside reads: a home's own reader gets its hours, and a community node gives them to nobody
+for kind in ("community", ""):
+    os.environ["NODE_KIND"] = kind
+    status, a = ask("air", True)
+    if kind:
+        assert status == 200 and (a["hours"], a["low"], a["high"]) == ([], None, None) and a["why"]["en"], (kind, a)
+        assert "43.21" not in json.dumps(a), "a community node sent the hours of its own room"
+    else:
+        assert {h["value"] for h in a["hours"]} == {43.21}, (kind, a)
+    assert ask("air", False) == nothing, (kind, ask("air", False))
 print("  no sensor outside: the model's hours, and they say so; nothing outside at all: the 404")
 
 # a layer that is read by the hour and has been quiet for a day says so

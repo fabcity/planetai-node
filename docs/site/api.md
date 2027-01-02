@@ -329,6 +329,8 @@ Returns `{key, unit, dp, model, line, hours, low, high, heard, of}`, and `why` w
 
 A layer tied to an issue gives the hours of the distance its figure is shown at. Without the household's token it gives the nearest distance outside the house that has hours.
 
+A community node leaves its own rooms out of this answer, with the token too. A layer that only they read gives an empty `hours` there, and a `why`.
+
 A key the node does not know answers 404. A layer that only reads from inside the house gives a reader without the token the same 404.
 
 ### GET /insights
@@ -370,7 +372,7 @@ Returns `{schema: "insights-v0", as_of, insights}`. One of them, with its series
 - `draw` holds the numbers the sentence was made from: a `shape`, its `series`, the `line` and the hour the series starts. An hour nobody heard is null there.
 - `pack` is the name of the pack that wrote the sentence, or null for the node's own. A pack's insight has no `draw`. How to write one is in [Packs](packs.md#what-your-numbers-say).
 
-`street-against-house` and `cooler-inside` read the rooms of a home, so a community node never has them. No insight holds a sensor's id or a position.
+`street-against-house` and `cooler-inside` read the rooms of a home, and `asks-answered` and `windows-worked` say what a household did about an ask, so a community node never has any of the four, with its token or without. No insight holds a sensor's id or a position.
 
 ### GET /issues/days
 Access: open

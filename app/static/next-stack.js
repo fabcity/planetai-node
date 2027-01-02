@@ -35,17 +35,18 @@ const NXStack = (() => {
   const middle = cells => cells.reduce((a, b) => (off(b) < off(a) ? b : a));
   /* The sheet before the node has sent a drawing of it: an even grid where the layer is one of hexagons, or the cells
      themselves on a node that holds several, and the node's own cell in the middle once there is a figure. The cell lights
-     when the distance held up in the opened layer is one this layer has a figure for. */
-  const plain = (l, lit) => {
+     when the distance held up in the opened layer is one this layer has a figure for. `outside` leaves out what is read
+     in the node's own rooms, here and on the key. */
+  const plain = (l, lit, outside) => {
     const blown = l.figure && wind(l);
     if (blown) return blown;
     const cells = several(), k = cells && HALF / reach(cells), tiled = ['hexagons', 'rings'].includes(kind(l));
-    const stack = (l.figure && (issueOf(l) || {}).stack) || {}, read = d => (stack[d] || {}).value != null;
+    const stack = (l.figure && (issueOf(l) || {}).stack) || {}, read = d => !(outside && d === 'room') && (stack[d] || {}).value != null;
     /* a figure of the whole area lies on every cell; one read in the house, on the small cell inside the node's own */
     const tiles = !read('room') && !read('yard') && (read('ring') || read('region')) ? 'nx-tiles wide' : 'nx-tiles';
     const grid = !tiled ? '' : cells ? paths(tiles, cells, 'Z', k) : `<path class="${tiles}" d="${GRID}"/>`;
     if (!l.figure) return grid && lay(grid);
-    const on = DISTANCES.includes(lit) && stack[lit];
+    const on = DISTANCES.includes(lit) && stack[lit] && !(outside && lit === 'room');
     const ring = cells && south(middle(cells)).map(p => p.map(v => v * k)), own = cells ? line(ring) + 'Z' : OWN;
     const room = !read('room') ? '' : `<path class="nx-room" d="${cells ? line(ring.map(p => p.map(v => v / Math.sqrt(7)))) + 'Z' : hexagon(SMALL)}"/>`;
     return lay(grid + `<path class="nx-hex${on ? ' lit' : ''}"${on ? ` data-distance="${lit}"` : ''} d="${own}"/>${room}`);
@@ -127,7 +128,7 @@ const NXStack = (() => {
     if (!frames.has(href) && lost.get(href) !== NX.data.layers) {
       const kept = frames, round = NX.data.layers;
       const show = () => {
-        if (drawn) draw(drawn.el, drawn.layers, drawn.chosen, drawn.lit);
+        redraw();
         NX.emit('sheets');     /* for a stack that is not Now's */
         NX.emit('frame');                                /* the Wall draws the same sheets */
       };
@@ -147,9 +148,9 @@ const NXStack = (() => {
   }
 
   const kind = l => { const k = (l.drawing || {}).kind; return KINDS.includes(k) ? k : 'hexagons'; };
-  const onSheet = (l, lit, at) => {
+  const onSheet = (l, lit, at, outside) => {
     const href = l.figure && (l.drawing || {}).href, k = kind(l), frame = href && framed(href, k === 'picture');
-    return (frame && (k === 'picture' ? pictured(frame, at) : shapes(frame, k))) || plain(l, lit);
+    return (frame && (k === 'picture' ? pictured(frame, at) : shapes(frame, k))) || plain(l, lit, outside);
   };
   const sheet = (attr, inside, k = '', is = '') => `<svg class="nx-sheet" viewBox="${-A} ${-B} ${2 * A} ${2 * B}" aria-hidden="true" focusable="false"${k ? ` data-kind="${k}"` : ''}${is ? ` data-is="${is}"` : ''}>`
     + `<path class="nx-plate" ${attr} d="${SHEET}"/>${inside}<path class="nx-edge" d="${SHEET}"/></svg>`;
@@ -175,27 +176,27 @@ const NXStack = (() => {
     return said ? ` <span class="nx-kl nx-part">${esc(said)}</span>` : '';
   };
   /* The other distances of the layer's issue, by the names and at the decimals the node gives. */
-  const others = l => {
+  const others = (l, outside) => {
     const issue = issueOf(l), body = NX.data.issues || {};
     if (!issue) return '';
     const name = d => say(Object.fromEntries(Object.entries(body.labels || {}).map(([tongue, words]) => [tongue, words[d]]))) || d;
-    const said = DISTANCES.filter(d => d !== issue.headline && ((issue.stack || {})[d] || {}).value != null)
+    const said = DISTANCES.filter(d => d !== issue.headline && !(outside && d === 'room') && ((issue.stack || {})[d] || {}).value != null)
       .map(d => `${name(d)} ${num(issue.stack[d].value, issue.dp)}`);
     return said.length ? `<span class="nx-kd">${esc(said.join(' \u00b7 '))}</span> ` : '';
   };
   /* a very long figure is written smaller, so it stays on one line */
   const figure = f => { const n = num(f.value, f.dp); return `<span class="nx-kf"><b${String(n).length > 10 ? ' class="long"' : ''}>${esc(n)}</b> ${esc(f.unit)}</span>`; };
-  function key(l, on) {
+  function key(l, on, outside) {
     const when = NX.readAt(l), w = word(l);
     return `<button type="button" class="nx-key" data-layer="${esc(l.key)}" aria-pressed="${on}">`
       + `<span class="nx-krow"><span class="nx-kn">${esc(caps(say(l.name)))}</span> <span class="nx-ks" data-state="${esc(l.state)}">${badge(badged(w))}${esc(caps(w))}</span></span> `
-      + (l.figure ? `<span class="nx-krow"><span class="nx-kv">${figure(l.figure)} <span class="nx-kl">${esc(NX.labelOf(l))}</span></span> <span class="nx-kt"${NX.recent(l) ? ' data-now' : ''}>${esc(when)}</span></span> ${others(l)}${partly(l)}`
+      + (l.figure ? `<span class="nx-krow"><span class="nx-kv">${figure(l.figure)} <span class="nx-kl">${esc(NX.labelOf(l))}</span></span> <span class="nx-kt"${NX.recent(l) ? ' data-now' : ''}>${esc(when)}</span></span> ${others(l, outside)}${partly(l)}`
         : `<span class="nx-kl"><span class="nx-long">${esc(say(l.reason))}</span><span class="nx-short">no figures yet</span></span> `)
       + asking(l) + ARROW + '</button>';
   }
-  const layer = (l, lit, chosen, at) => ({
+  const layer = (l, lit, chosen, at, outside) => ({
     colour: l.colour, on: l.key === chosen, gone: !l.figure,
-    inside: sheet(`data-layer="${esc(l.key)}"`, onSheet(l, l.key === chosen && lit, at) + (l.figure ? `<path class="nx-mid" d="${mark(3)}"/>` : ''), kind(l), badged(word(l))) + key(l, l.key === chosen),
+    inside: sheet(`data-layer="${esc(l.key)}"`, onSheet(l, l.key === chosen && lit, at, outside) + (l.figure ? `<path class="nx-mid" d="${mark(3)}"/>` : ''), kind(l), badged(word(l))) + key(l, l.key === chosen, outside),
   });
   const rest = hidden => ({
     colour: '', on: false, gone: true,
@@ -208,13 +209,13 @@ const NXStack = (() => {
     + `data-colour="${esc(r.colour)}" style="z-index:${all.length - i}">${r.inside}${i < all.length - 1 ? RISE : ''}</li>`).join('')}</ol>`;
   /* The same sheets for another page: the layers it names, none of them open. */
   const sheets = (layers, at) => stacked(layers.map(l => layer(l, null, null, at)));
-  function draw(el, layers, chosen, lit) {
+  function draw(el, layers, chosen, lit, outside) {
     const hidden = layers.filter(l => l.more), first = layers.filter(l => !l.more);
     if (chosen !== last && hidden.some(l => l.key === chosen)) open = true;
-    last = chosen; drawn = { el, layers, chosen, lit };
-    const all = first.map(l => layer(l, lit, chosen));
+    last = chosen; drawn = [el, layers, chosen, lit, outside];
+    const all = first.map(l => layer(l, lit, chosen, '', outside));
     if (hidden.length) all.push(rest(hidden));
-    if (open) all.push(...hidden.map(l => layer(l, lit, chosen)));
+    if (open) all.push(...hidden.map(l => layer(l, lit, chosen, '', outside)));
     const held = el.contains(document.activeElement) ? document.activeElement.dataset : null;
     el.innerHTML = `${stacked(all)}<p class="nx-foot"><span>ONE GROUND, A SHEET FOR EACH READING</span> <span>PRESS A SHEET, OR ITS KEY, TO OPEN IT</span></p>`;
     if (held) {
@@ -223,10 +224,11 @@ const NXStack = (() => {
     }
     if (wired !== el) { wired = el; el.addEventListener('click', press); }
   }
+  const redraw = () => { if (drawn) draw(...drawn); };
   function press(ev) {
     const hit = ev.target.closest('[data-layer], [data-more]');
     if (!hit) return;
-    if ('more' in hit.dataset) { open = !open; draw(drawn.el, drawn.layers, drawn.chosen, drawn.lit); } else NX.emit('layer', hit.dataset.layer);
+    if ('more' in hit.dataset) { open = !open; redraw(); } else NX.emit('layer', hit.dataset.layer);
   }
   /* A screen that may see less than it did gives back the drawings it was sent. What is still open to it is asked again. */
   NX.on('data', () => {

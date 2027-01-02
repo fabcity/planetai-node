@@ -13,6 +13,11 @@ board.
   thing. A phone opening `/` stays on the new page. If you shared a public link, share it as `/ui?layout=doors#wall` and
   `/ui?layout=doors#place/report` for now, see [Sharing](docs/site/sharing.md#a-public-link-for-the-report-and-the-wall).
 
+- **2 Jan: Now on a community node is about the area only.** If you look after a community node, the air inside the room
+  where it stands no longer shows on Now: its dial, its line in the day, its cell and its figure beside a layer are gone.
+  At the foot of Now you no longer read how many asks were answered, or what happened after opening the windows, because
+  those two are about a home. You now read the same figures as a visitor. The node keeps collecting everything, and Now
+  at home stays as it was. See [Now](docs/site/dashboard.md#the-new-page).
 - **1 Jan: one bar at the top, the same on the new page, Set up and the report.** Five tabs, now, map, place, data and
   node, and the rest are icons: ask, write a report, set up, the Wall, what the words mean, and one to change between
   paper and dark. Point at one and it tells you its name. On a phone the less used ones are under **more**. A visitor of a

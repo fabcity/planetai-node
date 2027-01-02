@@ -492,8 +492,8 @@ Press a sheet or its key and the layer opens:
   does not get the packs' own questions. If the node refuses the token a screen has, the page says so and you can type
   another one.
 - **Four dials.** The same reading at the house, the street, the ring and the region, on a layer that has readings by
-  distance. A dial with nothing to read says so. A community node shows three, and the house joins them only when the page
-  gets an indoor reading. Press one to light its cells and its line in the day.
+  distance. A dial with nothing to read says so. A community node shows three, the street, the ring and the region, and that
+  is also what you see if you look after one. Press one to light its cells and its line in the day.
 - **The day.** On those same layers, the last day as a chart with one line for each distance, and a gap where an hour has no
   reading. Move the slider under it, with a finger, the mouse or the arrow keys, and it reads each hour at every distance.
   If one hour is far above the rest, the chart cuts it at the top and writes its figure there.
@@ -515,7 +515,8 @@ This part needs the forecast pack. A node without it says "No forecast is read h
 from the model packs, so a node with no model leaves those two out.
 
 **What the numbers say** puts readings side by side, one card for each thing the node worked out from more than
-one of them. A card can take you to where the reading is. If the node has nothing to say yet, the part is not there.
+one of them. A card can take you to where the reading is. If the node has nothing to say yet, the part is not there. A
+community node leaves out the cards about a home.
 
 Every figure comes from the node, from [`/layers`](api.md#get-layers), `/issues`, `/forecast` and `/insights`, and the page only draws it. It
 works on a network with no internet, on paper and dark, on a phone and on a wall screen. If the node stops answering, the

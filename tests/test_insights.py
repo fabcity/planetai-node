@@ -3,7 +3,7 @@
   · each of the seven, worked by hand from round numbers, and worked out again from what its picture is given
   · with one fact fewer than it needs, it is left out
   · an hour nobody heard is null and is counted nowhere
-  · a community node's sentences speak of no house, and its answer holds nothing read inside one
+  · a community node's sentences speak of no house and of nothing a household did, and hold nothing read inside one
   · a pack's wrong insight is left out alone, with its reason said once
   · nothing here can write
 
@@ -230,12 +230,14 @@ print("  gaps, ones and nones                                ok")
 
 # ── a community node ────────────────────────────────────────────────────────────
 town = N.build(FACTS, "community", NOW, TZ)
-assert [x["key"] for x in town] == [k for k in SEVEN if k not in ("street-against-house", "cooler-inside")], town
+HOUSEHOLD = ("street-against-house", "cooler-inside", "asks-answered", "windows-worked")
+assert [x["key"] for x in town] == [k for k in SEVEN if k not in HOUSEHOLD], town
 for x in town:
     for text in [*x["says"].values(), *x["from"]["word"].values()]:
         assert not re.search(r"\b(house|home|rumah|casa|hogar)", text, re.I), text
-here = next(x for x in town if x["key"] == "asks-answered")["says"]
-assert here["en"] == "9 of 12 asks were answered here within a day." and "aquí" in here["es"] and "di sini" in here["id"], here
+told = json.dumps([x["says"] for x in town], ensure_ascii=False)
+for words in ("asks were answered", "permintaan dijawab", "peticiones", "opening the windows", "jendela", "ventanas"):
+    assert words not in told, (words, "what a household did is told on a community node")
 assert "26.0" not in json.dumps(town) and "28.0" not in json.dumps(town), "the hours inside are nowhere in it"
 
 # a stranger's facts hold no house at all (tests/test_insights_pg.py), and then neither do the answers

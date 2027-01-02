@@ -830,6 +830,32 @@ assert all(w in r[0] for w in ("Invented people feel it first.", "36.0", "hu", "
 assert "1 sensor" in r[1] and "31" not in r[2] and r[3:] == [True, True, True], ("the sentence does not say how many sensors say it, or the block shows a room, or nothing", r[1:])
 print("  · a community node says how many sensors say it and who should take care, and never from a room")
 
+# A community node leaves what it reads inside out of Now, for whoever looks after it (the key) as for a visitor (who is
+# sent no room at all). A home shows the same readings as it always did.
+SEEN = "const seen = () => [text(out()), out(), text(E('nx-stack').innerHTML), E('nx-stack').innerHTML]; "
+INSIDE = ("HOUSE", "house", "31.2", "43.0")            # the room's name, its figure now and the last of its hours
+r = now(SEEN + "const d = " + D() + """; d.issues.issues.hum.headline = 'yard'; show(d); const home = seen(); d.layers.kind = 'community'; NX.state.viewOnly = false; show(d); const keyed = seen();
+d.issues.issues.hum.stack.room = d.issues.issues.hum.series.room = null; NX.state.viewOnly = true; show(d); console.log(JSON.stringify([home, keyed, seen()]))""")
+home, keyed, visitor = r
+assert "HOUSE" in home[0] and "31.2" in home[0] and home[1].count('class="nx-dial') == 4 and "WITH THE HOUSE IN THE MIDDLE" in home[0].upper(), ("a home lost its own dial", home[0])
+assert "house 31.2" in home[2] and "nx-room" in home[3], ("a home's layer lost the figure from inside", home[2])
+for who_, a in (("with the key", keyed), ("a visitor", visitor)):
+    assert not any(w in a[0] + a[2] for w in INSIDE) and "in the middle" not in a[0].lower(), (who_, "a community node's Now still tells what it reads inside", a[0], a[2])
+    assert a[1].count('class="nx-dial') == 3 and "nx-room" not in a[1] + a[3] and "the three cells" in a[0].lower(), (who_, "a dial, a line or a cell is still drawn for inside", a[0])
+    assert "36.0" in a[0] and "28.5" in a[0] and "nx-chart" in a[1] and "region 28.5" in a[2], (who_, "the figures from outside went too", a[0], a[2])
+assert keyed[0] == visitor[0] and keyed[2] == visitor[2], ("whoever has the key reads another Now than a visitor", keyed[0], visitor[0])
+
+# and an issue with nothing but the room behind it has no figure there, while a home shows it
+ONLY = D(headline="room", stack={"room": {"value": 31.24, "provenance": "live", "sensors": ["a"]}, "yard": None, "ring": None, "region": None},
+         series={"room": [20 + i for i in range(24)], "yard": None, "ring": None, "region": None})
+r = now(SEEN + "const d = " + ONLY + """; Object.assign(d.layers.layers[1], { figure: { value: 31.24, unit: 'hu', dp: 1, model: false, label: {en: 'house'} } });
+const open = { id: 7, issue: 'hum', kind: 'act', opened_at: '2026-10-06T12:00:00+08:00', peak: 43, action: null, answer: null, cleared_at: null }; d.issues.events.open = [open];
+show(d); const home = seen(); d.layers.kind = 'community'; show(d); console.log(JSON.stringify([home, seen(), [E('nx-first').innerHTML, E('nx-by').innerHTML, E('nx-who').innerHTML, E('nx-beside').innerHTML].map(text)]))""")
+assert "31.2" in r[0][0] and "31.2" in r[0][2], ("a home lost a layer read only inside", r[0][0], r[0][2])
+assert not any(w in " ".join([r[1][0], r[1][2], *r[2]]) for w in INSIDE) and "nx-dial" not in r[1][1], ("a layer read only inside still has its figure on a community node", r[1][0], r[1][2], r[2])
+assert "A sentence." in r[1][2], ("the layer does not say why it has no figure", r[1][2])
+print("  · a community node leaves its own rooms out of the dials, the day, the cells and the layers, with the key too; a home keeps them")
+
 OPEN = "Object.assign(d.issues, {stations_silent: {read: true, within_days: 7, stations: [{sensor_id: 'inv-9', name: 'Ninth <b>box</b>', last_heard: '2026-10-04T09:00:00Z'}]}});"
 LATE = "[{id: 4, ts: new Date(Date.now() - 36e5).toISOString(), rule_id: 'pack-q/loud', level: 'warn', text: 'It is loud by the river.', buttons: [], acted_at: null}, {id: 3, ts: new Date(Date.now() - 36e5).toISOString(), rule_id: 'pack-q/fine', level: 'info', text: 'All well.', buttons: [], acted_at: null}, {id: 2, ts: new Date(Date.now() - 90 * 36e5).toISOString(), rule_id: 'pack-q/old', level: 'act', text: 'Long ago.', buttons: [], acted_at: null}]"
 r = now("const d = " + D() + f"""; d.layers.kind = 'community'; {OPEN} const health = {{locale: 'en', tz: 'Asia/Makassar', city: 'Somewhere', errors: {{tides: 'timed out'}}}}; NX.state.viewOnly = false; show({{...d, health, alerts: {LATE}}}); const a = E('nx-care').innerHTML, f = E('nx-foot').innerHTML;
