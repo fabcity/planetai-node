@@ -74,8 +74,13 @@ NODE["/could"] = {"layers": [{"key": "air", "name": {"en": "Air", "id": "Udara"}
     {"key": "heat", "name": {"en": "Heat"}, "pack": "heat", "sentences": []}],
     "ideas": [{"id": "shade", "layer": "heat", "title": {"en": "Shade the west wall", "id": "x"}, "why": {"en": "Afternoons run hot.", "id": "x"},
                "first_step": {"en": "Stand outside at four and see where the sun lands.", "id": "x"}, "read": None, "hash": "h"}]}
+NODE["/place/reading"] = {"rules": {"avenues": [{"id": "shade", "layer_key": "heat", "title": "Shade the west wall", "layer": "Place-based interventions",
+                                                  "action": "Experiment", "signal": "socio-spatial", "with": "the lab about 8 km away"}]}}
 got = agent.could()
 text = repr(got)
+check(got["ideas"][0]["action"] == "Experiment" and got["ideas"][0]["frame"] == "Place-based interventions"
+      and got["ideas"][0]["with"] == "the lab about 8 km away" and got["ideas"][0]["layer"] == "heat",
+      f"an idea keeps how the node's reading frames it, which is what a maker reads first: {got['ideas'][0]}")
 check("Made next door" not in text and "Our words" not in text, "a household's own sentence left through `could`")
 check(got["kept_home"] == 2, got["kept_home"])
 check("Switched off" not in text, "a sentence the household switched off is not offered")
@@ -84,7 +89,10 @@ check(got["layers"] == [{"layer": "air", "name": "Air", "pack": "air-quality", "
 check(got["ideas"][0]["first_step"].startswith("Stand outside") and "hash" not in got["ideas"][0], got["ideas"])
 check(agent.could("heat")["ideas"] and not agent.could("heat")["layers"], "one layer: its ideas, and no other layer's sentences")
 check(agent.could("sea") == {"error": "this node keeps no layer 'sea'", "layers": ["air", "heat"]}, agent.could("sea"))
-check(ASKED[0][1].get("Authorization") == "Bearer t", "GET /could is the household's: the tool carries the node's own token")
+NODE.pop("/place/reading")
+bare = agent.could()["ideas"][0]
+check(bare["title"] == "Shade the west wall" and bare["action"] is None and bare["with"] is None, "a node with no reading of its place still gives its ideas")
+check(next(h for p_, h, _ in ASKED if p_ == "/could").get("Authorization") == "Bearer t", "GET /could is the household's: the tool carries the node's own token")
 
 # ---------------------------------------------------------------- make: a lab is a name and whole kilometres, never a position
 NODE["/sensors"] = [

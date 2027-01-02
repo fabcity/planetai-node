@@ -11,6 +11,25 @@ alerts somebody answered. Everything here protects that number from being flatte
 
 Read `guide('read-the-place')` first if you have not read the place in this conversation.
 
+## A private node and a community node act differently
+
+`status` gives `kind`. On a **private node** (`home`, `business`) the loop below is the work: the node asks,
+a person answers, the node measures.
+
+On a **community node** (`community`, `district`) nobody is asked to act and there is usually no alert to
+answer. Its ρ counts the alerts of the homes that send to it, not its own. What there is to do is in `could`:
+each idea carries an `action`, and the action says who can carry it.
+
+- **Map and research**: something to find out first. A walk, a count, a source to add. Anybody can start it.
+- **Experiment**: something to build and try. If `with` names a lab, that is who to try it with, and
+  `guide('make-it-here')` is the next skill.
+- **Rethink**: a change in how something is run. It belongs to whoever runs it: a council, a school, a
+  market. You may help write the case; the evidence is `export_day` and the node's report.
+
+Offer the two or three that rest on the strongest figures, say which figure each rests on, and ask who in
+the room could take the first step. Steps 1, 2 and 6 below are for a private node; 3, 4, 5 and 7 hold for
+both.
+
 ## The loop
 
 **1. What is asked now.** `alerts` with `since_hours=24`, and `issues`: each issue's `asking` is what the

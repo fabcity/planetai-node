@@ -25,6 +25,18 @@ Call `make`.
   through the node's bot. The things a home keeps are private; only what it marked to lend or give is
   here.
 
+## The brief is already half written
+
+Call `could` before you write a brief of your own. An idea whose `action` is `Experiment` is the node saying
+that something here is worth building and trying, and it comes with the figure it rests on (`why`), a first
+step, the layer of the Fab City Full Stack it belongs to (`frame`), and, when a lab is near enough, `with`.
+That is a brief a maker can read: the need, the evidence, a way to start and who to start with.
+
+On a community node this is the main thing you do. The node covers a neighbourhood, so one built thing
+answers many houses, and the homes that send to it are where its effect can be measured afterwards. Say
+what the brief does not hold: it has no budget, no drawing, and nobody has agreed to it. Nothing about any
+one house goes into it.
+
 ## From a need to a made thing
 
 1. **Name the need from the record, not from a catalogue.** "PM2.5 in the bedroom is over its line most

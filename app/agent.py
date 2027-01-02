@@ -57,11 +57,14 @@ def _admin_headers(agent: str) -> dict:
 
 @mcp.tool()
 def status() -> dict:
-    """Is the node alive, what has it read, what fired, and its rho (share of act-level alerts somebody answered within 24 h)."""
+    """Is the node alive, what has it read, what fired, and its rho (share of act-level alerts somebody answered within 24 h).
+    `kind` says whose node this is, and it changes how you speak: `home` or `business` is a private node, its rooms
+    and its people; `community` or `district` is a node for a neighbourhood, which keeps its rooms to itself, asks
+    nobody to act, and speaks about the area. On a community node rho counts the member nodes' alerts."""
     h = _get("/health"); rho = _get("/rho")
     backups = Path("/app/backups")
     last_ok = (backups / "LAST_OK").read_text().strip() if (backups / "LAST_OK").exists() else None
-    return {"node": h.get("node"), "version": h.get("version"), "schema": h.get("schema"), "uptime_s": h.get("uptime_s"),
+    return {"node": h.get("node"), "kind": h.get("kind"), "version": h.get("version"), "schema": h.get("schema"), "uptime_s": h.get("uptime_s"),
             "last_poll": h.get("last_poll"), "readings": h.get("ingested"), "polls": h.get("polls"),
             "errors": h.get("errors") or {}, "mesh": h.get("mesh"), "rho": rho, "last_backup_ok": last_ok}
 
@@ -229,7 +232,10 @@ def _say(words) -> str:
 def could(layer: str = "") -> dict:
     """What could be done here, as the node and its packs put it (GET /could). `ideas` are the avenues the node worked
     out from its own reading of the place: a title, why, and a first step small enough to do this week, each tied to
-    a layer. `layers` holds, for every layer the node keeps, the sentences its pack wrote for it and the condition
+    a layer. Where the node's reading of the place holds the same avenue, it also carries how that reading frames it:
+    `action` (Map and research, Experiment or Rethink), `frame` (the layer of the Fab City Full Stack it belongs to,
+    from Infrastructure to Global networks), `signal`, and `with`, the fab lab near enough to try it with. An idea
+    whose action is Experiment and that names a lab is the start of a brief for makers. `layers` holds, for every layer the node keeps, the sentences its pack wrote for it and the condition
     each waits for (`when`; none means always). Pass `layer` for one of them. `read` is the day somebody in the house
     read that sentence on the report, or null.
 
@@ -252,8 +258,17 @@ def could(layer: str = "") -> dict:
             out.append({"layer": lay.get("key"), "name": _say(lay.get("name")), "pack": lay.get("pack"), "sentences": rows})
     if layer and not out and layer not in {x.get("key") for x in body.get("layers", [])}:
         return {"error": f"this node keeps no layer {layer!r}", "layers": sorted(x.get("key") for x in body.get("layers", []))}
+    framed = {}
+    try:        # the same avenues as the node's reading of its place frames them; a node with no reading has none
+        rd = httpx.get(API + "/place/reading", headers=_admin_headers("agent"), timeout=60)
+        if rd.status_code == 200:
+            framed = {a.get("id"): a for a in ((rd.json().get("rules") or {}).get("avenues") or [])}
+    except Exception:  # noqa: BLE001 — the ideas stand without their frame
+        framed = {}
     ideas = [{"id": i.get("id"), "layer": i.get("layer"), "title": _say(i.get("title")), "why": _say(i.get("why")),
-              "first_step": _say(i.get("first_step")), "read": i.get("read")}
+              "first_step": _say(i.get("first_step")), "read": i.get("read"),
+              "action": (framed.get(i.get("id")) or {}).get("action"), "frame": (framed.get(i.get("id")) or {}).get("layer"),
+              "signal": (framed.get(i.get("id")) or {}).get("signal"), "with": (framed.get(i.get("id")) or {}).get("with")}
              for i in body.get("ideas", []) if not layer or i.get("layer") == layer]
     return {"ideas": ideas, "layers": out, "kept_home": kept_home}
 

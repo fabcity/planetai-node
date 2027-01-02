@@ -36,6 +36,10 @@ board.
   still to be built, and the skill says so. See [Bring your own agent](docs/site/agents.md#load-the-agent-into-your-own-tool)
   and [MCP](docs/site/mcp.md#the-tools).
 =======
+  On a community node the agent now knows it is one (`status` gives `kind`) and speaks about the area and not a house.
+  Each idea from `could` says whether it is something to map, to try or to rethink, which layer of the Fab City Full
+  Stack it belongs to, and the fab lab near enough to try it with. An idea to try, with a lab named, is a brief a maker
+  can start from.
 - **2 Jan: Place starts with what you came for too.** At home it opens on what changed around you, year by year. If you
   look after a community node, it opens on what the map is missing and what the node does not know yet, with the way to
   fill each gap. If you are visiting one, you read the place in words first, then the years. The first line says what the
