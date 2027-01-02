@@ -40,7 +40,7 @@ def written():
 def sections():
     data = (STATIC / "next-data.js").read_text()
     parts = re.findall(r"\['(\w+)', '", data.split("const PARTS = [")[1].split("];")[0])
-    place = re.findall(r"(\w+): \['", (STATIC / "next-place.js").read_text().split("const PART = {")[1].split("};")[0])
+    place = re.findall(r"(\w+): '", (STATIC / "next-place.js").read_text().split("const PART = {")[1].split("};")[0])
     html = (STATIC / "next.html").read_text()
     cards = re.findall(r'id="nx-node-(\w+)-card"', html)
     assert parts and place and cards and 'id="nx-next"' in html and 'id="nx-node-cells"' in html

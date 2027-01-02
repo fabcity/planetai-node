@@ -205,16 +205,9 @@ def _lines(a) -> list[str]:
     return [str(x) for x in (a if isinstance(a, list) else [a]) if x]
 
 
-def credits(doc: dict, manifests: list) -> list[str]:
-    """The credit each held figure owes: the `attribution` of every pack the reading rests on, in the packs' order."""
-    packs_held = {PACK_OF[k] for k, f in doc["facts"].items() if f and k in PACK_OF}
-    out = [x for m in manifests if m.get("id") in packs_held for x in _lines(m.get("attribution"))]
-    return list(dict.fromkeys(out + ([KEEPER] if "supply" in packs_held else [])))
-
-
 def owed(doc: dict, manifests: list) -> list[str]:
-    """The report's credits: only the sources behind the figures held. The ones the pack's own answer names, else the
-    lines of the pack's `credits:` whose facts are held, else its whole `attribution`."""
+    """The credits under the reading and in the report: only the sources behind the figures held. The ones the pack's
+    own answer names, else the lines of the pack's `credits:` whose facts are held, else its whole `attribution`."""
     held = {k for k, f in doc["facts"].items() if f and k in PACK_OF}
     out: list[str] = []
     for m in manifests:
@@ -802,7 +795,7 @@ def place_reading(authorization: str = Header("")):
     state, refused = (("refused", "took too long") if _stale(last) else (last["state"], last["refused"])) if last else ("none", None)
     return {"facts_at": doc["at"], "rules": rules(doc), "written": kept["text"] if kept else None,
             "written_at": kept["ts"].isoformat() if kept else None, "by": {"model": kept["model"], "where": kept["wherefrom"]} if kept else "node",
-            "state": state, "refused": refused, "credits": credits(doc, packs.manifests()),
+            "state": state, "refused": refused, "credits": owed(doc, packs.manifests()),
             "can_write": _bearer_ok(authorization, os.getenv("ADMIN_TOKEN", "").strip()) and pick(_rungs()) is not None}
 
 

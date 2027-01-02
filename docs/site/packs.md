@@ -205,7 +205,7 @@ raw template, braces and all.
 | `feeds: [ … ]` | feeds the pack adds to a community node's Telegram bot and its page: `name`, `icon`, `after` (the feed it goes behind) and `en` and `id` blocks of `label`, `about` and `when`. A feed shows while the pack is on. A node older than the one that reads `feeds:` ignores it, so set `requires` to a release that does. See [Feeds](feeds.md) and [PACKS.md](https://github.com/fabcity/planetai-node/blob/main/docs/PACKS.md#feeds-on-a-community-node) |
 | `needs: [api.bmkg.go.id]` | hosts the pack reaches, for people to read |
 | `author`, `attribution` | who wrote it and answers for it; the licence line a source asks to be credited with |
-| `credits: [ … ]` | the same licence line cut by source, for a pack that reads more than one: each entry has a `credit` and the `facts` it is behind. The written report then credits only the sources of the figures it holds, and the whole `attribution` when a pack leaves this out |
+| `credits: [ … ]` | the same licence line cut by source, for a pack that reads more than one: each entry has a `credit` and the `facts` it is behind. The written report and the reading on Place then credit only the sources of the figures they hold, and the whole `attribution` when a pack leaves this out |
 | `metrics: [pm25, pm10]`, `scales: [community, city]` | what it measures and at which scales, for a reader choosing a pack. No code reads either: the channels a pack really produces are in `channels.yml`, and the cells it fills in `cells.yml` |
 | `thresholds: US EPA / WHO 2021` | one line on where its numbers come from; the README says the rest |
 

@@ -263,7 +263,7 @@ def report(body: dict) -> dict:
                         index=None, supply=None, labs=[3.4], labs_radius_km=50, air=(12, 45), held=len(CUT.cells),
                         cells_total=7, yearly=[(2016, 3105.0), (2023, 5994.0)], today=now.date())
     doc["where"] = {"cells": len(CUT.cells)}
-    doc["credits"] = reading.credits(doc, manifests)
+    doc["credits"] = reading.owed(doc, manifests)
     cuts = {s: ground(s, CUT) for s in frame.SHAPES if s != "picture"} if args.packs != "none" else {}
     lang = body.get("lang") if body.get("lang") in ("en", "id") else "en"
     return writer.write(args.kind, lang, args.kind == "home" and body.get("rooms", True) is True, found, SNAP["issues"],

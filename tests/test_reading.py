@@ -90,9 +90,9 @@ check(set(doc["fill"]) == {k for k, v in F.items() if v is None}, "fill names ex
 check(reading.say("green_share", 0.341) == "34%" and reading.say("buildings", 2459.0) == "2459" and reading.say("heat_delta_c", 0.58) == "0.6"
       and reading.say("clinic_km", 1) == "1" and reading.say("grid", "Bali") == "Bali", "one formatter turns a fact into text")
 empty = reading.shape(latest={}, hydro=None, energy=None, index=None, supply=None, labs=None, labs_radius_km=50, air=None, held=None, yearly=[], today=TODAY)
-check(reading.credits(doc, [{"id": "hydro", "attribution": "HydroSHEDS, CC-BY"}, {"id": "energy", "attribution": ["OSM, ODbL", "Ember, CC BY"]}, {"id": "fire", "attribution": "FIRMS"},
+check(reading.owed(doc, [{"id": "hydro", "attribution": "HydroSHEDS, CC-BY"}, {"id": "energy", "attribution": ["OSM, ODbL", "Ember, CC BY"]}, {"id": "fire", "attribution": "FIRMS"},
                             {"id": "place", "attribution": "© OpenStreetMap contributors"}, {"id": "surface-heat"}]) == ["HydroSHEDS, CC-BY", "OSM, ODbL", "Ember, CC BY", "© OpenStreetMap contributors"]
-      and reading.credits(empty, [{"id": "hydro", "attribution": "HydroSHEDS, CC-BY"}]) == [], "the reading credits the packs whose figures it holds, and no other")
+      and reading.owed(empty, [{"id": "hydro", "attribution": "HydroSHEDS, CC-BY"}]) == [], "the reading credits the packs whose figures it holds, and no other")
 check(all(v is None for v in empty["facts"].values()) and set(empty["fill"]) == set(empty["facts"]), "a node that holds nothing has every fact None")
 # node #1, 18 Nov 2026: the yearly series read 128 buildings in the circle where the footprints count 5994
 off = n1(yearly=[(2016, 86.4), (2019, 106.6), (2023, 127.7)])
@@ -327,7 +327,7 @@ only3 = shape_with(supply={"stated": [{"id": "x", "name": "PDAM", "kind": "piped
 check(any(a["title"] == TALLY for a in reading.rules(only3)["avenues"]), "with only name, kind and holds, the tally is still among the six")
 rank = lambda doc: [a["title"] for a in reading.rules(doc)["avenues"]].index(TALLY)   # noqa: E731
 check(rank(only3) == rank(d), f"its rank does not change when km, basin and a second source are added ({rank(only3)} then {rank(d)})")
-check(any("Water supply as stated by the keeper of this node" in c for c in reading.credits(d, MANIFESTS)) and "Water works as drawn on OpenStreetMap, ODbL" in reading.credits(d, MANIFESTS),
+check(any("Water supply as stated by the keeper of this node" in c for c in reading.owed(d, MANIFESTS)) and "Water works as drawn on OpenStreetMap, ODbL" in reading.owed(d, MANIFESTS),
       "the keeper is credited beside the pack's own line")
 GOOD_WITH_SUPPLY = {**GOOD, "sections": {**GOOD["sections"], "needs": "The tap fails often and trucks fill the gap."}}
 RD = reading.rules(d)
@@ -441,6 +441,21 @@ main.settings.get, _get = (lambda k, d="": "open" if k == "SHARE_LEVEL" else _ge
 pub = c.get("/place/reading")
 check(pub.status_code == 200 and pub.json().get("rules") and pub.json().get("can_write") is False, "a community node set to share answers its reading to a reader with no token")
 check(c.post("/place/reading").status_code in (401, 403), "and a reader with no token still may not ask for a fuller one")
+# under the reading stand the short credits the packs give, one for each source behind a figure held, and no pack's long note
+import packs as _packs  # noqa: E402
+REAL = [{**yaml.safe_load((Path("packs") / i / "pack.yaml").read_text()), "id": i} for i in sorted({*reading.PACK_OF.values()}) if (Path("packs") / i / "pack.yaml").is_file()]
+_facts, _man, reading.facts, _packs.manifests = reading.facts, _packs.manifests, lambda cur: n1(), lambda: REAL
+pub = c.get("/place/reading").json()["credits"]
+reading.facts, _packs.manifests = _facts, _man
+LAB = next(m for m in REAL if m["id"] == "make")
+check(LAB["credits"][0]["credit"] in pub, f"a visitor reads who lists the fab labs: {pub}")
+check(LAB["attribution"] not in pub and not any(w in x for x in pub for w in ("NOT OPENLY LICENSED", "accepted responsibility", ".yaml")),
+      f"and not the note the make pack keeps for whoever runs it: {pub}")
+behind = {reading.PACK_OF[k] for k, f in n1()["facts"].items() if f and k in reading.PACK_OF}
+for m in REAL:
+    lines = [x["credit"] for x in m.get("credits") or []] or reading._lines(m.get("attribution"))
+    if m["id"] in behind and m["id"] != "supply" and lines:
+        check(set(lines) <= set(pub), f"every source behind a figure keeps its credit, {m['id']}: {lines}")
 os.environ["NODE_KIND"] = "home"
 check(c.get("/place/reading").status_code in (401, 403), "a house set to share keeps its reading")
 main.settings.get = _get
