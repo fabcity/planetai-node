@@ -13,6 +13,12 @@ board.
   thing. A phone opening `/` stays on the new page. If you shared a public link, share it as `/ui?layout=doors#wall` and
   `/ui?layout=doors#place/report` for now, see [Sharing](docs/site/sharing.md#a-public-link-for-the-report-and-the-wall).
 
+- **2 Jan: everything on the new page moves at the same pace.** The layers, the marks on Node, the scenes of the Wall and
+  the sheets you see while it loads now share one beat of three seconds, where each had its own. On the Wall a scene
+  changes a little softer, and the mark of what is on now beats slower. The satellite years on Place wait while you are
+  in another window. While the page loads, letters and numbers stay only on the sheets your node has answered for. With
+  less motion switched on, every tab is still and complete, and Node has no button to stop what does not
+  move. What you read and its order are the same. See [what moves](docs/site/dashboard.md#what-moves-on-it).
 - **2 Jan: Now on a community node is about the area only.** If you look after a community node, the air inside the room
   where it stands no longer shows on Now: its dial, its line in the day, its cell and its figure beside a layer are gone.
   At the foot of Now you no longer read how many asks were answered, or what happened after opening the windows, because

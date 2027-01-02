@@ -11,7 +11,6 @@
   const NO_KEY = "The household's key opens this. Press unlock in the bar and type it.";
   const RENUMBERED = "The map's radius has changed, so the node numbered its cells again. Find yours on the new drawing.";
   const NO_SAT = 'No satellite count here yet.';
-  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const st = { size: 'small', n: null, at: null, lay: 'plan', view: null, year: null, playing: 0, asked: '' };
   const got = { plan: null, km: {}, frame: {}, paths: {}, pics: {}, earth: null, gaps: null, no: {} };   /* no: the sizes the node did not give, each with its status and why */
@@ -592,8 +591,8 @@
   }
   function play() {
     if (st.playing) return stop();
-    if (still()) return onward(1);
-    st.playing = setInterval(() => onward(1), 1500);
+    if (NXPile.still()) return onward(1);
+    st.playing = setInterval(() => document.hidden || onward(1), NXPile.BEAT / 2);   /* nothing goes by while nobody looks */
     drawnBy('play').textContent = 'Stop'; drawnBy('play').setAttribute('aria-pressed', 'true');
   }
   const changes = () => ((got.earth || {}).changes || []).filter(c => c.hectares_over_threshold != null);

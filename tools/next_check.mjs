@@ -269,10 +269,13 @@ async function keyboard(browser, node) {
   }
   await close();
 }
-async function motion(browser, node) {
+/* With less motion asked for, nothing moves behind any door. */
+async function motion(browser, node, door) {
   const { page, close } = await open(browser, node, 'laptop', 'dark', { reducedMotion: 'reduce' });
+  await press(page, `[data-door="${door}"]`); await page.waitForLoadState('networkidle');
   const moving = await page.evaluate(() => [...document.querySelectorAll('*')].filter(e => { const s = getComputedStyle(e); return parseFloat(s.transitionDuration) > 0 || (s.animationName !== 'none' && parseFloat(s.animationDuration) > 0); }).length + document.getAnimations().length);
-  if (moving) fail('less motion', `${moving} things still move`);
+  if (moving) fail(`less motion, ${node.kind}, ${door}`, `${moving} things still move`);
+  if (await page.evaluate(() => [...document.querySelectorAll('button')].some(b => b.checkVisibility() && /^Moving\b/.test(b.innerText)))) fail(`less motion, ${node.kind}, ${door}`, 'a key says it moves');
   await close();
 }
 /* A node that stops answering, one that keeps its readings private, and one that turns down the token this screen has. */
@@ -410,9 +413,10 @@ try {
   const home = nodes[0], answering = await serve('home', 'own');
   const jobs = nodes.flatMap(n => Object.keys(SIZES).flatMap(s => ['dark', 'paper'].map(t => () => read(n, browser, s, t))));
   jobs.push(...nodes.map(n => () => finger(browser, n)));
-  jobs.push(() => keyboard(browser, answering), () => motion(browser, home), () => trouble(browser, home), () => zone(browser, home), () => spoil(browser, home));
-  const alone = [], apart = {}, times = {};
-  for (const t of TABS) { const own = await import(new URL(`checks/${t}.mjs`, import.meta.url)); if (own.speed) times[t] = 0; apart[t] = own.alone; }
+  jobs.push(() => keyboard(browser, answering), () => trouble(browser, home), () => zone(browser, home), () => spoil(browser, home));
+  const alone = [], apart = {}, times = {}, behind = new Set();
+  for (const t of TABS) { const own = await import(new URL(`checks/${t}.mjs`, import.meta.url)); if (own.speed) times[t] = 0; apart[t] = own.alone; behind.add(own.door || t); }
+  for (const n of nodes.filter(n => n.packs === 'own')) for (const d of behind) jobs.push(() => motion(browser, n, d));
   if (SPEED) jobs.length = 0;
   const add = (t, job) => {
     if (t in times) { if (PART !== 'page') alone.push(async () => { const had = timings.readings; await job(timing); times[t] += timings.readings - had; }); }

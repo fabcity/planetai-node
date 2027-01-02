@@ -58,9 +58,9 @@ a.nx-nd-key { border-bottom-color: var(--nx-cyan); color: var(--nx-cyan); }
 .nx-nd-wire[data-state="quiet"] .nx-nd-run { stroke-dasharray: 2 4; }
 .nx-nd-wire:not([data-state="ok"], [data-state="open"], [data-state="quiet"]) .nx-nd-run { stroke: var(--nx-mute); stroke-width: 1.25; stroke-dasharray: 6 6; }
 .nx-nd-cut { fill: none; stroke: var(--nx-mute); stroke-width: 1.5; }
-.nx-nd-sent { fill: var(--h); stroke: var(--h); stroke-width: 1.25; offset-rotate: 0deg; animation: nx-nd-goes calc(var(--motion-reading-pulse) * 2.3) linear infinite; }
+.nx-nd-sent { fill: var(--h); stroke: var(--h); stroke-width: 1.25; offset-rotate: 0deg; animation: nx-nd-goes calc(var(--nx-beat) * 2) linear infinite; }
 @keyframes nx-nd-goes { from { offset-distance: 0%; } to { offset-distance: 100%; } }
-.nx-nd-cell[data-lit] { animation: nx-nd-lights calc(var(--motion-mark-float) * 3) linear infinite; }
+.nx-nd-cell[data-lit] { animation: nx-nd-lights calc(var(--nx-beat) * 3) linear infinite; }
 @keyframes nx-nd-lights { 0%, 30%, 100% { fill-opacity: 0; } 6% { fill-opacity: .9; } }
 .nx-nd-wire[data-side="out"] .nx-nd-sent { fill: var(--nx-ground); }
 .nx-nd-wall path { fill: none; stroke: var(--nx-ink); stroke-width: 1.5; }

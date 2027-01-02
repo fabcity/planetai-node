@@ -48,7 +48,7 @@ const all = () => PARTS.map(id => html(id) + ' ' + document.getElementById(id).t
 
 
 def node(steps):
-    prog = (STUB + "\n(async () => {" + SETUP + "use('next-core.js', 'next-stack.js', 'next-node.js');" + steps
+    prog = (STUB + "\n(async () => {" + SETUP + "use('next-core.js', 'next-pile.js', 'next-stack.js', 'next-node.js');" + steps
             + "})().catch(e => { console.error(e); process.exit(1); });")
     ran = subprocess.run(["node", "-"], input=prog, capture_output=True, text=True, check=False, timeout=60)
     assert ran.returncode == 0, ran.stderr[-1500:]
@@ -108,6 +108,14 @@ def pause_shows_what_the_node_answered():
     assert "that &lt;b&gt; was refused" in refused[1], refused[1]
     locked = node("UNLOCKED = false; await wake(); out(text('nx-node-flow'));")
     assert "Pause" not in locked
+
+
+def nothing_to_stop_when_nothing_moves():
+    """With less motion asked for the drawing is still already, so there is no key that says it moves."""
+    for less, keys in ((False, 1), (True, 0)):
+        got = node("globalThis.matchMedia = q => ({matches: %s && q.includes('reduced-motion'), addEventListener() {}}); await wake();"
+                   " out(html('nx-node-flow').split('data-node-motion').length - 1);" % str(less).lower())
+        assert got == keys, f"less motion {less}: {got} keys to stop the drawing"
 
 
 def a_sensor_half_heard():
@@ -379,7 +387,7 @@ if __name__ == "__main__":
               ways_out_stand_under_what_they_do, each_line_meets_the_node_at_a_point_of_its_own, on_a_narrow_page_the_lines_pass_beside_the_name, what_moves_can_be_stopped,
               a_key_that_answers_and_may_not_see_the_household, a_round_that_fails_keeps_what_was_drawn, a_first_round_that_fails_says_nothing_of_the_node,
               every_part_is_drawn, a_way_out_is_open_only_when_the_node_would_send, raw_readings_are_said_to_leave_when_they_do,
-              share_unknown_shuts_every_gate, pause_shows_what_the_node_answered, a_sensor_half_heard,
+              share_unknown_shuts_every_gate, pause_shows_what_the_node_answered, nothing_to_stop_when_nothing_moves, a_sensor_half_heard,
               the_index_in_three_states, what_can_be_taken, a_stranger, around_without_presence, a_pack_pressed, the_packs_in_words_and_round, a_community_node_has_no_house,
               what_a_pause_read_back_is_not_undone_by_an_older_round, a_pause_that_went_through_can_be_taken_back_whatever_came_after,
               a_switch_someone_else_shut_is_not_this_screens_to_open, a_pause_changes_what_the_limits_say_too,

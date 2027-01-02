@@ -530,7 +530,8 @@ Node says whether the node is working and when it last heard its sensors, then g
   node can switch at run time has **Pause**, when this screen is allowed to change settings, and it shows what the node
   answered. A solid line is working, a dotted one is quiet, a dashed one brings nothing now. A cut across the line means
   a way out that is shut, or a source that is not set up or not here. A way out that is not set up has no line. The marks
-  that move along the lines show the direction only, and **Moving · Stop** holds them still. If the page cannot read the
+  that move along the lines show the direction only, and **Moving · Stop** holds them still. A screen that asks for less
+  motion has them still from the start and no such button. If the page cannot read the
   share level, each way out says **Not known** and its line is dashed, with no cut. If Home Assistant is connected, the
   page says that raw readings go out to it.
 - **Its sensors, and every feed**, the ones in the house apart from the ones outside. The cells round a sensor are the
@@ -688,6 +689,21 @@ each in its own hexagon.
 The screen asks the node again every five minutes. If the node stops answering, the Wall keeps the last scenes with
 their day, and after an hour it says so. A screen with no token shows plain hexagons in place of the sheets' shapes. A
 screen that asks for less motion, or one too old to move well, shows one still picture that you change by key.
+
+### What moves on it
+
+Every tab and the Wall take their movement from one beat of three seconds, and everything that moves is telling you
+something:
+
+- **A layer comes to its place** in half a second, when the node has answered for it.
+- **One picture gives way to the next** in one second, a scene on the Wall for example.
+- **A mark keeps beating** while it speaks of this moment: what is on now on the Wall, a reading travelling on its line
+  on Node, the wind blowing over your place.
+- **A button or a link answers your hand** at once.
+
+Figures never count up, they are there or they are not. If you leave the page for another window the satellite years
+wait for you and go on when you come back. With less motion switched on in your system nothing moves on any tab, and
+everything is there from the start.
 
 ### A page of your own
 

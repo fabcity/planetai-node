@@ -463,7 +463,6 @@ button.nx-dial[aria-pressed="true"] { border-color: var(--nx-amber); box-shadow:
   .nx-in { padding: 10px; }
   .nx-mh { padding-inline: 12px; letter-spacing: .39px; }
 }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 
 /* the small pile beside a sentence that says the page is waiting (next-pile.js) */
 nx-pile { display: block; width: max-content; max-width: 100%; margin: 0 auto 8px; color: var(--nx-ink); }

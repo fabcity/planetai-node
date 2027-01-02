@@ -41,7 +41,7 @@
 }
 .first .nx-load-scr { width: var(--w); height: var(--hi); transform: translate(var(--bx), var(--by)); }
 .first .nx-load-say { width: var(--w); transform: translate(var(--bx), calc(var(--by) + var(--hi) + 22px)); }
-.first .nx-load-s { width: calc(2 * var(--a)); height: calc(.76 * var(--a)); opacity: .5; animation: 1.5s steps(3) infinite alternate; }
+.first .nx-load-s { width: calc(2 * var(--a)); height: calc(.76 * var(--a)); opacity: .5; animation: calc(var(--nx-beat) / 2) steps(3) infinite alternate; }
 @media (min-width: 560px) { .nx-load.first { --lab: 160px; --px: 28px; } }
 @media (min-width: 900px), (min-width: 640px) and (orientation: landscape) {
   .nx-load.first {
@@ -86,8 +86,8 @@
 .nx-load-s i:nth-of-type(7) { left: 45%; top: 77%; --j: 3; }
 .nx-load-s i:nth-of-type(8) { left: 47%; top: 32%; --j: 0; }
 /* two falls in three seconds, one for each time the place passes: up with the even ones, down again with the odd */
-.first .nx-load-s i { animation: nx-load-fall 3s calc(var(--i) * .25s + var(--j) * 83.333ms - 3.25s) infinite; }
-.first .nx-load-s i:nth-of-type(odd) { animation-delay: calc(var(--i) * -.25s + var(--j) * 83.333ms - .25s); }
+.first .nx-load-s i { animation: nx-load-fall var(--nx-beat) calc(var(--nx-tick) * (var(--i) * 3 + var(--j) - 39)) infinite; }
+.first .nx-load-s i:nth-of-type(odd) { animation-delay: calc(var(--nx-tick) * (var(--i) * -3 + var(--j) - 3)); }
 .first .nx-load-s:nth-child(1) { --i: 0; } .first .nx-load-s:nth-child(2) { --i: 1; } .first .nx-load-s:nth-child(3) { --i: 2; } .first .nx-load-s:nth-child(4) { --i: 3; } .first .nx-load-s:nth-child(5) { --i: 4; } .first .nx-load-s:nth-child(6) { --i: 5; } .first .nx-load-s:nth-child(7) { --i: 6; }
 @keyframes nx-load-fall {
   from { opacity: 1; transform: translateY(calc(var(--a) * -.62)); animation-timing-function: steps(4); }

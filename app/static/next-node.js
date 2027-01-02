@@ -103,15 +103,14 @@
 
   /* A line that brings nothing now is broken, and one that is shut or was never set up is cut as well. */
   const CUT = ['shut', 'missing', 'na'], RUNS = ['ok', 'open'];
-  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const CELLS = [[0, 0]];
   for (const ring of [1, 2]) { let q = -ring, s = ring; for (const [a, b] of [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]]) for (let i = 0; i < ring; i++) { CELLS.push([q, s]); q += a; s += b; } }
 
   function wire(side, i, state, name) {
-    const runs = moving && !calm() && RUNS.includes(state);
+    const runs = moving && !NXPile.still() && RUNS.includes(state);
     return `<g class="nx-nd-wire" data-side="${side}" data-i="${i}" data-state="${esc(state)}" data-name="${esc(name)}"${picked === name ? ' data-on="1"' : ''}><path class="nx-nd-run"/>`
       + (CUT.includes(state) ? '<path class="nx-nd-cut" d="M-5 -6l4 12M1 -6l4 12"/>' : '')
-      + (runs ? `<path class="nx-nd-sent" d="${hex(0, 0, 5.5)}" style="animation-delay:${p1(-(i * 2.3) % 7)}s"/>` : '') + '</g>';
+      + (runs ? `<path class="nx-nd-sent" d="${hex(0, 0, 5.5)}" style="animation-delay:calc(var(--nx-beat) * ${p1(-(i * .7) % 2)})"/>` : '') + '</g>';
   }
 
   /* The lines are laid on what is on the page: each from the middle of its row to a point of its own on the node's side.
@@ -167,11 +166,12 @@
     const kept = (src || {}).kept, h = health();
     const cell = h.cell && h.cell.edge_m != null ? ` <span>resolution ${num(h.cell.res, 0)}, ${num(h.cell.edge_m, 0)} m a side</span>` : '';
     const name = `<p class="nx-nd-name">${esc(h.node || 'This node')}${cell}</p>`, stay = !toHome(), u = 21.3;
-    const cells = CELLS.map(([q, r], i) => `<path class="nx-nd-cell"${moving && !calm() ? ` data-lit="1" style="animation-delay:${p1(-((i * 7) % 19) / 2)}s"` : ''} d="${hex(140 + u * 1.732 * (q + r / 2), 150 + u * 1.5 * r, u * .93)}"/>`).join('');
+    const cells = CELLS.map(([q, r], i) => `<path class="nx-nd-cell"${moving && !NXPile.still() ? ` data-lit="1" style="animation-delay:calc(var(--nx-beat) * ${p1(-((i * 7) % 19) / 6.5)})"` : ''} d="${hex(140 + u * 1.732 * (q + r / 2), 150 + u * 1.5 * r, u * .93)}"/>`).join('');
     const figure = kept ? `<p class="nx-nd-kept"><b>${num(kept.readings, 0)}</b><span>readings in ${num(kept.hours, 0)} h, kept here</span></p>` : '';
     box.innerHTML = `<div class="nx-screen nx-nd-screen${moving ? '' : ' nx-nd-still'}">`
       + `<div class="nx-nd-top"><p>What the node takes in, what it sends on, and what it keeps.</p>`
-      + `<button type="button" class="nx-nd-key" data-node-motion="1" aria-pressed="${!moving}">${moving ? 'Moving · Stop' : 'Still · Move'}</button></div>`
+      /* With less motion asked for the drawing is still already: no key says it moves, and none would make it. */
+      + (NXPile.still() ? '' : `<button type="button" class="nx-nd-key" data-node-motion="1" aria-pressed="${!moving}">${moving ? 'Moving · Stop' : 'Still · Move'}</button>`) + '</div>'
       + `<div class="nx-nd-flow"><div class="nx-nd-col"><h3>COMES IN</h3>${inRows}</div>`
       + `<div class="nx-nd-middle">${name}<svg class="nx-nd-hex" viewBox="16 8 248 284" aria-hidden="true" focusable="false"><path class="nx-nd-big" d="${hex(140, 150, 140)}"/>${cells}</svg>${figure}</div>`
       + `<div class="nx-nd-col">${group('GOES OUT', sends)}${group('NOT SET UP', unset)}<h3>${!stay ? 'THE READINGS THEMSELVES' : home() ? 'STAYS IN THE HOUSE' : 'STAYS ON THE NODE'}</h3>`
