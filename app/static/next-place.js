@@ -1,5 +1,6 @@
-/* Place: the kilometre round the node, cell by cell; what changed year on year; the map against the satellite; and what
-   the map names. Every figure is the node's own. This file only draws. */
+/* Place: what changed year on year; the kilometre round the node, cell by cell; the map against the satellite; what the
+   node does not know yet; what the map names; and for a visitor the reading of the place. Each reader gets them in their
+   own order. Every figure is the node's own. This file only draws. */
 (() => {
   'use strict';
   const $ = id => document.getElementById(id), { esc, num, say } = NX;
@@ -8,12 +9,12 @@
   const SHARES = { roof: 'under a roof', green: 'green cover', road: 'road', water: 'water', open: 'open ground' };
   const NO_MAP = 'This node has no map of the place yet. Whoever runs it fetches one with: <code>planetai run place refresh</code>';
   const WORKING = 'The node is working out the kilometre from its map. The first time takes longer than the rest of the page.';
-  const NO_KEY = "The household's key opens this. Press unlock in the bar and type it.";
   const RENUMBERED = "The map's radius has changed, so the node numbered its cells again. Find yours on the new drawing.";
   const NO_SAT = 'No satellite count here yet.';
+  const WAIT = '<p class="nx-pl-wait"><nx-pile data-v="key"></nx-pile>Asking the node.</p>';
 
   const st = { size: 'small', n: null, at: null, lay: 'plan', view: null, year: null, playing: 0, asked: '' };
-  const got = { plan: null, km: {}, frame: {}, paths: {}, pics: {}, earth: null, gaps: null, no: {} };   /* no: the sizes the node did not give, each with its status and why */
+  const got = { plan: null, km: {}, frame: {}, paths: {}, pics: {}, earth: undefined, gaps: null, reading: undefined, no: {} };   /* no: the sizes the node did not give, each with its status and why */
   let built = false, drag = null, wanted = [];
 
   /* ---- honeycombs: so many hexagons `p` apart, packed from the middle outwards ---- */
@@ -38,31 +39,93 @@
     return `<svg class="nx-pl-hexes ${cls}" viewBox="${(-c.w / 2).toFixed(1)} ${(-c.h / 2).toFixed(1)} ${c.w.toFixed(1)} ${c.h.toFixed(1)}" width="${c.w.toFixed(0)}" aria-hidden="true"><path d="${d}"/></svg>`;
   }
 
+  /* ---- who is reading, and what they came for ---- */
+  const together = () => (NX.data.layers || {}).kind === 'community';
+  const reader = () => (NX.state.viewOnly ? 'visitor' : together() ? 'admin' : 'home');
+  const PARTS = ['reading', 'years', 'cells', 'satellite', 'gaps', 'names'];
+  const ORDER = { home: ['years', 'cells', 'satellite', 'gaps', 'names'], admin: ['satellite', 'gaps', 'cells', 'years', 'names'], visitor: ['reading', 'years', 'gaps'] };
+  const OPEN = { home: ['years'], admin: ['satellite', 'gaps'], visitor: ['reading', 'years'] };   /* on a narrow screen; the cells never fold */
+  const NAME = { reading: 'Reading', years: 'Years', cells: 'Cells', satellite: 'Satellite and map', gaps: 'Not known yet', names: 'Names' };
+  const FOOT = { home: ['What did it do to the house?', 'what your own sensors measured, on Data'], admin: ['Is it good enough?', 'how good each reading is, on Data'], visitor: ['Use this data', 'the figures to take with you, on Data'] };
+  const ASK = { earth: 'earth', reading: 'place/reading', gaps: 'place/gaps', plan: 'place/kilometre/plan' };
+  const asks = () => (who !== 'visitor' ? ['earth', 'reading', 'gaps', 'plan'] : together() ? ['earth', 'reading'] : ['earth']);
+  const seen = new Set();   /* what the node has answered for, or failed to once */
+  let who = '', linked = '';
+  const any = () => got.km[st.size] || got.km.small || got.km.street;
+  /* A part with nothing to show leaves the page, and the numbers close up. */
+  function there(id) {
+    const rules = (got.reading || {}).rules || {}, k = any();
+    if (id === 'reading' || id === 'gaps') return asks().includes('reading') && (!seen.has('reading') || ((id === 'gaps' ? rules.blind : rules.sections) || []).length > 0);
+    if (id === 'satellite' || id === 'names') return k ? !!k.map_at : !seen.has('km');
+    return true;
+  }
+  function lineUp() {
+    const list = ORDER[who].filter(there), pair = list.includes('satellite') && list.includes('gaps');
+    for (const id of ORDER[who]) drawnBy(id).hidden = !list.includes(id);
+    list.forEach((id, i) => { drawnBy(`${id}-ix`).textContent = `// MOD-0${i + 1}`; });
+    for (const id of ['satellite', 'gaps']) drawnBy(id).classList.toggle('nx-pl-half', pair);
+    const links = list.length < 2 ? '' : list.map(id => `<a class="nx-tool" href="#place/${id === 'cells' ? 'map' : id}">${NAME[id]}</a>`).join('');
+    if (links !== linked) { linked = links; drawnBy('nav').innerHTML = links; }   /* written only when it changes, so a link keeps its focus */
+    const paper = drawnBy('report'), k = any();
+    paper.hidden = who === 'visitor' ? !got.reading : !(k && k.map_at);
+    paper.href = who === 'visitor' ? '?layout=report#place' : '?layout=report';            /* a key opens the whole report */
+  }
+  /* What the key brought leaves the page with it. */
+  function leave() {
+    waits.clear();
+    Object.assign(got, { km: {}, no: {}, plan: null, gaps: null, frame: {}, paths: {}, moved: false });
+    for (const name of ['km', 'plan', 'gaps']) seen.delete(name);
+    if (!together()) { got.reading = undefined; seen.delete('reading'); }
+    if (st.n != null && location.hash.startsWith('#place')) address('#place');
+    Object.assign(st, { size: 'small', n: null, at: null, view: null, lay: 'plan' });
+    empty();
+    for (const name of ['lays', 'tally', 'hand', 'over', 'legend', 'inview', 'compare-in', 'names-in', 'none', 'meta']) drawnBy(name).innerHTML = '';
+    drawnBy('cv').width = 0;
+    drawnBy('grid').hidden = drawnBy('none').hidden = true;
+  }
+  function arrange() {
+    if (reader() === who) return;
+    who = reader();
+    if (who === 'visitor') leave();
+    for (const id of PARTS) {
+      if (!ORDER[who].includes(id)) drawnBy(id).hidden = true;
+      else if (id !== 'cells') fold(id, OPEN[who].includes(id));
+    }
+    drawnBy('end').before(...ORDER[who].map(drawnBy));
+    drawnBy('title').textContent = together() ? 'The ground around the node' : 'The ground around the house';
+    drawnBy('foot').innerHTML = `<b>${FOOT[who][0]}</b><small>${FOOT[who][1]}</small>`;
+    drawnBy('key').hidden = who !== 'visitor';
+    drawnBy('key').textContent = together() ? 'Whoever looks after this node has its key, and sees the kilometre here cell by cell too.' : "Whoever holds the household's key sees the kilometre here too, cell by cell.";
+    years(); reading(); unknown(); find();
+    if (who !== 'visitor') { compare(); named(); }
+    lineUp();
+  }
+
   /* ---- asking ---- */
-  const sig = () => `${NX.state.viewOnly}|${Math.floor(Date.parse((NX.data.layers || {}).as_of || 0) / TEN_MINUTES)}`;
-  const waits = new Map();   /* the sizes asked for and not yet here, each with its request and whether it went without a key */
+  const sig = () => `${reader()}|${Math.floor(Date.parse((NX.data.layers || {}).as_of || 0) / TEN_MINUTES)}`;
+  const waits = new Map();   /* the sizes asked for and not yet here, each with its request */
   function km(size) {
-    const under = waits.get(size), bare = NX.state.viewOnly;
-    if (under && under.bare === bare) return under.answer;          /* one request at a time, unless the key has changed since */
-    const mine = { bare };
-    mine.answer = read(size, bare, () => waits.get(size) === mine).finally(() => { if (waits.get(size) === mine) waits.delete(size); });
+    if (NX.state.viewOnly) return Promise.resolve(false);           /* the kilometre is not a visitor's to ask for */
+    const on = waits.get(size);
+    if (on) return on.answer;                                       /* one request at a time */
+    const mine = {};
+    mine.answer = read(size, () => waits.get(size) === mine).finally(() => { if (waits.get(size) === mine) waits.delete(size); });
     waits.set(size, mine);
     if (!got.km[size]) fill();                                      /* the first answer is slow: say so until it lands */
     return mine.answer;
   }
-  async function read(size, bare, wanted) {
+  async function read(size, wanted) {
     const path = 'place/kilometre?cells=' + size;
     const [k, e] = await NX.get(path).then(v => [v], no => [null, no]);
-    if (!wanted()) return (waits.get(size) || {}).answer || false;   /* another key asked since: its answer is the one */
+    if (!wanted()) return (waits.get(size) || {}).answer || false;   /* asked again since: that answer is the one */
     const missed = !!e && (!e.status || e.status >= 500);
     if (missed && got.km[size]) return true;                        /* the one it sent before stays */
     const no = e ? { status: e.status || 1, why: e.message } : null;
     if (e && (e.status === 401 || e.status === 403)) {
-      if (bare && !NX.state.viewOnly) return false;                 /* refused before the key was typed: it says nothing of what the key opens */
       got.km = {}; got.no = { small: no, street: no };              /* the household's figures, of either size, leave the page with the key */
       return missed;
     }
-    const was = got.km[size] || got.km.small || got.km.street;
+    const was = any();
     const moved = k && was && was.radius_m !== k.radius_m;
     if (moved) { got.km = {}; renumbered(); }
     got.km[size] = k; got.no[size] = no;
@@ -75,16 +138,34 @@
     if (st.asked !== sig()) { st.asked = sig(); running = asking(++rounds); }
     return running;
   }
+  /* Each part is drawn as its own answer lands; none waits for the slowest. */
+  function landed(name) {
+    seen.add(name);
+    arrange();
+    if (name === 'earth') { years(); find(); }
+    else if (name === 'reading') { reading(); unknown(); }
+    else if (who !== 'visitor') { if (name === 'gaps') compare(); else { fill(); find(); } }
+    lineUp();
+  }
   async function asking(mine) {
-    const [earth, gaps, ground, missed] = await Promise.all([NX.kept('earth', got.earth), NX.kept('place/gaps', got.gaps), NX.kept('place/kilometre/plan', got.plan), km(st.size)]);
-    if (mine !== rounds) return running;   /* a newer round went out meanwhile: what this one holds is older */
-    if (!ground[1]) { got.frame = {}; got.paths = {}; }
-    got.earth = earth[0]; got.gaps = gaps[0]; got.plan = ground[0];
-    got.late = missed || [earth, gaps, ground].some(([, not]) => not);
-    if (got.late && mine === rounds) st.asked = 'late';          /* so the next round asks again, whatever the hour */
-    fill();
-    years();
+    arrange();
+    const lost = await Promise.all([...asks().map(async name => {
+      const [value, not] = await NX.kept(ASK[name], got[name]);
+      if (mine !== rounds) return false;                            /* a newer round went out meanwhile: what this one holds is older */
+      arrange();
+      if (!asks().includes(name)) return false;                     /* the key has gone since */
+      got[name] = value;
+      if (name === 'plan' && !not) { got.frame = {}; got.paths = {}; }
+      landed(name);
+      return not;
+    }), who === 'visitor' ? false : km(st.size).then(not => { if (mine === rounds) landed('km'); return not; })]);
+    if (mine !== rounds) return running;
+    got.late = lost.some(Boolean);
+    if (got.late) st.asked = 'late';                                /* so the next round asks again, whatever the hour */
+    drawnBy('late').textContent = got.late ? NX.LATE : ''; drawnBy('late').hidden = !got.late;
+    if (who === 'visitor') return;
     await shape(framed());
+    if (who === 'visitor') return;
     drawnBy('legend').innerHTML = legend();
     paint();
   }
@@ -451,6 +532,7 @@
     plan();
   }
   async function resize(to) {
+    if (NX.state.viewOnly) return;
     if (to === st.size && got.km[to]) return;
     if (to !== st.size) { st.size = to; st.n = st.at = null; st.view = null; }
     if (!got.km[to]) await km(to);   /* nothing held, a refusal included: asked again when pressed */
@@ -487,6 +569,7 @@
     empty();
     if (st.n != null && location.hash.startsWith('#place')) address('#place');
     st.n = st.at = st.view = null;
+    drawnBy('names-in').innerHTML = WAIT;                           /* its keys name the old cells */
     got.moved = true;
   }
   function askAnew() {
@@ -514,7 +597,7 @@
     } catch (e) {
       if (mine !== opened) return;
       if (e.status === 409) { askAnew(); return; }
-      field.value = e.status === 401 || e.status === 403 ? NO_KEY : 'The node did not send it. Try again in a moment.';
+      field.value = 'The node did not send it. Try again in a moment.';
     }
   }
   async function save(kind) {
@@ -606,6 +689,7 @@
   function years() {
     const f = frames(), into = drawnBy('years-in'), rows = changes().filter(c => c.year_b - c.year_a === 1), long = changes().filter(c => c.year_b - c.year_a > 1).pop();
     stop();
+    if (got.earth === undefined) { into.innerHTML = seen.has('earth') ? '<p class="nx-lead">The node did not answer for the years. This page asks again in a few minutes.</p>' : WAIT; return; }
     if (!f.length && !rows.length && !long) { into.innerHTML = '<p class="nx-lead">No satellite years are kept here yet.</p>'; return; }
     if (st.year == null || !f.includes(st.year)) st.year = f[f.length - 1];
     const big = c => `<div class="nx-pl-big nx-pl-amber nx-pl-boxed"><b>${num(c.hectares_over_threshold)}<small> ha</small></b><span>changed between ${c.year_a} and ${c.year_b}${ofGround(c)}</span></div>`;
@@ -623,9 +707,50 @@
     if (f.length) picture(); else lit();
   }
 
+  /* ---- the finding at the top: what changed here, or how well the land is known ---- */
+  function find() {
+    const into = drawnBy('find'), PILE = '<nx-pile data-v="key"></nx-pile>', k = any();
+    let said = '';
+    if (who === 'admin') {
+      const n = k && k.satellite_at && k.whole ? k.whole.mapped_of_hundred : null;
+      said = !seen.has('km') ? PILE : n != null ? `<b>${num(n)} of every hundred</b> buildings the satellite counts are on the map too.` : k && k.map_at ? NO_SAT : '';
+    } else if (!seen.has('earth')) said = PILE;
+    else if (got.earth !== undefined) {
+      const c = changes().filter(x => x.year_b - x.year_a === 1).pop() || changes().pop(), ha = c && c.hectares_over_threshold;
+      said = c ? (ha > 0 ? `<b>${num(ha)} ${ha === 1 ? 'hectare' : 'hectares'}</b> of ground changed here between ${c.year_a} and ${c.year_b}${c.share_over_threshold == null ? '' : `, ${num(c.share_over_threshold * 100, 1)} % of it`}.`
+        : `The satellite saw no ground change here between ${c.year_a} and ${c.year_b}.`)
+        : frames().length ? 'No change between years has been worked out here yet.' : 'No satellite years are kept here yet.';
+    }
+    into.innerHTML = said; into.hidden = !said;
+  }
+
+  /* ---- the reading of the place, and what the node does not know yet ---- */
+  function reading() {
+    const into = drawnBy('reading-in'), R = got.reading, on = t => (t ? `, ${NX.day(t)}` : '');
+    if (!ORDER[who].includes('reading') || !asks().includes('reading')) { into.innerHTML = ''; return; }
+    if (!seen.has('reading')) { into.innerHTML = WAIT; return; }
+    if (!R || !R.rules) { into.innerHTML = ''; return; }
+    const wrote = (R.written || {}).sections || {};
+    const by = R.written && R.by && R.by.model ? `Written by a language model on ${R.by.where} (${R.by.model}) from the node's figures${on(R.written_at)}. The node checked its numbers.`
+      : `Written by this node from its own figures${on(R.facts_at)}.`;
+    into.innerHTML = `<div class="nx-pl-read">${(R.rules.sections || []).map(x => [x.heading, wrote[x.id] ? [wrote[x.id]] : x.lines || []]).filter(x => x[1].length).map(([h, says]) => `<section><h3>${esc(h)}</h3>${says.map(t => `<p>${esc(t)}</p>`).join('')}</section>`).join('')}</div>
+      <p class="nx-small">${esc(by)}${(R.credits || []).length ? ` ${R.credits.map(esc).join(' · ')}` : ''}</p>`;
+  }
+  function unknown() {
+    const into = drawnBy('gaps-in'), list = ((got.reading || {}).rules || {}).blind || [];
+    if (!asks().includes('reading')) { into.innerHTML = ''; return; }
+    if (!seen.has('reading')) { into.innerHTML = WAIT; return; }
+    const fills = g => (who === 'visitor' || !g.command ? '' : /^planetai /.test(g.command) ? `<code>${esc(g.command)}</code>` : `<span>${esc(g.command)}</span>`);
+    into.innerHTML = list.length ? `<ul class="nx-pl-gaps">${list.map(g => `<li><b>${esc(g.what)}</b>${fills(g)}</li>`).join('')}</ul>` : '';
+    drawnBy('gaps-sum').textContent = list.length === 1 ? 'One thing the node does not know yet.' : `${num(list.length)} things the node does not know yet.`;
+  }
+
   /* ---- the map against the satellite, and what the map names ---- */
   function compare() {
     const k = got.km[st.size], into = drawnBy('compare-in');
+    if (k && !k.map_at) return;
+    if (!k || !seen.has('gaps')) { if (!into.innerHTML) into.innerHTML = WAIT; return; }   /* while another size is on its way, what is there stays */
+    drawnBy('satellite-sum').textContent = k.satellite_at && k.whole.mapped_of_hundred != null ? `Of every hundred buildings the satellite counts, ${num(k.whole.mapped_of_hundred)} are on the map too.` : NO_SAT;
     const w = k.whole, missing = '<a class="nx-tool nx-pl-add" href="#map">Add what is missing</a>';
     if (!k.satellite_at || w.mapped_of_hundred == null) { into.innerHTML = `<p class="nx-lead">${NO_SAT}</p>${missing}`; return; }
     const n = w.mapped_of_hundred;
@@ -638,6 +763,8 @@
   }
   function named() {
     const k = got.km[st.size], into = drawnBy('names-in');
+    if (k && !k.map_at) return;
+    if (!k) { if (!into.innerHTML) into.innerHTML = WAIT; return; }
     const groups = k.names.filter(g => g.n).sort((a, b) => b.n - a.n), by = new Map();
     for (const g of groups) for (const p of g.places) by.set(p.cell, (by.get(p.cell) || 0) + 1);
     const none = k.empty.map(g => say(g.word));
@@ -659,10 +786,10 @@
   }
 
   /* ---- the page ---- */
-  /* The parts an address can name: the module each one is, and the words on its key. */
-  const PART = { map: ['cells', 'cells'], years: ['years', 'years'], satellite: ['satellite', 'map and satellite'], names: ['names', 'names'] };
-  /* On a narrow screen the lower parts start folded, each under one line of its own. The wide page shows them all. */
-  const mod = (id, title, ix, inner) => `<section class="nx-mod" id="nx-place-${id}" aria-labelledby="nx-place-${id}-h"><h2 class="nx-mh"><span id="nx-place-${id}-h">${title}</span> <span class="nx-ix" aria-hidden="true">// MOD-0${ix}</span>${ix > 1 ? `<button type="button" class="nx-tool nx-pl-fold" id="nx-place-${id}-fold" data-fold="${id}" aria-expanded="false" aria-describedby="nx-place-${id}-sum">Open</button>` : ''}</h2>${ix > 1 ? `<p class="nx-small nx-pl-sum" id="nx-place-${id}-sum"></p>` : ''}<div class="nx-in">${inner}</div></section>`;
+  /* The parts an address can name, and the module each one is. */
+  const PART = { reading: 'reading', years: 'years', map: 'cells', satellite: 'satellite', gaps: 'gaps', names: 'names' };
+  /* On a narrow screen the parts a reader did not come for start folded, each under one line of its own. The wide page shows them all. */
+  const mod = (id, title, inner, sum) => `<section class="nx-mod" id="nx-place-${id}" aria-labelledby="nx-place-${id}-h"><h2 class="nx-mh"><span id="nx-place-${id}-h">${title}</span> <span class="nx-ix" id="nx-place-${id}-ix" aria-hidden="true"></span>${sum ? `<button type="button" class="nx-tool nx-pl-fold" id="nx-place-${id}-fold" data-fold="${id}" aria-expanded="false" aria-describedby="nx-place-${id}-sum">Open</button>` : ''}</h2>${sum ? `<p class="nx-small nx-pl-sum" id="nx-place-${id}-sum">${sum}</p>` : ''}<div class="nx-in">${inner}</div></section>`;
   function fold(id, open) {
     const key = drawnBy(`${id}-fold`);
     if (!key) return;
@@ -670,29 +797,27 @@
     key.setAttribute('aria-expanded', String(open));
     key.textContent = open ? 'Shut' : 'Open';
   }
-  function sums(k) {
-    const n = k.satellite_at ? k.whole.mapped_of_hundred : null;
-    drawnBy('years-sum').textContent = 'The satellite years, and the ground that changed.';
-    drawnBy('satellite-sum').textContent = n == null ? NO_SAT : `Of every hundred buildings the satellite counts, ${num(n)} are on the map too.`;
-    drawnBy('names-sum').textContent = 'The places the map names within the kilometre.';
-  }
   function skeleton() {
     const root = $('nx-place-in');
-    root.innerHTML = `<div class="nx-pl-top"><div><h2 class="nx-pl-title" id="nx-place-title"></h2><p class="nx-pl-meta" id="nx-place-meta"></p></div><a class="nx-go nx-pl-report" id="nx-place-report" href="?layout=report#place"><b>Write a report</b><small>the place on paper, to print or keep</small></a></div>
-      <nav class="nx-pl-nav" aria-label="Parts of this page">${Object.entries(PART).map(([part, [, words]]) => `<a class="nx-tool" href="#place/${part}">${words}</a>`).join('')}</nav>
-      <p class="nx-lead" id="nx-place-none" hidden></p>
+    root.innerHTML = `<div class="nx-pl-top"><div><h2 class="nx-pl-title" id="nx-place-title"></h2><p class="nx-pl-find" id="nx-place-find" hidden></p><p class="nx-pl-meta" id="nx-place-meta"></p></div><a class="nx-go nx-pl-report" id="nx-place-report" href="?layout=report#place"><b>Write a report</b><small>the place on paper, to print or keep</small></a></div>
+      <nav class="nx-pl-nav" id="nx-place-nav" aria-label="Parts of this page"></nav>
+      <p class="nx-note" id="nx-place-late" hidden></p>
       <div class="nx-pl-mods" id="nx-place-mods">
-      ${mod('cells', 'THE KILOMETRE, CELL BY CELL', 1, `<div class="nx-pl-grid"><aside class="nx-pl-lays" id="nx-place-lays" aria-label="The layers of the ground"></aside>
+      ${mod('reading', 'THE READING OF THIS PLACE', '<div id="nx-place-reading-in"></div>', 'What the node reads in this place, from its own figures.')}
+      ${mod('years', 'WHAT CHANGED, YEAR ON YEAR', '<div id="nx-place-years-in"></div>', 'The satellite years, and the ground that changed.')}
+      ${mod('cells', 'THE KILOMETRE, CELL BY CELL', `<p class="nx-lead" id="nx-place-none" hidden></p><div class="nx-pl-grid" id="nx-place-grid" hidden><aside class="nx-pl-lays" id="nx-place-lays" aria-label="The layers of the ground"></aside>
         <div class="nx-pl-mid"><div class="nx-pl-prompt"><svg class="nx-pl-cursor" viewBox="0 0 28 32" aria-hidden="true"><path class="nx-pl-curhex" d="M14 2L26 9V23L14 30L2 23V9Z"/><path class="nx-pl-curptr" d="M10 9L20 18L15 18.5L17.5 24L14.5 25L12 19.5L10 22Z"/></svg><p><b id="nx-place-how"></b> <span id="nx-place-how2"></span></p></div>
         <div class="nx-pl-plan nx-screen" id="nx-place-plan"><canvas id="nx-place-cv" aria-hidden="true"></canvas><svg id="nx-place-over" role="group" aria-label="The kilometre, cell by cell"></svg><span class="nx-pl-mine" id="nx-place-mine" hidden></span><span class="nx-pl-scale" id="nx-place-scale" hidden></span><span class="nx-pl-north" id="nx-place-north" hidden><svg viewBox="0 0 12 16" aria-hidden="true"><path d="M6 1L11 15L6 11L1 15Z"/></svg>north</span></div>
         <div class="nx-pl-keys nx-pl-views"><button type="button" class="nx-tool" id="nx-place-view-plan" data-lay="plan" aria-pressed="true">plan</button><button type="button" class="nx-tool" id="nx-place-view-cells" data-lay="cells" aria-pressed="false">cells</button></div>
         <div class="nx-pl-keys"><button type="button" class="nx-tool" id="nx-place-small" data-size="small" aria-pressed="true">Block cells</button><button type="button" class="nx-tool" id="nx-place-street" data-size="street" aria-pressed="false">Street cells</button><button type="button" class="nx-tool" id="nx-place-whole" data-do="whole" hidden>The whole kilometre</button></div>
         <div class="nx-screen nx-pl-key" id="nx-place-legend"></div><p class="nx-pl-inview" id="nx-place-inview"></p><div class="nx-pl-kinds" id="nx-place-tally"></div></div>
         <aside class="nx-pl-hand" id="nx-place-hand" aria-live="polite"></aside></div>`)}
-      ${mod('years', 'WHAT CHANGED, YEAR ON YEAR', 2, '<div id="nx-place-years-in"></div>')}
-      <div class="nx-pl-duo">${mod('satellite', 'THE MAP AGAINST THE SATELLITE', 3, '<div class="nx-pl-stack" id="nx-place-compare-in"></div>')}${mod('names', 'WHAT THE MAP NAMES', 4, '<div id="nx-place-names-in"></div>')}</div>
+      ${mod('satellite', 'THE MAP AGAINST THE SATELLITE', '<div class="nx-pl-stack" id="nx-place-compare-in"></div>', 'The buildings on the map, and the ones only the satellite counts.')}
+      ${mod('gaps', 'WHAT THE NODE DOES NOT KNOW YET', '<div id="nx-place-gaps-in"></div>', 'What is missing here.')}
+      ${mod('names', 'WHAT THE MAP NAMES', '<div id="nx-place-names-in"></div>', 'The places the map names within the kilometre.')}
+      <div class="nx-pl-end" id="nx-place-end"><p class="nx-small" id="nx-place-key" hidden></p><a class="nx-go nx-pl-report" id="nx-place-foot" href="#data"></a></div>
       </div><dialog class="nx-panel nx-pl-box" id="nx-place-use" aria-label="Use this cell"></dialog>`;
-    for (const id of ['years', 'satellite', 'names']) fold(id, false);
+    for (const n of ['wheel', 'touchstart', 'keydown', 'pointerdown']) addEventListener(n, () => { stirred = true; }, { passive: true });
     root.addEventListener('click', click);
     root.addEventListener('keydown', keys);
     drawnBy('use').addEventListener('close', back);
@@ -710,25 +835,24 @@
     addEventListener('resize', () => { if (cells().length) plan(); });
   }
   function fill() {
+    arrange();
+    if (who === 'visitor') return;
     const k = got.km[st.size], none = drawnBy('none'), no = got.no[st.size] || { status: 0 };
-    const why = waits.has(st.size) && !k ? WORKING : no.status === 401 || no.status === 403 ? NO_KEY : no.status === 404 ? esc(no.why)
+    const why = waits.has(st.size) && !k ? WORKING : no.status === 404 ? esc(no.why)
       : no.status ? 'The node did not answer for the kilometre. This page asks again in a few minutes.' : k && !k.map_at ? NO_MAP : '';
     const other = st.size === 'small' ? 'street' : 'small';   /* the size keys go with the drawing: the one already held keeps a way back */
     const way = why && got.km[other] ? ` <button type="button" class="nx-tool" data-size="${other}">${drawnBy(other).textContent}</button>` : '';
-    none.innerHTML = (why ? why + way + (why === WORKING ? '<nx-pile data-v="box"></nx-pile>' : '') : got.moved ? RENUMBERED : got.late ? NX.LATE : ''); none.hidden = !none.innerHTML;
-    const shut = !!why || !k;
-    drawnBy('mods').hidden = shut;
-    drawnBy('report').hidden = shut;
+    none.innerHTML = why ? why + way + (why === WORKING ? '<nx-pile data-v="box"></nx-pile>' : '') : got.moved ? RENUMBERED : ''; none.hidden = !none.innerHTML;
+    const shut = !!why || !k, own = (got.plan || {}).cell;
+    drawnBy('grid').hidden = shut;
+    lineUp();
     if (shut) { empty(); return; }
-    const together = (NX.data.layers || {}).kind === 'community', own = (got.plan || {}).cell;
-    drawnBy('report').href = NX.state.viewOnly ? '?layout=report#place' : '?layout=report';            /* a key opens the whole report */
-    drawnBy('title').textContent = together ? 'The ground around the node' : 'The ground around the house';
     drawnBy('meta').textContent = `${own ? `the node's own cell, ${num(own.edge_m)} m a side · ` : ''}map of ${NX.day(k.map_at)}`;
     drawnBy('small').setAttribute('aria-pressed', String(st.size === 'small'));
     drawnBy('street').setAttribute('aria-pressed', String(st.size === 'street'));
     if (k.sides) { drawnBy('small').textContent = `${num(k.sides.small)} m block`; drawnBy('street').textContent = `${num(k.sides.street)} m street`; }
     drawnBy('lays').innerHTML = column(); drawnBy('tally').innerHTML = tally();
-    plan(); inHand(); sums(k); compare(); named();
+    plan(); inHand(); compare(); named();
   }
   function click(e) {
     const moved = drag && drag.moved;
@@ -744,7 +868,7 @@
     else if (l) lay(l.dataset.lay);
     else if (s) { turn++; resize(s.dataset.size); }   /* the reader's own press: a cell still waited for is dropped */
     else if (y) { stop(); showYear(Number(y.dataset.year)); }
-    else if (n) {
+    else if (n && cell(Number(n.dataset.n))) {
       const which = Number(n.dataset.n), link = n.classList.contains('nx-pl-go');
       if (link || e.detail === 0 || isKey()) take(which); else closer(which);
       if (link) drawnBy('cells').scrollIntoView();
@@ -764,23 +888,28 @@
 
   /* #place/cell/12, #place/street/140 and #place/years open the same thing again. */
   let turn = 0;   /* a newer address, or leaving the tab, calls off the one still waiting for the node */
+  let stirred = false;   /* the reader has moved the page since, so it is not moved for them */
   async function goTo(rest) {
-    const [what, n] = rest, mine = ++turn;
-    await ask();
+    const [what, n] = rest, mine = ++turn, id = PART[what];
+    const show = () => { if (id && !stirred && ORDER[who].includes(id) && !drawnBy(id).hidden) { if (id !== 'cells') fold(id, true); drawnBy(id).scrollIntoView(); } };
+    stirred = false;
+    const sent = ask();
+    show();                                                         /* at once, and again when what lies above it has filled */
+    await sent;
     if (mine !== turn) return;
     if (what === 'cell' || what === 'street') {
       await resize(what === 'cell' ? 'small' : 'street');
       if (mine === turn && cell(Number(n))) take(Number(n));
-    } else if (PART[what]) { fold(PART[what][0], true); drawnBy(PART[what][0]).scrollIntoView(); }
+    } else show();
   }
   NX.door('place', {
     title: 'place',
-    open(section, rest) { if (!built) { skeleton(); built = true; } wanted = rest || []; if (got.km[st.size] !== undefined || st.asked) goTo(wanted); },
+    open(section, rest) { if (!built) { skeleton(); built = true; } wanted = rest || []; if (st.asked) goTo(wanted); },
     draw() {
-      const at = (NX.data.layers || {}).as_of;
+      const at = (NX.data.layers || {}).as_of, before = who;
       drawnBy('kick').textContent = NX.caps(['Place', (NX.data.health || {}).city, at ? `${NX.day(at)}, ${NX.time(at)}` : ''].filter(Boolean).join(' · '));
-      const first = got.km[st.size] === undefined && !st.asked;
-      if (first) goTo(wanted); else ask();
+      arrange();
+      if (!st.asked || (before === 'visitor' && who !== before)) goTo(wanted); else ask();   /* a key typed on the way opens the address that was asked for */
     },
     close() { turn++; stop(); empty(); },
   });

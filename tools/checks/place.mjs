@@ -101,6 +101,12 @@ export async function run(page, kind) {
   await page.unroute(frames, junk);
   await key.click();
   await page.locator('#nx-place-year').waitFor({ state: 'visible', timeout: 5000 }).catch(() => said.push('the year is not asked for again'));
+  /* what each reader came for is first, every key at the top leads to a part that is there, and nothing is left waiting */
+  const opens = await page.evaluate(() => [...document.querySelectorAll('#nx-place-mods > section')].find(x => x.checkVisibility())?.id);
+  want(opens === (kind === 'home' ? 'nx-place-years' : 'nx-place-satellite'), `Place starts with ${opens}`);
+  const lost = await page.evaluate(() => [...document.querySelectorAll('#nx-place-nav a')].map(a => a.getAttribute('href').split('/')[1]).filter(id => !document.getElementById(`nx-place-${id === 'map' ? 'cells' : id}`)?.checkVisibility()));
+  want(!lost.length, `a key at the top leads to nothing: ${lost}`);
+  want(await page.locator('#nx-place nx-pile:visible').count() === 0, 'a part of Place is still waiting');
   want(await page.locator('#nx-place-compare-in polygon').count() === 100, 'the comparison is not a hundred hexagons');
   want(await page.locator('#nx-place-names-in .nx-pl-go').count() > 0, 'no named place to press');
   const wide = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);

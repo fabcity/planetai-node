@@ -13,6 +13,11 @@ board.
   thing. A phone opening `/` stays on the new page. If you shared a public link, share it as `/ui?layout=doors#wall` and
   `/ui?layout=doors#place/report` for now, see [Sharing](docs/site/sharing.md#a-public-link-for-the-report-and-the-wall).
 
+- **2 Jan: Place starts with what you came for too.** At home it opens on what changed around you, year by year. If you
+  look after a community node, it opens on what the map is missing and what the node does not know yet, with the way to
+  fill each gap. If you are visiting one, you read the place in words first, then the years. The first line says what the
+  node found, each part shows as soon as it is ready, and the last one takes you to Data. See
+  [Place](docs/site/dashboard.md#place-on-the-new-page).
 - **2 Jan: Node starts with what you came for.** At home it opens on the two places your readings can go, Home Assistant
   and a community node, with what each one gets, gives back and costs. Both stay off until you turn them on. If you look
   after a community node, it opens on who sends to it and how the machine is running. If you are visiting one, the tab is
