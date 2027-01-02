@@ -16,9 +16,9 @@
 .nx-map-over { clip-path: inset(0 0 0 calc(22px + (100% - 44px) * var(--nx-seam, .5))); pointer-events: none; }
 .nx-map-year { object-fit: contain; background: var(--nx-ground); }
 .nx-map-split .nx-map-stage::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(21px + (100% - 44px) * var(--nx-seam, .5)); width: 2px; background: var(--nx-ink); box-shadow: 0 0 0 1px var(--nx-ground); pointer-events: none; }
-.nx-map-seam { position: absolute; z-index: 2; left: 0; top: 30%; width: 100%; height: 44px; min-height: 0; margin: 0; padding: 0; border: 0; appearance: none; background: none; pointer-events: none; }
+.nx-map-seam { position: absolute; z-index: 2; left: 0; top: 45%; width: 100%; height: 44px; min-height: 0; margin: 0; padding: 0; border: 0; appearance: none; background: none; pointer-events: none; }
 .nx-map-seam::-webkit-slider-thumb { appearance: none; width: 44px; height: 44px; border: 2px solid var(--nx-ink); border-radius: 0; background: var(--nx-ground); pointer-events: auto; cursor: ew-resize; }
-.nx-map-split .nx-map-stage::before { content: "◂ ▸"; position: absolute; z-index: 3; top: 30%; left: calc((100% - 44px) * var(--nx-seam, .5)); width: 44px; height: 44px; display: grid; place-items: center; font: 700 14px/1 var(--mono); color: var(--nx-ink); pointer-events: none; }
+.nx-map-split .nx-map-stage::before { content: "◂ ▸"; position: absolute; z-index: 3; top: 45%; left: calc((100% - 44px) * var(--nx-seam, .5)); width: 44px; height: 44px; display: grid; place-items: center; font: 700 14px/1 var(--mono); color: var(--nx-ink); pointer-events: none; }
 .nx-map-seam::-moz-range-thumb { width: 40px; height: 40px; border: 2px solid var(--nx-ink); border-radius: 0; background: var(--nx-key); pointer-events: auto; cursor: ew-resize; }
 .nx-map-scale, .nx-map-credit { position: absolute; z-index: 1; bottom: 118px; font: 500 12px/1.4 var(--mono); pointer-events: none; }
 .nx-map-scale { left: 208px; display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: var(--nx-ground); }
