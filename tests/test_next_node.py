@@ -21,7 +21,7 @@ const SOURCES = {ok:true, missing:[], kept:{hours:24, readings:18658}, sources:[
   {id:'a', name:'Sensors in <b>here</b>', state:'ok', age:'2 min ago', detail:'3 sensors heard', why:'What is around you.'}]};
 const row = (key, value, set = true) => ({key, value, set, choices:null});
 let SHARE = 'open', UNLOCKED = true;
-const settings = () => ({unlocked:UNLOCKED, runtime:[row('SHARE_LEVEL', SHARE), row('RETICULUM_PRESENCE', '1'), row('HA_DISCOVERY', '0'),
+const settings = () => ({unlocked:UNLOCKED, runtime:[row('SHARE_LEVEL', SHARE), row('RETICULUM_PRESENCE', '1'), row('HA_DISCOVERY', '0'), row('PARENT_INDOOR', 'off'),
   row('MESH_ALERTS', '0'), row('TELEGRAM_CHAT_IDS', '•••• set')], bootstrap:[row('EXPORT_ENABLED', '1')]});
 const PACKS = {packs:[{id:'one', name:'One <b>pack</b>', installed:true, on:true, loaded:true, why:null, shows:[{door:'data', at:'#data/one'}],
   says:{en:'It shows on Data.'}}, {id:'two', name:'Two', installed:true, on:false, loaded:false, why:'switched off', shows:[],
@@ -43,7 +43,15 @@ const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r =>
 const wake = async (token = true) => { if (token) STORE.planetai_admin = 't'; fire('DOMContentLoaded'); await settle(); location.hash = '#node'; await settle(); };
 const out = v => console.log(JSON.stringify(v));
 const PARTS = ['nx-node-h', 'nx-node-lead', 'nx-node-flow', 'nx-node-read', 'nx-node-sensors', 'nx-node-packs', 'nx-node-pack', 'nx-node-index', 'nx-node-reach', 'nx-node-around', 'nx-node-home', 'nx-node-take', 'nx-node-run', 'nx-node-limits'];
-const all = () => PARTS.map(id => html(id) + ' ' + document.getElementById(id).textContent).join(' ');
+const READERS = ['nx-node-choices', 'nx-node-feeders', 'nx-node-what', 'nx-node-join'];
+const order = () => (document.getElementById('nx-node-end').ahead || []).map(el => el.id.replace(/^nx-node-(.*?)(-card)?$/, '$1'));
+const shutCard = id => document.getElementById('nx-node-' + id + '-card').hidden;
+/* an answer that waits until it is let go */
+const LET = {}; const hold = (...names) => names.forEach(n => { const was = ANSWERS[n]; ANSWERS[n] = opt => new Promise(r => { LET[n] = () => r(typeof was === 'function' ? was(opt) : was); }); });
+const community = () => { ANSWERS.health = {...HEALTH, kind:'community', docs:'https://docs.example/'}; ANSWERS.layers = {...ANSWERS.layers, kind:'community'}; };
+/* what a node that is open answers to somebody with no key */
+const visitor = () => { community(); for (const n of ['health/sources', 'household', 'things', 'children', 'place/cells']) ANSWERS[n] = 401; UNLOCKED = false; };
+const all = () => [...PARTS, ...READERS].map(id => html(id) + ' ' + document.getElementById(id).textContent).join(' ');
 """
 
 
@@ -382,8 +390,102 @@ def what_moves_can_be_stopped():
     assert "<animate" not in got[0], "a motion the machine's own setting for less of it cannot stop"
 
 
+def each_reader_has_an_order_of_their_own():
+    home = node("await wake(); out([order(), ['feeders', 'what', 'join'].map(shutCard), html('nx-node-nav')]);")
+    assert home[0][:4] == ["choices", "flow", "sensors", "packs"] and home[0][-1] == "limits", home[0]
+    assert home[1] == [True] * 3, "a home is shown a part of another reader"
+    keeper = node("community(); await wake(); out([order(), ['choices', 'what', 'join'].map(shutCard)]);")
+    assert keeper[0][:4] == ["feeders", "run", "flow", "packs"], keeper[0]
+    assert keeper[1] == [True] * 3, "a community node offers the two choices of a home, or the visitor's parts"
+    guest = node("visitor(); await wake(false); out([order(), ['choices', 'feeders', 'flow', 'run', 'home', 'cells'].map(k => (k === 'cells' ? document.getElementById('nx-node-cells').hidden : shutCard(k))), html('nx-node-nav')]);")
+    assert guest[0][:3] == ["what", "join", "sensors"] and guest[0][-1] == "limits", guest[0]
+    assert guest[1] == [True] * 6, "a visitor meets a part that is closed to them"
+    for (order_, nav) in ((home[0], home[2]), (guest[0], guest[2])):
+        assert re.findall(r'data-node-to="(\w+)"', nav) == [k for k in order_ if k != "cells"], "the way through the page is not in the order of the page"
+
+
+def a_reader_who_unlocks_gets_their_own_order():
+    got = node("visitor(); await wake(false); const a = order(); STORE.planetai_admin = 't'; ANSWERS['health/sources'] = SOURCES; ANSWERS.children = [];"
+               " document.getElementById('nx-again').on.click.forEach(f => f({ stopPropagation(){}, preventDefault(){} })); await settle(); out([a[0], order()[0], shutCard('join')]);")
+    assert got == ["what", "feeders", True], got
+
+
+def what_a_key_opened_goes_when_the_reader_changes():
+    """Said under the flow and under the packs, outside the parts themselves."""
+    got = node("""await wake(); const say = ['nx-node-read', 'nx-node-pack'].map(k => document.getElementById(k)); say.forEach(e => { e.innerHTML = 'read with a key'; });
+      visitor(); delete STORE.planetai_admin;
+      document.getElementById('nx-again').on.click.forEach(f => f({ stopPropagation(){}, preventDefault(){} })); await settle(); out([order()[0], document.getElementById('nx-node-read').innerHTML]);""")
+    assert got == ["what", ""], got
+
+
+def at_home_two_choices_come_first_and_both_are_off():
+    off = node("await wake(); out([text('nx-node-choices'), html('nx-node-choices')]);")
+    assert off[0].count("Off") == 2 and "Home Assistant" in off[0] and "community node" in off[0].lower(), off[0]
+    assert "The node never does" in off[0] and "can read the rooms" in off[0] and "Never a room" in off[0], off[0]
+    assert "/?layout=setup#sharing" in off[1], "there is no way to the place they are turned on"
+    on = node("""const all_ = settings(); all_.runtime.find(r => r.key === 'HA_DISCOVERY').value = '1'; all_.runtime.find(r => r.key === 'PARENT_INDOOR').value = 'on';
+      ANSWERS.settings = () => all_; ANSWERS.health = {...HEALTH, parent:'https://up.example'}; await wake(); out(text('nx-node-choices'));""")
+    assert on.count(" On ") == 2 and "Never a room" not in on and "rooms" in on, on
+    odd = node("""const all_ = settings(); all_.runtime.find(r => r.key === 'PARENT_INDOOR').value = '1'; ANSWERS.settings = () => all_; await wake(); out(text('nx-node-choices'));""")
+    assert "Never a room" in odd, "only `on` sends the rooms, and the page says something else"
+    old = node("""const all_ = settings(); all_.runtime = all_.runtime.filter(r => r.key !== 'PARENT_INDOOR'); ANSWERS.settings = () => all_; await wake(); out(text('nx-node-choices'));""")
+    assert "did not say whether the rooms go" in old and "Never a room" not in old, old
+    assert "under the name of this node" in off[0] and "a name" not in off[0], "the name of the node goes up with the hours"
+    lost = node("ANSWERS.settings = 'down'; await wake(); out(text('nx-node-choices'));")
+    assert "Not known" in lost and " On " not in lost, lost
+
+
+def who_sends_here_comes_first_for_the_admin():
+    some = node("community(); await wake(); out([text('nx-node-feeders'), text('nx-node-home'), html('nx-node-feeders')]);")
+    assert "Garden node" in some[0] and "heard" in some[0] and "Garden node" not in some[1], some
+    assert "/?layout=setup" in some[2], some[2]
+    none = node("community(); ANSWERS.children = []; await wake(); out(text('nx-node-feeders'));")
+    assert "No node sends here yet" in none, none
+    for answer, want in (("403", "key shows these"), ("'down'", "did not send this just now")):
+        got = node(f"community(); ANSWERS.children = {answer}; await wake(); out(text('nx-node-feeders'));")
+        assert want in got and "No node sends" not in got, got
+
+
+def a_visitor_reads_what_it_collects_and_how_to_join():
+    got = node("visitor(); await wake(false); out([text('nx-node-what'), text('nx-node-join'), html('nx-node-join'), all(), CALLS.map(c => c[0]), document.getElementById('nx-node-limits-h').textContent, html('nx-node-limits')]);")
+    assert "community node" in got[0].lower() and "1 sensor" in got[0] and "no key" in got[0].lower(), got[0]
+    assert "Bring a sensor" in got[1] and "Start a node at home" in got[1], got[1]
+    assert 'https://docs.example/sensors/#connect-a-sensor' in got[2] and 'https://docs.example/first-ten-minutes/' in got[2], got[2]
+    plain = re.sub(r"<[^>]*>", " ", got[3])
+    for no in ("key of this node shows", "Write to", "contact", "Who runs", "saw"):
+        assert no.lower() not in plain.lower(), f"the visitor is told: {no}"
+    assert not {"health/sources", "place/cells", "household", "things", "children"} & set(got[4]), "a visitor's page asks for what is closed to them"
+    assert "Nothing from indoors is shown here." in got[6], "the part on what stays private does not speak of the rooms"
+    assert re.findall(r'data-node-to="(\w+)"', got[6]) == [] or not {"flow", "run"} & set(re.findall(r'data-node-to="(\w+)"', got[6])), "a way to a part that is not there"
+    bare = node("visitor(); ANSWERS.health = {...ANSWERS.health, docs: ''}; await wake(false); out([text('nx-node-join'), html('nx-node-join')]);")
+    assert "Bring a sensor" in bare[0] and "<a " not in bare[1], "a node that names no docs still gets a link to some"
+
+
+def each_part_is_drawn_when_its_own_answers_are_in():
+    got = node("""hold('sensors', 'reach', 'packs/all', 'settings'); await wake(); const wait = ['sensors', 'reach', 'packs', 'choices', 'flow'].map(k => text('nx-node-' + k));
+      const ready = [text('nx-node-around'), text('nx-node-home'), text('nx-node-take')];
+      LET.sensors(); await settle(); const one = [text('nx-node-sensors'), text('nx-node-reach')]; for (const k of ['reach', 'packs/all', 'settings']) LET[k](); await settle();
+      out([wait, ready, one, text('nx-node-flow'), text('nx-node-reach')]);""")
+    for said in got[0]:
+        assert "Asking the node" in said and not re.search(r"Nothing|No |0 |did not|Not known|Off", said), f"a part that waits says something of the node: {said}"
+    assert "Elsewhere" in got[1][0] and "Drill" in got[1][1] and "Asking" not in got[1][2], got[1]
+    assert "Porch" in got[2][0] and "Asking" in got[2][1], got[2]
+    assert "Home Assistant" in got[3] and "Asking" not in got[3] + got[4], got
+
+
+def a_second_round_leaves_what_is_drawn_where_it_is():
+    got = node("""await wake(); const a = order; const moved = document.getElementById('nx-node-end'); moved.ahead = null; hold('sensors', 'settings');
+      fire('hashchange'); location.hash = '#now'; await settle(); location.hash = '#node'; await settle();
+      out([text('nx-node-sensors'), text('nx-node-flow'), moved.ahead]);""")
+    assert "Porch" in got[0] and "Home Assistant" in got[1], "a part that was drawn went back to waiting"
+    assert got[2] is None, "the parts moved under the reader"
+
+
 if __name__ == "__main__":
-    for t in (each_kind_a_sensor_sends_is_a_cell_in_its_own_colour, the_colours_of_the_sensors_are_named, the_node_is_drawn_as_the_cell_it_speaks_for,
+    for t in (each_reader_has_an_order_of_their_own, a_reader_who_unlocks_gets_their_own_order, what_a_key_opened_goes_when_the_reader_changes, at_home_two_choices_come_first_and_both_are_off,
+              who_sends_here_comes_first_for_the_admin, a_visitor_reads_what_it_collects_and_how_to_join, each_part_is_drawn_when_its_own_answers_are_in,
+              a_second_round_leaves_what_is_drawn_where_it_is,
+              each_kind_a_sensor_sends_is_a_cell_in_its_own_colour, the_colours_of_the_sensors_are_named, the_node_is_drawn_as_the_cell_it_speaks_for,
               ways_out_stand_under_what_they_do, each_line_meets_the_node_at_a_point_of_its_own, on_a_narrow_page_the_lines_pass_beside_the_name, what_moves_can_be_stopped,
               a_key_that_answers_and_may_not_see_the_household, a_round_that_fails_keeps_what_was_drawn, a_first_round_that_fails_says_nothing_of_the_node,
               every_part_is_drawn, a_way_out_is_open_only_when_the_node_would_send, raw_readings_are_said_to_leave_when_they_do,

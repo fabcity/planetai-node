@@ -1,6 +1,7 @@
 /* The Node tab: what the node says about itself. What comes in and goes out, its sensors, its packs, the Index, how far
-   back it reaches, the nodes around it, what can be taken and how it is doing. Every figure and sentence about a reading
-   is the node's; this file lays them out. */
+   back it reaches, the nodes around it, what can be taken and how it is doing. A home opens on its two choices, whoever
+   keeps a community node on the nodes that send to it, and somebody passing by on how to take part. Every figure and
+   sentence about a reading is the node's; this file lays them out. */
 (() => {
   'use strict';
   const $ = id => document.getElementById(id), { esc, num, say } = NX;
@@ -20,6 +21,8 @@
   const paused = new Set();                              /* switches turned off from this screen, so it can turn them back */
 
   const health = () => (NX.data || {}).health || got.health || {};
+  /* The bar's own round may still be out when the tab opens, and then the tab asks for the health itself. */
+  const known = () => Object.keys(health()).length > 0;
   const home = () => (health().kind || 'home') === 'home';
   const holder = () => (home() ? 'household' : 'node');
   const mine = () => !!(NX.auth().authorization);
@@ -27,27 +30,110 @@
   /* ---- asking. What a reader without a key may not have is not asked for. ---- */
   const soft = path => NX.get(path).then(v => v, () => null);
   const LATER = '<p class="nx-nd-quiet">The node did not send this just now.</p>';
-  let late = false;             /* something asked for in the last round did not arrive */
-  async function load() {
-    const open = ['/health/sources', '/settings', '/sensors', '/trust', '/stats', '/packs/all', '/index/place', '/presence', '/nodes', '/reach', '/earth', '/exports'];
-    const shut = mine() ? ['/household', '/things', '/children'] : [];
-    const turn = ++drawing, before = asks;
-    const paths = open.concat(shut), names = paths.map(path => path.slice(1));
-    const answers = await Promise.all(names.map((n, i) => NX.kept(n, got[n], shut.includes(paths[i]) ? { mayRefuse: true } : undefined)));
-    if (turn !== drawing) return;
-    const now = got.settings;
-    got = Object.fromEntries(names.map((n, i) => [n, answers[i][0]]));
-    if (asks !== before) got.settings = now;             /* a press read them after this round asked */
-    for (const g of gates()) if (g.open) paused.delete(g.key);
-    late = answers.some(([, missed]) => missed);
-    draw();
-    arrive();
+  let late = false;                    /* something asked this round did not answer, and the lead says so */
+
+  /* ---- who reads. Each reader comes with one question, so each has an order, and nobody meets a part that holds nothing for them. ---- */
+  const reader = () => (home() ? 'home' : NX.state.viewOnly || !Object.keys(NX.auth()).length ? 'visitor' : 'admin');
+  const ORDER = {
+    home: ['choices', 'flow', 'sensors', 'packs', 'take', 'run', 'home', 'index', 'cells', 'reach', 'around', 'limits'],
+    admin: ['feeders', 'run', 'flow', 'packs', 'take', 'sensors', 'index', 'cells', 'reach', 'around', 'home', 'limits'],
+    visitor: ['what', 'join', 'sensors', 'packs', 'index', 'reach', 'around', 'take', 'limits'],
+  };
+  const OPEN = { home: ['choices', 'flow', 'packs'], admin: ['feeders', 'run', 'flow', 'packs'], visitor: ['what', 'join', 'limits'] };       /* on a phone; the rest is one press away */
+  const SPAN = { home: { take: 3, run: 3, reach: 4, around: 2 }, admin: { feeders: 3, run: 3, reach: 4, around: 2, home: 3, limits: 3 }, visitor: { reach: 4, around: 2, take: 3, limits: 3 } };
+  const NAME = { choices: 'Two choices', feeders: 'Who sends', what: 'What it is', join: 'Take part', flow: 'In and out', sensors: 'Sensors', packs: 'Packs', index: 'Index', reach: 'History',
+    around: 'Around', home: 'Kept here', take: 'Take', run: 'Running', limits: 'Limits' };
+  const PARTS = [...Object.keys(NAME), 'cells'];
+  /* what each part reads, so that it is drawn as soon as that is in */
+  const NEEDS = { choices: ['/settings'], feeders: ['/children'], what: ['/sensors', '/stats', '/packs/all'], join: [], flow: ['/health/sources', '/settings'], sensors: ['/sensors', '/trust', '/stats'], packs: ['/packs/all'],
+    index: ['/index/place'], reach: ['/reach', '/earth'], around: ['/presence', '/nodes'], home: ['/things', '/household', '/children'], take: ['/exports'], run: [], limits: ['/settings'], cells: [] };
+  const needs = p => (p === 'home' && !home() ? ['/things'] : NEEDS[p]).map(at => at.slice(1));
+  const KEYED = ['household', 'things', 'children'];
+  const DRAW = { choices, feeders, what, join, flow: () => { flow(); reading(); }, sensors, packs, index, reach, around, home: kept, take, run: running, limits };
+  const WAIT = '<p class="nx-nd-quiet nx-nd-wait"><nx-pile data-v="key"></nx-pile>Asking the node.</p>';
+  const boxOf = p => $(p === 'cells' ? 'nx-node-cells' : `nx-node-${p}-card`);
+
+  let who = '', key, held = null, going = false, asked = [];
+  const came = new Set(), drawn = new Set();
+  const listed = () => (ORDER[who] || []).filter(p => p !== 'cells');
+  const ready = p => needs(p).every(n => !asked.includes(n) || came.has(n));
+  const show = p => { drawn.add(p); DRAW[p](); };
+
+  const BESIDE = { flow: 'nx-node-read', packs: 'nx-node-pack' };     /* what a press says is kept beside its part */
+  function arrange() {
+    if (reader() === who) return false;
+    who = reader();
+    const list = ORDER[who];
+    for (const p of PARTS) {
+      const here = list.includes(p), card = boxOf(p);
+      card.hidden = !here;
+      card.dataset.span = (SPAN[who] || {})[p] || 6;
+      if (here) { if (p !== 'cells') fold(p, OPEN[who].includes(p)); continue; }
+      drawn.delete(p);
+      if (BESIDE[p]) $(BESIDE[p]).innerHTML = '';
+      $(`nx-node-${p}`).innerHTML = '';                 /* what was read with a key does not stay after it is gone */
+    }
+    $('nx-node-end').before(...list.map(boxOf));
+    $('nx-node-nav').innerHTML = listed().map(p => `<a href="#nx-node-${p}-card" data-node-to="${p}">${NAME[p]}</a>`).join('');
+    const passing = who === 'visitor';
+    $('nx-node-limits-w').textContent = passing ? 'WHAT ALWAYS STAYS PRIVATE' : 'WHAT THIS NODE WILL NOT DO';
+    $('nx-node-limits-sum').textContent = passing ? 'What it keeps to itself, and what it will not do.' : 'Five things it refuses, with the reason.';
   }
-  let want = null;              /* a part named in the address, until the node has answered and it is in view */
-  let cells = false;            /* their first answer is in, whatever it was */
+
+  /* Every part is drawn when its own answers are in, so a slow one holds up nobody else. */
+  async function load() {
+    const turn = ++drawing, before = asks;
+    let missed = false;
+    going = true;
+    key = NX.auth().authorization;
+    if (!known()) {
+      head();
+      const [h] = await NX.kept('health', got.health);
+      if (turn !== drawing) return;
+      if (h) got.health = h;
+      if (!known()) { going = false; late = true; head(); return; }
+    }
+    const same = arrange() === false && key === held;
+    held = key;
+    asked = [...new Set(ORDER[who].flatMap(needs))].filter(n => !KEYED.includes(n) || mine());
+    got = Object.fromEntries([...asked, 'health'].map(n => [n, got[n]]));
+    came.clear();
+    if (same) { head(); for (const p of listed()) if (!needs(p).length) show(p); } else draw();
+    await Promise.all(asked.map(async n => {
+      const [value, lost] = await NX.kept(n, got[n], KEYED.includes(n) ? { mayRefuse: true } : undefined);
+      if (turn !== drawing) return;
+      if (n !== 'settings' || asks === before) got[n] = value;             /* a press read them after this round asked */
+      if (n === 'settings') for (const g of gates()) if (g.open) paused.delete(g.key);
+      missed = missed || lost;
+      came.add(n);
+      if ($('nx-node').hidden) return;
+      if (n === 'health/sources') head();
+      for (const p of listed()) if (needs(p).includes(n) && ready(p)) show(p);
+      arrive();
+    }));
+    if (turn !== drawing) return;
+    going = false;
+    late = missed;
+    if ($('nx-node').hidden) return;
+    head();
+    arrive();
+    if (who !== 'visitor' && window.NXCells) NXCells.draw().then(last => { if (last) { cells = true; arrive(); } });
+  }
+  /* News while the same reader's round is still out does not send a slow node every question again. */
+  function news() {
+    if ($('nx-node').hidden) return;
+    if (going && who && reader() === who && key === NX.auth().authorization) { draw(); arrive(); } else load();
+  }
+
+  let want = null;                                     /* a part named in the address, until the node has answered and it is in view */
+  let cells = false;                                   /* their first answer is in, whatever it was */
   function arrive() {
-    if (!want || $('nx-node').hidden || (want === 'cells' && window.NXCells && !cells)) return;     /* the cells are asked for on their own */
-    const part = $(want === 'cells' ? 'nx-node-cells' : `nx-node-${want}-card`);
+    if (!want || $('nx-node').hidden) return;
+    const list = ORDER[who] || [], at = list.indexOf(want);
+    if (at < 0) { if (who && !going) want = null; return; }
+    if (going && list.slice(0, at + 1).some(p => p !== 'cells' && !drawn.has(p))) return;     /* a part above it would still push it down */
+    if (want === 'cells' && window.NXCells && !cells) return;     /* the cells are asked for on their own */
+    const part = boxOf(want);
     fold(want, true);
     want = null;
     if (part) requestAnimationFrame(() => part.scrollIntoView());
@@ -56,11 +142,17 @@
   /* ---- the head ---- */
   function head() {
     const h = health(), at = ((NX.data || {}).layers || {}).as_of;
-    $('nx-node-kick').textContent = ['NODE', h.city, at ? `${NX.day(at)}, ${NX.time(at)}` : ''].filter(Boolean).join(' · ');
+    if (!known()) {
+      $('nx-node-h').textContent = going ? 'Asking the node.' : 'No answer yet.';
+      $('nx-node-lead').textContent = going ? '' : NX.LATE;
+      return;
+    }
+    const passing = reader() === 'visitor';
+    $('nx-node-kick').textContent = [passing ? 'JOIN' : 'NODE', h.city, at ? `${NX.day(at)}, ${NX.time(at)}` : ''].filter(Boolean).join(' · ');
     const well = h.ok !== false && !h.stale;
-    $('nx-node-h').textContent = well ? 'Working.' : 'It needs a look.';
+    $('nx-node-h').textContent = passing ? 'Take part.' : well ? 'Working.' : 'It needs a look.';
     const sources = ((got['health/sources'] || {}).sources || []).filter(s => s.state === 'quiet');
-    $('nx-node-lead').textContent = [h.stale ? 'Its readings are old.' : '', h.last_poll ? `It last heard its sensors at ${when(h.last_poll)}.` : '',
+    $('nx-node-lead').textContent = [!passing ? '' : well ? 'The node is working.' : 'The node needs a look.', h.stale ? 'Its readings are old.' : '', h.last_poll ? `It last heard its sensors at ${when(h.last_poll)}.` : '',
       ...sources.map(s => `${s.name}: ${s.detail || 'quiet'}.`), late ? NX.LATE : ''].filter(Boolean).join(' ').replace(/\.\./g, '.');
     $('nx-node-meta').textContent = [h.version ? `planetai-node ${h.version}` : '', h.tz].filter(Boolean).join(' · ');
   }
@@ -211,7 +303,7 @@
     told = no ? `The node refused: ${no}.` : !now || now.state === 'unknown' ? 'The node did not say how it stands.'
       : `${name} is ${now.open ? 'still open' : WORD[now.state].toLowerCase()}, as the node answers.`;
     if (!stop && now && now.open) told = `${name} is open again, as the node answers.`;
-    picked = null; flow(); reading(); limits();
+    picked = null; draw();
   }
 
   /* ---- the sensors ---- */
@@ -405,7 +497,7 @@
   /* ---- what is kept here: things, people and linked nodes, for a holder of the key ---- */
   function kept() {
     const box = $('nx-node-home');
-    $('nx-node-home-sum').textContent = home() ? 'Things, the people of the house and the nodes linked below.' : 'Things and the nodes linked below.';
+    $('nx-node-home-sum').textContent = home() ? 'Things, the people of the house and the nodes linked below.' : 'The things listed at this node.';
     const KEY = `<p class="nx-nd-quiet">The ${holder()}'s key shows these.</p>`;
     const all = [got.things, got.household, got.children];
     if (mine() && all.every(a => a === undefined)) { box.innerHTML = LATER; return; }
@@ -415,7 +507,7 @@
     const row = (a, b) => `<li class="nx-nd-row"><b>${esc(a)}</b><span>${esc(b)}</span></li>`;
     box.innerHTML = list(got.things, 'THINGS', things.map(t => row(t.name, [t.count > 1 ? `${num(t.count, 0)} of them` : '', t.condition && t.condition !== 'works' ? t.condition : '', t.used ? `used ${t.used}` : ''].filter(Boolean).join(', '))), 'Nothing is listed yet.')
       + (home() ? list(got.household, 'WHO IS IN THE HOUSE', Object.entries(people.people || {}).filter(([, v]) => v).map(([k]) => row((people.choices || {})[k] || k, '')), 'Nobody has said yet.') : '')
-      + list(got.children, 'NODES LINKED BELOW', kids.map(c => row(c.name, c.last_seen ? `heard ${when(c.last_seen)}` : '')), 'No node is linked below this one.');
+      + (!home() ? '' : list(got.children, 'NODES LINKED BELOW', kids.map(c => row(c.name, c.last_seen ? `heard ${when(c.last_seen)}` : '')), 'No node is linked below this one.'));
   }
 
   /* ---- what can be taken ---- */
@@ -463,16 +555,67 @@
       ['No agent acts without a yes here.', `Nothing is done for ${who} unless a person here said so.`, '#data'],
       ['It runs without a cloud company.', 'The readings, the rules and the alerts run on this machine.', 'run'],
       ['No step is skipped.', 'A city is built from nodes like this one, never declared from above.', 'around']];
+    if (reader() === 'visitor') items.unshift(['Nothing from indoors is shown here.', 'A sensor inside a building stays out of every page a visitor can open.', '']);
+    const there = to => to.startsWith('#') || (ORDER[reader()] || []).includes(to);
     $('nx-node-limits').innerHTML = '<ul class="nx-nd-list">' + items.map(([a, b, to]) => `<li class="nx-nd-row"><div><b>${a}</b><span>${b}</span></div>`
-      + `<a class="nx-nd-key" href="${to.startsWith('#') ? to : `#nx-node-${to}-card`}" data-node-to="${to.replace('#', '')}">See it</a></li>`).join('') + '</ul>';
+      + (there(to) ? `<a class="nx-nd-key" href="${to.startsWith('#') ? to : `#nx-node-${to}-card`}" data-node-to="${to.replace('#', '')}">See it</a>` : '') + '</li>').join('') + '</ul>';
+  }
+
+  /* ---- first at home: the two places a reading can go, and what each costs ---- */
+  const SETUP = '/?layout=setup';
+  const lines = pairs => '<dl class="nx-nd-says">' + pairs.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('') + '</dl>';
+  function choices() {
+    const state = s => (s === null ? 'Not known' : s ? 'On' : 'Off');
+    const ha = sends(setting('HA_DISCOVERY')), parent = known() ? !!health().parent : null;
+    const inside = setting('PARENT_INDOOR'), rooms = !inside || String(inside.value).startsWith('••••') ? null : String(inside.value).trim().toLowerCase() === 'on';     /* as the node reads it: anything else is off */
+    const box = (name, is, pairs) => `<section class="nx-nd-choice" data-on="${is === null ? 'unknown' : is}"><h3>${name}</h3> <b class="nx-nd-is">${state(is)}</b> ${lines(pairs)}</section>`;
+    $('nx-node-choices').innerHTML = '<div class="nx-nd-two">'
+      + box('Home Assistant', ha, [['It gets', 'The readings and alerts of this node, the rooms too.'],
+        ['It gives', 'Home Assistant can then open, close or switch things. The node never does.'],
+        ['It costs', 'Whoever can open your Home Assistant can read the rooms.']])
+      + box('A community node', parent, [['It gets', rooms === null ? 'Hourly means from outside, and the times of the alerts. The node did not say whether the rooms go too.'
+        : rooms ? 'Hourly means from outside and from the rooms, because you said yes to the rooms, and the times of the alerts.' : 'Hourly means from outside and the times of the alerts, under the name of this node. Never a room, and never where the house stands.'],
+        ['It gives', 'Your hours stand beside those of the other nodes, and the area has a reading of its own.'],
+        ['It costs', 'Whoever keeps that node sees your hours. A map you share from Place goes there as you drew it.']])
+      + `</div><p class="nx-nd-links"><a class="nx-nd-key" href="${SETUP}#sharing">Set up →</a></p>`;
+  }
+
+  /* ---- first for the admin: who sends here ---- */
+  function feeders() {
+    const all = got.children;
+    $('nx-node-feeders').innerHTML = (!mine() || all === null ? `<p class="nx-nd-quiet">The ${holder()}'s key shows these.</p>` : !all ? LATER
+      : !all.length ? '<p class="nx-nd-quiet">No node sends here yet.</p>'
+      : '<ul class="nx-nd-list">' + all.map(c => `<li class="nx-nd-row"><b>${esc(c.name)}</b><span>${c.last_seen ? `heard ${esc(when(c.last_seen))}` : 'not heard yet'}</span></li>`).join('') + '</ul>')
+      + `<p class="nx-nd-links"><a class="nx-nd-key" href="${SETUP}">Set up →</a></p>`;
+  }
+
+  /* ---- first for somebody passing by: what this is, and how to take part ---- */
+  function what() {
+    const h = health(), own = (got.sensors || []).filter(s => s.local && s.kind === 'sensor'), ids = new Set(own.map(s => s.sensor_id));
+    const kinds = [...new Set((got.stats || []).filter(r => ids.has(r.sensor_id)).map(r => r.metric))], on_ = packRows().filter(p => p.enabled !== false).length;
+    const city = String(h.city || '').replace(/^./, c => c.toUpperCase());
+    const many = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+    $('nx-node-what').innerHTML = `<div class="nx-screen nx-nd-screen nx-nd-hello"><div><p class="nx-nd-say">A community node${h.city ? ` for ${esc(city)}` : ''}.</p>`
+      + '<p>It is a small computer that listens to the sensors of the area and to open data, and shows what they say. You need no key to read it.</p></div><div>'
+      + (got.sensors || got['packs/all'] ? `<ul class="nx-nd-counts">${got.sensors ? `<li><b>${many(own.length, 'sensor')}</b><span>of its own</span></li>` : ''}${got['packs/all'] ? `<li><b>${many(on_, 'pack')}</b><span>to read them with</span></li>` : ''}</ul>` : LATER)
+      + (kinds.length ? `<p class="nx-nd-kindsof"><span>It measures</span> ${kinds.map(k => esc(kindName(k))).join(', ')}.</p>` : '') + '</div></div>';
+  }
+  function join() {
+    const docs = String(health().docs || '').replace(/\/*$/, '/');
+    const way = (name, says, go, to) => `<section class="nx-nd-choice"><h3>${name}</h3><p>${says}</p>${docs === '/' ? '' : `<p class="nx-nd-links"><a class="nx-nd-key" href="${esc(docs + to)}" target="_blank" rel="noopener">${go} →</a></p>`}</section>`;
+    $('nx-node-join').innerHTML = '<div class="nx-nd-two">'
+      + way('Bring a sensor', 'A sensor outside your door fills a gap between the ones already here. The page lists the ones that work, and how to connect them.', 'Which sensors work', 'sensors/#connect-a-sensor')
+      + way('Start a node at home', 'It runs on a computer you already have. Your rooms stay with you, and you choose whether the hours from outside come here.', 'The first ten minutes', 'first-ten-minutes/') + '</div>';
   }
 
   function draw() {
-    if ($('nx-node').hidden) return;
-    head(); flow(); reading(); sensors(); packs(); index(); reach(); around(); kept(); take(); running(); limits();
-    if (window.NXCells) NXCells.draw().then(last => { if (last) { cells = true; arrive(); } });
+    if ($('nx-node').hidden || !who) return;
+    head();
+    for (const p of listed()) {
+      const box = $(`nx-node-${p}`);
+      if (drawn.has(p) || ready(p)) show(p); else if (!box.querySelector('.nx-nd-wait')) box.innerHTML = WAIT;
+    }
   }
-
   /* ---- what is pressed ---- */
   function fold(name, open) {
     const card = $(`nx-node-${name}-card`), key = card && card.querySelector('[data-node-fold]');
@@ -509,6 +652,6 @@
     const at = places(n), r = radius(at);
     if (!r !== !round) packs(); else if (r) { round = r; settle(at, r); }
   });
-  NX.on('data', () => { if (!$('nx-node').hidden) load(); });
-  NX.door('node', { title: 'node', open: (section, rest) => { want = (rest || [])[0] || null; load(); }, close: () => { if (window.NXCells) NXCells.leave(); }, draw: () => {} });
+  NX.on('data', news);
+  NX.door('node', { title: 'node', open: (section, rest) => { want = (rest || [])[0] || null; news(); }, close: () => { if (window.NXCells) NXCells.leave(); }, draw: () => {} });
 })();

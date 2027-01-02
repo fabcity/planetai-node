@@ -22,7 +22,7 @@ class El {
 }
 const ELS = {}, LISTS = {};            /* LISTS: what a selector finds, for the few a test needs */
 globalThis.document = { hidden: false, title: '', activeElement: null, documentElement: Object.assign(new El(), { lang: 'en' }),
-  addEventListener(n, f) { (EV[n] = EV[n] || []).push(f); }, getElementById: id => (ELS[id] = ELS[id] || new El()),
+  addEventListener(n, f) { (EV[n] = EV[n] || []).push(f); }, getElementById: id => (ELS[id] = ELS[id] || Object.assign(new El(), { id })),
   querySelector: s => (/^#[\w-]+$/.test(s) ? document.getElementById(s.slice(1)) : null), querySelectorAll: s => LISTS[s] || [] };
 globalThis.addEventListener = (n, f) => { (EV[n] = EV[n] || []).push(f); };
 let NARROW = false; globalThis.matchMedia = () => ({ matches: NARROW, addEventListener() {} });
@@ -32,12 +32,12 @@ const WAIT = globalThis.setTimeout; globalThis.setTimeout = (f, ms, ...x) => { c
 globalThis.setInterval = (f, ms) => { TIMERS.set(++TID, { f, ms }); return TID; };
 globalThis.clearInterval = id => { TIMERS.delete(id); };
 const fire = async (n, x = {}) => { for (const f of EV[n] || []) await f(x); };
-/* answers: path (without its query) -> a value, a status number, 'down' for a node that is not there, or a function of the request.
-   A refusal carries `body` as the node sends it, or a `detail`. */
+/* answers: path (without its query) -> a value, a status number, 'down' for a node that is not there, or a function of the request,
+   which may take its time. A refusal carries `body` as the node sends it, or a `detail`. */
 let ANSWERS = {};
 globalThis.fetch = async (url, opt = {}) => {
   const path = String(url).replace(/\?.*$/, '').replace(/^\//, ''); CALLS.push([path, opt, String(url)]);
-  await null; const a = typeof ANSWERS[path] === 'function' ? ANSWERS[path](opt) : ANSWERS[path];
+  await null; const a = typeof ANSWERS[path] === 'function' ? await ANSWERS[path](opt) : ANSWERS[path];
   if (a === 'down' || a === undefined && ANSWERS['*'] === 'down') throw new TypeError('Failed to fetch');
   if (typeof a === 'number') return { ok: false, status: a, json: async () => ANSWERS.body || { detail: ANSWERS.detail || 'no' }, text: async () => '' };
   const pieces = a && a.stream ? [...a.stream] : null;                 /* an answer that arrives in pieces */

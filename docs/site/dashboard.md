@@ -524,7 +524,21 @@ page keeps its last figures and says which day and hour they are from.
 
 ### Its Node
 
-Node says whether the node is working and when it last heard its sensors, then goes part by part:
+Node says whether the node is working and when it last heard its sensors. What comes after that depends on who is reading:
+
+- **At home** you start with the two places your readings can go, Home Assistant and a community node. Both are off until
+  you turn them on in Set up. Each one says what it gets, what it gives you back and what it costs you. Then comes what
+  goes in and out.
+- **If you look after a community node** you start with who sends here, each node with the last time it was heard, and how
+  the machine is running. Then comes what goes in and out.
+- **If you are visiting a community node** the tab is called **join**. It starts with what this node is, how many sensors
+  it has and what they measure, and then the two ways to take part: bring a sensor, or start a node at home. The last
+  thing on the page is what always stays private. The parts that need a key are not there.
+
+Each part is drawn as soon as the node answers for it, so on a slow machine the page fills from wherever the answers come
+first, and a part that is still waiting says **Asking the node.**
+
+These are the parts:
 
 - **What comes in, what goes out, what stays.** Press a source or a way out to read what it brings. A way out that the
   node can switch at run time has **Pause**, when this screen is allowed to change settings, and it shows what the node
@@ -544,7 +558,9 @@ Node says whether the node is working and when it last heard its sensors, then g
 - **What you can take**, as a file to save or a request to copy.
 - **Running**, and **what this node will not do**.
 
-On a phone the first part and the packs start open, and the others start closed with one line about them.
+On a phone some parts start open and the rest are closed, with one line about each. At home the two choices, what goes in
+and out and the packs are open. For whoever looks after a community node it is who sends here, how it is running, what
+goes in and out and the packs. For a visitor it is what the node is, how to take part and what stays private.
 
 **Its cells** shows the area as a drawing, with the count and the square kilometres. A community node can draw a limit,
 by hand, corner by corner or with the arrows and Enter, or add cells one at a time from the ones that touch it. Both end

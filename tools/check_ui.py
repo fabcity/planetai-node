@@ -68,6 +68,7 @@ PACK_NAMES = {str(p.get("id")) for p in _packs if p.get("id")} - DOORS
 METRIC_NAMES = {str(m) for p in _packs for m in (p.get("metrics") or [])}
 # Words that are addresses here, a route, a drawing of the frame or a layer of the base map, and happen to be a pack's or a metric's too.
 ADDRESSES = {"next-place.js": {"earth", "buildings"}, "next-map.js": {"earth", "buildings"},
+             "next-node.js": {"earth", "things"},   # two routes
              "next-bar.js": {"light"},   # the kept name of paper, as against dark: the older pages read it too
              "report-place.js": {"earth", "forecast", "heat"}}   # two routes, and a row of what GET /forecast answers
 
