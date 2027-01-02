@@ -6,7 +6,8 @@ answers with no hours and a sentence that says why.
 
 An issue's hours are worked out the way /issues works out its 24 (the function per sensor, then the aggregate), at the
 distance the layer's figure is shown at. Without a token nothing read inside the house is used: the answer is then the
-nearest distance outside that has a figure, and a layer with none is a 404 that reads the same as an unknown key.
+nearest distance outside that has a figure, and a layer with none is a 404 that reads the same as an unknown key. A
+community node leaves its own rooms out with a token too: a layer only they read then has no hours.
 """
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 import layers
 import packs
+import placewords
 import usable
 from issues import engine
 
@@ -90,9 +92,12 @@ def day(cur, layer: dict, now: datetime, tz: str, trusted: bool) -> dict:
 
 def _of_issue(cur, issue: dict, spec: dict, now: datetime, tz: str, trusted: bool) -> tuple | None:
     """What an issue's layer reads, its beat and whether a model made it: at the distance its figure is shown at or,
-    without a token, the nearest one outside the house. None when there is nothing this reader may be told."""
+    without a token or on a community node, the nearest one outside the house. None when there is nothing this reader
+    may be told."""
     stack = (issue.get("stack") or {}) if issue.get("watched", True) else {}
     for dist in dict.fromkeys((issue.get("headline"), *engine.DISTANCES)):
+        if dist == "room" and not placewords.is_house():
+            continue
         s = (spec.get("distances") or {}).get(dist)
         if not s or (stack.get(dist) or {}).get("value") is None:
             continue

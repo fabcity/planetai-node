@@ -8,8 +8,9 @@ A pack adds one with `insights:` beside its layers in layers.yml: a SELECT and a
 is held to. It is read only, it has two seconds, and one that fails is left out with a warning in the log. It reads
 the readings anybody may see: none marked private, none from inside the house, none for an hour still to come.
 
-What is read inside the house goes to a trusted reader only, and never on a community node. Nothing here raises an
-alert. `build` does the arithmetic and touches no database, so tests/test_insights.py works each figure out by hand.
+What is read inside the house goes to a trusted reader only, and never on a community node. What a household did about
+an ask is said on a home only, whoever is reading. Nothing here raises an alert.
+`build` does the arithmetic and touches no database, so tests/test_insights.py works each figure out by hand.
 
 The id and es strings below are ASSISTANT-WRITTEN and have not been read by a native speaker.
 """
@@ -195,19 +196,22 @@ def cooler_inside(f: dict) -> dict | None:
 
 
 def asks_answered(f: dict) -> dict | None:
+    if f["kind"] != "home":
+        return None
     asks = f.get("asks") or {}
     asked, done = asks.get("asked") or 0, asks.get("answered") or 0
     if asked < NEEDS["asks-answered"]:
         return None
-    en, id_, es = ("in the house", "di rumah", "en la casa") if f["kind"] == "home" else ("here", "di sini", "aquí")
-    says = {"en": f"{done} of {asked} asks were answered {en} within a day.",
-            "id": f"{done} dari {asked} permintaan dijawab {id_} dalam sehari.",
-            "es": f"{done} de {asked} peticiones se respondieron {es} en menos de un día."}
+    says = {"en": f"{done} of {asked} asks were answered in the house within a day.",
+            "id": f"{done} dari {asked} permintaan dijawab di rumah dalam sehari.",
+            "es": f"{done} de {asked} peticiones se respondieron en la casa en menos de un día."}
     return _own("asks-answered", done, "", 0, says, _back(f, ASKS_DAYS, "month"), "acts",
                 {"asked": [asked], "answered": [done]}, of=asked)
 
 
 def windows_worked(f: dict) -> dict | None:
+    if f["kind"] != "home":
+        return None
     w = f.get("windows") or {}
     acts, quiet = w.get("acts") or 0, w.get("quiet") or 0
     if acts < NEEDS["windows-worked"]:
