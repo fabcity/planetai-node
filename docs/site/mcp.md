@@ -5,9 +5,9 @@ This is the surface an agent holds. Any client that speaks MCP can read what the
 doing in the household's own words, and record that somebody acted, in that person's words. Nothing an agent does
 through it takes a reading off the machine.
 
-`app/agent.py` mounts it on the API at `/mcp`, streamable HTTP, with twenty-one tools over the node's own endpoints.
+`app/agent.py` mounts it on the API at `/mcp`, streamable HTTP, with twenty-six tools over the node's own endpoints.
 The tools call the API back on `127.0.0.1`, so they arrive as loopback; `report_now`, `settings_set`,
-`report_bundle` and `learned` also carry the admin token. The same tools serve Claude Desktop or Claude Code on a
+`report_bundle`, `learned` and `could` also carry the admin token. The same tools serve Claude Desktop or Claude Code on a
 laptop across the tailnet, the household's own model on Telegram, the dashboard's ask pane and any other MCP client.
 
 ## Connecting
@@ -52,18 +52,18 @@ Every tool has one class, set in `app/tool_classes.py`:
 
 | class | means | tools |
 |---|---|---|
-| `read` | asks the node a question; nothing changes | `status`, `health_check`, `sensors`, `context`, `readings`, `report_latest`, `report_bundle`, `history`, `alerts`, `settings_get`, `packs`, `cells`, `issues`, `series`, `export_day`, `learned` |
+| `read` | asks the node a question; nothing changes | `status`, `health_check`, `sensors`, `context`, `readings`, `report_latest`, `report_bundle`, `history`, `alerts`, `settings_get`, `packs`, `cells`, `issues`, `series`, `export_day`, `learned`, `insights`, `could`, `make`, `sources`, `guide` |
 | `act` | records that a person did something, in their own words | `act` |
 | `admin` | changes the node, runs code on it, or makes it speak to the household unprompted | `settings_set`, `run_pack_script`, `maintenance`, `report_now` |
 
-A remote agent, driven by a person, has all twenty-one. The household's own model on the node gets the 17 `read`
+A remote agent, driven by a person, has all twenty-six. The household's own model on the node gets the 22 `read`
 and `act` tools and nothing else ([the bot](bot.md)). The dashboard's ask pane gets fewer still and runs only reads
 ([Ask the node](ask.md)). Four tools write: `act`, `report_now`, `settings_set` and `run_pack_script`.
 `maintenance` is `admin` but writes nothing, it answers with a command for a person to run.
 
 ## The tools
 
-Start with `health_check`, then `status`.
+Start with `health_check`, then `status`. Then `guide`, which lists the skills the node carries and hands over the one that fits what the person asked.
 
 | tool | arguments | returns |
 |---|---|---|
@@ -82,6 +82,11 @@ Start with `health_check`, then `status`.
 | `packs` | none | the loaded packs: id, kind, description |
 | `export_day` | `day?` (default yesterday) | the open-data export for that day |
 | `learned` | `query?`, `scale?` | with nothing, what the house learned: what worked, what is usual, the alerts that may not fit, each in the node's own sentence. With `query` (a few keywords) it searches those and the diary of days, weeks, months and years; `scale` narrows to one size, and alone gives the newest. Answers only while `AGENT_PREFER=private` and no model sits at an address outside your network, and says why otherwise |
+| `insights` | none | the `/insights` body, answered as the household is: the sentences the node works out from its own record (hours over the line, the street against the house, the hours the dust comes, alerts answered, what a pack adds), each with its figure and where it came from. One the record is too short for is left out |
+| `could` | `layer?` | what could be done, from `GET /could`: `ideas`, the avenues the node worked out from its reading of the place, each with `title`, `why`, `first_step` and the `layer` it is tied to; `layers`, the sentences each pack wrote for its layer with the condition each waits for (`when`) and the day somebody read it; and `kept_home`, how many sentences were left out because the household wrote or changed them. English only. A sentence switched off is not listed |
+| `make` | none | `labs`: the fab labs the `make` pack keeps inside `MAKE_RADIUS_KM`, nearest first, each with `name`, `km` (whole kilometres from the node), `city`, `country`, `kind`, `capabilities`, `url`, `directory` and `snapshot`, and never a position; `labs_note` when there are none, saying how the pack is turned on. `offers`: what this node publishes to lend or give (`contact`, `cell`, `things`), or null with `offers_note` when the `things` pack is not loaded |
+| `sources` | `query?`, `pillar?`, `scale?`, `place?`, `status?`, `limit=12` (up to 40) | the source registry this node carries, searched: `{registry, count, sources}`, each source with `slug`, `name`, `status`, `cell`, `places`, `license`, `auth`, `url`, `api`, `adapter` (the pack that reads it, absent when none does) and a description cut to 280 characters. `query` must match most of its words in the name, description, tags or places |
+| `guide` | `skill?` | with nothing, the skills in `skills/` as this node's version ships them: `{version, skills: [{name, when}]}`. With a name, `{skill, version, text}`, the whole `SKILL.md`. On a node whose container does not see `skills/`, an error saying `planetai update` brings them and where to read them meanwhile |
 | `settings_get` | none | every runtime setting with its group, help and value; the node's secrets and the keys a pack lists under `secrets:` are masked, bootstrap keys are read-only |
 | `maintenance` | `task`: update, backup, restore, restart, logs, doctor, storage, ui, telegram | the `planetai` command to run on the node, what it does and where. It runs nothing |
 | `act` | `alert_id`, `note` (required), `agent="agent"` | writes: records `stage: acted` for that alert with the agent as actor, and returns `{recorded, alert_id, by}` |

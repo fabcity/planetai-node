@@ -1,0 +1,14 @@
+name: planetai
+version: 0.1.0
+description: The PLANETAI agent. It reads one place through its node and helps the people there act on it, make what they need nearby and reach the open-data commons.
+hermes_requires: ">=0.19.0"
+env_requires:
+  - name: PLANETAI_MCP_URL
+    description: The node's MCP address, as `planetai agent` prints it (http://<node>:8080/mcp on your tailnet, or http://localhost:8080/mcp on the node itself)
+    required: true
+  - name: PLANETAI_ADMIN_TOKEN
+    description: The node's admin token, as `planetai agent` prints it. Treat it like a password.
+    required: true
+  - name: PLANETAI_NODE_DIR
+    description: Where this repository is cloned, so its skills are read in place and update with it. Not needed if you leave skills to the node's own guide tool.
+    required: false

@@ -6,7 +6,7 @@ front of it install, diagnose and run the node in plain language. It drafts and 
 dispatches without a human row in `actions`, and the loop closes only when a person says what they did.
 
 The repository is written for agents. `AGENTS.md` at its root is the front door: its first section is a table that
-routes an agent to one of eight skills, and the rest is what an agent must not break. `llms.txt` indexes every
+routes an agent to one of twelve skills, and the rest is what an agent must not break. `llms.txt` indexes every
 document for an agent arriving from outside, and `make lint` fails if a skill names a command or a path that does not
 exist.
 
@@ -23,7 +23,7 @@ Paste this to your agent and nothing else:
 
 1. **Put the node on your tailnet.** On the node, run `planetai mesh`. When it is done the node is reachable by name
    from any of your devices, with no ports opened on any router, and the name is recorded as `MESH_NAME`.
-2. **Get the snippet.** On the node, run `planetai agent`. It prints the twenty-one tools by class (read, act,
+2. **Get the snippet.** On the node, run `planetai agent`. It prints the twenty-six tools by class (read, act,
    admin), the address on this machine (`http://localhost:8080/mcp`) and on the tailnet
    (`http://<MESH_NAME>:8080/mcp`), the header every call carries, `Authorization: Bearer <ADMIN_TOKEN>` with the real
    token in it, and a block for `mcp.json` or `claude_desktop_config.json`:
@@ -54,7 +54,7 @@ Paste this to your agent and nothing else:
 Claude Code, Codex and any client that speaks MCP over HTTP connect the same way; [MCP](mcp.md) has the other clients
 and every tool with its class.
 
-## The eight skills
+## The twelve skills
 
 | the person says | skill | what it makes the agent do |
 |---|---|---|
@@ -62,19 +62,62 @@ and every tool with its class.
 | "it stopped working", "no alerts since Tuesday", here is a log | `skills/troubleshoot-node` | Ask for exactly `planetai doctor --json`, `status --json` and twenty lines of logs, plus `sensors --json` for a sensor. Never `.env`; if one arrives, tell them to revoke the bot token. It may read, restart, update and back up; it may not change a threshold, record an action, move the database or edit `.env` without consent. |
 | "connect this to Claude / Codex", "reach it from outside" | `skills/connect-agent` | Get the URL, token and snippet from `planetai agent`. Tailscale, never a port forward, ngrok or a public reverse proxy. Name yourself in every write's `agent` argument. Call `health_check` first, then `status`. |
 | "put our city on the Fab City Index" | `skills/publish-to-index` | Establish the tier first: one node per pilot writes, a home node never does. `planetai cells --json`, and the state must be honest. The writer lives with the Index and needs a per-pilot token issued by hand. See [Federation](federation.md). |
+| "how is the air", "is this normal", "what is going on here" | `skills/read-the-place` | Read in one order: `health_check`, `issues`, `insights`, `context`, `learned`, and only then the fine grain. Say the provenance with the number: measured here, modelled, or a neighbour's. No arithmetic of its own, no cause the node did not name, and the household's names go nowhere else. |
+| "what do I do about it", "did that work?" | `skills/act-on-the-data` | What is asked now (`alerts`, `issues`), what worked in this house before (`learned`), what could be done (`could`), then at most three steps, smallest first, theirs to choose. It records with `act` only in the person's words and comes back to whether it helped. It never makes the node speak and never moves a threshold to quiet an alert. |
+| "where can I get this made / fixed", "we are a fab lab" | `skills/make-it-here` | Call `make`: the fab labs in reach and what this node offers. Start from the need the record shows, ask what they already have, prefer a proven open design named with its licence, match it to the nearest lab that can. Name a lab and link it, never repeat the directory. Says plainly that the fab lab kind of node is decided and not built. |
+| "is there data on our river", "how do other cities do this" | `skills/connect-to-the-commons` | Keep three kinds of knowing apart: measured here, registered in the commons, and what the agent merely knows. Search the registry with `sources`; a source nobody reads is a pack, one nobody filed is a pull request from the person's own account. Nothing about the house goes into a query, a pull request or the agent's own memory. |
 | "I want a pack for my city", "share our pack" | `skills/write-a-pack` | Decide the tier first: a pack for one place is wild, in its own repository, never a fork of this one. Start from a core pack of the same kind; `id` equals the folder; keys go under `secrets:`, never a value. Test with `tools/check_rules.py` and `planetai packs` on the person's node, then list it at fabcity/planetai-wild-packs from their account. See [Packs](packs.md). |
 | you are about to change this repository | `skills/preflight` | `tools/session.sh preflight` first. Your own worktree and your own branch, never the one holding `main`. |
 | you are cutting a release | `skills/release-docs` | Re-read every page of this site against the code, fix what changed, and move each page's checked stamp to the release; `make lint` refuses the release until every page is done. |
 | you are about to end a session that changed this repository | `skills/land` | `tools/session.sh land`: nothing exists only on this machine, and the gates ran. |
 
-The first four are for an agent operating a node, the fifth for one writing a pack with its author, the last three
-for one changing the code. When a document and a skill disagree, the document wins and the skill has a bug.
+The first four are for an agent operating a node, the next four for one helping the people who live with it, the
+ninth for one writing a pack with its author, the last three for one changing the code. The node serves all twelve
+itself: the `guide` tool lists them and hands over each one at the node's own version, so an agent that has only the
+MCP address still has the skills. When a document and a skill disagree, the document wins and the skill has a bug.
+
+## Load the agent into your own tool
+
+`agent/` in the repository is the PLANETAI agent as something you load: who it is, what it remembers from the first
+day, and where its node is. It holds no secret and nothing about any house.
+
+| file | what it is |
+|---|---|
+| `agent/hermes/SOUL.md` | who the agent is and how it speaks, in forty lines. Hermes reads it as the profile's identity; for any other tool, paste it as the system prompt |
+| `agent/MEMORY.md` | seven entries to start from: the order to work in, the rule for `act`, and the rule that nothing about a house goes into an agent's memory. Under Hermes's 2,200 characters |
+| `agent/hermes/distribution.yaml`, `agent/hermes/config.yaml` | a Hermes profile: the node as an MCP server named by two variables, and the skills read in place from your clone |
+
+**Hermes.** With the repository cloned and the two facts from `planetai agent` at hand:
+
+```bash
+hermes profile install ./agent/hermes --name planetai
+cp agent/MEMORY.md ~/.hermes/profiles/planetai/memories/MEMORY.md
+```
+
+Then copy the profile's `.env.EXAMPLE` to `.env` and fill in `PLANETAI_MCP_URL`, `PLANETAI_ADMIN_TOKEN` and
+`PLANETAI_NODE_DIR` (where the clone is), and start it with `hermes -p planetai chat`. It is a profile of its own and
+leaves your default agent as it was. Checked against Hermes 0.19.0: the profile installs, the identity and the seven
+memory entries load, and the skills are found in the clone. No node was on the other end of that check.
+
+To put one skill into an agent you already have, `hermes skills install fabcity/planetai-node/skills/read-the-place`
+works for the four skills about people and place. Hermes scans a skill before it installs it and refuses
+`setup-node`, `connect-agent`, `troubleshoot-node` and `write-a-pack`, which quote an install line and name
+`AGENTS.md`; those four reach Hermes through the clone or through `guide`.
+
+**Claude Code, Claude Desktop, Codex, and anything else that speaks MCP.** Connect as above. The server's own
+instructions tell the agent to call `guide`, and a client that does not show a server's instructions needs one
+sentence from you: "call `guide` first and read the skill that fits." Paste `agent/hermes/SOUL.md` where the tool
+keeps its system prompt if you want the same voice.
+
+**What an agent's memory may hold.** How to work, and what you asked it to do differently. Nothing about the house:
+no coordinates, no room or sensor names, no readings, no alerts, nothing anybody did. The node keeps that itself
+(`learned`) and it stays home, so changing tools loses nothing and a tool's cloud holds nothing.
 
 ## Two ways in
 
 Over MCP, from this machine or anywhere on the tailnet: `http://<node>:8080/mcp` with the header `Authorization:
 Bearer <ADMIN_TOKEN>`. Start with `health_check`, every failing check names its fix. A person driving an agent gets
-all twenty-one tools, because somebody reads what it proposes; [MCP](mcp.md) lists them.
+all twenty-six tools, because somebody reads what it proposes; [MCP](mcp.md) lists them.
 
 A shell on the node, for what needs Docker or git:
 
@@ -91,7 +134,7 @@ An agent with no shell tells the person which one to run.
 ## A local model may already be running
 
 `planetai agent local` puts Ollama on the node and a loop that answers the household on Telegram. That model gets the
-17 `read` and `act` tools and shows up in the audit trail as `local-model/<rung>`. A remote agent is not alone on the
+22 `read` and `act` tools and shows up in the audit trail as `local-model/<rung>`. A remote agent is not alone on the
 node, so it reads the alerts and the actions before acting, and does not undo what the household's own model did
 without asking. See [The bot](bot.md).
 

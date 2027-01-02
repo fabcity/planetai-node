@@ -1,6 +1,6 @@
 # Start here: what the person in front of you is asking for
 
-Eight situations bring somebody to this repository with an agent. Find theirs in the first column, read
+Twelve situations bring somebody to this repository with an agent. Find theirs in the first column, read
 that skill, then do the third column. If none of them fits, read the rest of this file — it is written
 for an agent already inside a running node.
 
@@ -10,6 +10,10 @@ for an agent already inside a running node.
 | "it stopped working", "no alerts since Tuesday", here is a log | `skills/troubleshoot-node/SKILL.md` | Ask for `planetai doctor --json`, `status --json` and twenty lines of logs. Never `.env`. |
 | "connect this to Claude / Codex / my agent", "how do I reach it from outside?" | `skills/connect-agent/SKILL.md` | Get the URL and token from `planetai agent`. Tailscale, never a port forward. |
 | "put our city on the Fab City Index", "how do we publish cells?" | `skills/publish-to-index/SKILL.md` | Establish the tier first. One node per pilot writes; a home node never does. |
+| "how is the air?", "is this normal?", "what is going on here?" | `skills/read-the-place/SKILL.md` | `health_check`, `issues`, `insights`, in that order. Say where each number came from. No arithmetic of your own. |
+| "what do I do about it?", "did that work?" | `skills/act-on-the-data/SKILL.md` | What is asked, what worked here before, what could be done; then one step, theirs to choose. `act` only in their words. |
+| "where can I get this made or fixed?", "we are a fab lab" | `skills/make-it-here/SKILL.md` | Call `make`. Name a lab and link it; never repeat the directory. The fab lab kind of node is decided, not built. |
+| "is there data on our river?", "how do other cities do this?" | `skills/connect-to-the-commons/SKILL.md` | Call `sources`. Keep measured here, registered elsewhere and what you merely know apart, out loud. |
 | "I want a pack for my city", "add this sensor / source / threshold", "share our pack" | `skills/write-a-pack/SKILL.md` | A pack for one place is wild: its own repository, listed at fabcity/planetai-wild-packs. Never a fork of this repository, never a folder in `packs/` here. |
 | you are about to change this repository — any task, any size | `skills/preflight/SKILL.md` | `tools/session.sh preflight` first. Your own worktree, your own branch; never the one holding `main`. |
 | you are cutting a release, or `make lint` says a docs page was "checked against" an older release | `skills/release-docs/SKILL.md` | Re-read every page of the docs site against the code, fix it, then move its `<!-- checked: vX -->` stamp. Never move a stamp on a page you did not read. |
@@ -35,7 +39,7 @@ is that a node needs none of it. The loop appears in the audit trail as `local-m
 
 **That local model gets `read` and `act` only.** It cannot change a setting, run a pack's code, or make the node
 message the household by itself — `app/tool_classes.py` is the table and `app/agent_loop.py` derives the allow-list
-from it: seventeen of the twenty-one. You, a remote agent driven by a person, have all twenty-one; the difference is
+from it: twenty-two of the twenty-six. You, a remote agent driven by a person, have all twenty-six; the difference is
 that somebody is reading what you propose. If you are a remote agent, you are not alone on this node; read `alerts`
 and the actions before acting, and do not undo what the person's local model did without asking.
 
@@ -48,8 +52,8 @@ tool result are scrubbed of coordinates, sensor and station names, sensor ids an
 is kept anywhere, a log line included. If you change `app/ask.py` or `agent_loop.pane`, `tests/test_ask.py` holds you to
 all three. The Telegram loop scrubs the same way (`app/scrub.py`) for any model outside the network, and does not ask
 that model when it cannot read the node's names.
-`learned` is offered only to a request carrying the household's token or from this machine, and never
-to the Wall, whose narration (`prompt: wall`) reads its own short list of facts anyone may read, not the pane's context.
+`learned`, `insights` and `could` are offered only to a request carrying the household's token or from this machine,
+and never to the Wall, whose narration (`prompt: wall`) reads its own short list of facts anyone may read, not the pane's context.
 
 **`act` needs the person's own words.** It has no default `note` and refuses a placeholder. ρ is the share of act-level
 alerts a human answered, and a row written without anything a human said is a model measuring itself. If somebody told
@@ -60,12 +64,15 @@ you they did a thing, record what they told you. If they did not, ask.
 **MCP**, from anywhere on the tailnet or from this machine: `http://<node>:8080/mcp`, header
 `Authorization: Bearer <ADMIN_TOKEN>`. Pass your name in every write tool's `agent` argument so the audit trail knows
 who acted (`act` writes it as the action's `actor`, `settings_set` forwards it to the API as `X-Agent`, and
-`report_now` and `run_pack_script` record no name; the header on `/mcp` itself is not read). Twenty-one tools:
+`report_now` and `run_pack_script` record no name; the header on `/mcp` itself is not read). Twenty-six tools:
 `status`, `health_check`, `issues` (how the place is doing, in the household's own words), `sensors`,
 `context` (sea, weather, satellite air, land), `readings`, `report_latest`,
 `report_now`, `report_bundle`, `history`, `alerts`, `act`, `settings_get`, `settings_set`, `packs`, `cells`, `series`,
-`export_day`, `learned` (what worked here, what is usual, and the diary; only while models stay home), `run_pack_script`,
-`maintenance`. Start with `health_check`; every failing check names its fix, and its `sources` says which of the
+`export_day`, `learned` (what worked here, what is usual, and the diary; only while models stay home), `insights` (what the
+record says when its numbers are read together), `could` (what could be done: the node's ideas and each pack's
+sentences, never the household's own), `make` (the fab labs in reach and what this node offers), `sources` (the
+open-data registry, searched), `guide` (the skills above, served by the node at its own version), `run_pack_script`,
+`maintenance`. Start with `health_check`, then `guide`; every failing check names its fix, and its `sources` says which of the
 node's fundamental sources is not running yet and the one thing to do.
 
 **A shell on the node**, for what needs Docker or git:

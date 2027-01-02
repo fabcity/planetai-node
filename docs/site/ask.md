@@ -62,7 +62,7 @@ draws, the routes it reads, the pack that drew it, and a link to the section it 
 
 | class | tools | in the pane |
 |---|---|---|
-| `read` | `status`, `health_check`, `sensors`, `context`, `readings`, `report_latest`, `history`, `alerts`, `packs`, `cells`, `issues`, `series` | run, through `/mcp` as `dashboard-chat` |
+| `read` | `status`, `health_check`, `sensors`, `context`, `readings`, `report_latest`, `history`, `alerts`, `packs`, `cells`, `issues`, `series`, `make`, `sources`, `guide` | run, through `/mcp` as `dashboard-chat` |
 | `act` | `act` | not run: a card with the page's own **I did this** form |
 | `admin` | `settings_set`, `run_pack_script`, `maintenance`, `report_now` | not run: a card, or a sentence naming where it is done |
 | `page` | `place_report` | not run: a button that opens the Place report, Paper unless you asked for Screen |
@@ -70,7 +70,8 @@ draws, the routes it reads, the pack that drew it, and a link to the section it 
 `settings_get`, `report_bundle` and `export_day` are read tools the pane is never given: it can be open on a wall at
 `SHARE_LEVEL=open`, and the person typing is not always the person who set the node up. `learned` is given only to a
 request carrying the admin or act token, or coming from this machine, and never to the Wall's narration, because what
-the house learned stays with the house. `place_report` is given to the same requests, because the report draws the
+the house learned stays with the house. `insights` and `could` are given to the same requests and no others: a tool
+asks the node from this machine and is answered as the household is, with the house's own figures. `place_report` is given to the same requests, because the report draws the
 map of the house. It is the pane's own and not on `/mcp`: it opens a view of the page, and the model never makes the
 PDF.
 

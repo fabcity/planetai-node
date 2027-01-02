@@ -2644,7 +2644,7 @@ What answers without a token depends on SHARE_LEVEL, which the household sets. A
 
 ## Work with it
 
-- POST /mcp: the node's twenty-one tools over MCP (streamable HTTP). Needs `Authorization: Bearer <ADMIN_TOKEN>`,
+- POST /mcp: the node's twenty-six tools over MCP (streamable HTTP). Needs `Authorization: Bearer <ADMIN_TOKEN>`,
   which `planetai ui` prints on the machine itself. Every write an agent makes is recorded under its name, and
   `act` needs the person's own words: an agent may draft, a person acts.
 

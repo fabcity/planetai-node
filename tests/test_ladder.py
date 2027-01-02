@@ -72,7 +72,7 @@ assert set(S.CHOICES["AGENT_PREFER"]) == {"private", "fallback", "strongest"}, "
 # The model is a client of this node, not a component of it.
 #
 # Stage 1's trigger has not fired, the 9 September benchmark memo retired "local AI over your own data"
-# as a claim, and the agent surface is twenty-one tools including settings_set and run_pack_script. What the
+# as a claim, and the agent surface is twenty-six tools including settings_set and run_pack_script. What the
 # unattended model on the box may reach is therefore a decision, and this is where it is held.
 import types  # noqa: E402 — already imported above; named again because this block stands on its own
 import tool_classes as TC  # noqa: E402
@@ -96,8 +96,8 @@ for bad in ADMIN:
 assert "act" in menu and "issues" in menu, "read and act must still be there; this is a subset, not a lockout"
 
 # 3. nothing was removed from the MCP surface. A keeper in Claude Desktop over the tailnet still has all
-#    twenty-one, which is the case the surface was built for.
-assert len(TC.TOOL_CLASS) == 21, len(TC.TOOL_CLASS)
+#    twenty-six, which is the case the surface was built for.
+assert len(TC.TOOL_CLASS) == 26, len(TC.TOOL_CLASS)
 
 # 4. rho is built out of what people said, so a model may not write a row without it. The placeholders
 #    are the strings this repository itself used where a human's sentence belongs.

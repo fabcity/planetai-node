@@ -111,7 +111,7 @@ to one you will recognise, because every write the agent makes is logged under i
 block carries the node's tailnet address.
 
 It worked when the agent calls `health_check` and `status` and tells you the node's name and its last poll. An agent
-you drive gets twenty-one tools, and its `act` tool records what a person did, in their own words.
+you drive gets twenty-six tools, and its `act` tool records what a person did, in their own words.
 
 Deeper: [Bring your own agent](agents.md), [MCP server and tools](mcp.md).
 

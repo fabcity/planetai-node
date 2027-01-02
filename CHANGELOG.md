@@ -13,6 +13,20 @@ board.
   thing. A phone opening `/` stays on the new page. If you shared a public link, share it as `/ui?layout=doors#wall` and
   `/ui?layout=doors#place/report` for now, see [Sharing](docs/site/sharing.md#a-public-link-for-the-report-and-the-wall).
 
+- **2 Jan: an agent can now help you with the place, and not only with the node.** Until today an agent you connected
+  could install the node, mend it and read its numbers. Now it can also read what your node already works out and only
+  its own page could show: what the record says when the numbers are read together (`insights`), what could be done
+  about it (`could`), the fab labs in reach and what you offer to lend or give (`make`), and the open-data registry for
+  any city (`sources`). Five new tools, all of them read: none changes anything, and the sentences you wrote yourself
+  are not handed over. Four new skills tell an agent how to use them: reading the place, going from the data to
+  something done, getting a thing made or mended nearby, and reaching what other cities and the open data know. Your
+  node now carries its skills itself, so an agent that has only its address asks `guide` and is handed the right one.
+  And `agent/` holds the agent to load into Hermes or another tool: who it is, what it remembers from the first day,
+  and the rule that nothing about your house goes into an agent's memory. `planetai agent` lists it all. The ask box
+  on a wall gets `make`, `sources` and `guide`; `insights` and `could` only with your token. A model on your own
+  machine gets twenty-two of the twenty-six tools, as it got seventeen of twenty-one. The fab lab kind of node is
+  still to be built, and the skill says so. See [Bring your own agent](docs/site/agents.md#load-the-agent-into-your-own-tool)
+  and [MCP](docs/site/mcp.md#the-tools).
 - **2 Jan: Node starts with what you came for.** At home it opens on the two places your readings can go, Home Assistant
   and a community node, with what each one gets, gives back and costs. Both stay off until you turn them on. If you look
   after a community node, it opens on who sends to it and how the machine is running. If you are visiting one, the tab is

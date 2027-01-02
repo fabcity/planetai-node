@@ -1,6 +1,6 @@
 ---
 name: connect-agent
-description: Give a person's own agent the node's twenty-one MCP tools, over their tailnet, without opening a port to the internet.
+description: Give a person's own agent the node's twenty-six MCP tools, over their tailnet, without opening a port to the internet.
 ---
 
 # Connecting an agent to a node
@@ -19,7 +19,7 @@ the node's own name in it. Those three facts are the whole configuration. Never 
 one into a file you will commit.
 
 Read `AGENTS.md` before the first call. It is the operating manual for whatever you connect, and it lists
-the twenty-one tools.
+the twenty-six tools.
 
 ## The answer is Tailscale, not a port forward
 

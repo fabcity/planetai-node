@@ -8,7 +8,7 @@
 > people and the other living things around it. Raw readings stay on the machine. Apache-2.0 today, AGPL-3.0-or-later once every contributor has consented; beta.
 > Documentation: https://planetai.fab.city/docs/ · programme: https://planetai.fab.city/
 
-The node is also an MCP server with twenty-one tools. If you are an agent working for somebody, start with
+The node is also an MCP server with twenty-six tools. If you are an agent working for somebody, start with
 AGENTS.md: its first section routes you to the skill for what they are actually asking. Raw URLs below are
 the files themselves.
 
@@ -24,11 +24,21 @@ the files themselves.
 - [skills/setup-node/SKILL.md](https://raw.githubusercontent.com/fabcity/planetai-node/main/skills/setup-node/SKILL.md): installing a node with somebody, from the preflight check to the first alert on their phone.
 - [skills/troubleshoot-node/SKILL.md](https://raw.githubusercontent.com/fabcity/planetai-node/main/skills/troubleshoot-node/SKILL.md): diagnosing a node that is broken, quiet, or lying — what to ask for, and what never to ask for.
 - [skills/connect-agent/SKILL.md](https://raw.githubusercontent.com/fabcity/planetai-node/main/skills/connect-agent/SKILL.md): giving your own agent the node's MCP tools over a tailnet, without opening a port.
+- [skills/read-the-place/SKILL.md](https://raw.githubusercontent.com/fabcity/planetai-node/main/skills/read-the-place/SKILL.md): reading a place from its node — the order to read in, how much each number can carry, and what the node cannot see.
+- [skills/act-on-the-data/SKILL.md](https://raw.githubusercontent.com/fabcity/planetai-node/main/skills/act-on-the-data/SKILL.md): from what the node shows to something a person does — what is asked, what worked here before, one step, and recording it in their words.
+- [skills/make-it-here/SKILL.md](https://raw.githubusercontent.com/fabcity/planetai-node/main/skills/make-it-here/SKILL.md): turning a need into something made, mended or borrowed nearby — the fab labs in reach, the node's offers, and a lab running a node of its own.
+- [skills/connect-to-the-commons/SKILL.md](https://raw.githubusercontent.com/fabcity/planetai-node/main/skills/connect-to-the-commons/SKILL.md): the open-data registry for any city, other nodes and the Index — and keeping what is measured here apart from what is known elsewhere.
 - [skills/publish-to-index/SKILL.md](https://raw.githubusercontent.com/fabcity/planetai-node/main/skills/publish-to-index/SKILL.md): the tier contract for writing cells to the Fab City Index, and why most nodes never do.
 - [skills/write-a-pack/SKILL.md](https://raw.githubusercontent.com/fabcity/planetai-node/main/skills/write-a-pack/SKILL.md): writing a pack for somebody's place, testing it on their node, and sharing it as a wild pack without forking this repository.
 - [skills/preflight/SKILL.md](https://raw.githubusercontent.com/fabcity/planetai-node/main/skills/preflight/SKILL.md): the first minute of a session that will change this repository — where main is, what is open, what is red.
 - [skills/release-docs/SKILL.md](https://raw.githubusercontent.com/fabcity/planetai-node/main/skills/release-docs/SKILL.md): bringing the docs site up to a release — every page re-read against the code, its checked stamp moved.
 - [skills/land/SKILL.md](https://raw.githubusercontent.com/fabcity/planetai-node/main/skills/land/SKILL.md): the last minute — nothing exists only on this machine, and the gates ran rather than were assumed.
+
+## The agent, to load into your own tool
+
+- [agent/hermes/SOUL.md](https://raw.githubusercontent.com/fabcity/planetai-node/main/agent/hermes/SOUL.md): who the PLANETAI agent is and how it speaks; a Hermes profile's identity, or a system prompt anywhere else.
+- [agent/MEMORY.md](https://raw.githubusercontent.com/fabcity/planetai-node/main/agent/MEMORY.md): seven entries an agent starts from, and the rule that nothing about a house goes into an agent's memory.
+- [docs/site/agents.md](https://raw.githubusercontent.com/fabcity/planetai-node/main/docs/site/agents.md): connecting an agent step by step, the twelve skills, and loading the agent into Hermes or another tool.
 
 ## Getting a node running
 
@@ -49,7 +59,7 @@ the files themselves.
 - [docs/site/dashboard.md](https://raw.githubusercontent.com/fabcity/planetai-node/main/docs/site/dashboard.md): the five doors `/` opens (Now, Place, Data, Node, Wall), Set up, the phone page, and the classic dashboard at `?layout=classic`.
 - [docs/GUI.md](https://raw.githubusercontent.com/fabcity/planetai-node/main/docs/GUI.md): the classic dashboard's six views and what each one is for.
 - [docs/site/ask.md](https://raw.githubusercontent.com/fabcity/planetai-node/main/docs/site/ask.md): the dashboard's ask pane — which model answers and where it runs, what it may read, and why it changes nothing.
-- [docs/site/mcp.md](https://raw.githubusercontent.com/fabcity/planetai-node/main/docs/site/mcp.md): the twenty-one MCP tools, which are read, act or admin, and how a write names who made it.
+- [docs/site/mcp.md](https://raw.githubusercontent.com/fabcity/planetai-node/main/docs/site/mcp.md): the twenty-six MCP tools, which are read, act or admin, and how a write names who made it.
 - [docs/MODELS.md](https://raw.githubusercontent.com/fabcity/planetai-node/main/docs/MODELS.md): the local models a node can run, and why it needs none of them.
 - [docs/SPEC_learn.md](https://raw.githubusercontent.com/fabcity/planetai-node/main/docs/SPEC_learn.md): what the node learns from its own record — what worked, what is usual, the diary, who is in the house — and why none of it leaves.
 - [docs/SPEC_eyes.md](https://raw.githubusercontent.com/fabcity/planetai-node/main/docs/SPEC_eyes.md): pictures the household adds or sends to the bot, kept on storage it picks and described by an image model on the machine.

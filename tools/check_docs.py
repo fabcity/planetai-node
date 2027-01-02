@@ -221,10 +221,12 @@ for doc in DOCS:
         if abs(got - app_lines) > max(200, app_lines * 0.2):
             errs.append(f"{doc}: claims about {got} lines but app/ has {app_lines}")
 # the MCP tool count is quoted in words in three places and drifted from fifteen to seventeen without anyone noticing
-WORDS = {"fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20}
+WORDS = {"fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20,
+         "twenty-one": 21, "twenty-two": 22, "twenty-three": 23, "twenty-four": 24, "twenty-five": 25, "twenty-six": 26,
+         "twenty-seven": 27, "twenty-eight": 28, "twenty-nine": 29, "thirty": 30}
 n_tools = len(re.findall(r"^@mcp\.tool\(\)", open("app/agent.py").read(), re.M))
 for f in ("AGENTS.md", "docs/DEVELOPING.md", "bin/planetai"):
-    for w in re.findall(r"\b([A-Za-z]+) tools\b", open(f).read()):
+    for w in re.findall(r"\b([A-Za-z-]+) tools\b", open(f).read()):
         w = w.lower()
         if w in WORDS and WORDS[w] != n_tools:
             errs.append(f"{f}: says {w} tools; app/agent.py defines {n_tools}")

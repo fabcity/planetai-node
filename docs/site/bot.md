@@ -48,10 +48,10 @@ Telegram opens a page from a button in a private chat only, and so does a node w
 
 ## What the model is given
 
-The loop hands the model 17 of the node's 21 MCP tools, the `read` ones and `act`. It cannot change a setting, run a
+The loop hands the model 22 of the node's 26 MCP tools, the `read` ones and `act`. It cannot change a setting, run a
 pack's code, or make the node message the household by itself. Each time it opens a session the log says "tools
 withheld from the local model (admin): maintenance, report_now, run_pack_script, settings_set". Every rung gets the
-same 17, local, remote or online. A person driving an agent over the tailnet still has all 21 ([MCP](mcp.md)).
+same 22, local, remote or online. A person driving an agent over the tailnet still has all 26 ([MCP](mcp.md)).
 
 `act` needs the person's own words. The tool refuses `acted`, `done`, `ok` or another placeholder as the note and
 tells the model to ask.

@@ -12,7 +12,9 @@ shell runs it, an agent without one tells the person.
 from __future__ import annotations
 
 import json
+import math
 import os
+import re
 import subprocess
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -33,7 +35,11 @@ mcp = MCPServer(
         f"You are operating PLANETAI node '{NODE}': a small computer that connects everything measuring one place, from "
         "sensors on the wall to satellites overhead, decides where it stands, and tells the people there what to do. Raw readings never leave it. Your job is to keep it "
         "healthy and useful: read status, check alerts, record actions people took (that is how the node measures "
-        "itself), adjust settings when asked, and report plainly. Never expose tokens. Prefer one clear sentence to a list."
+        "itself), adjust settings when asked, and report plainly. Never expose tokens. Prefer one clear sentence to a list. "
+        "Start with `health_check`. Then call `guide` with no argument: it lists the skills this node carries, one for "
+        "each thing a person asks (what is going on here, what to do about it, where to make or mend something, what "
+        "the rest of the network knows), and `guide` with a name hands you that skill. Read the skill before you answer. "
+        "Every number you say comes from a tool; every act you record is in the person's own words."
     ),
 )
 
@@ -202,6 +208,181 @@ def learned(query: str = "", scale: str = "") -> dict:
         return {"results": [{k: x.get(k) for k in ("source", "scale", "label", "text")} for x in r.json().get("results", [])]}
     return {"learnings": [{k: x.get(k) for k in ("key", "kind", "status", "statement", "n", "checked_at", "for_whom")}
                           for x in r.json().get("learnings", [])]}
+
+
+@mcp.tool()
+def insights() -> dict:
+    """What the node's own record says when its numbers are read together (GET /insights): how many hours the air was
+    over its line, the street against the house, the hours of the day the dust comes, how many alerts were answered,
+    and what a pack adds. Each is a sentence the node wrote, with its figure and where it came from; one the record
+    is too short for is left out, and that is not a zero. Quote the sentence. The arithmetic is the node's, never
+    yours: a figure that is not here is a figure you do not have."""
+    return _get("/insights")
+
+
+def _say(words) -> str:
+    """A sentence kept in three languages, in English: an agent says it to the person in theirs."""
+    return (words.get("en") or "") if isinstance(words, dict) else str(words or "")
+
+
+@mcp.tool()
+def could(layer: str = "") -> dict:
+    """What could be done here, as the node and its packs put it (GET /could). `ideas` are the avenues the node worked
+    out from its own reading of the place: a title, why, and a first step small enough to do this week, each tied to
+    a layer. `layers` holds, for every layer the node keeps, the sentences its pack wrote for it and the condition
+    each waits for (`when`; none means always). Pass `layer` for one of them. `read` is the day somebody in the house
+    read that sentence on the report, or null.
+
+    These are the node's words and the packs', and you offer them as that: an idea is not an alert, nobody is asked
+    to answer it, and it moves no rho. The sentences a household wrote for itself are not handed over; `kept_home`
+    counts them. Use this before you suggest anything of your own, and say which are yours."""
+    r = httpx.get(API + "/could", headers=_admin_headers("agent"), timeout=60)
+    r.raise_for_status()
+    body, kept_home, out = r.json(), 0, []
+    for lay in body.get("layers", []):
+        if layer and lay.get("key") != layer:
+            continue
+        rows = []
+        for s in lay.get("sentences", []):
+            if s.get("own") or s.get("changed"):          # the household's own words: they stay on the machine
+                kept_home += 1
+            elif not s.get("off"):
+                rows.append({"id": s.get("id"), "say": _say(s.get("say")), "when": s.get("when") or [], "read": s.get("read")})
+        if rows:
+            out.append({"layer": lay.get("key"), "name": _say(lay.get("name")), "pack": lay.get("pack"), "sentences": rows})
+    if layer and not out and layer not in {x.get("key") for x in body.get("layers", [])}:
+        return {"error": f"this node keeps no layer {layer!r}", "layers": sorted(x.get("key") for x in body.get("layers", []))}
+    ideas = [{"id": i.get("id"), "layer": i.get("layer"), "title": _say(i.get("title")), "why": _say(i.get("why")),
+              "first_step": _say(i.get("first_step")), "read": i.get("read")}
+             for i in body.get("ideas", []) if not layer or i.get("layer") == layer]
+    return {"ideas": ideas, "layers": out, "kept_home": kept_home}
+
+
+def _km(lat: float, lon: float, lat2: float, lon2: float) -> int:
+    """Whole kilometres between two points, as packs/make stores a lab's distance."""
+    p, q = math.radians(lat), math.radians(lat2)
+    h = math.sin((q - p) / 2) ** 2 + math.cos(p) * math.cos(q) * math.sin(math.radians(lon2 - lon) / 2) ** 2
+    return round(2 * 6371.0088 * math.asin(math.sqrt(h)))
+
+
+LABS_OFF = ("no lab is listed: the make pack is off, or none stands inside MAKE_RADIUS_KM. It reads the fablabs.io "
+            "directory, which is not openly licensed, so a person turns it on (MAKE_ENABLED=1 with PACKS_ALLOW_CODE=1) "
+            "after reading packs/make/README.md")
+
+
+@mcp.tool()
+def make() -> dict:
+    """Where something can be made, mended, borrowed or given near this node. `labs` are the active fab labs inside
+    the make pack's radius, nearest first: name, whole kilometres from here, city, what each says it can do
+    (`capabilities`) and its own page. `offers` is what this house or lab itself publishes to lend or give (GET
+    /offers), each with the link that asks for it through the node's bot.
+
+    Use it when an answer should end with somewhere to go: a filter to build, a sensor to mount, a thing to repair.
+    A lab in the directory is a place with a name; whether it is open this week is on its own page, and you say so.
+    The directory is not openly licensed: name the lab and link to it, and do not repeat its description. Nothing
+    here is a reading, and a lab never makes a cell or an alert."""
+    lat, lon = float(os.getenv("NODE_LAT", 0) or 0), float(os.getenv("NODE_LON", 0) or 0)
+    labs = []
+    for r in _get("/sensors"):
+        if r.get("kind") != "facility":
+            continue
+        m = r.get("meta") or {}
+        km = _km(lat, lon, r["lat"], r["lon"]) if (lat or lon) and r.get("lat") is not None and r.get("lon") is not None else None
+        labs.append({"name": r.get("name"), "km": km, "city": m.get("city"), "country": m.get("country_code"),
+                     "kind": m.get("kind_name"), "capabilities": m.get("capabilities") or [], "url": m.get("url"),
+                     "directory": m.get("registry_slug"), "snapshot": m.get("snapshot")})
+    labs.sort(key=lambda x: (x["km"] is None, x["km"] or 0, x["name"] or ""))
+    out: dict = {"labs": labs}
+    if not labs:
+        out["labs_note"] = LABS_OFF
+    try:
+        o = _get("/offers")
+        out["offers"] = {"contact": o.get("contact"), "cell": o.get("cell"), "things": o.get("offers") or []}
+    except httpx.HTTPStatusError:       # the things pack is not loaded on this node: no route, no offers
+        out["offers"] = None
+        out["offers_note"] = "this node publishes no offers: the things pack is not loaded (`packs` lists what is)"
+    return out
+
+
+SOURCE_FIELDS = ("slug", "name", "status", "cell", "places", "license", "auth", "url", "api", "adapter")
+
+
+@mcp.tool()
+def sources(query: str = "", pillar: str = "", scale: str = "", place: str = "", status: str = "", limit: int = 12) -> dict:
+    """The network's registry of what can be measured (fabcity/awesome-fabcity-data, as this node carries it): every
+    open source somebody filed and verified, for any place, with its licence, whether it needs a key, the Index
+    cell it could fill and the pack that already reads it (`adapter`, absent when none does). This is how a node reaches past what it
+    measures: "is there open data on water quality for Barcelona", "what could fill Social|City here".
+
+    `query` is a few words matched against name, description, tags and places ('groundwater', 'noise barcelona');
+    `pillar` is environmental, social, economic or governance; `scale` is community, city, region, bioregion or planet; `place`
+    is a city the entry names; `status` is the registry's own word (live, candidate, stale, deprecated, paywalled,
+    planned). Returns the `limit` best of `count`, and the registry's commit and the day it was synced: it is a
+    snapshot, and a source may have moved since. A candidate is verified and unread: no node has run it. Adding one
+    to a node is a pack (`guide('write-a-pack')`), and filing a new one is a pull request upstream."""
+    params = {k: v for k, v in (("pillar", pillar), ("scale", scale), ("status", status)) if v}
+    body = httpx.get(API + "/sources", params=params, headers={"X-Agent": "agent"}, timeout=30)
+    if body.status_code == 503:
+        return {"error": body.json().get("detail")}
+    body.raise_for_status()
+    body = body.json()
+    words = [w for w in re.findall(r"[a-z0-9]+", query.lower()) if len(w) > 1]
+    want = place.lower().strip()
+    hits = []
+    for e in body.get("sources", []):
+        if want and want not in [str(p).lower() for p in (e.get("places") or []) + (e.get("pilot_relevance") or [])]:
+            continue
+        head = " ".join(str(e.get(k) or "") for k in ("name", "slug")).lower()
+        rest = " ".join([str(e.get("description") or ""), " ".join(map(str, e.get("tags") or [])),
+                         " ".join(map(str, e.get("places") or []))]).lower()
+        found = [w for w in words if w in head or w in rest]
+        if words and len(found) * 2 < len(words) + (len(words) > 2):      # most of the words, as GET /docs/search asks
+            continue
+        score = sum(3 * (w in head) + (w in rest) for w in found) + (e.get("status") == "live")
+        row = {k: e.get(k) for k in SOURCE_FIELDS if e.get(k) not in (None, "", [])}
+        row["description"] = " ".join(str(e.get("description") or "").split())[:280]
+        hits.append((score, row))
+    hits.sort(key=lambda x: (-x[0], x[1].get("slug") or ""))
+    return {"registry": body.get("registry"), "count": len(hits),
+            "sources": [h for _, h in hits[:min(max(int(limit), 1), 40)]]}
+
+
+SKILLS_DIR = Path(os.getenv("SKILLS_DIR", "/app/skills"))
+SKILLS_RAW = "https://raw.githubusercontent.com/fabcity/planetai-node/main/skills/{name}/SKILL.md"
+
+
+def _skill_head(text: str) -> dict:
+    """The frontmatter of a SKILL.md: name and description, one line each (tools/check_docs.py holds them to that)."""
+    m = re.match(r"---\n(.*?)\n---\n", text, re.S)
+    return dict(re.findall(r"^(name|description):\s*(.+)$", m.group(1), re.M)) if m else {}
+
+
+@mcp.tool()
+def guide(skill: str = "") -> dict:
+    """The skills this node carries: how to do each thing a person asks of a PLANETAI agent, written for an agent
+    and kept with the node's own version, so they describe the tools this node actually has. With no argument,
+    the list: each skill's name and when to use it. With a name, the whole skill. Read the one that fits BEFORE you
+    answer or call a write tool. `read-the-place` for "what is going on here", `act-on-the-data` for "what do I do
+    about it", `make-it-here` for making, mending and fab labs, `connect-to-the-commons` for what the rest of the
+    network and the open data know, `troubleshoot-node` when the node itself is wrong. When a skill and a document
+    disagree, the document wins."""
+    found = {}
+    for f in sorted(SKILLS_DIR.glob("*/SKILL.md")):
+        try:
+            found[f.parent.name] = f.read_text(encoding="utf-8")
+        except OSError:
+            continue
+    if not found:
+        return {"error": f"this node carries no skills folder ({SKILLS_DIR}): it was installed before v0.96, and "
+                         "`planetai update` brings them", "read_instead": SKILLS_RAW.format(name="<name>"),
+                "start_at": "https://raw.githubusercontent.com/fabcity/planetai-node/main/AGENTS.md"}
+    name = Path(skill).name if skill else ""
+    if not name:
+        return {"version": os.getenv("NODE_VERSION", ""),
+                "skills": [{"name": n, "when": _skill_head(t).get("description", "")} for n, t in found.items()]}
+    if name not in found:
+        return {"error": f"no skill named {name!r}", "skills": sorted(found)}
+    return {"skill": name, "version": os.getenv("NODE_VERSION", ""), "text": found[name]}
 
 
 @mcp.tool()

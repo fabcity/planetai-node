@@ -366,7 +366,9 @@ def _sse(event: str, data: dict) -> str:
 # carrying the household's own token (admin or act) or this machine itself, and never to the Wall, which is read by
 # whoever walks past. /ask is on the SHARE_LEVEL=open allowlist, so without this a stranger on the network could ask
 # the pane what the household did and when.
-HOUSE_TOOLS = frozenset({"learned", "place_report"})   # the report draws the house's map, which only the token shows (SPEC_place_report §6)
+# `insights` and `could` are the household's for the same reason: the MCP tool asks the node from this machine, so it
+# is answered as the household is (the house's own figures, and sentences GET /could gives only with a token).
+HOUSE_TOOLS = frozenset({"learned", "place_report", "insights", "could"})   # the report draws the house's map, which only the token shows (SPEC_place_report §6)
 
 
 def _house(request: Request) -> bool:
