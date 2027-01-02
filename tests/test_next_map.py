@@ -31,7 +31,7 @@ class FakeMap {
   zoomIn() { this.did.push('in'); } zoomOut() { this.did.push('out'); } fitBounds(b) { this.did.push(['fit', b]); }
   jumpTo() {} getCenter() { return {lng: 0, lat: 0}; } getZoom() { return this.zoom; }
   unproject([x]) { return {lng: x / 1e5, lat: -21.5}; } queryRenderedFeatures() { return this.hit || []; }
-  getCanvas() { return new El(); } resize() {} remove() { this.gone = true; }
+  getCanvas() { return new El(); } resize() { this.did.push('resize'); } remove() { this.gone = true; }
 }
 globalThis.maplibregl = {Map: FakeMap};
 const sent = globalThis.fetch;   /* the stub answers by path alone, so the address goes with the call */
@@ -74,6 +74,7 @@ const $ = id => document.getElementById(id);
 const press = (act, v) => { const t = new El(); t.dataset.do = act; if (v !== undefined) t.dataset.v = v; t.closest = () => t;
   for (const f of $('nx-map').on.click || []) f({target: t, preventDefault() {}}); };
 const tick = async () => { for (let i = 0; i < 30; i++) await new Promise(r => setImmediate(r)); };
+const unlock = async () => { $('nx-admin').value = 'another word'; for (const f of $('nx-unlock').on.submit) f({preventDefault() {}}); await tick(); };
 const shown = () => ['meta', 'empty', 'missing', 'keys', 'legend', 'panel', 'credit', 'scale'].map(n => $('nx-map-' + n).innerHTML + $('nx-map-' + n).textContent).join('\n');
 const boot = async (hash = '#map') => { HISTORY[0] = hash; await fire('DOMContentLoaded'); await tick(); };
 """
@@ -186,7 +187,7 @@ def test_measure_points_are_sent_to_the_node():
 
 
 def test_a_token_is_needed_and_said():
-    said = node("ANSWERS['place/geojson'] = 401; ANSWERS['geo/rings'] = 401; ANSWERS['geo/grid'] = 401; await boot(); out(shown() + MADE.length);")
+    said = node("ANSWERS['place/geojson'] = 401; ANSWERS['geo/rings'] = 401; ANSWERS['geo/grid'] = 401; ANSWERS.wall = ANSWERS['ground/meta'] = 401; await boot(); out(shown() + MADE.length);")
     assert "Press unlock" in said and said.endswith("0"), said
 
 
@@ -264,7 +265,7 @@ def test_the_empty_pane_has_the_box_while_the_map_is_fetched():
 
 
 def test_the_empty_pane_waits_for_the_nodes_own_cell_too():
-    before, after = node("""let land; const own = ANSWERS['geo/grid']; ANSWERS['geo/grid'] = () => new Promise(r => { land = () => r(own); });
+    before, after = node("""let land, give; const own = ANSWERS['geo/grid']; ANSWERS['geo/grid'] = () => new Promise(r => { land = () => r(own); }); ANSWERS.wall = () => new Promise(r => { give = () => r(WALL); });
       await boot(); const pane = () => [$('nx-map-empty').innerHTML, $('nx-map-frame').hidden]; const a = pane(); land(); await tick(); out([a, pane()]);""")
     assert "Asking the node for its map." in before[0] and before[1] is True, before
     assert after == ["", False], after
@@ -369,26 +370,24 @@ def test_a_refusal_takes_off_the_page_what_the_token_gave():
       const a = now(); for (const p of ['place/kilometre', 'place/maps', 'questions']) ANSWERS[p] = 'down'; await again(); const b = now();
       for (const p of ['place/kilometre', 'place/maps', 'questions']) ANSWERS[p] = 403; await again(); out([a, b, now()]);""")
     assert before[:6] == [2, 1, 1, 1, 1, True] and down == before, (before, down)
-    assert shut[:6] == [0, 0, 1, 1, 0, False], shut
+    assert shut[:6] == [0, 0, 1, 0, 0, False], shut
 
 
 def test_a_refusal_takes_off_the_ground_it_is_about():
-    """The plan, the node's own cell and the rings each go when the node refuses that read, and stay when it only fails."""
-    before, down, bare, shut, back = node(LATER + """await boot(); const m = MADE[0], src = n => m.src[n].data.features.length;
+    """What a key opened goes when the node refuses it, and stays when a read only fails. What is open to anyone stays."""
+    before, down, shut, back = node(LATER + """await boot(); const m = MADE[0], src = n => m.src[n].data.features.length;
       const now = () => [src('plan'), src('node'), src('ring'), src('cells'), $('nx-map-frame').hidden];
       const all = ['place/geojson', 'geo/rings', 'geo/grid'], had = all.map(p => ANSWERS[p]), a = now();
       for (const p of all) ANSWERS[p] = 'down'; await again(); const b = now();
-      ANSWERS['place/geojson'] = ANSWERS['geo/rings'] = 403; ANSWERS['geo/grid'] = had[2]; await again(); const c = now();
-      ANSWERS['geo/grid'] = 403; await again(); const d = [...now(), shown()];
-      all.forEach((p, i) => { ANSWERS[p] = had[i]; }); await again(); out([a, b, c, d, now()]);""")
+      for (const p of all) ANSWERS[p] = 403; await again(); const d = [...now(), shown()];
+      all.forEach((p, i) => { ANSWERS[p] = had[i]; }); await unlock(); out([a, b, d, now()]);""")
     assert before == [1, 1, 1, 2, False] and down == before, (before, down)
-    assert bare[:4] == [0, 1, 0, 2], bare
-    assert shut[:5] == [0, 0, 0, 0, True] and "Press unlock" in shut[5], shut
+    assert shut[:5] == [0, 1, 0, 0, False] and "Press unlock" not in shut[5], shut
     assert back == before, back
 
 
 def test_a_token_refused_on_another_tab_empties_the_map_before_it_is_seen_again():
-    """What a token gave goes at once, and what the node still sends without one comes back."""
+    """What a token gave goes at once, and nothing it opened is asked for again without one."""
     before, seen, after, open_ = node(LATER + """STORE.planetai_admin = 'a word'; await boot(); const m = MADE[0], src = n => m.src[n].data.features.length;
       const now = () => [src('plan'), src('node'), src('ring'), src('cells'), src('marks'), $('nx-map-frame').hidden];
       const a = now(), all = ['place/geojson', 'geo/rings', 'geo/grid', 'place/kilometre', 'place/maps', 'questions'], had = all.map(p => ANSWERS[p]), [q, ask] = held();
@@ -396,10 +395,10 @@ def test_a_token_refused_on_another_tab_empties_the_map_before_it_is_seen_again(
       all.forEach((p, i) => { ANSWERS[p] = i < 3 ? ask : 403; });
       NX.go('map'); const b = [...now(), shown()]; await tick();
       for (const one of q) { const i = all.findIndex(p => one.url.includes(p)); one.yes(had[i]); }
-      await tick(); const c = [NX.state.viewOnly, q.length > 2]; out([a, b, c, now()]);""")
+      await tick(); const c = [NX.state.viewOnly, q.length]; out([a, b, c, now()]);""")
     assert before == [1, 1, 1, 2, 1, False], before
-    assert seen[:6] == [0, 0, 0, 0, 0, True] and "Press unlock" in seen[6], seen
-    assert after == [True, True] and open_ == [1, 1, 1, 0, 0, False], (after, open_)
+    assert seen[:6] == [0, 1, 0, 0, 0, False] and "Press unlock" not in seen[6], seen
+    assert after == [True, 0] and open_ == [0, 1, 0, 0, 0, False], (after, open_)
 
 
 def test_ground_asked_for_with_the_token_that_was_refused_is_not_kept_and_is_asked_for_again():
@@ -408,11 +407,10 @@ def test_ground_asked_for_with_the_token_that_was_refused_is_not_kept_and_is_ask
       const answer = some => { for (const one of some) one.yes(had[all.findIndex(p => one.url.includes(p))]); };
       for (const p of all) ANSWERS[p] = ask; again(); await tick(); const first = q.length;
       NX.go('now'); await tick(); ANSWERS['only/holders'] = 403; await NX.get('only/holders').catch(() => 0);
-      for (const p of ['place/kilometre', 'place/maps', 'questions']) ANSWERS[p] = 403;
       NX.go('map'); await tick(); const a = now(); answer(q.slice(0, first)); await tick(); const b = now(), n = q.length;
-      answer(q.slice(first)); await tick(); out([a, b, [first, n], now()]);""")
-    assert seen == [0, 0, 0] and late == [0, 0, 0], (seen, late)
-    assert again_ == [3, 6] and back == [1, 1, 1], (again_, back)
+      unlock(); await tick(); answer(q.slice(first)); await tick(); out([a, b, [first, n], now()]);""")
+    assert seen == [0, 1, 0] and late == [0, 1, 0], (seen, late)
+    assert again_ == [3, 3] and back == [1, 1, 1], (again_, back)
 
 
 def test_cells_asked_for_with_the_token_that_was_refused_are_asked_for_again_after_the_unlock():
@@ -428,9 +426,9 @@ def test_cells_asked_for_with_the_token_that_was_refused_are_asked_for_again_aft
 
 def test_a_read_that_fails_after_the_unlock_is_said():
     shut, said, back = node(LATER + """await boot(); const had = ANSWERS['geo/grid']; ANSWERS['geo/grid'] = 403; await again(); const a = shown();
-      ANSWERS['geo/grid'] = 'down'; $('nx-admin').value = 'another word'; for (const f of $('nx-unlock').on.submit) f({preventDefault() {}}); await tick(); const b = [NX.state.viewOnly, shown(), $('nx-map-empty').innerHTML];
+      ANSWERS['geo/grid'] = 'down'; await unlock(); const b = [NX.state.viewOnly, shown(), $('nx-map-empty').innerHTML];
       ANSWERS['geo/grid'] = had; await again(); out([a, b, $('nx-map-frame').hidden]);""")
-    assert "Press unlock" in shut, shut
+    assert "Press unlock" not in shut and "did not send its own cell" not in shut, shut
     assert said[0] is False and "did not send its own cell" in said[1] and said[2] == "", said
     assert back is False
 
@@ -445,8 +443,8 @@ def test_a_map_deleted_while_its_notes_are_asked_for_leaves_the_page():
 def test_a_refusal_takes_the_notes_off_the_map_while_another_answer_is_still_on_its_way():
     before, held, page = node(LATER + """await boot(); const m = MADE[0], [q, ask] = held(), notes = () => m.src.marks.data.features.length, a = notes();
       const asks = () => $('nx-map-panel').innerHTML.includes('What can we walk to?');
-      ANSWERS['earth'] = ask; ANSWERS['place/maps'] = 403; ANSWERS['questions'] = 403; await again(); out([[a, true], [notes(), q.length], asks()]);""")
-    assert before[0] == 1 and held == [0, 1] and page is False, (before, held, page)
+      ANSWERS['earth'] = ask; ANSWERS['place/maps'] = 403; ANSWERS['questions'] = 403; await again(); out([[a, true], [notes(), q.length > 0], asks()]);""")
+    assert before[0] == 1 and held == [0, True] and page is False, (before, held, page)
 
 
 def test_an_answer_asked_for_before_a_refusal_does_not_put_the_cells_back():
@@ -654,8 +652,10 @@ def test_the_choice_of_kept_maps_survives_a_reload():
 
 def test_a_browser_that_keeps_nothing_still_has_switches_that_work():
     """Shut storage throws, and what an older page or a person left there may be anything."""
-    for broken in ("Object.defineProperty(globalThis, 'localStorage', {configurable: true, get() { throw new Error('shut'); }});",
-                   "STORE.planetai_map_kept = 'not json';", "STORE.planetai_map_kept = 'null';", "STORE.planetai_map_kept = '[3]';"):
+    look = node(LAYERS + """Object.defineProperty(globalThis, 'localStorage', {configurable: true, get() { throw new Error('shut'); }});
+      await boot(); press('panel'); press('tab', 'layers'); await tick(); const look = () => ($('nx-map-panel').innerHTML.match(/data-v="a" aria-pressed="(\\w+)"/) || [null, null])[1]; const a = look(); press('layer', 'a'); const b = look(); press('layer', 'a'); out([a, b, look()]);""")
+    assert look[0] == look[2] != look[1] and None not in look, look
+    for broken in ("STORE.planetai_map_kept = 'not json';", "STORE.planetai_map_kept = 'null';", "STORE.planetai_map_kept = '[3]';"):
         got = node(KEPT + broken + """await boot(); await layers(); const a = [drawn(), on(1), on(2)]; press('kept', '2'); await tick(); const b = [drawn(), on(2)];
           await NX.map.reload(); await tick(); out([a, b, [drawn(), on(2)]]);""")
         assert got == [[[3], "true", "false"], [[3, 7, 8], "true"], [[3, 7, 8], "true"]], (broken, got)
@@ -736,6 +736,64 @@ def test_only_one_map_is_made_however_many_answers_land_while_its_library_loads(
 def test_what_did_not_come_is_named_and_the_map_is_drawn():
     got = node(LATER + NEVER + "ANSWERS.questions = 500; await boot(); out([MADE.length, $('nx-map-missing').innerHTML]);")
     assert got[0] == 1 and "The node did not send the questions just now." in got[1], got
+
+
+OPEN = ("health", "settings", "ask/status", "layers", "alerts", "issues", "ground/", "wall", "observations", "earth", "static/", "stats")
+
+
+def test_a_visitor_gets_a_map_and_asks_for_nothing_closed():
+    asked, drawn, fits, said, frame = node("""await boot(); const m = MADE[0], src = n => m.src[n].data.features.length;
+      out([CALLS.map(c => c[0]), [src('node'), src('cells'), src('marks'), src('plan'), src('ring')], m.did.filter(d => d[0] === 'fit'), shown(), $('nx-map-frame').hidden]);""", token=False)
+    shut = [a for a in asked if not a.startswith(OPEN)]
+    assert not shut, shut
+    assert drawn == [1, 0, 0, 0, 0] and frame is False, (drawn, frame)
+    assert len(fits) == 1, fits
+    assert "Press unlock" not in said and "SECRETCELL" not in said and "planetai run" not in said, said
+
+
+def test_a_visitor_has_the_layers_and_none_of_the_tools_that_need_the_key():
+    html, dock, head, scale, asked = node("""await boot(); const m = MADE[0]; m.emit('click', {lngLat: {lng: 80.3, lat: -21.5}, point: [1, 1]}); m.emit('moveend', {});
+      for (const k of ['v', 'm']) for (const f of (document.on || {}).keydown || []) f({key: k, target: {}, preventDefault() {}}); await tick();
+      out([$('nx-map-panel').innerHTML, $('nx-map-dock').innerHTML, $('nx-map-head').innerHTML, $('nx-map-scale').innerHTML, CALLS.map(c => c[0])]);""", token=False)
+    assert "data-do=\"tool\"" not in html + dock + head, (html, dock, head)
+    assert "What can we walk to?" not in html and not dock and not head and not scale, (html, dock, head, scale)
+    assert not [a for a in asked if "measure" in a], asked
+
+
+def test_a_node_with_no_place_says_so_to_a_visitor():
+    said, frame = node("ANSWERS.wall = 409; await boot(); out([$('nx-map-empty').innerHTML, $('nx-map-frame').hidden]);", token=False)
+    assert "has not said where it is" in said and frame is True, said
+
+
+def test_the_visitors_map_needs_a_key_only_where_sharing_is_shut():
+    said = node("ANSWERS.wall = 401; ANSWERS['ground/meta'] = 401; await boot(); out($('nx-map-empty').innerHTML + MADE.length);", token=False)
+    assert "Press unlock" in said and said.endswith("0"), said
+
+
+def test_a_reader_with_a_key_is_never_read_as_a_visitor_first():
+    """Nothing of the map is asked for until the node has answered who is reading."""
+    early, later = node(LATER + """const load = boot(); const a = CALLS.map(c => c[0]); await load; out([a, CALLS.filter(c => c[0] === 'wall').length]);""")
+    assert not [a for a in early if a.startswith(("wall", "ground", "place", "geo", "observations", "earth"))], early
+    assert later == 1, later
+
+
+def test_a_refused_key_leaves_the_visitors_map():
+    asked, left, said = node(LATER + """await boot(); const m = MADE[0], src = n => m.src[n].data.features.length; ANSWERS['place/geojson'] = ANSWERS['questions'] = ANSWERS['geo/grid'] = ANSWERS['geo/rings'] = 403;
+      await again(); const from = CALLS.length; await again(); out([CALLS.slice(from).map(c => c[0]), [src('node'), src('cells'), src('marks'), src('plan'), src('ring'), $('nx-map-frame').hidden], shown()]);""")
+    assert not [a for a in asked if not a.startswith(OPEN)], asked
+    assert left == [1, 0, 0, 0, 0, False] and "Press unlock" not in said, (left, said)
+
+
+def test_a_visitor_can_go_back_to_the_node_and_around_it():
+    keys, fits = node("await boot(); press('ring', 'node'); press('ring', 'around'); out([$('nx-map-keys').innerHTML, MADE[0].did.filter(d => d[0] === 'fit').map(d => JSON.stringify(d[1]))]);", token=False)
+    assert "back to the node" in keys and "around it" in keys and "1 km" not in keys, keys
+    assert len(fits) == 3 and fits[0] == fits[2] and fits[1] != fits[0], fits
+
+
+def test_the_map_measures_itself_again_when_it_comes_back_into_view():
+    a, b, hidden = node(LATER + """await boot(); const m = MADE[0], n = () => m.did.filter(d => d === 'resize').length, had = ['wall', 'ground/meta'].map(p => ANSWERS[p]);
+      ANSWERS.wall = ANSWERS['ground/meta'] = 401; await again(); const a = n(), h = $('nx-map-frame').hidden; ANSWERS.wall = had[0]; ANSWERS['ground/meta'] = had[1]; await again(); out([a, n(), h]);""", token=False)
+    assert hidden is True and b > a, (a, b, hidden)
 
 
 for name, fn in list(globals().items()):

@@ -18,7 +18,7 @@
   const collection = features => ({ type: 'FeatureCollection', features });
   const feature = (geometry, properties = {}) => ({ type: 'Feature', properties, geometry });
 
-  const got = { meta: null, plan: null, km: {}, node: null, rings: {}, questions: null, marks: [], maps: [], palette: {}, earth: null };
+  const got = { meta: null, plan: null, km: {}, node: null, rings: {}, questions: null, marks: [], maps: [], palette: {}, earth: null, wall: undefined };     /* no answer yet about the wall is undefined, and a node with no place is null */
   const state = { base: '', size: 'small', cell: 0, tool: 'read', year: '', seam: 0, panel: false, pane: 'read', ask: '', waits: false, off: new Set(), full: false, picked: false, failed: new Map(), shut: '' };
   const points = [];                       /* what measure was pressed at: sent to the node, printed nowhere */
   const parts = [];                        /* what other parts of the tab add */
@@ -59,27 +59,29 @@
   /* What a token gave goes when the node refuses it, and an answer asked for before the refusal is not kept. */
   const LENT = { 'the cells': () => { got.km = {}; putDown(); }, 'the questions': () => { got.questions = null; }, 'the notes': () => { got.marks = []; got.maps = []; held.clear(); },
     'the plan': () => { got.plan = null; }, 'its own cell': () => { got.node = null; }, 'the rings': () => { got.rings = {}; }, 'the wide ring': () => { delete got.rings.wide; } };
-  const GROUND = ['the plan', 'its own cell', 'the rings', 'the wide ring'];
   const refused = {};
+  const LIST = 'the list of what it holds of the map', PLACE = 'its place and its wind';
+  const closed = new Set();                /* what a reader with no key was refused */
   let lentNow = false;                     /* a token was sent for something held here */
   let emptied = 0;                         /* how many times all of it was put away */
   /* Asked before a read, it says afterwards whether what was read has been put away meanwhile.
-     The ground can still be open to a screen without a token, so it goes only when its own read is refused. */
+     */
   const since = word => {
     const before = refused[word], had = !NX.state.viewOnly, when = emptied;
-    return () => !!LENT[word] && (refused[word] !== before || emptied !== when || (had && NX.state.viewOnly && !GROUND.includes(word)));
+    return () => !!LENT[word] && (refused[word] !== before || emptied !== when || (had && NX.state.viewOnly));
   };
   /* What did not come is named until that same thing is sent. */
   async function fetched(word, ask, keep, id = word) {
     const lent = LENT[word], before = refused[word], had = !NX.state.viewOnly, old = since(word);
     try {
       const v = await (typeof ask === 'string' ? NX.get(ask) : ask());
-      state.failed.delete(id);
+      state.failed.delete(id); closed.delete(word);
       if (!old()) { keep(v); if (lent && had) lentNow = true; }
     } catch (e) {
       if (![401, 403, 404].includes(e.status)) { state.failed.set(id, word); return; }
       state.failed.delete(id);
-      if (lent && e.status !== 404 && refused[word] === before) { refused[word] = (before || 0) + 1; lent(); render(); redraw(); }
+      if (!lent && e.status !== 404) { closed.add(word); keep(undefined); }      /* what anybody could read goes too when the node no longer shows it */
+      if (lent && e.status !== 404 && refused[word] === before) { refused[word] = (before || 0) + 1; lent(); putAway(); render(); redraw(); }
     }
   }
   /* The key can be refused while another tab is open. What it gave is put away before this one is seen, and asked for again. */
@@ -88,6 +90,7 @@
     lentNow = false;
     emptied += 1;
     for (const lent of Object.values(LENT)) lent();
+    DOES.tool('read');
     if (loading) { loading = null; read(); }         /* what is on its way was asked for with that key, so it is asked for again */
   }
   /* ---- the maps kept on this node. One a pack drew starts off, one a person drew starts on, and this browser keeps what was chosen.
@@ -154,6 +157,7 @@
     if (!section.hidden && !state.full) NX.go('map');
   }
   function readCells(sizes = SIZES) {
+    if (NX.state.viewOnly) return;
     for (const s of sizes.filter(s => !waits.has(s))) {
       const when = emptied;
       waits.add(s);
@@ -170,31 +174,39 @@
     if (!state.shut) openMap();
   }
   const part = (...of) => fetched(...of).then(landed);
+  /* Who is reading is known once the node has answered, and nothing is asked for before. A reader with no key is asked for
+     what the node shows to anybody, and for nothing else. */
   function read() {
+    if (NX.state.phase === 'loading') return Promise.resolve();
     if (loading && whose === NX.state.viewOnly) return loading;
     whose = NX.state.viewOnly;
     readCells();
+    const withKey = !NX.state.viewOnly;
     const mine = loading = Promise.all([
-      part('the list of what it holds of the map', 'ground/meta', v => { got.meta = v; }).then(() => {
+      part(LIST, 'ground/meta', v => { got.meta = v; }).then(() => {
         const wide = (meta().wide || {}).reach_km;
-        return wide && onDisk('wide') ? part('the wide ring', `geo/rings?km=${encodeURIComponent(wide)}`, v => { got.rings.wide = v.rings[0].ring; }) : null;
+        return withKey && wide && onDisk('wide') ? part('the wide ring', `geo/rings?km=${encodeURIComponent(wide)}`, v => { got.rings.wide = v.rings[0].ring; }) : null;
       }),
+      part(PLACE, () => NX.get('wall').catch(e => { if (e.status === 409) return null; throw e; }), v => { got.wall = v; }),
+      part('the yearly pictures', 'earth', v => { got.earth = v; }),
+    ].concat(withKey ? [
       part('the plan', `place/geojson?kinds=${KINDS}`, v => { got.plan = v; }),
       part('its own cell', 'geo/grid?bbox=0,0,0.001,0.001&res=8', v => { got.node = v.node.slice(1); }),
       part('the rings', 'geo/rings?km=1,10', v => { for (const r of v.rings) got.rings[r.km] = r.ring; }),
       part('the questions', 'questions', v => { got.questions = v.questions; }),
-      part('the yearly pictures', 'earth', v => { got.earth = v; }),
       part('the notes', marks, hold),
-    ]).finally(() => { if (loading === mine) loading = null; });
+    ] : [])).finally(() => { if (loading === mine) loading = null; });
     return mine;
   }
 
   /* ---- where the node's figures lie on the ground. The node sends the corners of its own cell and each cell's outline
      in metres from that cell's middle, and this places them. It is for drawing only. ---- */
+  /* the cells the node shows to anybody: its own and the six around it */
+  const around = () => (((got.wall || {}).scales || [])[0] || {}).cells || [];
   const middle = () => {
-    if (!got.node) return null;
-    const pairs = [];
-    for (let i = 0; i + 1 < got.node.length; i += 2) pairs.push([got.node[i + 1], got.node[i]]);
+    const pairs = got.node ? [] : ((around().find(c => c.own) || {}).ring || []);
+    if (got.node) for (let i = 0; i + 1 < got.node.length; i += 2) pairs.push([got.node[i + 1], got.node[i]]);
+    if (!pairs.length) return null;
     const n = pairs.length - (String(pairs[0]) === String(pairs[pairs.length - 1]) ? 1 : 0);
     let lon = 0, lat = 0;
     for (const [x, y] of pairs.slice(0, n)) { lon += x / n; lat += y / n; }
@@ -213,7 +225,9 @@
     for (const [x, y] of pairs) { w = x < w ? x : w; e = x > e ? x : e; s = y < s ? y : s; n = y > n ? y : n; }
     return [[w, s], [e, n]];
   };
-  const fitRing = ring => { if (map && ring) map.fitBounds(boundsOf(ring.map(([lat, lon]) => [lon, lat])), { padding: 24, animate: false }); };
+  const fit = pairs => { if (map && pairs.length) map.fitBounds(boundsOf(pairs), { padding: 24, animate: false }); };
+  const fitRing = ring => fit((ring || []).map(([lat, lon]) => [lon, lat]));
+  const fitAround = () => fit(around().flatMap(c => c.ring));
   const fitNode = () => { const at = middle(); if (map && at) map.fitBounds(boundsOf(at.ring), { padding: 60, animate: false }); };
   /* a drawing keeps the number of its colour, and the node sends what each number looks like */
   const kept = () => { const away = new Set(parts.flatMap(p => (p.hidden ? p.hidden() : []))); return got.marks.filter(m => !away.has(m.id)); };
@@ -335,9 +349,9 @@
 
   /* The first view is the kilometre around the node. A reader who has moved the map is left where they are. */
   function frameIt() {
-    if (!ready || framed || moved || !got.rings[1]) return;
+    if (!ready || framed || moved || !(got.rings[1] || (NX.state.viewOnly && around().length))) return;
     framed = true;
-    fitRing(got.rings[1]);
+    if (got.rings[1]) fitRing(got.rings[1]); else fitAround();
   }
   /* MapLibre is this node's own copy, asked for when the tab is first opened. */
   function library() {
@@ -391,6 +405,7 @@
   const within = at => (at.wrap ? at.wrap() : at);     /* the node takes a longitude between -180 and 180 */
   async function scale() {
     if (!ready) return;
+    if (NX.state.viewOnly) { asks.scale++; set('scale', ''); return; }      /* the node measures for whoever has its key */
     const mine = ++asks.scale, h = drawnBy('gl').clientHeight || 400;
     const a = within(map.unproject([16, h - 24])), b = within(map.unproject([112, h - 24]));
     try {
@@ -417,6 +432,7 @@
     NX.go(address());
   }
   function press(e) {
+    if (NX.state.viewOnly) return;
     const here = within(e.lngLat), at = [here.lng, here.lat];
     if (parts.some(p => p.press && p.press(at, e))) { redraw(); render(); return; }
     if (state.tool === 'measure') { lay(at); return; }
@@ -435,8 +451,8 @@
     const how = (got.meta || {}).fetch || {};
     const line = (what, command, it) => `<p class="nx-small">No ${what} on this node. Whoever runs it fetches ${it} with <code>${esc(command)}</code>.</p>`;
     const out = [];
-    if (got.plan && !planHeld()) out.push(line('plan', 'planetai run place refresh', 'one'));
-    if (got.meta) {
+    if (!NX.state.viewOnly && got.plan && !planHeld()) out.push(line('plan', 'planetai run place refresh', 'one'));
+    if (!NX.state.viewOnly && got.meta) {
       for (const [base, disk, words] of [['streets', 'vector', 'street map'], ['satellite', 'imagery', 'satellite picture'], ['drone', 'drone', 'drone picture']]) {
         if (!holds(base) && how[disk]) out.push(line(words, how[disk], 'one'));
       }
@@ -465,7 +481,7 @@
     const wide = got.rings.wide ? (meta().wide || {}).name : '', third = wide ? ' nx-map-third' : '';
     return [
       group('Move the map', key('zoom', '1', hidden('+', 'closer'), null) + key('zoom', '-1', hidden('−', 'further'), null)
-        + key('ring', 'node', 'back to the node', null, ' nx-map-wide') + (got.rings[1] ? key('ring', '1', '1 km', null, third) : '') + (got.rings[10] ? key('ring', '10', '10 km', null, third) : '') + (wide ? key('ring', 'wide', esc(wide), null, third) : ''), 'move'),
+        + key('ring', 'node', 'back to the node', null, ' nx-map-wide') + (NX.state.viewOnly && around().length ? key('ring', 'around', 'around it', null, ' nx-map-wide') : '') + (got.rings[1] ? key('ring', '1', '1 km', null, third) : '') + (got.rings[10] ? key('ring', '10', '10 km', null, third) : '') + (wide ? key('ring', 'wide', esc(wide), null, third) : ''), 'move'),
       group('Underneath', bases().map(([b, words]) => key('base', b, words, state.base === b && !state.seam)).join('')
         + (under() && holds('satellite') ? key('seam', '', 'split view', !!state.seam, ' nx-map-wide') : '')),
       group('The satellite, by year', years.length ? key('year', '', 'last 12 months', !state.year, ' nx-map-wide') + years.map(y => key('year', String(y), esc(y), state.year === String(y), years.length > 4 ? ' nx-map-third' : '')).join('') : ''),
@@ -477,7 +493,7 @@
     const rows = [
       built && planHas(BUILT) && ['square', 'ink', 'building on the map'], built && planHas(SEEN) && ['square', 'satellite', 'only the satellite sees it'],
       plan && !state.off.has(PLANTED) && planHas(PLANTED) && ['hex', 'plants', 'green ground'], planHas(NAMED) && ['ring', 'home', 'place with a name on the map'],
-      got.node && ['hexline', 'home', "the node's cell"], state.cell && ['hexline', 'hand', 'the cell in hand'],
+      middle() && ['hexline', 'home', "the node's cell"], state.cell && ['hexline', 'hand', 'the cell in hand'],
       got.rings[1] && ['dots', 'ink', '1 km from the node'], kept().length && ['ring', 'ink', "notes, each in the colour its map gave it"],
       points.length && ['dash', 'hand', 'what you are measuring'],
     ];
@@ -574,16 +590,18 @@
       + keptSwitches()
       + (not.length ? `<p class="nx-kick">No drawing on this map</p><ul class="nx-map-layers">${not.map(l => `<li><div class="nx-map-layer"><i ${marked(l)}></i>${words(l)}</div></li>`).join('')}</ul>` : '');
   }
-  const panes = () => Object.assign({ read: () => card() + measuring() + questions(), layers: layersPane }, ...parts.map(p => p.panes || {}));
+  /* without the key there are the layers, and a note somebody was still writing when the key stopped working */
+  const panes = () => (NX.state.viewOnly ? Object.assign({ layers: layersPane }, ...parts.map(p => (p.unsaved ? p.unsaved() : {}))) : Object.assign({ read: () => card() + measuring() + questions(), layers: layersPane }, ...parts.map(p => p.panes || {})));
   const panel = () => {
     const all = panes(), names = Object.keys(all);
     if (!state.panel) return key('panel', '', names.join(' · '), false);
-    return `<div class="nx-map-tabs">${names.map(t => key('tab', t, t, state.pane === t)).join('')}<button type="button" class="nx-tool nx-map-x" data-do="panel">${hidden('×', 'close the panel')}</button></div>`
-      + `<div class="nx-map-pane">${(all[state.pane] || all.read)()}</div>`;
+    return `<div class="nx-map-tabs">${names.map(t => key('tab', t, t, state.pane === t || names.length === 1)).join('')}<button type="button" class="nx-tool nx-map-x" data-do="panel">${hidden('×', 'close the panel')}</button></div>`
+      + `<div class="nx-map-pane">${(all[state.pane] || all.read || all.layers)()}</div>`;
   };
   /* one row of tools at the foot of the map, and a line that says what to do next */
   const tool = (v, sign, words) => key('tool', v, `<span aria-hidden="true">${sign}</span><span>${words}</span>`, state.tool === v);
   function dock() {
+    if (NX.state.viewOnly) return '';
     const said = parts.map(p => (p.said ? p.said() : '')).join('')
       || (state.tool === 'measure' ? 'Press the map where you start, then where you want to measure to.'
         : !got.km[state.size] && waits.has(state.size) ? 'The node is working out the cells from its map. The first time takes longer than the rest of the page.' : 'Press a cell to read it.');
@@ -596,19 +614,25 @@
     if (!state.picked || !holds(state.base)) state.base = (bases()[0] || [''])[0];
     if (state.base !== 'satellite' && state.year) noYear();
     if (state.seam && !(under() && holds('satellite'))) seam(0);     /* a side is gone: the seam closes, and the rest of the page is written without it */
-    const locked = !got.node && (refused['its own cell'] || emptied || !loading) && NX.state.viewOnly && NX.state.phase !== 'loading' && !state.failed.has('its own cell'), frame = drawnBy('frame');
-    const none = !locked && got.meta && got.plan && !bases().length;
-    const empty = locked ? `<p>${esc(NX.need(['token']))}</p>` : none ? '<p>This node holds nothing to draw the map with yet.</p>'
-      : loading && !(bases().length && middle()) ? '<div class="nx-map-wait"><nx-pile data-v="box"></nx-pile><p class="nx-small">Asking the node for its map.</p></div>' : '';
+    const open_ = NX.state.viewOnly, known = NX.state.phase !== 'loading', there = bases().length && middle(), frame = drawnBy('frame');
+    const locked = open_ && known && !there && (closed.has(PLACE) || closed.has(LIST));
+    const none = !locked && got.meta && (got.plan || open_) && !bases().length;
+    const empty = locked ? `<p>${esc(NX.need(['token']))}</p>`
+      : none ? `<p>${open_ ? 'This node has no street map or satellite picture to show yet.' : 'This node holds nothing to draw the map with yet.'}</p>`
+      : got.wall === null && !middle() && (open_ || !loading) ? '<p>This node has not said where it is yet, so there is no map.</p>'
+      : (loading || !known) && !there ? '<div class="nx-map-wait"><nx-pile data-v="box"></nx-pile><p class="nx-small">Asking the node for its map.</p></div>' : '';
     drawnBy('meta').textContent = note();
     set('empty', empty); set('missing', locked ? '' : missing());
-    frame.hidden = !!empty || !bases().length || !middle();
+    const before = `${frame.hidden} ${frame.classList.contains('nx-map-shut')}`;
+    frame.hidden = !!empty || !there;
     frame.classList.toggle('nx-map-big', state.full);
     frame.classList.toggle('nx-map-split', !!state.seam);
     frame.classList.toggle('nx-map-shut', !state.panel);
+    if (!frame.hidden && before !== `${frame.hidden} ${frame.classList.contains('nx-map-shut')}`) resize();      /* its room has changed */
     set('opening', frame.hidden || planUp || state.shut ? '' : '<nx-pile data-v="box"></nx-pile><p class="nx-small" role="status">Drawing the map.</p>');
     set('keys', keys()); set('legend', legend()); set('panel', panel()); set('dock', dock());
-    set('head', locked ? '' : parts.map(p => (p.head ? p.head() : '')).join(''));
+    drawnBy('dock').hidden = open_;
+    set('head', open_ ? '' : parts.map(p => (p.head ? p.head() : '')).join(''));
     drawnBy('credit').textContent = credit();
     drawnBy('over').hidden = drawnBy('seam').hidden = !state.seam;
     drawnBy('seam').setAttribute('aria-valuetext', `${under() === 'plan' ? 'Plan' : 'Streets'} to the left, satellite to the right, line at ${num(state.seam)} %`);
@@ -649,7 +673,7 @@
     reopen: openMap,
     base: v => { state.picked = true; state.base = v; noYear(); if (state.seam) seam(0); show(); },
     zoom: v => { moved = true; if (map) (v === '1' ? map.zoomIn() : map.zoomOut()); },
-    ring: v => { moved = true; (v === 'node' ? fitNode() : fitRing(got.rings[v])); },
+    ring: v => { moved = true; (v === 'node' ? fitNode() : v === 'around' ? fitAround() : fitRing(got.rings[v])); },
     tool: v => {
       state.tool = v;
       for (const p of parts) if (p.tool) p.tool(v);
@@ -698,7 +722,7 @@
       if (state.full) NX.go(address());
       return;
     }
-    if (field) return;
+    if (field || NX.state.viewOnly) return;
     if (parts.some(p => p.typed && p.typed(ev))) return took();
     if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
     const to = { v: 'read', m: 'measure' }[ev.key];
@@ -744,6 +768,7 @@
   }
   async function draw() {
     drawnBy('kick').textContent = NX.caps(['Map', (NX.data.health || {}).city].filter(Boolean).join(' · '));
+    putAway();
     const asked = read();
     render();                                        /* the empty pane says it is waiting */
     await asked;

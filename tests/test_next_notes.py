@@ -52,7 +52,8 @@ const hit = async (k, more = {}) => { await fire('keydown', { key: k, target: { 
 const tap = async (x, y) => { MADE[0].emit('click', { lngLat: { lng: x / 1e5, lat: y / 1e5 }, point: { x, y } }); await tick(); };
 const tick = async () => { for (let i = 0; i < 40; i++) await new Promise(r => setImmediate(r)); };
 const panel = () => $('nx-map-panel').innerHTML, dock = () => $('nx-map-dock').innerHTML;
-const boot = async () => { HISTORY[0] = '#map'; STORE.planetai_actor = 'Made'; await fire('DOMContentLoaded'); await tick(); await press('panel'); await press('tab', 'notes'); };
+const boot = async () => { HISTORY[0] = '#map'; STORE.planetai_actor = 'Made'; STORE.planetai_admin = 'a word';        /* notes belong to whoever has the key */
+  await fire('DOMContentLoaded'); await tick(); await press('panel'); await press('tab', 'notes'); };
 """
 
 

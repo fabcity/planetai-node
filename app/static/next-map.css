@@ -8,7 +8,7 @@
 .nx-map-opening { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 12px 16px; background: var(--nx-ground); text-align: center; pointer-events: none; }
 .nx-map-opening:empty { display: none; }
 .nx-map-frame { --h: var(--nx-cyan); position: relative; height: calc(100vh - 176px); min-height: 560px; margin-top: 14px; border: 1px solid var(--nx-wire); background: var(--nx-ground); color: var(--nx-ink); overflow: hidden; }
-.nx-map-frame[hidden], .nx-map-over[hidden], .nx-map-year[hidden], .nx-map-seam[hidden] { display: none; }
+.nx-map-frame[hidden], .nx-map-over[hidden], .nx-map-year[hidden], .nx-map-seam[hidden], .nx-map-dock[hidden] { display: none; }
 .nx-map-big { position: fixed; inset: 0; z-index: 20; height: auto; min-height: 0; margin: 0; border: 0; }
 .nx-map-stage { position: absolute; inset: 0; overflow: hidden; }
 .nx-map-stage .nx-map-gl, .nx-map-stage .nx-map-year { position: absolute; inset: 0; width: 100%; height: 100%; }
