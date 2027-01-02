@@ -105,10 +105,10 @@
 .nx-wmark { fill: var(--nx-amber); stroke: var(--nx-card); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .nx-wdot { fill: var(--h); }
 /* the wind goes the way it blows, and the leaves do not all set out together */
-.nx-wsheet .nx-blown .nx-leaf { animation: nx-wdrift 5.6s linear infinite; }
-.nx-wsheet .nx-blown .nx-leaf:nth-child(3n) { animation-delay: -1.9s; }
-.nx-wsheet .nx-blown .nx-leaf:nth-child(3n+1) { animation-delay: -3.7s; }
-.nx-wsheet .nx-blown .nx-leaf:nth-child(5n) { animation-delay: -4.6s; }
+.nx-wsheet .nx-blown .nx-leaf { animation: nx-wdrift calc(var(--nx-beat) * 2) linear infinite; }
+.nx-wsheet .nx-blown .nx-leaf:nth-child(3n) { animation-delay: calc(var(--nx-beat) * -.66); }
+.nx-wsheet .nx-blown .nx-leaf:nth-child(3n+1) { animation-delay: calc(var(--nx-beat) * -1.33); }
+.nx-wsheet .nx-blown .nx-leaf:nth-child(5n) { animation-delay: calc(var(--nx-beat) * -1.66); }
 @keyframes nx-wdrift { 0% { opacity: 0; transform: translate(calc(-1 * var(--wx)), calc(-1 * var(--wy))); } 22%, 78% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--wx), var(--wy)); } }
 /* the sheet in hand, large, at the foot of the drawing */
 .nx-whand { position: absolute; right: 0; bottom: 0; max-width: 34%; text-align: right; }
@@ -117,7 +117,7 @@
 .nx-whfig[data-long="1"] { font-size: max(48px, calc(130 * var(--u))); }
 .nx-whunit { font: 400 max(15px, calc(32 * var(--u)))/1.2 var(--nx-text); color: var(--nx-ink); }
 .nx-whword { font: 400 max(13px, calc(26 * var(--u)))/1.3 var(--nx-text); color: var(--nx-mute); }
-.nx-wsheet.landing { animation: nx-wland .5s cubic-bezier(.2, .7, .2, 1) both; }
+.nx-wsheet.landing { animation: nx-wland var(--nx-come) var(--nx-ease) both; }
 @keyframes nx-wland { from { opacity: 0; transform: translateY(-40px); } to { opacity: 1; transform: none; } }
 .nx-wlead { fill: none; stroke: var(--nx-wire-on); stroke-width: 1; }
 .nx-wname { fill: var(--nx-mute); font: 400 22px var(--mono); }
@@ -132,7 +132,7 @@
 .nx-wask > * { position: relative; }
 .nx-wask p { font: 600 max(16px, calc(40 * var(--u)))/1.15 var(--nx-display); }
 .nx-wask .nx-wsince { font: 500 max(12px, calc(24 * var(--u)))/1.3 var(--nx-text); margin-top: 4px; }
-.nx-wbeat { flex: none; width: max(24px, calc(54 * var(--u))); height: max(28px, calc(62 * var(--u))); fill: var(--nx-amber); animation: nx-wbeat 2s ease-in-out infinite; }
+.nx-wbeat { flex: none; width: max(24px, calc(54 * var(--u))); height: max(28px, calc(62 * var(--u))); fill: var(--nx-amber); animation: nx-wbeat var(--nx-beat) var(--nx-ease) infinite; }
 @keyframes nx-wbeat { 50% { opacity: .35; } }
 .nx-wprog { grid-row: 5; display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 4px; }
 .nx-wtitle { font-size: max(12px, calc(24 * var(--u))); margin-right: 12px; color: var(--nx-mute); }
@@ -155,12 +155,12 @@
 .nx-wcover.on { visibility: visible; }
 .nx-wcover svg { width: 100%; height: 100%; }
 .nx-wtile { fill: var(--nx-raise); stroke: var(--nx-wire); stroke-width: 1; opacity: 0; }
-.nx-wcover.on .nx-wtile { animation: nx-wtile 1s ease-in-out both; }
-.nx-wcover.on .nx-wtile[data-ring="1"] { animation-delay: 65ms; }
-.nx-wcover.on .nx-wtile[data-ring="2"] { animation-delay: 130ms; }
-.nx-wcover.on .nx-wtile[data-ring="3"] { animation-delay: 195ms; }
-.nx-wcover.on .nx-wtile[data-ring="4"] { animation-delay: 260ms; }
-.nx-wcover.on .nx-wtile[data-ring="5"] { animation-delay: 325ms; }
+.nx-wcover.on .nx-wtile { animation: nx-wtile var(--nx-over) var(--nx-ease) both; }
+.nx-wcover.on .nx-wtile[data-ring="1"] { animation-delay: calc(var(--nx-tick) * 0.5); }
+.nx-wcover.on .nx-wtile[data-ring="2"] { animation-delay: calc(var(--nx-tick) * 1); }
+.nx-wcover.on .nx-wtile[data-ring="3"] { animation-delay: calc(var(--nx-tick) * 1.5); }
+.nx-wcover.on .nx-wtile[data-ring="4"] { animation-delay: calc(var(--nx-tick) * 2); }
+.nx-wcover.on .nx-wtile[data-ring="5"] { animation-delay: calc(var(--nx-tick) * 2.5); }
 @keyframes nx-wtile { 25%, 55% { opacity: 1; } 100% { opacity: 0; } }
 
 /* ---- a screen that stands upright: the words above, the drawing below ---- */
@@ -183,9 +183,4 @@
   .nx-wkey { padding: 0 9px; }
   .nx-wprog { gap: 1px; }
   .nx-wprog svg { width: 9px; height: 10px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .nx-wsheet.landing, .nx-wbeat, .nx-wsheet .nx-blown .nx-leaf { animation: none; }
-  .nx-wcover { display: none; }
-  .nx-wbar { transition: none; }
 }

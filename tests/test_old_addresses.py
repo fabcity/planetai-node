@@ -222,7 +222,7 @@ def test_node_and_now_go_to_the_part():
     node_at = node("""ANSWERS = {health: {node: 'Test node'}, layers: {layers: [], as_of: '2026-10-06T11:00:00Z'}, issues: {issues: {}}};
       const at = []; for (const id of ['nx-node-around-card', 'nx-node-cells']) document.getElementById(id).scrollIntoView = () => at.push(id);
       HISTORY[0] = '#node/nodes'; await fire('DOMContentLoaded'); await new Promise(r => setTimeout(r, 20));
-      location.hash = '#data/cells'; await new Promise(r => setTimeout(r, 20)); out(at);""", scripts=("next-core.js", "next-stack.js", "next-node.js"))
+      location.hash = '#data/cells'; await new Promise(r => setTimeout(r, 20)); out(at);""", scripts=("next-core.js", "next-pile.js", "next-stack.js", "next-node.js"))
     assert node_at == ["nx-node-around-card", "nx-node-cells"], node_at
 
 
@@ -239,13 +239,13 @@ CELLS = """let answer; ANSWERS = {health: {node: 'Test node'}, layers: {layers: 
 
 def test_cells_are_in_place_before_the_page_goes_to_them():
     """The cells are asked for on their own. Going there before they are drawn leaves the reader above them."""
-    seen = node(CELLS % (ONE_CELL, ONE_CELL), scripts=("next-core.js", "next-stack.js", "next-node.js", "next-cells.js"))
+    seen = node(CELLS % (ONE_CELL, ONE_CELL), scripts=("next-core.js", "next-pile.js", "next-stack.js", "next-node.js", "next-cells.js"))
     assert seen == [0, [True], 1], seen
 
 
 def test_cells_that_did_not_come_do_not_move_the_page_later():
     """The page goes to where they belong and stays. The next answer can be minutes away, with the reader somewhere else."""
-    seen = node(CELLS % ("null", ONE_CELL), scripts=("next-core.js", "next-stack.js", "next-node.js", "next-cells.js"))
+    seen = node(CELLS % ("null", ONE_CELL), scripts=("next-core.js", "next-pile.js", "next-stack.js", "next-node.js", "next-cells.js"))
     assert seen == [0, [False], 1], seen
 
 

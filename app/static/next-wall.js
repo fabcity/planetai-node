@@ -4,7 +4,8 @@
 const NXWall = (() => {
   const { esc, say, num } = NX;
   const $ = s => document.querySelector(s);
-  const TICK = 250, LAND = 1500, HOLD = 6 * LAND, SCENE = 14000, IDLE = 3000, LOST = 36e5, SWAP = 450;
+  const TICK = 250, LAND = NXPile.BEAT / 2, HOLD = 6 * LAND, SCENE = 14000, IDLE = 3000, LOST = 36e5;
+  const SWAP = NXPile.BEAT / 6, OVER = NXPile.BEAT / 3 + 250;   /* the tiles cover the screen, and the last of them has gone */
   const WORDS = { live: 'live', partial: 'partial', model: 'model', cached: 'cached', example: 'made-up example', absent: 'not read' };
   const HOME = { room: 'house', yard: 'street', ring: 'around it', region: 'region' };
   const SHARED = { room: 'indoors', yard: 'outdoors', ring: 'around it', region: 'region' };
@@ -15,7 +16,7 @@ const NXWall = (() => {
 
   /* one still picture, changed by key: for a screen that asks for less motion, and for one too old to move well */
   const old = () => !(window.CSS && CSS.supports && CSS.supports('clip-path', 'inset(50%)') && window.Path2D);
-  const still = () => old() || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const still = () => old() || NXPile.still();
   const tall = () => innerHeight > innerWidth * 1.05;
   const layers = () => ((NX.data.layers || {}).layers) || [];
   const layerOf = key => layers().find(l => l.key === key);
@@ -473,7 +474,7 @@ const NXWall = (() => {
     hold();
     if (!byClock || still()) return show(to);
     $('#nx-wcover').classList.add('on');
-    covering = [setTimeout(() => show(to), SWAP), setTimeout(hold, 2 * SWAP + 100)];
+    covering = [setTimeout(() => show(to), SWAP), setTimeout(hold, OVER)];
     return null;
   }
   function tick() {

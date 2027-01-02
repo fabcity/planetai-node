@@ -4,7 +4,15 @@
   --nx-ground: #F9F5F2; --nx-card: #FFFFFF; --nx-ink: #171717; --nx-mute: #5F5A54; --nx-hair: #E6E1DB; --nx-wire: #D9D4CE; --nx-wire-on: #8A8580; --nx-raise: #F1ECE6;
   --nx-key: #EFE9E2; --nx-key-on: #E3DBD1; --nx-key-edge: #8A8580;
   --nx-amber: #B45309; --nx-cyan: #0369A1; --nx-red: #C8102E; --nx-lamp: #B45309;
-  --nx-display: var(--fc-font-display); --nx-text: var(--fc-font-body); --nx-t: .15s cubic-bezier(.2, .7, .2, 1);
+  --nx-display: var(--fc-font-display); --nx-text: var(--fc-font-body);
+  /* Movement. One curve and one beat, and every time on the page is a share of the beat or a few of them: no other sheet
+     writes seconds (tests/test_next_movement.py). The scripts count by the same beat, NXPile.BEAT. */
+  --nx-ease: cubic-bezier(.2, .7, .2, 1);
+  --nx-t: .15s var(--nx-ease);                  /* a thing answers the hand on it */
+  --nx-beat: var(--motion-reading-pulse);       /* 3 s, and nothing for a reader who asks for less movement */
+  --nx-tick: calc(var(--nx-beat) / 36);         /* one step of what is drawn in steps, 12 a second */
+  --nx-come: calc(var(--nx-beat) / 6);          /* a thing comes to its place */
+  --nx-over: calc(var(--nx-beat) / 3);          /* one picture gives way to the next */
   --nx-side: clamp(16px, 3vw, 40px);
 }
 [data-theme="dark"], .nx-screen {
@@ -93,5 +101,9 @@
 #nx-list details { border-top: 1px solid var(--nx-hair); }
 #nx-list summary { padding: 11px 0; font-weight: 500; cursor: pointer; }
 #nx-list details p { padding-bottom: 10px; }
-@media (prefers-reduced-motion: reduce) { .nx-go:active, .nx-tool:active { transform: none; } }
+/* less movement asked for: every page is there at once, and stays still */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+  .nx-go:active, .nx-tool:active { transform: none; }
+}
 @media print { .nx-bar, .nx-skip { display: none; } }

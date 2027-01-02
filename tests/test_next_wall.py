@@ -60,7 +60,7 @@ const out = v => console.log(JSON.stringify(v));
 
 
 def node(steps, narrow=False):
-    prog = STUB + "\nuse('next-core.js', 'next-stack.js', 'next-wall.js');\n(async () => {" + SETUP
+    prog = STUB + "\nuse('next-core.js', 'next-pile.js', 'next-stack.js', 'next-wall.js');\n(async () => {" + SETUP
     if narrow:                                      # the screen asks for less motion, and nothing else
         prog += "globalThis.matchMedia = q => ({ matches: /reduced-motion/.test(q), addEventListener() {} });\n"
     prog += steps + "})().catch(e => { console.error(e); process.exit(1); });"

@@ -83,7 +83,7 @@ const out = v => console.log(JSON.stringify(v));
 def node(steps, km=KM, narrow=False, token=True, plan=PLAN, layers=None):
     prog = (STUB + "\n(async () => {" + SETUP % (json.dumps(layers or LAYERS), json.dumps(EARTH), json.dumps(km), json.dumps(plan))
             + ("NARROW = true;" if narrow else "") + ("STORE.planetai_act = 't';" if token else "")
-            + "use('next-core.js', 'next-place.js');" + steps + "})().catch(e => { console.error(e); process.exit(1); });")
+            + "use('next-core.js', 'next-pile.js', 'next-place.js');" + steps + "})().catch(e => { console.error(e); process.exit(1); });")
     ran = subprocess.run(["node", "-"], input=prog, capture_output=True, text=True, check=False, timeout=60)
     assert ran.returncode == 0, ran.stderr[-1500:]
     return json.loads(ran.stdout.strip().splitlines()[-1])
@@ -318,6 +318,13 @@ def reduced_motion_stands_on_the_last_year_and_steps():
     assert got[0].endswith("2025"), got
     assert got[1].endswith("2023") and got[3].endswith("2025"), got
     assert got[2] <= 1, "nothing plays by itself"
+
+
+def the_years_wait_while_the_page_is_hidden():
+    got = node("""await wake(); const name = () => el('nx-place-yearname').textContent, tick = () => [...TIMERS.values()].forEach(t => t.f()), seen = [];
+      await press(pick('do')('play')); const first = name(); document.hidden = true; tick(); tick(); seen.push(name() === first);
+      document.hidden = false; tick(); seen.push(name() === first); out(seen);""")
+    assert got == [True, False], got
 
 
 def use_this_cell():

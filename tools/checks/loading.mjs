@@ -22,7 +22,7 @@ function watch() {
     if (root.style.clipPath || back?.style.clipPath.startsWith('inset')) note('an edge cuts through the page under the drawing');
     /* the page is seen through the drawing only once the box is gone or has found its place on the page */
     if (root.style.opacity && +root.style.opacity < 1 && +root.querySelector('.nx-load-scr')?.style.opacity !== 0) note('the closing box covers the page');
-    /* the characters: inside the dark screen, at rest only on a layer with an answer, and gone before the pile leaves */
+    /* the characters: inside the dark screen, only on a layer with an answer from the moment the layers are named, and gone before the pile leaves */
     const scr = root.querySelector('.nx-load-scr')?.getBoundingClientRect(), named = root.querySelector('.nx-load-n'), pile = [...root.querySelectorAll('.nx-load-s')];
     seen.named ||= named ? now : 0;
     const open = named && say.style.visibility !== 'hidden';
@@ -34,7 +34,7 @@ function watch() {
       if (!lit.length) return;
       if (!scr || lit.some(c => { const b = c.getBoundingClientRect(); return b.top < scr.top - 1 || b.bottom > scr.bottom + 1 || b.left < scr.left - 1 || b.right > scr.right + 1; })) note('a character is outside the dark screen');
       if (named && !open) note('characters leave with the pile');
-      if (!open || now - seen.named < 600) return;
+      if (!open) return;
       const lie = lit.some(c => c.classList.contains('lie') && +getComputedStyle(c).opacity > .99);
       if (!NXPile.drawing(list[i]) || !list[i].figure) { note('characters fall on a layer the node has no answer for'); return; }
       if (lie) seen.lay++;
@@ -58,10 +58,11 @@ const WRONG = {
 };
 /* the same, in the style sheet or the script as the node sends them: the file, what is in it and what stands there instead */
 const CHANGED = {
-  stuck: ['next-loading.css', '1.5s steps(3) infinite alternate', '1.5s steps(3) infinite alternate paused'],
-  quiet: ['next-loading.css', 'animation: nx-load-fall 3s', 'animation: none 3s'],
+  stuck: ['next-loading.css', 'steps(3) infinite alternate', 'steps(3) infinite alternate paused'],
+  quiet: ['next-loading.css', 'animation: nx-load-fall', 'animation: none'],
   high: ['next-loading.js', '(c.h * (c.own === undefined ? gap : c.own))', '(c.h * 9)'],
   anywhere: ['next-loading.js', 'if (!l.figure || !drawing(l)) return read(i);', ''],
+  carried: ['next-loading.js', 'if (r.from.chars[i] && l.figure && drawing(l))', 'if (r.from.chars[i])'],
   none: ['next-loading.js', 'if (!l.figure || !drawing(l)) return read(i);', 'return read(i);'],
   silent: ['', '<div class="nx-load-say">', '<div>'], // the page itself, at /
 };
@@ -72,6 +73,7 @@ export const spoils = {
   'first characters that stand still': ["sessionStorage.setItem('wrong', 'quiet')", 'no character moves'],
   'characters that fall from outside the screen': ["sessionStorage.setItem('wrong', 'high')", 'outside the dark screen'],
   'characters on a layer with no answer': ["sessionStorage.setItem('wrong', 'anywhere')", 'no answer for'],
+  'characters carried over to a layer with no answer': ["sessionStorage.setItem('wrong', 'carried')", 'no answer for'],
   'layers that fill with no characters': ["sessionStorage.setItem('wrong', 'none')", 'no characters come down'],
   'a drawing with no words': ["sessionStorage.setItem('wrong', 'silent')", 'no words under its pile'],
   'a drawing that takes the focus': ["sessionStorage.setItem('wrong', 'focus')", 'moved the focus'],

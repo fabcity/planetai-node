@@ -2,7 +2,8 @@
    sentence saying so. A page prints <nx-pile data-v="box|one|key" data-layer="…"></nx-pile> where it waits. It is
    decoration, hidden from a reader: the words beside it carry the meaning. It needs no other script of the page. */
 const NXPile = (() => {
-  const TICK = 1000 / 12, LATE = 400;          /* a small one appears only after this much waiting */
+  const BEAT = 3000, TICK = BEAT / 36;         /* the page's clock, --nx-beat and --nx-tick in next-bar.css */
+  const LATE = 400;                            /* a small one appears only after this much waiting */
   const A = 175, B = 66.5, SHEET = `M0 ${-B}L${A} 0L0 ${B}L${-A} 0Z`, MID = 'M0.0 -3.0L2.6 -1.5L2.6 1.5L0.0 3.0L-2.6 1.5L-2.6 -1.5Z';
 
   /* y counts up from the ground sheet's middle, in the sheet's own units. The sheets near the open one, f, stand apart. */
@@ -30,6 +31,7 @@ const NXPile = (() => {
   };
 
   const word = t => String(t).replace(/[^\w-]/g, '');      /* a layer's key or colour, safe in an attribute */
+  /* the reader asks for less movement: every script of the page asks here */
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* draws one into el once the wait has lasted, and returns what stops it */
@@ -91,5 +93,5 @@ const NXPile = (() => {
       disconnectedCallback() { if (this.stop) this.stop(); }
     });
   }
-  return { TICK, LATE, A, B, SHEET, MID, lift, tall, ease, climb, drawing, small };
+  return { BEAT, TICK, still, LATE, A, B, SHEET, MID, lift, tall, ease, climb, drawing, small };
 })();

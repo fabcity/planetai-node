@@ -129,7 +129,8 @@ const NXLoad = (() => {
     r.dur = short ? Math.max(1, Math.min(n, 2 * WHOLE) - LIE - 1) * TICK : Math.max(Math.min(n * REST * TICK, r.hold - rest), r.hold - (now - r.seen) - rest);
     r.ahead = Math.min(3, FALL * TICK * (n - 1) / r.dur);   /* they set out as the place opens, and land while it is */
     parts(layers);
-    r.sheets.forEach((e, i) => { if (r.from.chars[i]) scatter(i, r.from.chars[i]); });
+    /* the characters already there stay on a layer with an answer; on any other they go in the same step that names it */
+    layers.forEach((l, i) => { if (r.from.chars[i] && l.figure && drawing(l)) scatter(i, r.from.chars[i]); });
   }
 
   /* ---- the characters. Each stands `h` over its sheet, 1 being the sheet above, and is seen as far as `o`.
