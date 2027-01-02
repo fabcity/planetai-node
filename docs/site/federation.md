@@ -94,6 +94,21 @@ out of outdoor means there too. `min`, `max` and `n` travel but the parent does 
 sensors have no coordinates at the parent. The push sends the hour in progress and, an hour later, the same hour
 complete; the parent keeps the later mean.
 
+### What the parent says from them
+
+The parent's reading of its place (`GET /place/reading`, and the Place report) has one figure made from what the
+homes send, and not from the map: on how many days the air outside more than half of them was over the WHO
+guideline for a day, 15 µg/m³ of PM2.5. A day counts when three homes or more each sent 18 hourly means for it, out
+of the last 90 days, and nothing is said until there are 14 such days. The figure is three numbers, the homes, the
+days and the days over. No home is named, no room is read even when a home sends its rooms, and with two homes or
+one the node says nothing, because a figure of one home is that household's.
+
+When the air was over on one of those days in ten or more, the reading proposes something to build and try:
+one air cleaner, made with the homes that measure, in a room one of them gives, read on that home's own node on the
+next bad day. It names the fab lab when one is near enough. That home's room stays on its own node, so whether the
+cleaner worked is theirs to say. A node with `AGGREGATE_TOKEN` set and fewer than three homes lists this under what
+the reading cannot see. A node that takes no homes says nothing about it.
+
 ### POST /events
 
 The last 36 hours of alerts, as timestamps only. A room's alerts stay home on the same switch as its means. With

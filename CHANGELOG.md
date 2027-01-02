@@ -13,12 +13,46 @@ board.
   thing. A phone opening `/` stays on the new page. If you shared a public link, share it as `/ui?layout=doors#wall` and
   `/ui?layout=doors#place/report` for now, see [Sharing](docs/site/sharing.md#a-public-link-for-the-report-and-the-wall).
 
+<<<<<<< HEAD
+- **2 Jan: a node that homes send to now says what they measured together.** Until now everything the node proposed
+  for your place came from the map and the satellite. Now, when three homes or more send it the air outside their
+  doors, its reading says on how many days the air was over the WHO guideline at more than half of them. If that is
+  one day in ten or more, it proposes one thing to build and try with them, an air cleaner for one room, and names
+  the fab lab near you. No home is named and no room is read. It needs 14 days that three homes measured. See
+  [what the parent says from them](docs/site/federation.md#what-the-parent-says-from-them).
+- **2 Jan: a report with nothing in it is no longer sent.** Your node wrote to you four times a day, and most of those
+  ended "Nothing needs doing before the next report". Now a report goes only when it has something to tell: heat, an
+  alert and where it stands, a sensor that ran unusual or stopped, a check that failed. The morning report (at the
+  hour your day starts, 06:00 unless you changed it) always goes, so a quiet node and a broken one do not look alike.
+  On a calm day that is one message. The next report you get covers everything since the last one you read. Every
+  report is still written and is on the dashboard. To get all of them back, Set up, Alerts, **Skip a report with
+  nothing in it**, or `planetai config set REPORT_SKIP_EMPTY 0`. See [when a report goes](docs/site/report.md#when).
+- **2 Jan: an agent can now help you with the place, and not only with the node.** Until today an agent you connected
+  could install the node, mend it and read its numbers. Now it can also read what your node already works out and only
+  its own page could show: what the record says when the numbers are read together (`insights`), what could be done
+  about it (`could`), the fab labs in reach and what you offer to lend or give (`make`), and the open-data registry for
+  any city (`sources`). Five new tools, all of them read: none changes anything, and the sentences you wrote yourself
+  are not handed over. Four new skills tell an agent how to use them: reading the place, going from the data to
+  something done, getting a thing made or mended nearby, and reaching what other cities and the open data know. Your
+  node now carries its skills itself, so an agent that has only its address asks `guide` and is handed the right one.
+  And `agent/` holds the agent to load into Hermes or another tool: who it is, what it remembers from the first day,
+  and the rule that nothing about your house goes into an agent's memory. `planetai agent` lists it all. The ask box
+  on a wall gets `make`, `sources` and `guide`; `insights` and `could` only with your token. A model on your own
+  machine gets twenty-two of the twenty-six tools, as it got seventeen of twenty-one. The fab lab kind of node is
+  still to be built, and the skill says so. See [Bring your own agent](docs/site/agents.md#load-the-agent-into-your-own-tool)
+  and [MCP](docs/site/mcp.md#the-tools).
+=======
+  On a community node the agent now knows it is one (`status` gives `kind`) and speaks about the area and not a house.
+  Each idea from `could` says whether it is something to map, to try or to rethink, which layer of the Fab City Full
+  Stack it belongs to, and the fab lab near enough to try it with. An idea to try, with a lab named, is a brief a maker
+  can start from.
 - **2 Jan: Place starts with what you came for too.** At home it opens on what changed around you, year by year. If you
   look after a community node, it opens on what the map is missing and what the node does not know yet, with the way to
   fill each gap. If you are visiting one, you read the place in words first, then the years. The first line says what the
   node found, each part shows as soon as it is ready, and the last one takes you to Data. Under
   the words you read a short credit for each source behind a figure. See
   [Place](docs/site/dashboard.md#place-on-the-new-page).
+>>>>>>> origin/main
 - **2 Jan: Node starts with what you came for.** At home it opens on the two places your readings can go, Home Assistant
   and a community node, with what each one gets, gives back and costs. Both stay off until you turn them on. If you look
   after a community node, it opens on who sends to it and how the machine is running. If you are visiting one, the tab is

@@ -596,9 +596,14 @@ def _at(iso, tz: str) -> str | None:
         return None
 
 
-def sheet(b: dict, locale: str = "en") -> str:
+def sheet(b: dict, locale: str = "en", said: list | None = None) -> str:
     """The node's own report: four parts, plain text, deterministic, under a hundred words. This is what a household
-    on a node with no model gets, and it is the ruler a model's rewrite is checked against."""
+    on a node with no model gets, and it is the ruler a model's rewrite is checked against.
+
+    `said`, when a list is handed in, receives a word for each thing this report has to tell beyond where the place
+    stands: `happened` (heat, an alert and where it stands now, a sensor that ran unusual, what the models saw) and
+    `todo` (something is still over its line, a sensor stopped, a check failed). Empty means the report is the state
+    and "nothing needs doing", which main.run_report does not send when REPORT_SKIP_EMPTY is on."""
     loc = (locale or "en").split("-")[0]
     t = T.get(loc, T["en"])
     rules = set(b.get("rules") or [])
@@ -703,6 +708,8 @@ def sheet(b: dict, locale: str = "en") -> str:
             break                       # one clause, not a weather report
     if body:
         parts.append(" ".join(body))
+    if said is not None and (body or heat):
+        said.append("happened")
 
     # 3. the one thing to do. Where to go, if this node knows, comes first: a person reads what happened, then where
     # somebody could do something about it, then what is theirs to do.
@@ -736,6 +743,8 @@ def sheet(b: dict, locale: str = "en") -> str:
         tail.append(_health_line(bad_check, t))
     elif house:
         tail.append(t["todo_none"])     # a community report says nothing when there is nothing to do
+    if said is not None and (still_above is not None or quiet or bad_check):
+        said.append("todo")
     if tail:
         parts.append(" ".join(tail))
 

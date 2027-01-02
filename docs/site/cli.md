@@ -226,12 +226,12 @@ names what no count includes: `counted nowhere: 8 deprecated, 1 paywalled, 3 pla
 
 | command | what it does |
 |---|---|
-| `planetai agent` (`agents`, `mcp`) | The MCP endpoint on this machine and the tailnet, the twenty-one tools by class (read, act, admin), the header to send and a ready `mcp.json` block. See [MCP](mcp.md). |
+| `planetai agent` (`agents`, `mcp`) | The MCP endpoint on this machine and the tailnet, the twenty-six tools by class (read, act, admin), the header to send and a ready `mcp.json` block. See [MCP](mcp.md). |
 | `planetai agent local` | Installs and starts Ollama, and starts the `agent` container that answers on Telegram ([The bot](bot.md)) and serves the ask pane ([Ask the node](ask.md)). It downloads no model, it names one: `qwen3.5:9b` (6.6 GB) at 16 GB of memory or more, else `qwen3.5:4b` (3.4 GB). |
 | `planetai agent local pull <tag>` | `ollama pull <tag>`, sets `AGENT_MODEL` to it and restarts the `agent` container. Without a tag it prints the recommended one. |
 | `planetai agent stop` | Stops the `agent` container. |
 
-A person driving an agent gets all twenty-one tools. The model on this machine, the `local` rung, gets the read and
+A person driving an agent gets all twenty-six tools. The model on this machine, the `local` rung, gets the read and
 act tools only. [docs/MODELS.md](../../docs/MODELS.md) lists the model tags.
 
 `planetai status --json`, `doctor --json`, `sensors --json`, `cells --json`, `sources --json` and `preflight --json`

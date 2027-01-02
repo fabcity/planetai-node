@@ -79,6 +79,16 @@ The rules loop checks once a minute. In the first twenty minutes of a due hour i
 `reports` row for that local hour is the lock, so a container that restarts inside the window does not send twice.
 A report due inside quiet hours is written and stored with `held_quiet` and not sent; the next report to go out
 folds every held hour in and opens with "Overnight and this morning." A node that was off for a week reports the
+
+A report with nothing new to tell is written and stored and not sent (`REPORT_SKIP_EMPTY`, on unless you set it to
+`0`). Nothing new means no heat, no alert in the window, no sensor that ran unusual, nothing still over its line, no
+sensor that stopped and no failed check that is yours to fix: the report would have been where the air stands and
+"Nothing needs doing before the next report." Three reports always go: one with something to tell, the one at
+`REPORT_ANCHOR`, so a quiet house still hears from its node once a day, and the one that carries a held night or
+the morning memory. The next report that is sent covers every hour since the last one that was, and says
+"Overnight" only when a night was held. A skipped report is in `GET /report/latest` with `sent` false and
+`held_quiet` false, and `planetai logs` says "written and not sent: nothing new". On a private node at its default
+rhythm a calm day is one message where it was four.
 last two days (the window is capped at 48 hours).
 
 ## Read one now

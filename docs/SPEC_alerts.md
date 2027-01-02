@@ -260,7 +260,9 @@ Each step is its own pull request, mergeable and harmless on its own:
    10 October (`TELEGRAM_BUTTONS`; the Doesn't-fit note rides a second row). The ρ decision record is still owed.**
 6. Forecast coordinate rounding, the `ahead` rules, then Open-Meteo on node #1 (a setting on his node, by his go).
    **The `ahead` rules are still owed — the engine ranks the kind, no pack ships one.**
-7. `REPORT_AT`, `REPORT_SKIP_EMPTY`, and reports built from events. **Still owed.**
+7. `REPORT_AT`, `REPORT_SKIP_EMPTY`, and reports built from events. **`REPORT_SKIP_EMPTY` shipped 2 January 2027, on the
+   report as it is written today: the report at `REPORT_ANCHOR` always goes, which stands in for "the first report
+   after quiet hours" until `REPORT_AT` exists. `REPORT_AT` and reports built from events are still owed.**
 8. Node #1 from `shadow` to `events`; then `events` as the default. **Node #1 runs `events`.**
 
 `docs/NEXT_RELEASE.md` allows one large change per release and keeps `app/static/*` apart from `packs/*`. So **v0.77**

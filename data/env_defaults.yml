@@ -92,6 +92,9 @@ REPORT_ANCHOR:
 REPORT_DEPTH:
   default: ""
   help: "auto | brief | standard | deep. Blank = auto. Nothing until a model is in the path of a report."
+REPORT_SKIP_EMPTY:
+  default: "1"
+  help: "1 = a report with nothing new in it is written and kept, and not sent. The report at REPORT_ANCHOR always goes, and so does the one carrying a night that quiet hours held. 0 = every report is sent."
 LEARN_PUSH:
   default: ""
   help: "all | week | off. Blank = all: the first report each day also carries, on Telegram only, yesterday's diary entry (the week's on Mondays, the month's on the 1st) and what the node's learnings changed."

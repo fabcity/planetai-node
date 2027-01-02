@@ -71,6 +71,7 @@ RUNTIME = {
     "TELEGRAM_BUTTONS":   ("alerts", "Event buttons in Telegram", False, False, "1 = event messages carry Done / Not now / Doesn't fit. The bot sets this on startup so the buttons ride only while somebody answers them; leave it alone."),
     "REPORT_EVERY":       ("alerts", "Report every", False, False, "Hours between reports: 3, 4, 6, 8, 12 or 24. Default 6 (four a day) on a private node, 24 (one a day) on a community node."),
     "REPORT_ANCHOR":      ("alerts", "First report of the day", False, False, "The local hour the rhythm starts from, 0-23. Default 6: with a 6-hour interval that is 06, 12, 18 and 00."),
+    "REPORT_SKIP_EMPTY":  ("alerts", "Skip a report with nothing in it", False, False, "1 = a report that has nothing new to say is written and kept, and not sent (default). The first report of each day always goes (the hour set above), and so does the one that carries a night held by quiet hours. The next report that is sent covers everything since the last one you read. 0 = every report is sent."),
     "LEARN_PUSH":         ("alerts", "Morning memory", False, False, "all = the first report each day also carries yesterday's diary entry, last week's on Mondays, last month's on the 1st and last year's on 1 January, and what the node's learnings changed (default). week = only the week, month and year. off = never; /learned still answers. Telegram only."),
     "REPORT_DEPTH":       ("alerts", "How much the report says", False, False, "auto, brief, standard or deep. auto lets the strongest model the node can reach decide. Until a model is in the path every report is the node's own, and this changes nothing."),
     "ALERT_LEVEL":        ("alerts", "Interrupt me for", False, False, "act = only when something needs doing (default) · warn = also when something changed · info = everything. Everything is recorded, on the dashboard, and in the next report."),
@@ -247,7 +248,7 @@ RUNTIME = {
 # are not secrets, but they are the household's, and GET /settings answers anyone on the WiFi (found 6 Sep 2026).
 # NODE_KIND is not here: it is a bootstrap key, and bootstrap rows show their value without this list (Set up reads
 # the role from /health anyway).
-PUBLIC = {"REPORT_EVERY", "REPORT_ANCHOR", "REPORT_DEPTH", "LEARN_PUSH", "ALERT_LEVEL", "QUIET_HOURS", "QUIET_FROM", "QUIET_TO", "ALERT_LOCALE",
+PUBLIC = {"REPORT_EVERY", "REPORT_ANCHOR", "REPORT_SKIP_EMPTY", "REPORT_DEPTH", "LEARN_PUSH", "ALERT_LEVEL", "QUIET_HOURS", "QUIET_FROM", "QUIET_TO", "ALERT_LOCALE",
           "MESH_ALERTS", "HA_DISCOVERY", "PACKS_ENABLED", "PACKS_ALLOW_CODE", "OPENMETEO_ENABLED",
           "SENSOR_INDOOR", "COAST_MAX_KM", "AGENT_PREFER", "AGENT_REMOTE_MODEL", "AGENT_ONLINE_MODEL", "EYES_MODEL", "UI_LAYOUT", "UI_PAGE", "UI_MODE", "UI_ASK", "UI_GROUND", "MAP_TILES", "UPDATE_CHECK", "AUTO_UPDATE", "SPECIES_MATCH", "STATIONS_SHOWN", "SHARE_LEVEL", "NODE_ISSUES",
           "RETICULUM_PRESENCE", "RETICULUM_PRESENCE_RES", "RETICULUM_PROPAGATION"}
@@ -291,6 +292,7 @@ BOOTSTRAP_LOCKED = {"NODE_LAT", "NODE_LON", "BACKUP_DIR", "DATA_DIR", "MQTT_HOST
 CHOICES = {
     "REPORT_EVERY":  ("3", "4", "6", "8", "12", "24"),      # each divides 24, so the rhythm does not walk round the clock
     "REPORT_ANCHOR": tuple(str(h) for h in range(24)),
+    "REPORT_SKIP_EMPTY": ("1", "0"),
     "REPORT_DEPTH":  ("auto", "brief", "standard", "deep"),
     "LEARN_PUSH":    ("all", "week", "off"),
     "ALERT_ENGINE":  ("rules", "shadow", "events"),

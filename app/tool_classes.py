@@ -35,6 +35,9 @@ TOOL_CLASS = {
     "report_latest": "read", "report_bundle": "read", "history": "read", "alerts": "read",
     "settings_get": "read", "packs": "read", "cells": "read", "issues": "read", "series": "read",
     "export_day": "read", "learned": "read",
+    # What the node already works out and only its own page could read until v0.96: what the record says, what
+    # could be done about it, where to make or mend something, what the network has registered, and the skills.
+    "insights": "read", "could": "read", "make": "read", "sources": "read", "guide": "read",
     "act": "act",
     "settings_set": "admin", "run_pack_script": "admin", "maintenance": "admin", "report_now": "admin",
 }

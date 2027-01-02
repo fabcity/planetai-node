@@ -168,7 +168,37 @@ assert RF["clinic_km"] is None and RF["school_km"]["v"] == 1, f"a distance older
 assert RF["buildings_then"]["v"] == 3105 and RF["buildings_then_year"]["v"] == 2016 and RF["buildings_now_year"]["v"] == 2023, "the yearly series, first and last"
 assert RF["air_days"]["v"] >= 29 and 8 <= RF["air_days_over"]["v"] <= 11, f"the air figure counts this node's outdoor days only: {RF['air_days_over']} of {RF['air_days']}"
 assert RF["labs_near"] is None and RF["basin_km2"] is None and RF["cells_held"] is None, "the make pack is off (MAKE_ENABLED=0), and what the packs hold is not read here"
+assert RF["homes_air"] is None and "homes_air" not in doc["fill"], "a node with no token for homes and none sending takes none: not held, and no gap"
 print("  reading: its facts on the real schema: the latest past figure of each place-scale sensor, the yearly counts, the node's own outdoor days over the guideline")
+
+# What the homes measured together, as POST /aggregates files them: '<home>/<sensor>', kind 'child', one row an hour.
+# Four homes measure twenty days, three of them over the guideline on the even days; a fifth joins for two days; h1
+# also sends a room, which is never read; and on day 25 only two homes measured, which is no day of the homes'.
+q("INSERT INTO sensors (sensor_id, source, name, indoor, local, kind, scale, cadence) VALUES "
+  + ", ".join(f"('{h}/yard', 'child', '{h}/yard', FALSE, FALSE, 'child', 'community', 'PT1H')" for h in ("h1", "h2", "h3", "h4", "h5"))
+  + ", ('h1/room', 'child', 'h1/room', TRUE, FALSE, 'child', 'community', 'PT1H')")
+homes = []
+for d in list(range(1, 21)) + [25]:
+    for h in range(20):
+        ts = (t0 - timedelta(days=d)).replace(hour=h, minute=0, second=0, microsecond=0)
+        for i, home in enumerate(("h1", "h2", "h3", "h4", "h5")):
+            if (d == 25 and i > 1) or (home == "h5" and d > 2):
+                continue
+            homes.append((ts, f"{home}/yard", "pm25", 40.0 if d % 2 == 0 and i < 3 else 6.0))
+        homes.append((ts, "h1/room", "pm25", 200.0))
+# an hour short of eighteen is no day: h4 on day 30, with three others there it would have been one
+homes += [((t0 - timedelta(days=30)).replace(hour=h, minute=0, second=0, microsecond=0), f"{home}/yard", "pm25", 50.0) for h in range(17) for home in ("h1", "h2", "h3", "h4")]
+insert_readings(cur, homes)
+HF = reading.facts(cur, held=lambda c: (None, None, None, None, None, None))["facts"]
+assert HF["homes_air"]["v"] == 5 and HF["homes_days"]["v"] == 20 and HF["homes_days_over"]["v"] == 10, \
+    f"five homes, twenty days three or more of them measured, ten with more than half over: {HF['homes_air']}, {HF['homes_days']}, {HF['homes_days_over']}"
+assert HF["air_days_over"]["v"] == RF["air_days_over"]["v"], "what the homes send does not move the node's own air figure"
+q("DELETE FROM readings WHERE sensor_id IN ('h3/yard', 'h4/yard', 'h5/yard')")
+os.environ["AGGREGATE_TOKEN"] = "t"
+two = reading.facts(cur, held=lambda c: (None, None, None, None, None, None))
+assert two["facts"]["homes_air"] is None and "homes_air" in two["fill"], "two homes are not the homes together: nothing is said, and on a node that takes homes it is a gap"
+os.environ.pop("AGGREGATE_TOKEN")
+print("  reading: what the homes measured together on the real schema: three or more a day, their outdoor air only, a room never")
 
 # The place pack's recount on the real schema (packs/place/adapter.py satellite_refresh): the rows above are an earlier
 # count, and the recount has to replace them, because the node keeps the first value it files. Its own commit is held

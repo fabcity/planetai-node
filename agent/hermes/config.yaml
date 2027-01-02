@@ -1,0 +1,14 @@
+# The PLANETAI profile for Hermes. The three ${...} values come from this profile's own environment file; none is
+# written here, so this file holds no secret.
+mcp_servers:
+  planetai:
+    url: "${PLANETAI_MCP_URL}"
+    headers:
+      Authorization: "Bearer ${PLANETAI_ADMIN_TOKEN}"
+    timeout: 180
+    connect_timeout: 30
+# The skills are read in place from a clone of fabcity/planetai-node, so `git pull` there updates them. Without a
+# clone this line finds nothing and does no harm: the node's own `guide` tool hands over the same skills.
+skills:
+  external_dirs:
+    - "${PLANETAI_NODE_DIR}/skills"
