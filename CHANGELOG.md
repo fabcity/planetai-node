@@ -13,6 +13,12 @@ board.
   thing. A phone opening `/` stays on the new page. If you shared a public link, share it as `/ui?layout=doors#wall` and
   `/ui?layout=doors#place/report` for now, see [Sharing](docs/site/sharing.md#a-public-link-for-the-report-and-the-wall).
 
+- **2 Jan: Node starts with what you came for.** At home it opens on the two places your readings can go, Home Assistant
+  and a community node, with what each one gets, gives back and costs. Both stay off until you turn them on. If you look
+  after a community node, it opens on who sends to it and how the machine is running. If you are visiting one, the tab is
+  called join and tells you what the node is, how to bring a sensor or start your own node, and what always stays private.
+  Each part shows as soon as the node answers for it, so you don't wait for the slowest one. See
+  [its Node](docs/site/dashboard.md#its-node).
 - **2 Jan: everything on the new page moves at the same pace.** The layers, the marks on Node, the scenes of the Wall and
   the sheets you see while it loads now share one beat of three seconds, where each had its own. On the Wall a scene
   changes a little softer, and the mark of what is on now beats slower. The satellite years on Place wait while you are

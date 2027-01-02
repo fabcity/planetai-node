@@ -26,7 +26,7 @@ const look = async () => {
     if (m && !shares.includes(`${m[1]} %`)) said.push(`a sensor says ${m[1]} % of the week, which the node did not send`);
   }
   if (presence && presence.side_km != null && !text(document.querySelector('#nx-node-around')).includes(`${presence.side_km} km`)) said.push(`the radio cell is ${presence.side_km} km a side and the page does not say so`);
-  for (const a of all('a[data-node-to][href^="#nx-"]', door)) if (!document.querySelector(a.getAttribute('href'))) said.push(`a link to nothing: ${a.getAttribute('href')}`);
+  for (const a of all('a[data-node-to][href^="#nx-"]', door)) if (!document.querySelector(a.getAttribute('href'))?.checkVisibility()) said.push(`a link to nothing: ${a.getAttribute('href')}`);
   const lit = c => { const [r, g, b] = (c.match(/[\d.]+/g) || [255, 255, 255]).map(Number); return (r * 3 + g * 6 + b) / 10; };
   all('.nx-screen', door).forEach(e => { const s = getComputedStyle(e); if (/, 0\)$/.test(s.backgroundColor) || lit(s.backgroundColor) > 60 || lit(s.color) < 180) said.push(`a screen cannot be read: ${s.color} on ${s.backgroundColor}`); });
   if (document.documentElement.scrollWidth > document.documentElement.clientWidth + 1) said.push('the tab is wider than the screen');
@@ -40,7 +40,7 @@ const look = async () => {
 };
 
 export async function run(page) {
-  const filled = await page.waitForFunction(() => document.querySelector('#nx-node-packs')?.children.length > 0 && document.querySelector('#nx-node-limits')?.children.length > 0, null, { timeout: 20000 }).then(() => true, () => false);
+  const filled = await page.waitForFunction(() => document.querySelector('#nx-node-packs > :not(.nx-nd-wait)') && document.querySelector('#nx-node-limits .nx-nd-row') && ![...document.querySelectorAll('#nx-node .nx-nd-wait')].some(e => e.checkVisibility()), null, { timeout: 20000 }).then(() => true, () => false);
   if (!filled) return ['the tab never filled'];
   await page.waitForLoadState('networkidle');
   return page.evaluate(look);
