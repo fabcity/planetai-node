@@ -86,10 +86,11 @@ check(all(bare["facts"][k] is None for k in ("river_km", "basin_km2", "bioregion
 J = json.dumps(doc)
 check(not re.search(r"-?\d+\.\d{4,}", J), f"no coordinate, and nothing finer than three decimals, in the facts: {re.findall(r'-?[0-9]+[.][0-9]{4,}', J)[:3]}")
 check(not re.search(r"lat|lon|sensor|GIS Bandara", J), "no point, no sensor and no named source in the facts")
-check(set(doc["fill"]) == {k for k, v in F.items() if v is None}, "fill names exactly the facts that are missing")
+check(set(doc["fill"]) == {k for k, v in F.items() if v is None and not k.startswith("homes_")}, "fill names exactly the facts that are missing, and a house that takes no homes is not missing theirs")
 check(reading.say("green_share", 0.341) == "34%" and reading.say("buildings", 2459.0) == "2459" and reading.say("heat_delta_c", 0.58) == "0.6"
       and reading.say("clinic_km", 1) == "1" and reading.say("grid", "Bali") == "Bali", "one formatter turns a fact into text")
-empty = reading.shape(latest={}, hydro=None, energy=None, index=None, supply=None, labs=None, labs_radius_km=50, air=None, held=None, yearly=[], today=TODAY)
+empty = reading.shape(latest={}, hydro=None, energy=None, index=None, supply=None, labs=None, labs_radius_km=50, air=None, held=None, yearly=[], today=TODAY,
+                      homes=(0, 0, 0))       # a node that takes homes and holds none yet
 check(reading.owed(doc, [{"id": "hydro", "attribution": "HydroSHEDS, CC-BY"}, {"id": "energy", "attribution": ["OSM, ODbL", "Ember, CC BY"]}, {"id": "fire", "attribution": "FIRMS"},
                             {"id": "place", "attribution": "© OpenStreetMap contributors"}, {"id": "surface-heat"}]) == ["HydroSHEDS, CC-BY", "OSM, ODbL", "Ember, CC BY", "© OpenStreetMap contributors"]
       and reading.owed(empty, [{"id": "hydro", "attribution": "HydroSHEDS, CC-BY"}]) == [], "the reading credits the packs whose figures it holds, and no other")
@@ -160,6 +161,39 @@ nolab = reading.rules(none_near)
 check("No fab lab is listed within 30 km." in " ".join({x["id"]: x for x in nolab["sections"]}["region"]["lines"]) and not any("make and fix" in b["what"] for b in nolab["blind"]),
       "the make pack on with no lab in its radius says so, within that radius, and is no gap")
 print(f"  reading: node #1 reads as five sections and {len(A)} avenues, each in the frame, and says what it cannot see")
+
+# ---------------------------------------------------------------- what the homes measured together
+# The one avenue that rests on what people's own sensors read, and not on the map. A day counts when three homes or
+# more measured it; it is the neighbourhood's bad day when more than half of them were over the guideline.
+check(not any("homes" in b["what"] for b in R["blind"]) and not any("homes" in ln for s in R["sections"] for ln in s["lines"]),
+      "a house takes no homes: nothing is said about them, and it is no gap")
+hm = n1(homes=(9, 60, 21))
+HF = hm["facts"]
+check(HF["homes_air"]["v"] == 9 and HF["homes_days"]["v"] == 60 and HF["homes_days_over"]["v"] == 21, f"the homes' figure: {HF['homes_air']}, {HF['homes_days']}, {HF['homes_days_over']}")
+HR = reading.rules(hm)
+needs = {x["id"]: x for x in HR["sections"]}["needs"]["lines"]
+check(any(ln.startswith("9 homes send this node the air outside their doors. On 21 of the 60 days they measured together, more than half of them were over") for ln in needs), f"the sentence carries its three figures: {needs}")
+room = next((a for a in HR["avenues"] if a["id"] == "clean-air-room"), None)
+check(room is not None and room["action"] == "Experiment" and room["layer"] == "Communities" and room["layer_key"] == "air"
+      and room["with"] == "the lab about 3 km away" and "21 of the 60 days that 9 homes" in room["why"],
+      f"homes over the guideline on one day in ten or more is an avenue to try, with the lab named and its figures said: {room}")
+check(all(len(room[k]) <= reading.LONGEST[k] for k in ("title", "why", "first_step")), "it fits the lengths a model's avenue is held to")
+check(not re.search(r"\bhouse|household|indoor|kitchen|bedroom", room["title"] + room["why"] + room["first_step"] + " ".join(needs), re.I),
+      "nothing in it names a house or a room: the figure is of the homes together")
+for few, why in (((2, 60, 21), "two homes"), ((9, 13, 9), "thirteen days"), ((0, 0, 0), "none yet")):
+    g = n1(homes=few)
+    check(g["facts"]["homes_air"] is None and "homes_air" in g["fill"] and any("homes" in b["what"] for b in reading.rules(g)["blind"])
+          and not any(a["id"] == "clean-air-room" for a in reading.rules(g)["avenues"]), f"{why}: not held, said as a gap on a node that takes homes, and no avenue")
+calm = reading.rules(n1(homes=(9, 60, 5)))
+check(any("On 5 of the 60 days they measured together" in ln for s in calm["sections"] for ln in s["lines"]) and not any(a["id"] == "clean-air-room" for a in calm["avenues"]),
+      "under one day in ten the figure is said and nothing is proposed")
+none_over = reading.rules(n1(homes=(4, 30, 0)))
+check(any("On none of the 30 days they measured together were more than half of them over" in ln for s in none_over["sections"] for ln in s["lines"]), "a held zero is said as none")
+idn = reading.rules(hm, lang="id")
+check(any(a["id"] == "clean-air-room" and a["title"].startswith("Rakit satu pembersih udara") for a in idn["avenues"])
+      and any(ln.startswith("9 rumah mengirim") for s in idn["sections"] for ln in s["lines"]), "the same in Indonesian")
+check(reading.HOMES_MIN == 3 and reading.HOMES_MIN_DAYS == 14, "three homes and two weeks: under either, one home's figure could be read off the total")
+print("  reading: what three homes or more measured together is a figure, and an avenue to try with the lab when it is bad one day in ten")
 
 E = reading.rules(empty)
 check(all(s["lines"] == [reading.NOTHING] for s in E["sections"]) and reading.NOTHING == "The node holds nothing yet that speaks to this.", "a section with nothing held says so in one line")

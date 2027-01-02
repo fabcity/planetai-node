@@ -14,6 +14,12 @@ board.
   `/ui?layout=doors#place/report` for now, see [Sharing](docs/site/sharing.md#a-public-link-for-the-report-and-the-wall).
 
 <<<<<<< HEAD
+- **2 Jan: a node that homes send to now says what they measured together.** Until now everything the node proposed
+  for your place came from the map and the satellite. Now, when three homes or more send it the air outside their
+  doors, its reading says on how many days the air was over the WHO guideline at more than half of them. If that is
+  one day in ten or more, it proposes one thing to build and try with them, an air cleaner for one room, and names
+  the fab lab near you. No home is named and no room is read. It needs 14 days that three homes measured. See
+  [what the parent says from them](docs/site/federation.md#what-the-parent-says-from-them).
 - **2 Jan: a report with nothing in it is no longer sent.** Your node wrote to you four times a day, and most of those
   ended "Nothing needs doing before the next report". Now a report goes only when it has something to tell: heat, an
   alert and where it stands, a sensor that ran unusual or stopped, a check that failed. The morning report (at the

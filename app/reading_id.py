@@ -86,6 +86,18 @@ ID = {
     "On none of the {days} days the node measured was the air outside over the WHO guideline for a day.":
         "Dari {days} hari yang diukur node, tidak satu hari pun udara di luar melewati pedoman harian WHO.",
     "Build sensors with the neighbours, and agree what to do on a bad day": "Rakit sensor bersama tetangga, dan sepakati apa yang dilakukan saat udara buruk",
+    "{homes} homes send this node the air outside their doors. On {over} of the {days} days they measured together, more than half of them were over the WHO guideline for a day.":
+        "{homes} rumah mengirim udara di luar pintunya ke node ini. Pada {over} dari {days} hari yang mereka ukur bersama, lebih dari separuhnya melewati pedoman harian WHO.",
+    "{homes} homes send this node the air outside their doors. On none of the {days} days they measured together were more than half of them over the WHO guideline for a day.":
+        "{homes} rumah mengirim udara di luar pintunya ke node ini. Dari {days} hari yang mereka ukur bersama, tidak satu hari pun lebih dari separuhnya melewati pedoman harian WHO.",
+    "Build one air cleaner with the homes that measure, and see what it does on a bad day":
+        "Rakit satu pembersih udara bersama rumah-rumah yang mengukur, dan lihat hasilnya saat udara buruk",
+    "On {over} of the {days} days that {homes} homes measured together, the air outside more than half of them was over the WHO guideline for a day.":
+        "Pada {over} dari {days} hari yang diukur bersama oleh {homes} rumah, udara di luar lebih dari separuhnya melewati pedoman harian WHO.",
+    "Ask the homes that send their readings which one gives a room, build one fan-and-filter box for it, and read that home's own node on the next bad day.":
+        "Tanyakan kepada rumah-rumah yang mengirim bacaannya siapa yang menyediakan satu ruangan, rakit satu kotak kipas dan filter untuk ruangan itu, dan baca node rumah itu sendiri saat udara buruk berikutnya.",
+    "planetai config set AGGREGATE_TOKEN, then three homes or more sending their outdoor air for two weeks":
+        "planetai config set AGGREGATE_TOKEN, lalu tiga rumah atau lebih mengirim udara luarnya selama dua minggu",
     "The air outside was over the WHO guideline on {over} of the {days} days the node measured.":
         "Udara di luar melewati pedoman WHO pada {over} dari {days} hari yang diukur node.",
     "Hold one evening to assemble two kits, and write down who closes which window when the figure passes the guideline.":
@@ -208,6 +220,7 @@ ID = {
     "how hot the ground gets": "seberapa panas permukaan tanahnya",
     "trees and farmed land from the satellite": "pohon dan lahan pertanian dari satelit",
     "where the water comes from": "asal airnya",
+    "what the homes round it measure together": "apa yang diukur bersama oleh rumah-rumah di sekitarnya",
     "which of its cells the node holds": "sel mana yang dipegang node ini",
     "Find where this place's water goes": "Cari tahu ke mana air tempat ini mengalir",
     "Find where the power comes from": "Cari tahu dari mana listriknya berasal",
