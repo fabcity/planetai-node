@@ -55,7 +55,21 @@ ANSWERS = {health: {node: 'Test node', city: 'Bali', locale: 'en'}, layers: {lay
   'geo/measure': {legs_m: [231], total_m: 231.4, points: 2},
   'place/maps': {maps: [{id: 1, name: 'ours'}], palette: {'2': '#ff0000'}}, 'place/maps/1/marks': {marks: [{id: 3, map_id: 1, kind: 'marker', colour: 2, geometry: {type: 'Point', coordinates: [80.3, -21.5]}}]},
   questions: {questions: [{key: 'walk-to', ask: {en: 'What can we walk to?'}, state: 'works', reads: ['green'], lacks: null, answer: {en: 'Three places <b>here</b>.'}},
-    {key: 'trees', ask: {en: 'Trees near homes?'}, state: 'waits', reads: ['green'], lacks: 'green', answer: null}]}};
+    {key: 'trees', ask: {en: 'Trees near homes?'}, state: 'waits', reads: ['green'], lacks: 'green', answer: null}]},
+  wall: () => WALL, 'ground/wind': () => WIND, observations: () => SEEN, stats: () => STATS, earth: {imagery: {years: []}}};
+const HOUR = 3600e3, ago = h => new Date(Date.now() - h * HOUR).toISOString();
+const RING = [[80.3, -21.5], [80.3, -21.501], [80.301, -21.501], [80.3, -21.5]];
+const WALL = {home: 'SECRETCELL', centre: [80.3005, -21.5005], smoke: {sector: 2, from: 40, to: 80},
+  scales: [{k: 0, res: 8, km2: .7, cells: [{id: 'SECRETCELL', own: true, ring: RING}, {id: 'OTHERCELL', own: false, ring: RING.map(([x, y]) => [x + .01, y])}]}],
+  hours: {buckets: Array.from({length: 24}, (_, i) => ago(23 - i)), wind_kmh: Array.from({length: 24}, (_, i) => (i < 23 ? 14 : null)), wind_from: Array.from({length: 24}, (_, i) => (i < 23 ? 90 : null))},
+  stations: [{lat: -21.5, lon: 80.5, pm25: [null, 12]}, {lat: -21.5, lon: 80.1, pm25: [9]}, {lat: -21.3, lon: 80.3, pm25: [null]}]};
+const field = v => Array.from({length: 48}, () => Array.from({length: 2}, () => [v, v]));
+const WIND = {source: 'open-meteo', attribution: 'Open-Meteo, open-meteo.com', n: 2, km: 30, lats: [-21.7, -21.3], lons: [80.1, 80.5],
+  times: Array.from({length: 48}, (_, i) => ago(24 - i)), speed_kmh: field(18), from_deg: field(45),
+  at_node: {speed_kmh: Array(48).fill(18), from_deg: Array(48).fill(45)}};
+const fireRow = (metric, value, h = 1) => ({sensor_id: 'firms-fires', metric, value, ts: ago(h)});
+const SEEN = [fireRow('fires_region_24h', 5), fireRow('fires_region_upwind', 2), fireRow('fires_upwind_km', 31), fireRow('fires_upwind_bearing', 50)];
+const STATS = [];
 const $ = id => document.getElementById(id);
 const press = (act, v) => { const t = new El(); t.dataset.do = act; if (v !== undefined) t.dataset.v = v; t.closest = () => t;
   for (const f of $('nx-map').on.click || []) f({target: t, preventDefault() {}}); };
@@ -65,8 +79,13 @@ const boot = async (hash = '#map') => { HISTORY[0] = hash; await fire('DOMConten
 """
 
 
-def node(steps):
-    prog = STUB + "\nuse('next-core.js','next-map.js');\n(async () => {" + SETUP + steps + "})().catch(e => { console.error(e); process.exit(1); });"
+KEY = "STORE.planetai_admin = 'a word';"
+
+
+def node(steps, token=True, community=False):
+    """Run the page's own script: with the key of the node unless `token` is False, which is a visitor."""
+    who = (KEY if token else "") + ("ANSWERS.layers.kind = 'community';" if community else "")
+    prog = STUB + "\nuse('next-core.js','next-map.js');\n(async () => {" + SETUP + who + steps + "})().catch(e => { console.error(e); process.exit(1); });"
     r = subprocess.run(["node", "-"], input=prog, capture_output=True, text=True, check=False, timeout=60)
     assert r.returncode == 0, r.stderr[-1500:]
     return json.loads(r.stdout.strip().splitlines()[-1])
@@ -677,6 +696,46 @@ def test_the_size_of_the_cells_is_a_choice_only_where_there_is_one():
       ANSWERS['place/kilometre'] = o => (o.url.includes('street') ? {cells: 'street', list: []} : KM(o.url)); await NX.map.reload(); await tick(); out([a, keys(), both, st]);""")
     assert "Cell size" in two and "Cell size" not in one and 'data-do="size"' not in one, one
     assert "188 m cells" in meta and "497" not in meta and "71 m cells" in street, (meta, street)
+
+
+# ---- one wait a part: what the node has sent is drawn, and the rest is added when it lands ----
+
+NEVER = "const never = () => new Promise(() => {}); "
+
+
+def test_the_map_opens_while_the_slower_answers_are_still_coming():
+    for slow in ("questions", "earth", "place/maps", "wall", "observations", "geo/rings"):
+        n = node(NEVER + f"ANSWERS['{slow}'] = never; await boot(); out([MADE.length, $('nx-map-empty').innerHTML, $('nx-map-frame').hidden]);")
+        assert n == [1, "", False], (slow, n)
+
+
+def test_the_plan_goes_under_everything_when_it_lands_after_the_map_was_opened():
+    """The satellite is up first because it is on disk. Nobody has chosen it, so the plan takes its place."""
+    before, after, chosen = node(LATER + """const plan = ANSWERS['place/geojson']; let land; ANSWERS['place/geojson'] = () => new Promise(r => { land = () => r(plan); });
+      await boot(); const base = () => ['plan', 'streets', 'satellite'].filter(b => new RegExp(`data-v="${b}" aria-pressed="true"`).test($('nx-map-keys').innerHTML));
+      const a = [MADE.length, base()]; land(); await tick(); const b = [MADE.length, base()]; press('base', 'satellite'); await again(); out([a, b, base()]);""")
+    assert before[0] == 1 and before[1] and before[1] != ["plan"], before
+    assert after == [1, ["plan"]], after
+    assert chosen == ["satellite"], chosen
+
+
+def test_a_reader_who_has_moved_the_map_is_not_moved_back_by_a_late_ring():
+    still, moved = [node("""const rings = ANSWERS['geo/rings']; let land; ANSWERS['geo/rings'] = () => new Promise(r => { land = () => r(rings); });
+      await boot(); const m = MADE[0];""" + move + """const n = m.did.filter(d => d[0] === 'fit').length; land(); await tick();
+      out(m.did.filter(d => d[0] === 'fit').length - n);""") for move in ("", "m.emit('movestart', { originalEvent: {} });")]
+    assert (still, moved) == (1, 0), (still, moved)
+
+
+def test_only_one_map_is_made_however_many_answers_land_while_its_library_loads():
+    made = node("""delete globalThis.maplibregl; const els = [];
+      document.createElement = () => new El(); document.head = { appendChild: el => els.push(el) };
+      await boot(); const n = els.length; globalThis.maplibregl = { Map: FakeMap }; for (const el of els) el.onload(); await tick(); out([n, MADE.length]);""")
+    assert made == [2, 1], made
+
+
+def test_what_did_not_come_is_named_and_the_map_is_drawn():
+    got = node(LATER + NEVER + "ANSWERS.questions = 500; await boot(); out([MADE.length, $('nx-map-missing').innerHTML]);")
+    assert got[0] == 1 and "The node did not send the questions just now." in got[1], got
 
 
 for name, fn in list(globals().items()):

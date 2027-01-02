@@ -19,11 +19,11 @@
   const feature = (geometry, properties = {}) => ({ type: 'Feature', properties, geometry });
 
   const got = { meta: null, plan: null, km: {}, node: null, rings: {}, questions: null, marks: [], maps: [], palette: {}, earth: null };
-  const state = { base: '', size: 'small', cell: 0, tool: 'read', year: '', seam: 0, panel: false, pane: 'read', ask: '', waits: false, off: new Set(), full: false, failed: [], shut: '' };
+  const state = { base: '', size: 'small', cell: 0, tool: 'read', year: '', seam: 0, panel: false, pane: 'read', ask: '', waits: false, off: new Set(), full: false, picked: false, failed: new Map(), shut: '' };
   const points = [];                       /* what measure was pressed at: sent to the node, printed nowhere */
   const parts = [];                        /* what other parts of the tab add */
   const written = {};                      /* what each element was last given, so a poll does not take a key from a hand */
-  let section = null, built = false, map = null, over = null, ready = false, planUp = false, loading = null, measured = null, scaleWait = 0, picture = '';
+  let section = null, built = false, map = null, over = null, ready = false, planUp = false, loading = null, whose = null, opening = null, framed = false, moved = false, measured = null, scaleWait = 0, picture = '';
   const asks = { scale: 0, path: 0, year: 0 };   /* one more with each, so only the last one asked is drawn */
 
   const css = name => (globalThis.getComputedStyle ? getComputedStyle(drawnBy('frame')).getPropertyValue(name).trim() : '');
@@ -69,14 +69,17 @@
     const before = refused[word], had = !NX.state.viewOnly, when = emptied;
     return () => !!LENT[word] && (refused[word] !== before || emptied !== when || (had && NX.state.viewOnly && !GROUND.includes(word)));
   };
-  async function fetched(word, ask, keep) {
+  /* What did not come is named until that same thing is sent. */
+  async function fetched(word, ask, keep, id = word) {
     const lent = LENT[word], before = refused[word], had = !NX.state.viewOnly, old = since(word);
     try {
       const v = await (typeof ask === 'string' ? NX.get(ask) : ask());
+      state.failed.delete(id);
       if (!old()) { keep(v); if (lent && had) lentNow = true; }
     } catch (e) {
-      if (![401, 403, 404].includes(e.status)) state.failed.push(word);
-      else if (lent && e.status !== 404 && refused[word] === before) { refused[word] = (before || 0) + 1; lent(); render(); redraw(); }
+      if (![401, 403, 404].includes(e.status)) { state.failed.set(id, word); return; }
+      state.failed.delete(id);
+      if (lent && e.status !== 404 && refused[word] === before) { refused[word] = (before || 0) + 1; lent(); render(); redraw(); }
     }
   }
   /* The key can be refused while another tab is open. What it gave is put away before this one is seen, and asked for again. */
@@ -85,7 +88,7 @@
     lentNow = false;
     emptied += 1;
     for (const lent of Object.values(LENT)) lent();
-    if (loading) loading = loading.then(read);       /* what is on its way was asked for with that key, so it is asked for again */
+    if (loading) { loading = null; read(); }         /* what is on its way was asked for with that key, so it is asked for again */
   }
   /* ---- the maps kept on this node. One a pack drew starts off, one a person drew starts on, and this browser keeps what was chosen.
      Only the notes of a map that is on are asked for and held, so a map that is off is in no drawing, no key and no list. ---- */
@@ -110,10 +113,12 @@
     return { marks: all, maps, palette: palette || {}, from };
   }
   /* A switch can be pressed while the answer is on its way, so the answer is held against the switches as they are now. */
+  const forgive = word => { for (const [id, w] of state.failed) if (w === word) state.failed.delete(id); };
   function hold({ maps, marks: all, from, palette = got.palette }) {
     const on = new Set(maps.filter(isOn).map(m => m.id));
     Object.assign(got, { maps, palette, marks: all.filter(k => on.has(k.map_id)) });
     held.clear();
+    forgive('the notes');
     for (const m of from) if (on.has(m.id)) held.add(m.id);
     return bring();
   }
@@ -123,13 +128,13 @@
         if (!isOn(m)) return;
         got.marks = [...got.marks.filter(k => k.map_id !== m.id), ...v];
         held.add(m.id);
-      }).then(() => { coming.delete(m.id); redraw(); render(); }));
+      }, `notes/${m.id}`).then(() => { coming.delete(m.id); redraw(); render(); }));
     }
     return Promise.all(coming.values());
   }
   function turn(m, on) {
     remember(m.id, on);
-    state.failed = state.failed.filter(w => w !== 'the notes');
+    forgive('the notes');
     if (!on) { got.marks = got.marks.filter(k => k.map_id !== m.id); held.delete(m.id); }
     redraw();
     return bring();
@@ -152,30 +157,36 @@
     for (const s of sizes.filter(s => !waits.has(s))) {
       const when = emptied;
       waits.add(s);
-      fetched('the cells', `place/kilometre?cells=${s}`, v => keepCells(s, v)).then(() => {
+      fetched('the cells', `place/kilometre?cells=${s}`, v => keepCells(s, v), `cells/${s}`).then(() => {
         waits.delete(s);
         if (emptied !== when) readCells([s]);       /* put away meanwhile, so this answer was not kept */
-        render(); redraw();
+        landed();
       });
     }
   }
+  /* Each thing is drawn when it lands, and the map opens as soon as there is ground to draw and a place to draw it at. */
+  function landed() {
+    render(); redraw(); frameIt();
+    if (!state.shut) openMap();
+  }
+  const part = (...of) => fetched(...of).then(landed);
   function read() {
-    if (loading) return loading;
-    state.failed = [];
+    if (loading && whose === NX.state.viewOnly) return loading;
+    whose = NX.state.viewOnly;
     readCells();
-    loading = Promise.all([
-      fetched("the list of what it holds of the map", 'ground/meta', v => { got.meta = v; }),
-      fetched('the plan', `place/geojson?kinds=${KINDS}`, v => { got.plan = v; }),
-      fetched('its own cell', 'geo/grid?bbox=0,0,0.001,0.001&res=8', v => { got.node = v.node.slice(1); }),
-      fetched('the rings', 'geo/rings?km=1,10', v => { for (const r of v.rings) got.rings[r.km] = r.ring; }),
-      fetched('the questions', 'questions', v => { got.questions = v.questions; }),
-      fetched('the yearly pictures', 'earth', v => { got.earth = v; }),
-      fetched('the notes', marks, hold),
-    ]).then(async () => {
-      const wide = (meta().wide || {}).reach_km;
-      if (wide && onDisk('wide')) await fetched('the wide ring', `geo/rings?km=${encodeURIComponent(wide)}`, v => { got.rings.wide = v.rings[0].ring; });
-    }).finally(() => { loading = null; });
-    return loading;
+    const mine = loading = Promise.all([
+      part('the list of what it holds of the map', 'ground/meta', v => { got.meta = v; }).then(() => {
+        const wide = (meta().wide || {}).reach_km;
+        return wide && onDisk('wide') ? part('the wide ring', `geo/rings?km=${encodeURIComponent(wide)}`, v => { got.rings.wide = v.rings[0].ring; }) : null;
+      }),
+      part('the plan', `place/geojson?kinds=${KINDS}`, v => { got.plan = v; }),
+      part('its own cell', 'geo/grid?bbox=0,0,0.001,0.001&res=8', v => { got.node = v.node.slice(1); }),
+      part('the rings', 'geo/rings?km=1,10', v => { for (const r of v.rings) got.rings[r.km] = r.ring; }),
+      part('the questions', 'questions', v => { got.questions = v.questions; }),
+      part('the yearly pictures', 'earth', v => { got.earth = v; }),
+      part('the notes', marks, hold),
+    ]).finally(() => { if (loading === mine) loading = null; });
+    return mine;
   }
 
   /* ---- where the node's figures lie on the ground. The node sends the corners of its own cell and each cell's outline
@@ -322,6 +333,12 @@
     show();
   }
 
+  /* The first view is the kilometre around the node. A reader who has moved the map is left where they are. */
+  function frameIt() {
+    if (!ready || framed || moved || !got.rings[1]) return;
+    framed = true;
+    fitRing(got.rings[1]);
+  }
   /* MapLibre is this node's own copy, asked for when the tab is first opened. */
   function library() {
     if (globalThis.maplibregl) return Promise.resolve(true);
@@ -338,16 +355,21 @@
       transformRequest: url => (url.startsWith(location.origin + '/ground/') ? { url, headers: NX.auth() } : url.startsWith(location.origin) || url.startsWith('blob:') ? { url } : { url: 'data:,' }),
     };
   }
+  function openMap() {
+    if (opening || map || !middle() || !bases().length) return opening || Promise.resolve();
+    opening = start().finally(() => { opening = null; render(); });
+    return opening;
+  }
   async function start() {
-    if (map || !middle() || !bases().length) return;
     state.shut = '';
     if (!await library()) { state.shut = 'The map could not be opened just now.'; return; }
-    if (map) return;
+    if (map || !middle() || !bases().length) return;     /* put away while it was on its way */
     try { map = new maplibregl.Map(options('gl', sources())); }
     catch (e) { console.error(e); state.shut = 'This browser cannot draw the map.'; return; }
     map.touchZoomRotate.disableRotation();
     map.on('sourcedata', e => { if (!planUp && e.sourceId === 'plan' && e.isSourceLoaded) { planUp = true; render(); } });     /* the pictures under it can take longer */
-    map.on('load', () => { ready = planUp = true; render(); redraw(); fitRing(got.rings[1]); scale(); });
+    map.on('load', () => { ready = planUp = true; render(); redraw(); frameIt(); scale(); });
+    map.on('movestart', e => { if (e && e.originalEvent) moved = true; });
     map.on('click', press);
     map.on('moveend', () => { clearTimeout(scaleWait); scaleWait = setTimeout(scale, 400); });
     map.on('move', () => { if (over) over.jumpTo({ center: map.getCenter(), zoom: map.getZoom() }); });
@@ -419,7 +441,7 @@
         if (!holds(base) && how[disk]) out.push(line(words, how[disk], 'one'));
       }
     }
-    if (state.failed.length) out.push(`<p class="nx-small" role="status">The node did not send ${esc([...new Set(state.failed)].join(', '))} just now.${ready ? ' What is drawn is what it sent before.' : ''}</p>`);
+    if (state.failed.size) out.push(`<p class="nx-small" role="status">The node did not send ${esc([...new Set(state.failed.values())].join(', '))} just now.${ready ? ' What is drawn is what it sent before.' : ''}</p>`);
     if (state.shut) out.push(`<p class="nx-small" role="alert">${esc(state.shut)}</p>${key('reopen', '', 'Try again', null)}`);
     return out.join('');
   }
@@ -571,10 +593,10 @@
 
   function render() {
     if (!built) return;
-    if (!state.base || !holds(state.base)) state.base = (bases()[0] || [''])[0];
+    if (!state.picked || !holds(state.base)) state.base = (bases()[0] || [''])[0];
     if (state.base !== 'satellite' && state.year) noYear();
     if (state.seam && !(under() && holds('satellite'))) seam(0);     /* a side is gone: the seam closes, and the rest of the page is written without it */
-    const locked = !got.node && (refused['its own cell'] || emptied || !loading) && NX.state.viewOnly && NX.state.phase !== 'loading' && !state.failed.includes('its own cell'), frame = drawnBy('frame');
+    const locked = !got.node && (refused['its own cell'] || emptied || !loading) && NX.state.viewOnly && NX.state.phase !== 'loading' && !state.failed.has('its own cell'), frame = drawnBy('frame');
     const none = !locked && got.meta && got.plan && !bases().length;
     const empty = locked ? `<p>${esc(NX.need(['token']))}</p>` : none ? '<p>This node holds nothing to draw the map with yet.</p>'
       : loading && !(bases().length && middle()) ? '<div class="nx-map-wait"><nx-pile data-v="box"></nx-pile><p class="nx-small">Asking the node for its map.</p></div>' : '';
@@ -601,9 +623,11 @@
     drawnBy('year').removeAttribute('src');
     drawnBy('year').setAttribute('alt', '');
   }
-  function noPicture(to) { noYear(); state.failed.push(`the picture of ${to}`); render(); }
+  function noPicture(to) { noYear(); state.failed.set('the picture', `the picture of ${to}`); render(); }
   async function year(to) {
     noYear();
+    state.failed.delete('the picture');
+    state.picked = true;
     state.year = to;
     render();
     if (!to) return;
@@ -622,10 +646,10 @@
     if (list.length) choose(state.size, list[i < 0 ? 0 : (i + by + list.length) % list.length].n);
   }
   const DOES = {
-    reopen: () => start().then(render),
-    base: v => { state.base = v; noYear(); if (state.seam) seam(0); show(); },
-    zoom: v => { if (map) (v === '1' ? map.zoomIn() : map.zoomOut()); },
-    ring: v => (v === 'node' ? fitNode() : fitRing(got.rings[v])),
+    reopen: openMap,
+    base: v => { state.picked = true; state.base = v; noYear(); if (state.seam) seam(0); show(); },
+    zoom: v => { moved = true; if (map) (v === '1' ? map.zoomIn() : map.zoomOut()); },
+    ring: v => { moved = true; (v === 'node' ? fitNode() : fitRing(got.rings[v])); },
     tool: v => {
       state.tool = v;
       for (const p of parts) if (p.tool) p.tool(v);
@@ -634,7 +658,7 @@
     clear: lift,
     size: v => { state.size = v; if (state.cell) { state.cell = 0; NX.go('map'); } redraw(); },
     step: v => step(Number(v)),
-    seam: () => { if (state.seam) seam(0); else { state.base = under(); noYear(); seam(50); drawnBy('seam').value = '50'; } },
+    seam: () => { state.picked = true; if (state.seam) seam(0); else { state.base = under(); noYear(); seam(50); drawnBy('seam').value = '50'; } },
     year: v => year(v || ''),
     panel: () => { state.panel = !state.panel; },
     tab: v => { state.pane = v; },
@@ -724,7 +748,7 @@
     render();                                        /* the empty pane says it is waiting */
     await asked;
     render(); redraw();
-    await start();
+    await openMap();
     render();
   }
 
