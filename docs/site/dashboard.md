@@ -659,6 +659,16 @@ If you look after a community node and open it with its key, the first line says
 for how long, and each one has a ring on the map if the node knows where it is. Silent is more than 90 minutes without a
 reading.
 
+The next line says how many of its cells have no working outdoor sensor. Those cells are shaded on the map, and the
+furthest from a working sensor is the brightest, with a thicker edge. The line names the furthest first, with the
+distance in km and the direction from the node. Working follows the same 90 minutes, so a cell whose only outdoor sensor
+is silent counts as having none. Only the node's own sensors count, the same ones its alert looks at. This looks at
+distance only. It knows nothing of power, shade, permission or who lives there, so walk the cell before you put a sensor
+in it. When no sensor works there is no distance to put the cells in order by, and the line says so. A sensor whose place
+is known to about a kilometre could be in more than one cell, so it counts for none of them and the line tells you. Press
+**cells with no working sensor** and the map frames them. Somebody without the key sees none of this, and a home has no
+such line.
+
 Under the drawing you can have the plan, the streets, the satellite or a drone picture, each with its date and its credit
 underneath. A base your node has not fetched has no key, and one line above the map gives the command that fetches it.
 **Split view** puts the plan on one side of a line and the satellite on the other. Move the line by hand or with the arrow

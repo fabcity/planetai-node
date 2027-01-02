@@ -908,6 +908,87 @@ def test_a_refused_key_takes_the_silent_sensors_with_it():
     assert "silent" not in said and dots == 0, (said, dots)
 
 
+CELLS = """const patch = (id, i, j) => ({cell: id, state: i || j ? 'claimed' : 'home', ring: [id, ...[[-1, -1], [-1, 1], [1, 1], [1, -1]].flatMap(([b, a]) => [-21.5 + 0.01 * j + 0.005 * b, 80.3 + 0.01 * i + 0.005 * a])]});
+  ANSWERS['place/cells'] = () => ({cells: [patch('SECRETCELL', 0, 0), patch('SECRET1', 1, 0), patch('SECRET2', 3, 0), patch('SECRET3', 0, 2), patch('SECRET4', 0, -4)]});
+  const here = {lat: -21.5001, lon: 80.3001}, east = {lat: -21.5001, lon: 80.3301};
+  const bare = () => air('bare').map(f => f.properties.far);"""
+MARKED = AIR + SENSORS + CELLS
+
+
+def test_the_cells_with_no_working_sensor_are_marked_the_furthest_first():
+    said, marks, legend, text = node(MARKED + "ANSWERS.stats = () => [sensor('gate', 5, here)]; await boot(); out([wind(), bare(), $('nx-map-legend').innerHTML, shown()]);", community=True)
+    assert ("4 of its 5 cells have no working outdoor sensor. Furthest from one first: 4.4 km, to the S of the node; 3.1 km, to the E; 2.2 km, to the N; and 1 more, nearer. "
+            "This looks at distance only, and at nothing else.") in said, said
+    assert sorted(marks) == [0, 0, 0, 1], marks
+    assert "no working sensor, furthest is brightest" in legend and legend.count("no working sensor") == 1, legend
+    assert "best" not in said + legend and "SECRET" not in text, (said, text)
+    assert said.index("silent") < said.index("cells have no") < said.index("The wind comes"), said
+
+
+def test_cells_as_far_as_each_other_are_told_together():
+    said, marks = node(MARKED + """ANSWERS.stats = () => [sensor('gate', 5, {lat: -21.50001, lon: 80.30001})];
+      ANSWERS['place/cells'] = () => ({cells: [patch('a', 0, 0), patch('b', 0, 4), patch('c', 0, -4), patch('d', 1, 0), patch('e', -1, 0), patch('f', 0, 1)]}); await boot(); out([wind(), bare()]);""", community=True)
+    assert "Furthest from one first: 4.5 km, to the N and S of the node; 1.1 km, to the N; and 2 more, nearer." in said, said
+    assert sorted(marks) == [0, 0, 0, 1, 1], marks
+
+
+def test_a_silent_or_an_indoor_sensor_does_not_cover_its_cell():
+    said, marks = node(MARKED + "ANSWERS.stats = () => [sensor('gate', 5, here), sensor('field', 91, east), sensor('bedroom', 5, {...east, indoor: true}), sensor('theirs', 5, {...east, local: false})]; await boot(); out([wind(), bare()]);", community=True)
+    assert "4 of its 5 cells have no working outdoor sensor." in said and len(marks) == 4 and "bedroom" not in said, (said, marks)
+    said, marks = node(MARKED + "ANSWERS.stats = () => [sensor('gate', 5, here), sensor('field', 90, east)]; await boot(); out([wind(), bare()]);", community=True)
+    assert "3 of its 5 cells have no working outdoor sensor." in said and len(marks) == 3, (said, marks)
+
+
+def test_with_no_working_sensor_there_is_no_order():
+    for stats in ("[]", "[sensor('gate', 200, here)]"):
+        said, marks, legend = node(MARKED + f"ANSWERS.stats = () => {stats}; await boot(); out([wind(), bare(), $('nx-map-legend').innerHTML]);", community=True)
+        assert "No outdoor sensor of its own is working, so none of its 5 cells has one, and there is no distance to put them in order by." in said, said
+        assert marks == [0] * 5 and "urthest" not in said + legend and "a cell with no working sensor" in legend, (marks, said, legend)
+
+
+def test_when_every_cell_has_a_working_sensor_nothing_is_marked():
+    said, marks, legend, keys = node(MARKED + "ANSWERS['place/cells'] = () => ({cells: [patch('a', 0, 0), patch('b', 3, 0)]}); ANSWERS.stats = () => [sensor('gate', 5, here), sensor('field', 5, east)]; await boot(); out([wind(), bare(), $('nx-map-legend').innerHTML, $('nx-map-keys').innerHTML]);", community=True)
+    assert "Each of its 2 cells has a working outdoor sensor." in said and "urthest" not in said and "distance" not in said, said
+    assert marks == [] and "working" not in legend and 'data-v="bare"' not in keys, (marks, legend, keys)
+
+
+def test_a_sensor_whose_place_is_coarse_or_missing_does_not_count_for_a_cell():
+    """Two decimals are about a kilometre, which is as wide as a cell, so the cell it stands in is not known."""
+    for place, words in (("{lat: -21.5, lon: 80.33}", "One working sensor has no exact place here, so its cell may be among these."),
+                         ("{lat: null, lon: null}", "One working sensor has no exact place here, so its cell may be among these.")):
+        said, marks = node(MARKED + f"ANSWERS.stats = () => [sensor('gate', 5, here), sensor('mesh', 5, {place})]; await boot(); out([wind(), bare()]);", community=True)
+        assert "4 of its 5 cells have no working outdoor sensor that the node can place." in said and words in said and len(marks) == 4, (said, marks)
+    said, marks = node(MARKED + "ANSWERS.stats = () => [sensor('mesh', 5, {lat: -21.5, lon: 80.33}), sensor('lora', 5, {lat: null, lon: null}), sensor('gate', 200, here)]; await boot(); out([wind(), bare()]);", community=True)
+    assert "The node does not know exactly where its 2 working outdoor sensors stand, so it cannot say which of its cells have none." in said, said
+    assert marks == [] and "urthest" not in said, (marks, said)
+
+
+def test_nothing_is_said_of_the_cells_until_both_answers_are_there():
+    for gone in ("ANSWERS.stats = 500;", "ANSWERS['place/cells'] = 500;", "ANSWERS['place/cells'] = 404;", "ANSWERS['place/cells'] = () => ({cells: []});"):
+        said, marks, legend = node(MARKED + f"ANSWERS.stats = () => [sensor('gate', 5, here)]; {gone} await boot(); out([wind(), bare(), $('nx-map-legend').innerHTML]);", community=True)
+        assert "its cells" not in said and "working" not in said + legend and marks == [], (gone, said, marks)
+
+
+def test_only_the_key_of_a_community_node_opens_the_cells_without_a_sensor():
+    for token, community in ((False, True), (True, False), (False, False)):
+        said, marks, asked, keys = node(MARKED + "await boot(); out([wind() + $('nx-map-legend').innerHTML, bare(), CALLS.map(c => c[0]).filter(p => p === 'place/cells' || p === 'stats'), $('nx-map-keys').innerHTML]);", token=token, community=community)
+        assert "working" not in said and marks == [] and asked == [] and 'data-v="bare"' not in keys, (token, community, said, marks, asked)
+
+
+def test_a_refused_key_takes_the_cells_without_a_sensor_with_it():
+    for shut in ("['place/geojson', 'questions', 'geo/grid', 'geo/rings', 'place/maps']", "['place/cells']"):
+        said, marks = node(LATER + MARKED + f"""ANSWERS.stats = () => [sensor('gate', 5, here)]; await boot(); for (const p of {shut}) ANSWERS[p] = 403;
+          await again(); out([wind() + shown(), bare()]);""", community=True)
+        assert "working outdoor sensor" not in said and marks == [], (shut, said, marks)
+
+
+def test_the_cells_without_a_sensor_can_be_brought_into_view():
+    keys, box = node(MARKED + "ANSWERS.stats = () => [sensor('gate', 5, here)]; await boot(); const keys = $('nx-map-keys').innerHTML; press('ring', 'bare'); out([keys, MADE[0].did.filter(d => d[0] === 'fit').pop()[1]]);", community=True)
+    assert 'data-v="bare"' in keys and "cells with no working sensor" in keys, keys
+    flat = [round(v, 3) for side in box for v in side]
+    assert flat == [80.295, -21.545, 80.335, -21.475], flat
+
+
 def test_the_arrow_of_the_wind_stays_in_sight_beside_the_node():
     # the map opens on the kilometre around the node, and its foot is under the tools
     far, under = node(FIELD + """await boot(); const at = WALL.centre, far = air('now').flatMap(f => f.geometry.coordinates.flat()).map(p => Math.hypot((p[0] - at[0]) * 111 * Math.cos(at[1] * Math.PI / 180), (p[1] - at[1]) * 111));

@@ -18,7 +18,7 @@
   const collection = features => ({ type: 'FeatureCollection', features });
   const feature = (geometry, properties = {}) => ({ type: 'Feature', properties, geometry });
 
-  const got = { meta: null, plan: null, km: {}, node: null, rings: {}, questions: null, marks: [], maps: [], palette: {}, earth: null, wall: undefined, wind: undefined, stats: null };     /* no answer yet about the wall is undefined, and a node with no place is null */
+  const got = { meta: null, plan: null, km: {}, node: null, rings: {}, questions: null, marks: [], maps: [], palette: {}, earth: null, wall: undefined, wind: undefined, stats: null, covered: null };     /* no answer yet about the wall is undefined, and a node with no place is null */
   const state = { base: '', size: 'small', cell: 0, tool: 'read', year: '', seam: 0, panel: false, pane: 'read', ask: '', waits: false, off: new Set(), full: false, picked: false, failed: new Map(), shut: '' };
   const points = [];                       /* what measure was pressed at: sent to the node, printed nowhere */
   const parts = [];                        /* what other parts of the tab add */
@@ -58,7 +58,8 @@
   /* ---- asking. What was held stays when a read fails, and the page says which one failed. ---- */
   /* What a token gave goes when the node refuses it, and an answer asked for before the refusal is not kept. */
   const LENT = { 'the cells': () => { got.km = {}; putDown(); }, 'the questions': () => { got.questions = null; }, 'the notes': () => { got.marks = []; got.maps = []; held.clear(); },
-    'the plan': () => { got.plan = null; }, 'its own cell': () => { got.node = null; }, 'the rings': () => { got.rings = {}; }, 'the wide ring': () => { delete got.rings.wide; }, 'its sensors': () => { got.stats = null; } };
+    'the plan': () => { got.plan = null; }, 'its own cell': () => { got.node = null; }, 'the rings': () => { got.rings = {}; }, 'the wide ring': () => { delete got.rings.wide; }, 'its sensors': () => { got.stats = null; },
+    'its covered cells': () => { got.covered = null; } };
   const refused = {};
   const LIST = 'the list of what it holds of the map', PLACE = 'its place and its wind', WINDS = 'the wind field';
   const closed = new Set();                /* what a reader with no key was refused */
@@ -194,6 +195,7 @@
       part('the yearly pictures', 'earth', v => { got.earth = v; }),
     ].concat(withKey ? [
       together() ? part('its sensors', 'stats', v => { got.stats = v; }) : null,
+      together() ? part('its covered cells', 'place/cells', v => { got.covered = v; }) : null,
       part('the plan', `place/geojson?kinds=${KINDS}`, v => { got.plan = v; }),
       part('its own cell', 'geo/grid?bbox=0,0,0.001,0.001&res=8', v => { got.node = v.node.slice(1); }),
       part('the rings', 'geo/rings?km=1,10', v => { for (const r of v.rings) got.rings[r.km] = r.ring; }),
@@ -309,9 +311,61 @@
       + (lost ? ` ${lost === 1 ? 'One of them has' : `${num(lost)} of them have`} no place on the map.` : '');
   };
 
+  /* The cells it covers with no working outdoor sensor of its own in them, and how far each one's middle is from the
+     nearest that works. A place with two decimals is known to about a kilometre, as wide as a cell, so it is in no cell. */
+  const exact = place => !!place && place.some(v => Math.abs(v * 100 - Math.round(v * 100)) > 1e-6);
+  const inRing = ([x, y], ring) => ring.reduce((inside, [ax, ay], i) => {
+    const [bx, by] = ring[(i + ring.length - 1) % ring.length];
+    return (ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax ? !inside : inside;
+  }, false);
+  const uncovered = () => {
+    if (NX.state.viewOnly || !together() || !got.stats || !got.covered) return null;
+    const cells = (got.covered.cells || []).filter(c => c.state !== 'open').map(c => {
+      const ring = c.ring.slice(1).reduce((out, v, i, all) => (i % 2 ? out : out.concat([[all[i + 1], v]])), []);
+      return { ring, home: c.state === 'home', middle: [0, 1].map(i => ring.reduce((sum, p) => sum + p[i], 0) / ring.length) };
+    });
+    if (!cells.length) return null;
+    const works = own().filter(s => !s.minutes), placed = works.filter(s => exact(s.place)).map(s => s.place), lost = works.length - placed.length;
+    const out = { of: cells.length, working: works.length, lost, cells: [], groups: [], home: cells.find(c => c.home) };
+    if (lost && !placed.length) return out;
+    out.cells = cells.filter(c => !placed.some(p => inRing(p, c.ring))).map(c => ({ ...c, tenths: placed.length ? Math.round(10 * Math.min(...placed.map(p => far(p, c.middle)))) : null }));
+    if (placed.length) {
+      out.groups = [...new Set(out.cells.map(c => c.tenths))].sort((a, b) => b - a).map(t => ({ km: t / 10, cells: out.cells.filter(c => c.tenths === t) }));
+      if (out.groups.length > 1) out.groups[0].cells.forEach(c => { c.furthest = true; });
+    }
+    return out;
+  };
+  const listed = words => (words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}` : words[0]);
+  const uncoveredSaid = () => {
+    const u = uncovered();
+    if (!u) return '';
+    const n = u.cells.length, one = u.of === 1;
+    if (u.lost === u.working && u.working) return `The node does not know exactly where its ${u.working === 1 ? 'one working outdoor sensor stands' : `${num(u.working)} working outdoor sensors stand`}, so it cannot say which of its cells have none.`;
+    if (!n) return one ? 'Its one cell has a working outdoor sensor.' : `Each of its ${num(u.of)} cells has a working outdoor sensor.`;
+    if (!u.working) return `No outdoor sensor of its own is working, so ${one ? 'its one cell has none.' : `none of its ${num(u.of)} cells has one, and there is no distance to put them in order by.`}`;
+    const out = [`${one ? 'Its one cell has' : `${num(n)} of its ${num(u.of)} cells ${n === 1 ? 'has' : 'have'}`} no working outdoor sensor${u.lost ? ' that the node can place' : ''}.`];
+    let whose = u.home ? ' of the node' : '', told = 0;
+    const where = g => {
+      const ways = u.home ? [...new Set(g.cells.filter(c => !c.home).map(c => compass(bearing(u.home.middle, c.middle))))] : [], to = ways.length ? `to the ${listed(ways)}${whose}` : '';
+      if (to) whose = '';
+      return [`${num(g.km)} km`, to, g.cells.some(c => c.home) ? "the node's own cell" : ''].filter(Boolean).join(', ');
+    };
+    if (u.groups.length === 1) {
+      const [km, ...rest] = where(u.groups[0]).split(', ');
+      out.push(`${n === 1 ? 'It is' : 'Each of them is'} ${km} from one${rest.length ? `, ${rest.join(', ')}` : ''}.`);
+    } else {
+      const rows = [];
+      for (const g of u.groups) { if (told >= 3) break; rows.push(where(g)); told += g.cells.length; }
+      out.push(`Furthest from one first: ${rows.join('; ')}${n > told ? `; and ${num(n - told)} more, nearer` : ''}.`);
+    }
+    out.push('This looks at distance only, and at nothing else.');
+    if (u.lost) out.push(u.lost === 1 ? 'One working sensor has no exact place here, so its cell may be among these.' : `${num(u.lost)} working sensors have no exact place here, so their cells may be among these.`);
+    return out.join(' ');
+  };
+
   const airSaid = () => {
-    const out = [quietSaid()], w = wind();
-    if (got.wall === null || closed.has(PLACE)) return out[0] ? `<p>${out[0]}</p>` : '';
+    const out = [quietSaid(), uncoveredSaid()], w = wind();
+    if (got.wall === null || closed.has(PLACE)) return out.filter(Boolean).map(words => `<p>${words}</p>`).join('');
     if (w === undefined) out.push('Looking for the wind.');
     else if (!w) out.push(state.failed.has(PLACE) ? '' : 'No wind for this hour.');
     else if (!blows(w)) out.push(`There is hardly any wind, ${num(Math.round(w.kmh))} km/h at ${NX.time(w.at)}.`);
@@ -357,10 +411,12 @@
     }
     stations(w).forEach(s => add('station', 'Point', s.place, { up: s.up ? 1 : 0 }));
     quiet().filter(s => s.place).forEach(s => add('silent', 'Point', s.place));
+    const bare = uncovered();
+    if (bare) bare.cells.forEach(c => add('bare', 'Polygon', [[...c.ring, c.ring[0]]], { far: c.furthest ? 1 : 0 }));
     return collection(out);
   };
   const airRows = () => {
-    const kinds = airDrawn().features.map(f => f.properties), has = k => kinds.some(p => p.kind === k), near = up => kinds.some(p => p.kind === 'station' && p.up === up);
+    const kinds = airDrawn().features.map(f => f.properties), has = k => kinds.some(p => p.kind === k), near = up => kinds.some(p => p.kind === 'station' && p.up === up), bare = away => kinds.some(p => p.kind === 'bare' && p.far === away);
     return [
       (has('now') || has('field')) && ['line', 'ink', 'the wind'],
       has('edge') && ['dash', 'ink', 'upwind of here'],
@@ -369,10 +425,12 @@
       near(0) && ['speck', 'ink', near(1) ? 'another station' : 'a station'],
       has('smoke') && ['band', 'ink', 'smoke'],
       has('silent') && ['bigring', 'ink', 'a sensor that is silent'],
+      (bare(0) || bare(1)) && ['bare', 'ink', bare(1) ? 'no working sensor, furthest is brightest' : 'a cell with no working sensor'],
     ];
   };
   const flat = c => (typeof c[0] === 'number' ? [c] : c.flatMap(flat));
-  const fitAir = () => fit(airDrawn().features.filter(f => !['now', 'silent'].includes(f.properties.kind)).flatMap(f => flat(f.geometry.coordinates)), clear());
+  const fitAir = () => fit(airDrawn().features.filter(f => !['now', 'silent', 'bare'].includes(f.properties.kind)).flatMap(f => flat(f.geometry.coordinates)), clear());
+  const fitBare = () => fit(((uncovered() || {}).cells || []).flatMap(c => c.ring), clear());
   /* a drawing keeps the number of its colour, and the node sends what each number looks like */
   const kept = () => { const away = new Set(parts.flatMap(p => (p.hidden ? p.hidden() : []))); return got.marks.filter(m => !away.has(m.id)); };
   const marksDrawn = () => collection(kept().map(m => feature(m.geometry, { colour: got.palette[m.colour] || css('--nx-ink'), kind: m.kind, id: m.id })));
@@ -429,6 +487,8 @@
       line('ring', 'ring', ink, 1, {}, [1, 3]),
       line('node', 'node', cyan, 2),
       line('chosen', 'chosen', amber, 2.5),
+      fill('air-bare', 'air', { 'fill-color': ink, 'fill-opacity': ['case', ['==', ['get', 'far'], 1], 0.34, 0.14] }, { filter: kind('bare') }),
+      line('air-bare-edge', 'air', ink, ['case', ['==', ['get', 'far'], 1], 2.5, 1], { filter: kind('bare') }),
       fill('air-smoke', 'air', { 'fill-color': ink, 'fill-opacity': 0.12 }, { filter: kind('smoke') }),
       line('air-smoke-edge', 'air', ink, 1, { filter: kind('smoke') }, [2, 2]),
       line('air-field', 'air', ink, 1.2, { filter: kind('field') }),
@@ -636,7 +696,7 @@
     const wide = got.rings.wide ? (meta().wide || {}).name : '', third = wide ? ' nx-map-third' : '';
     return [
       group('Move the map', key('zoom', '1', hidden('+', 'closer'), null) + key('zoom', '-1', hidden('−', 'further'), null)
-        + key('ring', 'node', 'back to the node', null, ' nx-map-wide') + (blows(wind()) ? key('ring', 'wind', 'the wind', null, ' nx-map-wide') : '') + (NX.state.viewOnly && around().length ? key('ring', 'around', 'around it', null, ' nx-map-wide') : '') + (got.rings[1] ? key('ring', '1', '1 km', null, third) : '') + (got.rings[10] ? key('ring', '10', '10 km', null, third) : '') + (wide ? key('ring', 'wide', esc(wide), null, third) : ''), 'move'),
+        + key('ring', 'node', 'back to the node', null, ' nx-map-wide') + (blows(wind()) ? key('ring', 'wind', 'the wind', null, ' nx-map-wide') : '') + ((uncovered() || { cells: [] }).cells.length ? key('ring', 'bare', 'cells with no working sensor', null, ' nx-map-wide') : '') + (NX.state.viewOnly && around().length ? key('ring', 'around', 'around it', null, ' nx-map-wide') : '') + (got.rings[1] ? key('ring', '1', '1 km', null, third) : '') + (got.rings[10] ? key('ring', '10', '10 km', null, third) : '') + (wide ? key('ring', 'wide', esc(wide), null, third) : ''), 'move'),
       group('Underneath', bases().map(([b, words]) => key('base', b, words, state.base === b && !state.seam)).join('')
         + (under() && holds('satellite') ? key('seam', '', 'split view', !!state.seam, ' nx-map-wide') : '')),
       group('The satellite, by year', years.length ? key('year', '', 'last 12 months', !state.year, ' nx-map-wide') + years.map(y => key('year', String(y), esc(y), state.year === String(y), years.length > 4 ? ' nx-map-third' : '')).join('') : ''),
@@ -832,7 +892,7 @@
     reopen: openMap,
     base: v => { state.picked = true; state.base = v; noYear(); if (state.seam) seam(0); show(); },
     zoom: v => { moved = true; if (map) (v === '1' ? map.zoomIn() : map.zoomOut()); },
-    ring: v => { moved = true; (v === 'node' ? fitNode() : v === 'around' ? fitAround() : v === 'wind' ? fitAir() : fitRing(got.rings[v])); },
+    ring: v => { moved = true; (v === 'node' ? fitNode() : v === 'around' ? fitAround() : v === 'wind' ? fitAir() : v === 'bare' ? fitBare() : fitRing(got.rings[v])); },
     tool: v => {
       state.tool = v;
       for (const p of parts) if (p.tool) p.tool(v);
