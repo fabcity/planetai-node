@@ -582,7 +582,21 @@ and waits for a second press. With the place pack off, nothing is sent.
 
 ### Place, on the new page
 
-Open `/?layout=next#place`. It draws the whole kilometre around the node as a plan: buildings, the ones only the
+Open `/?layout=next#place`. The first line says what the node found out about the ground around it, and the order of the
+rest depends on who is reading:
+
+- **At home** it starts with what changed each year, then the kilometre cell by cell, the map against the satellite, what
+  the node does not know yet, and the names.
+- **If you look after a community node** it starts with the map against the satellite and what the node does not know yet,
+  with the way to fill each gap, because those are the two things you can do something about. The cells, the years and
+  the names come after.
+- **If you are visiting a community node** it starts with the node's reading of the place in words, then the years, and
+  what it does not know yet. The cells, the plan and the names need the key, and the page does not ask the node for them.
+  Visiting a home that shares its readings, you get the years.
+
+Each part shows as soon as the node answers for it. The last line takes you to Data.
+
+The cells draw the whole kilometre around the node as a plan: buildings, the ones only the
 satellite sees in their own colour, green, water, roads and paths, the places with a name, the node's own cell, a scale
 bar and north. The legend under it lists what is drawn. Over the plan are the cells, about 188 m or 71 m across, and you take
 one by pressing it, or with the arrow keys and Enter. Esc puts it down. Beside the plan you get what the node counts in
@@ -593,11 +607,10 @@ with the shapes, a scale bar and the credits, a picture (PNG) of the same drawin
 it, the request a program would send, and a link that
 opens the Map on that cell. Neither file carries the cell's figures.
 
-Under the plan are the satellite years, which you can play or step through, the ground that changed each year, the map
-against the satellite as a hundred hexagons filled from the middle, and the names the map has. On a phone these three start folded, press
-**Open** to see one. You can keep a link to a cell, as in `/?layout=next#place/cell/12`.
+The satellite years play or step through, with the ground that changed each year. The map against the satellite is a
+hundred hexagons filled from the middle. On a phone most parts start folded, press **Open** to see one. You can keep a link to a cell, as in `/?layout=next#place/cell/12`.
 
-It needs the household's key. Without the map on the node it says which command fetches it, `planetai run place
+The cells need the key of the node. Without the map on the node the page says which command fetches it, `planetai run place
 refresh`, and without a satellite count it says so and draws no comparison.
 
 ### Data

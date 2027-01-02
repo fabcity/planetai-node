@@ -4,9 +4,12 @@
 .nx-pl-meta { margin: 0; font: 500 12px/1.4 var(--mono); color: var(--nx-mute); }
 .nx-pl-nav, .nx-pl-keys { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
 .nx-pl-nav { margin-bottom: 14px; }
+.nx-pl-nav:empty { display: none; }
 .nx-pl-nav a, .nx-pl-keys > * { flex: 1 1 auto; }
-.nx-pl-mods { display: grid; gap: 16px; min-width: 0; }
-.nx-pl-mods > *, .nx-pl-duo > *, .nx-pl-grid > * { min-width: 0; }
+.nx-pl-mods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; min-width: 0; }
+.nx-pl-mods > * { grid-column: 1 / -1; min-width: 0; }
+.nx-pl-mods > .nx-pl-half { grid-column: auto; }
+.nx-pl-grid > * { min-width: 0; }
 
 /* the cells */
 .nx-pl-grid { display: grid; grid-template-columns: 248px minmax(0, 1fr) 296px; gap: 16px; align-items: start; }
@@ -166,7 +169,6 @@ aside.nx-pl-hand { display: grid; gap: 8px; align-content: start; width: auto; h
 .nx-pl-k-part, .nx-pl-k-outside { fill: none; stroke: var(--nx-mute); stroke-width: 1; }
 
 /* the map against the satellite, and the names */
-.nx-pl-duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
 .nx-pl-vs { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 12px 32px; align-items: start; }
 .nx-pl-comb { width: 100%; height: auto; }
 .nx-pl-on { fill: var(--nx-ink); fill-opacity: .24; stroke: var(--nx-ink); stroke-width: 1.25; }
@@ -198,7 +200,7 @@ aside.nx-pl-hand { display: grid; gap: 8px; align-content: start; width: auto; h
 .nx-pl-ask textarea { display: block; width: 100%; margin-top: 6px; padding: 10px; border: 1px solid var(--nx-wire); background: var(--nx-raise); color: var(--nx-ink); font: 500 12px/1.5 var(--mono); resize: vertical; }
 .nx-pl-box .nx-shut { float: none; }
 
-@media (max-width: 1400px) { .nx-pl-duo { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1400px) { .nx-pl-mods > .nx-pl-half { grid-column: 1 / -1; } }
 @media (max-width: 1180px) {
   .nx-pl-grid { grid-template-columns: minmax(0, 1fr) 296px; }
   .nx-pl-lays { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; gap: 6px; }
@@ -228,3 +230,18 @@ aside.nx-pl-hand { display: grid; gap: 8px; align-content: start; width: auto; h
 .nx-pl-report b { font: 600 16px/1.2 var(--nx-text); letter-spacing: 0; }
 .nx-pl-report small { font: 400 12px/1.3 var(--nx-text); letter-spacing: 0; opacity: .75; }
 .nx-pl-stack { min-width: 0; }
+.nx-pl-wait { min-height: 72px; display: flex; align-items: center; gap: 10px; margin: 0; color: var(--nx-mute); font-size: 14px; }
+/* the finding at the top, the written reading, and what is not known yet */
+.nx-pl-find { margin: 6px 0 8px; max-width: 46ch; font: 400 20px/1.35 var(--nx-text); text-wrap: pretty; }
+.nx-pl-find b { font-weight: 600; }
+.nx-pl-read { display: grid; gap: 18px; max-width: 72ch; }
+.nx-pl-read h3 { margin: 0 0 6px; font: 600 16px/1.3 var(--nx-text); }
+.nx-pl-read p { margin: 0 0 6px; }
+.nx-pl-gaps { margin: 0; padding: 0; list-style: none; }
+.nx-pl-gaps li { display: grid; gap: 6px; padding: 12px 0; border-top: 1px solid var(--nx-hair); }
+.nx-pl-gaps li:first-child { padding-top: 0; border-top: 0; }
+.nx-pl-gaps b { font-weight: 500; }
+.nx-pl-gaps span { color: var(--nx-mute); font-size: 14px; }
+.nx-pl-gaps code { justify-self: start; max-width: 100%; overflow-wrap: anywhere; }
+.nx-pl-end { display: grid; justify-items: start; gap: 12px; }
+.nx-pl-end p { margin: 0; }
