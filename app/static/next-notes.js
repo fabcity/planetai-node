@@ -452,6 +452,7 @@
   const later = f => v => { f(v); if (the.ready()) the.redraw(); };   /* the map draws its keys again after this */
   the.add({
     panes: { notes, files }, head,
+    unsaved: () => (hand ? { notes } : {}),
     tools, said, press, escape, typed, hand: handDrawn,
     hidden: () => [...away.keys(), ...(hand && hand.id !== null ? [hand.id] : [])],
     tool: v => { if (!hand || v === hand.kind) return; if (hand.done) hand.held = null; else drop(); },

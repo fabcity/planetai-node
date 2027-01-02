@@ -6,13 +6,14 @@ export const alone = true;   /* the map wants the graphics card, so nothing else
 /* read in the page, so what is compared is what a person would see */
 export const held = async () => {
   const get = async path => (await fetch(path, { headers: NX.auth() })).json();
-  const [ground, plan, km, notes] = await Promise.all([get('ground/meta'), get('place/geojson?kinds=building,green,road,poi,sat'),
-    get('place/kilometre?cells=small'), get('place/maps')]);
+  const [ground, plan, km, notes, wall] = await Promise.all([get('ground/meta'), get('place/geojson?kinds=building,green,road,poi,sat'),
+    get('place/kilometre?cells=small'), get('place/maps'), get('wall')]);
+  const hours = wall.hours || { buckets: [] }, late = at => (Date.now() - Date.parse(at)) / 36e5;
   const marks = [], packs = [];                                  // a map a pack drew is off until somebody turns it on
   for (const m of notes.maps) (m.pack ? packs : marks).push(...(await get(`place/maps/${encodeURIComponent(m.id)}/marks`)).marks);
   const plain = list => ({ notes: list.map(m => ({ id: m.id, map: m.map_id, colour: (notes.palette || {})[m.colour], at: m.geometry.coordinates.flat(9).slice(0, 2) })),
     colours: [...new Set(list.map(m => (notes.palette || {})[m.colour]))] });
-  return { disk: ground.on_disk || {}, plan: plan.features.length, buildings: plan.features.filter(f => ['building', 'sat'].includes(f.properties.kind)).length, cells: km.list, marks: marks.length, ...plain(marks),
+  return { disk: ground.on_disk || {}, wind: hours.buckets.some((at, i) => late(at) < 3 && late(at) > -1 && hours.wind_from[i] != null && hours.wind_kmh[i] != null), plan: plan.features.length, buildings: plan.features.filter(f => ['building', 'sat'].includes(f.properties.kind)).length, cells: km.list, marks: marks.length, ...plain(marks),
     maps: notes.maps.map(m => ({ id: m.id, name: m.name, pack: m.pack })), packs: plain(packs) };
 };
 
@@ -74,6 +75,15 @@ export async function run(page) {
   if (String(bases) !== String(want)) said.push(`the keys underneath are ${bases} and the node holds ${want}`);
   const missing = await text('#nx-map-missing');
   if (!node.disk.drone && !missing.includes('--only drone')) said.push(`no drone picture, and the page says "${missing}"`);
+
+  if (node.wind) {                                               // the wind is read above the map, credited, and has a way to see it
+    const air = await text('#nx-map-wind');
+    if (!/The wind comes from|hardly any wind/.test(air)) said.push(`the node has a wind and above the map it says "${air}"`);
+    if (!air.includes('Open-Meteo')) said.push('the wind has no credit beside it');
+    if (!(await text('#nx-map-credit')).includes('Open-Meteo')) said.push('the credit under the map leaves out the wind');
+    if (air.includes('The wind comes from') && !(await page.$('[data-do="ring"][data-v="wind"]'))) said.push('no key shows the wind on the map');
+  }
+  if (await page.evaluate(() => document.querySelector('#nx-map-foot')?.getAttribute('href')) !== '#place') said.push('the foot of the map does not lead to Place');
 
   const credits = { plan: ['OpenStreetMap', 'Copernicus'], satellite: ['Contains modified Copernicus Sentinel data', 'OpenStreetMap'] };
   for (const [base, [has, never]] of Object.entries(credits)) {

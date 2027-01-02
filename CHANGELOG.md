@@ -13,6 +13,13 @@ board.
   thing. A phone opening `/` stays on the new page. If you shared a public link, share it as `/ui?layout=doors#wall` and
   `/ui?layout=doors#place/report` for now, see [Sharing](docs/site/sharing.md#a-public-link-for-the-report-and-the-wall).
 
+- **2 Jan: Map starts with the wind and what is upwind of you.** You read where the wind comes from, the fires, the
+  stations and the smoke on that side, and a key shows all of it on the map. If you look after a community node, the
+  first line says which of its sensors are silent, and the map marks where they are. It also marks the cells with no
+  working outdoor sensor and names the furthest from one first, by distance only. If you are visiting one, you now have a
+  map too, with the ground, the wind and the layers the node shows to anybody. The ground comes first and the rest lands
+  as it is ready. `/wall` now also gives the fires upwind and the newest figure of each station. See
+  [Map](docs/site/dashboard.md#map).
 - **2 Jan: Place starts with what you came for too.** At home it opens on what changed around you, year by year. If you
   look after a community node, it opens on what the map is missing and what the node does not know yet, with the way to
   fill each gap. If you are visiting one, you read the place in words first, then the years. The first line says what the
