@@ -13,6 +13,13 @@ board.
   thing. A phone opening `/` stays on the new page. If you shared a public link, share it as `/ui?layout=doors#wall` and
   `/ui?layout=doors#place/report` for now, see [Sharing](docs/site/sharing.md#a-public-link-for-the-report-and-the-wall).
 
+- **2 Jan: a report with nothing in it is no longer sent.** Your node wrote to you four times a day, and most of those
+  ended "Nothing needs doing before the next report". Now a report goes only when it has something to tell: heat, an
+  alert and where it stands, a sensor that ran unusual or stopped, a check that failed. The morning report (at the
+  hour your day starts, 06:00 unless you changed it) always goes, so a quiet node and a broken one do not look alike.
+  On a calm day that is one message. The next report you get covers everything since the last one you read. Every
+  report is still written and is on the dashboard. To get all of them back, Set up, Alerts, **Skip a report with
+  nothing in it**, or `planetai config set REPORT_SKIP_EMPTY 0`. See [when a report goes](docs/site/report.md#when).
 - **2 Jan: an agent can now help you with the place, and not only with the node.** Until today an agent you connected
   could install the node, mend it and read its numbers. Now it can also read what your node already works out and only
   its own page could show: what the record says when the numbers are read together (`insights`), what could be done

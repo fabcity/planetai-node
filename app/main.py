@@ -268,6 +268,20 @@ def _held_hours(cur, due, every: int) -> int:
     return report.held_hours((cur.fetchone() or {}).get("since"), due, every)
 
 
+def _night_held(cur) -> bool:
+    """Whether quiet hours held a report since the last one that was sent."""
+    cur.execute("""SELECT 1 FROM reports WHERE held_quiet
+                    AND ts > coalesce((SELECT max(ts) FROM reports WHERE sent), '-infinity') LIMIT 1""")
+    return bool(cur.fetchone())
+
+
+def _first_of_day(due) -> bool:
+    """Whether this is the report the day's rhythm starts from (REPORT_ANCHOR, 06:00 unless set): the one a quiet
+    house still gets, so a node that has gone silent and a node with nothing to say can be told apart. Not the first
+    after midnight: with quiet hours off that would be a message at 00:00 to say nothing happened."""
+    return due.hour == int(settings.num("REPORT_ANCHOR", 6) or 0) % 24
+
+
 def run_report(cur) -> None:
     """The node's one scheduled message. Called from run_rules, before the rules, every 60 seconds.
 
@@ -289,15 +303,28 @@ def run_report(cur) -> None:
     every = _report_every()
     held = _held_hours(cur, due, every)
     b = report.bundle(cur, every, held_hours=held)
-    text = report.sheet(b, LOCALE())
+    # "Overnight and this morning" is for a night quiet hours held. A report skipped for being empty widens the next
+    # one's window the same way, and is no night: only a held report since the last one sent earns the words.
+    night = _night_held(cur)
+    b["meta"]["folds_a_held_report"] = night
+    said: list = []
+    text = report.sheet(b, LOCALE(), said)
     quiet = _quiet("info")
     memory = "" if quiet else _morning(cur, due, len(text))
+    # A report with nothing in it is not sent (SPEC_alerts §10; node #1 sent four a day, most of them "nothing needs
+    # doing"). It is still written: the row is the lock, and the dashboard shows it. Three always go: one with
+    # something to tell, the one the day starts from, and the one carrying a night or the morning memory.
+    skip = (not quiet and not said and not memory and not night
+            and str(settings.get("REPORT_SKIP_EMPTY", "1") or "1").strip() != "0" and not _first_of_day(due))
     cur.execute("""INSERT INTO reports (due_local, window_hours, depth, rung, text, sheet, sent, held_quiet, cells, memory)
                    VALUES (%s, %s, 'sheet', 'node', %s, %s, %s, %s, %s, %s) RETURNING id""",
-                (due, every + held, text, text, not quiet, quiet, Jsonb(b.get("cells") or []), bool(memory)))
+                (due, every + held, text, text, not quiet and not skip, quiet, Jsonb(b.get("cells") or []), bool(memory)))
     rid = cur.fetchone()["id"]
     if quiet:
         log.info("report %d written and held for quiet hours: %d hours will be folded into the next one", rid, every + held)
+        return
+    if skip:
+        log.info("report %d written and not sent: nothing new in %d hours (REPORT_SKIP_EMPTY)", rid, every + held)
         return
     # Telegram and Home Assistant; the memory rides Telegram alone, never HA, and sits above the invitation, so the
     # sign-off stays the last thing the household reads (design review, 14 Oct). A community report has no invitation:

@@ -51,8 +51,8 @@ token is the one unmasked read, and it covers runtime keys only.
 An **outward** key changes what leaves the machine. Set up asks before saving a change to one, and before saving
 `PACKS_ALLOW_CODE=1` (`runs_code` in `GET /settings`), in a panel that quotes the setting's own help.
 
-Most settings are free text, so a typo does not stop the node. Sixteen keys accept only the values in their
-Values column below, and `PUT /settings` answers 400 for anything else: `REPORT_EVERY`, `REPORT_ANCHOR`,
+Most settings are free text, so a typo does not stop the node. Seventeen keys accept only the values in their
+Values column below, and `PUT /settings` answers 400 for anything else: `REPORT_EVERY`, `REPORT_ANCHOR`, `REPORT_SKIP_EMPTY`,
 `REPORT_DEPTH`, `LEARN_PUSH`, `ALERT_ENGINE`, `AUTO_UPDATE`, `UI_MODE`, `AGENT_PREFER`, `SHARE_LEVEL`, `UI_ASK`, `UI_GROUND`, `UI_PAGE`,
 `PARENT_INDOOR`, `MAP_TILES`, `UPDATE_CHECK` and `SPECIES_MATCH`. `GET /settings` lists them under `choices`, so the dashboard and
 `planetai config` offer the values instead of a text box.
@@ -195,6 +195,7 @@ One report every `REPORT_EVERY` hours in the node's time zone, counted from `REP
 |---|---|---|---|---|
 | `REPORT_EVERY` | blank = `6` on a private node, `24` on a community node | `3`, `4`, `6`, `8`, `12`, `24` | Hours between reports; each divides 24. Also the default window of `/report/bundle`. | runtime · public |
 | `REPORT_ANCHOR` | blank = `6` | `0` to `23` | The local hour the rhythm starts from. With `6` and `6`: 06, 12, 18 and 00. | runtime · public |
+| `REPORT_SKIP_EMPTY` | `1` | `1`, `0` | A report with nothing new to tell is written and kept, and not sent. The report at `REPORT_ANCHOR` always goes, and so does the one that carries a night held by quiet hours. The next report that is sent covers everything since the last one that was. `0` sends every report. | runtime · public |
 | `REPORT_DEPTH` | blank = `auto` | `auto`, `brief`, `standard`, `deep` | How much a report says. See [Known gaps](#known-gaps). | runtime · public |
 | `LEARN_PUSH` | blank = `all` | `all`, `week`, `off` | The morning memory on Telegram. `all`: the first report each day carries yesterday's diary entry, last week's on Mondays, last month's on the 1st, last year's on 1 January, and what the learnings changed. `week`: only week, month and year. `off`: never; `/learned` still answers. See [The report](report.md). | runtime · public |
 
